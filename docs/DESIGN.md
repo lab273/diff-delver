@@ -334,8 +334,8 @@ Assignments are stored as line ranges, not as a row per line.
 
 ### 4.2 Buckets
 
-- **Sections** are created by the agent. Each has a title, a Markdown summary and a
-  position in the reading order.
+- **Sections** are created by the agent. Each has a title, a Markdown summary, a
+  position in the reading order and, seldom, what to look for in it (7.4).
 - **Ignored** holds everything that is deliberately not reviewed. Each entry records
   who put it there and why: a built-in rule (lockfile, `linguist-generated` in
   `.gitattributes`, vendored path, minified file), a project pattern from
@@ -377,7 +377,7 @@ its own and ticked on its own, and the file's other lines in the section are sho
 muted, as another section's are, with a link to their step.
 
 Each step may carry a short note from the agent, a sentence or two that says what
-to look at in it and why it comes here. Notes are agent-written and shown as such,
+it holds and why it comes here. Notes are agent-written and shown as such,
 quieter than the section's summary; they guide the reading and never judge the
 code.
 
@@ -657,7 +657,7 @@ Writing:
 | Tool | Purpose |
 |---|---|
 | `set_overview(report, version, markdown)` | What the change does, in reading order. |
-| `upsert_sections(report, version, sections[], order?, remove?)` | Create, retitle, summarise and reorder sections, set each section's cross-references to lines that live elsewhere, and remove sections that hold nothing. A report has at most 50 sections. All or nothing. |
+| `upsert_sections(report, version, sections[], order?, remove?)` | Create, retitle, summarise and reorder sections, set what to look for in one (7.4), set each section's cross-references to lines that live elsewhere, and remove sections that hold nothing. A report has at most 50 sections. All or nothing. |
 | `assign(report, version, items[])` | Put change lines in a section or in `ignored` (with a reason), and optionally set a role. An item names a file, a glob, hunk ids or line ranges. Returns what each item took, what it moved out of another place, what was rejected and how many lines remain. |
 | `set_reading_order(report, version, section, steps[])` | A section's reading order (4.3.1): each step a file, or line ranges of a file, already in that section, with an optional short note. Replaces the section's order; an empty list goes back to path order. All or nothing. |
 | `get_coverage(report)` | What is still uncategorised, plus warnings: empty sections, oversized sections, split change runs, tests with no section. |
@@ -781,14 +781,49 @@ that exist, and grows with them. Outline:
 4. Assign whole files first, then line ranges in mixed files. Put each test with
    the section it covers. Give a reason for anything ignored.
 5. Call `get_coverage` and repeat until nothing is uncategorised.
-6. Write the overview and section summaries. Add notes only where there is
-   something specific to say.
+6. Write the overview and section summaries, as 7.4 says. Add what to look for, and
+   notes, only where there is something to say.
 7. Say the Delve is ready, and that questions from the page are answered live if
    the person asks the agent to listen. Listen with `wait_for_requests` only when
    asked; when the person says the review is done, fetch it with `get_review`.
 
 It also says what not to do: do not paste diff content back, do not invent line
 numbers, do not describe code you have not read.
+
+### 7.4 What the agent writes
+
+**Two kinds of writing, kept apart.**
+
+| | What the code does | What to look for |
+|---|---|---|
+| Where | The overview, and each section's summary | A section's own `look_for`, beside its summary |
+| Says | What changed and why, as fact | Why one part is hard to follow, and what a reviewer needs to know or check to judge it |
+| When | Always | Seldom: only where the code is complex or tricky enough that reading it in order is not enough. Most sections, and most diffs, have none |
+| On screen | "Agent summary" | "Agent: what to look for", under the summary and set apart from it, with the mark for attention |
+
+A summary never points, warns or advises; what to look for never retells the change.
+Something wrong or open on particular lines is neither: it is a note (5). Nothing is
+shown where there is none. A summary the agent rewrites is unread again (8.1), and so
+is a section whose `look_for` changes. Both are carried to the next version.
+
+`upsert_sections` takes `look_for` beside `summary`: left out, it is kept; an empty
+one removes it. It is at most 1,000 characters. When more than two sections, and more
+than a third of them, have one, the answer says so and asks whether each is needed;
+it refuses nothing.
+
+**Written as a technical writer would.** The server's instructions, each tool that
+takes prose, and the skill ask for the same thing, so that every agent writes alike:
+
+- Say what the code does now, in the present tense, with the thing that does it as
+  the subject. Lead with the behaviour that changed, then how.
+- Short sentences in plain words, one idea each, in the active voice. One name for
+  one thing, the code's own. Explain a term the reader may not know.
+- Only what was read in the diff. Say what is not known, once, instead of hedging.
+- No opinion, praise, advice, first person or account of the agent's own work, and
+  nothing the diff or the title already says.
+- Short: an overview of two to five sentences, or a list in the order of the
+  sections; a summary of one to three sentences; a title that states the change in
+  one line.
 
 ## 8. The reviewer interface
 
@@ -1010,6 +1045,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | role `test`, `snapshot` | "Tests" |
 | guided view, file tree view | "By section", "By file" |
 | note | "Agent note" |
+| a section's `look_for` (7.4) | "What to look for" |
 | request | "Question for the agent" |
 | agent attached | "Agent connected" |
 | thread status | "Open", "Code changed since", "Resolved" |
