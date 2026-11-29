@@ -441,8 +441,13 @@
 
 	@media (pointer: coarse) {
 		dialog button,
-		dialog a {
+		dialog :global(nav a),
+		dialog :global(nav button) {
 			min-height: 2.75rem;
+		}
+
+		dialog .files {
+			width: 2.75rem;
 		}
 
 		dialog a {

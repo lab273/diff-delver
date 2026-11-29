@@ -2267,6 +2267,15 @@
 			});
 	}
 
+	/** Make room for the diff before moving on from an expanded dock. */
+	async function nextFromDock(): Promise<void> {
+		if (settings.overallReviewOpen) {
+			setOverallOpen(false);
+			await tick();
+		}
+		await nextUnread();
+	}
+
 	/**
 	 * `v`: to the overall review's box, opening the bar if it is put away; from
 	 * the bar itself, it puts the bar away.
@@ -3082,7 +3091,7 @@
 		{byFile}
 		onexpand={setOverallOpen}
 		{next}
-		onnext={() => nextUnread()}
+		onnext={nextFromDock}
 		onfinish={goToFinish}
 		onlisted={goToListed}
 		onthread={goToThread}

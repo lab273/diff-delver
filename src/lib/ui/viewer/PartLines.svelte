@@ -758,7 +758,11 @@
 		if (event.pointerId !== drag) return;
 		const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest('td.number');
 		if (cell === null || cell === undefined || !table.contains(cell)) return;
-		const line = lineAt(cell.querySelector('button.pick-line'));
+		const selector =
+			cell.classList.contains('compact') && cursor !== undefined
+				? `button.pick-line[data-reading-line^="${cursor.side}:"]`
+				: 'button.pick-line';
+		const line = lineAt(cell.querySelector(selector));
 		if (line !== undefined && line.side === cursor?.side && line.line !== cursor.line) {
 			move({ side: line.side, line: line.line }, true);
 		}
@@ -910,7 +914,7 @@
 				{@render lineNumber('old', before, true)}
 			{:else}
 				{@render lineNumber('new', after, true)}
-				{#if before !== undefined && canComment}
+				{#if before !== undefined}
 					<span class="alternate">{@render lineNumber('old', before)}</span>
 				{/if}
 			{/if}

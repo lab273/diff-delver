@@ -37,4 +37,12 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectFocused(checkout);
 	await journey.expectInView(checkout);
 	await journey.step('A file chosen from Sections');
+
+	const toggle = dock.byRole('button', { name: 'Your review', exact: true });
+	await journey.activate(toggle);
+	await journey.expectState(toggle, { expanded: true });
+	await journey.expectInView(start);
+	await journey.step('The next step with Your review open');
+	await journey.activate(start);
+	await journey.expectState(toggle, { expanded: false });
 });

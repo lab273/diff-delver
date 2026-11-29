@@ -279,8 +279,8 @@
 			{:else if next !== undefined}
 				<button
 					type="button"
-					class="primary narrow-next"
-					class:put-away={expanded}
+					class="narrow-next"
+					class:primary={!expanded}
 					aria-keyshortcuts="n"
 					onclick={onnext}
 				>

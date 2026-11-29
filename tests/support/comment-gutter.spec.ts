@@ -480,3 +480,34 @@ test('a click on a line puts the keyboard there, and leaves text being selected 
 		await world.close();
 	}
 });
+
+test('dragging a removed line into shared context keeps the before side in a narrow window', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const world = await makeJourneyWorld();
+	try {
+		const repo = await world.repository('shop');
+		await page.goto((await world.command([], repo)).address);
+		const cart = page.getByRole('article', { name: 'src/cart.ts' });
+		const origin = cart.getByRole('button', {
+			name: 'Comment on, flag or ask about line 3, before'
+		});
+		const context = cart.getByRole('button', {
+			name: 'Comment on, flag or ask about line 3, after'
+		});
+		await expect(origin).toBeVisible();
+		const from = await origin.boundingBox();
+		const to = await context.boundingBox();
+		if (from === null || to === null) throw new Error('The compact gutter must be drawn.');
+		await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+		await page.mouse.up();
+		await expect(
+			cart.getByRole('button', { name: 'Comment on Before, lines 2–3', exact: true })
+		).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
