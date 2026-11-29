@@ -200,7 +200,8 @@ export class Comments {
 		}
 		this.problem = '';
 		this.saved = read.value.comments;
-		if (this.overall === undefined || read.value.overall.edits >= this.overall.edits) {
+		if (this.overall === undefined || read.value.overall.edits > this.overall.edits) {
+			if (!this.overallUnsaved && !this.overallWriting.changedElsewhere) this.discardOverall();
 			this.overall = read.value.overall;
 		}
 		this.resolutions = read.value.resolutions;
@@ -522,6 +523,7 @@ export class Comments {
 		writing.problem = '';
 		writing.saving = true;
 		const saved = await this.#client.saveOverallReview(this.id, { edits: from.edits, body });
+		let alreadySaved = false;
 		if (
 			!saved.ok &&
 			saved.error.kind === 'refused' &&
@@ -529,15 +531,15 @@ export class Comments {
 		) {
 			await this.#reading;
 			await this.load();
-			writing.base = this.overall;
-			writing.changedElsewhere = true;
+			writing.changedElsewhere = this.problem === '' && this.overall !== undefined;
+			if (writing.changedElsewhere) {
+				writing.base = this.overall;
+				alreadySaved = storedOverallReview(this.overallText) === this.overall?.body;
+			}
 		}
 		writing.saving = false;
 		if (!saved.ok) {
-			if (
-				writing.changedElsewhere &&
-				storedOverallReview(this.overallText) === this.overall?.body
-			) {
+			if (alreadySaved) {
 				this.discardOverall();
 				return true;
 			}
@@ -567,11 +569,19 @@ export class Comments {
 	 * review, and is not refused as though another tab had changed it.
 	 */
 	async reviewFinished(finished: EditCount): Promise<void> {
+		await this.#reading;
 		await this.load();
 		const writing = this.overallWriting;
 		const now = this.overall;
 		if (writing.typed === undefined || writing.saving || now === undefined) return;
-		if (now.edits === finished || (writing.base?.edits ?? finished) !== finished) return;
+		// Only an empty successor of the submitted words can be the draft cleared by Finish.
+		if (
+			now.body !== '' ||
+			now.edits !== finished + 1 ||
+			writing.base?.edits !== finished ||
+			!isWritten(writing.base.body)
+		)
+			return;
 		writing.base = now;
 		writing.changedElsewhere = false;
 		writing.problem = '';

@@ -359,4 +359,42 @@ describe('the overall review a page holds', () => {
 		expect(comments.overall?.body).toBe('Looks right. One more thing.');
 		expect(comments.overallWriting.problem).toBe('');
 	});
+
+	it('does not rebase typing during Finish over words another tab saved', async () => {
+		const { client, comments, id } = await opened();
+		comments.overallText = 'The review being finished.';
+		expect(await comments.saveOverall()).toBe(true);
+		const shown = comments.overall?.edits;
+		if (shown === undefined) throw new Error('the overall review was read');
+		comments.setOverallSavePaused(true);
+		comments.overallText = 'More from this tab.';
+		value(await client.finishReview(id, { version: version(1), comments: [], overall: shown }));
+		const cleared = value(await client.draftComments(id)).overall;
+		value(
+			await client.saveOverallReview(id, { edits: cleared.edits, body: 'Another tab wrote this.' })
+		);
+
+		await comments.reviewFinished(shown);
+		comments.setOverallSavePaused(false);
+		expect(await comments.saveOverall()).toBe(false);
+		expect(comments.overallText).toBe('More from this tab.');
+		expect(comments.overallWriting.changedElsewhere).toBe(true);
+		expect(value(await client.draftComments(id)).overall.body).toBe('Another tab wrote this.');
+	});
+
+	it('shows changes from another tab after the editor has been restored to its saved words', async () => {
+		const { client, comments, id } = await opened();
+		comments.overallText = 'Original.';
+		expect(await comments.saveOverall()).toBe(true);
+		const shown = comments.overall?.edits;
+		if (shown === undefined) throw new Error('the overall review was read');
+		comments.overallText = 'Temporary change.';
+		comments.overallText = 'Original.';
+		expect(comments.overallUnsaved).toBe(false);
+
+		value(await client.saveOverallReview(id, { edits: shown, body: 'Changed elsewhere.' }));
+		await comments.load();
+		expect(comments.overallText).toBe('Changed elsewhere.');
+		expect(comments.overallUnsaved).toBe(false);
+	});
 });
