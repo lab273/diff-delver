@@ -11,27 +11,28 @@ test.describe('J18 Draft comments', () => {
 		const off = journey.within(
 			journey.byRole('region', { name: 'Comments are off in this browser' })
 		);
+		const offWords = journey.byRole('button', { name: 'Comments are off', exact: true });
+		await journey.expectVisible(offWords);
+		await journey.expectHidden(journey.byRole('heading', { name: /^Draft comments/ }));
+		await journey.step('Comments are off after an agent’s link');
+		await journey.activate(offWords);
 		await journey.expectVisible(
 			off.byText('you can read and tick here, but not comment yet', { exact: false })
 		);
-		await journey.expectHidden(journey.byRole('heading', { name: /^Draft comments/ }));
-		await journey.step('Comments are off after an agent’s link');
+		await journey.step('Why comments are off');
 
 		// One press: diff delver opens the Delve in a window of its own making.
 		await journey.activate(off.byRole('button', { name: 'Turn on comments in this browser' }));
 		await journey.expectVisible(off.byText('A new tab has opened with comments turned on.'));
 		await journey.inAnotherTab(await journey.openedWindow(), async (tab) => {
-			await tab.expectVisible(
-				tab
-					.within(tab.byRole('region', { name: 'Your draft review' }))
-					.byText('No comments yet', { exact: true })
-			);
+			await tab.expectVisible(tab.byRole('button', { name: 'Your review', exact: true }));
+			await tab.expectHidden(tab.byRole('button', { name: 'Comments are off', exact: true }));
 			await tab.step('The tab diff delver opened');
 		});
 		await journey.returnToPage();
 		await journey.expectVisible(journey.byText('Comments are on in this browser now.'));
-		const draft = journey.within(journey.byRole('region', { name: 'Your draft review' }));
-		const draftToggle = draft.byRole('button', { name: 'Your draft review', exact: true });
+		const draft = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const draftToggle = draft.byRole('button', { name: 'Your review', exact: true });
 		await journey.expectFocused(draftToggle);
 		await journey.step('Comments turned on with one press');
 
@@ -45,7 +46,9 @@ test.describe('J18 Draft comments', () => {
 				exact: true
 			});
 		const reviewed = file.byRole('checkbox', { name: 'Reviewed: src/lexer.ts' });
-		const unreadOnly = journey.byRole('button', { name: 'Only what I have not reviewed' });
+		const unreadOnly = journey.byRole('button', {
+			name: 'View: filtered, showing only what you have not reviewed'
+		});
 		const box = (name: string) => {
 			const form = journey.within(journey.byRole('form', { name, exact: true }));
 			return {
@@ -84,14 +87,14 @@ test.describe('J18 Draft comments', () => {
 		const waiting = box('New comment on src/lexer.ts, Before, lines 1–2');
 		await journey.expectVisible(waiting.form.byText('Its lines are not on the page now'));
 		await journey.activate(reviewed, 'Space');
-		await journey.activate(unreadOnly);
-		await journey.expectState(unreadOnly, { pressed: true });
+		await journey.press('u');
+		await journey.expectVisible(unreadOnly);
 		await journey.expectHidden(lexer);
 		await journey.activate(waiting.save);
 		await journey.expectVisible(draft.byRole('heading', { name: 'Draft comments (1)' }));
 
 		// Saved, it is shown at its lines.
-		await journey.activate(unreadOnly);
+		await journey.press('u');
 		await journey.activate(reviewed, 'Space');
 		await journey.expectState(toggle, { expanded: true });
 		const saved = journey.within(
@@ -123,7 +126,10 @@ test.describe('J18 Draft comments', () => {
 		);
 		await journey.step('A comment edited in place');
 
-		// One line: `c` to the lines, `c` again on the line.
+		// One line: `c` to the lines, the first on the screen, `c` again on the line.
+		await journey.press('j');
+		await journey.press('k');
+		await journey.expectFocused(toggle);
 		await journey.press('c');
 		await journey.expectFocused(line(1, 'after'));
 		await journey.press('c');
@@ -204,14 +210,14 @@ test.describe('J18 Draft comments', () => {
 		// when the reviewer goes to the comment from the draft, and the filter turned off.
 		await journey.activate(reviewed, 'Space');
 		await journey.expectState(toggle, { expanded: false });
-		await journey.activate(unreadOnly);
+		await journey.press('u');
 		await journey.expectHidden(lexer);
 		await journey.activate(
 			list.byRole('button', { name: 'Go to its lines: src/lexer.ts, After, line 1', exact: true })
 		);
 		await journey.expectFocused(there);
 		await journey.expectInView(there);
-		await journey.expectState(unreadOnly, { pressed: false });
+		await journey.expectHidden(unreadOnly);
 		await journey.expectState(toggle, { expanded: true });
 		await journey.step('Gone from the draft to a comment the filter hid');
 

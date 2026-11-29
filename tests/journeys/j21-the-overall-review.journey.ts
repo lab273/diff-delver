@@ -12,15 +12,13 @@ test.describe('J21 The overall review', () => {
 		const opened = await journey.command([], shop);
 		await journey.open(opened.address);
 
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
-		const toggle = bar.byRole('button', { name: 'Your draft review', exact: true });
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const toggle = bar.byRole('button', { name: 'Your review', exact: true });
 		const words = bar.byRole('textbox', { name: /^Your overall review of the change/ });
 		const save = bar.byRole('button', { name: 'Save overall review', exact: true });
 
 		// Put away at first, it says nothing is written, and that there are no comments yet.
 		await journey.expectState(toggle, { expanded: false });
-		await journey.expectVisible(bar.byText('No overall review yet', { exact: true }));
-		await journey.expectVisible(bar.byText('No comments yet', { exact: true }));
 		await journey.expectInView(toggle);
 		await journey.step('The overall review put away, nothing written yet');
 
@@ -87,8 +85,8 @@ test.describe('J21 The overall review', () => {
 		await journey.step('The overall review changed');
 
 		// From the bar to Finish and copy, which finishes both and copies them.
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		const finishAndCopy = finish.byRole('button', { name: 'Finish and copy', exact: true });
 		await journey.expectFocused(finishAndCopy);
 		await journey.expectVisible(
@@ -120,7 +118,6 @@ test.describe('J21 The overall review', () => {
 		expect(copied).toContain('> Read the codes from settings.');
 		// The draft is empty again, its overall review too.
 		await journey.expectState(words, { value: '' });
-		await journey.expectVisible(bar.byText('No comments yet', { exact: true }));
 		await journey.expectVisible(
 			finish.byText('Review 1: an overall review and 1 comment, finished', { exact: false })
 		);
@@ -128,13 +125,10 @@ test.describe('J21 The overall review', () => {
 
 		// Away to the list of Delves and back: the bar is open as it was left, and the
 		// keyboard is not taken into its box, so a key such as `j` moves on, typing nothing.
-		await journey.activate(
-			journey.within(journey.byRole('banner')).byRole('link', { name: 'Your Delves' })
-		);
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		await journey.activate(journey.byRole('link', { name: 'Uncommitted changes', exact: true }));
 		await journey.expectState(toggle, { expanded: true });
-		await journey.expectVisible(bar.byText('No comments yet', { exact: true }));
 		expect(await journey.focused()).not.toMatch(/^textbox "Your overall review/);
 		await journey.press('j');
 		await journey.expectState(words, { value: '' });

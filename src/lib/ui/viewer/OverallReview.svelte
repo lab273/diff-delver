@@ -1,27 +1,30 @@
 <!--
-	The draft's footer, "Your draft review", pinned to the foot of a Delve's
-	page: everything the reviewer has written in the draft, and finishing it.
-	Put away, it is one line: the first words of the overall review (DESIGN
-	6.3, the draft's summary), or that there is none, what the draft holds in
-	counts, whether something typed is not saved, and the way to finish. Open,
-	it holds, in this order and scrolling within itself, the box the overall
-	review is written in, saved as a comment's words are: with Save or
-	Control+Enter, exactly as typed, on the words the page read, so another
-	tab's change is never overwritten unseen; the draft's comments (`drafts`,
-	the page's `CommentList`), each a way to its lines; and finishing the
-	review (`finishing`, the page's `FinishReview`). Escape, on anything in it
-	that is not a box being written, puts it away.
+	The dock, "Your review", along the foot of a Delve's page (DESIGN 8.2, 8.6):
+	everything the reviewer has said and finishing it. Put away, it is one line:
+	what it holds, when it holds something: what the draft holds in counts, the
+	first words of the overall review, whether something typed is not saved, the
+	comments of earlier reviews still open, the agent's notes waiting, and the
+	way to finish. Open, it holds, in this order and scrolling within itself, the
+	box the overall review is written in, saved as a comment's words are: with
+	Save or Control+Enter, exactly as typed, on the words the page read, so
+	another tab's change is never overwritten unseen; the draft's comments
+	(`drafts`, the page's `CommentList`), each a way to its lines; what was said
+	before (`earlier`: the threads of earlier reviews and the questions asked on
+	other versions); the agent's notes (`notes`); and finishing the review
+	(`finishing`, the page's `FinishReview`). Escape, on anything in it that is
+	not a box being written, puts it away.
 
-	On a closed Delve nothing is saved or finished: the bar shows the saved
-	words as text, and what was typed before it was closed with them, and says
-	to reopen it.
+	On a closed Delve nothing is saved or finished: it shows the saved words as
+	text, and what was typed before it was closed with them, and says to reopen
+	it. As of a finished review (`asOf`) it holds only what was said by then.
 
 	What is typed is held by the tab (`comments.svelte.ts`), so nothing is lost
-	to an update, a regroup or a look at another Delve. Whether the bar is open
-	is the person's setting, the same on every Delve.
+	to an update, a regroup or a look at another Delve. Whether it is open is the
+	person's setting, the same on every Delve.
 -->
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import {
 		MAX_OVERALL_REVIEW_LENGTH,
@@ -43,9 +46,14 @@
 		canReview,
 		expanded,
 		notesWaiting = 0,
+		earlierOpen = 0,
+		questions = 0,
+		asOf,
 		onexpand,
 		onfinish,
 		drafts,
+		earlier,
+		notes,
 		finishing,
 		height = $bindable(0)
 	}: {
@@ -59,12 +67,22 @@
 		expanded: boolean;
 		/** The agent's notes on the version shown that wait, counted apart from the reviewer's own. */
 		notesWaiting?: number;
-		/** The person opened or put away the bar. */
+		/** How many comments of earlier reviews are still open. */
+		earlierOpen?: number;
+		/** How many questions for the agent were asked on another version. */
+		questions?: number;
+		/** The finished review the page shows the Delve as of: nothing is written or finished. */
+		asOf?: ReviewNumber | undefined;
+		/** The person opened or put away the dock. */
 		onexpand: (expanded: boolean) => void;
 		/** The person asked to finish the review: the page takes them to Finish and copy. */
 		onfinish: () => void;
 		/** The draft's comments, drawn under the overall review while the footer is open. */
 		drafts?: Snippet;
+		/** What was said before: in earlier reviews, and asked on other versions. */
+		earlier?: Snippet | undefined;
+		/** The agent's notes, counted and brought back. */
+		notes?: Snippet | undefined;
 		/** Finishing the review, drawn last while the footer is open. */
 		finishing?: Snippet;
 		/** How tall the bar is, so the page keeps what has the keyboard clear of it. */
@@ -78,6 +96,16 @@
 	const loaded = $derived(comments.overall !== undefined);
 	const teaser = $derived(teaserOf(comments.overall?.body ?? ''));
 	const unsaved = $derived(comments.overallUnsaved);
+	/** Whether the reviewer's own draft is shown and written here. */
+	const own = $derived(canReview && asOf === undefined);
+	/** What was said before and what the agent left, short. */
+	const aside = $derived([
+		...(earlierOpen > 0
+			? [`${countOf(earlierOpen, 'earlier comment', 'earlier comments')} open`]
+			: []),
+		...(questions > 0 ? [`${countOf(questions, 'question', 'questions')} on other versions`] : []),
+		...(notesWaiting > 0 ? [`${countOf(notesWaiting, 'agent note', 'agent notes')} waiting`] : [])
+	]);
 	const counted = $derived(
 		describeDraft({
 			comments: (comments.saved ?? []).filter((c) => c.kind === 'comment' && c.replyTo === null)
@@ -189,55 +217,52 @@
 </script>
 
 <section
-	class="bar card"
+	class="bar"
 	data-overall-review
 	class:expanded
 	aria-labelledby="{ids}-heading"
-	aria-busy={canReview && !loaded && comments.problem === ''}
+	aria-busy={own && !loaded && comments.problem === ''}
 	bind:offsetHeight={height}
 >
 	<div role="presentation" onkeydown={onFooterKey} onfocusin={keepPage}>
 		<div class="head">
-			<h2 id="{ids}-heading" class="visually-hidden">Your draft review</h2>
+			<h2 id="{ids}-heading" class="visually-hidden">Your review</h2>
 			<button
 				type="button"
 				class="toggle quiet tool"
 				aria-expanded={expanded}
 				aria-controls="{ids}-body"
+				aria-keyshortcuts="v"
 				bind:this={toggle}
 				onclick={() => {
 					onexpand(!expanded);
 				}}
 			>
 				<span class="chevron" aria-hidden="true"></span>
-				Your draft review
-				<kbd aria-hidden="true">v</kbd>
+				Your review
 			</button>
-			{#if !canReview}
-				<span class="teaser muted">Comments are off in this browser</span>
-			{:else if !expanded && loaded}
-				<span class="teaser" class:muted={teaser === undefined}>
-					{#if teaser === undefined}No overall review yet{:else}<VisibleText text={teaser} />{/if}
-				</span>
-			{:else}
-				<span class="teaser"></span>
+			{#if asOf !== undefined}
+				<span class="muted">As of review {asOf}</span>
+			{:else if !canReview}
+				<span class="muted">Comments are off in this browser</span>
 			{/if}
-			{#if canReview && loaded}
+			{#if own && loaded}
+				{#if counted !== ''}<span>{counted}</span>{/if}
 				{#if unsaved}<span class="unsaved">Not saved</span>{/if}
-				<span class="muted">{counted}</span>
-				{#if notesWaiting > 0}
-					<span class="muted">
-						{countOf(notesWaiting, 'agent note', 'agent notes')} waiting
-					</span>
-				{/if}
-				{#if open && comments.finishable}
-					<button type="button" onclick={onfinish}>Finish your review</button>
-				{/if}
+			{/if}
+			<span class="teaser muted">
+				{#if own && loaded && !expanded && teaser !== undefined}<VisibleText text={teaser} />{/if}
+			</span>
+			{#each aside as said (said)}<span class="muted">{said}</span>{/each}
+			{#if own && loaded && open && comments.finishable}
+				<button type="button" onclick={onfinish}>Finish review</button>
 			{/if}
 		</div>
 		<!-- Kept drawn while put away, so nothing in it, such as a post under way, is lost. -->
 		<div class="body" id="{ids}-body" hidden={!expanded} data-footer-body>
-			{#if !canReview}
+			{#if asOf !== undefined}
+				<!-- Nothing is written or finished as of a finished review. -->
+			{:else if !canReview}
 				{#if expanded}<ReviewAccess diff={id} what="comments" />{/if}
 			{:else if comments.problem !== '' && !loaded}
 				<p class="problem" role="alert">{comments.problem}</p>
@@ -316,7 +341,7 @@
 						<p class="problem" role="alert">{writing.problem}</p>
 					{/if}
 					<div class="actions">
-						<button type="submit" class="primary" aria-disabled={blocked}>
+						<button type="submit" aria-disabled={blocked}>
 							{writing.saving ? 'Saving…' : 'Save overall review'}
 						</button>
 						{#if unsaved}
@@ -335,37 +360,37 @@
 					</div>
 				</form>
 			{/if}
-			{#if canReview && loaded}
-				{@render drafts?.()}
-				{@render finishing?.()}
-			{/if}
+			{#if own && loaded}{@render drafts?.()}{/if}
+			{@render earlier?.()}
+			{@render notes?.()}
+			{#if own && loaded}{@render finishing?.()}{/if}
 		</div>
 	</div>
 </section>
 
 <style>
-	/* Held at the foot of the window, or of the bookmarks under it on a narrow one, with nothing showing beneath it. */
+	/* Held at the foot of the window, across it, with nothing showing beneath it. */
 	.bar {
 		position: sticky;
-		bottom: var(--dock-height, 0px);
-		z-index: 2;
-		margin-top: auto;
-		border-bottom: 0;
-		border-radius: var(--radius) var(--radius) 0 0;
-		box-shadow: var(--shadow);
+		bottom: 0;
+		z-index: 3;
+		border-top: 1px solid var(--color-border);
+		background: var(--color-subtle);
 	}
 
 	.head {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-4) var(--space-12);
-		padding: var(--space-8) var(--space-12);
+		gap: var(--space-4) var(--space-16);
+		min-height: 2.75rem;
+		box-sizing: border-box;
+		padding: var(--space-4) var(--space-24);
+		white-space: nowrap;
 	}
 
+	/* A quiet button: its words, not its edge, line up with the page's edge. */
 	.toggle {
-		margin-left: calc(-1 * var(--space-8));
-		padding-inline: var(--space-8);
+		margin-left: calc(-1 * var(--space-12));
 		font-weight: var(--weight-semibold);
 	}
 
@@ -381,7 +406,7 @@
 	}
 
 	.teaser {
-		flex: 1 1 12rem;
+		flex: 1 1 0;
 		min-width: 0;
 		overflow: hidden;
 		white-space: nowrap;
@@ -395,16 +420,41 @@
 
 	/* The whole footer stays under about 60% of the window, so the diff is never swallowed. */
 	.body {
-		max-height: calc(60vh - 2.5rem);
+		max-height: calc(60vh - 2.75rem);
 		overflow-y: auto;
-		padding: 0 var(--space-12) var(--space-12);
+		border-top: 1px solid var(--color-border);
+		background: var(--color-background);
+		padding: var(--space-12) var(--space-24) var(--space-16);
+	}
+
+	/* Readable however wide the window is. */
+	.body > :global(*) {
+		box-sizing: border-box;
+		max-width: 60rem;
+	}
+
+	@media (max-width: 60rem) {
+		.head {
+			flex-wrap: wrap;
+			white-space: normal;
+		}
+
+		.teaser {
+			white-space: nowrap;
+		}
+	}
+
+	@media (max-width: 48rem) {
+		.head,
+		.body {
+			padding-inline: var(--space-16);
+		}
 	}
 
 	form,
 	.closed {
 		display: grid;
 		gap: var(--space-8);
-		max-width: 60rem;
 	}
 
 	p,

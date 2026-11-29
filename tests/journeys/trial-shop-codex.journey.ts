@@ -24,16 +24,16 @@ test.describe('Trial shop sorted by Codex', () => {
 			}
 			initialTitleTop = await journey.verticalPosition(title);
 		});
-		const rail = journey.byRole('complementary', { name: 'Your review' });
-		await journey.expectVisible(journey.within(rail).byText('Agent overview', { exact: true }));
-		await journey.expectVisible(journey.within(rail).byText(/Item prices now round up/));
+		const overview = journey.byRole('region', { name: 'Agent overview' });
+		await journey.expectVisible(journey.within(overview).byText('Agent overview', { exact: true }));
+		await journey.expectVisible(journey.within(overview).byText(/Item prices now round up/));
 		expect(await journey.verticalPosition(title)).toBe(initialTitleTop);
 		await journey.expectVisible(
 			journey.byRole('heading', { level: 2, name: 'Round item prices up to five cents' })
 		);
 		await journey.step('Sections in reading order');
 
-		const groups = journey.byRole('navigation', { name: 'Groups' });
+		const groups = journey.byRole('navigation', { name: 'Sections' });
 		const split = 'Apply a percentage discount to the cart subtotal';
 		await journey.activate(journey.within(groups).byRole('link', { name: split, exact: true }));
 		await journey.expectInView(journey.byRole('heading', { level: 2, name: split }));
@@ -62,10 +62,17 @@ test.describe('Trial shop sorted by Codex', () => {
 		const discountPart = journey
 			.within(groups)
 			.byRole('link', { name: 'src/pricing.ts Part 2 of 2' });
-		await journey.expectHidden(discountPart);
-		await journey.activate(files);
+		// The section being read has its files listed under it.
+		await journey.expectState(files, { expanded: true });
 		await journey.expectVisible(discountPart);
-		await journey.activate(journey.byRole('button', { name: 'By file' }));
+		// On the way to the bar Tab goes through the diff to its end, so another section is read by then.
+		await journey.pickInMenu(
+			journey.byRole('button', { name: /^View/ }),
+			journey.byRole('menuitemradio', { name: 'By file' })
+		);
+		// Its files are then listed on request.
+		await journey.expectState(files, { expanded: false });
+		await journey.activate(files);
 		await journey.activate(discountPart);
 		await journey.expectFocused(
 			journey.within(section).byRole('button', { name: 'src/pricing.ts, part 2 of 2' })
@@ -170,11 +177,11 @@ test.describe('Trial shop sorted by Codex', () => {
 			)
 		);
 		await journey.activate(unsaved.byRole('button', { name: 'Save comment', exact: true }));
-		const draft = journey.within(journey.byRole('region', { name: 'Your draft review' }));
+		const draft = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(draft.byText('1 comment', { exact: true }));
 		await journey.returnToPage();
 		await journey.expectHidden(part);
-		await journey.activate(draft.byRole('button', { name: 'Your draft review', exact: true }));
+		await journey.activate(draft.byRole('button', { name: 'Your review', exact: true }));
 		const listed = journey.within(
 			journey.byRole('article', { name: 'Your comment on src/pricing.ts, After, lines 6–7' })
 		);
@@ -193,7 +200,7 @@ test.describe('Trial shop sorted by Codex', () => {
 
 		// The list counts the lines that are tests apart: the test file, and the
 		// recorded fixture the agent said is a snapshot.
-		await journey.activate(journey.byRole('link', { name: 'Your Delves', exact: true }));
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		const delve = journey.nth(journey.byRole('listitem'), 1);
 		await journey.expectText(

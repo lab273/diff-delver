@@ -47,10 +47,9 @@ test.describe('J0 First run', () => {
 			'No changes in the repository since you opened it.'
 		);
 		// The overview: how far the review has got, every group, and one way to start.
-		const review = journey.byRole('complementary', { name: 'Your review' });
-		await journey.expectText(review, 'Not started: 14 changes to review');
-		await journey.expectText(review, '3 changes ignored, not counted');
-		const groups = journey.within(review).byRole('navigation', { name: 'Groups' });
+		const review = journey.byRole('complementary', { name: 'Outline' });
+		await journey.expectText(review, '0 of 14 reviewed');
+		const groups = journey.within(review).byRole('navigation', { name: 'Sections' });
 		await journey.expectText(groups, 'Not sorted yet');
 		await journey.expectText(groups, 'Ignored');
 		const notSorted = journey.byRole('region', { name: 'Not sorted yet' });
@@ -88,7 +87,7 @@ test.describe('J0 First run', () => {
 			journey.within(cart).byRole('checkbox', { name: 'Reviewed: src/cart.ts' }),
 			{ checked: true }
 		);
-		await journey.expectText(review, '6 of 14 changes reviewed');
+		await journey.expectText(review, '6 of 14 reviewed');
 		const checkout = journey.byRole('article', { name: 'src/checkout.ts' });
 		await journey.expectFocused(
 			journey.within(checkout).byRole('button', { name: 'src/checkout.ts', exact: true })
@@ -136,14 +135,14 @@ test.describe('J0 First run', () => {
 		await journey.activate(checkoutTick, 'Space');
 		await journey.expectState(checkoutTick, { checked: true });
 		await journey.expectFocused(checkoutTick);
-		await journey.expectText(review, '9 of 14 changes reviewed');
+		await journey.expectText(review, '9 of 14 reviewed');
 		await journey.press('Space');
 		await journey.expectState(checkoutTick, { checked: false });
-		await journey.expectText(review, '6 of 14 changes reviewed');
+		await journey.expectText(review, '6 of 14 reviewed');
 		await journey.press('Space');
 		await journey.expectState(checkoutTick, { checked: true });
 		await journey.expectFocused(checkoutTick);
-		await journey.expectText(review, '9 of 14 changes reviewed');
+		await journey.expectText(review, '9 of 14 reviewed');
 		// r on a file already reviewed leaves its tick alone and only goes on.
 		await journey.press('r');
 		const discount = journey.byRole('article', { name: 'src/discount.ts' });
@@ -151,7 +150,7 @@ test.describe('J0 First run', () => {
 			journey.within(discount).byRole('button', { name: 'src/discount.ts', exact: true })
 		);
 		await journey.expectState(checkoutTick, { checked: true });
-		await journey.expectText(review, '9 of 14 changes reviewed');
+		await journey.expectText(review, '9 of 14 reviewed');
 		// It says so, so that nobody takes the move for a tick of the next file.
 		await journey.expectVisible(
 			journey.byText('src/checkout.ts is already reviewed.', { exact: true })
@@ -165,10 +164,12 @@ test.describe('J0 First run', () => {
 				{ exact: true }
 			)
 		);
-		await journey.expectText(review, 'Everything reviewed: 14 changes');
+		await journey.expectText(review, 'Everything reviewed');
+		// The one next step is now finishing the review.
+		await journey.expectVisible(journey.within(review).byRole('button', { name: 'Finish review' }));
 		await journey.step('Everything is reviewed');
 
-		await journey.activate(journey.byRole('link', { name: 'See all your Delves' }));
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		const listed = journey.nth(journey.byRole('listitem'), 1);
 		await journey.expectVisible(

@@ -120,7 +120,7 @@ test.describe('J17 Choose commits to review', () => {
 		await journey.step('The whole branch opened');
 
 		// Both are in the list of diffs, each under the name its page has.
-		await journey.activate(journey.byRole('link', { name: 'See all your Delves' }));
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		await journey.expectVisible(journey.byRole('link', { name: run }));
 		await journey.expectVisible(

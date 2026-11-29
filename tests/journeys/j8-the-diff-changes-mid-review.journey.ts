@@ -19,7 +19,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.open(first.address);
 		const status = journey.byRole('status');
 		await journey.expectText(status, 'No changes in the repository since you opened it.');
-		const review = journey.byRole('complementary', { name: 'Your review' });
+		const review = journey.byRole('complementary', { name: 'Outline' });
 
 		const cartTick = journey.byRole('checkbox', { name: 'Reviewed: src/cart.ts' });
 		const checkoutTick = journey.byRole('checkbox', { name: 'Reviewed: src/checkout.ts' });
@@ -27,7 +27,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectState(cartTick, { checked: true });
 		await journey.activate(checkoutTick, 'Space');
 		await journey.expectState(checkoutTick, { checked: true });
-		await journey.expectText(review, '9 of 14 changes reviewed');
+		await journey.expectText(review, '9 of 14 reviewed');
 
 		// Running the command again opens the same diff in another tab, where the
 		// discount is ticked: everything is reviewed there.
@@ -35,8 +35,8 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectState(discountTick, { checked: false });
 		const again = await journey.command([], shop);
 		await journey.inAnotherTab(again.address, async (tab) => {
-			const tabReview = tab.byRole('complementary', { name: 'Your review' });
-			await tab.expectText(tabReview, '9 of 14 changes reviewed');
+			const tabReview = tab.byRole('complementary', { name: 'Outline' });
+			await tab.expectText(tabReview, '9 of 14 reviewed');
 			const tabTick = tab.byRole('checkbox', { name: 'Reviewed: src/discount.ts' });
 			await tab.activate(tabTick, 'Space');
 			await tab.expectState(tabTick, { checked: true });
@@ -48,7 +48,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.press('Space');
 		await journey.expectState(checkoutTick, { checked: false });
 		await journey.expectState(discountTick, { checked: true });
-		await journey.expectText(review, '11 of 14 changes reviewed');
+		await journey.expectText(review, '11 of 14 reviewed');
 		// Unticked in yet another tab, the discount is shown unticked here as soon as the
 		// reviewer comes back, with nothing moved: focus is still on the checkout's box.
 		await journey.inAnotherTab((await journey.command([], shop)).address, async (tab) => {
@@ -59,20 +59,28 @@ test.describe('J8 The diff changes mid-review', () => {
 		});
 		await journey.returnToPage();
 		await journey.expectState(discountTick, { checked: false });
-		await journey.expectText(review, '6 of 14 changes reviewed');
+		await journey.expectText(review, '6 of 14 reviewed');
 		await journey.expectFocused(checkoutTick);
 		await journey.press('Space');
 		await journey.expectState(checkoutTick, { checked: true });
-		await journey.expectText(review, '9 of 14 changes reviewed');
+		await journey.expectText(review, '9 of 14 reviewed');
 
 		// The reviewer edits the checkout close to the change they ticked, and comes back.
 		await journey.editFile(shop, 'src/checkout.ts', `${CHECKOUT_EDITED_AGAIN.join('\n')}\n`);
 		await journey.returnToPage();
+		// The bar says so, short, with the one thing to do; its words say the rest.
+		const changedWords = journey.byRole('button', { name: '1 file changed' });
+		await journey.expectVisible(changedWords);
+		await journey.step('The files have changed');
+		await journey.activate(changedWords);
 		const changed = journey.byRole('region', { name: 'Your files have changed' });
 		await journey.expectText(changed, 'Update to see the 1 file that changed as they are now.');
-		await journey.step('The files have changed');
+		await journey.step('What changed, in full');
+		await journey.press('Escape');
+		await journey.expectHidden(changed);
+		await journey.expectFocused(changedWords);
 
-		await journey.activate(journey.within(changed).byRole('button', { name: 'Update' }));
+		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
 		const updated = journey.byRole('region', { name: 'Updated to version 2 just now' });
 		await journey.expectFocused(
 			journey.byRole('heading', { name: 'Updated to version 2 just now' })
@@ -98,7 +106,7 @@ test.describe('J8 The diff changes mid-review', () => {
 				.within(journey.byRole('article', { name: 'src/discount.ts' }))
 				.byText('export function discount(sum: number, code: string): number {')
 		);
-		await journey.expectText(review, '7 of 16 changes reviewed');
+		await journey.expectText(review, '7 of 16 reviewed');
 		await journey.tabTo(
 			journey.within(checkout).byRole('button', { name: 'src/checkout.ts', exact: true })
 		);
@@ -106,9 +114,11 @@ test.describe('J8 The diff changes mid-review', () => {
 
 		// Only what is left: the cart, reviewed, is put out of the way.
 		await journey.press('u');
-		await journey.expectState(journey.byRole('button', { name: 'Only what I have not reviewed' }), {
-			pressed: true
-		});
+		await journey.expectVisible(
+			journey.byRole('button', {
+				name: 'View: filtered, showing only what you have not reviewed'
+			})
+		);
 		await journey.expectHidden(journey.byRole('article', { name: 'src/cart.ts' }));
 		await journey.expectVisible(checkout);
 		await journey.expectVisible(journey.byRole('article', { name: 'src/discount.ts' }));
@@ -137,7 +147,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		);
 		await journey.activate(discountTick, 'Space');
 		await journey.expectState(discountTick, { checked: false });
-		await journey.expectText(review, '7 of 16 changes reviewed');
+		await journey.expectText(review, '7 of 16 reviewed');
 
 		// The command updates the diff while the page is left on version 2: a tick
 		// sent from it changes nothing, and the page says so and offers the new version.
@@ -154,8 +164,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		// nothing. Pressed again while the first press waits for its answer, r is
 		// refused once, not once a press.
 		await journey.returnToPage();
-		const newer = journey.byRole('region', { name: 'This Delve has a newer version' });
-		await journey.expectText(newer, 'It was updated to version 3 while this page was open');
+		await journey.expectVisible(journey.byRole('button', { name: 'Version 3 is newer' }));
 		const marking = await journey.holdTick();
 		await journey.press('r');
 		await marking.requested;
@@ -210,12 +219,14 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectFocused(box.byRole('textbox', { name: 'Comment', exact: true }));
 		await journey.type('Is this still needed?');
 		await journey.activate(box.byRole('button', { name: 'Save comment', exact: true }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(bar.byText('1 comment', { exact: true }));
 
 		// The changes are committed: the page keeps the diff and offers the commit.
 		await journey.commitAll(shop, 'Round prices and add discounts');
 		await journey.returnToPage();
+		const nothingWords = journey.byRole('button', { name: 'Nothing left to review' });
+		await journey.activate(nothingWords);
 		const nothing = journey.byRole('region', { name: 'Nothing is left to review here' });
 		await journey.expectText(nothing, 'have most likely been committed');
 		await journey.expectVisible(
@@ -226,19 +237,24 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.step('Nothing is left to review');
 
 		await journey.activate(journey.within(nothing).byRole('button', { name: 'Close this Delve' }));
-		const closed = journey.byRole('region', { name: 'This Delve is closed' });
-		await journey.expectText(closed, 'You closed this Delve. You can still read it.');
 		// The button went with its notice: focus is on the notice that took its place.
-		await journey.expectFocused(journey.byRole('heading', { name: 'This Delve is closed' }));
+		const closed = journey.byRole('button', { name: 'This Delve is closed' });
+		await journey.expectFocused(closed);
+		await journey.press('Enter');
+		await journey.expectText(
+			journey.byRole('region', { name: 'This Delve is closed' }),
+			'You closed this Delve. You can still read it.'
+		);
 		await journey.step('The diff is closed');
+		await journey.press('Escape');
 
 		// Nor can its overall review be written, nor its draft finished: `v` opens the
 		// draft to say so, with no box and no way to finish.
 		await journey.press('v');
-		await journey.expectState(bar.byRole('button', { name: 'Your draft review', exact: true }), {
+		await journey.expectState(bar.byRole('button', { name: 'Your review', exact: true }), {
 			expanded: true
 		});
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
 			finish.byText(
 				'This Delve is closed, so your 1 comment cannot be finished. Reopen it to finish it as review 1.'
@@ -252,15 +268,12 @@ test.describe('J8 The diff changes mid-review', () => {
 			)
 		);
 		await journey.expectHidden(bar.byRole('textbox'));
-		await journey.expectHidden(bar.byRole('button', { name: 'Finish your review' }));
-		await journey.expectFocused(journey.byRole('heading', { name: 'This Delve is closed' }));
+		await journey.expectHidden(bar.byRole('button', { name: 'Finish review' }));
+		await journey.expectFocused(closed);
 		await journey.step('The overall review of a closed diff');
 
-		await journey.activate(journey.within(closed).byRole('button', { name: 'Reopen this Delve' }));
+		await journey.activate(journey.byRole('button', { name: 'Reopen', exact: true }));
 		await journey.expectHidden(closed);
-		await journey.expectVisible(nothing);
-		await journey.expectFocused(
-			journey.byRole('heading', { name: 'Nothing is left to review here' })
-		);
+		await journey.expectFocused(nothingWords);
 	});
 });

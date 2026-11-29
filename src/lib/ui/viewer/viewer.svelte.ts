@@ -395,6 +395,14 @@ export class Viewer {
 	overview = $state<DiffPage['overview']>(null);
 	/** The agent's notes on this version, dismissed ones too; promoted ones are comments by then. */
 	notes = $state.raw<DiffPage['notes']>([]);
+	/** The first note waiting in reading order, which says what a note is. */
+	readonly firstNote = $derived.by(() => {
+		const waiting = this.notes.filter((n) => !n.dismissed).map((n) => n.anchor.path);
+		const first = this.parts.find((p) => waiting.includes(p.part.path))?.part.path;
+		return this.notes
+			.filter((n) => !n.dismissed && n.anchor.path === first)
+			.sort((a, b) => a.anchor.first - b.anchor.first)[0]?.id;
+	});
 	/** On a version with no notes, what to say of an earlier version's. */
 	earlierNotes = $state.raw<DiffPage['earlierNotes']>(null);
 	/** Whether the agent's notes are drawn at their lines; the person's setting. */
@@ -652,7 +660,7 @@ export class Viewer {
 	/** What is left to read, the agent's unread overview and summaries among it. */
 	get toRead(): ToRead {
 		return {
-			overviewUnread: this.overview !== null && !this.#isRead({ kind: 'overview' }, this.overview),
+			overviewUnread: this.overviewUnread,
 			groups: this.groups.map((group) => {
 				const place = sectionOf(group.key);
 				return {
@@ -676,6 +684,11 @@ export class Viewer {
 	 */
 	nextUnreadPlace(from: ReadingPlace | undefined = this.here()): ReadingPlace | undefined {
 		return nextUnreadPlace(this.toRead, from);
+	}
+
+	/** Whether the agent wrote an overview the person has not read. */
+	get overviewUnread(): boolean {
+		return this.overview !== null && !this.#isRead({ kind: 'overview' }, this.overview);
 	}
 
 	/** Where the person is: the summary the page took them to, or the part they are on. */

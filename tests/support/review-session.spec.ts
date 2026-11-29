@@ -50,16 +50,14 @@ test('a cross-site MCP link opens the Delve with or without review access in the
 			}
 
 			await followFromAnotherSite(page, await link());
-			const notice = page.getByRole('region', { name: 'Comments are off in this browser' });
+			const notice = page.getByRole('button', { name: 'Comments are off', exact: true });
 			await expect(notice).toBeVisible();
-			await expect(
-				notice.getByRole('button', { name: 'Turn on comments in this browser' })
-			).toBeVisible();
-			await expect(page.getByText('No comments yet', { exact: true })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'Turn on', exact: true })).toBeVisible();
+			await expect(page.getByText('No comments yet. To write one')).toHaveCount(0);
 			const delve = page.url();
 
 			// The list of Delves says the same of deleting, and offers no Delete until it may.
-			await page.getByRole('link', { name: 'See all your Delves' }).click();
+			await page.getByRole('link', { name: 'diff delver' }).click();
 			await expect(
 				page
 					.getByRole('region', { name: 'Deleting is off in this browser' })
@@ -88,7 +86,7 @@ test('a cross-site MCP link opens the Delve with or without review access in the
 			await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
 			await expect(notice).toHaveCount(0);
 			await expect(page).toHaveURL(delve);
-			const drafts = page.getByRole('button', { name: 'Your draft review', exact: true });
+			const drafts = page.getByRole('button', { name: 'Your review', exact: true });
 			await expect(drafts).toBeVisible();
 			await drafts.click();
 			await expect(page.getByText('No comments yet. To write one')).toBeVisible();

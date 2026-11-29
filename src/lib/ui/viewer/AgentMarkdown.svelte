@@ -6,7 +6,7 @@
 	const html = $derived(renderAgentMarkdown(markdown));
 </script>
 
-<div class="agent-prose">
+<div class="agent-prose" class:headed={label !== undefined}>
 	{#if label !== undefined}
 		<p class="label">{label}</p>
 	{/if}
@@ -19,6 +19,13 @@
 		max-width: var(--measure);
 		margin-block: var(--space-8) var(--space-12);
 		overflow-wrap: anywhere;
+	}
+
+	/* The agent's, marked by more than the colour of its name. */
+	.headed {
+		margin-top: 0;
+		padding-left: var(--space-12);
+		border-left: 3px solid var(--color-agent);
 	}
 
 	.label {

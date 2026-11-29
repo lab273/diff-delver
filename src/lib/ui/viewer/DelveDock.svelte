@@ -1,0 +1,159 @@
+<!--
+	What a Delve's dock holds (`OverallReview.svelte`): the draft's comments, the
+	threads of earlier reviews, the questions for the agent asked on another
+	version, the agent's notes and finishing the review. As of a finished review
+	it is drawn only when something had been said.
+-->
+<script lang="ts">
+	import type { DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
+	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
+	import AgentNotes from './AgentNotes.svelte';
+	import AgentRequest from './AgentRequest.svelte';
+	import CommentList from './CommentList.svelte';
+	import type { CommentPlace, Comments, Writing } from './comments.svelte.ts';
+	import EarlierThreads from './EarlierThreads.svelte';
+	import FinishReview from './FinishReview.svelte';
+	import OverallReview from './OverallReview.svelte';
+	import type { Viewer } from './viewer.svelte.ts';
+
+	let {
+		viewer,
+		comments,
+		pullRequest,
+		canReview,
+		writable,
+		asOf,
+		expanded,
+		byFile,
+		onexpand,
+		onfinish,
+		onlisted,
+		onthread,
+		onfinished,
+		showNewer,
+		control = $bindable(),
+		height = $bindable(0)
+	}: {
+		viewer: Viewer;
+		comments: Comments;
+		/** The pull request the Delve follows, to post its reviews to. */
+		pullRequest: PullRequestRef | undefined;
+		canReview: boolean;
+		/** Whether the Delve is open and shown as it is now. */
+		writable: boolean;
+		/** The finished review the page shows the Delve as of. */
+		asOf: ReviewNumber | undefined;
+		expanded: boolean;
+		/** The diff's lines are not shown, as in the list of files. */
+		byFile: boolean;
+		onexpand: (expanded: boolean) => void;
+		onfinish: () => void;
+		/** Goes to what the list of the draft's comments lists. */
+		onlisted: (place: CommentPlace, what: DraftCommentView | Writing) => void;
+		onthread: (thread: EarlierThreadView) => void;
+		onfinished: () => void;
+		showNewer: () => void;
+		/** The list of comments' heading, which takes the keyboard when what had it is gone. */
+		control?: HTMLElement | undefined;
+		height?: number;
+	} = $props();
+
+	const summary = $derived(viewer.summary);
+	const open = $derived(summary.state.kind === 'open');
+	const waiting = $derived(viewer.notes.filter((n) => !n.dismissed).length);
+	const shown = $derived(canReview && viewer.threads.length > 0);
+	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
+</script>
+
+{#if asOf === undefined || shown || otherVersions.length > 0}
+	<OverallReview
+		id={summary.id}
+		{comments}
+		{open}
+		{canReview}
+		{expanded}
+		notesWaiting={asOf === undefined ? waiting : 0}
+		earlierOpen={shown
+			? viewer.threads.filter(
+					(t) => t.status !== 'resolved' && comments.resolutionOf(t.id) !== true
+				).length
+			: 0}
+		questions={otherVersions.length}
+		{asOf}
+		{onexpand}
+		{onfinish}
+		bind:height
+	>
+		{#snippet drafts()}
+			{#key summary.id}
+				<CommentList
+					{comments}
+					version={summary.version}
+					{open}
+					diffHidden={byFile}
+					{showNewer}
+					ongo={onlisted}
+					bind:control
+				/>
+			{/key}
+		{/snippet}
+		{#snippet earlier()}
+			{#if shown}
+				<EarlierThreads
+					threads={viewer.threads}
+					drawn={new Set(viewer.parts.map((part) => part.part.path))}
+					{comments}
+					shown={viewer.version}
+					act={writable}
+					{asOf}
+					ongo={onthread}
+					{showNewer}
+				/>
+			{/if}
+			{#if otherVersions.length > 0}
+				<section class="other-requests" aria-labelledby="other-requests-heading">
+					<h3 id="other-requests-heading">Questions for the agent on other versions</h3>
+					{#each otherVersions as request (request.id)}
+						<p class="asked-on muted">Asked on version {request.version}</p>
+						<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+					{/each}
+				</section>
+			{/if}
+		{/snippet}
+		{#snippet notes()}
+			{#if asOf === undefined && (viewer.notes.length > 0 || viewer.earlierNotes !== null)}
+				<AgentNotes
+					{waiting}
+					dismissed={viewer.notes.filter((n) => n.dismissed).length}
+					earlier={viewer.earlierNotes}
+					act={canReview && writable}
+					onrestore={() => viewer.changeNotes({ action: 'bring-back' })}
+				/>
+			{/if}
+		{/snippet}
+		{#snippet finishing()}
+			{#key summary.id}
+				<FinishReview
+					id={summary.id}
+					{pullRequest}
+					{comments}
+					version={summary.version}
+					{open}
+					{onfinished}
+				/>
+			{/key}
+		{/snippet}
+	</OverallReview>
+{/if}
+
+<style>
+	.other-requests {
+		margin-block: var(--space-12);
+	}
+
+	.asked-on {
+		margin: var(--space-8) 0 0;
+		font-size: var(--size-small);
+	}
+</style>

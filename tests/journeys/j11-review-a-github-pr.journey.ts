@@ -73,6 +73,7 @@ test.describe('J11 Review a GitHub PR', () => {
 			`${title} in shop, updated to the pull request as it is now on GitHub (version 2).`
 		);
 		await journey.returnToPage();
+		await journey.activate(journey.byRole('button', { name: 'Version 2 is newer' }));
 		const newer = journey.byRole('region', { name: 'This Delve has a newer version' });
 		await journey.expectText(newer, 'It was updated to version 2 while this page was open');
 		await journey.activate(
@@ -102,7 +103,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectFocused(box.byRole('textbox', { name: 'Comment', exact: true }));
 		await journey.type('Read the coupons from settings.');
 		await journey.activate(box.byRole('button', { name: 'Save comment', exact: true }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(bar.byText('1 comment', { exact: true }));
 		await journey.press('v');
 		await journey.expectFocused(
@@ -114,12 +115,12 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.press('Escape');
 
 		// From the bar to finishing, which on a pull request offers to post to it.
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		const post = finish.byRole('button', { name: 'Finish and post to GitHub', exact: true });
 		await journey.expectFocused(post);
 		await journey.expectText(
-			journey.byRole('region', { name: 'Finish your review' }),
+			journey.byRole('region', { name: 'Finish review' }),
 			'It is posted to acme/shop#7 on GitHub as one review from your GitHub account'
 		);
 		const asComment = finish.byRole('radio', { name: 'Comment', exact: true });
@@ -163,7 +164,7 @@ test.describe('J11 Review a GitHub PR', () => {
 				.within(journey.byRole('form', { name: 'New comment on After, line 1', exact: true }))
 				.byRole('button', { name: 'Save comment', exact: true })
 		);
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		await journey.expectFocused(post);
 		const asDraft = finish.byRole('checkbox', { name: 'Post as a draft on GitHub', exact: true });
 		await journey.activate(asDraft, 'Space');
@@ -180,7 +181,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.step('Posting as a draft on GitHub');
 
 		// Put away and opened again, the draft keeps what was chosen for posting.
-		const draftToggle = bar.byRole('button', { name: 'Your draft review', exact: true });
+		const draftToggle = bar.byRole('button', { name: 'Your review', exact: true });
 		await journey.activate(draftToggle);
 		await journey.expectState(draftToggle, { expanded: false });
 		await journey.activate(draftToggle);
@@ -203,9 +204,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.step('Posted as a draft on GitHub');
 
 		// The list of Delves links to the pull request on GitHub too.
-		await journey.activate(
-			journey.within(journey.byRole('banner')).byRole('link', { name: 'Your Delves', exact: true })
-		);
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		await journey.expectVisible(journey.byRole('link', { name: title, exact: true }));
 		const listed = journey.byRole('link', { name: 'Pull request #7 on GitHub', exact: true });

@@ -5,7 +5,7 @@
 	own comments and flags, since it comes after their reading.
 
 	While the Delve is open, a browser that may write the draft can dismiss it
-	with one press (the list above the diff brings dismissed notes back), or
+	with one press (the dock brings dismissed notes back), or
 	promote it into the review: a comment of the reviewer's own on the same
 	lines, quoting the agent's words, which they can then edit. On a closed
 	Delve it is only read.
@@ -18,11 +18,14 @@
 
 	let {
 		note,
+		explain = false,
 		act,
 		ondismiss,
 		onpromote
 	}: {
 		note: AgentNoteView;
+		/** Says what a note is, as on the first one that waits. */
+		explain?: boolean;
 		/** Whether it can be dismissed or promoted here: the Delve is open, and this browser may write the draft. */
 		act: boolean;
 		/** Dismisses it; what went wrong, in words, or undefined. */
@@ -56,6 +59,11 @@
 		<span>{lines}</span>
 	</p>
 	<AgentMarkdown markdown={note.text} />
+	{#if explain}
+		<p class="explain muted">
+			A pointer from the agent. It is not in your review unless you promote it.
+		</p>
+	{/if}
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}
 	{#if act}
 		<p class="actions">
@@ -82,6 +90,11 @@
 </article>
 
 <style>
+	.explain {
+		margin: 0;
+		font-size: var(--size-small);
+	}
+
 	.note {
 		max-width: var(--measure);
 		margin: var(--space-8) var(--space-12);

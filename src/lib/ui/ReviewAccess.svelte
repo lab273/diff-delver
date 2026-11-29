@@ -22,12 +22,15 @@
 
 	let {
 		diff,
-		what
+		what,
+		plain = false
 	}: {
 		/** The Delve to open in the new window, or null for the list of Delves. */
 		diff: ReportId | null;
 		/** What the page would offer here: comments on a Delve, deleting in the list of them. */
 		what: 'comments' | 'deleting';
+		/** Without an edge of its own, as among a bar's notices. */
+		plain?: boolean;
 	} = $props();
 
 	const off = $derived(what === 'comments' ? 'Comments are' : 'Deleting is');
@@ -41,7 +44,7 @@
 		| { readonly kind: 'failed'; readonly message: string };
 	let asked = $state<Asked>({ kind: 'not-yet' });
 
-	async function turnOn(): Promise<void> {
+	export async function turnOn(): Promise<void> {
 		if (asked.kind === 'asking') return;
 		asked = { kind: 'asking' };
 		const window = await pageClient().openReviewWindow(diff);
@@ -81,7 +84,7 @@
 	});
 </script>
 
-<Notice heading="{off} off in this browser">
+<Notice heading="{off} off in this browser" {plain}>
 	<p>
 		This page was opened from a link, so you can read {what === 'comments' ? 'and tick ' : ''}here,
 		but not {what === 'comments' ? 'comment' : 'delete a Delve'} yet. Press the button and diff delver

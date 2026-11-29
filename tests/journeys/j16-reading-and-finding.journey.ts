@@ -29,20 +29,28 @@ test.describe('J16 Reading and finding', () => {
 		await journey.step('Marks over colours');
 
 		// Colours can be switched off, for every diff; the code is then plain.
-		const colours = journey.byRole('button', { name: 'Colour the code' });
-		await journey.activate(colours);
-		await journey.expectState(colours, { pressed: false });
+		const view = journey.byRole('button', { name: /^View/ });
+		const colours = journey.byRole('menuitemcheckbox', { name: 'Colour the code' });
+		await journey.pickInMenu(view, colours);
+		await journey.expectState(colours, { checked: false });
+		await journey.step('The View menu');
+		await journey.press('Escape');
+		await journey.expectFocused(view);
 		await journey.step('Code shown plain');
-		await journey.activate(colours);
-		await journey.expectState(colours, { pressed: true });
+		await journey.pickInMenu(view, colours);
+		await journey.expectState(colours, { checked: true });
+		// The page's own keys work with the menu open, and it shows what they change.
+		const sideBySide = journey.byRole('menuitemradio', { name: 'Side by side' });
+		await journey.press('s');
+		await journey.expectState(sideBySide, { checked: true });
+		await journey.press('s');
+		await journey.expectState(sideBySide, { checked: false });
+		await journey.press('Escape');
 
 		// Side by side: before on the left, after on the right, a removed run beside
 		// the added run that replaces it, a line with nothing in its place beside an
 		// empty cell, and unchanged lines opened across both sides.
 		await journey.press('s');
-		await journey.expectState(journey.byRole('button', { name: 'Side by side' }), {
-			pressed: true
-		});
 		await journey.tabTo(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
 		const pairs = journey.byRole('article', { name: 'src/pairs.ts' });
 		await journey.expectFocused(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
@@ -68,9 +76,10 @@ test.describe('J16 Reading and finding', () => {
 		// among the real change, a hunk with nothing else says so, and the file says
 		// how many are hidden and that marking it reviewed covers them.
 		await journey.press('w');
-		await journey.expectState(journey.byRole('button', { name: 'Hide white-space changes' }), {
-			pressed: true
-		});
+		// View says what it hides, so a filter is never a mystery.
+		await journey.expectVisible(
+			journey.byRole('button', { name: 'View: filtered, white-space changes hidden' })
+		);
 		await journey.press('j');
 		await journey.press('j');
 		const total = journey.byRole('article', { name: 'tools/total.ts' });
@@ -96,8 +105,8 @@ test.describe('J16 Reading and finding', () => {
 			{ checked: true }
 		);
 		await journey.expectText(
-			journey.byRole('complementary', { name: 'Your review' }),
-			'12 of 40 changes reviewed'
+			journey.byRole('complementary', { name: 'Outline' }),
+			'12 of 40 reviewed'
 		);
 
 		// Where white space is part of what a file says, as in YAML, the file says
@@ -214,8 +223,7 @@ test.describe('J16 Reading and finding', () => {
 		// with what is in the box, searched again in the new version.
 		await journey.editFile(reading, 'notes/words.md', 'Numbers are words, as the lexer says.\n');
 		await journey.returnToPage();
-		const changed = journey.byRole('region', { name: 'Your files have changed' });
-		await journey.activate(journey.within(changed).byRole('button', { name: 'Update' }));
+		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
 		const updated = journey.byRole('heading', { name: 'Updated to version 2 just now' });
 		await journey.expectFocused(updated);
 		await journey.expectText(found, '2 matches in 2 files. Press Enter to go to the first.');
@@ -244,8 +252,9 @@ test.describe('J16 Reading and finding', () => {
 		const savedRow = journey.within(pairs).byRole('row', { name: /export const price2 = 20;/ });
 		await journey.expectInView(savedRow);
 		await journey.press('b');
-		const bookmark = journey.byRole('button', { name: 'Return to bookmark src/pairs.ts' });
-		await journey.expectVisible(bookmark);
+		await journey.expectVisible(journey.byText(/^Bookmarked src\/pairs\.ts, line \d+\./));
+		const more = journey.byRole('button', { name: 'More', exact: true });
+		const bookmark = journey.byRole('menuitem', { name: 'Return to bookmark src/pairs.ts' });
 		await journey.step('A bookmarked reading place');
 
 		await journey.activate(
@@ -258,7 +267,7 @@ test.describe('J16 Reading and finding', () => {
 		await journey.expectText(found, '1 match in 1 file. Press Enter to go to the first.');
 		await journey.press('Enter');
 		await journey.expectInView(journey.within(total).byText('Math.round', { exact: false }));
-		await journey.activate(bookmark);
+		await journey.pickInMenu(more, bookmark);
 		await journey.expectHidden(search);
 		await journey.expectFocused(savedRow);
 		await journey.expectInView(savedRow);
@@ -266,7 +275,10 @@ test.describe('J16 Reading and finding', () => {
 
 		// A fresh page in the same tab keeps the bookmark, even with a different layout.
 		await journey.open(await journey.address());
+		await journey.activate(more);
 		await journey.expectVisible(bookmark);
+		await journey.step('The More menu');
+		await journey.press('Escape');
 		await journey.press('s');
 		await journey.press('Shift+KeyB');
 		await journey.expectFocused(savedRow);
@@ -312,7 +324,6 @@ test.describe('J16 Reading and finding', () => {
 		const oldLine = journey.within(lexer).byRole('row', { name: /Numbers are words too/ });
 		await journey.expectFocused(oldLine);
 		await journey.expectInView(oldLine);
-		await journey.expectVisible(bookmark);
 		await journey.press('Shift+KeyB');
 		await journey.expectFocused(savedRow);
 
@@ -410,7 +421,10 @@ test.describe('J16 Reading and finding', () => {
 		await journey.expectFocused(nameOf('app/models.py'));
 
 		// In the list by file there is no file to be on, so r says how to mark one there.
-		await journey.activate(journey.byRole('button', { name: 'By file' }));
+		await journey.pickInMenu(
+			journey.byRole('button', { name: /^View/ }),
+			journey.byRole('menuitemradio', { name: 'By file' })
+		);
 		await journey.press('r');
 		await journey.expectVisible(
 			journey.byText(

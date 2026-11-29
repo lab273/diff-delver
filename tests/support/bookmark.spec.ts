@@ -1,10 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
 import { makeJourneyWorld } from './journey-world.ts';
 
 test.use({ viewport: { width: 420, height: 660 }, hasTouch: true });
 
-// Journeys use the keyboard. Exercise the fixed reading controls with a touch screen.
+/**
+ * A touch where a control is. Playwright's own `tap` first scrolls the page as
+ * if a control kept at the top of the screen were behind what is kept there.
+ */
+async function touch(control: Locator): Promise<void> {
+	await expect(control).toBeInViewport({ ratio: 1 });
+	const box = await control.boundingBox();
+	if (box === null) throw new Error('The control is not on the page.');
+	await control.page().touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+// Journeys use the keyboard. Exercise the bookmark in the More menu with a touch screen.
 test('bookmarks an expanded unchanged line by touch and restores a bounded window', async ({
 	page
 }) => {
@@ -27,18 +38,20 @@ test('bookmarks an expanded unchanged line by touch and restores a bounded windo
 		await row.evaluate((element) => {
 			element.scrollIntoView({ block: 'start' });
 			const header = element.closest('article')?.querySelector('header');
+			// The browser itself keeps the bar clear.
 			window.scrollBy(0, 1 - (header?.getBoundingClientRect().height ?? 0));
 		});
-		const save = page.getByRole('button', { name: 'Bookmark this spot' });
-		await expect(save).toBeInViewport({ ratio: 1 });
+		const more = page.getByRole('button', { name: 'More', exact: true });
+		const save = page.getByRole('menuitem', { name: 'Bookmark this spot' });
 		const before = await page.evaluate(() => window.scrollY);
-		await save.tap();
+		await touch(more);
+		await touch(save);
 		expect(await page.evaluate(() => window.scrollY)).toBe(before);
 
 		await page.reload();
-		const back = page.getByRole('button', { name: `Return to bookmark ${path}` });
-		await expect(back).toBeInViewport({ ratio: 1 });
-		await back.tap();
+		const back = page.getByRole('menuitem', { name: `Return to bookmark ${path}` });
+		await touch(more);
+		await touch(back);
 		await expect(row).toBeFocused();
 		await expect(row).toBeInViewport({ ratio: 1 });
 		await expect(file.getByRole('row', { name: /context 70$/ })).toBeVisible();
@@ -76,15 +89,17 @@ test('uses visible code ahead of the bottom of the preceding file', async ({ pag
 		await page.evaluate(() => document.fonts.ready.then(() => undefined));
 		// Leave a few pixels of the first file's collapsed context footer in view.
 		await first.evaluate((element) => {
-			window.scrollBy(0, element.getBoundingClientRect().bottom - 8);
+			const bar = document.querySelector('body header');
+			window.scrollBy(
+				0,
+				element.getBoundingClientRect().bottom - 8 - (bar?.getBoundingClientRect().height ?? 0)
+			);
 		});
 		await expect(first).toBeInViewport();
-		await expect(first.getByRole('row', { name: /context 3$/ })).not.toBeInViewport();
 		await expect(second.getByRole('row', { name: /after B$/ })).toBeInViewport();
-		const save = page.getByRole('button', { name: 'Bookmark this spot' });
-		await expect(save).toBeInViewport({ ratio: 1 });
-		await save.tap();
-		await expect(page.getByRole('button', { name: 'Return to bookmark b.txt' })).toBeVisible();
+		await touch(page.getByRole('button', { name: 'More', exact: true }));
+		await touch(page.getByRole('menuitem', { name: 'Bookmark this spot' }));
+		await expect(page.getByText(/^Bookmarked b\.txt, line/)).toBeVisible();
 	} finally {
 		await world.close();
 	}
@@ -119,13 +134,16 @@ test('explains when the bookmarked section is filtered but another part of the f
 			element.scrollIntoView({ block: 'start' });
 			window.scrollBy(0, 1);
 		});
-		await page.getByRole('button', { name: 'Bookmark this spot' }).tap();
+		const more = page.getByRole('button', { name: 'More', exact: true });
+		await touch(more);
+		await touch(page.getByRole('menuitem', { name: 'Bookmark this spot' }));
 		await prices.getByRole('checkbox', { name: 'Reviewed: src/pairs.ts' }).check();
-		await page.getByRole('button', { name: 'Only what I have not reviewed' }).click();
+		await page.keyboard.press('u');
 		await expect(prices).toBeHidden();
 		await expect(page.getByRole('article', { name: file })).toBeVisible();
-		await page.getByRole('button', { name: 'Return to bookmark src/pairs.ts' }).tap();
-		await expect(page.getByRole('group', { name: 'Reading bookmark' })).toContainText(
+		await touch(more);
+		await touch(page.getByRole('menuitem', { name: 'Return to bookmark src/pairs.ts' }));
+		await expect(page.locator('.said')).toContainText(
 			'The filters hide the bookmarked line in src/pairs.ts. Show everything to return to it.'
 		);
 	} finally {

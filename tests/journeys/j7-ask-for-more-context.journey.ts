@@ -124,8 +124,11 @@ test.describe('J7 Ask for more context', () => {
 		await journey.press('Tab');
 		await journey.expectFocused(box.byRole('textbox', { name: 'Or ask in your own words' }));
 		await journey.type('Is a code ever upper case?');
-		await journey.activate(journey.byRole('button', { name: 'By file' }));
-		await journey.activate(journey.byRole('button', { name: 'Your draft review', exact: true }));
+		await journey.pickInMenu(
+			journey.byRole('button', { name: /^View/ }),
+			journey.byRole('menuitemradio', { name: 'By file' })
+		);
+		await journey.activate(journey.byRole('button', { name: 'Your review', exact: true }));
 		const notAsked = journey.within(
 			journey.byRole('list', { name: 'Questions for the agent not asked yet' })
 		);

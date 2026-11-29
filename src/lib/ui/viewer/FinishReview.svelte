@@ -357,7 +357,7 @@
 </script>
 
 {#if drafted || (reviews?.length ?? 0) > 0}
-	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish your review">
+	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish review">
 		<p class="said" role="status" bind:this={saidBox}>{said}</p>
 		{#if drafted && !open}
 			<p class="lead">

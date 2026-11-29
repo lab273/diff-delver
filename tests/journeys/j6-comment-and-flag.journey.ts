@@ -18,8 +18,8 @@ test.describe('J6 Comment and flag', () => {
 				name: `Comment on, flag or ask about line ${String(number)}, after`,
 				exact: true
 			});
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
-		const list = bar.byRole('button', { name: 'Your draft review', exact: true });
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const list = bar.byRole('button', { name: 'Your review', exact: true });
 
 		// `j` moves from file to file, to the lexer.
 		await journey.press('j');
@@ -124,8 +124,8 @@ test.describe('J6 Comment and flag', () => {
 		await journey.step('The flag in the list of comments');
 
 		// Finished, the flag is in the review copied, under its own heading.
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
 			finish.byText('Finishing makes your 1 comment and 1 flag review 1.', { exact: false })
 		);

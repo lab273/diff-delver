@@ -50,7 +50,7 @@ test.describe('Regrouping a large change', () => {
 		await journey.step('Returning to the same depth after regrouping');
 
 		const delayedAgain = await journey.holdPartRead(file);
-		const title = journey.byRole('heading', { level: 1, name: 'Uncommitted changes' });
+		const title = journey.byRole('heading', { level: 2, name: 'Before sorting again' });
 		try {
 			await moveTo('before');
 			await journey.returnToPage();
@@ -71,16 +71,13 @@ test.describe('Regrouping a large change', () => {
 		for (let i = 0; i < 9; i += 1) await journey.scroll('PageDown');
 		await expect.poll(() => journey.verticalPosition(original)).toBeLessThan(-4_500);
 		await journey.press('b');
-		const announcement = journey.byText(/^Bookmarked data\/rows\.txt, line \d+\.$/);
+		const announcement = journey.byText(/^Bookmarked data\/rows\.txt, line \d+\./);
 		await journey.expectVisible(announcement);
 		const line = (await journey.textOf(announcement)).match(/line (\d+)\./)?.[1];
 		expect(Number(line)).toBeGreaterThan(250);
 		const savedLine = { name: new RegExp(`old line ${line ?? ''}$`) };
 		await journey.expectInView(journey.within(original).byRole('row', savedLine));
-		const bookmark = journey.byRole('button', { name: `Return to bookmark ${file}` });
-		await journey.expectVisible(bookmark);
 		await journey.open(await journey.address());
-		await journey.expectVisible(bookmark);
 		await journey.press('Shift+KeyB');
 		const restored = journey.within(original).byRole('row', savedLine);
 		await journey.expectFocused(restored);

@@ -81,7 +81,7 @@ describe('the draft on one line', () => {
 			...counts
 		});
 	it('says none, or what is saved, then what is being written', () => {
-		expect(of({})).toBe('No comments yet');
+		expect(of({})).toBe('');
 		expect(of({ comments: 3, flags: 1, replies: 1 })).toBe('3 comments, 1 flag and 1 reply');
 		expect(of({ replies: 2, resolutions: 1 })).toBe(
 			'2 replies and 1 earlier comment resolved or reopened'

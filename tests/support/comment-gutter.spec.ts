@@ -98,7 +98,7 @@ test('pressing a line number opens the menu under it, Comment or Flag, and dragg
 		// A comment being written among the lines is listed in the draft at the foot of the page,
 		// with the way back to it.
 		await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
-		await page.getByRole('button', { name: 'Your draft review', exact: true }).click();
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
 		const list = page.getByRole('region', { name: 'Draft comments' });
 		await expect(
 			list.getByRole('heading', { name: 'Draft comments: 1 comment and 1 flag' })
@@ -149,7 +149,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 			.getByRole('textbox', { name: 'Comment' })
 			.fill(typed);
 		// The draft at the foot of the page is opened, and stays open on coming back.
-		await page.getByRole('button', { name: 'Your draft review', exact: true }).click();
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
 		// Back on the Delve its unchanged lines are folded again, so the box waits in the list.
 		const waiting = page.getByRole('form', {
 			name: 'New comment on src/lexer.ts, After, line 2',
@@ -163,7 +163,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 		});
 
 		// To the list of Delves and back with the browser's Back.
-		await page.getByRole('link', { name: 'See all your Delves' }).click();
+		await page.getByRole('link', { name: 'diff delver' }).click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Your Delves' })).toBeVisible();
 		await expect(page.getByText('Something you were writing here is not saved yet.')).toBeVisible();
 		await page.goBack();
@@ -182,7 +182,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 		// Saved from where it waits, it is a comment, and nothing is left unsaved.
 		await waiting.getByRole('button', { name: 'Save comment', exact: true }).click();
 		await expect(page.getByRole('heading', { name: 'Draft comments (1)' })).toBeVisible();
-		await page.getByRole('link', { name: 'See all your Delves' }).click();
+		await page.getByRole('link', { name: 'diff delver' }).click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Your Delves' })).toBeVisible();
 		await expect(page.getByText('Something you were writing here is not saved yet.')).toHaveCount(
 			0
@@ -235,7 +235,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 		await expect(saved.locator('.escape')).toHaveText(['\\u202E', '\\u200B']);
 
 		// With the list open the comment is drawn twice, and changed in one box: where Edit was pressed.
-		await page.getByRole('button', { name: 'Your draft review', exact: true }).click();
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
 		const listed = page
 			.getByRole('region', { name: 'Draft comments' })
 			.getByRole('article', { name: 'Your comment on src/lexer.ts, After, line 12' });
@@ -298,15 +298,18 @@ test('a browser let in by a link is told under the line how to turn comments on,
 		await expect(off.getByText('A new tab has opened with comments turned on.')).toBeVisible();
 		const opened = world.openedWindow();
 		if (opened === undefined) throw new Error('diff delver opened no window');
-		// Pressed again at once, by the notice at the top of the page: no second window, and it says why.
+		// Pressed again at once, by the notice in the bar: no second window, and it says why.
 		const top = page.getByRole('region', { name: 'Comments are off in this browser' }).first();
-		await top.getByRole('button', { name: 'Turn on comments in this browser' }).click();
+		await page.getByRole('button', { name: 'Turn on', exact: true }).click();
 		await expect(top.getByText('A window was opened a moment ago.')).toBeVisible();
 		expect(world.openedWindow()).toBeUndefined();
 		const tab = await page.context().newPage();
 		try {
 			await tab.goto(opened);
-			await expect(tab.getByText('No comments yet', { exact: true })).toBeVisible();
+			await expect(tab.getByRole('button', { name: 'Your review', exact: true })).toBeVisible();
+			await expect(tab.getByRole('button', { name: 'Comments are off', exact: true })).toHaveCount(
+				0
+			);
 		} finally {
 			await tab.close();
 		}
@@ -328,6 +331,7 @@ test('a tab whose window opened in another browser says so when it is come back 
 		await page.goto(await world.agentLink(repo));
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const off = page.getByRole('region', { name: 'Comments are off in this browser' });
+		await page.getByRole('button', { name: 'Comments are off', exact: true }).click();
 		await expect(off).toContainText(
 			'This page was opened from a link, so you can read and tick here, but not comment yet. Press the button and diff delver opens this Delve in a window where you can.'
 		);

@@ -1,6 +1,6 @@
 <!--
 	The threads of earlier reviews on the version shown (DESIGN 6.3), listed
-	above the diff with how many are open and how many had their code changed
+	in the dock with how many are open and how many had their code changed
 	since: each open one with its file, its lines and its first words, and the
 	way to go to it among the lines, where it is replied to or resolved; `p`
 	goes to the next. One not drawn among the lines, because its lines are
@@ -75,7 +75,7 @@
 </script>
 
 <section class="earlier" aria-labelledby="earlier-threads-heading">
-	<h2 id="earlier-threads-heading">{heading}</h2>
+	<h3 id="earlier-threads-heading">{heading}</h3>
 	<p class="muted">
 		{asOf === undefined
 			? 'What you said in earlier reviews, at its lines in this version.'

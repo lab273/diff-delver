@@ -416,27 +416,24 @@ test.describe('the journey helper plays an agent’s link and a window diff delv
 		await journey.expectVisible(
 			journey.byRole('heading', { level: 1, name: 'Uncommitted changes' })
 		);
-		const drafts = { name: 'No comments yet', exact: true } as const;
-		await journey.expectHidden(journey.byText(drafts.name, { exact: true }));
-		await journey.activate(
-			journey.byRole('button', { name: 'Turn on comments in this browser', exact: true })
-		);
+		const off = { name: 'Comments are off', exact: true } as const;
+		await journey.expectVisible(journey.byRole('button', off));
+		await journey.activate(journey.byRole('button', { name: 'Turn on', exact: true }));
 		await journey.expectVisible(journey.byText('A new tab has opened with comments turned on.'));
 		const window = await journey.openedWindow();
 		// Each window is the journey's to play once.
 		await expect(journey.openedWindow()).rejects.toThrow('opened no browser window');
 		expect(window).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/diffs\/r_1\?entry=[0-9a-f]{32}$/);
 		await journey.inAnotherTab(window, async (tab) => {
-			await tab.expectVisible(tab.byText(drafts.name, { exact: true }));
+			await tab.expectVisible(tab.byRole('button', { name: 'Your review', exact: true }));
+			await tab.expectHidden(tab.byRole('button', off));
 			await tab.step('The window diff delver opened');
 		});
 		// The first tab is told nothing until the person comes back to it.
-		await journey.expectHidden(journey.byText(drafts.name, { exact: true }));
+		await journey.expectVisible(journey.byRole('button', off));
 		await journey.returnToPage();
 		await journey.expectVisible(journey.byText('Comments are on in this browser now.'));
-		await journey.expectFocused(
-			journey.byRole('button', { name: 'Your draft review', exact: true })
-		);
+		await journey.expectFocused(journey.byRole('button', { name: 'Your review', exact: true }));
 		await journey.step('Comments turned on in the first tab');
 	});
 });
@@ -815,7 +812,7 @@ test.describe('no key is lost on a page that is slow to start', () => {
 			// Enter on a button that had focus before then does what the button does.
 			await page.goto(page.url());
 			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			await page.getByRole('button', { name: /^Next unread/ }).focus();
+			await page.getByRole('button', { name: /^Next/ }).focus();
 			await page.keyboard.press('Enter');
 			await expect(page.locator('#part-1-toggle')).toBeFocused();
 		} finally {
@@ -842,8 +839,8 @@ test.describe('no key is lost on a page that is slow to start', () => {
 			await page.keyboard.press('r');
 			await expect(page.getByRole('checkbox', { name: 'Reviewed: src/checkout.ts' })).toBeChecked();
 			await expect(page.locator('#part-2-toggle')).toBeFocused();
-			await expect(page.getByRole('complementary', { name: 'Your review' })).toContainText(
-				'9 of 14 changes reviewed'
+			await expect(page.getByRole('complementary', { name: 'Outline' })).toContainText(
+				'9 of 14 reviewed'
 			);
 		} finally {
 			await world.close();
@@ -855,6 +852,8 @@ test.describe('no key is lost on a page that is slow to start', () => {
 	}) => {
 		const world = await makeJourneyWorld();
 		try {
+			// Short enough that there is something to scroll to.
+			await page.setViewportSize({ width: 1280, height: 500 });
 			await slowDown(page, 1_500);
 			const run = await world.command([], await world.repository('shop'));
 			await page.goto(run.address);
@@ -900,7 +899,7 @@ test.describe('no key is lost on a page that is slow to start', () => {
 			await page.goto(run.address);
 			await failed;
 			// The link to all diffs works without scripts, as a link does.
-			await page.getByRole('link', { name: 'See all your Delves' }).focus();
+			await page.getByRole('link', { name: 'diff delver' }).focus();
 			await page.keyboard.press('Enter');
 			await expect(page).toHaveURL(new URL('/', run.address).href);
 		} finally {

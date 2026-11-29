@@ -943,6 +943,7 @@
 						{@const note = item.note}
 						<AgentNote
 							{note}
+							explain={viewer.firstNote === note.id}
 							act={canComment && canReview}
 							ondismiss={async () => {
 								const problem = await viewer.changeNotes({ action: 'dismiss', note: note.id });

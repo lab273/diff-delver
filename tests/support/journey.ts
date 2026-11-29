@@ -308,6 +308,12 @@ export interface Journey extends Finder {
 	type(text: string): Promise<void>;
 	/** Moves focus to the target with Tab, as a keyboard user does, then presses `key`. */
 	activate(target: Target, key?: string): Promise<void>;
+	/**
+	 * Opens a menu with its button, unless it is open, moves to one of its items
+	 * with the arrow keys and presses Enter there, as a keyboard user does. An
+	 * item that is a choice leaves the menu open.
+	 */
+	pickInMenu(button: Target, item: Target): Promise<void>;
 	/** Moves focus to the target with Tab and presses nothing more, as before arrow keys. */
 	tabTo(target: Target): Promise<void>;
 	/**
@@ -907,6 +913,27 @@ export async function startJourney(
 		await page.keyboard.press(key);
 	};
 
+	const pickInMenu = async (button: Target, item: Target): Promise<void> => {
+		const opener = locatorOf(button);
+		if ((await opener.getAttribute('aria-expanded')) !== 'true') await activate(button);
+		await expect(opener, `${button.description} should open its menu`).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+		await expect(
+			locatorOf(item),
+			`${item.description} should be in the menu of ${button.description}`
+		).toBeVisible();
+		for (let n = 0; n < MAX_TABS; n += 1) {
+			if (await isFocused(item)) {
+				await page.keyboard.press('Enter');
+				return;
+			}
+			await page.keyboard.press('ArrowDown');
+		}
+		throw new Error(`${item.description} could not be reached with the arrow keys.`);
+	};
+
 	/** A path for a page of the app, the whole address for anywhere else. */
 	const shortAddress = (address: string): string => {
 		const url = new URL(address);
@@ -1128,6 +1155,7 @@ export async function startJourney(
 			await page.keyboard.type(text);
 		},
 		activate,
+		pickInMenu,
 		tabTo,
 		async tabOrder() {
 			await ready();

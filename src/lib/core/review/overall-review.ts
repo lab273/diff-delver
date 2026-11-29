@@ -85,7 +85,7 @@ export interface DraftCounts {
 }
 
 /**
- * The draft in words, on one line: "No comments yet", "3 comments, 1 flag
+ * The draft in words, on one line, and nothing for nothing: "3 comments, 1 flag
  * and 1 reply", "2 comments and 1 earlier comment resolved or reopened",
  * "1 comment being written", "1 comment, 2 more being written", "1 flag, 2
  * comments being written".
@@ -109,7 +109,7 @@ export function describeDraft({
 					'earlier comments resolved or reopened'
 				)
 	]);
-	if (beingWritten === 0) return saved === '' ? 'No comments yet' : saved;
+	if (beingWritten === 0) return saved;
 	const writing = `${countOf(beingWritten, 'comment', 'comments')} being written`;
 	if (saved === '') return writing;
 	// "More" only after comments alone, so it never reads as more flags or replies.

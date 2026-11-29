@@ -38,8 +38,7 @@ for (const { reload, startPinned, name } of [
 			const first = part.getByRole('row', { name: /export const first/ });
 			await first.scrollIntoViewIfNeeded();
 			await page.keyboard.press('b');
-			const bookmark = page.getByRole('button', { name: `Return to bookmark ${path}` });
-			await expect(bookmark).toBeVisible();
+			await expect(page.getByText(new RegExp(`^Bookmarked ${path}, line`))).toBeVisible();
 			const draft = page
 				.getByRole('form', { name: /^New comment/ })
 				.getByRole('textbox', { name: 'Comment', exact: true });
@@ -62,8 +61,7 @@ for (const { reload, startPinned, name } of [
 
 			await repo.write(path, 'export const second = "two";\n');
 			await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-			const changed = page.getByRole('region', { name: 'Your files have changed' });
-			await changed.getByRole('button', { name: 'Update' }).click();
+			await page.getByRole('button', { name: 'Update', exact: true }).click();
 			await expect(page.getByRole('heading', { name: /Updated to version 2/ })).toBeVisible();
 			if (startPinned) expect(new URL(page.url()).searchParams.has('version')).toBe(false);
 			if (reload) await page.reload();
@@ -84,7 +82,6 @@ for (const { reload, startPinned, name } of [
 			await expect(reader).toBeHidden();
 			expect(new URL(page.url()).searchParams.get('version')).toBe('1');
 			await expect(first).toBeFocused();
-			await expect(bookmark).toBeVisible();
 			if (!reload) await expect(draft).toHaveValue('Keep this draft through history.');
 			if (startPinned) {
 				await page.reload();

@@ -9,7 +9,7 @@ import { test } from '../support/journey.ts';
 // and finds the lines no step names after the steps. The agent's summaries
 // are read too: `n` goes to a section's summary before its first step, and
 // ticking a section's last part with `r` goes to the next section's summary
-// before its files. Following a section's link in the rail and pressing n
+// before its files. Following a section's link in the outline and pressing n
 // goes on from its summary; a summary the agent rewrites is unread again.
 // Keyboard only.
 test.describe("J22 Read a section in the agent's order", () => {
@@ -90,19 +90,19 @@ test.describe("J22 Read a section in the agent's order", () => {
 		);
 		// The section's summary is the first thing to read, then its first step.
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes and 2 section summaries', { exact: true })
+			journey.byText('Left to read: 14 changes, 2 summaries', { exact: true })
 		);
 
-		// Following a section's link in the rail puts the reader on its summary:
+		// Following a section's link in the outline puts the reader on its summary:
 		// n goes on from there, to its file, and reads it.
-		const groups = journey.byRole('navigation', { name: 'Groups' });
+		const groups = journey.byRole('navigation', { name: 'Sections' });
 		await journey.activate(
 			journey.within(groups).byRole('link', { name: 'Checkout asks for a code', exact: true })
 		);
 		await journey.press('n');
 		await journey.expectFocused(toggle('src/checkout.ts'));
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes and 1 section summary', { exact: true })
+			journey.byText('Left to read: 14 changes, 1 summary', { exact: true })
 		);
 		// A summary the agent rewrites is unread again.
 		await journey.agentCall('upsert_sections', {
@@ -117,7 +117,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 		});
 		await journey.returnToPage();
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes and 2 section summaries', { exact: true })
+			journey.byText('Left to read: 14 changes, 2 summaries', { exact: true })
 		);
 
 		await journey.press('n');
@@ -127,7 +127,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 		await journey.press('n');
 		await journey.expectFocused(first);
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes and 1 section summary', { exact: true })
+			journey.byText('Left to read: 14 changes, 1 summary', { exact: true })
 		);
 		await journey.step("The first step, with the agent's note");
 

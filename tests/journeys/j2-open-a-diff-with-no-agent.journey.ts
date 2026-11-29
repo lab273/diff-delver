@@ -170,7 +170,10 @@ test.describe('J2 Open a diff with no agent', () => {
 		await journey.step('A file near the end of a long page');
 
 		// Every file once, with where its changes are: the lockfile is there too, ignored.
-		await journey.activate(journey.byRole('button', { name: 'By file' }));
+		await journey.pickInMenu(
+			journey.byRole('button', { name: /^View/ }),
+			journey.byRole('menuitemradio', { name: 'By file' })
+		);
 		const files = journey.byRole('region', { name: /^Every file/ });
 		await journey.expectFocused(journey.byRole('heading', { name: /^Every file/ }));
 		await journey.expectText(files, 'package-lock.json');

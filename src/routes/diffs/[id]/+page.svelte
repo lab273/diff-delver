@@ -1,10 +1,10 @@
 <!--
-	A diff's page: what it is, how big and how far its review has got, whether
-	its files have changed (with Update) or it is closed, what the last update
-	did, anything left out of it; then the diff itself, group by group in
+	A Delve's page (DESIGN 8.2): its bar, with what needs attention and the
+	tools; what its last update brought; its outline, with how far the review
+	has got and the next thing to read; and the diff itself, group by group in
 	reading order (or every file once), each file's part with its lines, ticked
-	as the reviewer reads, with the next part to read always one key or one
-	button away.
+	as the reviewer reads. This file is where the page moves to and what its keys
+	do; what it draws is in the components it names.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -38,36 +38,42 @@
 		previousRevisionNumber,
 		type RevisionNumber
 	} from '#lib/core/revision-number.tiny.ts';
-	import Notice from '#lib/ui/Notice.svelte';
 	import { ChangeChecks, type Shown } from '#lib/ui/change-checks.ts';
 	import { pageClient } from '#lib/ui/client.ts';
-	import type { FileView, GroupKeyView, TallyView } from '#lib/api/schemas.ts';
-	import { countOf, describeChanges, describeTally, formatCount } from '#lib/core/viewer/words.ts';
+	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
+	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
-	import { describeLeftToRead, type WritingPlace } from '#lib/core/viewer/reading-places.ts';
+	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
 	import { parsePartIndex, type PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 	import FileList from '#lib/ui/viewer/FileList.svelte';
-	import SectionFiles from '#lib/ui/viewer/SectionFiles.svelte';
+	import Outline from '#lib/ui/viewer/Outline.svelte';
+	import { OVERVIEW, ReadingLine } from '#lib/ui/viewer/reading-line.svelte.ts';
 	import { collapseReviewedPart } from '#lib/ui/viewer/collapse-reviewed.ts';
 	import { SvelteSet } from 'svelte/reactivity';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
-	import CommentList from '#lib/ui/viewer/CommentList.svelte';
-	import AgentNotes from '#lib/ui/viewer/AgentNotes.svelte';
-	import EarlierThreads from '#lib/ui/viewer/EarlierThreads.svelte';
-	import AgentRequest from '#lib/ui/viewer/AgentRequest.svelte';
-	import FinishReview from '#lib/ui/viewer/FinishReview.svelte';
-	import OverallReview from '#lib/ui/viewer/OverallReview.svelte';
+	import { daemonWatch } from '#lib/ui/daemon-watch.svelte.ts';
+	import AppHeader from '#lib/ui/AppHeader.svelte';
+	import DaemonReplaced from '#lib/ui/DaemonReplaced.svelte';
+	import { describeBuild } from '#lib/core/build-identity.ts';
+	import { delveNotices } from '#lib/core/viewer/delve-notices.ts';
+	import DelveBar from '#lib/ui/viewer/DelveBar.svelte';
+	import DelveDock from '#lib/ui/viewer/DelveDock.svelte';
+	import GroupHead from '#lib/ui/viewer/GroupHead.svelte';
+	import DelveDetails from '#lib/ui/viewer/DelveDetails.svelte';
+	import DelveNews from '#lib/ui/viewer/DelveNews.svelte';
+	import DelveNotices from '#lib/ui/viewer/DelveNotices.svelte';
+	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
+	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
+	import { DELVE_TITLE, NOTICE_WORDS, OPEN_FILE, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
+	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
 	import { Comments, Writing, type CommentPlace } from '#lib/ui/viewer/comments.svelte.ts';
 	import { keptComments } from '#lib/ui/viewer/kept-comments.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import AgentMarkdown from '#lib/ui/viewer/AgentMarkdown.svelte';
 	import Part from '#lib/ui/viewer/Part.svelte';
-	import SortWithAgent from '#lib/ui/viewer/SortWithAgent.svelte';
 	import TickRefused from '#lib/ui/viewer/TickRefused.svelte';
-	import ProgressBar from '#lib/ui/viewer/ProgressBar.svelte';
 	import Shortcuts from '#lib/ui/viewer/Shortcuts.svelte';
 	import { actsOnRepeat, isFindKey, shortcutOf, type KeyPress } from '#lib/ui/viewer/keys.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
@@ -90,8 +96,6 @@
 	import {
 		done,
 		NEXT_BATCH,
-		partly,
-		showTally,
 		Viewer,
 		type GroupInfo,
 		type PartState,
@@ -112,14 +116,13 @@
 	let problem = $state('');
 	let busy = $state(false);
 
-	/** Wide enough for two sides of code next to each other, with the rail beside them. */
+	/** Wide enough for two sides of code next to each other, with the outline beside them. */
 	const WIDE_ENOUGH = '(min-width: 50rem)';
 
 	/** Once a minute while the page is in view, besides whenever the person comes back to it. */
 	const LOOK_AGAIN_EVERY = 60_000;
 	const REFRESH_REVIEW_EVERY = 5_000;
 	const UPDATED_HEADING = 'updated-heading';
-	const PAGE_HEADING = 'page-heading';
 
 	const checks = new ChangeChecks();
 
@@ -175,19 +178,11 @@
 		};
 	});
 
-	/** The notices whose buttons act on the whole diff, by their headings' ids, in the order the page shows them. */
-	const NOTICE_HEADINGS = [
-		'newer-heading',
-		'closed-heading',
-		'changed-heading',
-		'nothing-left-heading'
-	];
-
 	/**
 	 * Does what a notice's button asks. The buttons stay usable while it runs, so
 	 * focus stays on them, and a press meanwhile does nothing. When the button has
 	 * gone with its notice, focus goes to the notice that took its place, or to
-	 * the page's heading, never to nowhere.
+	 * the Delve's title, never to nowhere.
 	 */
 	async function act(action: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {
 		if (busy) return;
@@ -198,8 +193,7 @@
 		if (!done.ok) problem = done.message ?? '';
 		await tick();
 		if (document.activeElement !== null && document.activeElement !== document.body) return;
-		const notice = NOTICE_HEADINGS.map((id) => document.getElementById(id)).find((h) => h !== null);
-		(notice ?? document.getElementById(PAGE_HEADING))?.focus();
+		(document.getElementById(NOTICE_WORDS) ?? document.getElementById(DELVE_TITLE))?.focus();
 	}
 
 	/** Shows the version the page now has and moves focus to what the update did. */
@@ -214,7 +208,13 @@
 			await invalidate('app:diff');
 		}
 		await tick();
-		document.getElementById(UPDATED_HEADING)?.focus();
+		reading.forget();
+		const news = document.getElementById(UPDATED_HEADING);
+		(
+			news ??
+			document.getElementById(EVERYTHING_REVIEWED) ??
+			document.getElementById(DELVE_TITLE)
+		)?.focus();
 	}
 
 	async function showNewer(): Promise<void> {
@@ -279,8 +279,43 @@
 		return spec.ok && spec.value.kind === 'pull-request' ? spec.value.pullRequest : undefined;
 	}
 
-	function fileCount(count: number): string {
-		return count === 1 ? '1 file' : `${String(count)} files`;
+	/** What the last check for changes found, or what is under way, in words; nothing where nothing is checked. */
+	function checkedWords(open: boolean, pull: boolean, version: number): string {
+		if (!open) return '';
+		if (busy && check.kind === 'changed') {
+			return pull
+				? 'Updating to the pull request as it is now on GitHub…'
+				: 'Updating to your files as they are now…';
+		}
+		switch (check.kind) {
+			case 'checking':
+				return pull
+					? 'Checking GitHub for new commits to the pull request…'
+					: 'Checking for changes in the repository…';
+			case 'unchanged':
+				return `No changes ${pull ? 'to the pull request' : 'in the repository'} since ${version === 1 ? 'you opened it' : 'this version was taken'}.`;
+			case 'failed':
+				return `Could not check for changes: ${check.message}`;
+			case 'updated':
+			case 'changed':
+			case 'closed':
+			case 'nothing-left':
+				return '';
+		}
+	}
+
+	/** The version whose update the person put away, so it is said once. */
+	let newsPutAway = $state<number>();
+	$effect(() => {
+		const { version } = shown();
+		newsPutAway =
+			version !== undefined && updatePutAway(data.id, version) ? Number(version) : undefined;
+	});
+
+	function putNewsAway(version: RevisionNumber): void {
+		putUpdateAway(data.id, version);
+		newsPutAway = Number(version);
+		document.getElementById(DELVE_TITLE)?.focus({ preventScroll: true });
 	}
 
 	// ── The viewer ──────────────────────────────────────────────────────────────
@@ -305,6 +340,8 @@
 	/** Every move the page makes on its own, eased into place (`page-mover.ts`). */
 	const mover = new PageMover();
 	const AGENT_OVERVIEW = 'agent-overview';
+	/** Where in the diff the reader is, for the outline. */
+	const reading = new ReadingLine();
 
 	/** Read from the address once, when the page opens: by file, and only what waits. */
 	const startByFile = untrack(() => shownPage.url.searchParams.get('view') === 'files');
@@ -349,6 +386,8 @@
 	 * loaded again, so nothing open or typed is redrawn for less.
 	 */
 	const loadedDelve = $derived(data.loaded);
+	/** Which build is running, for the bar. */
+	const build = $derived(describeBuild(data.build, data.now));
 	const viewer = $derived.by(() => {
 		if (!loadedDelve.ok) return undefined;
 		const initial = loadedDelve.value;
@@ -367,12 +406,6 @@
 		lastViewer = made;
 		return made;
 	});
-	/** The reviewer's questions for the agent asked on another version than the one shown, listed above the diff. */
-	const otherVersions = $derived.by(() => {
-		const shown = viewer;
-		return shown === undefined ? [] : shown.requests.filter((r) => r.version !== shown.version);
-	});
-
 	/**
 	 * The instructions for having an agent sort this Delve (`SortWithAgent`):
 	 * whether they are open, and whether an agent's first sections arrived while
@@ -515,7 +548,7 @@
 			const target =
 				(focused === undefined ? headingNow : null) ??
 				(focusAt === undefined ? null : document.getElementById(`part-${focusAt}-toggle`)) ??
-				document.getElementById(PAGE_HEADING);
+				document.getElementById(DELVE_TITLE);
 			target?.focus({ preventScroll: true });
 		}
 	}
@@ -581,7 +614,7 @@
 
 	function onScreen(element: HTMLElement): boolean {
 		const box = element.getBoundingClientRect();
-		return box.bottom > 0 && box.top < window.innerHeight;
+		return box.bottom > stickyTop && box.top < window.innerHeight;
 	}
 
 	function viewportPart(shown: Viewer | undefined): HTMLElement | undefined {
@@ -625,6 +658,30 @@
 	const layout = $derived<Layout>(wide ? settings.layout : 'unified');
 	$effect(() => {
 		if (viewer !== undefined) viewer.layout = layout;
+	});
+
+	// The outline marks where the reader is: where the page or the keyboard took them, or where they scrolled.
+	$effect(() => {
+		const top = stickyTop;
+		return untrack(() => reading.start(top));
+	});
+	$effect(() => {
+		const here = viewer?.here();
+		if (viewer === undefined || here === undefined) return;
+		switch (here.kind) {
+			case 'overview':
+				reading.goTo({ section: OVERVIEW });
+				return;
+			case 'summary': {
+				const section = viewer.groups[here.group]?.id;
+				if (section !== undefined) reading.goTo({ section });
+				return;
+			}
+			case 'part': {
+				const section = viewer.groupOfPart(here.at)?.id;
+				if (section !== undefined) reading.goTo({ section, part: here.at });
+			}
+		}
 	});
 
 	/**
@@ -690,7 +747,7 @@
 			{ name: 'agent-notes', value: shown },
 			shown
 				? 'Agent notes are shown at their lines.'
-				: 'Agent notes are hidden. They are still counted above the diff; press a to show them again.'
+				: 'Agent notes are hidden. They are still counted; press a to show them again.'
 		);
 	}
 
@@ -701,6 +758,7 @@
 		);
 	}
 	let helpOpen = $state(false);
+	let detailsOpen = $state(false);
 	/** Whether the section view shows any part, with the filter as it is. */
 	const anyShown = $derived(viewer?.parts.some((p) => viewer.shows(p.index)) ?? false);
 
@@ -790,9 +848,8 @@
 		shown.announcement = said === undefined ? where : `${said} ${where}`;
 		if (group === undefined) {
 			const overview = document.getElementById(AGENT_OVERVIEW);
-			if (overview instanceof HTMLDetailsElement) overview.open = true;
 			overview?.focus({ preventScroll: true });
-			if (overview !== null) mover.reveal(overview);
+			if (overview !== null) scrollToTop(overview);
 			return;
 		}
 		const summary = document.getElementById(`${group.anchor}-summary`);
@@ -911,7 +968,6 @@
 
 	let bookmark = $state.raw<Bookmark>();
 	let bookmarkMessage = $state('');
-	let narrowBookmarks = $state<HTMLDivElement>();
 	let bookmarkTarget = $state.raw<{ part: PartState; line: BookmarkLine }>();
 	const bookmarkReport = $derived(viewer?.id);
 
@@ -924,12 +980,8 @@
 	function markReadingPlace(): void {
 		const shown = viewer;
 		if (shown === undefined) return;
-		const top = Math.max(
-			0,
-			document.querySelector('[role="search"]')?.getBoundingClientRect().bottom ?? 0
-		);
-		const toolbar = narrowBookmarks?.getClientRects()[0];
-		const bottom = toolbar?.top ?? window.innerHeight;
+		const top = stickyTop;
+		const bottom = window.innerHeight - overallHeight;
 		let element: HTMLElement | undefined;
 		let line: BookmarkLine | null = null;
 		for (const visible of document.querySelectorAll<HTMLElement>('article.part')) {
@@ -959,9 +1011,16 @@
 		bookmark = place;
 		saveBookmark(shown.id, place);
 		const name = shownPath(place.path);
-		bookmarkMessage =
-			line === null ? `Bookmarked the start of ${name}. No code line was visible.` : '';
-		if (line !== null) shown.announcement = `Bookmarked ${name}, line ${String(line.line)}.`;
+		if (line === null) {
+			bookmarkMessage = `Bookmarked the start of ${name}. No code line was visible.`;
+			return;
+		}
+		const said = `Bookmarked ${name}, line ${String(line.line)}. Shift+B returns to it.`;
+		bookmarkMessage = said;
+		// Said until the reader goes on: there is nothing to do about it.
+		whenReaderMoves(window, () => {
+			if (bookmarkMessage === said) bookmarkMessage = '';
+		});
 	}
 
 	async function returnToBookmark(): Promise<void> {
@@ -1441,7 +1500,9 @@
 
 	const SEARCH_INPUT = 'search-input';
 	let searchHeight = $state(0);
-	const stickyTop = $derived(viewer?.search.open ? searchHeight : 0);
+	let barHeight = $state(0);
+	/** How much of the window's top the bar, and the search under it when it is open, keep. */
+	const stickyTop = $derived(barHeight + (viewer?.search.open ? searchHeight : 0));
 	/** What had focus when the search was opened, to go back to when it closes. */
 	let searchOpenedFrom: HTMLElement | null = null;
 	/** Where the reader was before the search first moved them, to put them back. */
@@ -1487,6 +1548,8 @@
 		if (heading === null) return;
 		scrollToTop(heading);
 		heading.focus({ preventScroll: true });
+		const section = viewer?.groups.find((g) => g.anchor === anchor)?.id;
+		if (section !== undefined) reading.goTo({ section });
 		// Its summary is where they are, so moving on from it reads it.
 		const group = viewer?.groups.findIndex((g) => g.anchor === anchor) ?? -1;
 		if (viewer !== undefined && group >= 0 && viewer.groups[group]?.summary !== null) {
@@ -1495,8 +1558,8 @@
 	}
 
 	/**
-	 * Scrolls an element to the top of the screen, as far as the page goes, and
-	 * below the search when it is open, and keeps it there while the diff
+	 * Scrolls an element to the top of the screen, as far as the page goes, below
+	 * the bar, and the search when it is open, and keeps it there while the diff
 	 * settles (`keepAtTop`).
 	 */
 	function scrollToTop(element: HTMLElement): void {
@@ -1505,9 +1568,9 @@
 	}
 
 	/**
-	 * Scrolls an element to the top of the screen, as far as the page goes, and
-	 * below the search when it is open: the search stays at the top of the
-	 * screen, so whatever its height it would otherwise be drawn over the element.
+	 * Scrolls an element to the top of the screen, as far as the page goes, below
+	 * the bar and the search when it is open: they stay at the top of the screen,
+	 * so whatever their height they would otherwise be drawn over the element.
 	 */
 	function placeAtTop(element: HTMLElement): void {
 		window.scrollTo(0, topOf(element));
@@ -1515,8 +1578,8 @@
 
 	/**
 	 * Where the window's scroll puts an element at the top of the screen, as
-	 * `placeAtTop` does: below its margin, the search when it is open, and its
-	 * part's sticky header when it is inside a part; as far as the page goes.
+	 * `placeAtTop` does: below its margin, the bar, the search when it is open, and
+	 * its part's sticky header when it is inside a part; as far as the page goes.
 	 */
 	function topOf(element: HTMLElement): number {
 		const bottom = document.documentElement.scrollHeight - window.innerHeight;
@@ -1534,21 +1597,18 @@
 			element.getBoundingClientRect().top -
 			margin -
 			scrollPadding().top -
-			stickyTop -
 			clearance;
 		return Math.max(0, top);
 	}
 
 	/**
 	 * The page's scroll padding, which a scroll to an element keeps clear: at
-	 * the bottom, the overall review's bar and the bookmarks pinned there.
+	 * the top the bar and the search when it is open, at the bottom the draft
+	 * review pinned there.
 	 */
 	function scrollPadding(): { top: number; bottom: number } {
 		const style = getComputedStyle(document.documentElement);
-		return {
-			top: parseFloat(style.scrollPaddingTop) || 0,
-			bottom: parseFloat(style.scrollPaddingBottom) || 0
-		};
+		return { top: stickyTop, bottom: parseFloat(style.scrollPaddingBottom) || 0 };
 	}
 
 	/** Where the reader is: the part at the top of the screen and how far down it is. */
@@ -1558,7 +1618,7 @@
 		readonly y: number;
 	} {
 		const parts = [...document.querySelectorAll<HTMLElement>('article.part')];
-		const anchor = parts.find((p) => p.getBoundingClientRect().bottom > 0 && accepts(p));
+		const anchor = parts.find((p) => p.getBoundingClientRect().bottom > stickyTop && accepts(p));
 		return {
 			anchor: anchor?.id ?? '',
 			top: anchor?.getBoundingClientRect().top ?? 0,
@@ -1607,7 +1667,7 @@
 		await putReaderBack();
 		const back = searchOpenedFrom;
 		searchOpenedFrom = null;
-		(back?.isConnected === true ? back : document.getElementById(PAGE_HEADING))?.focus({
+		(back?.isConnected === true ? back : document.getElementById(DELVE_TITLE))?.focus({
 			preventScroll: true
 		});
 	}
@@ -1661,9 +1721,8 @@
 			const box = element.getBoundingClientRect();
 			const head = header?.getBoundingClientRect();
 			const pathMatch = match.place.kind === 'path';
-			const searchHeight = searchBar?.getBoundingClientRect().height ?? 0;
-			const top = searchHeight + (pathMatch ? 0 : (head?.height ?? 0));
-			const bottom = narrowBookmarks?.getClientRects()[0]?.top ?? window.innerHeight;
+			const top = stickyTop + (pathMatch ? 0 : (head?.height ?? 0));
+			const bottom = window.innerHeight - overallHeight;
 			const middle = Math.max(top + box.height / 2, (top + bottom) / 2);
 			// A sticky path's place in the document is the start of its article.
 			const matchTop =
@@ -1706,7 +1765,6 @@
 		observer.observe(diff);
 		if (header != null) observer.observe(header);
 		if (searchBar !== null) observer.observe(searchBar);
-		if (narrowBookmarks !== undefined) observer.observe(narrowBookmarks);
 		try {
 			let settledFrames = 0;
 			for (let frame = 0; frame < SETTLE_FRAMES_AT_MOST; frame += 1) {
@@ -1797,7 +1855,7 @@
 	let fileOpener = $state(false);
 	/** The panel that opens another Delve, which the layout draws. */
 	const switcher = delveSwitcher();
-	let fileMenuButton: HTMLButtonElement | undefined = $state();
+	const daemon = daemonWatch();
 	let fileFocus: HTMLElement | undefined;
 	const readerUrl = $derived(shownPage.shallow?.url ?? shownPage.url);
 	const readerPath = $derived(parseEscapedPath(readerUrl.searchParams.get('file') ?? ''));
@@ -1814,6 +1872,7 @@
 	function dialogOpen(): boolean {
 		return (
 			helpOpen ||
+			detailsOpen ||
 			fileOpener ||
 			fileReaderOpen ||
 			switcher.open ||
@@ -1853,7 +1912,9 @@
 	function focusAfterFile(): void {
 		const from = fileFocus;
 		fileFocus = undefined;
-		(from?.isConnected === true ? from : fileMenuButton)?.focus({ preventScroll: true });
+		(from?.isConnected === true ? from : document.getElementById(OPEN_FILE))?.focus({
+			preventScroll: true
+		});
 	}
 
 	async function cancelFileMenu(): Promise<void> {
@@ -2117,8 +2178,7 @@
 					// A note's button with the keyboard is about to go: the toggle takes it.
 					const inNote = document.activeElement?.closest('[data-agent-note]') ?? null;
 					setShowNotes(!settings.agentNotes);
-					if (inNote !== null)
-						void tick().then(() => document.getElementById('agent-notes-toggle')?.focus());
+					if (inNote !== null) void tick().then(() => document.getElementById(VIEW_MENU)?.focus());
 				}
 				return;
 			case 'side-by-side':
@@ -2155,20 +2215,21 @@
 		}
 	}
 
-	/** How tall the overall review's bar and, on a narrow screen, the bookmarks under it are. */
+	/** How tall the overall review's bar is. */
 	let overallHeight = $state(0);
-	let dockHeight = $state(0);
 
-	// What takes the keyboard is scrolled clear of the draft's footer and the bookmarks at
-	// the foot, with 16 pixels of room above it.
-	// While the keyboard is in the footer itself, which is always on the screen, the
-	// footer is left out: counted, every control in it would seem hidden behind it, and
+	// What takes the keyboard is scrolled clear of the bar, and the search, at the top, and
+	// of the draft's footer at the foot, with 16 pixels of room above it.
+	// While the keyboard is in the footer or the bar, which are always on the screen, it
+	// is left out: counted, every control in it would seem hidden behind it, and
 	// the browser would scroll the page to its end to show it. Set at once on focus, as
 	// the browser scrolls to what takes the keyboard straight after.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
-		document.documentElement.style.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + dockHeight + 16)}px`;
+		const inBar = document.activeElement?.closest('header.delve, [role="search"]') != null;
+		document.documentElement.style.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
+		document.documentElement.style.scrollPaddingTop = `${String(inBar ? 0 : stickyTop)}px`;
 	}
 	$effect(() => {
 		// Reads the heights, so it runs again when they change.
@@ -2183,6 +2244,7 @@
 			document.removeEventListener('focusin', setScrollPadding, true);
 			document.removeEventListener('focusout', afterFocusOut, true);
 			document.documentElement.style.scrollPaddingBottom = '';
+			document.documentElement.style.scrollPaddingTop = '';
 		};
 	});
 
@@ -2221,13 +2283,20 @@
 	/**
 	 * To Finish and copy, in the draft's footer, which is opened if it is put
 	 * away: the button takes the keyboard and is scrolled into view within it.
+	 * With nothing drafted yet, to the overall review's box.
 	 */
 	async function goToFinish(): Promise<void> {
 		if (!settings.overallReviewOpen) setOverallOpen(true);
 		await tick();
 		const target =
 			document.getElementById('finish-and-copy') ?? document.getElementById('finish-review');
-		if (target === null) return;
+		if (target === null) {
+			// Nothing is drafted yet: the overall review is what there is to write, where it may be.
+			if (viewer !== undefined && data.canReview)
+				commentsFor(viewer.id).overallWriting.focusAsked += 1;
+			else document.querySelector<HTMLElement>('[data-overall-review] [aria-expanded]')?.focus();
+			return;
+		}
 		target.focus({ preventScroll: true });
 		revealInFooter(target);
 	}
@@ -2237,7 +2306,13 @@
 		if (viewer === undefined || !(event.target instanceof Element)) return;
 		const target = event.target;
 		const part = partAtElement(viewer, target);
-		if (part === undefined) return;
+		if (part === undefined) {
+			// In a section, but in none of its files: its tick, or how to have an agent sort it.
+			const anchor = target.closest('section.group')?.id;
+			const section = viewer.groups.find((g) => g.anchor === anchor)?.id;
+			if (section !== undefined) reading.goTo({ section });
+			return;
+		}
 		viewer.current = part.index;
 		viewer.atSummary = undefined;
 		if (target.closest('.body') === null) return;
@@ -2250,17 +2325,6 @@
 		}
 	}
 
-	/** How far a group has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
-	function groupProgress(tally: TallyView): string {
-		return done(tally) ? 'all reviewed' : describeTally(tally);
-	}
-
-	function progressText(reviewed: number, units: number): string {
-		if (units === 0) return 'Nothing to review: every change is ignored';
-		if (reviewed === 0) return `Not started: ${describeChanges(units)} to review`;
-		if (reviewed === units) return `Everything reviewed: ${describeChanges(units)}`;
-		return `${formatCount(reviewed)} of ${describeChanges(units)} reviewed`;
-	}
 	let draftsControl = $state<HTMLElement>();
 
 	// A browser let in by a link is let write comments while the page is open
@@ -2331,10 +2395,13 @@
 			await goToComment({ version: shown.version, anchor: at }, { thread: Number(thread.id) });
 			return;
 		}
+		// In the dock, which is opened for it.
+		if (!settings.overallReviewOpen) setOverallOpen(true);
+		await tick();
 		const card = document.querySelector<HTMLElement>(`[data-listed-thread="${String(thread.id)}"]`);
 		if (card === null) return;
-		scrollToTop(card);
 		card.focus({ preventScroll: true });
+		revealInFooter(card);
 	}
 
 	/** Whether a thread is drawn among the lines of the version shown, and not only in the list. */
@@ -2541,9 +2608,9 @@
 			}
 		}
 		const box = element.getBoundingClientRect();
-		if (box.bottom <= 0 || box.top >= window.innerHeight) return start;
+		if (box.bottom <= stickyTop || box.top >= window.innerHeight) return start;
 		const header = element.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-		const row = rowInView(element, Math.max(0, box.top, header), window.innerHeight);
+		const row = rowInView(element, Math.max(stickyTop, box.top, header), window.innerHeight);
 		return row === null ? start : (earliestPlace(part, readingLines(row)) ?? start);
 	}
 
@@ -2741,9 +2808,13 @@
 </svelte:head>
 
 {#if !data.loaded.ok || viewer === undefined}
-	<h1>This Delve cannot be shown</h1>
-	<p>{data.loaded.ok ? '' : describeApiError(data.loaded.error)}</p>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<AppHeader {build} />
+	<main class="page">
+		<DaemonReplaced {daemon} />
+		<h1>This Delve cannot be shown</h1>
+		<p>{data.loaded.ok ? '' : describeApiError(data.loaded.error)}</p>
+		<p><a href={resolve('/')}>See all your Delves</a></p>
+	</main>
 {:else}
 	{@const page = data.loaded.value}
 	{@const summary = viewer.summary}
@@ -2754,342 +2825,132 @@
 	{@const updated = page.update}
 	{@const overall = viewer.overall}
 	{@const allDone = overall.units > 0 && overall.reviewed === overall.units}
-	{@const leftToRead = describeLeftToRead(overall.units - overall.reviewed, viewer.summariesLeft)}
+	{@const finishOffered =
+		writable && (!data.canReview || comments.finishable || viewer.latestReview === null)}
 	{@const previousVersion = previousRevisionNumber(summary.version)}
 	{@const ignoredUnits = summary.progress.ignored}
 	{@const stale =
 		staleTick?.id === viewer.id && staleTick.version === viewer.version ? staleTick : undefined}
 	{@const staleAt = stale?.part === undefined ? undefined : viewer.nearestPart(stale.part)}
 	{@const staleGroup = stale?.group === undefined ? undefined : viewer.groupWithKey(stale.group)}
+	{@const checked = checkedWords(writable, pull, summary.version)}
+	{@const noticesShown = delveNotices({
+		problem: problem !== '',
+		daemon: daemon.state,
+		asOf: pastView?.review,
+		newer: check.kind === 'updated' ? check.version : undefined,
+		closed: summary.state.kind === 'closed',
+		changed: check.kind === 'changed' ? { files: check.files, pullRequest: pull } : undefined,
+		nothingLeft: check.kind === 'nothing-left',
+		commentsOff: pastView === null && !data.canReview,
+		checkFailed: check.kind === 'failed',
+		leftOut: page.leftOut.length
+	})}
+	<DelveBar
+		{summary}
+		{build}
+		onswitch={() => {
+			switcher.open = true;
+		}}
+		onsearch={openSearch}
+		onopenfile={openFileMenu}
+		bind:height={barHeight}
+	>
+		{#snippet notices()}
+			<DelveNotices
+				notices={noticesShown}
+				{page}
+				{check}
+				status={checked === '' ? (noticesShown[0]?.words ?? '') : checked}
+				{problem}
+				{busy}
+				{daemon}
+				pullRequest={pull}
+				onshownewer={showNewer}
+				onupdate={update}
+				onsetopen={setOpen}
+				onopennext={(next: NextSourceOffer) => openNext(next, summary.directory)}
+				oncheck={() => checkForChanges()}
+			/>
+		{/snippet}
+		{#snippet menus()}
+			<ViewMenu
+				{byFile}
+				{onlyWaiting}
+				{settings}
+				{wide}
+				hasNotes={viewer.notes.length > 0}
+				onbyfile={showByFile}
+				ononlywaiting={setOnlyWaiting}
+				onlayout={setLayout}
+				onwhitespace={setHideWhiteSpace}
+				oncolours={setColours}
+				onnotes={setShowNotes}
+			/>
+			<MoreMenu
+				id={summary.id}
+				{bookmark}
+				history={data.canReview && (summary.version > 1 || viewer.latestReview !== null)}
+				{build}
+				onopenfile={openFileMenu}
+				onbookmark={markReadingPlace}
+				onreturn={returnToBookmark}
+				ondetails={() => (detailsOpen = true)}
+				onshortcuts={() => (helpOpen = true)}
+			/>
+		{/snippet}
+	</DelveBar>
 	<div class="viewer">
 		<div class="top">
-			<div class="heading">
-				<h1 id={PAGE_HEADING} tabindex="-1">{summary.title}</h1>
-				<span class="chip">
-					{summary.state.kind === 'open' ? 'Open' : 'Closed'}
-				</span>
-			</div>
-			<p class="details muted">
-				<span>{summary.repository}</span>
-				{#if summary.pullRequest !== null}
-					<span>
-						<a
-							href={summary.pullRequest.address}
-							target="_blank"
-							rel="external noopener noreferrer"
-						>
-							{summary.pullRequest.text}
-						</a>
-					</span>
-				{/if}
-				<span>{summary.sizeText}</span>
-				{#if summary.binaryText !== null}
-					<span>{summary.binaryText}</span>
-				{/if}
-				{#if summary.version > 1}
-					<span>Version {summary.version}</span>
-				{/if}
-				<span>Last active {describeTimeAgo(summary.lastActivityAt, page.now)}</span>
-			</p>
-
-			{#if pastView !== null}
-				<Notice tone="info" heading="As of review {pastView.review}" headingId="as-of-heading">
-					<p>
-						This is the Delve as it stood when you finished review {pastView.review}
-						{describeTimeAgo(pastView.submittedAt, page.now)}: version {summary.version}, with what
-						you had marked as reviewed then, your comments and questions for the agent as they
-						stood, and the agent’s notes and answers written by then. Its overview, section
-						summaries and sorting are as they are today. Nothing can be changed here.
-					</p>
-					{#snippet actions()}
-						<a href={resolve('/diffs/[id]', { id: summary.id })}> Back to the current version </a>
-						<a
-							href={resolve('/diffs/[id]/reviews/[review]', {
-								id: summary.id,
-								review: String(pastView.review)
-							})}
-						>
-							Read review {pastView.review}
-						</a>
-					{/snippet}
-				</Notice>
-			{:else if check.kind === 'updated'}
-				<Notice heading="This Delve has a newer version" headingId="newer-heading">
-					<p>
-						It was updated to version {check.version} while this page was open, so what you see here,
-						version
-						{summary.version}, is out of date.
-					</p>
-					{#snippet actions()}
-						<button type="button" aria-disabled={busy} onclick={showNewer}>
-							Show the new version
-						</button>
-					{/snippet}
-				</Notice>
-			{:else if summary.state.kind === 'closed'}
-				<Notice heading="This Delve is closed" headingId="closed-heading">
-					<p>{summary.state.reason} You can still read it.</p>
-					{#snippet actions()}
-						<button type="button" aria-disabled={busy} onclick={() => setOpen(true)}>
-							Reopen this Delve
-						</button>
-					{/snippet}
-				</Notice>
-			{:else if check.kind === 'changed'}
-				<Notice
-					heading={pull ? 'The pull request has changed' : 'Your files have changed'}
-					headingId="changed-heading"
-				>
-					<p>
-						{check.reason}
-						{check.files === 0
-							? 'None of the changes this diff shows are different, so updating brings nothing new to review.'
-							: `Update to see the ${fileCount(check.files)} that changed as they are now. Lines you marked as reviewed stay marked, unless they or the lines close to them changed.`}
-					</p>
-					{#snippet actions()}
-						<button type="button" aria-disabled={busy} onclick={update}>Update</button>
-					{/snippet}
-				</Notice>
-			{:else if check.kind === 'nothing-left'}
-				{@const next = check.next}
-				<Notice heading="Nothing is left to review here" headingId="nothing-left-heading">
-					<p>{check.reason}</p>
-					{#snippet actions()}
-						{#if next !== null}
-							<button
-								type="button"
-								aria-disabled={busy}
-								onclick={() => openNext(next, summary.directory)}
-							>
-								{next.offer}
-							</button>
-						{/if}
-						<button type="button" aria-disabled={busy} onclick={() => setOpen(false)}>
-							Close this Delve
-						</button>
-					{/snippet}
-				</Notice>
-			{/if}
-			{#if pastView === null && summary.state.kind === 'open'}
-				<p class="checked muted" role="status">
-					{#if busy && check.kind === 'changed'}
-						{pull
-							? 'Updating to the pull request as it is now on GitHub…'
-							: 'Updating to your files as they are now…'}
-					{:else if check.kind === 'checking'}
-						{pull
-							? 'Checking GitHub for new commits to the pull request…'
-							: 'Checking for changes in the repository…'}
-					{:else if check.kind === 'unchanged'}
-						{`No changes ${pull ? 'to the pull request' : 'in the repository'} since ${summary.version === 1 ? 'you opened it' : 'this version was taken'}.`}
-					{:else if check.kind === 'failed'}
-						Could not check for changes: {check.message}
-					{/if}
-				</p>
-			{/if}
-			{#if problem !== ''}
-				<Notice tone="danger" heading="That did not work">
-					<p>{problem}</p>
-				</Notice>
-			{/if}
-
-			{#if updated !== null && pastView === null}
-				<Notice
-					tone="info"
+			{#if updated !== null && !allDone && pastView === null && newsPutAway !== Number(summary.version)}
+				<DelveNews
 					headingId={UPDATED_HEADING}
 					heading="Updated to version {updated.version} {describeTimeAgo(updated.at, page.now)}"
+					onputaway={() => {
+						putNewsAway(updated.version);
+					}}
 				>
-					<p>{updated.text}</p>
-				</Notice>
+					{updated.text}
+				</DelveNews>
 			{/if}
-
-			{#if page.leftOut.length > 0}
-				<Notice heading="Some files could not be included">
-					<ul>
-						{#each page.leftOut as reason (reason)}
-							<li>{reason}</li>
-						{/each}
-					</ul>
-				</Notice>
-			{/if}
-
 			{#if allDone}
-				<Notice tone="info" headingId={EVERYTHING_REVIEWED} heading="Everything is reviewed">
-					<p>
-						You have marked all {describeChanges(overall.units)} as reviewed.{ignoredUnits > 0
-							? ` The ${describeChanges(ignoredUnits)} under Ignored need no review.`
-							: ''}
-					</p>
-				</Notice>
+				<DelveNews headingId={EVERYTHING_REVIEWED} heading="Everything is reviewed">
+					You have marked all {describeChanges(overall.units)} as reviewed.{ignoredUnits > 0
+						? ` The ${describeChanges(ignoredUnits)} under Ignored need no review.`
+						: ''}
+				</DelveNews>
 			{/if}
 		</div>
 
-		<aside class="rail" aria-label="Your review">
-			<h2 class="rail-heading">Your review</h2>
-			<p class="progress-text">{progressText(overall.reviewed, overall.units)}</p>
-			{#if leftToRead !== undefined}
-				<p class="left-to-read">{leftToRead}</p>
-			{/if}
-			<ProgressBar
-				tally={overall}
-				label="Your review"
-				text={progressText(overall.reviewed, overall.units)}
-			/>
-			{#if ignoredUnits > 0}
-				<p class="ignored-text muted">{describeChanges(ignoredUnits)} ignored, not counted</p>
-			{/if}
-			<p class="what-counts muted">
-				Each added line, removed line and change to a file itself, such as a rename, is one change.
-			</p>
-			{#if !allDone && overall.units > 0}
-				<button type="button" class="primary next" onclick={() => nextUnread()}>
-					{overall.reviewed === 0 ? 'Start reviewing' : 'Next unread'}
-					<kbd aria-hidden="true">n</kbd>
-				</button>
-			{/if}
-			<div class="finders">
-				<button type="button" class="quiet tool" onclick={openSearch}>
-					Search <kbd aria-hidden="true">/</kbd>
-				</button>
-				<button type="button" class="quiet tool" bind:this={fileMenuButton} onclick={openFileMenu}>
-					Open file <kbd aria-hidden="true">t</kbd>
-				</button>
-				<div class="desktop-bookmarks">{@render bookmarkButtons()}</div>
-				<button
-					type="button"
-					class="quiet tool"
-					onclick={() => {
-						switcher.open = true;
-					}}
-				>
-					Open another <kbd aria-hidden="true">d</kbd>
-				</button>
-			</div>
-			<div aria-live="polite" class="bookmark-message desktop-message">{bookmarkMessage}</div>
-			{#if data.canReview && (summary.version > 1 || viewer.latestReview !== null)}
-				<p class="history">
-					<a href={resolve('/diffs/[id]/history', { id: summary.id })}> History of this Delve </a>
-				</p>
-			{/if}
-			{#if viewer.overview !== null}
-				<details class="agent-overview" id={AGENT_OVERVIEW} tabindex="-1" open>
-					<summary>Agent overview</summary>
-					<AgentMarkdown markdown={viewer.overview} />
-				</details>
-			{/if}
-			<nav aria-label="Groups">
-				<ol class="groups bare">
-					{#each viewer.groups as group (group.id)}
-						{@const tally = viewer.groupTally(group)}
-						<li>
-							<a
-								class="quiet"
-								href="#{group.anchor}"
-								onclick={(event) => {
-									event.preventDefault();
-									if (byFile) void showByFile(false);
-									void tick().then(() => {
-										goToGroupHeading(group.anchor);
-									});
-								}}
-							>
-								{group.name}
-							</a>
-							<span class="group-tally">
-								{group.key.kind === 'ignored'
-									? `${fileCount(group.count)}, not counted`
-									: groupProgress(tally)}
-							</span>
-							{#if group.count > 0}
-								<SectionFiles {viewer} {group} ongo={goToSectionFile} />
-							{/if}
-						</li>
-					{/each}
-				</ol>
-			</nav>
-			<div class="controls">
-				<div class="switch" role="group" aria-label="Show the diff">
-					<button type="button" aria-pressed={!byFile} onclick={() => showByFile(false)}>
-						By section
-					</button>
-					<button type="button" aria-pressed={byFile} onclick={() => showByFile(true)}>
-						By file
-					</button>
-				</div>
-				<button
-					type="button"
-					aria-pressed={onlyWaiting}
-					onclick={() => {
-						setOnlyWaiting(!onlyWaiting);
-					}}
-				>
-					Only what I have not reviewed
-				</button>
-				<div class="switch" role="group" aria-label="Show changes">
-					<button
-						type="button"
-						aria-pressed={settings.layout === 'unified'}
-						onclick={() => {
-							setLayout('unified');
-						}}
-					>
-						Unified
-					</button>
-					<button
-						type="button"
-						aria-pressed={settings.layout === 'side-by-side'}
-						onclick={() => {
-							setLayout('side-by-side');
-						}}
-					>
-						Side by side <kbd aria-hidden="true">s</kbd>
-					</button>
-				</div>
-				{#if settings.layout === 'side-by-side' && !wide}
-					<p class="narrow muted">
-						The window is too narrow for two sides, so changes are in one column.
-					</p>
-				{/if}
-				<button
-					type="button"
-					aria-pressed={settings.hideWhiteSpace}
-					onclick={() => {
-						setHideWhiteSpace(!settings.hideWhiteSpace);
-					}}
-				>
-					Hide white-space changes <kbd aria-hidden="true">w</kbd>
-				</button>
-				<button
-					type="button"
-					aria-pressed={settings.colours}
-					onclick={() => {
-						setColours(!settings.colours);
-					}}
-				>
-					Colour the code
-				</button>
-				<button type="button" class="quiet tool" onclick={() => (helpOpen = true)}>
-					Keyboard shortcuts <kbd aria-hidden="true">?</kbd>
-				</button>
-			</div>
-		</aside>
+		<Outline
+			{viewer}
+			{reading}
+			{byFile}
+			top={barHeight}
+			bottom={overallHeight}
+			next={overall.reviewed === overall.units
+				? finishOffered
+					? 'finish'
+					: undefined
+				: overall.reviewed === 0
+					? 'start'
+					: 'next'}
+			onnext={() => nextUnread()}
+			onfinish={goToFinish}
+			onoverview={() => goToSummary({ kind: 'overview' })}
+			ongroup={(group: GroupInfo) => {
+				if (byFile) void showByFile(false);
+				void tick().then(() => {
+					goToGroupHeading(group.anchor);
+				});
+			}}
+			onfile={goToSectionFile}
+		/>
 
-		<div
-			class="narrow-bookmarks"
-			role="group"
-			aria-label="Reading bookmark"
-			bind:this={narrowBookmarks}
-			bind:offsetHeight={dockHeight}
-		>
-			{@render bookmarkButtons()}
-			<div aria-live="polite" class="bookmark-message">{bookmarkMessage}</div>
-		</div>
-
-		<div
+		<main
 			class="content"
-			style:--search-height="{stickyTop}px"
-			style:--dock-height="{dockHeight}px"
-			role="presentation"
+			style:--sticky-top="{stickyTop}px"
+			style:--bar-height="{barHeight}px"
 			onfocusin={onFocusIn}
 		>
 			{#if stale !== undefined && (byFile || (staleAt === undefined && staleGroup === undefined))}
@@ -3106,54 +2967,21 @@
 					onoption={setSearchOption}
 				/>
 			{/if}
-			{#if waitingForComment?.viewer === viewer}
-				<p role="status">
-					{waitingForComment.doing === 'choosing'
-						? 'Finish choosing lines to see the updated sections.'
-						: 'The sections were updated. They show here once you leave the comment you are writing.'}
-				</p>
+			{#if reviewTurnedOn}
+				<p class="visually-hidden" role="status">Comments are on in this browser now.</p>
 			{/if}
-			{#if viewer.notes.length > 0}
-				<AgentNotes
-					waiting={viewer.notes.filter((n) => !n.dismissed).length}
-					dismissed={viewer.notes.filter((n) => n.dismissed).length}
-					shown={settings.agentNotes}
-					act={data.canReview && writable}
-					onshow={setShowNotes}
-					onrestore={() => viewer.changeNotes({ action: 'bring-back' })}
-				/>
-			{:else if viewer.earlierNotes !== null}
-				<p class="earlier-notes muted">{viewer.earlierNotes}</p>
-			{/if}
-			{#if data.canReview && viewer.threads.length > 0}
-				<EarlierThreads
-					threads={viewer.threads}
-					drawn={new Set(viewer.parts.map((part) => part.part.path))}
-					{comments}
-					shown={viewer.version}
-					act={writable}
-					asOf={pastView?.review}
-					ongo={goToThread}
-					{showNewer}
-				/>
-			{/if}
-			{#if otherVersions.length > 0}
-				<section class="other-requests" aria-labelledby="other-requests-heading">
-					<h2 id="other-requests-heading">Questions for the agent on other versions</h2>
-					{#each otherVersions as request (request.id)}
-						<p class="asked-on muted">Asked on version {request.version}</p>
-						<AgentRequest {request} {viewer} {comments} act={data.canReview && writable} />
-					{/each}
+
+			{#if viewer.overview !== null}
+				<section
+					class="agent-overview"
+					id={AGENT_OVERVIEW}
+					aria-label="Agent overview"
+					tabindex="-1"
+					hidden={byFile}
+					use:reading.watch={{ section: OVERVIEW }}
+				>
+					<AgentMarkdown markdown={viewer.overview} label="Agent overview" />
 				</section>
-			{/if}
-			{#if pastView !== null}
-				<!-- As of a finished review, nothing is written or finished. -->
-			{:else if data.canReview}
-				{#if reviewTurnedOn}
-					<p class="muted" role="status">Comments are on in this browser now.</p>
-				{/if}
-			{:else}
-				<ReviewAccess diff={summary.id} what="comments" />
 			{/if}
 
 			<!-- Keep the by-file list mounted through regrouping of the same version. -->
@@ -3181,88 +3009,35 @@
 						</p>
 					{/if}
 					{#each viewer.groups as group (group.id)}
-						{@const tally = viewer.groupTally(group)}
 						{@const parts = viewer.parts.slice(group.first, group.first + group.count)}
 						{@const shown = parts.filter(
 							(p) => (viewer.shows(p.index) && viewer.drawn(p.index)) || closingParts.has(p)
 						)}
 						{#if shown.length > 0 || (!onlyWaiting && group.count === 0)}
-							<section class="group" id={group.anchor} aria-labelledby="{group.anchor}-heading">
-								<div class="group-head">
-									<h2 id="{group.anchor}-heading" tabindex="-1">{group.name}</h2>
-									<span class="group-tally">
-										{fileCount(group.count)}{group.key.kind === 'ignored'
-											? ', not counted'
-											: `, ${groupProgress(tally)}`}
-									</span>
-									{#if group.key.kind !== 'ignored' && tally.units > 0}
-										<label class="tick label">
-											<input
-												type="checkbox"
-												aria-label="All reviewed: {group.name}"
-												disabled={pastView !== null}
-												checked={done(tally)}
-												indeterminate={partly(tally)}
-												onchange={async (event) => {
-													const box = event.currentTarget;
-													await tickGroup(group, box.checked);
-													if (box.isConnected) showTally(box, viewer.groupTally(group));
-												}}
-											/>
-											All reviewed
-										</label>
-									{/if}
-								</div>
-								{#if stale !== undefined && staleGroup?.id === group.id}
-									<TickRefused message={stale.message} behind={false} onshownewer={showNewer} />
-								{:else if viewer.refused?.kind === 'group' && viewer.refused.key === group.id}
-									{@const refused = viewer.refused}
-									<TickRefused
-										message={refused.message}
-										behind={refused.behind}
-										onshownewer={showNewer}
-									/>
-								{/if}
-								{#if group.summary !== null}
-									<div
-										id="{group.anchor}-summary"
-										class="group-summary"
-										role="region"
-										aria-label="Agent summary: {group.name}"
-										tabindex="-1"
-									>
-										<AgentMarkdown markdown={group.summary} label="Agent summary" />
-									</div>
-								{:else if group.key.kind === 'uncategorised'}
-									<p class="explain muted">
-										{viewer.sorted
-											? agentStarted
-												? 'The agent has not placed these, so they are listed here.'
-												: 'The agent did not place these, so they are listed here.'
-											: 'No agent has sorted this diff into sections, so every file is listed here.'}
-									</p>
-									{#if writable}
-										<SortWithAgent
-											id={summary.id}
-											bind:open={agentHelpOpen}
-											started={agentStarted}
-										/>
-									{/if}
-								{:else if group.key.kind === 'ignored'}
-									<p class="explain muted">
-										These need no review and are not counted; each says why. Open one to read it.
-									</p>
-								{/if}
-								{#if group.key.kind === 'section'}
-									{@const key = group.key}
-									{#each viewer.requests.filter((r) => r.version === viewer.version && r.anchor.kind === 'section' && r.anchor.section === key.section) as request (request.id)}
-										<AgentRequest {request} {viewer} {comments} act={data.canReview && writable} />
-									{/each}
-								{/if}
+							<section
+								class="group"
+								id={group.anchor}
+								aria-labelledby="{group.anchor}-heading"
+								use:reading.watch={{ section: group.id }}
+							>
+								<GroupHead
+									{viewer}
+									{group}
+									{comments}
+									refusal={staleGroup?.id === group.id ? stale?.message : undefined}
+									readOnly={pastView !== null}
+									{writable}
+									canReview={data.canReview}
+									started={agentStarted}
+									bind:helpOpen={agentHelpOpen}
+									ontick={tickGroup}
+									onshownewer={showNewer}
+								/>
 								{#each shown as state (state.key)}
 									<Part
 										{viewer}
 										{state}
+										{reading}
 										closing={closingParts.has(state)}
 										bookmarkLine={bookmarkTarget?.part === state ? bookmarkTarget.line : undefined}
 										{previousVersion}
@@ -3283,47 +3058,41 @@
 					{/each}
 				</div>
 			{/key}
-			<p class="all-diffs"><a href={resolve('/')}>See all your Delves</a></p>
-			{#if pastView === null}
-				<OverallReview
-					id={summary.id}
-					{comments}
-					open={summary.state.kind === 'open'}
-					canReview={data.canReview}
-					expanded={settings.overallReviewOpen}
-					notesWaiting={viewer.notes.filter((n) => !n.dismissed).length}
-					onexpand={setOverallOpen}
-					onfinish={goToFinish}
-					bind:height={overallHeight}
-				>
-					{#snippet drafts()}
-						{#key summary.id}
-							<CommentList
-								{comments}
-								version={summary.version}
-								open={summary.state.kind === 'open'}
-								diffHidden={byFile}
-								{showNewer}
-								ongo={goToListed}
-								bind:control={draftsControl}
-							/>
-						{/key}
-					{/snippet}
-					{#snippet finishing()}
-						{#key summary.id}
-							<FinishReview
-								id={summary.id}
-								pullRequest={pullRequestOf(page.source)}
-								{comments}
-								version={summary.version}
-								open={summary.state.kind === 'open'}
-								onfinished={() => void refreshReview(true)}
-							/>
-						{/key}
-					{/snippet}
-				</OverallReview>
-			{/if}
-		</div>
+		</main>
+	</div>
+	<DelveDock
+		{viewer}
+		{comments}
+		pullRequest={pullRequestOf(page.source)}
+		canReview={data.canReview}
+		{writable}
+		asOf={pastView?.review}
+		expanded={settings.overallReviewOpen}
+		{byFile}
+		onexpand={setOverallOpen}
+		onfinish={goToFinish}
+		onlisted={goToListed}
+		onthread={goToThread}
+		onfinished={() => void refreshReview(true)}
+		{showNewer}
+		bind:control={draftsControl}
+		bind:height={overallHeight}
+	/>
+	<div aria-live="polite">
+		{#if waitingForComment?.viewer === viewer}
+			<div class="said card" style:bottom="{overallHeight + 8}px">
+				{waitingForComment.doing === 'choosing'
+					? 'Finish choosing lines to see the updated sections.'
+					: 'The sections were updated. They show here once you leave the comment you are writing.'}
+			</div>
+		{:else if bookmarkMessage !== ''}
+			<div class="said card" style:bottom="{overallHeight + 8}px">
+				<span>{bookmarkMessage}</span>
+				<button type="button" class="small quiet" onclick={() => (bookmarkMessage = '')}>
+					Put away
+				</button>
+			</div>
+		{/if}
 	</div>
 	<div class="visually-hidden" aria-live="polite">{viewer.announcement}</div>
 	<div class="visually-hidden" aria-live="polite">{commentsFor(viewer.id).said}</div>
@@ -3350,301 +3119,75 @@
 		{/key}
 	{/if}
 	<Shortcuts bind:open={helpOpen} />
+	<DelveDetails bind:open={detailsOpen} {summary} now={page.now} status={checked} {build} />
 {/if}
-
-{#snippet bookmarkButtons()}
-	<button type="button" class="quiet tool" onclick={markReadingPlace}>
-		Bookmark this spot <kbd aria-hidden="true">b</kbd>
-	</button>
-	{#if bookmark !== undefined}
-		<button type="button" class="bookmark-return quiet tool" onclick={returnToBookmark}>
-			<span>
-				Return to bookmark <span class="bookmark-path">{shownPath(bookmark.path)}</span>
-			</span>
-			<kbd aria-hidden="true">Shift+B</kbd>
-		</button>
-	{/if}
-{/snippet}
 
 <svelte:window onkeydown={onKey} />
 
 <style>
-	:global(main:has(.viewer)) {
-		display: flex;
-		flex-direction: column;
-		max-width: 95rem;
-		/* The draft review at the foot is the last thing on the page, so nothing shows beneath it. */
-		padding-bottom: 0;
-	}
-
 	.viewer {
 		flex: 1;
 		display: grid;
-		grid-template-columns: 17rem minmax(0, 1fr);
-		grid-template-areas: 'top top' 'rail content';
+		grid-template-columns: 18rem minmax(0, 1fr);
+		grid-template-areas: 'top top' 'outline content';
 		grid-template-rows: auto 1fr;
-		gap: 0 var(--space-32);
 	}
 
 	.top {
 		grid-area: top;
 	}
 
-	.rail {
-		grid-area: rail;
-		position: sticky;
-		top: var(--space-16);
-		align-self: start;
-		box-sizing: border-box;
-		max-height: calc(100vh - var(--space-32));
-		overflow-y: auto;
-		/* Room for the ground and the focus ring of the quiet buttons pulled left in it. */
-		margin-left: calc(-1 * var(--space-16));
-		padding: 0 var(--space-4) var(--space-16) var(--space-16);
-	}
-
 	.content {
 		grid-area: content;
-		/* A column, so on a short page too the draft review is at the foot. */
-		display: flex;
-		flex-direction: column;
+		box-sizing: border-box;
 		min-width: 0;
-		margin-top: var(--space-16);
-	}
-
-	.desktop-bookmarks {
-		display: contents;
-	}
-
-	.narrow-bookmarks {
-		display: none;
+		padding: var(--space-16) var(--space-24);
+		border-left: 1px solid var(--color-border);
 	}
 
 	@media (max-width: 60rem) {
 		.viewer {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas: 'top' 'rail' 'content';
+			grid-template-areas: 'top' 'outline' 'content';
 			grid-template-rows: auto auto 1fr;
 		}
 
-		.rail {
-			position: static;
-			max-height: none;
-		}
-
-		.desktop-bookmarks,
-		.desktop-message {
-			display: none;
-		}
-
-		.narrow-bookmarks {
-			position: fixed;
-			inset: auto 0 0;
-			z-index: 3;
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: var(--space-8);
-			padding: var(--space-8) var(--space-16) max(var(--space-8), env(safe-area-inset-bottom));
-			border-top: 1px solid var(--color-border);
-			background: var(--color-background);
-			max-height: 40vh;
-			overflow-y: auto;
-		}
-
-		.narrow-bookmarks .bookmark-message {
-			flex-basis: 100%;
-		}
-
-		.narrow-bookmarks .bookmark-message:empty {
-			display: none;
-		}
-
 		.content {
-			padding-bottom: var(--dock-height, 0px);
+			border-left: 0;
 		}
 	}
 
-	.heading {
+	@media (max-width: 48rem) {
+		.content {
+			padding-inline: var(--space-16);
+		}
+	}
+
+	/* What a press of a key or a menu's item came to: over the page, so nothing moves. */
+	.said {
+		position: fixed;
+		right: var(--space-24);
+		z-index: 3;
 		display: flex;
 		align-items: center;
 		gap: var(--space-8);
-	}
-
-	h1 {
-		margin: 0;
-	}
-
-	.details {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--space-16);
-		margin: var(--space-4) 0 0;
-	}
-
-	.checked {
-		margin: var(--space-4) 0 0;
-		min-height: 1lh;
-	}
-
-	.rail-heading {
-		margin: var(--space-16) 0 var(--space-4);
-	}
-
-	.progress-text,
-	.left-to-read {
-		margin: 0 0 var(--space-4);
-	}
-
-	.progress-text {
-		font-weight: var(--weight-semibold);
-	}
-
-	.ignored-text,
-	.what-counts {
-		margin: var(--space-4) 0 0;
-		font-size: var(--size-small);
-	}
-
-	.next {
-		width: 100%;
-		margin-top: var(--space-12);
-	}
-
-	.history {
-		margin: var(--space-8) 0 0;
-	}
-
-	.finders {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-4) var(--space-8);
-		/* Quiet buttons: their words, not their edges, line up with what is above. */
-		margin: var(--space-12) 0 0 calc(-1 * var(--space-12));
-	}
-
-	.bookmark-return {
-		max-width: 100%;
-		text-align: left;
-	}
-
-	.bookmark-path {
-		display: block;
+		max-width: min(32rem, calc(100vw - var(--space-32)));
+		padding: var(--space-8) var(--space-12);
+		box-shadow: var(--shadow);
 		overflow-wrap: anywhere;
 	}
 
-	.bookmark-message:not(:empty) {
-		margin-top: var(--space-8);
-		overflow-wrap: anywhere;
-	}
-
-	.agent-overview {
-		border-block-start: 1px solid var(--color-border);
-		margin-block-start: var(--space-16);
-		padding-block-start: var(--space-8);
-	}
-
-	.agent-overview summary {
-		cursor: pointer;
-		color: var(--color-agent);
-		font-weight: var(--weight-semibold);
-	}
-
-	.groups {
-		margin-top: var(--space-16);
-		border-top: 1px solid var(--color-border);
-	}
-
-	.groups li {
-		display: flex;
-		flex-direction: column;
-		padding: var(--space-8) 0;
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.groups a {
-		font-weight: var(--weight-semibold);
-	}
-
-	.group-tally {
-		color: var(--color-muted);
-	}
-
-	.groups .group-tally {
-		font-size: var(--size-small);
-	}
-
-	.groups .group-tally::first-letter {
-		text-transform: uppercase;
-	}
-
-	.controls {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: var(--space-8);
-		margin-top: var(--space-16);
-	}
-
-	.controls button {
-		font-weight: var(--weight-regular);
-	}
-
-	.controls > .quiet {
-		margin-left: calc(-1 * var(--space-12));
-	}
-
-	.narrow {
-		margin: 0;
-		font-size: var(--size-small);
+	.said button {
+		flex: none;
 	}
 
 	.group {
 		margin-bottom: var(--space-24);
 	}
 
-	.group-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-4) var(--space-12);
-		margin-bottom: var(--space-4);
-	}
-
-	.group-head h2 {
-		margin: 0;
-		scroll-margin-top: var(--space-16);
-	}
-
-	.group-head .tick {
-		margin-left: auto;
-	}
-
-	/* No wider than the words in it, so the focus ring is not either. */
-	.group-summary {
+	.agent-overview {
 		max-width: var(--measure);
-	}
-
-	.explain {
 		margin-bottom: var(--space-12);
-	}
-
-	.other-requests {
-		margin-block: var(--space-12);
-		max-width: 48rem;
-	}
-
-	.asked-on {
-		margin: var(--space-8) 0 0;
-		font-size: var(--size-small);
-	}
-
-	.earlier-notes {
-		margin-block: var(--space-12);
-		max-width: var(--measure);
-	}
-
-	.all-diffs {
-		margin: var(--space-8) 0 var(--space-16);
+		scroll-margin-top: var(--space-16);
 	}
 </style>

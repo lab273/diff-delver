@@ -1,78 +1,70 @@
 <!--
-	The agent's notes on the version shown, counted above the diff and apart
-	from the reviewer's own comments: how many wait and how many were
-	dismissed, whether they are drawn at their lines (the person's setting, and
-	`a`), and the way to bring dismissed ones back. Drawn only when the agent
-	left notes on this version.
+	The agent's notes on the version shown, in the dock and apart from the
+	reviewer's own comments: how many wait and how many were dismissed, and the
+	way to bring dismissed ones back. They are drawn at their lines, where View
+	(and `a`) hides or shows them all. Drawn only when the agent left notes on
+	this version; else it says what there is of an earlier version's.
 -->
 <script lang="ts">
+	import { revealInFooter } from './footer-scroll.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
 
 	let {
 		waiting,
 		dismissed,
-		shown,
+		earlier,
 		act,
-		onshow,
 		onrestore
 	}: {
 		/** Notes neither dismissed nor promoted. */
 		waiting: number;
 		dismissed: number;
-		/** Whether notes are drawn at their lines. */
-		shown: boolean;
+		/** On a version with no notes, what to say of an earlier version's. */
+		earlier: string | null;
 		/** Whether dismissed notes can be brought back here: the Delve is open, and this browser may write. */
 		act: boolean;
-		onshow: (shown: boolean) => void;
 		/** Brings dismissed notes back; what went wrong, in words, or undefined. */
 		onrestore: () => Promise<string | undefined>;
 	} = $props();
 
 	let problem = $state('');
 	let busy = $state(false);
-	let toggle = $state<HTMLButtonElement>();
+	let heading = $state<HTMLElement>();
 </script>
 
 <section class="notes" aria-label="Agent notes">
+	<h3 tabindex="-1" bind:this={heading}>Agent notes</h3>
 	<p>
-		<strong>Agent notes:</strong>
-		{waiting === 0 ? 'none waiting' : `${countOf(waiting, 'note', 'notes')} waiting`}{dismissed > 0
-			? `, ${String(dismissed)} dismissed`
-			: ''}.
-		<span class="muted">
-			The agent’s pointers, after your own reading; none goes in your review unless you promote it.
-		</span>
+		{#if waiting + dismissed === 0}
+			{earlier}
+		{:else}
+			{waiting === 0 ? 'None waiting' : `${countOf(waiting, 'note', 'notes')} waiting`}{dismissed >
+			0
+				? `, ${String(dismissed)} dismissed`
+				: ''}. <span class="muted">None goes in your review unless you promote it.</span>
+		{/if}
 	</p>
-	<p class="actions">
-		<button
-			type="button"
-			class="small"
-			id="agent-notes-toggle"
-			bind:this={toggle}
-			aria-pressed={shown}
-			onclick={() => {
-				onshow(!shown);
-			}}
-		>
-			Show agent notes <kbd aria-hidden="true">a</kbd>
-		</button>
-		{#if act && dismissed > 0}
+	{#if act && dismissed > 0}
+		<p class="actions">
 			<button
 				type="button"
-				class="small quiet"
+				class="small"
 				disabled={busy}
 				onclick={async () => {
 					busy = true;
 					problem = (await onrestore()) ?? '';
 					busy = false;
-					// The button goes once nothing is dismissed: the toggle beside it takes the keyboard.
-					if (problem === '') toggle?.focus();
+					// The button goes once nothing is dismissed: the heading above it takes the keyboard.
+					if (problem === '' && heading !== undefined) {
+						heading.focus({ preventScroll: true });
+						revealInFooter(heading);
+					}
 				}}
 			>
 				Bring back dismissed notes
 			</button>
-		{/if}
-	</p>
+		</p>
+	{/if}
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}
 </section>
 

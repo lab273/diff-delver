@@ -22,7 +22,7 @@ for (const finishReview of [false, true]) {
 			}
 			await page.goto((await world.command([], directory)).address);
 			await expect(page.locator('html[data-ready]')).toHaveCount(1);
-			await page.getByRole('button', { name: 'Only what I have not reviewed' }).click();
+			await page.keyboard.press('u');
 			const first = page.getByRole('article', { name: 'first.txt', exact: true });
 			const last = page.getByRole('article', { name: 'last.txt', exact: true });
 			const tick = page.getByRole('checkbox', {
@@ -65,7 +65,7 @@ for (const finishReview of [false, true]) {
 	});
 }
 
-test('search shows a match between wrapped sticky controls and the bookmark toolbar', async ({
+test('search shows a match between wrapped sticky controls and the draft review', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 460 });
@@ -87,10 +87,6 @@ test('search shows a match between wrapped sticky controls and the bookmark tool
 		const line = part.getByRole('row', { name: /a nearby line 40$/ });
 		await line.scrollIntoViewIfNeeded();
 		await expect(line).toBeInViewport();
-		await page.keyboard.press('b');
-		const toolbar = page.getByRole('group', { name: 'Reading bookmark' });
-		await expect(toolbar.getByRole('button', { name: /^Return to bookmark/ })).toBeVisible();
-
 		await page.keyboard.press('/');
 		const input = page.getByRole('searchbox', { name: 'Search the diff' });
 		await expect(input).toBeFocused();
@@ -109,20 +105,20 @@ test('search shows a match between wrapped sticky controls and the bookmark tool
 						.closest('article')
 						?.querySelector('header')
 						?.getBoundingClientRect();
-					const bookmarks = document.querySelector('.narrow-bookmarks')?.getBoundingClientRect();
+					const draft = document.querySelector('[data-overall-review]')?.getBoundingClientRect();
 					const match = element.getBoundingClientRect();
 					const above = Math.max(search?.bottom ?? 0, header?.bottom ?? 0);
 					return {
 						windowCentreIsCovered: above > innerHeight / 2,
 						matchClearsHeader: match.top >= above - 1,
-						matchClearsBookmarks: match.bottom <= (bookmarks?.top ?? 0) + 1
+						matchClearsDraft: match.bottom <= (draft?.top ?? 0) + 1
 					};
 				})
 			)
 			.toEqual({
 				windowCentreIsCovered: true,
 				matchClearsHeader: true,
-				matchClearsBookmarks: true
+				matchClearsDraft: true
 			});
 	} finally {
 		await world.close();

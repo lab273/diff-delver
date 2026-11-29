@@ -23,9 +23,9 @@ test.describe('J9 A second round', () => {
 		const opened = await journey.command([], shop);
 		await journey.open(opened.address);
 		const discount = journey.within(journey.byRole('article', { name: 'src/discount.ts' }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
-		const toFinish = bar.byRole('button', { name: 'Finish your review', exact: true });
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const toFinish = bar.byRole('button', { name: 'Finish review', exact: true });
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		const finishAndCopy = finish.byRole('button', { name: 'Finish and copy', exact: true });
 
 		// Review 1: a comment on the codes, and one on the line that applies them.
@@ -64,14 +64,15 @@ test.describe('J9 A second round', () => {
 		// The agent rewrites the line the second comment is on; the reviewer updates.
 		await journey.editFile(shop, 'src/discount.ts', `${DISCOUNT_FIXED.join('\n')}\n`);
 		await journey.returnToPage();
-		const changed = journey.byRole('region', { name: 'Your files have changed' });
-		await journey.activate(journey.within(changed).byRole('button', { name: 'Update' }));
+		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
 		await journey.expectFocused(
 			journey.byRole('heading', { name: 'Updated to version 2 just now' })
 		);
 		const earlier = journey.byRole('region', {
 			name: 'From earlier reviews: 1 open, 1 code changed since'
 		});
+		// The dock says two are open, and lists them.
+		await journey.expectVisible(bar.byText('2 earlier comments open', { exact: true }));
 		await journey.expectVisible(earlier);
 		const settings = journey.byRole('article', {
 			name: 'Comment from review 1, Open, on After, line 1'

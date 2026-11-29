@@ -72,8 +72,8 @@ On the page you can:
 - **See every key** with `?`. Everything works from the keyboard.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j16-reading-and-finding.08.a-search-across-the-diff.dark.png">
-  <img src="tests/journeys/screenshots/j16-reading-and-finding.08.a-search-across-the-diff.light.png" alt="Searching the diff for a word: the page says how many matches there are and in how many files, and the progress bar shows 12 of 40 changes reviewed" width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j16-reading-and-finding.09.a-search-across-the-diff.dark.png">
+  <img src="tests/journeys/screenshots/j16-reading-and-finding.09.a-search-across-the-diff.light.png" alt="Searching the diff for a word: the page says how many matches there are and in how many files, and the progress bar shows 12 of 40 reviewed" width="800">
 </picture>
 
 The examples below write `diff-delver` for short. Use the `npx` command above in its
@@ -144,12 +144,12 @@ the lines, or lines close to them, changed, and the page says why.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j8-the-diff-changes-mid-review.01.the-files-have-changed.dark.png">
-  <img src="tests/journeys/screenshots/j8-the-diff-changes-mid-review.01.the-files-have-changed.light.png" alt="A notice at the top of a Delve that is partly reviewed: your files have changed, with an Update button" width="800">
+  <img src="tests/journeys/screenshots/j8-the-diff-changes-mid-review.01.the-files-have-changed.light.png" alt="A notice in the bar of a Delve that is partly reviewed: 1 file changed, with an Update button" width="800">
 </picture>
 
-**Your Delves**, at the top of every page, lists every Delve you have opened with how
-far you got. Delete the ones you are done with there. On a Delve, **Open another**
-(`d`) lists the others so you can go straight to one, and offers **Choose commits or
+**diff delver**, at the top of every page, goes to **Your Delves**, which lists every
+Delve you have opened with how far you got. Delete the ones you are done with there.
+On a Delve, its title (`d`) lists the others so you can go straight to one, and offers **Choose commits or
 a branch** to open something new in the same repository without a terminal. The list
 offers the same for each repository you have opened a Delve in.
 

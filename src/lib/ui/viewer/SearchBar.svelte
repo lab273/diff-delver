@@ -157,7 +157,7 @@
 <style>
 	.search-bar {
 		position: sticky;
-		top: 0;
+		top: var(--bar-height, 0px);
 		z-index: 2;
 		margin-bottom: var(--space-16);
 	}

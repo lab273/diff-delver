@@ -41,12 +41,11 @@ test.describe('J14 Agent notes', () => {
 		const discount = journey.within(journey.byRole('article', { name: 'src/discount.ts' }));
 		const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
 		const summary = journey.within(journey.byRole('region', { name: 'Agent notes' }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const bug = discount.byRole('article', { name: 'Agent note on After, line 4: Possible bug' });
 		const info = discount.byRole('article', { name: 'Agent note on After, line 1: Info' });
 		const question = cart.byRole('article', { name: 'Agent note on After, line 6: Question' });
 
-		await journey.expectVisible(summary.byText('3 notes waiting', { exact: false }));
 		await journey.expectVisible(bar.byText('3 agent notes waiting', { exact: true }));
 		await journey.expectVisible(
 			journey.within(bug).byText('should it be refused?', { exact: false })
@@ -58,27 +57,33 @@ test.describe('J14 Agent notes', () => {
 		await journey.press('a');
 		await journey.expectHidden(bug);
 		await journey.expectHidden(question);
-		await journey.expectState(summary.byRole('button', { name: 'Show agent notes' }), {
-			pressed: false
-		});
-		await journey.expectVisible(summary.byText('3 notes waiting', { exact: false }));
+		await journey.expectVisible(
+			journey.byRole('button', { name: 'View: filtered, agent notes hidden' })
+		);
+		await journey.expectVisible(bar.byText('3 agent notes waiting', { exact: true }));
 		await journey.step('Agent notes hidden');
 		await journey.press('a');
 		await journey.expectVisible(bug);
 
-		// One is dismissed with a press, and brought back from the list above the diff.
+		// One is dismissed with a press, and brought back from the dock.
 		await journey.activate(
 			journey
 				.within(info)
 				.byRole('button', { name: 'Dismiss the agent note on After, line 1, info' })
 		);
 		await journey.expectHidden(info);
-		await journey.expectVisible(summary.byText('2 notes waiting, 1 dismissed', { exact: false }));
 		await journey.expectVisible(bar.byText('2 agent notes waiting', { exact: true }));
 		await journey.step('A note dismissed');
+		const toggle = bar.byRole('button', { name: 'Your review', exact: true });
+		await journey.activate(toggle);
+		await journey.expectVisible(summary.byText('2 notes waiting, 1 dismissed', { exact: false }));
 		await journey.activate(summary.byRole('button', { name: 'Bring back dismissed notes' }));
 		await journey.expectVisible(info);
-		await journey.expectFocused(summary.byRole('button', { name: 'Show agent notes' }));
+		await journey.expectVisible(bar.byText('3 agent notes waiting', { exact: true }));
+		await journey.expectFocused(summary.byRole('heading', { name: 'Agent notes' }));
+		await journey.step('Dismissed notes brought back from the dock');
+		await journey.press('Escape');
+		await journey.expectState(toggle, { expanded: false });
 		await journey.activate(
 			journey
 				.within(info)
@@ -104,8 +109,8 @@ test.describe('J14 Agent notes', () => {
 		await journey.step('A note promoted into the review');
 
 		// Finished, the review holds the promoted note and none of the others.
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy', exact: true }));
 		await journey.expectVisible(
 			finish.byText('Review 1 is finished and copied.', { exact: false })

@@ -861,10 +861,13 @@ needed for a first review.
 
 ### 8.2 Layout
 
-- **Top bar**: one line, kept at the top as the page scrolls. The Delve's title,
-  which opens the panel of other Delves (below); its repository, its size and, for a
-  pull request, the link to it on GitHub; and the tools: **Search**, **Open file**,
-  **View** and **More**. It takes the place of the header other pages have.
+- **Top bar**: one line, kept at the top as the page scrolls. The name, which goes to
+  all your Delves; the Delve's title, which opens the panel of other Delves (below);
+  its repository, its size and, for a pull request, the link to it on GitHub; and
+  the tools: **Search**, **Open file**,
+  **View** and **More**; and, quietly at its right end, which build this is and how
+  long ago it was made, in More when there is no room. It takes the place of the
+  header other pages have.
   - What needs attention (the files or the pull request changed, a newer version, a
     closed Delve, comments off in this browser) is a short notice in the bar with
     its one action; pressing its words says the rest. What an update brought is said
@@ -872,8 +875,8 @@ needed for a first review.
   - **View** holds how the diff is shown: by section or by file, only what is not
     reviewed, unified or side by side, white-space changes, colours and agent notes.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
-    sizes, version, last activity, what one change is), the keyboard shortcuts, all
-    your Delves, and which build this is.
+    sizes, version, last activity, what one change is), the keyboard shortcuts and all
+    your Delves.
 - **Outline**, on the left: how much is reviewed, the next step, the agent's
   overview, then sections in reading order with how far each has got, then `Tests`
   (in separate mode), what is not sorted yet, if anything, and `Ignored`. The section
@@ -883,7 +886,8 @@ needed for a first review.
   tick, the file path, chips for the file's other sections, and the diff.
 - **Dock**: the draft review, the full width of the window along its foot,
   everything the reviewer has written in the draft and finishing it (8.6). Put away
-  it is one line: "Your review", what it holds, and **Finish review**.
+  it is one line: "Your review", what it holds, and **Finish review** when there
+  is a draft to finish.
 - **History**: the report's timeline of revisions and reviews (6.4).
 - **By file**: an alternative to the guided view that lists every file once with
   chips showing where its parts live. This is the direct answer to "is every file

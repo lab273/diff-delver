@@ -34,6 +34,7 @@
 	} from './viewer.svelte.ts';
 
 	import type { BookmarkLine } from './bookmark.ts';
+	import type { ReadingLine } from './reading-line.svelte.ts';
 	import { isPlainClick, ownControlAt, textSelected } from './reader-input.ts';
 
 	let {
@@ -41,6 +42,7 @@
 		closing = false,
 		viewer,
 		state,
+		reading,
 		previousVersion,
 		sortingProblem,
 		ontick,
@@ -57,6 +59,8 @@
 		bookmarkLine?: BookmarkLine | undefined;
 		viewer: Viewer;
 		state: PartState;
+		/** Told of the part, so the outline marks it while it is read. */
+		reading: ReadingLine;
 		previousVersion: RevisionNumber | null;
 		sortingProblem?: string | undefined;
 		ontick: (at: PartIndex, reviewed: boolean) => Promise<void>;
@@ -237,6 +241,7 @@
 		? Math.min(part.rows, 2000) * 20 + 60
 		: 48}px"
 	use:nearScreen
+	use:reading.watch={{ section: viewer.groupOfPart(at)?.id ?? '', part: at }}
 	onpointerdown={() => {
 		selectedAtPress = textSelected();
 	}}
@@ -524,7 +529,7 @@
 
 	header {
 		position: sticky;
-		top: var(--search-height, 0px);
+		top: var(--sticky-top, 0px);
 		overflow-anchor: none;
 		z-index: 1;
 		display: flex;

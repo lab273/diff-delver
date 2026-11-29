@@ -47,12 +47,10 @@ test.describe('J19 Move between Delves', () => {
 		await journey.expectHidden(journey.within(others).byRole('link', { name: 'Commit HEAD~2' }));
 		await journey.step('A Delve found by name');
 
-		// Escape puts it away; the rail's button opens it again, with the box empty.
+		// Escape puts it away; the Delve's title opens it again, with the box empty.
 		await journey.press('Escape');
 		await journey.expectHidden(panel);
-		const another = journey
-			.within(journey.byRole('complementary', { name: 'Your review' }))
-			.byRole('button', { name: 'Open another' });
+		const another = journey.byRole('button', { name: first });
 		await journey.activate(another);
 		await journey.expectFocused(find);
 		await journey.type('last');
@@ -63,7 +61,7 @@ test.describe('J19 Move between Delves', () => {
 		await journey.step('Another Delve, opened from the panel');
 
 		// Something new in this repository: the choose page, from the same panel.
-		await journey.activate(another);
+		await journey.activate(journey.byRole('button', { name: second }));
 		await journey.activate(
 			journey.within(panel).byRole('link', { name: 'Choose commits or a branch in shop' })
 		);
@@ -81,9 +79,7 @@ test.describe('J19 Move between Delves', () => {
 		await journey.step('A branch opened from the choose page');
 
 		// The header leads to the list, which offers the same for each repository.
-		await journey.activate(
-			journey.within(journey.byRole('banner')).byRole('link', { name: 'Your Delves' })
-		);
+		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		const more = journey.byRole('region', { name: 'Open something else' });
 		await journey.expectVisible(

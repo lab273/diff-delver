@@ -1,0 +1,161 @@
+<!--
+	The head of one section of a diff: its name, how far it has got and the tick
+	of all of it, why a tick of it did not happen, and then the agent's summary,
+	or what the group is and, for what is not sorted, how to have an agent sort
+	it; and the reviewer's questions for the agent about the section.
+-->
+<script lang="ts">
+	import type { TallyView } from '#lib/api/schemas.ts';
+	import { countOf, describeTally } from '#lib/core/viewer/words.ts';
+	import AgentMarkdown from './AgentMarkdown.svelte';
+	import AgentRequest from './AgentRequest.svelte';
+	import type { Comments } from './comments.svelte.ts';
+	import SortWithAgent from './SortWithAgent.svelte';
+	import TickRefused from './TickRefused.svelte';
+	import { done, partly, showTally, type GroupInfo, type Viewer } from './viewer.svelte.ts';
+
+	let {
+		viewer,
+		group,
+		comments,
+		refusal,
+		readOnly,
+		writable,
+		canReview,
+		started,
+		helpOpen = $bindable(),
+		ontick,
+		onshownewer
+	}: {
+		viewer: Viewer;
+		group: GroupInfo;
+		comments: Comments;
+		/** Why a tick of it, sent in another sorting, did not happen. */
+		refusal: string | undefined;
+		/** Whether its tick is only shown, as on the Delve as of a finished review. */
+		readOnly: boolean;
+		/** Whether the Delve is open and shown as it is now. */
+		writable: boolean;
+		canReview: boolean;
+		/** Whether an agent's first sections arrived while the page was open. */
+		started: boolean;
+		/** Whether how to have an agent sort the Delve is shown. */
+		helpOpen: boolean;
+		ontick: (group: GroupInfo, reviewed: boolean) => Promise<void>;
+		onshownewer: () => void;
+	} = $props();
+
+	const tally = $derived(viewer.groupTally(group));
+
+	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
+	function groupProgress(of: TallyView): string {
+		return done(of) ? 'all reviewed' : describeTally(of);
+	}
+</script>
+
+<div class="group-head">
+	<h2 id="{group.anchor}-heading" tabindex="-1">{group.name}</h2>
+	<span class="muted">
+		{countOf(group.count, 'file', 'files')}{group.key.kind === 'ignored'
+			? ', not counted'
+			: `, ${groupProgress(tally)}`}
+	</span>
+	{#if group.key.kind !== 'ignored' && tally.units > 0}
+		<label class="tick label">
+			<input
+				type="checkbox"
+				aria-label="All reviewed: {group.name}"
+				disabled={readOnly}
+				checked={done(tally)}
+				indeterminate={partly(tally)}
+				onchange={async (event) => {
+					const box = event.currentTarget;
+					await ontick(group, box.checked);
+					if (box.isConnected) showTally(box, viewer.groupTally(group));
+				}}
+			/>
+			All reviewed
+		</label>
+	{/if}
+</div>
+{#if refusal !== undefined}
+	<TickRefused message={refusal} behind={false} {onshownewer} />
+{:else if viewer.refused?.kind === 'group' && viewer.refused.key === group.id}
+	{@const refused = viewer.refused}
+	<TickRefused message={refused.message} behind={refused.behind} {onshownewer} />
+{/if}
+{#if group.summary !== null}
+	<div
+		id="{group.anchor}-summary"
+		class="group-summary"
+		role="region"
+		aria-label="Agent summary: {group.name}"
+		tabindex="-1"
+	>
+		<AgentMarkdown markdown={group.summary} label="Agent summary" />
+	</div>
+{:else if group.key.kind === 'uncategorised'}
+	<div class="unsorted">
+		<p class="muted">
+			{viewer.sorted
+				? started
+					? 'The agent has not placed these, so they are listed here.'
+					: 'The agent did not place these, so they are listed here.'
+				: 'No agent has sorted this diff into sections, so every file is listed here.'}
+		</p>
+		{#if writable}
+			<SortWithAgent id={viewer.id} bind:open={helpOpen} {started} />
+		{/if}
+	</div>
+{:else if group.key.kind === 'ignored'}
+	<p class="explain muted">
+		These need no review and are not counted; each says why. Open one to read it.
+	</p>
+{/if}
+{#if group.key.kind === 'section'}
+	{@const key = group.key}
+	{#each viewer.requests.filter((r) => r.version === viewer.version && r.anchor.kind === 'section' && r.anchor.section === key.section) as request (request.id)}
+		<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+	{/each}
+{/if}
+
+<style>
+	.group-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-4) var(--space-12);
+		margin-bottom: var(--space-4);
+	}
+
+	.group-head h2 {
+		margin: 0;
+		scroll-margin-top: var(--space-16);
+	}
+
+	.group-head .tick {
+		margin-left: auto;
+	}
+
+	/* No wider than the words in it, so the focus ring is not either. */
+	.group-summary {
+		max-width: var(--measure);
+	}
+
+	.explain {
+		margin-bottom: var(--space-12);
+	}
+
+	/* Short, on a line with the one thing to do about it. */
+	.unsorted {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 var(--space-4);
+		margin-bottom: var(--space-12);
+	}
+
+	.unsorted p {
+		margin: 0;
+	}
+</style>

@@ -75,10 +75,10 @@ describe('the next unread place, with the agent’s writing', () => {
 
 	it('says what is left with the agent’s writing apart from the changes', () => {
 		expect(describeLeftToRead(12, summariesLeft(fresh))).toBe(
-			'Left to read: 12 changes, the agent’s overview and 2 section summaries'
+			'Left to read: 12 changes, the overview, 2 summaries'
 		);
 		expect(describeLeftToRead(1, { overview: false, summaries: 1 })).toBe(
-			'Left to read: 1 change and 1 section summary'
+			'Left to read: 1 change, 1 summary'
 		);
 		expect(describeLeftToRead(12, { overview: false, summaries: 0 })).toBeUndefined();
 	});

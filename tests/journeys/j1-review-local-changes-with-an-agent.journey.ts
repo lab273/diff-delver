@@ -61,12 +61,12 @@ test.describe('J1 Review local changes with an agent', () => {
 		await journey.expectFocused(box.byRole('textbox', { name: 'Comment', exact: true }));
 		await journey.type('Read the codes from settings, not from the code.');
 		await journey.activate(box.byRole('button', { name: 'Save comment', exact: true }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(bar.byText('1 comment', { exact: true }));
 
 		// What finishing will hand over can be read first, in the draft at the foot of the page.
-		await journey.activate(bar.byRole('button', { name: 'Finish your review', exact: true }));
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
 			finish.byText('Finishing makes your 1 comment review 1.', { exact: false })
 		);

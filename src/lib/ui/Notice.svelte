@@ -8,26 +8,22 @@
 	let {
 		tone = 'attention',
 		heading,
-		headingId,
+		plain = false,
 		children,
 		actions
 	}: {
-		/** `info` for what happened, `attention` for what needs doing, `danger` for what failed. */
-		tone?: 'info' | 'attention' | 'danger';
+		/** `attention` for what needs doing, `danger` for what failed. */
+		tone?: 'attention' | 'danger';
 		heading: string;
-		/** Given when the page moves focus to the heading, as after an action that replaced the notice. */
-		headingId?: string;
+		/** Without an edge and a ground of its own, where its place has them. */
+		plain?: boolean;
 		children: Snippet;
 		actions?: Snippet;
 	} = $props();
 </script>
 
-<section class="notice card {tone}" aria-label={heading}>
-	{#if headingId === undefined}
-		<h2>{heading}</h2>
-	{:else}
-		<h2 id={headingId} tabindex="-1">{heading}</h2>
-	{/if}
+<section class={plain ? 'notice' : `notice card edged ${tone}`} aria-label={heading}>
+	<h2>{heading}</h2>
 	{@render children()}
 	{#if actions}
 		<div class="actions">{@render actions()}</div>
@@ -35,7 +31,7 @@
 </section>
 
 <style>
-	.notice {
+	.edged {
 		padding: var(--space-12) var(--space-16);
 		margin: var(--space-16) 0;
 	}
@@ -43,10 +39,6 @@
 	.attention {
 		background: var(--color-attention-background);
 		border-color: var(--color-attention-border);
-	}
-
-	.info {
-		background: var(--color-subtle);
 	}
 
 	.danger {

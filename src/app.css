@@ -178,6 +178,16 @@ body {
 	font-size: var(--size-body);
 }
 
+/* A page's own part, between its header and the foot of the window. */
+.page {
+	flex: 1 0 auto;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 59rem;
+	margin: 0 auto;
+	padding: var(--space-24) var(--space-24) var(--space-32);
+}
+
 h1,
 h2,
 h3,

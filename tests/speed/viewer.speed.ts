@@ -217,8 +217,8 @@ test('one change of 80,000 rows is shown and ticked quickly', async ({ page }, t
 		// The only file: once ticked, everything is reviewed, and focus goes there.
 		const ticked = await timeKey(page, 'r', { at: 0, focused: false, checked: true });
 		record(testInfo, 'time to tick a change of 80,000 rows', ticked, 500);
-		await expect(page.getByRole('complementary', { name: 'Your review' })).toContainText(
-			'Everything reviewed: 80,000 changes'
+		await expect(page.getByRole('complementary', { name: 'Outline' })).toContainText(
+			'Everything reviewed'
 		);
 		// A match deep in it, now put away as reviewed: found, and reached with one key.
 		await page.keyboard.press('/');
@@ -297,8 +297,8 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 			performance.now() - opening,
 			2_500
 		);
-		await expect(page.getByRole('complementary', { name: 'Your review' })).toContainText(
-			'Not started: 200,000 changes to review'
+		await expect(page.getByRole('complementary', { name: 'Outline' })).toContainText(
+			'0 of 200,000 reviewed'
 		);
 
 		// Moving to the next file: focus on it and its lines drawn. The slowest of several.
@@ -322,8 +322,8 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 		});
 		record(testInfo, 'time to tick a file, 2,000 files', ticked, 500);
 		await expect(page.locator('#part-6-toggle')).toBeFocused();
-		await expect(page.getByRole('complementary', { name: 'Your review' })).toContainText(
-			'100 of 200,000 changes reviewed'
+		await expect(page.getByRole('complementary', { name: 'Outline' })).toContainText(
+			'100 of 200,000 reviewed'
 		);
 
 		// Ticking and unticking the whole group: every part is opened again, but only
@@ -350,14 +350,14 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 		// Timed in the page, from the press to the frame that shows the result: a
 		// locator's role query walks all 2,000 parts and would take longer than the page.
 		const group = 'input[aria-label="All reviewed: Not sorted yet"]';
-		const progress = '.rail .progress-text';
+		const progress = '[data-progress]';
 		const groupTicked = await timeClick(page, group, () => [
-			['.rail .progress-text', 'Everything reviewed: 200,000 changes']
+			['[data-progress]', 'Everything reviewed']
 		]);
 		record(testInfo, 'time to tick a group of 2,000 files', groupTicked, 1_000);
 		partRequests = 0;
 		const unticked = await timeClick(page, group, () => [
-			[progress, 'Not started: 200,000 changes to review'],
+			[progress, '0 of 200,000 reviewed'],
 			['#part-0 td.code', 'old line 1']
 		]);
 		record(testInfo, 'time to untick a group of 2,000 files', unticked, 1_000);
@@ -368,10 +368,16 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 		await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 
 		// Every file once: the by-file view, to its heading and first file drawn.
-		const switched = await timeClick(page, '.switch button:last-child', () => [
-			['#by-file-heading', 'Every file'],
-			['.by-file li .path', 'src/module-00/file-0000.ts']
-		]);
+		await page.locator('#view-menu').press('Enter');
+		await expect(page.getByRole('menuitemradio', { name: 'By section' })).toBeFocused();
+		const switched = await timeClick(
+			page,
+			'[role="menuitemradio"] + [role="menuitemradio"]',
+			() => [
+				['#by-file-heading', 'Every file'],
+				['.by-file li .path', 'src/module-00/file-0000.ts']
+			]
+		);
 		record(testInfo, 'time to show every file, 2,000 files', switched, 500);
 		await expect(page.getByRole('heading', { name: /^Every file/ })).toBeFocused();
 

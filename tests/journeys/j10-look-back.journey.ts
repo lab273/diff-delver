@@ -24,9 +24,9 @@ test.describe('J10 Look back', () => {
 		const opened = await journey.command([], shop);
 		await journey.open(opened.address);
 		const discount = journey.within(journey.byRole('article', { name: 'src/discount.ts' }));
-		const bar = journey.within(journey.byRole('region', { name: 'Your draft review' }));
-		const toFinish = bar.byRole('button', { name: 'Finish your review', exact: true });
-		const finish = journey.within(journey.byRole('region', { name: 'Finish your review' }));
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const toFinish = bar.byRole('button', { name: 'Finish review', exact: true });
+		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		const finishAndCopy = finish.byRole('button', { name: 'Finish and copy', exact: true });
 		const cartTick = journey.byRole('checkbox', { name: 'Reviewed: src/cart.ts' });
 		const checkoutTick = journey.byRole('checkbox', { name: 'Reviewed: src/checkout.ts' });
@@ -66,8 +66,7 @@ test.describe('J10 Look back', () => {
 		await journey.expectState(checkoutTick, { checked: true });
 		await journey.editFile(shop, 'src/discount.ts', `${DISCOUNT_FIXED.join('\n')}\n`);
 		await journey.returnToPage();
-		const changed = journey.byRole('region', { name: 'Your files have changed' });
-		await journey.activate(journey.within(changed).byRole('button', { name: 'Update' }));
+		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
 		await journey.expectFocused(
 			journey.byRole('heading', { name: 'Updated to version 2 just now' })
 		);
@@ -91,9 +90,10 @@ test.describe('J10 Look back', () => {
 			finish.byText('Review 2 is finished and copied.', { exact: false })
 		);
 
-		// The history, from the Delve's rail.
-		await journey.activate(
-			journey.nth(journey.byRole('link', { name: 'History of this Delve' }), 1)
+		// The history, from the Delve's More menu.
+		await journey.pickInMenu(
+			journey.byRole('button', { name: 'More', exact: true }),
+			journey.byRole('menuitem', { name: 'History of this Delve' })
 		);
 		await journey.expectVisible(journey.byRole('heading', { name: /^History of / }));
 		const timeline = journey.within(journey.byRole('list', { name: 'Versions and reviews' }));
@@ -126,7 +126,7 @@ test.describe('J10 Look back', () => {
 
 		// The Delve as of review 1: version 1, only the cart ticked, nothing to change.
 		await journey.activate(journey.byRole('link', { name: 'See the Delve as of review 1' }));
-		const asOf = journey.byRole('region', { name: 'As of review 1' });
+		const asOf = journey.byRole('button', { name: 'As of review 1' });
 		await journey.expectVisible(asOf);
 		await journey.expectState(cartTick, { checked: true, disabled: true });
 		await journey.expectState(checkoutTick, { checked: false, disabled: true });
@@ -137,13 +137,11 @@ test.describe('J10 Look back', () => {
 		await journey.expectVisible(
 			journey.byRole('heading', { name: 'Comments up to review 1: 1 open' })
 		);
-		await journey.expectHidden(journey.byRole('region', { name: 'Finish your review' }));
+		await journey.expectHidden(journey.byRole('region', { name: 'Finish review' }));
 		await journey.step('The Delve as of review 1');
 
 		// Back to the current version, where both are ticked and can be changed.
-		await journey.activate(
-			journey.within(asOf).byRole('link', { name: 'Back to the current version' })
-		);
+		await journey.activate(journey.byRole('link', { name: 'Back to the current version' }));
 		await journey.expectHidden(asOf);
 		await journey.expectState(cartTick, { checked: true, disabled: false });
 		await journey.expectState(checkoutTick, { checked: true, disabled: false });

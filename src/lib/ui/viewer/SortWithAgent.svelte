@@ -99,6 +99,7 @@
 <div class="agent" data-agent-help bind:this={whole}>
 	<button
 		type="button"
+		class="quiet"
 		aria-expanded={open}
 		aria-controls="agent-help-steps"
 		onclick={() => (open = !open)}
@@ -232,11 +233,23 @@
 <style>
 	.agent {
 		scroll-margin: var(--space-16);
-		margin: 0 0 var(--space-12);
+	}
+
+	/* Open, the steps are under the sentence, across the page. */
+	.agent:has(.steps) {
+		flex-basis: 100%;
+	}
+
+	.agent > button {
+		padding-inline: var(--space-4);
+	}
+
+	.agent:has(.steps) > button {
+		margin-left: calc(-1 * var(--space-4));
 	}
 
 	.started {
-		margin: var(--space-8) 0 0;
+		margin: var(--space-4) 0 0;
 	}
 
 	.steps {

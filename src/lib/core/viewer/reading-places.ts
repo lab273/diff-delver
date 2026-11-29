@@ -100,21 +100,19 @@ export function summariesLeft(toRead: ToRead): { overview: boolean; summaries: n
 
 /**
  * What is left to read, with the agent's writing apart from the changes:
- * "Left to read: 12 changes, the agent’s overview and 2 section summaries".
- * Undefined when none of the agent's writing is left, since the changes
- * alone are said by the progress.
+ * "Left to read: 12 changes, the overview, 2 summaries". Undefined when none
+ * of the agent's writing is left, since the changes alone are said by the
+ * progress.
  */
 export function describeLeftToRead(
 	changes: number,
-	left: { overview: boolean; summaries: number }
+	left: { readonly overview: boolean; readonly summaries: number }
 ): ReviewerMessage | undefined {
 	const writing = [
-		...(left.overview ? ['the agent’s overview'] : []),
-		...(left.summaries > 0 ? [countOf(left.summaries, 'section summary', 'section summaries')] : [])
+		...(left.overview ? ['the overview'] : []),
+		...(left.summaries > 0 ? [countOf(left.summaries, 'summary', 'summaries')] : [])
 	];
 	if (writing.length === 0) return undefined;
 	const items = [...(changes > 0 ? [describeChanges(changes)] : []), ...writing];
-	const last = items.pop() ?? '';
-	const listed = items.length === 0 ? last : `${items.join(', ')} and ${last}`;
-	return reviewerMessage(`Left to read: ${listed}`);
+	return reviewerMessage(`Left to read: ${items.join(', ')}`);
 }
