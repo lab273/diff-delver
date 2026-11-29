@@ -101,9 +101,11 @@ enough to check a change against. When two pull apart, the earlier one wins.
      a control's label and what a person must not miss.
    - A colour means one thing: green the next step, progress and added lines; red
      deleting and removed lines; blue you, links, focus and what is chosen; violet
-     the agent; yellow what needs attention.
-   - Buttons are of three kinds: primary (2), plain, with an edge, and quiet,
-     without one. A row of actions has at most one that is not quiet, beside the
+     the agent; yellow what needs attention, and what is new since the last version.
+     What only informs, and what divides, is neutral.
+   - Buttons are of three kinds: primary (2) and plain, with an edge and a semibold
+     label, and quiet, with neither. Among content a quiet button's label has the
+     links' colour, so it never reads as plain text. A row of actions has at most one that is not quiet, beside the
      primary.
 7. **Nothing moves, nothing is lost.** What arrives later takes no space from what
    is being read. Work saves as you go. Undoing is offered before asking; only
@@ -936,9 +938,11 @@ yet.
   If the line is unavailable or the version changed, it explains why it is
   showing the start of the file. If a filter hides the destination, it asks
   you to show everything before returning.
-- Expand context above or below a hunk, or expand to the whole file.
+- Expand context above or below a hunk, or expand to the whole file, from the
+  file's header.
 - **Open file** (`t`) finds files by name or path in the Delve’s snapshot, with
-  changed files first. Read a file before or after the changes, jump from a
+  changed files first. Read a file before or after the changes (those words, as on
+  every line), jump from a
   marked line to its change in the diff, or use Back to resume reading.
 - Search the tree (`git grep` against the snapshot). Jump from an identifier to its
   other occurrences. Proper symbol navigation is out of v1.
