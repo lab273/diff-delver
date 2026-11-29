@@ -304,7 +304,7 @@ test.describe('J16 Reading and finding', () => {
 			.byRole('button', { name: 'Show change at line 12 in the diff' });
 		await journey.expectVisible(gutter);
 		await journey.step('A changed file with a change in the margin');
-		await journey.activate(journey.within(reader).byRole('button', { name: 'Show base' }));
+		await journey.activate(journey.within(reader).byRole('button', { name: 'Show before' }));
 		await journey.expectText(reader, 'Numbers are words too.');
 		await journey.step('The same file before the change');
 		await journey.activate(gutter);
@@ -333,7 +333,9 @@ test.describe('J16 Reading and finding', () => {
 		await journey.press('?');
 		marking.release();
 		await journey.expectState(tickOf('src/pairs.ts'), { checked: true });
-		await journey.expectFocused(journey.within(shortcuts).byRole('button', { name: 'Close' }));
+		await journey.expectFocused(
+			journey.within(shortcuts).byRole('heading', { name: 'Keyboard shortcuts' })
+		);
 		await journey.step('The shortcuts opened while a file was being marked');
 		await journey.press('Escape');
 		await journey.expectHidden(shortcuts);

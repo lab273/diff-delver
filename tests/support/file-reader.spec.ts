@@ -74,10 +74,10 @@ for (const { reload, startPinned, name } of [
 			await expect(reader.locator('code')).toHaveText('export const first = "one";');
 			await expect(reader.locator('.code-string')).toHaveText('"one"');
 			if (!startPinned) {
-				await reader.getByRole('button', { name: 'Show base' }).click();
+				await reader.getByRole('button', { name: 'Show before' }).click();
 				await expect(reader.locator('code')).toHaveText('export const original = 0;');
 				expect(new URL(page.url()).searchParams.get('version')).toBe('1');
-				await reader.getByRole('button', { name: 'Show head' }).click();
+				await reader.getByRole('button', { name: 'Show after' }).click();
 				await expect(page).toHaveURL(originalAddress);
 			}
 			await reader.getByRole('button', { name: 'Show change at line 1 in the diff' }).click();

@@ -40,6 +40,14 @@ export type KeyAction =
 	| 'overall-review'
 	| 'help';
 
+/** What a shortcut is for: the help lists them by it, in this order. */
+export const SHORTCUT_PURPOSES = [
+	{ purpose: 'read', heading: 'Go through the diff' },
+	{ purpose: 'write', heading: 'Review it' },
+	{ purpose: 'view', heading: 'Change what is shown' },
+	{ purpose: 'find', heading: 'Find and open' }
+] as const;
+
 /** Each shortcut, as the help lists it. */
 export const SHORTCUTS: readonly {
 	readonly keys: readonly string[];
@@ -47,91 +55,112 @@ export const SHORTCUTS: readonly {
 	readonly chords?: readonly string[];
 	readonly does: string;
 	readonly action: KeyAction;
+	readonly purpose: (typeof SHORTCUT_PURPOSES)[number]['purpose'];
 }[] = [
 	{
 		keys: ['n'],
 		does: 'Go to the next thing you have not read: a file you have not reviewed, or the agent’s summary before it',
-		action: 'next-unread'
+		action: 'next-unread',
+		purpose: 'read'
 	},
-	{ keys: ['j', ']'], does: 'Go to the next file', action: 'next-part' },
-	{ keys: ['k', '['], does: 'Go to the previous file', action: 'previous-part' },
+	{ keys: ['j', ']'], does: 'Go to the next file', action: 'next-part', purpose: 'read' },
+	{ keys: ['k', '['], does: 'Go to the previous file', action: 'previous-part', purpose: 'read' },
 	{
 		keys: ['r'],
 		does: 'Mark the file you are on as reviewed and go to the next thing you have not read; on the agent’s summary, only go on. To take the mark off, use the file’s tick box',
-		action: 'mark-reviewed'
+		action: 'mark-reviewed',
+		purpose: 'write'
 	},
-	{ keys: ['o'], does: 'Show or hide the changes of the file you are on', action: 'toggle-open' },
+	{
+		keys: ['o'],
+		does: 'Show or hide the changes of the file you are on',
+		action: 'toggle-open',
+		purpose: 'view'
+	},
 	{
 		keys: ['c'],
 		does: 'Comment on the line you are on. From anywhere else, go to the lines of the file you are on: the arrow keys move between lines, and Shift with them takes several',
-		action: 'comment'
+		action: 'comment',
+		purpose: 'write'
 	},
 	{
 		keys: ['f'],
 		does: 'Flag the line you are on, or the lines taken, to look at again. From anywhere else, go to the lines of the file you are on',
-		action: 'flag'
+		action: 'flag',
+		purpose: 'write'
 	},
-	{ keys: ['F'], does: 'Go to the next flag', action: 'next-flag' },
+	{ keys: ['F'], does: 'Go to the next flag', action: 'next-flag', purpose: 'read' },
 	{
 		keys: ['p'],
 		does: 'Go to the next comment from a previous review that is still open, to reply to it or resolve it',
-		action: 'next-thread'
+		action: 'next-thread',
+		purpose: 'read'
 	},
 	{
 		keys: ['q'],
 		does: 'Ask the agent about the line you are on, or the lines taken. From anywhere else, go to the lines of the file you are on',
-		action: 'ask'
+		action: 'ask',
+		purpose: 'write'
 	},
 	{
 		keys: ['e'],
 		does: 'Show the whole file you are on, or only its changes',
-		action: 'whole-file'
+		action: 'whole-file',
+		purpose: 'view'
 	},
 	{
 		keys: ['u'],
 		does: 'Show only what you have not reviewed, or everything',
-		action: 'only-unreviewed'
+		action: 'only-unreviewed',
+		purpose: 'view'
 	},
 	{
 		keys: ['s'],
 		does: 'Show changes side by side, or in one column',
-		action: 'side-by-side'
+		action: 'side-by-side',
+		purpose: 'view'
 	},
 	{
 		keys: ['w'],
 		does: 'Hide changes that only change white space, or show them',
-		action: 'white-space'
+		action: 'white-space',
+		purpose: 'view'
 	},
 	{
 		keys: ['a'],
 		does: 'Hide the agent’s notes, or show them again',
-		action: 'agent-notes'
+		action: 'agent-notes',
+		purpose: 'view'
 	},
 	{
 		keys: ['i'],
 		does: 'Compare changed images another way: side by side, with a slider, in onion skin, or by the pixels that changed',
-		action: 'compare-images'
+		action: 'compare-images',
+		purpose: 'view'
 	},
 	{
 		keys: ['/'],
 		chords: ['Ctrl+F'],
 		does: 'Search the diff: Enter and Shift+Enter go from match to match, Escape closes it. In the search box, Ctrl+F (Command+F on a Mac) is the browser’s own find',
-		action: 'search'
+		action: 'search',
+		purpose: 'find'
 	},
-	{ keys: ['t'], does: 'Open a file by name', action: 'open-file' },
-	{ keys: ['b'], does: 'Bookmark where you are reading', action: 'bookmark' },
-	{ keys: ['B'], does: 'Return to your bookmark', action: 'return-to-bookmark' },
+	{ keys: ['t'], does: 'Open a file by name', action: 'open-file', purpose: 'find' },
+	{ keys: ['b'], does: 'Bookmark where you are reading', action: 'bookmark', purpose: 'read' },
+	{ keys: ['B'], does: 'Return to your bookmark', action: 'return-to-bookmark', purpose: 'read' },
 	{
 		keys: ['d'],
 		does: 'Open another Delve, or something new in this repository',
-		action: 'other-delves'
+		action: 'other-delves',
+		purpose: 'find'
 	},
 	{
 		keys: ['v'],
 		does: 'Write your overall review of the change, at the foot of the page, or put it away',
-		action: 'overall-review'
+		action: 'overall-review',
+		purpose: 'write'
 	},
-	{ keys: ['?'], does: 'Show these shortcuts', action: 'help' }
+	{ keys: ['?'], does: 'Show these shortcuts', action: 'help', purpose: 'find' }
 ];
 
 const BY_KEY: ReadonlyMap<string, KeyAction> = new Map(

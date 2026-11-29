@@ -212,6 +212,16 @@
 		if (ownControlAt(event.target, event.currentTarget) !== undefined) return;
 		viewer.current = at;
 	}
+
+	/** Whether the header offers the file's unchanged lines: only while its changes are drawn and lines are folded away. */
+	const wholeFileOffered = $derived(
+		state.open &&
+			!large &&
+			state.lines.kind === 'loaded' &&
+			state.lines.sizes === null &&
+			state.lines.blocks.length > 0 &&
+			viewer.hasHidden(at)
+	);
 </script>
 
 <!-- A click in the part says where the reader is; its controls answer for themselves. -->
@@ -300,6 +310,21 @@
 			</span>
 		{/each}
 		<div class="end">
+			{#if wholeFileOffered}
+				<button
+					type="button"
+					class="small quiet"
+					aria-label="{viewer.wholeShown(at)
+						? 'Show only the changes'
+						: 'Show the whole file'}: {shown}"
+					onclick={() => {
+						viewer.current = at;
+						void viewer.wholeFile(at);
+					}}
+				>
+					{viewer.wholeShown(at) ? 'Only the changes' : 'Whole file'}
+				</button>
+			{/if}
 			<DiffSize added={part.added} removed={part.removed} />
 			{#if ignored}
 				<span class="muted">Not counted</span>
@@ -448,23 +473,6 @@
 						</p>
 					{/if}
 				{:else if lines.blocks.length > 0}
-					{#if viewer.hasHidden(at)}
-						<div class="tools">
-							<button
-								type="button"
-								class="small"
-								aria-label="{viewer.wholeShown(at)
-									? 'Show only the changes'
-									: 'Show the whole file'}: {shown}"
-								onclick={() => {
-									viewer.current = at;
-									void viewer.wholeFile(at);
-								}}
-							>
-								{viewer.wholeShown(at) ? 'Show only the changes' : 'Show the whole file'}
-							</button>
-						</div>
-					{/if}
 					{#if viewer.colouring && state.plain !== undefined}
 						<p class="about plain muted">{plainText(state.plain)}</p>
 					{/if}
@@ -641,13 +649,6 @@
 
 	.body > button {
 		margin: 0 var(--space-12) var(--space-12);
-	}
-
-	.tools {
-		display: flex;
-		justify-content: flex-end;
-		padding: var(--space-4) var(--space-12);
-		border-bottom: 1px solid var(--color-border);
 	}
 
 	.refused {

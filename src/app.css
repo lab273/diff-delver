@@ -171,6 +171,9 @@ html {
 }
 
 body {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
 	margin: 0;
 	font-size: var(--size-body);
 }

@@ -344,12 +344,14 @@
 </section>
 
 <style>
-	/* Held just above the foot of the window, or of the bookmarks under it on a narrow one. */
+	/* Held at the foot of the window, or of the bookmarks under it on a narrow one, with nothing showing beneath it. */
 	.bar {
 		position: sticky;
-		bottom: calc(var(--dock-height, 0px) + var(--space-8));
+		bottom: var(--dock-height, 0px);
 		z-index: 2;
-		margin-top: var(--space-16);
+		margin-top: auto;
+		border-bottom: 0;
+		border-radius: var(--radius) var(--radius) 0 0;
 		box-shadow: var(--shadow);
 	}
 

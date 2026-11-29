@@ -113,19 +113,26 @@
 
 <dialog bind:this={dialog} aria-labelledby="file-reader-heading" oncancel={close}>
 	<header>
-		<button type="button" onclick={onclose}>Back to Delve</button>
-		<h2 id="file-reader-heading"><PathText {path} /></h2>
+		<h2 id="file-reader-heading" class="path"><PathText {path} /></h2>
 		<div class="actions">
-			<span>{side === 'old' ? 'Base · Before changes' : 'Head · After changes'}</span>
+			<span class="standing muted">
+				{#if file !== undefined && !file.diffPath}
+					This file is unchanged in this diff.
+				{:else}
+					{side === 'old' ? 'Before the changes' : 'After the changes'}
+				{/if}
+			</span>
+			<button type="button" class="quiet" onclick={onclose}>Back to Delve</button>
 			{#if file?.otherPath}
 				{@const destination = file.otherPath}
 				<button
 					type="button"
+					class="quiet"
 					onclick={() => {
 						onswitch(destination, other);
 					}}
 				>
-					{other === 'old' ? 'Show base' : 'Show head'}
+					{other === 'old' ? 'Show before' : 'Show after'}
 				</button>
 			{/if}
 			{#if file?.diffPath}
@@ -138,8 +145,6 @@
 				>
 					Show in diff
 				</button>
-			{:else if file !== undefined}
-				<span>This file is unchanged in this diff.</span>
 			{/if}
 		</div>
 	</header>
@@ -251,8 +256,8 @@
 	}
 
 	h2 {
-		margin: var(--space-8) 0;
-		overflow-wrap: anywhere;
+		margin: 0 0 var(--space-8);
+		font-size: var(--size-body);
 	}
 
 	.actions,
@@ -263,6 +268,21 @@
 		flex-wrap: wrap;
 		gap: var(--space-8);
 		margin: 0;
+	}
+
+	/* Where the file is from, then, on the right, what can be done. */
+	.standing {
+		margin-right: auto;
+	}
+
+	@media (max-width: 40rem) {
+		.actions {
+			justify-content: flex-end;
+		}
+
+		.standing {
+			flex-basis: 100%;
+		}
 	}
 
 	.reader-body {

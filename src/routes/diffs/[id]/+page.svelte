@@ -3370,13 +3370,19 @@
 
 <style>
 	:global(main:has(.viewer)) {
-		max-width: 92rem;
+		display: flex;
+		flex-direction: column;
+		max-width: 95rem;
+		/* The draft review at the foot is the last thing on the page, so nothing shows beneath it. */
+		padding-bottom: 0;
 	}
 
 	.viewer {
+		flex: 1;
 		display: grid;
 		grid-template-columns: 17rem minmax(0, 1fr);
 		grid-template-areas: 'top top' 'rail content';
+		grid-template-rows: auto 1fr;
 		gap: 0 var(--space-32);
 	}
 
@@ -3399,6 +3405,9 @@
 
 	.content {
 		grid-area: content;
+		/* A column, so on a short page too the draft review is at the foot. */
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
 		margin-top: var(--space-16);
 	}
@@ -3415,6 +3424,7 @@
 		.viewer {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas: 'top' 'rail' 'content';
+			grid-template-rows: auto auto 1fr;
 		}
 
 		.rail {

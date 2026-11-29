@@ -130,7 +130,10 @@
 	}
 
 	main {
-		max-width: 56rem;
+		flex: 1 0 auto;
+		box-sizing: border-box;
+		width: 100%;
+		max-width: 59rem;
 		margin: 0 auto;
 		padding: var(--space-24) var(--space-24) var(--space-32);
 	}

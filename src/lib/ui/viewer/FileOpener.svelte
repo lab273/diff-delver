@@ -83,10 +83,7 @@
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="open-file-heading" oncancel={onclose}>
-	<header>
-		<h2 id="open-file-heading">Open a file</h2>
-		<button type="button" onclick={onclose}>Cancel</button>
-	</header>
+	<h2 id="open-file-heading">Open a file</h2>
 	<label class="label" for="file-name">File name or path</label>
 	<input
 		id="file-name"
@@ -123,22 +120,14 @@
 	{#if waiting}<p role="status">Finding files…</p>
 	{:else if problem !== ''}<p role="alert">{problem}</p>
 	{:else if results.length === 0}<p role="status">No files match. Try a shorter name.</p>{/if}
+	<div class="actions">
+		<button type="button" onclick={onclose}>Cancel</button>
+	</div>
 </dialog>
 
 <style>
 	dialog {
 		width: min(34rem, calc(100% - var(--space-32)));
-	}
-
-	header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: var(--space-12);
-	}
-
-	h2 {
-		margin: 0;
 	}
 
 	label {
