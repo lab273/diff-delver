@@ -51,7 +51,7 @@
 		byFile: boolean;
 		onexpand: (expanded: boolean) => void;
 		next: 'start' | 'next' | 'finish' | undefined;
-		onnext: () => void;
+		onnext: (collapseDock: boolean) => void;
 		onfinish: () => void;
 		/** Goes to what the list of the draft's comments lists. */
 		onlisted: (place: CommentPlace, what: DraftCommentView | Writing) => void;
@@ -69,15 +69,20 @@
 	const shown = $derived(canReview && viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
 	const navigationOnly = $derived(asOf !== undefined && !shown && otherVersions.length === 0);
+	const drawn = $derived(!navigationOnly || next !== undefined);
+
+	$effect(() => {
+		if (!drawn) height = 0;
+	});
 </script>
 
-{#if !navigationOnly || next !== undefined}
+{#if drawn}
 	<OverallReview
 		id={summary.id}
 		{comments}
 		{open}
 		{canReview}
-		{expanded}
+		expanded={expanded && !navigationOnly}
 		{navigationOnly}
 		notesWaiting={asOf === undefined ? waiting : 0}
 		earlierOpen={shown
@@ -89,7 +94,9 @@
 		{asOf}
 		{onexpand}
 		{next}
-		{onnext}
+		onnext={() => {
+			onnext(!navigationOnly);
+		}}
 		{onfinish}
 		bind:height
 	>

@@ -150,6 +150,12 @@ test('a historical Delve with no draft still offers the next change on a phone',
 		await expect(next).toBeInViewport();
 		await next.click();
 		await expect(page.getByRole('button', { name: 'src/cart.ts', exact: true })).toBeFocused();
+
+		await page.getByRole('link', { name: 'Back to the current version' }).click();
+		await expect(page.getByRole('button', { name: 'Your review', exact: true })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
 	} finally {
 		await world.close();
 	}

@@ -2268,8 +2268,8 @@
 	}
 
 	/** Make room for the diff before moving on from an expanded dock. */
-	async function nextFromDock(): Promise<void> {
-		if (settings.overallReviewOpen) {
+	async function nextFromDock(collapseDock: boolean): Promise<void> {
+		if (collapseDock && settings.overallReviewOpen) {
 			setOverallOpen(false);
 			await tick();
 		}
