@@ -38,6 +38,8 @@ export const SortedReportSchema = z.object({
 				id: z.string(),
 				title: z.string(),
 				summary: z.string().nullable(),
+				/** Absent where the section has none, as in recordings from before it. */
+				lookFor: z.string().optional(),
 				references: z.array(z.string()).readonly()
 			})
 		)
@@ -327,11 +329,16 @@ function writtenTexts(calls: readonly RecordedCall[]): readonly { where: string;
 			const sections: readonly unknown[] = args['sections'];
 			for (const section of sections) {
 				const parsed = z
-					.object({ id: z.unknown(), title: z.unknown(), summary: z.unknown() })
+					.object({
+						id: z.unknown(),
+						title: z.unknown(),
+						summary: z.unknown(),
+						look_for: z.unknown()
+					})
 					.partial()
 					.safeParse(section);
 				if (!parsed.success) continue;
-				for (const field of ['title', 'summary'] as const) {
+				for (const field of ['title', 'summary', 'look_for'] as const) {
 					const value = parsed.data[field];
 					if (typeof value === 'string') {
 						out.push({

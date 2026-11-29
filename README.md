@@ -252,6 +252,7 @@ To take comment access away from every browser, run `diff-delver stop`, delete
   `diff-delver setup` connects both to diff delver, with the skill.
 - The agent's overview and section summaries appear while the Delve is open. They
   count as unread until you move on from them, and are read again when rewritten.
+  A section that is hard to judge can also say what to look for, under its summary.
 - Agent notes: the agent can point at lines with a label (possible bug, risk,
   question, info). They are shown at their lines as the agent's, after your own
   comments; `a` hides them all, Dismiss puts one away, and **Promote to review**

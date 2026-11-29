@@ -45,6 +45,7 @@ import {
 	sentencesListed,
 	type ReportHeading
 } from './answer.ts';
+import { writtenOf } from './sections-answer.ts';
 import { filterKey, pageCursor, type CursorPosition } from './page-cursor.tiny.ts';
 
 export interface ManifestInput {
@@ -165,7 +166,7 @@ function summary(input: ManifestInput): readonly string[] {
 				`${changes(totals?.units ?? 0)} in ${counted(totals?.files ?? 0, 'file', 'files')}`,
 				...(refs === undefined ? [] : [`${changes(unitSetSize(refs))} cross-referenced`]),
 				...(steps.length === 0 ? [] : [`read in ${counted(steps.length, 'step', 'steps')}${rest}`]),
-				...(section.summary === undefined ? ['no summary yet'] : [])
+				...writtenOf(section)
 			];
 			out.push(`  ${section.id}: ${quotedAgentText(section.title, 120)}, ${parts.join(', ')}`);
 			if (steps.length === 0) continue;

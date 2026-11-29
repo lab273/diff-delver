@@ -6,7 +6,8 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	journey
 }) => {
 	const shop = await journey.repository('shop');
-	await journey.open((await journey.command([], shop)).address);
+	const opened = await journey.command([], shop);
+	await journey.open(opened.address);
 
 	const sections = journey.byRole('button', { name: 'Sections', exact: true });
 	const panel = journey.byRole('dialog', { name: 'Sections', exact: true });
@@ -45,4 +46,42 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.step('The next step with Your review open');
 	await journey.activate(start);
 	await journey.expectState(toggle, { expanded: false });
+
+	// What an agent says of a section, and what to look for in it, fit the screen.
+	const report = new URL(opened.address).pathname.split('/').at(-1) ?? '';
+	await journey.agentCalls([
+		{
+			tool: 'upsert_sections',
+			args: {
+				report,
+				version: 1,
+				sections: [
+					{
+						id: 'discounts',
+						title: 'A cart total can take a discount',
+						summary: '`discount()` applies a code’s rate, and `total()` takes a code.',
+						look_for:
+							'`total()` sums before it discounts, so the rate applies once to the whole cart (`src/cart.ts +6`). A rate per line would round each one.'
+					}
+				]
+			}
+		},
+		{
+			tool: 'assign',
+			args: { report, version: 1, items: [{ glob: 'src/**', section: 'discounts' }] }
+		}
+	]);
+	await journey.returnToPage();
+	const lookFor = journey.byRole('region', {
+		name: 'Agent: what to look for in A cart total can take a discount',
+		exact: true
+	});
+	await journey.expectVisible(lookFor);
+	await journey.activate(sections);
+	await journey.activate(
+		journey.within(panel).byRole('link', { name: 'A cart total can take a discount', exact: true })
+	);
+	await journey.expectHidden(panel);
+	await journey.expectInView(lookFor);
+	await journey.step('What to look for in a section');
 });

@@ -495,6 +495,7 @@ export function pageView(
 				key,
 				title: sectionId === undefined ? null : (section?.title ?? sectionTitleOf(sectionId)),
 				summary: section?.summary ?? null,
+				lookFor: section?.lookFor ?? null,
 				summaryRead: sectionId !== undefined && loaded.read.sections.has(sectionId),
 				parts: parts.map(partView)
 			};

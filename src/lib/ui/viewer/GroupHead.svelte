@@ -1,7 +1,8 @@
 <!--
 	The head of one section of a diff: its name, how far it has got and the tick
-	of all of it, why a tick of it did not happen, and then the agent's summary,
-	or what the group is and, for what is not sorted, how to have an agent sort
+	of all of it, why a tick of it did not happen, and then the agent's summary
+	and, set apart from it, what it says to look for, where it says so (DESIGN
+	7.4); or what the group is and, for what is not sorted, how to have an agent sort
 	it; and the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
@@ -94,7 +95,20 @@
 	>
 		<AgentMarkdown markdown={group.summary} kind="summary" />
 	</div>
-{:else if group.key.kind === 'uncategorised'}
+{/if}
+{#if group.lookFor !== null && group.showsLookFor}
+	<!-- Without a summary it is the section's writing to read, and takes the keyboard in its place. -->
+	<div
+		id="{group.anchor}-{group.summary === null ? 'summary' : 'look-for'}"
+		class="group-summary"
+		role="region"
+		aria-label="Agent: what to look for in {group.name}"
+		tabindex="-1"
+	>
+		<AgentMarkdown markdown={group.lookFor} kind="what to look for" />
+	</div>
+{/if}
+{#if group.key.kind === 'uncategorised'}
 	<div class="unsorted" class:can-sort={writable}>
 		<p class="muted">
 			{viewer.sorted

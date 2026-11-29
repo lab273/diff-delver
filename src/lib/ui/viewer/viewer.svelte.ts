@@ -19,6 +19,7 @@ import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';
 import type {
 	DiffPage,
+	DiffPageGroup,
 	DiffSummary,
 	FileView,
 	GroupKeyView,
@@ -60,12 +61,17 @@ import {
 import { partIndexOf, type PartIndex } from '#lib/core/part-index.tiny.ts';
 import {
 	nextUnreadPlace,
+	showsLookFor,
 	summariesLeft,
 	type ReadingPlace,
 	type ToRead,
 	type WritingPlace
 } from '#lib/core/viewer/reading-places.ts';
-import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import {
+	overviewWriting,
+	sectionWriting,
+	type AgentWriting
+} from '#lib/core/review/agent-writing.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 import { countOf, describeChanges, formatCount } from '#lib/core/viewer/words.ts';
@@ -247,6 +253,13 @@ export interface GroupInfo {
 	/** As the page names it: a section's title, "Ignored", "Not sorted yet". */
 	readonly name: string;
 	readonly summary: DiffPage['overview'];
+	/** What the agent says to look for in its section, a Tests group's too. */
+	readonly lookFor: DiffPageGroup['lookFor'];
+	/**
+	 * Whether it is the group that shows `lookFor`, which is shown once: the
+	 * section itself, or its Tests group when the section has no other part.
+	 */
+	readonly showsLookFor: boolean;
 	/** Its parts' places in reading order: `first` to `first + count - 1`. */
 	readonly first: PartIndex;
 	readonly count: number;
@@ -268,9 +281,16 @@ function sectionOf(key: GroupKeyView): SummaryPlace | undefined {
 		: undefined;
 }
 
-/** A text of the agent's, as the page keeps it read: what it is and the words read. */
-function readKey(place: SummaryPlace, text: AgentMarkdown): string {
-	return `${place.kind === 'overview' ? '' : place.section}\u0000${text}`;
+/** The agent's writing, as the page keeps it read: what it is and the words read. */
+function readKey(place: SummaryPlace, writing: AgentWriting): string {
+	return `${place.kind === 'overview' ? '' : place.section}\u0000${writing}`;
+}
+
+/** The agent's writing a group has to read where it is; undefined when it shows none. */
+export function writingShown(group: GroupInfo): AgentWriting | undefined {
+	return group.summary === null && !group.showsLookFor
+		? undefined
+		: sectionWriting(group.summary, group.lookFor);
 }
 
 /** Whether a part still waits for the reviewer. */
@@ -516,6 +536,8 @@ export class Viewer {
 				anchor: `group-${groupKeyId(group.key)}`,
 				name: groupName(group.key, group.title),
 				summary: group.summary,
+				lookFor: group.lookFor,
+				showsLookFor: group.lookFor !== null && showsLookFor(page.groups, group.key),
 				first: partIndexOf(parts.length),
 				count: group.parts.length
 			};
@@ -667,11 +689,7 @@ export class Viewer {
 					first: group.first,
 					count: group.count,
 					unreadSummary:
-						place?.kind === 'section' &&
-						group.summary !== null &&
-						!this.#isRead(place, group.summary)
-							? place.section
-							: undefined
+						place?.kind === 'section' && this.summaryUnread(group) ? place.section : undefined
 				};
 			}),
 			waiting: this.waiting
@@ -688,7 +706,9 @@ export class Viewer {
 
 	/** Whether the agent wrote an overview the person has not read. */
 	get overviewUnread(): boolean {
-		return this.overview !== null && !this.#isRead({ kind: 'overview' }, this.overview);
+		return (
+			this.overview !== null && !this.#isRead({ kind: 'overview' }, overviewWriting(this.overview))
+		);
 	}
 
 	/** Where the person is: the summary the page took them to, or the part they are on. */
@@ -704,10 +724,11 @@ export class Viewer {
 		return summariesLeft(this.toRead);
 	}
 
-	/** Whether a group's summary is unread. */
+	/** Whether a group's summary, or what to look for in it, is unread. */
 	summaryUnread(group: GroupInfo): boolean {
 		const place = sectionOf(group.key);
-		return place !== undefined && group.summary !== null && !this.#isRead(place, group.summary);
+		const writing = writingShown(group);
+		return place !== undefined && writing !== undefined && !this.#isRead(place, writing);
 	}
 
 	/**
@@ -723,9 +744,14 @@ export class Viewer {
 		if (at === undefined) return from;
 		const group = at.kind === 'summary' ? this.groups[at.group] : undefined;
 		const place = group === undefined ? { kind: 'overview' as const } : sectionOf(group.key);
-		const text = group === undefined ? this.overview : group.summary;
-		if (place === undefined || text === null || this.#isRead(place, text)) return from;
-		this.#read.add(readKey(place, text));
+		const writing =
+			group !== undefined
+				? writingShown(group)
+				: this.overview === null
+					? undefined
+					: overviewWriting(this.overview);
+		if (place === undefined || writing === undefined || this.#isRead(place, writing)) return from;
+		this.#read.add(readKey(place, writing));
 		// As of a finished review nothing is saved: it is read on this page only.
 		if (this.asOf === undefined) {
 			void this.client.markSummaryRead(this.id, { version: this.version, place });
@@ -733,19 +759,20 @@ export class Viewer {
 		return from;
 	}
 
-	#isRead(place: SummaryPlace, text: AgentMarkdown): boolean {
-		return this.#read.has(readKey(place, text));
+	#isRead(place: SummaryPlace, writing: AgentWriting): boolean {
+		return this.#read.has(readKey(place, writing));
 	}
 
 	/** What a frame says was read, kept beside what this page has read since. */
 	#takeRead(page: DiffPage): void {
 		if (page.overview !== null && page.overviewRead) {
-			this.#read.add(readKey({ kind: 'overview' }, page.overview));
+			this.#read.add(readKey({ kind: 'overview' }, overviewWriting(page.overview)));
 		}
 		for (const group of page.groups) {
 			const place = sectionOf(group.key);
-			if (place !== undefined && group.summary !== null && group.summaryRead) {
-				this.#read.add(readKey(place, group.summary));
+			const writing = sectionWriting(group.summary, group.lookFor);
+			if (place !== undefined && writing !== undefined && group.summaryRead) {
+				this.#read.add(readKey(place, writing));
 			}
 		}
 	}
@@ -1185,9 +1212,15 @@ export class Viewer {
 			const group = frame.groups[index];
 			if (group === undefined) return info;
 			const name = groupName(group.key, group.title);
-			return name === info.name && group.summary === info.summary
+			return name === info.name && group.summary === info.summary && group.lookFor === info.lookFor
 				? info
-				: { ...info, name, summary: group.summary };
+				: {
+						...info,
+						name,
+						summary: group.summary,
+						lookFor: group.lookFor,
+						showsLookFor: group.lookFor !== null && showsLookFor(frame.groups, group.key)
+					};
 		});
 		this.#putFiles(frame.files);
 	}

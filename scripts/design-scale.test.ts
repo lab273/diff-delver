@@ -253,7 +253,7 @@ const READ_ON: Readonly<Record<string, readonly string[]>> = {
 	accent: [...PLAIN, 'attention-background'],
 	// The + on a line's number.
 	background: ['accent'],
-	agent: ['background', 'subtle', 'agent-background'],
+	agent: ['background', 'subtle', 'agent-background', 'attention-background'],
 	// A line's "new" mark is on the line's own ground.
 	attention: [
 		'background',

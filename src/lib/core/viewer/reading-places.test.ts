@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { parseSectionId } from '../section-id.tiny.ts';
+import type { GroupKey } from '../diff/slices.ts';
 import { partIndexOf } from '../part-index.tiny.ts';
 import {
 	describeLeftToRead,
 	nextUnreadPlace,
+	showsLookFor,
 	summariesLeft,
 	type ReadingPlace,
 	type ToRead
@@ -81,5 +84,26 @@ describe('the next unread place, with the agent’s writing', () => {
 			'Left to read: 1 change, 1 summary'
 		);
 		expect(describeLeftToRead(12, { overview: false, summaries: 0 })).toBeUndefined();
+	});
+});
+
+describe('where what to look for in a section is shown', () => {
+	const id = parseSectionId('app');
+	if (!id.ok) throw new Error('app is a section id');
+	const section: GroupKey = { kind: 'section', section: id.value };
+	const tests: GroupKey = { kind: 'tests', section: id.value };
+
+	it('is once: on the section, or on its tests when it has nothing else', () => {
+		const shownOn = (parts: number, testParts: number | undefined): readonly string[] => {
+			const groups = [
+				{ key: section, parts: Array(parts).fill(0) },
+				...(testParts === undefined ? [] : [{ key: tests, parts: Array(testParts).fill(0) }])
+			];
+			return groups.filter((g) => showsLookFor(groups, g.key)).map((g) => g.key.kind);
+		};
+		expect(shownOn(2, 1)).toEqual(['section']);
+		expect(shownOn(0, 1)).toEqual(['tests']);
+		expect(shownOn(0, undefined)).toEqual(['section']);
+		expect(showsLookFor([], { kind: 'uncategorised' })).toBe(false);
 	});
 });

@@ -20,6 +20,7 @@
 import { z } from 'zod';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { MAX_LOOK_FOR_LENGTH } from '#lib/core/look-for.tiny.ts';
 import type { BrowserAsk } from '#lib/core/cli/browser-offer.ts';
 import {
 	boundedAnswer,
@@ -37,6 +38,7 @@ import {
 import { renderAssign, MAX_ASSIGN_ITEMS } from '#lib/core/agent/assign-answer.ts';
 import { renderCoverage } from '#lib/core/agent/coverage-answer.ts';
 import { renderNotesAdded } from '#lib/core/agent/notes-answer.ts';
+import { lookForOftenSaid, writtenOf } from '#lib/core/agent/sections-answer.ts';
 import { renderAnswered, renderWaited } from '#lib/core/agent/requests-answer.ts';
 import { parseAgentRequestId } from '#lib/core/agent-request-id.tiny.ts';
 import {
@@ -990,7 +992,14 @@ const upsertSections = tool({
 						.max(100_000)
 						.optional()
 						.describe(
-							'What the section changes and why, in Markdown, for the reviewer. Raw HTML is not shown.'
+							`What the section's code does now and what changed, in one to three sentences of Markdown, as fact: no advice, warnings or "look at". Raw HTML is not shown.`
+						),
+					look_for: z
+						.string()
+						.max(MAX_LOOK_FOR_LENGTH * 2)
+						.optional()
+						.describe(
+							`Seldom needed. Only when this section is complex or tricky enough that reading it in order is not enough: why it is hard, and what the reviewer must know or check to judge it, in one to four sentences of Markdown with paths and lines, at most ${String(MAX_LOOK_FOR_LENGTH)} characters. Not a retelling, general advice or a suspected defect (use add_notes). Left out, it is kept; "" removes it.`
 						),
 					references: z
 						.array(
@@ -1034,6 +1043,7 @@ const upsertSections = tool({
 				id: s.id,
 				...(s.title === undefined ? {} : { title: s.title }),
 				...(s.summary === undefined ? {} : { summary: s.summary }),
+				...(s.look_for === undefined ? {} : { lookFor: s.look_for }),
 				...(s.references === undefined ? {} : { references: s.references })
 			})),
 			input.order,
@@ -1062,9 +1072,15 @@ const upsertSections = tool({
 		for (const section of after.value.sections) {
 			const refs = after.value.references.get(section.id);
 			out.push(
-				`- ${section.id}: ${quotedAgentText(section.title, 120)}, ${changes(cover.sections.get(section.id)?.units ?? 0)}${refs === undefined ? '' : `, ${changes(unitSetSize(refs))} cross-referenced`}${section.summary === undefined ? ', no summary yet' : ''}`
+				`- ${section.id}: ${quotedAgentText(section.title, 120)}, ${changes(cover.sections.get(section.id)?.units ?? 0)}${refs === undefined ? '' : `, ${changes(unitSetSize(refs))} cross-referenced`}${writtenOf(
+					section
+				)
+					.map((w) => `, ${w}`)
+					.join('')}`
 			);
 		}
+		const often = lookForOftenSaid(after.value.sections);
+		if (often !== undefined) out.push(often);
 		out.push(
 			cover.uncategorised.units === 0
 				? 'Every change line is sorted.'

@@ -211,9 +211,14 @@
 									"maxLength": 200
 								},
 								"summary": {
-									"description": "What the section changes and why, in Markdown, for the reviewer. Raw HTML is not shown.",
+									"description": "What the section's code does now and what changed, in one to three sentences of Markdown, as fact: no advice, warnings or \"look at\". Raw HTML is not shown.",
 									"type": "string",
 									"maxLength": 100000
+								},
+								"look_for": {
+									"description": "Seldom needed. Only when this section is complex or tricky enough that reading it in order is not enough: why it is hard, and what the reviewer must know or check to judge it, in one to four sentences of Markdown with paths and lines, at most 1000 characters. Not a retelling, general advice or a suspected defect (use add_notes). Left out, it is kept; \"\" removes it.",
+									"type": "string",
+									"maxLength": 2000
 								},
 								"references": {
 									"description": "The whole list of cross-references; [] clears it.",

@@ -542,6 +542,47 @@ describe('the agent interface, through the stdio shim', () => {
 		}
 	});
 
+	it('takes what to look for in a section, keeps it when left out, and asks when many have it', async () => {
+		const { session } = await shopAgent();
+		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
+		const call = async (sections: readonly Record<string, unknown>[]): Promise<string> => {
+			const answer = await session.call('upsert_sections', { report, version: 1, sections });
+			expect(answer.refused, answer.text).toBe(false);
+			return answer.text;
+		};
+		const ids = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+		const look_for = '`price` and `total` must not both round (`src/cart.ts +4`).';
+		const made = await call(
+			ids.map((id, i) => ({
+				id,
+				title: `Section ${id}`,
+				summary: 'What it does.',
+				...(i < 3 ? { look_for } : {})
+			}))
+		);
+		expect(made).toContain('- one: "Section one", 0 change lines, with what to look for\n');
+		expect(made).toContain('- four: "Section four", 0 change lines\n');
+		// Three of nine is not more than a third; four of nine is.
+		expect(made).not.toContain('say what to look for');
+		expect(await call([{ id: 'four', look_for }])).toContain(
+			'4 of 9 sections say what to look for. It is for complex or tricky code only: remove it ("look_for": "") wherever the summary is enough.'
+		);
+		expect(await call([{ id: 'four', look_for: '' }])).not.toContain('say what to look for');
+		expect(await call([{ id: 'one', title: 'Renamed' }])).toContain(
+			'- one: "Renamed", 0 change lines, with what to look for\n'
+		);
+		expect((await session.call('get_manifest', { report })).text).toContain(
+			'  one: "Renamed", 0 change lines in 0 files, with what to look for\n'
+		);
+		const long = await session.call('upsert_sections', {
+			report,
+			version: 1,
+			sections: [{ id: 'five', look_for: 'x'.repeat(1_001) }]
+		});
+		expect(long.refused).toBe(true);
+		expect(long.text).toContain('Item 0: "look_for" is longer than 1000 characters.');
+	});
+
 	it('refuses a write on a version that has moved on, and says how to carry on', async () => {
 		const { session, repo } = await shopAgent();
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));

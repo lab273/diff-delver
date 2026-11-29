@@ -10,6 +10,7 @@
  * group, which show the same summary, so reading one reads both and it is
  * counted once.
  */
+import type { GroupKey } from '../diff/slices.ts';
 import { partIndexOf, type PartIndex } from '../part-index.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { nextWaiting } from './reading-order.ts';
@@ -115,4 +116,20 @@ export function describeLeftToRead(
 	if (writing.length === 0) return undefined;
 	const items = [...(changes > 0 ? [describeChanges(changes)] : []), ...writing];
 	return reviewerMessage(`Left to read: ${items.join(', ')}`);
+}
+
+/**
+ * Whether a group is where what to look for in its section is shown, which is
+ * once: the section itself, or its Tests group when the section has no other
+ * part, so it is always with lines it is about. `groups` is the page's.
+ */
+export function showsLookFor(
+	groups: readonly { readonly key: GroupKey; readonly parts: readonly unknown[] }[],
+	key: GroupKey
+): boolean {
+	if (key.kind !== 'section' && key.kind !== 'tests') return false;
+	const partsOf = (kind: 'section' | 'tests'): number | undefined =>
+		groups.find((g) => g.key.kind === kind && g.key.section === key.section)?.parts.length;
+	const onTests = partsOf('section') === 0 && partsOf('tests') !== undefined;
+	return (key.kind === 'tests') === onTests;
 }

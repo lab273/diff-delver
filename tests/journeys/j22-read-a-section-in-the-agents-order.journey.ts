@@ -11,6 +11,8 @@ import { test } from '../support/journey.ts';
 // ticking a section's last part with `r` goes to the next section's summary
 // before its files. Following a section's link in the outline and pressing n
 // goes on from its summary; a summary the agent rewrites is unread again.
+// One section says what to look for, set apart from its summary and read with
+// it, and unread again when the agent changes it; the other says nothing.
 // Keyboard only.
 test.describe("J22 Read a section in the agent's order", () => {
 	test('the reviewer reads and ticks a section step by step, in the order the agent gave', async ({
@@ -29,7 +31,9 @@ test.describe("J22 Read a section in the agent's order", () => {
 						{
 							id: 'discounts',
 							title: 'A cart total can take a discount',
-							summary: 'discount() applies a code’s rate, and total() takes a code.'
+							summary: 'discount() applies a code’s rate, and total() takes a code.',
+							look_for:
+								'`total()` sums before it discounts, so the rate applies once to the whole cart (`src/cart.ts +6`).'
 						},
 						{
 							id: 'checkout',
@@ -130,6 +134,55 @@ test.describe("J22 Read a section in the agent's order", () => {
 			journey.byText('Left to read: 14 changes, 1 summary', { exact: true })
 		);
 		await journey.step("The first step, with the agent's note");
+
+		// What to look for is apart from the summary, under it, on the one section
+		// that has it. Changed by the agent, the section is unread again.
+		const lookFor = journey.byRole('region', {
+			name: 'Agent: what to look for in A cart total can take a discount',
+			exact: true
+		});
+		await journey.expectVisible(
+			journey.within(lookFor).byText('sums before it discounts', { exact: false })
+		);
+		await journey.expectVisible(
+			journey.within(lookFor).byText('what to look for', { exact: true })
+		);
+		await journey.expectHidden(
+			journey.byRole('region', {
+				name: 'Agent: what to look for in Checkout asks for a code',
+				exact: true
+			})
+		);
+		await journey.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{
+					id: 'discounts',
+					look_for:
+						'`total()` sums before it discounts, so the rate applies once to the whole cart (`src/cart.ts +6`). A rate per line would round each one.'
+				}
+			]
+		});
+		await journey.returnToPage();
+		await journey.expectVisible(
+			journey.within(lookFor).byText('A rate per line would round each one.', { exact: false })
+		);
+		await journey.expectVisible(
+			journey.byText('Left to read: 14 changes, 2 summaries', { exact: true })
+		);
+		// Read again from the section's head, and on to its first step.
+		await journey.activate(
+			journey
+				.within(groups)
+				.byRole('link', { name: 'A cart total can take a discount', exact: true })
+		);
+		await journey.step('What to look for in a section, changed by the agent');
+		await journey.press('n');
+		await journey.expectFocused(first);
+		await journey.expectVisible(
+			journey.byText('Left to read: 14 changes, 1 summary', { exact: true })
+		);
 
 		// r ticks the step and goes on to the next, a part of cart.ts whose other
 		// lines in the section are shown muted, with a link to their step.

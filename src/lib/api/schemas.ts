@@ -22,6 +22,7 @@ import { MAX_QUESTION_LENGTH } from '#lib/core/review/agent-request.ts';
 import { MAX_OVERALL_REVIEW_LENGTH } from '#lib/core/review/overall-review.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { parseLookFor } from '#lib/core/look-for.tiny.ts';
 import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 import { parseCodeVersion } from '#lib/core/code-version.tiny.ts';
 import { parseCommitId } from '#lib/core/commit-id.tiny.ts';
@@ -599,7 +600,12 @@ export const DiffPageSchema = z.object({
 			/** A section's title, as the agent wrote it; null for the other groups. */
 			title: parsed(z.string(), parseSectionTitle).nullable(),
 			summary: parsed(z.string(), parseAgentMarkdown).nullable(),
-			/** Whether the reviewer has read its section's summary, as this version has it. */
+			/**
+			 * What the agent says to look for in its section, a Tests group's too,
+			 * as its summary; null where it says nothing.
+			 */
+			lookFor: parsed(z.string(), parseLookFor).nullable(),
+			/** Whether the reviewer has read its section's summary and what to look for, as this version has them. */
 			summaryRead: z.boolean(),
 			parts: z.array(PartSchema)
 		})

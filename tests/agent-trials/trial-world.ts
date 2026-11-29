@@ -107,6 +107,8 @@ export interface SortedReport {
 		readonly id: string;
 		readonly title: string;
 		readonly summary: string | null;
+		/** Absent where the section has none. */
+		readonly lookFor?: string | undefined;
 		readonly references: readonly string[];
 	}[];
 	/** One line per run of units sharing a place and role: `src/a.ts +3..+9 section:auth code`. */
@@ -176,6 +178,7 @@ export async function sortedReports(
 					id: s.id,
 					title: s.title,
 					summary: s.summary ?? null,
+					...(s.lookFor === undefined ? {} : { lookFor: s.lookFor }),
 					references: unitRowsOf(references.get(s.id) ?? EMPTY_UNIT_SET).map(
 						(row) => `${shownRepoPath(row.path)} ${unitsText(row.units)}`
 					)

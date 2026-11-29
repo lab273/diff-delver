@@ -97,6 +97,7 @@
 		done,
 		NEXT_BATCH,
 		Viewer,
+		writingShown,
 		type GroupInfo,
 		type PartState,
 		type TickTarget
@@ -820,6 +821,14 @@
 		if (part !== null && scroll) scrollToTop(part);
 	}
 
+	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
+	function writingWords(group: GroupInfo): string {
+		if (!group.showsLookFor) return `The agent’s summary of ${group.name}.`;
+		return group.summary === null
+			? `The agent’s words on what to look for in ${group.name}.`
+			: `The agent’s summary of ${group.name}, and what to look for in it.`;
+	}
+
 	/**
 	 * Takes the reader to the agent's overview, or a group's summary, as the
 	 * next thing to read (DESIGN 8.1): at the top of the screen with its
@@ -845,7 +854,7 @@
 		const where =
 			group === undefined
 				? 'The agent’s overview of the change. Press n to go on.'
-				: `The agent’s summary of ${group.name}. Press n to go on to its files.`;
+				: `${writingWords(group)} Press n to go on to its files.`;
 		shown.announcement = said === undefined ? where : `${said} ${where}`;
 		if (group === undefined) {
 			const overview = document.getElementById(AGENT_OVERVIEW);
@@ -1556,7 +1565,8 @@
 		if (section !== undefined) reading.goTo({ section });
 		// Its summary is where they are, so moving on from it reads it.
 		const group = viewer?.groups.findIndex((g) => g.anchor === anchor) ?? -1;
-		if (viewer !== undefined && group >= 0 && viewer.groups[group]?.summary !== null) {
+		const at = viewer?.groups[group];
+		if (viewer !== undefined && at !== undefined && writingShown(at) !== undefined) {
 			viewer.atSummary = { kind: 'summary', group };
 		}
 	}
