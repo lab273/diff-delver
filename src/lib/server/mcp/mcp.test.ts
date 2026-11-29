@@ -562,17 +562,18 @@ describe('the agent interface, through the stdio shim', () => {
 		);
 		expect(made).toContain('- one: "Section one", 0 change lines, with what to look for\n');
 		expect(made).toContain('- four: "Section four", 0 change lines\n');
-		// Three of nine is not more than a third; four of nine is.
+		// Three of nine is not more than a third; four of nine is, when the call gives one.
 		expect(made).not.toContain('say what to look for');
 		expect(await call([{ id: 'four', look_for }])).toContain(
 			'4 of 9 sections say what to look for. It is for complex or tricky code only: remove it ("look_for": "") wherever the summary is enough.'
 		);
 		expect(await call([{ id: 'four', look_for: '' }])).not.toContain('say what to look for');
-		expect(await call([{ id: 'one', title: 'Renamed' }])).toContain(
-			'- one: "Renamed", 0 change lines, with what to look for\n'
-		);
+		await call([{ id: 'four', look_for }]);
+		const renamed = await call([{ id: 'one', title: 'Renamed' }]);
+		expect(renamed).toContain('- one: "Renamed", 0 change lines, with what to look for\n');
+		expect(renamed).not.toContain('say what to look for');
 		expect((await session.call('get_manifest', { report })).text).toContain(
-			'  one: "Renamed", 0 change lines in 0 files, with what to look for\n'
+			'  one: "Renamed", 0 change lines in 0 files, with what to look for\n    summary: "What it does."\n    what to look for: "`price` and `total` must not both round (`src/cart.ts +4`)."\n'
 		);
 		const long = await session.call('upsert_sections', {
 			report,

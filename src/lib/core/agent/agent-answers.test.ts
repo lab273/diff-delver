@@ -7,6 +7,9 @@ import { initialState } from '../diff/state.ts';
 import { parseReportId } from '../report-id.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
+import { parseAgentMarkdown } from '../agent-markdown.tiny.ts';
+import { MAX_LOOK_FOR_LENGTH, parseLookFor } from '../look-for.tiny.ts';
+import { lookForOftenSaid } from './sections-answer.ts';
 import { parseSectionId } from '../section-id.tiny.ts';
 import { MAX_SECTION_TITLE_LENGTH, parseSectionTitle } from '../section-title.tiny.ts';
 import { MAX_SECTIONS } from '../reports/section-requests.ts';
@@ -149,6 +152,53 @@ describe('answers for an agent', () => {
 		expect(text).toMatch(/^Files 1 to [\d,]+ of 2,000, by path/m);
 		const next = value(parsePageCursor(cursorOf(text) ?? ''));
 		expect(renderManifest(input, next.file)).not.toContain('Description:');
+	});
+
+	it('give each section’s summary and what to look for in the manifest, quoted, until they are too long together', () => {
+		const section = (id: string, summary: string, lookFor: string): Section => ({
+			id: value(parseSectionId(id)),
+			title: value(parseSectionTitle('A title')),
+			summary: value(parseAgentMarkdown(summary)),
+			lookFor: value(parseLookFor(lookFor))
+		});
+		const manifest = (sections: readonly Section[]): string =>
+			renderManifest({
+				heading,
+				diff: large,
+				state: initialState(large),
+				sections,
+				references: new Map(),
+				readingOrders: new Map(),
+				overview: undefined,
+				leftOut: []
+			});
+		const whole = 'é'.repeat(MAX_LOOK_FOR_LENGTH);
+		expect(manifest([section('app', 'It "counts".\nTo four.', whole)])).toContain(
+			`    summary: "It \\"counts\\".\\nTo four."\n    what to look for: "${whole}"\n`
+		);
+		const many = manifest(
+			Array.from({ length: MAX_SECTIONS }, (_, i) =>
+				section(`s${String(i)}`, '\u0001'.repeat(5_000), '\u0001'.repeat(MAX_LOOK_FOR_LENGTH))
+			)
+		);
+		expect(many.length).toBeLessThanOrEqual(PAGE_LENGTH + 1_000);
+		expect(many.match(/not given, to keep this answer short/g)).toHaveLength(1);
+		expect(many).toMatch(/^ {2}s49: "A title"/m);
+		expect(many).toMatch(/^Files 1 to [\d,]+ of 2,000, by path/m);
+	});
+
+	it('ask about what to look for only when more than two sections, and more than a third, have it', () => {
+		const sections = (having: number, of: number): readonly Section[] =>
+			Array.from({ length: of }, (_, i) => ({
+				id: value(parseSectionId(`s${String(i)}`)),
+				title: value(parseSectionTitle('A title')),
+				summary: undefined,
+				lookFor: i < having ? value(parseLookFor('Both must agree.')) : undefined
+			}));
+		const said = (having: number, of: number) => lookForOftenSaid(sections(having, of));
+		expect([said(0, 0), said(2, 2), said(3, 9)]).toEqual([undefined, undefined, undefined]);
+		expect(said(3, 3)).toMatch(/^3 of 3 sections say what to look for\. /);
+		expect(said(4, 9)).toMatch(/^4 of 9 sections say what to look for\. /);
 	});
 
 	it('keep the cursor and the files on the first page of the manifest, with as many sections as a report may have', () => {

@@ -45,7 +45,7 @@ import {
 	sentencesListed,
 	type ReportHeading
 } from './answer.ts';
-import { writtenOf } from './sections-answer.ts';
+import { WRITING_LISTED_LENGTH, writingLines, writtenOf } from './sections-answer.ts';
 import { filterKey, pageCursor, type CursorPosition } from './page-cursor.tiny.ts';
 
 export interface ManifestInput {
@@ -156,6 +156,7 @@ function summary(input: ManifestInput): readonly string[] {
 	} else {
 		out.push('Sections, in reading order (id, title, what is in it):');
 		let stepsBudget = STEPS_LISTED_LENGTH;
+		let writingBudget = WRITING_LISTED_LENGTH;
 		for (const section of sections) {
 			const totals = cover.sections.get(section.id);
 			const refs = input.references.get(section.id);
@@ -169,6 +170,19 @@ function summary(input: ManifestInput): readonly string[] {
 				...writtenOf(section)
 			];
 			out.push(`  ${section.id}: ${quotedAgentText(section.title, 120)}, ${parts.join(', ')}`);
+			for (const line of writingLines(section)) {
+				if (line.length + 1 > writingBudget) {
+					if (writingBudget > 0) {
+						out.push(
+							'    Its summary or what to look for, and some below, are not given, to keep this answer short.'
+						);
+					}
+					writingBudget = 0;
+					break;
+				}
+				out.push(line);
+				writingBudget -= line.length + 1;
+			}
 			if (steps.length === 0) continue;
 			if (stepsBudget <= 0) {
 				out.push(

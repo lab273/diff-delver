@@ -4,15 +4,34 @@
  * (DESIGN 7.4): it is for code a reviewer could not judge by reading it in
  * order, so it is asked about, never refused.
  */
+import { MAX_LOOK_FOR_LENGTH } from '../look-for.tiny.ts';
 import type { Section } from '../reports/report.ts';
 import { textForAgent, type TextForAgent } from '../text-for-agent.tiny.ts';
-import { grouped } from './answer.ts';
+import { grouped, quotedAgentText } from './answer.ts';
 
 /** What the agent has written of a section, as the end of its line: what is missing, and what it seldom has. */
 export function writtenOf(section: Section): readonly string[] {
 	return [
 		...(section.summary === undefined ? ['no summary yet'] : []),
 		...(section.lookFor === undefined ? [] : ['with what to look for'])
+	];
+}
+
+/** The summaries and what to look for of every section take at most about this much of the manifest. */
+export const WRITING_LISTED_LENGTH = 8_000;
+
+/** At most this many characters of a summary are given; what to look for is given whole. */
+const MAX_SUMMARY_LISTED = 600;
+
+/** A section's summary and what to look for, quoted, each a line under its own in the manifest. */
+export function writingLines(section: Section): readonly string[] {
+	return [
+		...(section.summary === undefined
+			? []
+			: [`    summary: ${quotedAgentText(section.summary, MAX_SUMMARY_LISTED)}`]),
+		...(section.lookFor === undefined
+			? []
+			: [`    what to look for: ${quotedAgentText(section.lookFor, MAX_LOOK_FOR_LENGTH)}`])
 	];
 }
 

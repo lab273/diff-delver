@@ -96,28 +96,37 @@ nothing can be skipped unseen.
    reading: most diffs need none, and a note never summarises or praises code.
    If you sort the same version again, send `"replace": true` so your earlier
    notes do not pile up.
-8. **Tell the person where to look** (see the end).
+8. **Tell the person it is ready** (see the end).
    Do not call `wait_for_requests` now: you listen for questions only when the
    person asks you to (see "Answering the person's questions").
 
 ## How to write
 
-Write as a technical writer documenting the change for a colleague who has not seen
-it. This holds for titles, the overview, summaries, `look_for`, notes and answers.
+Write as a technical writer would for a colleague who has not seen the change. This
+holds for titles, the overview, summaries, `look_for`, notes and answers.
 
 - Lead with the behaviour: what the code does now, then how. Present tense, active
   voice, and the thing that acts as the subject: "`totalOf` rounds each line before
   adding", not "Rounding logic has been updated".
 - Short sentences in plain words, one idea each. Use the code's own names, one name
   for one thing, in backticks. Explain a term the reader may not know.
-- Say only what you read. If something matters and you could not tell, say so once
-  ("The diff does not show who calls it"); do not hedge with "seems" or "might".
+- Say only what you read. If something matters and you could not tell, or are not
+  sure, say so once, plainly ("The diff does not show who calls it"); do not hedge the
+  rest with "seems" or "might".
 - Be specific: the value, the condition, the limit, the file. "Waits up to 5 s, then
   fails with `Timeout`", not "improves error handling".
-- Leave out opinion and praise ("robust", "clean", "simply"), advice, first person,
-  your own process ("I grouped…"), and what the title or the code already says.
+- Leave out praise ("robust", "clean"), filler ("simply"), first person, your own
+  process ("I grouped…"), and what the title or the code already says.
 - A list only for parallel items; no headings in a summary. Titles are one line that
   states the change, with no full stop.
+
+What each holds differs:
+
+- The overview and summaries say what the code does, as fact: no advice, warnings or
+  opinion.
+- A note says what is wrong or open and what in the code shows it, and says plainly
+  when you are not sure.
+- An answer gives what was asked, directly, first.
 
 | Instead of | Write |
 |---|---|
@@ -126,8 +135,9 @@ it. This holds for titles, the overview, summaries, `look_for`, notes and answer
 
 ## Do not
 
-- Do not paste code or diff text into titles, summaries, the overview or an
-  answer. Point to it by path and line instead (`references`, in an answer).
+- Do not paste code or diff text into titles, summaries, `look_for`, the overview,
+  notes or an answer. Point to it by path and line instead (`references`, in an
+  answer).
 - Do not invent line numbers or hunk ids. Use only the labels `get_diff` printed.
 - Do not describe code you have not read. If you only skimmed a file, say less.
 - Do not fix, change, format or commit the code while sorting it, even when you
@@ -150,9 +160,8 @@ section, or are all in an earlier step.
 When `get_coverage` says nothing is left and the overview is written, tell the
 person in a few lines: the address of the report (call `create_report` again for
 the same source to get a fresh one; it changes nothing), the sections in reading order
-(titles only), what you ignored and why, and anything you were unsure about or
-think they should look at first. Do not repeat the summaries. Then say, in one
-line, that the person can ask questions about the code from the page (**Ask** on a
+(titles only), what you ignored and why, and anything you were unsure about. Do not
+repeat the summaries. Then say, in one line, that the person can ask questions about the code from the page (**Ask** on a
 line): to have them answered live, they can ask you to listen, for example "listen
 for my questions in diff delver"; otherwise each question offers **Copy as
 prompt**, to paste to you.

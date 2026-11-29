@@ -12,7 +12,6 @@ import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { parseReportId, type ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { ok, type Result } from '#lib/core/result.ts';
-import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
@@ -37,7 +36,7 @@ import {
 	type OpenOutcome,
 	type ReportError
 } from './index.ts';
-import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 
 /** The first version of a diff, which changes are made on until it is updated. */
 const FIRST = value(parseRevisionNumber(1));
