@@ -138,7 +138,8 @@
 		})
 	);
 	const next = $derived((reviews?.at(-1)?.number ?? 0) + 1);
-	const unsaved = $derived(comments.overallUnsaved || comments.writing.some((w) => w.worthKeeping));
+	const overallPending = $derived(comments.overallUnsaved);
+	const unsaved = $derived(comments.writing.some((w) => w.worthKeeping));
 	/** The draft's comments and their words, so what finishing would hand over is read again when they change. */
 	const draftKey = $derived(
 		[
@@ -241,48 +242,53 @@
 	 * post of it.
 	 */
 	async function finish(post: boolean, anyway = false): Promise<void> {
-		if (finishing) return;
+		if (finishing || overallPending) return;
+		comments.setOverallSavePaused(true);
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
-		problem = '';
-		said = '';
-		unchecked = undefined;
-		const overallShown = comments.overall?.edits ?? NO_EDITS;
-		const request = pageClient().finishReview(id, {
-			version,
-			comments: saved.map((c) => ({ id: c.id, edits: c.edits })),
-			overall: overallShown,
-			resolutions: resolutions.map((r) => ({ thread: r.thread, resolved: r.resolved })),
-			...(post && pullRequest !== undefined ? { github: { kind, draft: asDraft } } : {}),
-			...(anyway ? { forgetEarlierPost: true as const } : {})
-		});
-		const copying = copyWhenReady(request.then((r) => (r.ok ? r.value.text : undefined)));
-		const finished = await request;
-		pressed = undefined;
-		if (!finished.ok) {
-			// Whatever went wrong, show the draft and the reviews as they are now.
-			await Promise.all([comments.load(), loadReviews()]);
-			problem = describeApiError(finished.error);
-			const { error } = finished;
-			if (error.kind === 'refused' && error.reason === 'EarlierPostUnchecked') unchecked = next;
+		try {
+			problem = '';
+			said = '';
+			unchecked = undefined;
+			const overallShown = comments.overall?.edits ?? NO_EDITS;
+			const request = pageClient().finishReview(id, {
+				version,
+				comments: saved.map((c) => ({ id: c.id, edits: c.edits })),
+				overall: overallShown,
+				resolutions: resolutions.map((r) => ({ thread: r.thread, resolved: r.resolved })),
+				...(post && pullRequest !== undefined ? { github: { kind, draft: asDraft } } : {}),
+				...(anyway ? { forgetEarlierPost: true as const } : {})
+			});
+			const copying = copyWhenReady(request.then((r) => (r.ok ? r.value.text : undefined)));
+			const finished = await request;
+			if (!finished.ok) {
+				// Whatever went wrong, show the draft and the reviews as they are now.
+				await Promise.all([comments.load(), loadReviews()]);
+				problem = describeApiError(finished.error);
+				const { error } = finished;
+				if (error.kind === 'refused' && error.reason === 'EarlierPostUnchecked') unchecked = next;
+				await showOutcome();
+				return;
+			}
+			const review = finished.value;
+			const copied = await copying;
+			if (copied) noteCopied(review.number);
+			reviews = [...(reviews ?? []), review];
+			now = review.submittedAt;
+			previewOpen = false;
+			postedOpen = false;
+			preview = undefined;
+			await comments.reviewFinished(overallShown);
+			onfinished?.();
+			said = `${finishedWords(review, copied)}${postedInTextWords(review)}`;
+			await tick();
+			const again = copyButtons[review.number];
+			again?.focus({ preventScroll: true });
+			if (again !== undefined) revealInFooter(again);
 			await showOutcome();
-			return;
+		} finally {
+			pressed = undefined;
+			comments.setOverallSavePaused(false);
 		}
-		const review = finished.value;
-		const copied = await copying;
-		if (copied) noteCopied(review.number);
-		reviews = [...(reviews ?? []), review];
-		now = review.submittedAt;
-		previewOpen = false;
-		postedOpen = false;
-		preview = undefined;
-		await comments.reviewFinished(overallShown);
-		onfinished?.();
-		said = `${finishedWords(review, copied)}${postedInTextWords(review)}`;
-		await tick();
-		const again = copyButtons[review.number];
-		again?.focus({ preventScroll: true });
-		if (again !== undefined) revealInFooter(again);
-		await showOutcome();
 	}
 
 	/** What finishing did, in words: finished, posted and copied. */
@@ -359,6 +365,13 @@
 {#if drafted || (reviews?.length ?? 0) > 0}
 	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish review">
 		<p class="said" role="status" bind:this={saidBox}>{said}</p>
+		{#if drafted && open && overallPending}
+			<p class="note muted" role="status">
+				{comments.overallWriting.problem === '' && !comments.overallWriting.changedElsewhere
+					? 'Your overall review needs to save before you finish.'
+					: 'Keep or discard the unsaved overall review above before you finish.'}
+			</p>
+		{/if}
 		{#if drafted && !open}
 			<p class="lead">
 				This Delve is closed, so {contents} cannot be finished. Reopen it to finish
@@ -384,8 +397,7 @@
 			</p>
 			{#if unsaved}
 				<p class="note muted">
-					What you are writing and have not saved, in a comment box or the overall review, is not in
-					this review.
+					Save any comments you are still writing to include them in this review.
 				</p>
 			{/if}
 			<fieldset class="kind" disabled={finishing || asDraft}>
@@ -413,12 +425,17 @@
 					type="button"
 					class="primary"
 					id="finish-and-copy"
-					disabled={finishing}
+					disabled={finishing || overallPending}
 					onclick={() => finish(true)}
 				>
 					{pressed === 'post' ? 'Posting…' : 'Finish and post to GitHub'}
 				</button>
-				<button type="button" class="quiet" disabled={finishing} onclick={() => finish(false)}>
+				<button
+					type="button"
+					class="quiet"
+					disabled={finishing || overallPending}
+					onclick={() => finish(false)}
+				>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish and copy only'}
 				</button>
 				<button
@@ -511,8 +528,7 @@
 			</p>
 			{#if unsaved}
 				<p class="note muted">
-					What you are writing and have not saved, in a comment box or the overall review, is not in
-					this review.
+					Save any comments you are still writing to include them in this review.
 				</p>
 			{/if}
 			<div class="actions">
@@ -520,7 +536,7 @@
 					type="button"
 					class="primary"
 					id="finish-and-copy"
-					disabled={finishing}
+					disabled={finishing || overallPending}
 					onclick={() => finish(false)}
 				>
 					{finishing ? 'Finishing…' : 'Finish and copy'}
@@ -563,7 +579,11 @@
 		{/if}
 		{#if unchecked !== undefined && unchecked === next && drafted && open}
 			<div class="actions">
-				<button type="button" disabled={finishing} onclick={() => finish(false, true)}>
+				<button
+					type="button"
+					disabled={finishing || overallPending}
+					onclick={() => finish(false, true)}
+				>
 					{pressed === 'anyway'
 						? 'Finishing…'
 						: `Finish and copy anyway — review ${String(next)} may already be on GitHub`}

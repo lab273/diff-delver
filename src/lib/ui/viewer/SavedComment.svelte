@@ -99,7 +99,7 @@
 
 <article
 	bind:this={article}
-	class="comment card"
+	class="comment card reviewer-voice"
 	class:listed
 	class:flag
 	tabindex="-1"
@@ -122,12 +122,13 @@
 		/>
 	{:else}
 		<p class="where muted">
+			<strong class="voice-name">You</strong>
 			{#if flag}
-				<strong>Flagged to look at again</strong>
+				<span>Flagged to look at again</span>
 			{:else if reply}
-				<strong>Your reply, in this review</strong>
+				<span>Reply in this review</span>
 			{:else}
-				<strong>Your comment</strong>
+				<span>Comment</span>
 			{/if}
 			{#if listed}<span class="path"><PathText path={comment.anchor.path} /></span>{/if}
 			<span>{lines}</span>
@@ -222,7 +223,6 @@
 		max-width: var(--measure);
 		margin: var(--space-8) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-left: 3px solid var(--color-accent);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;
@@ -241,12 +241,9 @@
 		font-size: var(--size-small);
 	}
 
-	.where strong {
-		color: var(--color-text);
-	}
-
 	.comment.flag {
-		border-color: var(--color-attention-border);
+		border-block-color: var(--color-attention-border);
+		border-inline-end-color: var(--color-attention-border);
 		background: var(--color-attention-background);
 	}
 

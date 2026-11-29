@@ -2999,7 +2999,7 @@
 					hidden={byFile}
 					use:reading.watch={{ section: OVERVIEW }}
 				>
-					<AgentMarkdown markdown={viewer.overview} label="Agent overview" />
+					<AgentMarkdown markdown={viewer.overview} kind="overview" />
 				</section>
 			{/if}
 

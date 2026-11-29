@@ -2,7 +2,7 @@ import { expect, test } from '../support/journey.ts';
 
 // J21 The overall review: at the foot of a Delve's page, a bar the reviewer
 // writes their overall review of the change in. Put away, it shows its first
-// words and how many comments the draft holds; it is saved as a comment is,
+// words and how many comments the draft holds; it is saved as the reviewer types,
 // and comes first in the review finished. Keyboard only.
 test.describe('J21 The overall review', () => {
 	test('the reviewer writes an overall review, sees it put away, and finds it first in the review copied', async ({
@@ -15,7 +15,6 @@ test.describe('J21 The overall review', () => {
 		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const toggle = bar.byRole('button', { name: 'Your review', exact: true });
 		const words = bar.byRole('textbox', { name: /^Your overall review of the change/ });
-		const save = bar.byRole('button', { name: 'Save overall review', exact: true });
 
 		// Put away at first, it says nothing is written, and that there are no comments yet.
 		await journey.expectState(toggle, { expanded: false });
@@ -32,12 +31,10 @@ test.describe('J21 The overall review', () => {
 		await journey.press('Enter');
 		await journey.press('Enter');
 		await journey.type('Totals look right.');
-		await journey.expectVisible(bar.byText('Not saved', { exact: true }));
+		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
 		await journey.step('Writing the overall review');
 
-		// Saved with Control+Enter, as a comment is; Escape then puts the bar away.
-		await journey.press('Control+Enter');
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		// The words save on their own. Escape then puts the bar away.
 		await journey.press('Escape');
 		await journey.expectState(toggle, { expanded: false });
 		await journey.expectFocused(toggle);
@@ -76,7 +73,6 @@ test.describe('J21 The overall review', () => {
 		await journey.expectFocused(words);
 		await journey.press('Control+End');
 		await journey.type(' Ship it once the codes move.');
-		await journey.activate(save);
 		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
 		await journey.expectState(words, {
 			value:

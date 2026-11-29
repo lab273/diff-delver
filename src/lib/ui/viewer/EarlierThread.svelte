@@ -110,10 +110,8 @@
 
 <article
 	bind:this={article}
-	class="thread card"
+	class="thread card reviewer-voice"
 	class:listed
-	class:changed={thread.status === 'changed' && resolution === undefined}
-	class:resolved={resolution ?? thread.status === 'resolved'}
 	tabindex="-1"
 	data-thread={listed ? undefined : thread.id}
 	data-listed-thread={listed ? thread.id : undefined}
@@ -122,7 +120,8 @@
 		: ''}{lines}"
 >
 	<p class="where muted">
-		<strong>{start}</strong>
+		<strong class="voice-name">You</strong>
+		<span>{start}</span>
 		<span class="chip" class:attention={thread.status === 'changed' && resolution === undefined}>
 			{standing}
 		</span>
@@ -243,7 +242,6 @@
 		max-width: var(--measure);
 		margin: var(--space-8) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-left: 3px solid var(--color-muted);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;
@@ -252,14 +250,6 @@
 
 	.thread.listed {
 		margin-inline: 0;
-	}
-
-	.thread.changed {
-		border-left-color: var(--color-attention-border);
-	}
-
-	.thread.resolved {
-		border-left-color: var(--color-added);
 	}
 
 	p {
@@ -272,10 +262,6 @@
 		align-items: center;
 		gap: 0 var(--space-8);
 		font-size: var(--size-small);
-	}
-
-	.where strong {
-		color: var(--color-text);
 	}
 
 	.from,

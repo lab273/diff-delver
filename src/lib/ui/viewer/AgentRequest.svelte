@@ -63,20 +63,21 @@
 </script>
 
 <article
-	class="request card"
+	class="request card reviewer-voice"
 	tabindex="-1"
 	data-agent-request={request.id}
 	aria-label="Question for the agent about {request.about}"
 >
 	<p class="where muted">
-		<strong>Question for the agent</strong>
+		<strong class="voice-name">You</strong>
+		<span>Question for the agent</span>
 		<span>{request.about}</span>
 		<span class="status" class:answered={request.status === 'answered'}>{status}</span>
 	</p>
 	<div class="question"><CommentWords words={request.question} /></div>
 	{#each request.answers as answer, a (a)}
-		<section class="answer" aria-label="The agent’s answer">
-			<p class="from"><strong>From the agent</strong></p>
+		<section class="answer agent-voice" aria-label="The agent’s answer">
+			<p class="from"><strong class="voice-name">Agent</strong></p>
 			<AgentMarkdown markdown={answer.body} />
 			{#each answer.excerpts as excerpt, e (e)}
 				{@const shown = describeCommentLines({
@@ -149,7 +150,6 @@
 		max-width: var(--measure);
 		margin: var(--space-8) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-left: 3px solid var(--color-accent);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;
@@ -167,7 +167,6 @@
 		font-size: var(--size-small);
 	}
 
-	.where strong,
 	.status.answered {
 		color: var(--color-text);
 	}
@@ -179,11 +178,9 @@
 	.answer {
 		margin-top: var(--space-8);
 		padding-left: var(--space-12);
-		border-left: 3px solid var(--color-agent);
 	}
 
 	.from {
-		color: var(--color-agent);
 		font-size: var(--size-small);
 	}
 

@@ -92,7 +92,7 @@
 		aria-label="Agent summary: {group.name}"
 		tabindex="-1"
 	>
-		<AgentMarkdown markdown={group.summary} label="Agent summary" />
+		<AgentMarkdown markdown={group.summary} kind="summary" />
 	</div>
 {:else if group.key.kind === 'uncategorised'}
 	<div class="unsorted" class:can-sort={writable}>

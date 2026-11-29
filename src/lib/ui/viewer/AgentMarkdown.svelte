@@ -2,13 +2,14 @@
 	import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 	import { renderAgentMarkdown } from './agent-markdown.ts';
 
-	let { markdown, label }: { markdown: AgentMarkdown; label?: string } = $props();
+	let { markdown, kind }: { markdown: AgentMarkdown; kind?: 'overview' | 'summary' | 'step note' } =
+		$props();
 	const html = $derived(renderAgentMarkdown(markdown));
 </script>
 
-<div class="agent-prose" class:headed={label !== undefined}>
-	{#if label !== undefined}
-		<p class="label">{label}</p>
+<div class="agent-prose" class:agent-voice={kind !== undefined}>
+	{#if kind !== undefined}
+		<p class="label muted"><strong class="voice-name">Agent</strong> {kind}</p>
 	{/if}
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -- The renderer escapes raw HTML and discards resource URLs. -->
 	{@html html}
@@ -22,14 +23,12 @@
 	}
 
 	/* The agent's, marked by more than the colour of its name. */
-	.headed {
+	.agent-voice {
 		margin-top: 0;
-		padding-left: var(--space-12);
-		border-left: 3px solid var(--color-agent);
+		padding-inline-start: var(--space-12);
 	}
 
 	.label {
-		color: var(--color-agent);
 		font-size: var(--size-small);
 	}
 

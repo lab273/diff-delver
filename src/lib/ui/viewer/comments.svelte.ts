@@ -176,6 +176,8 @@ export class Comments {
 	said = $state('');
 	#keys = 0;
 	#reading: Promise<void> | undefined;
+	#overallSaveTimer: ReturnType<typeof setTimeout> | undefined;
+	#overallSavePaused = false;
 
 	constructor(id: ReportId, client: ApiClient) {
 		this.id = id;
@@ -198,7 +200,9 @@ export class Comments {
 		}
 		this.problem = '';
 		this.saved = read.value.comments;
-		this.overall = read.value.overall;
+		if (this.overall === undefined || read.value.overall.edits >= this.overall.edits) {
+			this.overall = read.value.overall;
+		}
 		this.resolutions = read.value.resolutions;
 		this.now = read.value.now;
 	}
@@ -332,18 +336,46 @@ export class Comments {
 
 	set overallText(text: string) {
 		const writing = this.overallWriting;
-		if (writing.saving) return;
 		if (writing.typed === undefined) writing.base = this.overall;
 		writing.typed = text;
+		this.#scheduleOverallSave();
 	}
 
-	/** Whether something typed in the overall review is not saved. */
+	/** Whether words are waiting to be saved, including while a save is in flight. */
 	get overallUnsaved(): boolean {
-		const { typed, base } = this.overallWriting;
-		// Only white space where nothing was saved would save nothing.
+		const { typed, base, saving } = this.overallWriting;
 		return (
-			typed !== undefined && storedOverallReview(typed) !== ((base ?? this.overall)?.body ?? '')
+			saving ||
+			(typed !== undefined && storedOverallReview(typed) !== ((base ?? this.overall)?.body ?? ''))
 		);
+	}
+
+	/** New typing during finishing belongs to the draft that remains when it answers. */
+	setOverallSavePaused(paused: boolean): void {
+		this.#overallSavePaused = paused;
+		this.#scheduleOverallSave();
+	}
+
+	#cancelOverallSave(): void {
+		clearTimeout(this.#overallSaveTimer);
+		this.#overallSaveTimer = undefined;
+	}
+
+	/** Save after a pause in typing. A conflict needs an explicit choice before overwriting. */
+	#scheduleOverallSave(): void {
+		this.#cancelOverallSave();
+		const { saving, changedElsewhere } = this.overallWriting;
+		if (
+			saving ||
+			changedElsewhere ||
+			!this.overallUnsaved ||
+			!isOverallReviewBody(this.overallText)
+		)
+			return;
+		this.#overallSaveTimer = setTimeout(() => {
+			this.#overallSaveTimer = undefined;
+			void this.saveOverall();
+		}, 600);
 	}
 
 	/** How many saved comments the draft holds, flags apart. */
@@ -463,6 +495,7 @@ export class Comments {
 	discardOverall(): void {
 		const writing = this.overallWriting;
 		if (writing.saving) return;
+		this.#cancelOverallSave();
 		writing.typed = undefined;
 		writing.base = undefined;
 		writing.changedElsewhere = false;
@@ -478,7 +511,9 @@ export class Comments {
 	async saveOverall(): Promise<boolean> {
 		const writing = this.overallWriting;
 		const from = writing.base ?? this.overall;
-		if (writing.saving || from === undefined) return false;
+		if (this.#overallSavePaused || writing.saving || from === undefined || !this.overallUnsaved)
+			return false;
+		this.#cancelOverallSave();
 		const body = this.overallText;
 		if (!isOverallReviewBody(body)) {
 			writing.problem = `This overall review is too long to save: keep it to ${formatCount(MAX_OVERALL_REVIEW_LENGTH)} characters.`;
@@ -492,21 +527,35 @@ export class Comments {
 			saved.error.kind === 'refused' &&
 			saved.error.reason === 'OverallReviewChanged'
 		) {
+			await this.#reading;
 			await this.load();
 			writing.base = this.overall;
 			writing.changedElsewhere = true;
 		}
 		writing.saving = false;
 		if (!saved.ok) {
+			if (
+				writing.changedElsewhere &&
+				storedOverallReview(this.overallText) === this.overall?.body
+			) {
+				this.discardOverall();
+				return true;
+			}
 			writing.problem = describeApiError(saved.error);
 			return false;
 		}
-		this.overall = saved.value;
-		writing.typed = undefined;
-		writing.base = undefined;
+		if (this.overall === undefined || saved.value.edits >= this.overall.edits) {
+			this.overall = saved.value;
+		}
+		if (writing.typed === body) {
+			writing.typed = undefined;
+			writing.base = undefined;
+		} else {
+			writing.base = saved.value;
+		}
 		writing.changedElsewhere = false;
 		this.said = isWritten(saved.value.body) ? 'Overall review saved.' : 'Overall review emptied.';
-		void this.load();
+		this.#scheduleOverallSave();
 		return true;
 	}
 

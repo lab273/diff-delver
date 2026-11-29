@@ -130,7 +130,7 @@
 
 <form
 	bind:this={form}
-	class="box card"
+	class="box card reviewer-voice"
 	class:docked
 	class:inside={where === 'comment' || where === 'listed'}
 	data-writing-comment
@@ -142,7 +142,8 @@
 	}}
 >
 	<p class="where muted">
-		<strong>{title}</strong>
+		<strong class="voice-name">You</strong>
+		<span>{title}</span>
 		{#if docked}<span class="path"><PathText path={anchor.path} /></span>{/if}
 		<span>{lines}</span>
 		{#if docked && waiting}<span>Version {writing.place.version}</span>{/if}
@@ -211,7 +212,6 @@
 		margin: var(--space-8) var(--space-12);
 		scroll-margin-block: var(--clear-top) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-color: var(--color-accent);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;
@@ -240,10 +240,6 @@
 		flex-wrap: wrap;
 		gap: 0 var(--space-8);
 		font-size: var(--size-small);
-	}
-
-	.where strong {
-		color: var(--color-text);
 	}
 
 	label {

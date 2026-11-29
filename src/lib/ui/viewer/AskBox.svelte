@@ -83,7 +83,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
-	class="ask card"
+	class="ask card reviewer-voice"
 	aria-label="Ask the agent"
 	data-writing-comment
 	bind:this={form}
@@ -93,7 +93,7 @@
 		void ask(draft.text);
 	}}
 >
-	<p class="where"><strong>Ask the agent</strong></p>
+	<p class="where muted"><strong class="voice-name">You</strong> · Ask the agent</p>
 	<fieldset>
 		<legend class="label">About</legend>
 		{#each choices as choice (choice.value)}
@@ -155,7 +155,6 @@
 		margin: var(--space-8) var(--space-12);
 		scroll-margin-block: var(--clear-top) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-color: var(--color-accent);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;

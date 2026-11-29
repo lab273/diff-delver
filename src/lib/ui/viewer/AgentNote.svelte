@@ -48,13 +48,13 @@
 </script>
 
 <article
-	class="note card"
+	class="note card agent-voice"
 	tabindex="-1"
 	data-agent-note={note.id}
 	aria-label="Agent note on {lines}: {label}"
 >
 	<p class="where muted">
-		<strong>Agent note</strong>
+		<strong class="voice-name">Agent</strong>
 		<span class="chip">{label}</span>
 		<span>{lines}</span>
 	</p>
@@ -99,7 +99,6 @@
 		max-width: var(--measure);
 		margin: var(--space-8) var(--space-12);
 		padding: var(--space-8) var(--space-12);
-		border-left: 3px solid var(--color-agent);
 		font-family: var(--font-body);
 		font-size: var(--size-body);
 		line-height: 1.5;
@@ -116,10 +115,6 @@
 		align-items: center;
 		gap: 0 var(--space-8);
 		font-size: var(--size-small);
-	}
-
-	.where strong {
-		color: var(--color-agent);
 	}
 
 	.note :global(.agent-prose) {

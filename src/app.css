@@ -528,6 +528,23 @@ kbd {
 	background: var(--color-background);
 }
 
+/* Keep the speaker's words recognisable wherever they appear in a review. */
+.reviewer-voice {
+	border-inline-start: 3px solid var(--color-accent);
+}
+
+.agent-voice {
+	border-inline-start: 3px solid var(--color-agent);
+}
+
+.reviewer-voice .voice-name {
+	color: var(--color-accent);
+}
+
+.agent-voice .voice-name {
+	color: var(--color-agent);
+}
+
 /* A list without marks; as a card, its items are divided by lines. */
 .bare {
 	list-style: none;

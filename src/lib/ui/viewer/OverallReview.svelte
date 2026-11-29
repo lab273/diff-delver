@@ -332,12 +332,14 @@
 			{:else if loaded}
 				<h3>Overall review</h3>
 				<form
+					class="reviewer-voice"
 					aria-busy={writing.saving}
 					onsubmit={(event) => {
 						event.preventDefault();
 						void save();
 					}}
 				>
+					<strong class="voice-name">You</strong>
 					<label for="{ids}-words">
 						Your overall review of the change: what you think of it as a whole. It comes first in
 						the review you finish.
@@ -349,7 +351,6 @@
 						aria-describedby={over > 0 ? `${ids}-over` : undefined}
 						bind:this={input}
 						bind:value={() => comments.overallText, (text: string) => (comments.overallText = text)}
-						readonly={writing.saving}
 						onkeydown={onKey}></textarea>
 					{#if over > 0}
 						<p class="problem" id="{ids}-over" role="status">
@@ -359,7 +360,7 @@
 					{/if}
 					{#if writing.changedElsewhere && writing.base !== undefined}
 						<div class="muted">
-							<p>Its words now, as changed elsewhere. Saving again puts yours in their place:</p>
+							<p>Its words now, as changed elsewhere. Use my words replaces them with yours.</p>
 							<div class="other">
 								{#if writing.base.body === ''}<p>Nothing: it was emptied.</p>{:else}<CommentWords
 										words={writing.base.body}
@@ -371,10 +372,14 @@
 						<p class="problem" role="alert">{writing.problem}</p>
 					{/if}
 					<div class="actions">
-						<button type="submit" aria-disabled={blocked}>
-							{writing.saving ? 'Saving…' : 'Save overall review'}
-						</button>
-						{#if unsaved}
+						{#if writing.saving}
+							<span class="muted">Saving…</span>
+						{:else if writing.problem !== '' && over === 0}
+							<button type="submit" aria-disabled={blocked}>
+								{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}
+							</button>
+						{/if}
+						{#if unsaved && !writing.saving}
 							<button
 								type="button"
 								class="quiet"
@@ -386,7 +391,7 @@
 								Discard changes
 							</button>
 						{/if}
-						<span class="private muted">A private draft: only you see it.</span>
+						<span class="private muted">Saved automatically in your private draft.</span>
 					</div>
 				</form>
 			{/if}
@@ -494,6 +499,10 @@
 	.closed {
 		display: grid;
 		gap: var(--space-8);
+	}
+
+	form {
+		padding-inline-start: var(--space-12);
 	}
 
 	p,

@@ -381,7 +381,7 @@
 		{#if state.open || closing}
 			{#if part.note !== null}
 				<div class="step-note">
-					<AgentMarkdown markdown={part.note} label="From the agent, on this step" />
+					<AgentMarkdown markdown={part.note} kind="step note" />
 				</div>
 			{/if}
 			{#each fileRequests as request (request.id)}
