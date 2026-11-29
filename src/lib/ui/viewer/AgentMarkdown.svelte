@@ -8,7 +8,7 @@
 	}: {
 		markdown: AgentMarkdown;
 		/** What it is, said above it; left out where what is round it says so. */
-		kind?: 'overview' | 'summary' | 'step note' | 'what to look for';
+		kind?: 'overview' | 'summary' | 'step note' | 'look for';
 	} = $props();
 	const html = $derived(renderAgentMarkdown(markdown));
 </script>
@@ -16,12 +16,12 @@
 <div
 	class="agent-prose"
 	class:agent-voice={kind !== undefined}
-	class:look-for={kind === 'what to look for'}
+	class:look-for={kind === 'look for'}
 >
-	{#if kind === 'what to look for'}
+	{#if kind === 'look for'}
 		<p class="label">
 			<strong class="voice-name">Agent:</strong>
-			<span class="chip attention">{kind}</span>
+			<span class="chip attention">What to look for</span>
 		</p>
 	{:else if kind !== undefined}
 		<p class="label muted"><strong class="voice-name">Agent</strong> {kind}</p>

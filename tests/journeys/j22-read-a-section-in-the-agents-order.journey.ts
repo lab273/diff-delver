@@ -12,7 +12,9 @@ import { test } from '../support/journey.ts';
 // before its files. Following a section's link in the outline and pressing n
 // goes on from its summary; a summary the agent rewrites is unread again.
 // One section says what to look for, set apart from its summary and read with
-// it, and unread again when the agent changes it; the other says nothing.
+// it, and unread again when the agent changes it; the other says nothing. One
+// with no summary is read by what to look for alone, and its heading takes the
+// keyboard when the agent removes that.
 // Keyboard only.
 test.describe("J22 Read a section in the agent's order", () => {
 	test('the reviewer reads and ticks a section step by step, in the order the agent gave', async ({
@@ -65,7 +67,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 						{
 							file: 'src/discount.ts',
 							lines: '+3..+5',
-							note: 'Read discount() first: total() below calls it.'
+							note: '`discount()` applies a code’s rate. `total()` below calls it.'
 						},
 						{
 							file: 'src/cart.ts',
@@ -90,7 +92,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 
 		// The section opens on its first step, with the agent's note above its lines.
 		await journey.expectVisible(
-			journey.byText('Read discount() first: total() below calls it.', { exact: true })
+			journey.byText('discount() applies a code’s rate. total() below calls it.', { exact: true })
 		);
 		// The section's summary is the first thing to read, then its first step.
 		await journey.expectVisible(
@@ -145,7 +147,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 			journey.within(lookFor).byText('sums before it discounts', { exact: false })
 		);
 		await journey.expectVisible(
-			journey.within(lookFor).byText('what to look for', { exact: true })
+			journey.within(lookFor).byText('What to look for', { exact: true })
 		);
 		await journey.expectHidden(
 			journey.byRole('region', {
@@ -233,5 +235,52 @@ test.describe("J22 Read a section in the agent's order", () => {
 		await journey.expectState(tick('Reviewed: src/checkout.ts'), { checked: false });
 		await journey.expectHidden(journey.byText('section summary', { exact: false }));
 		await journey.step("The next section's file, its summary read");
+
+		// A section that says only what to look for is read there; when the agent
+		// takes it out, its heading has the keyboard.
+		await journey.agentCalls([
+			{
+				tool: 'upsert_sections',
+				args: {
+					report,
+					version: 1,
+					sections: [
+						{
+							id: 'lockfile',
+							title: 'The lockfile follows the dependencies',
+							look_for: 'Each `resolved` address must be of the registry the shop uses.'
+						}
+					]
+				}
+			},
+			{
+				tool: 'assign',
+				args: {
+					report,
+					version: 1,
+					items: [{ file: 'pnpm-lock.yaml', lines: '+1..+50,-1..-50', section: 'lockfile' }]
+				}
+			}
+		]);
+		await journey.returnToPage();
+		const alone = journey.byRole('region', {
+			name: 'Agent: what to look for in The lockfile follows the dependencies',
+			exact: true
+		});
+		await journey.expectVisible(alone);
+		await journey.expectFocused(toggle('src/checkout.ts'));
+		await journey.press('n');
+		await journey.expectFocused(alone);
+		await journey.step('What to look for, in a section with no summary');
+		await journey.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [{ id: 'lockfile', look_for: '' }]
+		});
+		await journey.returnToPage();
+		await journey.expectHidden(alone);
+		await journey.expectFocused(
+			journey.byRole('heading', { name: 'The lockfile follows the dependencies', exact: true })
+		);
 	});
 });

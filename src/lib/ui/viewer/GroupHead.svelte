@@ -99,13 +99,14 @@
 {#if group.lookFor !== null}
 	<!-- Without a summary it is the section's writing to read, and takes the keyboard in its place. -->
 	<div
+		data-look-for={group.anchor}
 		id="{group.anchor}-{group.summary === null ? 'summary' : 'look-for'}"
 		class="group-summary"
 		role="region"
 		aria-label="Agent: what to look for in {group.name}"
 		tabindex="-1"
 	>
-		<AgentMarkdown markdown={group.lookFor} kind="what to look for" />
+		<AgentMarkdown markdown={group.lookFor} kind="look for" />
 	</div>
 {/if}
 {#if group.key.kind === 'uncategorised'}
@@ -154,6 +155,11 @@
 	/* No wider than the words in it, so the focus ring is not either. */
 	.group-summary {
 		max-width: var(--measure);
+	}
+
+	/* Clear of the heading's focus ring. */
+	.group-head + .group-summary {
+		margin-top: var(--space-8);
 	}
 
 	.explain {

@@ -461,9 +461,18 @@
 		if (frame === undefined || viewer !== shown) return;
 		if (shown.sameLayout(frame)) {
 			waitingForComment = undefined;
+			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
 			await keepingPlace(() => {
 				shown.applyFrame(frame);
 			});
+			// What to look for, removed while it had the keyboard: what is left of the section takes it.
+			if (lookFor?.isConnected === false && focusLost()) {
+				const anchor = lookFor.getAttribute('data-look-for') ?? '';
+				const left =
+					document.getElementById(`${anchor}-summary`) ??
+					document.getElementById(`${anchor}-heading`);
+				left?.focus({ preventScroll: true });
+			}
 			return;
 		}
 		// A same-version regroup draws every file again. It waits while the

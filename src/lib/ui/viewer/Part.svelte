@@ -620,7 +620,6 @@
 	.step-note {
 		padding: 0 var(--space-12);
 		border-bottom: 1px solid var(--color-border);
-		border-left: 3px solid var(--color-agent);
 	}
 
 	.unmarked {
