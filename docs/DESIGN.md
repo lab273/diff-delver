@@ -804,7 +804,9 @@ numbers, do not describe code you have not read.
 A summary never points, warns or advises; what to look for never retells the change.
 Something wrong or open on particular lines is neither: it is a note (5). Nothing is
 shown where there is none. A summary the agent rewrites is unread again (8.1), and so
-is a section whose `look_for` changes. Both are carried to the next version.
+is a section whose `look_for` is added or changed; taking one away leaves what was
+read as read. Both are carried to the next version, and the manifest quotes both, so
+an agent that takes the sorting up again can correct them.
 
 `upsert_sections` takes `look_for` beside `summary`: left out, it is kept; an empty
 one removes it. It is at most 1,000 characters. When more than two sections, and more
@@ -819,8 +821,9 @@ takes prose, and the skill ask for the same thing, so that every agent writes al
 - Short sentences in plain words, one idea each, in the active voice. One name for
   one thing, the code's own. Explain a term the reader may not know.
 - Only what was read in the diff. Say what is not known, once, instead of hedging.
-- No opinion, praise, advice, first person or account of the agent's own work, and
-  nothing the diff or the title already says.
+- No praise, filler, first person or account of the agent's own work, and nothing the
+  diff or the title already says. An overview and a summary also hold no opinion,
+  advice or warning; a note says what is wrong or open and what shows it.
 - Short: an overview of two to five sentences, or a list in the order of the
   sections; a summary of one to three sentences; a title that states the change in
   one line.
