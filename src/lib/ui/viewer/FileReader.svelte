@@ -232,89 +232,96 @@
 
 <style>
 	dialog {
-		width: min(80rem, calc(100% - 2rem));
-		max-height: calc(100% - 2rem);
+		width: min(80rem, calc(100% - var(--space-32)));
 		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 8px;
-		color: var(--color-text);
-		background: var(--color-background);
 	}
+
 	dialog[open] {
 		display: flex;
 		flex-direction: column;
 	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 40%);
-	}
+
 	header,
 	footer {
-		padding: 0.85rem 1rem;
+		padding: var(--space-12) var(--space-16);
 	}
+
 	header {
 		border-bottom: 1px solid var(--color-border);
 	}
+
 	h2 {
-		margin: 0.6rem 0;
-		font-size: 1.15rem;
+		margin: var(--space-8) 0;
 		overflow-wrap: anywhere;
 	}
+
 	.actions,
 	footer,
 	form {
 		display: flex;
 		align-items: center;
 		flex-wrap: wrap;
-		gap: 0.5rem 0.85rem;
+		gap: var(--space-8);
+		margin: 0;
 	}
-	.actions {
-		color: var(--color-muted);
-	}
+
 	.reader-body {
 		overflow: auto;
 		min-height: 3.25rem;
 	}
+
 	.reader-body p {
-		margin: 0.85rem 1rem;
+		margin: var(--space-12) var(--space-16);
 	}
+
 	.reader-row {
 		display: grid;
 		grid-template-columns: 6.5ch 1fr;
 		align-items: baseline;
 		min-width: max-content;
-		font: 0.875rem / 1.55 var(--font-code);
+		font-family: var(--font-code);
+		font-size: var(--size-code);
+		line-height: var(--line-code);
 		font-variant-ligatures: none;
 		font-feature-settings:
 			'calt' 0,
 			'liga' 0;
 	}
+
 	.reader-code {
 		white-space: pre;
 		tab-size: 4;
-		padding-inline: 0.65rem;
+		padding-inline: var(--space-12);
 	}
+
 	.gutter {
-		padding-inline: 0.2rem 0.5rem;
+		padding: 0 var(--space-8) 0 0;
 		text-align: right;
 		color: var(--color-muted);
 		font: inherit;
 	}
-	.reader-code :global(.escape) {
-		border: 1px solid var(--color-border);
-		border-radius: 3px;
-		color: var(--color-muted);
-		padding: 0 1px;
-	}
+
 	button.gutter {
+		display: block;
+		border: 0;
+		border-radius: 0;
+		background: var(--color-hover);
 		color: var(--color-text);
 	}
+
 	.changed {
 		background: var(--color-subtle);
 	}
+
 	footer {
 		border-top: 1px solid var(--color-border);
 	}
+
+	form {
+		margin-left: auto;
+	}
+
 	form input {
-		width: 7ch;
+		width: 9ch;
 	}
 </style>

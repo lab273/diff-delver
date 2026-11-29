@@ -32,12 +32,3 @@
 			)}{/each}{:else}<mark class="match" class:current={mark === 'current'}>
 			{#each pieces as piece, p (p)}{@render drawn(piece)}{/each}
 		</mark>{/if}{/each}
-
-<style>
-	.escape {
-		border: 1px solid var(--color-border);
-		border-radius: 3px;
-		padding: 0 1px;
-		color: var(--color-muted);
-	}
-</style>

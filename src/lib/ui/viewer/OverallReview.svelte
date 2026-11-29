@@ -189,7 +189,7 @@
 </script>
 
 <section
-	class="bar"
+	class="bar card"
 	data-overall-review
 	class:expanded
 	aria-labelledby="{ids}-heading"
@@ -201,7 +201,7 @@
 			<h2 id="{ids}-heading" class="visually-hidden">Your draft review</h2>
 			<button
 				type="button"
-				class="toggle"
+				class="toggle quiet"
 				aria-expanded={expanded}
 				aria-controls="{ids}-body"
 				bind:this={toggle}
@@ -224,14 +224,14 @@
 			{/if}
 			{#if canReview && loaded}
 				{#if unsaved}<span class="unsaved">Not saved</span>{/if}
-				<span class="count">{counted}</span>
+				<span class="muted">{counted}</span>
 				{#if notesWaiting > 0}
-					<span class="agent-count">
+					<span class="muted">
 						{countOf(notesWaiting, 'agent note', 'agent notes')} waiting
 					</span>
 				{/if}
 				{#if open && comments.finishable}
-					<button type="button" class="finish" onclick={onfinish}>Finish your review</button>
+					<button type="button" onclick={onfinish}>Finish your review</button>
 				{/if}
 			{/if}
 		</div>
@@ -245,9 +245,9 @@
 					<button type="button" onclick={() => void comments.load()}>Try again</button>
 				</div>
 			{:else if loaded && !open}
-				<h3 class="part-heading">Overall review</h3>
+				<h3>Overall review</h3>
 				<div class="closed">
-					<p class="note">
+					<p class="muted">
 						This Delve is closed, so its overall review cannot be changed and the review cannot be
 						finished. Reopen it, at the top of the page, to go on.
 					</p>
@@ -257,7 +257,7 @@
 							/>{:else}<p>Nothing written yet.</p>{/if}
 					</div>
 					{#if unsaved}
-						<p class="note">
+						<p class="muted">
 							What you typed before it was closed, not saved. It can be saved once the Delve is
 							reopened:
 						</p>
@@ -275,7 +275,7 @@
 					{/if}
 				</div>
 			{:else if loaded}
-				<h3 class="part-heading">Overall review</h3>
+				<h3>Overall review</h3>
 				<form
 					aria-busy={writing.saving}
 					onsubmit={(event) => {
@@ -303,7 +303,7 @@
 						</p>
 					{/if}
 					{#if writing.changedElsewhere && writing.base !== undefined}
-						<div class="note">
+						<div class="muted">
 							<p>Its words now, as changed elsewhere. Saving again puts yours in their place:</p>
 							<div class="other">
 								{#if writing.base.body === ''}<p>Nothing: it was emptied.</p>{:else}<CommentWords
@@ -322,6 +322,7 @@
 						{#if unsaved}
 							<button
 								type="button"
+								class="quiet"
 								aria-disabled={writing.saving}
 								onclick={() => {
 									comments.discardOverall();
@@ -330,7 +331,7 @@
 								Discard changes
 							</button>
 						{/if}
-						<span class="private">A private draft: only you see it.</span>
+						<span class="private muted">A private draft: only you see it.</span>
 					</div>
 				</form>
 			{/if}
@@ -343,47 +344,37 @@
 </section>
 
 <style>
-	/* A card held just above the foot of the window, or of the bookmarks under it on a narrow one. */
+	/* Held just above the foot of the window, or of the bookmarks under it on a narrow one. */
 	.bar {
 		position: sticky;
-		bottom: calc(var(--dock-height, 0px) + 0.5rem);
+		bottom: calc(var(--dock-height, 0px) + var(--space-8));
 		z-index: 2;
-		margin-top: 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		box-shadow: 0 2px 10px rgb(0 0 0 / 0.14);
-		font-size: 0.875rem;
-		line-height: 1.5;
+		margin-top: var(--space-16);
+		box-shadow: var(--shadow);
 	}
 
 	.head {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.4rem 0.75rem;
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.toggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-weight: 700;
+		margin-left: calc(-1 * var(--space-8));
+		padding-inline: var(--space-8);
+		font-weight: var(--weight-semibold);
 	}
 
 	/* Points up to open the bar, which grows upwards, and down to put it away. */
 	.chevron {
-		width: 0.4rem;
-		height: 0.4rem;
-		margin: 0.2rem 0.15rem 0;
-		border: solid currentColor;
-		border-width: 0 1.5px 1.5px 0;
+		margin-top: var(--space-4);
 		transform: rotate(-135deg);
 	}
 
 	[aria-expanded='true'] .chevron {
-		margin-top: -0.2rem;
+		margin-top: calc(-1 * var(--space-4));
 		transform: rotate(45deg);
 	}
 
@@ -395,91 +386,37 @@
 		text-overflow: ellipsis;
 	}
 
-	.muted,
-	.count,
-	.agent-count,
-	.private,
-	.note {
-		color: var(--color-muted);
-	}
-
 	.unsaved {
-		font-weight: 700;
-		color: var(--color-accent);
+		color: var(--color-attention);
+		font-weight: var(--weight-semibold);
 	}
 
 	/* The whole footer stays under about 60% of the window, so the diff is never swallowed. */
 	.body {
 		max-height: calc(60vh - 2.5rem);
 		overflow-y: auto;
-		padding: 0 0.75rem 0.6rem;
+		padding: 0 var(--space-12) var(--space-12);
 	}
 
 	form,
 	.closed {
 		display: grid;
-		gap: 0.4rem;
+		gap: var(--space-8);
 		max-width: 60rem;
 	}
 
-	p {
+	p,
+	.actions {
 		margin: 0;
 	}
 
-	.part-heading {
-		margin: 0.25rem 0 0.4rem;
-		font-size: 0.9375rem;
-	}
-
-	textarea {
-		color: inherit;
-		background: var(--color-background);
-		border: 1px solid var(--color-border);
-		border-radius: 0.25rem;
-		padding: 0.35rem 0.5rem;
-		resize: vertical;
-		font: inherit;
-	}
-
-	.problem {
-		color: var(--color-removed);
-	}
-
 	.other {
-		margin-top: 0.2rem;
-		padding-left: 0.6rem;
+		padding-left: var(--space-12);
 		border-left: 3px solid var(--color-border);
 		color: var(--color-text);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.primary {
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
-	}
-
 	.private {
-		font-size: 0.8125rem;
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-size: 0.75rem;
-		font-weight: 400;
-		background: var(--color-subtle);
+		font-size: var(--size-small);
 	}
 </style>

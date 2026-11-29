@@ -60,7 +60,8 @@
 <style>
 	.size {
 		font-family: var(--font-code);
-		font-size: 0.8125rem;
+		font-size: var(--size-code);
+		line-height: var(--line-code);
 		white-space: nowrap;
 	}
 
@@ -72,12 +73,9 @@
 		color: var(--color-removed);
 	}
 
-	.added + .removed {
-		margin-left: 0.25rem;
-	}
-
+	.added + .removed,
 	.tests {
-		margin-left: 0.25rem;
+		margin-left: var(--space-4);
 	}
 
 	.tests:first-child {
@@ -85,7 +83,8 @@
 	}
 
 	.label {
-		color: var(--color-muted);
 		font-family: var(--font-body);
+		font-size: var(--size-small);
+		font-weight: var(--weight-regular);
 	}
 </style>

@@ -63,7 +63,7 @@
 				: `: ${describeDraftComments(comments.commentCount, comments.flagCount)}`}
 	</h3>
 	{#if underLines.length > 0}
-		<ul class="unsaved" aria-label="Comments not saved yet">
+		<ul class="unsaved bare" aria-label="Comments not saved yet">
 			{#each underLines as writing (writing.key)}
 				{@const lines = describeCommentLines(writing.place.anchor)}
 				<li>
@@ -72,6 +72,7 @@
 					<span>{lines}</span>
 					<button
 						type="button"
+						class="small"
 						aria-label="Go to the comment you are writing: {shownPath(
 							writing.place.anchor.path
 						)}, {lines}"
@@ -86,7 +87,7 @@
 		</ul>
 	{/if}
 	{#if asksAway.length > 0}
-		<ul class="unsaved" aria-label="Questions for the agent not asked yet">
+		<ul class="unsaved bare" aria-label="Questions for the agent not asked yet">
 			{#each asksAway as ask (ask.key)}
 				{@const lines = describeCommentLines(ask.place.anchor)}
 				<li>
@@ -94,9 +95,10 @@
 					<span class="path"><PathText path={ask.place.anchor.path} /></span>
 					<span>{lines}, version {ask.place.version}</span>
 					<span class="words">“<VisibleText text={ask.text.trim()} />”</span>
-					<span class="hint">To ask it, press <kbd>q</kbd> on a line: it moves there.</span>
+					<span class="muted">To ask it, press <kbd>q</kbd> on a line: it moves there.</span>
 					<button
 						type="button"
+						class="small quiet"
 						aria-label="Discard the question not asked yet on {shownPath(
 							ask.place.anchor.path
 						)}, {lines}"
@@ -137,7 +139,7 @@
 				several lines. To flag lines to look at again, press <kbd>f</kbd> on one.
 			</p>
 		{:else}
-			<ul>
+			<ul class="bare">
 				{#each saved as comment (comment.id)}
 					<li>
 						<SavedComment
@@ -164,55 +166,18 @@
 
 <style>
 	.comments {
-		margin-block: 0.75rem;
-	}
-
-	h3 {
-		margin: 0.25rem 0 0.4rem;
-		font-size: 0.9375rem;
+		margin-block: var(--space-12);
 	}
 
 	.panel p {
-		margin-block: 0.5rem;
-		max-width: 46rem;
-	}
-
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
+		max-width: var(--measure);
 	}
 
 	.unsaved li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.2rem 0.6rem;
-		margin-top: 0.5rem;
-		font-size: 0.875rem;
-	}
-
-	.unsaved .path {
-		font-family: var(--font-code);
-		font-size: 0.8125rem;
-		overflow-wrap: anywhere;
-	}
-
-	.unsaved button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	.hint {
-		color: var(--color-muted);
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-size: 0.8125rem;
-		background: var(--color-subtle);
+		gap: var(--space-4) var(--space-8);
+		margin-top: var(--space-8);
 	}
 </style>

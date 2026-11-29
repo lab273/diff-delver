@@ -99,7 +99,7 @@
 
 <article
 	bind:this={article}
-	class="comment"
+	class="comment card"
 	class:listed
 	class:flag
 	tabindex="-1"
@@ -121,7 +121,7 @@
 			}}
 		/>
 	{:else}
-		<p class="where">
+		<p class="where muted">
 			{#if flag}
 				<strong>Flagged to look at again</strong>
 			{:else if reply}
@@ -133,10 +133,10 @@
 			<span>{lines}</span>
 			{#if when !== ''}<span>{when}</span>{/if}
 		</p>
-		{#if listed && elsewhere !== undefined}<p class="elsewhere">{elsewhere}</p>{/if}
+		{#if listed && elsewhere !== undefined}<p class="elsewhere muted">{elsewhere}</p>{/if}
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
-			<p class="elsewhere">
+			<p class="elsewhere muted">
 				You are changing its words {listed
 					? 'under its lines, in the diff'
 					: 'in the list of comments, in your draft review at the foot of the page'}.
@@ -152,6 +152,7 @@
 				{#if listed && elsewhere === undefined && ongo !== undefined}
 					<button
 						type="button"
+						class="small"
 						aria-label="Go to its lines: {shownPath(comment.anchor.path)}, {lines}"
 						onclick={ongo}
 					>
@@ -162,6 +163,8 @@
 					{@const words = flag ? (comment.body === '' ? 'Add words' : 'Edit words') : 'Edit'}
 					<button
 						type="button"
+						class="small"
+						class:quiet={listed && elsewhere === undefined && ongo !== undefined}
 						aria-label={flag
 							? `${words} ${comment.body === '' ? 'to' : 'for'} ${yours} on ${name}`
 							: `Edit ${yours} on ${name}`}
@@ -175,6 +178,7 @@
 					{#if flag}
 						<button
 							type="button"
+							class="small quiet"
 							aria-label="{deleting ? 'Clearing' : 'Clear'} {yours} on {name}"
 							onclick={remove}
 						>
@@ -183,6 +187,7 @@
 					{:else}
 						<button
 							type="button"
+							class="small quiet"
 							aria-label="Delete {yours} on {name}"
 							onclick={() => {
 								asking = true;
@@ -193,39 +198,35 @@
 					{/if}
 				{/if}
 				{#if notDeleted?.behind === true}
-					<button type="button" onclick={showNewer}>Show the new version</button>
+					<button type="button" class="small quiet" onclick={showNewer}>
+						Show the new version
+					</button>
 				{/if}
 			</p>
 		{/if}
 	{/if}
 </article>
 {#if asking}
-	<!-- Among a file's lines the text is code's: the question is asked in the page's own. -->
-	<div class="asking">
-		<ConfirmDialog
-			bind:open={asking}
-			heading={reply ? 'Delete this reply?' : 'Delete this comment?'}
-			confirm="Delete"
-			onconfirm={remove}
-		>
-			{reply ? 'Your reply' : 'Your comment'} on {name} will be deleted. Nothing brings it back.
-		</ConfirmDialog>
-	</div>
+	<ConfirmDialog
+		bind:open={asking}
+		heading={reply ? 'Delete this reply?' : 'Delete this comment?'}
+		confirm="Delete"
+		onconfirm={remove}
+	>
+		{reply ? 'Your reply' : 'Your comment'} on {name} will be deleted. Nothing brings it back.
+	</ConfirmDialog>
 {/if}
 
 <style>
 	.comment {
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--color-border);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 		border-left: 3px solid var(--color-accent);
-		border-radius: 6px;
-		background: var(--color-background);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
-		scroll-margin-top: 4rem;
+		scroll-margin-top: var(--clear-top);
 	}
 
 	p {
@@ -235,9 +236,9 @@
 	.where {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.6rem;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		align-items: baseline;
+		gap: 0 var(--space-8);
+		font-size: var(--size-small);
 	}
 
 	.where strong {
@@ -246,7 +247,6 @@
 
 	.comment.flag {
 		border-color: var(--color-attention-border);
-		border-left-width: 3px;
 		background: var(--color-attention-background);
 	}
 
@@ -254,40 +254,16 @@
 		margin-inline: 0;
 	}
 
-	.path {
-		font-family: var(--font-code);
-		overflow-wrap: anywhere;
-	}
-
 	.elsewhere {
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 	}
 
-	.asking {
-		font-family: var(--font-body);
-		font-size: 1rem;
-		line-height: 1.5;
-	}
-
+	.problem,
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
-
-	.problem {
-		margin-top: 0.3rem;
-		color: var(--color-removed);
-	}
-
-	.actions button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
+		margin-top: var(--space-8);
 	}
 
 	.comment :global(.words) {
-		margin-top: 0.2rem;
+		margin-top: var(--space-4);
 	}
 </style>

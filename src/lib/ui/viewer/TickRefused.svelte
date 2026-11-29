@@ -19,7 +19,7 @@
 <div class="refused">
 	<p class="problem" role="alert">{message}</p>
 	{#if behind}
-		<button type="button" onclick={onshownewer}>Show the new version</button>
+		<button type="button" class="small" onclick={onshownewer}>Show the new version</button>
 	{/if}
 </div>
 
@@ -28,17 +28,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0 0.75rem;
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 	}
 
-	.problem {
+	p {
 		margin: 0;
-		padding: 0.5rem 0.75rem;
-		font-size: 0.875rem;
-		color: var(--color-removed);
-	}
-
-	.refused button {
-		margin: 0 0.75rem 0.5rem;
 	}
 </style>

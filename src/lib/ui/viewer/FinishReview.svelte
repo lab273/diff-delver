@@ -357,7 +357,7 @@
 </script>
 
 {#if drafted || (reviews?.length ?? 0) > 0}
-	<section class="finish" id="finish-review" tabindex="-1" aria-label="Finish your review">
+	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish your review">
 		<p class="said" role="status" bind:this={saidBox}>{said}</p>
 		{#if drafted && !open}
 			<p class="lead">
@@ -372,7 +372,7 @@
 				Your next comment or overall review starts review {next + 1}.
 			</p>
 			<p
-				class="note in-text"
+				class="note in-text muted"
 				aria-busy={preview === undefined && previewProblem === '' ? 'true' : undefined}
 			>
 				{[
@@ -383,26 +383,26 @@
 					.join(' ')}
 			</p>
 			{#if unsaved}
-				<p class="note">
+				<p class="note muted">
 					What you are writing and have not saved, in a comment box or the overall review, is not in
 					this review.
 				</p>
 			{/if}
 			<fieldset class="kind" disabled={finishing || asDraft}>
-				<legend>Post to GitHub as</legend>
+				<legend class="label">Post to GitHub as</legend>
 				{#each GITHUB_REVIEW_KINDS as each (each)}
-					<label>
+					<label class="tick">
 						<input type="radio" name="{previewId}-kind" value={each} bind:group={kind} />
 						{gitHubReviewKindName(each)}
 					</label>
 				{/each}
 			</fieldset>
-			<label class="draft">
+			<label class="draft tick">
 				<input type="checkbox" bind:checked={asDraft} disabled={finishing} />
 				Post as a draft on GitHub
 			</label>
 			{#if asDraft}
-				<p class="note">
+				<p class="note muted">
 					As a draft, only you can see the review on GitHub until you submit it there. GitHub asks
 					then whether it is a comment, an approval or a request for changes, so that is not chosen
 					here.
@@ -418,11 +418,12 @@
 				>
 					{pressed === 'post' ? 'Posting…' : 'Finish and post to GitHub'}
 				</button>
-				<button type="button" disabled={finishing} onclick={() => finish(false)}>
+				<button type="button" class="quiet" disabled={finishing} onclick={() => finish(false)}>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish and copy only'}
 				</button>
 				<button
 					type="button"
+					class="quiet"
 					aria-expanded={postedOpen}
 					aria-controls={postedId}
 					onclick={() => (postedOpen = !postedOpen)}
@@ -431,6 +432,7 @@
 				</button>
 				<button
 					type="button"
+					class="quiet"
 					aria-expanded={previewOpen}
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
@@ -445,14 +447,14 @@
 					{:else if preview?.github == null}
 						<p role="status">Preparing what will be posted…</p>
 					{:else}
-						<div class="text" role="region" aria-label="What will be posted to GitHub">
+						<div class="text card" role="region" aria-label="What will be posted to GitHub">
 							<pre><code
 									>{#each linesOf(preview.github.body) as line, i (i)}{i > 0
 											? '\n'
 											: ''}<VisibleText text={line} />{/each}</code
 								></pre>
 						</div>
-						<p class="note">
+						<p class="note muted">
 							This is the review’s text as posted, written in Markdown, which GitHub shows
 							formatted. It ends with a mark GitHub does not show, made when it is posted, so diff
 							delver can find it there again.
@@ -491,7 +493,7 @@
 					{:else if preview === undefined}
 						<p role="status">Preparing what will be copied…</p>
 					{:else}
-						<div class="text" role="region" aria-label="What will be copied">
+						<div class="text card" role="region" aria-label="What will be copied">
 							<pre><code
 									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
 											text={line}
@@ -508,7 +510,7 @@
 				starts review {next + 1}.
 			</p>
 			{#if unsaved}
-				<p class="note">
+				<p class="note muted">
 					What you are writing and have not saved, in a comment box or the overall review, is not in
 					this review.
 				</p>
@@ -525,6 +527,7 @@
 				</button>
 				<button
 					type="button"
+					class="quiet"
 					aria-expanded={previewOpen}
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
@@ -539,7 +542,7 @@
 					{:else if preview === undefined}
 						<p role="status">Preparing what will be copied…</p>
 					{:else}
-						<div class="text" role="region" aria-label="What will be copied">
+						<div class="text card" role="region" aria-label="What will be copied">
 							<pre><code
 									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
 											text={line}
@@ -569,11 +572,11 @@
 		{/if}
 		{#if reviews !== undefined && reviews.length > 0}
 			<h3>Finished reviews</h3>
-			<p class="note">
+			<p class="note muted">
 				<a href={resolve('/diffs/[id]/history', { id })}>History of this Delve</a>: every version
 				and review, what each review handed over, and the Delve as it stood then.
 			</p>
-			<ul>
+			<ul class="reviews bare">
 				{#each [...reviews].reverse() as review (review.number)}
 					<li>
 						<span>
@@ -582,6 +585,7 @@
 						</span>
 						<button
 							type="button"
+							class="small"
 							bind:this={copyButtons[review.number]}
 							onclick={() => copyAgain(review)}
 						>
@@ -589,6 +593,7 @@
 						</button>
 						<button
 							type="button"
+							class="small quiet"
 							aria-expanded={reading === review.number}
 							onclick={() => (reading = reading === review.number ? undefined : review.number)}
 						>
@@ -605,7 +610,11 @@
 							</p>
 						{/if}
 						{#if reading === review.number}
-							<div class="text" role="region" aria-label="Review {review.number} as it was copied">
+							<div
+								class="text card"
+								role="region"
+								aria-label="Review {review.number} as it was copied"
+							>
 								<pre><code
 										>{#each linesOf(review.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
 												text={line}
@@ -622,153 +631,91 @@
 
 <style>
 	.finish {
-		margin-block: 0.75rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		padding: 0.75rem;
+		margin-block: var(--space-12);
+		padding: var(--space-12);
 		max-width: 60rem;
 	}
 
 	.lead,
 	.note,
-	.problem {
-		margin: 0 0 0.5rem;
-		max-width: 46rem;
+	.problem,
+	.said {
+		max-width: var(--measure);
 	}
 
-	.note {
-		color: var(--color-muted);
-		font-size: 0.875rem;
+	.said:empty,
+	.posted {
+		margin: 0;
 	}
 
 	.kind {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		margin: 0 0 0.5rem;
+		gap: var(--space-4) var(--space-16);
+		margin: 0 0 var(--space-8);
 		border: none;
 		padding: 0;
 	}
 
 	.kind legend {
 		padding: 0;
-		margin-bottom: 0.25rem;
-		font-weight: 700;
-		font-size: 0.875rem;
+		margin-bottom: var(--space-4);
 	}
 
 	.kind:disabled label {
 		color: var(--color-muted);
 	}
 
-	.kind label,
 	.draft {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-
-	.draft {
-		margin: 0 0 0.5rem;
+		margin: 0 0 var(--space-8);
 	}
 
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.primary {
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
+		margin: 0;
 	}
 
 	.text {
-		margin: 0.5rem 0 0;
+		margin: var(--space-8) 0 0;
 		max-height: 24rem;
 		overflow: auto;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
 		background: var(--color-subtle);
-		padding: 0.5rem 0.75rem;
-		font-family: var(--font-code);
-		font-size: 0.8125rem;
-		line-height: 1.5;
+		padding: var(--space-8) var(--space-12);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
 
 	.text pre {
 		margin: 0;
-		font: inherit;
 		white-space: inherit;
 	}
 
-	.said {
-		margin: 0 0 0.5rem;
-		max-width: 46rem;
-	}
-
-	.said:empty {
-		margin: 0;
-	}
-
 	h3 {
-		margin: 0.75rem 0 0.25rem;
-		font-size: 0.875rem;
+		margin: var(--space-12) 0 var(--space-4);
 	}
 
-	ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
+	h4 {
+		margin: var(--space-8) 0 var(--space-4);
 	}
 
-	li {
+	.reviews li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.6rem;
-		margin-top: 0.4rem;
-		font-size: 0.875rem;
-	}
-
-	li button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
+		gap: var(--space-4) var(--space-8);
+		margin-top: var(--space-8);
 	}
 
 	li .text,
-	li .posted {
-		flex-basis: 100%;
-	}
-
 	.posted {
-		margin: 0;
+		flex-basis: 100%;
 	}
 
 	.in-text:empty {
 		display: none;
 	}
 
-	h4 {
-		margin: 0.5rem 0 0.25rem;
-		font-size: 0.875rem;
-	}
-
 	.placed {
-		list-style: disc;
-		padding-left: 1.25rem;
-		font-size: 0.875rem;
-	}
-
-	.placed li {
-		display: list-item;
-		margin-top: 0.2rem;
+		margin: 0;
+		padding-left: var(--space-16);
 	}
 </style>

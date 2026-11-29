@@ -45,14 +45,14 @@
 </script>
 
 <article
-	class="note"
+	class="note card"
 	tabindex="-1"
 	data-agent-note={note.id}
 	aria-label="Agent note on {lines}: {label}"
 >
-	<p class="where">
+	<p class="where muted">
 		<strong>Agent note</strong>
-		<span class="label">{label}</span>
+		<span class="chip">{label}</span>
 		<span>{lines}</span>
 	</p>
 	<AgentMarkdown markdown={note.text} />
@@ -61,6 +61,7 @@
 		<p class="actions">
 			<button
 				type="button"
+				class="small"
 				disabled={busy}
 				aria-label="Promote the agent note on {lines}, {note.label}, to your review"
 				onclick={() => run(onpromote)}
@@ -69,6 +70,7 @@
 			</button>
 			<button
 				type="button"
+				class="small quiet"
 				disabled={busy}
 				aria-label="Dismiss the agent note on {lines}, {note.label}"
 				onclick={() => run(ondismiss)}
@@ -81,17 +83,14 @@
 
 <style>
 	.note {
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		padding: 0.4rem 0.75rem;
-		border: 1px dashed var(--color-border);
-		border-radius: 6px;
-		background: var(--color-subtle);
-		color: var(--color-muted);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		padding: var(--space-8) var(--space-12);
+		border-left: 3px solid var(--color-agent);
 		font-family: var(--font-body);
-		font-size: 0.8125rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
-		scroll-margin-top: 4rem;
+		scroll-margin-top: var(--clear-top);
 	}
 
 	p {
@@ -101,38 +100,21 @@
 	.where {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.6rem;
+		align-items: center;
+		gap: 0 var(--space-8);
+		font-size: var(--size-small);
 	}
 
 	.where strong {
-		color: var(--color-text);
-	}
-
-	.label {
-		padding: 0 0.4rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
+		color: var(--color-agent);
 	}
 
 	.note :global(.agent-prose) {
-		margin-block: 0.2rem 0;
-		color: var(--color-text);
+		margin-block: var(--space-4) 0;
 	}
 
+	.problem,
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
-
-	.actions button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	.problem {
-		margin-top: 0.3rem;
-		color: var(--color-removed);
+		margin-top: var(--space-8);
 	}
 </style>

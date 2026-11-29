@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	// The bundled fonts, served with the app: no network requests at run time.
-	// Regular and bold, upright and italic, for text and for code: with
+	// Regular and semibold, upright and italic, for text and for code: with
 	// font-synthesis: none (src/app.css) a face that is not here is never faked,
 	// so emphasis needs its own face to show.
 	import '@fontsource/inter/400.css';
 	import '@fontsource/inter/400-italic.css';
-	import '@fontsource/inter/700.css';
-	import '@fontsource/inter/700-italic.css';
+	import '@fontsource/inter/600.css';
+	import '@fontsource/inter/600-italic.css';
 	import '@fontsource/jetbrains-mono/400.css';
 	import '@fontsource/jetbrains-mono/400-italic.css';
-	import '@fontsource/jetbrains-mono/700.css';
-	import '@fontsource/jetbrains-mono/700-italic.css';
+	import '@fontsource/jetbrains-mono/600.css';
+	import '@fontsource/jetbrains-mono/600-italic.css';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { onNavigate } from '$app/navigation';
@@ -53,15 +53,15 @@
 </svelte:head>
 
 <header>
-	<a href={resolve('/')} class="product">diff delver</a>
+	<a href={resolve('/')} class="product quiet">diff delver</a>
 	<nav aria-label="Pages">
-		<a href={resolve('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
+		<a class="quiet" href={resolve('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
 			Your Delves
 		</a>
 	</nav>
 	{#if build !== undefined}
 		<!-- Read out as shown, the short commit; the full one and the exact date are its title. -->
-		<p class="build" title={build.full}>
+		<p class="build muted" title={build.full}>
 			<span class="visually-hidden">Build:</span>
 			{build.named}{#if build.ago !== undefined}<span class="ago">{` · ${build.ago}`}</span>{/if}
 		</p>
@@ -84,34 +84,26 @@
 	header {
 		border-bottom: 1px solid var(--color-border);
 		background: var(--color-subtle);
-		padding: 0.75rem 1.5rem;
+		padding: var(--space-12) var(--space-24);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1.5rem;
+		gap: var(--space-8) var(--space-24);
 	}
 
 	nav {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1rem;
+		gap: var(--space-8) var(--space-16);
 	}
 
 	nav a[aria-current='page'] {
-		color: var(--color-text);
-		font-weight: 700;
-		text-decoration: none;
+		color: var(--color-muted);
 	}
 
 	.product {
-		color: var(--color-text);
-		font-weight: 700;
-		text-decoration: none;
-	}
-
-	.product:hover {
-		text-decoration: underline;
+		font-weight: var(--weight-semibold);
 	}
 
 	/*
@@ -120,8 +112,7 @@
 	 */
 	.build {
 		margin: 0 0 0 auto;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
@@ -141,6 +132,6 @@
 	main {
 		max-width: 56rem;
 		margin: 0 auto;
-		padding: 2rem 1.5rem 4rem;
+		padding: var(--space-24) var(--space-24) var(--space-32);
 	}
 </style>

@@ -106,7 +106,7 @@
 			{@const theirName = here === undefined ? 'Your Delves' : 'Your other Delves'}
 			{#if finding}
 				<div class="find">
-					<label for="find-delve">Find a Delve by name</label>
+					<label class="label" for="find-delve">Find a Delve by name</label>
 					<input
 						id="find-delve"
 						type="search"
@@ -118,7 +118,7 @@
 							if (event.key === 'Escape') switcher.open = false;
 						}}
 					/>
-					<p class="count" role="status">
+					<p class="count muted" role="status">
 						{found.length === others.length
 							? `${String(others.length)} ${here === undefined ? 'Delves' : 'other Delves'}`
 							: found.length === 0
@@ -133,11 +133,11 @@
 			<section class="theirs" aria-labelledby="their-heading">
 				<h3 id="their-heading">{theirName}</h3>
 				{#if others.length === 0}
-					<p class="none">
+					<p class="muted">
 						{here === undefined ? 'No Delves yet.' : 'This is your only Delve so far.'}
 					</p>
 				{:else if found.length > 0}
-					<ul class="delves" aria-labelledby="their-heading">
+					<ul class="delves bare card" aria-labelledby="their-heading">
 						{#each found as diff (diff.id)}
 							<li>
 								<DelveEntry
@@ -156,7 +156,7 @@
 					<h3 id="new-heading">
 						Something new{here === undefined ? '' : ` in ${here.repository}`}
 					</h3>
-					<ul class="ways">
+					<ul class="bare ways">
 						{#each repositories as repository (repository.directory)}
 							<li><ChooseLink {repository} /></li>
 						{/each}
@@ -180,14 +180,7 @@
 
 <style>
 	dialog {
-		width: min(36rem, calc(100% - 2rem));
-		max-height: calc(100% - 4rem);
-		box-sizing: border-box;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
-		padding: 1rem 1.25rem;
+		width: min(36rem, calc(100% - var(--space-32)));
 	}
 
 	/* A column whose list takes what room is left and scrolls: only while open, or it would show closed. */
@@ -202,92 +195,40 @@
 	}
 
 	.find,
-	.new,
-	.actions {
+	.new {
 		flex: none;
 	}
 
-	dialog::backdrop {
-		background: rgb(0 0 0 / 40%);
-	}
-
 	h2 {
-		margin: 0 0 0.75rem;
-		font-size: 1.125rem;
-	}
-
-	h2:focus {
-		outline: none;
-	}
-
-	h3 {
-		margin: 0 0 0.25rem;
-		font-size: 1rem;
+		margin-bottom: var(--space-12);
 	}
 
 	.new h3 {
-		margin-top: 1rem;
-	}
-
-	p {
-		margin: 0 0 0.75rem;
+		margin-top: var(--space-16);
 	}
 
 	label {
 		display: block;
-		font-size: 0.875rem;
-		font-weight: 700;
-		margin-bottom: 0.25rem;
+		margin-bottom: var(--space-4);
 	}
 
 	input {
 		width: 100%;
-		box-sizing: border-box;
-		font: inherit;
-		padding: 0.25rem 0.5rem;
-	}
-
-	.count,
-	.none {
-		color: var(--color-muted);
-		font-size: 0.875rem;
 	}
 
 	.count {
-		margin: 0.25rem 0 0.5rem;
-	}
-
-	.delves {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		margin: var(--space-4) 0 var(--space-12);
 	}
 
 	.delves li {
-		padding: 0.6rem 0.75rem;
-	}
-
-	.delves li + li {
-		border-top: 1px solid var(--color-border);
-	}
-
-	.ways {
-		list-style: none;
-		margin: 0;
-		padding: 0;
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.ways li + li {
-		margin-top: 0.25rem;
+		margin-top: var(--space-4);
 	}
 
-	.actions {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1rem;
-		margin-top: 1rem;
+	.actions a {
+		margin-right: auto;
 	}
 </style>

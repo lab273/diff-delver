@@ -110,7 +110,7 @@
 		{#if instead}
 			<h2>You could review instead</h2>
 		{/if}
-		<ul class="candidates">
+		<ul class="candidates bare">
 			{#each candidates as candidate (candidate.source)}
 				<li>
 					<button
@@ -141,28 +141,20 @@
 {/if}
 
 <style>
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.75rem;
-	}
-
 	h2 {
-		font-size: 1.125rem;
-		margin: 1.5rem 0 0.5rem;
+		margin: var(--space-24) 0 var(--space-8);
 	}
 
 	.candidates {
-		list-style: none;
-		padding: 0;
-		margin: 1rem 0;
+		margin: var(--space-16) 0;
 		display: grid;
-		gap: 0.5rem;
+		gap: var(--space-8);
 	}
 
 	.candidates button {
 		width: 100%;
+		justify-content: start;
+		padding: var(--space-12) var(--space-16);
 		text-align: left;
-		padding: 0.75rem 1rem;
-		font-size: 1rem;
 	}
 </style>

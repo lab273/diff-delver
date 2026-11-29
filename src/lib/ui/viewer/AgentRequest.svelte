@@ -63,12 +63,12 @@
 </script>
 
 <article
-	class="request"
+	class="request card"
 	tabindex="-1"
 	data-agent-request={request.id}
 	aria-label="Question for the agent about {request.about}"
 >
-	<p class="where">
+	<p class="where muted">
 		<strong>Question for the agent</strong>
 		<span>{request.about}</span>
 		<span class="status" class:answered={request.status === 'answered'}>{status}</span>
@@ -85,10 +85,10 @@
 					last: excerpt.last
 				})}
 				<figure class="excerpt">
-					<figcaption>
+					<figcaption class="muted">
 						<VisibleText text={shownPath(excerpt.path)} />, {shown}
 					</figcaption>
-					<div class="lines">
+					<div class="lines card">
 						{#each excerpt.lines as line, l (l)}
 							<div class="line">
 								<span class="number">{excerpt.first + l}</span><span
@@ -99,7 +99,7 @@
 						{/each}
 					</div>
 					{#if excerpt.more > 0}
-						<p class="more">
+						<p class="muted">
 							and {excerpt.more === 1 ? '1 more line' : `${String(excerpt.more)} more lines`}
 						</p>
 					{/if}
@@ -121,6 +121,7 @@
 			{#if request.promotable && !request.promoted}
 				<button
 					type="button"
+					class="small"
 					disabled={busy}
 					aria-label="Promote the question about {request.about} and its answer to your review"
 					onclick={() => run(promote)}
@@ -131,6 +132,7 @@
 			{#if isOpenRequest(request.status)}
 				<button
 					type="button"
+					class="small quiet"
 					disabled={busy}
 					aria-label="Cancel the question about {request.about}"
 					onclick={() => run(cancel)}
@@ -144,18 +146,14 @@
 
 <style>
 	.request {
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		padding: 0.4rem 0.75rem;
-		border: 1px solid var(--color-border);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 		border-left: 3px solid var(--color-accent);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
 		font-family: var(--font-body);
-		font-size: 0.8125rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
-		scroll-margin-top: 4rem;
+		scroll-margin-top: var(--clear-top);
 	}
 
 	p {
@@ -165,55 +163,45 @@
 	.where {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.6rem;
+		gap: 0 var(--space-8);
+		font-size: var(--size-small);
 	}
 
-	.status {
-		color: var(--color-muted);
-	}
-
+	.where strong,
 	.status.answered {
 		color: var(--color-text);
 	}
 
 	.question {
-		margin-block: 0.2rem;
+		margin-block: var(--space-4);
 	}
 
 	.answer {
-		margin-top: 0.4rem;
-		padding: 0.3rem 0.6rem;
-		border: 1px dashed var(--color-border);
-		border-radius: 6px;
-		background: var(--color-subtle);
+		margin-top: var(--space-8);
+		padding-left: var(--space-12);
+		border-left: 3px solid var(--color-agent);
 	}
 
 	.from {
-		color: var(--color-muted);
+		color: var(--color-agent);
+		font-size: var(--size-small);
 	}
 
 	.answer :global(.agent-prose) {
-		margin-block: 0.2rem 0;
+		margin-block: var(--space-4) 0;
 	}
 
 	.excerpt {
-		margin: 0.4rem 0 0;
-	}
-
-	figcaption {
-		color: var(--color-muted);
+		margin: var(--space-8) 0 0;
 	}
 
 	.lines {
-		margin: 0.2rem 0 0;
-		padding: 0.3rem 0.5rem;
+		margin: var(--space-4) 0 0;
+		padding: var(--space-4) var(--space-8);
 		overflow-x: auto;
-		border: 1px solid var(--color-border);
-		border-radius: 4px;
-		background: var(--color-background);
 		font-family: var(--font-code);
-		font-size: 0.75rem;
-		line-height: 1.45;
+		font-size: var(--size-code);
+		line-height: var(--line-code);
 	}
 
 	.line {
@@ -226,61 +214,22 @@
 		tab-size: 4;
 	}
 
-	.code :global(.tab) {
-		position: relative;
-	}
-
-	.code :global(.tab)::before {
-		content: '»';
-		position: absolute;
-		left: 0;
-		color: var(--color-muted);
-		opacity: 0.6;
-	}
-
-	.code :global(.trailing) {
-		background: var(--color-danger-background);
-	}
-
-	.lines :global(.escape) {
-		border: 1px solid var(--color-border);
-		border-radius: 3px;
-		padding: 0 1px;
-		color: var(--color-muted);
-	}
-
 	.number {
 		flex: none;
 		display: inline-block;
 		min-width: 2.5em;
-		margin-right: 0.75em;
+		margin-right: var(--space-12);
 		color: var(--color-muted);
 		text-align: right;
 		user-select: none;
 	}
 
-	.more {
-		color: var(--color-muted);
-	}
-
 	.alone {
-		margin-block: 0.4rem 0.3rem;
+		margin-block: var(--space-8) var(--space-4);
 	}
 
+	.problem,
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
-
-	.actions button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	.problem {
-		margin-top: 0.3rem;
-		color: var(--color-removed);
+		margin-top: var(--space-8);
 	}
 </style>

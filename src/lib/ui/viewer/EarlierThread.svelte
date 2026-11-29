@@ -110,7 +110,7 @@
 
 <article
 	bind:this={article}
-	class="thread"
+	class="thread card"
 	class:listed
 	class:changed={thread.status === 'changed' && resolution === undefined}
 	class:resolved={resolution ?? thread.status === 'resolved'}
@@ -121,16 +121,18 @@
 		? `${shownPath(path)}, `
 		: ''}{lines}"
 >
-	<p class="where">
+	<p class="where muted">
 		<strong>{start}</strong>
-		<span class="status">{standing}</span>
+		<span class="chip" class:attention={thread.status === 'changed' && resolution === undefined}>
+			{standing}
+		</span>
 		{#if listed && path !== undefined}<span class="path"><PathText {path} /></span>{/if}
 		<span>{lines}</span>
 	</p>
 	{#if thread.at === null}
-		<p class="gone">Its lines are no longer in this version.</p>
+		<p class="gone muted">Its lines are no longer in this version.</p>
 		{#if thread.quoted.length > 0}
-			<div class="code" aria-label="The code it was on">
+			<div class="code card" aria-label="The code it was on">
 				{#each thread.quoted as line, i (i)}<span class="line">
 						<VisibleText text={line} />
 					</span>{/each}
@@ -138,7 +140,7 @@
 		{/if}
 	{/if}
 	{#each thread.messages as message, i (i)}
-		{#if i > 0}<p class="from">Reply in review {message.review}</p>{/if}
+		{#if i > 0}<p class="from muted">Reply in review {message.review}</p>{/if}
 		{#if message.body !== ''}<CommentWords words={message.body} />{/if}
 	{/each}
 	{#if reply !== undefined}
@@ -154,7 +156,7 @@
 			}}
 		/>
 	{:else if typing !== undefined && act}
-		<label class="from" for={inputId}>Your reply</label>
+		<label class="from muted" for={inputId}>Your reply</label>
 		<textarea
 			bind:this={input}
 			id={inputId}
@@ -177,22 +179,33 @@
 	{#if act || (listed && ongo !== undefined)}
 		<p class="actions">
 			{#if listed && ongo !== undefined}
-				<button type="button" aria-label="Go to the lines of {name}" onclick={ongo}>
+				<button
+					type="button"
+					class="small"
+					class:quiet={act}
+					aria-label="Go to the lines of {name}"
+					onclick={ongo}
+				>
 					Go to its lines
 				</button>
 			{/if}
 			{#if act}
 				{#if reply === undefined && typing !== undefined}
-					<button type="button" disabled={busy} onclick={saveReply}>Save reply</button>
-					<button type="button" onclick={cancelReply}>
+					<button type="button" class="small primary" disabled={busy} onclick={saveReply}>
+						Save reply
+					</button>
+					<button type="button" class="small quiet" onclick={cancelReply}>
 						{typing.trim() === '' ? 'Cancel' : 'Discard'}
 					</button>
 				{:else if reply === undefined}
-					<button type="button" aria-label="Reply to {name}" onclick={startReply}>Reply</button>
+					<button type="button" class="small" aria-label="Reply to {name}" onclick={startReply}>
+						Reply
+					</button>
 				{/if}
 				{#if resolution !== undefined}
 					<button
 						type="button"
+						class="small quiet"
 						disabled={busy}
 						aria-label="{resolution ? 'Keep open' : 'Keep resolved'}: {name}"
 						onclick={() => run(() => comments.resolve(thread.id, shown, 'undo'))}
@@ -202,6 +215,7 @@
 				{:else if thread.status === 'resolved'}
 					<button
 						type="button"
+						class="small quiet"
 						disabled={busy}
 						aria-label="Reopen {name}"
 						onclick={() => run(() => comments.resolve(thread.id, shown, 'reopen'))}
@@ -211,6 +225,7 @@
 				{:else}
 					<button
 						type="button"
+						class="small quiet"
 						disabled={busy}
 						aria-label="Resolve {name}"
 						onclick={() => run(() => comments.resolve(thread.id, shown, 'resolve'))}
@@ -225,17 +240,14 @@
 
 <style>
 	.thread {
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		padding: 0.5rem 0.75rem;
-		border: 1px solid var(--color-border);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 		border-left: 3px solid var(--color-muted);
-		border-radius: 6px;
-		background: var(--color-subtle);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
-		scroll-margin-top: 4rem;
+		scroll-margin-top: var(--clear-top);
 	}
 
 	.thread.listed {
@@ -257,44 +269,28 @@
 	.where {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.6rem;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		align-items: center;
+		gap: 0 var(--space-8);
+		font-size: var(--size-small);
 	}
 
 	.where strong {
 		color: var(--color-text);
 	}
 
-	.status {
-		padding: 0 0.4rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-		color: var(--color-text);
-		background: var(--color-background);
-	}
-
-	.path {
-		font-family: var(--font-code);
-		overflow-wrap: anywhere;
-	}
-
 	.from,
 	.gone {
 		display: block;
-		margin-top: 0.3rem;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		margin-top: var(--space-4);
+		font-size: var(--size-small);
 	}
 
 	.code {
-		margin: 0.2rem 0 0;
-		padding: 0.3rem 0.5rem;
-		border: 1px solid var(--color-border);
-		border-radius: 4px;
-		background: var(--color-background);
+		margin: var(--space-4) 0;
+		padding: var(--space-4) var(--space-8);
 		font-family: var(--font-code);
-		font-size: 0.8125rem;
+		font-size: var(--size-code);
+		line-height: var(--line-code);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -306,34 +302,20 @@
 
 	textarea {
 		display: block;
-		box-sizing: border-box;
 		width: 100%;
-		margin-top: 0.2rem;
-		font: inherit;
+		margin-top: var(--space-4);
 	}
 
 	.thread :global(.words) {
-		margin-top: 0.2rem;
+		margin-top: var(--space-4);
 	}
 
 	.thread :global(.comment) {
 		margin-inline: 0;
 	}
 
+	.problem,
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
-
-	.actions button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	.problem {
-		margin-top: 0.3rem;
-		color: var(--color-removed);
+		margin-top: var(--space-8);
 	}
 </style>

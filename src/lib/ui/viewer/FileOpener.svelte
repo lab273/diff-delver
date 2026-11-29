@@ -87,7 +87,7 @@
 		<h2 id="open-file-heading">Open a file</h2>
 		<button type="button" onclick={onclose}>Cancel</button>
 	</header>
-	<label for="file-name">File name or path</label>
+	<label class="label" for="file-name">File name or path</label>
 	<input
 		id="file-name"
 		bind:this={input}
@@ -114,9 +114,9 @@
 					choose(i);
 				}}
 			>
-				<PathText path={match.path} />
-				{#if match.side === 'old'}<span>Deleted</span>
-				{:else if match.changed}<span>Changed</span>{/if}
+				<span class="path"><PathText path={match.path} /></span>
+				{#if match.side === 'old'}<span class="muted">Deleted</span>
+				{:else if match.changed}<span class="muted">Changed</span>{/if}
 			</div>
 		{/each}
 	</div>
@@ -127,53 +127,54 @@
 
 <style>
 	dialog {
-		width: min(34rem, calc(100% - 2rem));
-		border: 1px solid var(--color-border);
-		border-radius: 8px;
-		background: var(--color-background);
-		color: var(--color-text);
+		width: min(34rem, calc(100% - var(--space-32)));
 	}
-	dialog::backdrop {
-		background: rgb(0 0 0 / 40%);
-	}
+
 	header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
-		margin-bottom: 1rem;
+		margin-bottom: var(--space-12);
 	}
+
 	h2 {
 		margin: 0;
-		font-size: 1.125rem;
 	}
+
 	label {
 		display: block;
-		margin-bottom: 0.3rem;
+		margin-bottom: var(--space-4);
 	}
+
 	input {
 		width: 100%;
-		box-sizing: border-box;
 	}
+
+	p,
+	[role='listbox'] {
+		margin: var(--space-8) 0 0;
+	}
+
 	[role='listbox'] {
 		max-height: min(22rem, 45vh);
 		overflow: auto;
-		margin-top: 0.65rem;
 	}
+
 	[role='option'] {
 		display: flex;
+		align-items: baseline;
 		justify-content: space-between;
-		gap: 1rem;
-		padding: 0.4rem 0.55rem;
-		overflow-wrap: anywhere;
+		gap: var(--space-16);
+		padding: var(--space-4) var(--space-8);
+		border-radius: var(--radius);
 		cursor: pointer;
 	}
-	[role='option']:hover,
-	[aria-selected='true'] {
-		background: var(--color-subtle);
+
+	[role='option']:hover {
+		background: var(--color-hover);
 	}
-	[role='option'] span {
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+
+	[aria-selected='true'] {
+		background: var(--color-chosen);
 	}
 </style>

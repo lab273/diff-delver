@@ -15,32 +15,32 @@
 	}
 </script>
 
-<div class="command">
+<div class="command card">
 	<code>{command}</code>
 	<button type="button" onclick={copy}>{label}</button>
 </div>
-<p class="status" role="status">{status}</p>
+<p class="status muted" role="status">{status}</p>
 
 <style>
 	.command {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		gap: var(--space-16);
+		padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
 		background: var(--color-subtle);
-		padding: 0.5rem 0.5rem 0.5rem 1rem;
 	}
 
 	code {
-		font-size: 0.9375rem;
+		overflow-wrap: anywhere;
+	}
+
+	button {
+		flex: none;
 	}
 
 	.status {
-		min-height: 1.5rem;
-		margin: 0.25rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		min-height: 1lh;
+		margin: var(--space-4) 0 var(--space-8);
 	}
 </style>

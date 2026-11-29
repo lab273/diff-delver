@@ -38,11 +38,11 @@
 
 <div class="line">
 	<a class="title" href={resolve('/diffs/[id]', { id: diff.id })}>{diff.title}</a>
-	<span class="state {diff.state.kind}">
+	<span class="chip">
 		{diff.state.kind === 'open' ? 'Open' : 'Closed'}
 	</span>
 </div>
-<p class="details">
+<p class="details muted">
 	<span>
 		{diff.repository}
 		{#if folder !== undefined}
@@ -77,47 +77,31 @@
 	.line {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-8);
 	}
 
 	.title {
-		font-weight: 700;
-	}
-
-	.state {
-		font-size: 0.75rem;
-		font-weight: 700;
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.5rem;
-	}
-
-	.state.open {
-		color: var(--color-added);
-		border-color: var(--color-added);
+		font-weight: var(--weight-semibold);
 	}
 
 	.details {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 1rem;
-		margin: 0.25rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		gap: 0 var(--space-12);
+		margin: var(--space-2) 0 0;
 	}
 
 	.folder {
 		overflow-wrap: anywhere;
 	}
 
-	.progress {
-		margin: 0.25rem 0 0;
-		font-size: 0.875rem;
+	.progress,
+	.unsaved {
+		margin: var(--space-2) 0 0;
 	}
 
 	.unsaved {
-		margin: 0.25rem 0 0;
-		font-size: 0.875rem;
-		font-weight: 700;
+		color: var(--color-attention);
+		font-weight: var(--weight-semibold);
 	}
 </style>

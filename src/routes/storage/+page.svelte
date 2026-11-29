@@ -54,21 +54,22 @@
 	{#each storage.stores as store, index (index)}
 		<section aria-labelledby="store-{String(index)}">
 			<h2 id="store-{String(index)}">
-				{store.repository} <span class="size">{store.sizeText}</span>
+				{store.repository} <span class="size muted">{store.sizeText}</span>
 			</h2>
 			{#if store.delves.length === 0}
-				<p class="none">No Delves. What is left is freed the next time it is tidied.</p>
+				<p class="muted">No Delves. What is left is freed the next time it is tidied.</p>
 			{:else}
-				<ul class="delves">
+				<ul class="delves bare card">
 					{#each store.delves as diff (diff.id)}
 						<li>
 							<a href={resolve('/diffs/[id]', { id: diff.id })}>{diff.title}</a>
-							<span class="figure" title={diff.disk?.inFull}>
+							<span class="muted" title={diff.disk?.inFull}>
 								{diff.disk?.text ?? 'Not measured yet'}
 							</span>
 							{#if data.canReview}
 								<button
 									type="button"
+									class="small"
 									aria-label="Delete {diff.title} in {store.repository}"
 									onclick={() => {
 										problem = '';
@@ -90,9 +91,11 @@
 	{/each}
 	<section aria-labelledby="database">
 		<h2 id="database">
-			Your Delves’ details, comments and reviews <span class="size">{storage.databaseText}</span>
+			Your Delves’ details, comments and reviews <span class="size muted">
+				{storage.databaseText}
+			</span>
 		</h2>
-		<p class="none">Kept in one database, beside the stores.</p>
+		<p class="muted">Kept in one database, beside the stores.</p>
 	</section>
 	{#if !data.canReview}
 		<ReviewAccess diff={null} what="deleting" />
@@ -112,59 +115,34 @@
 />
 
 <style>
-	h1 {
-		margin: 0 0 1rem;
-		font-size: 1.75rem;
-	}
-
-	h1:focus {
-		outline: none;
-	}
-
 	.status {
 		margin: 0;
 	}
 
-	.status:not(:empty) {
-		margin-bottom: 1rem;
+	.status:not(:empty),
+	.lead {
+		margin-bottom: var(--space-16);
 	}
 
 	.lead {
-		margin: 0 0 1rem;
-		max-width: 48rem;
+		max-width: var(--measure);
 	}
 
 	h2 {
-		font-size: 1.125rem;
-		margin: 1.5rem 0 0.5rem;
+		margin: var(--space-24) 0 var(--space-8);
 	}
 
-	.size,
-	.figure,
-	.none {
-		color: var(--color-muted);
-		font-size: 0.875rem;
-		font-weight: 400;
-	}
-
-	.delves {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+	.size {
+		font-size: var(--size-body);
+		font-weight: var(--weight-regular);
 	}
 
 	.delves li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 1rem;
-		padding: 0.5rem 1rem;
-	}
-
-	.delves li + li {
-		border-top: 1px solid var(--color-border);
+		gap: var(--space-4) var(--space-16);
+		padding: var(--space-8) var(--space-16);
 	}
 
 	.delves button {

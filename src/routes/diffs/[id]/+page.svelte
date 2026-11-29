@@ -2765,11 +2765,11 @@
 		<div class="top">
 			<div class="heading">
 				<h1 id={PAGE_HEADING} tabindex="-1">{summary.title}</h1>
-				<span class="state {summary.state.kind}">
+				<span class="chip">
 					{summary.state.kind === 'open' ? 'Open' : 'Closed'}
 				</span>
 			</div>
-			<p class="details">
+			<p class="details muted">
 				<span>{summary.repository}</span>
 				{#if summary.pullRequest !== null}
 					<span>
@@ -2871,7 +2871,7 @@
 				</Notice>
 			{/if}
 			{#if pastView === null && summary.state.kind === 'open'}
-				<p class="checked" role="status">
+				<p class="checked muted" role="status">
 					{#if busy && check.kind === 'changed'}
 						{pull
 							? 'Updating to the pull request as it is now on GitHub…'
@@ -2936,27 +2936,28 @@
 				text={progressText(overall.reviewed, overall.units)}
 			/>
 			{#if ignoredUnits > 0}
-				<p class="ignored-text">{describeChanges(ignoredUnits)} ignored, not counted</p>
+				<p class="ignored-text muted">{describeChanges(ignoredUnits)} ignored, not counted</p>
 			{/if}
-			<p class="what-counts">
+			<p class="what-counts muted">
 				Each added line, removed line and change to a file itself, such as a rename, is one change.
 			</p>
 			{#if !allDone && overall.units > 0}
-				<button type="button" class="primary" onclick={() => nextUnread()}>
+				<button type="button" class="primary next" onclick={() => nextUnread()}>
 					{overall.reviewed === 0 ? 'Start reviewing' : 'Next unread'}
 					<kbd aria-hidden="true">n</kbd>
 				</button>
 			{/if}
 			<div class="finders">
-				<button type="button" onclick={openSearch}>
+				<button type="button" class="quiet" onclick={openSearch}>
 					Search <kbd aria-hidden="true">/</kbd>
 				</button>
-				<button type="button" bind:this={fileMenuButton} onclick={openFileMenu}>
+				<button type="button" class="quiet" bind:this={fileMenuButton} onclick={openFileMenu}>
 					Open file <kbd aria-hidden="true">t</kbd>
 				</button>
 				<div class="desktop-bookmarks">{@render bookmarkButtons()}</div>
 				<button
 					type="button"
+					class="quiet"
 					onclick={() => {
 						switcher.open = true;
 					}}
@@ -2977,11 +2978,12 @@
 				</details>
 			{/if}
 			<nav aria-label="Groups">
-				<ol class="groups">
+				<ol class="groups bare">
 					{#each viewer.groups as group (group.id)}
 						{@const tally = viewer.groupTally(group)}
 						<li>
 							<a
+								class="quiet"
 								href="#{group.anchor}"
 								onclick={(event) => {
 									event.preventDefault();
@@ -3044,7 +3046,7 @@
 					</button>
 				</div>
 				{#if settings.layout === 'side-by-side' && !wide}
-					<p class="narrow">
+					<p class="narrow muted">
 						The window is too narrow for two sides, so changes are in one column.
 					</p>
 				{/if}
@@ -3121,7 +3123,7 @@
 					onrestore={() => viewer.changeNotes({ action: 'bring-back' })}
 				/>
 			{:else if viewer.earlierNotes !== null}
-				<p class="earlier-notes">{viewer.earlierNotes}</p>
+				<p class="earlier-notes muted">{viewer.earlierNotes}</p>
 			{/if}
 			{#if data.canReview && viewer.threads.length > 0}
 				<EarlierThreads
@@ -3139,7 +3141,7 @@
 				<section class="other-requests" aria-labelledby="other-requests-heading">
 					<h2 id="other-requests-heading">Questions for the agent on other versions</h2>
 					{#each otherVersions as request (request.id)}
-						<p class="asked-on">Asked on version {request.version}</p>
+						<p class="asked-on muted">Asked on version {request.version}</p>
 						<AgentRequest {request} {viewer} {comments} act={data.canReview && writable} />
 					{/each}
 				</section>
@@ -3148,7 +3150,7 @@
 				<!-- As of a finished review, nothing is written or finished. -->
 			{:else if data.canReview}
 				{#if reviewTurnedOn}
-					<p class="turned-on" role="status">Comments are on in this browser now.</p>
+					<p class="muted" role="status">Comments are on in this browser now.</p>
 				{/if}
 			{:else}
 				<ReviewAccess diff={summary.id} what="comments" />
@@ -3172,7 +3174,7 @@
 			{#key viewer}
 				<div hidden={byFile}>
 					{#if !anyShown}
-						<p class="empty">
+						<p class="muted">
 							{onlyWaiting
 								? 'You have reviewed everything: nothing is left to show with “Only what I have not reviewed”.'
 								: 'There is nothing to show.'}
@@ -3194,7 +3196,7 @@
 											: `, ${groupProgress(tally)}`}
 									</span>
 									{#if group.key.kind !== 'ignored' && tally.units > 0}
-										<label class="tick">
+										<label class="tick label">
 											<input
 												type="checkbox"
 												aria-label="All reviewed: {group.name}"
@@ -3232,7 +3234,7 @@
 										<AgentMarkdown markdown={group.summary} label="Agent summary" />
 									</div>
 								{:else if group.key.kind === 'uncategorised'}
-									<p class="explain">
+									<p class="explain muted">
 										{viewer.sorted
 											? agentStarted
 												? 'The agent has not placed these, so they are listed here.'
@@ -3247,7 +3249,7 @@
 										/>
 									{/if}
 								{:else if group.key.kind === 'ignored'}
-									<p class="explain">
+									<p class="explain muted">
 										These need no review and are not counted; each says why. Open one to read it.
 									</p>
 								{/if}
@@ -3351,11 +3353,11 @@
 {/if}
 
 {#snippet bookmarkButtons()}
-	<button type="button" onclick={markReadingPlace}>
+	<button type="button" class="quiet" onclick={markReadingPlace}>
 		Bookmark this spot <kbd aria-hidden="true">b</kbd>
 	</button>
 	{#if bookmark !== undefined}
-		<button type="button" class="bookmark-return" onclick={returnToBookmark}>
+		<button type="button" class="bookmark-return quiet" onclick={returnToBookmark}>
 			<span>
 				Return to bookmark <span class="bookmark-path">{shownPath(bookmark.path)}</span>
 			</span>
@@ -3375,7 +3377,7 @@
 		display: grid;
 		grid-template-columns: 17rem minmax(0, 1fr);
 		grid-template-areas: 'top top' 'rail content';
-		gap: 0 2rem;
+		gap: 0 var(--space-32);
 	}
 
 	.top {
@@ -3385,28 +3387,26 @@
 	.rail {
 		grid-area: rail;
 		position: sticky;
-		top: 1rem;
+		top: var(--space-16);
 		align-self: start;
-		max-height: calc(100vh - 2rem);
+		box-sizing: border-box;
+		max-height: calc(100vh - var(--space-32));
 		overflow-y: auto;
-		padding: 0.25rem 0.25rem 1rem;
-		font-size: 0.875rem;
+		/* Room for the focus ring of what is in it. */
+		margin-left: calc(-1 * var(--space-4));
+		padding: 0 var(--space-4) var(--space-16);
 	}
 
 	.content {
 		grid-area: content;
 		min-width: 0;
-		margin-top: 1rem;
-	}
-
-	.turned-on {
-		margin: 0 0 0.5rem;
-		color: var(--color-muted);
+		margin-top: var(--space-16);
 	}
 
 	.desktop-bookmarks {
 		display: contents;
 	}
+
 	.narrow-bookmarks {
 		display: none;
 	}
@@ -3434,11 +3434,10 @@
 			display: flex;
 			flex-wrap: wrap;
 			align-items: center;
-			gap: 0.5rem;
-			padding: 0.5rem 1rem max(0.5rem, env(safe-area-inset-bottom));
+			gap: var(--space-8);
+			padding: var(--space-8) var(--space-16) max(var(--space-8), env(safe-area-inset-bottom));
 			border-top: 1px solid var(--color-border);
 			background: var(--color-background);
-			font-size: 0.875rem;
 			max-height: 40vh;
 			overflow-y: auto;
 		}
@@ -3446,117 +3445,72 @@
 		.narrow-bookmarks .bookmark-message {
 			flex-basis: 100%;
 		}
+
 		.narrow-bookmarks .bookmark-message:empty {
 			display: none;
 		}
+
 		.content {
-			padding-bottom: 9rem;
+			padding-bottom: var(--dock-height, 0px);
 		}
 	}
 
 	.heading {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--space-8);
 	}
 
 	h1 {
 		margin: 0;
-		font-size: 1.75rem;
-	}
-
-	.state {
-		font-size: 0.875rem;
-		font-weight: 700;
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.6rem;
-	}
-
-	.state.open {
-		color: var(--color-added);
-		border-color: var(--color-added);
 	}
 
 	.details {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 1rem;
-		margin: 0.5rem 0 0;
-		color: var(--color-muted);
+		gap: 0 var(--space-16);
+		margin: var(--space-4) 0 0;
 	}
 
 	.checked {
-		margin: 0.5rem 0 0;
-		min-height: 1.5rem;
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		margin: var(--space-4) 0 0;
+		min-height: 1lh;
 	}
 
 	.rail-heading {
-		font-size: 1rem;
-		margin: 1rem 0 0.25rem;
+		margin: var(--space-16) 0 var(--space-4);
+	}
+
+	.progress-text,
+	.left-to-read {
+		margin: 0 0 var(--space-4);
 	}
 
 	.progress-text {
-		margin: 0 0 0.35rem;
-		font-weight: 700;
-	}
-
-	.left-to-read {
-		margin: 0 0 0.35rem;
+		font-weight: var(--weight-semibold);
 	}
 
 	.ignored-text,
 	.what-counts {
-		margin: 0.35rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		margin: var(--space-4) 0 0;
+		font-size: var(--size-small);
 	}
 
-	.primary {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 0.5rem;
+	.next {
 		width: 100%;
-		margin-top: 0.75rem;
-		padding: 0.4rem 0.9rem;
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
-	}
-
-	kbd {
-		font-size: 0.75rem;
-		border: 1px solid currentColor;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-weight: 400;
-		opacity: 0.8;
+		margin-top: var(--space-12);
 	}
 
 	.history {
-		margin: 0.5rem 0 0;
-		font-size: 0.875rem;
+		margin: var(--space-8) 0 0;
 	}
 
 	.finders {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-top: 0.75rem;
-	}
-
-	.finders button,
-	.narrow-bookmarks button {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-4) var(--space-8);
+		/* Quiet buttons: their words, not their edges, line up with what is above. */
+		margin: var(--space-12) 0 0 calc(-1 * var(--space-12));
 	}
 
 	.bookmark-return {
@@ -3570,42 +3524,44 @@
 	}
 
 	.bookmark-message:not(:empty) {
-		margin-top: 0.5rem;
+		margin-top: var(--space-8);
 		overflow-wrap: anywhere;
 	}
 
 	.agent-overview {
 		border-block-start: 1px solid var(--color-border);
-		margin-block-start: 1rem;
-		padding-block-start: 0.65rem;
+		margin-block-start: var(--space-16);
+		padding-block-start: var(--space-8);
 	}
 
 	.agent-overview summary {
 		cursor: pointer;
-		font-weight: 700;
+		color: var(--color-agent);
+		font-weight: var(--weight-semibold);
 	}
 
 	.groups {
-		list-style: none;
-		margin: 1rem 0 0;
-		padding: 0;
+		margin-top: var(--space-16);
 		border-top: 1px solid var(--color-border);
 	}
 
 	.groups li {
 		display: flex;
 		flex-direction: column;
-		padding: 0.4rem 0;
+		padding: var(--space-8) 0;
 		border-bottom: 1px solid var(--color-border);
 	}
 
 	.groups a {
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 	}
 
 	.group-tally {
 		color: var(--color-muted);
-		font-size: 0.8125rem;
+	}
+
+	.groups .group-tally {
+		font-size: var(--size-small);
 	}
 
 	.groups .group-tally::first-letter {
@@ -3616,106 +3572,69 @@
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 0.5rem;
-		margin-top: 1rem;
+		gap: var(--space-8);
+		margin-top: var(--space-16);
 	}
 
-	.switch {
-		display: flex;
+	.controls button {
+		font-weight: var(--weight-regular);
 	}
 
-	.switch button:first-child {
-		border-radius: 6px 0 0 6px;
-	}
-
-	.switch button:last-child {
-		border-radius: 0 6px 6px 0;
-		border-left: 0;
-	}
-
-	button[aria-pressed='true'] {
-		background: var(--color-selected-button);
-		border-color: var(--color-accent);
-		color: var(--color-text);
-	}
-
-	.quiet {
-		font-weight: 400;
+	.controls > .quiet {
+		margin-left: calc(-1 * var(--space-12));
 	}
 
 	.narrow {
 		margin: 0;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 	}
 
 	.group {
-		margin-bottom: 1.5rem;
+		margin-bottom: var(--space-24);
 	}
 
 	.group-head {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.25rem 0.75rem;
-		margin-bottom: 0.25rem;
+		align-items: center;
+		gap: var(--space-4) var(--space-12);
+		margin-bottom: var(--space-4);
 	}
 
 	.group-head h2 {
-		font-size: 1.125rem;
 		margin: 0;
-		scroll-margin-top: 1rem;
+		scroll-margin-top: var(--space-16);
 	}
 
 	.group-head .tick {
 		margin-left: auto;
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-weight: 700;
-		font-size: 0.875rem;
 	}
 
-	.tick input {
-		width: 1rem;
-		height: 1rem;
-		margin: 0;
+	/* No wider than the words in it, so the focus ring is not either. */
+	.group-summary {
+		max-width: var(--measure);
 	}
 
 	.explain {
-		margin: 0 0 0.75rem;
-		color: var(--color-muted);
-		font-size: 0.875rem;
-	}
-
-	.empty {
-		color: var(--color-muted);
+		margin-bottom: var(--space-12);
 	}
 
 	.other-requests {
-		margin-block: 0.75rem;
+		margin-block: var(--space-12);
 		max-width: 48rem;
 	}
 
-	.other-requests h2 {
-		margin: 0;
-		font-size: 1rem;
-	}
-
 	.asked-on {
-		margin: 0.5rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		margin: var(--space-8) 0 0;
+		font-size: var(--size-small);
 	}
 
 	.earlier-notes {
-		margin-block: 0.75rem;
-		max-width: 46rem;
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		margin-block: var(--space-12);
+		max-width: var(--measure);
 	}
 
 	.all-diffs {
-		margin-top: 2rem;
+		margin: var(--space-8) 0 var(--space-16);
 	}
 </style>

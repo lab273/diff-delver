@@ -1014,9 +1014,10 @@
 								if (menu === lines) menu = undefined;
 							}}
 						>
-							<span>{words}</span>
+							<span class="muted">{words}</span>
 							<button
 								type="button"
+								class="small"
 								data-raise="comment"
 								aria-label="Comment on {words}"
 								onclick={() => {
@@ -1027,6 +1028,7 @@
 							</button>
 							<button
 								type="button"
+								class="small quiet"
 								data-raise="flag"
 								aria-label="Flag {words} to look at again"
 								onclick={async () => {
@@ -1039,6 +1041,7 @@
 							</button>
 							<button
 								type="button"
+								class="small quiet"
 								data-raise="ask"
 								aria-label="Ask the agent about {words}"
 								onclick={() => {
@@ -1049,6 +1052,7 @@
 							</button>
 							<button
 								type="button"
+								class="small quiet"
 								onclick={() => {
 									void closeMenu(lines);
 								}}
@@ -1452,7 +1456,7 @@
 									</span>
 								{/if}
 								{#if !isTop && down !== undefined && left > EXPANSION_STEP}
-									<button type="button" class="open" onclick={() => open(b, 'down')}>
+									<button type="button" class="small quiet" onclick={() => open(b, 'down')}>
 										<span aria-hidden="true">↓</span>
 										{EXPANSION_STEP} more<span class="visually-hidden">
 											unchanged lines: {down.first} to {down.last}
@@ -1460,7 +1464,7 @@
 									</button>
 								{/if}
 								{#if !isEnd && up !== undefined && left > EXPANSION_STEP}
-									<button type="button" class="open" onclick={() => open(b, 'up')}>
+									<button type="button" class="small quiet" onclick={() => open(b, 'up')}>
 										<span aria-hidden="true">↑</span>
 										{EXPANSION_STEP} more<span class="visually-hidden">
 											unchanged lines: {up.first} to {up.last}
@@ -1469,7 +1473,7 @@
 								{/if}
 								<button
 									type="button"
-									class="open"
+									class="small quiet"
 									aria-label="Show all {countOf(left, 'unchanged line', 'unchanged lines')}{isTop
 										? ' above'
 										: isEnd
@@ -1513,7 +1517,7 @@
 								</span>
 								<button
 									type="button"
-									class="open"
+									class="small quiet"
 									onclick={async () => {
 										block.showWhiteSpace = true;
 										// The button goes with what it showed; focus stays in the part, on its name.
@@ -1553,7 +1557,7 @@
 							</span>
 							<button
 								type="button"
-								class="open"
+								class="small quiet"
 								aria-expanded={block.shown}
 								onclick={() => {
 									block.shown = !block.shown;
@@ -1572,7 +1576,7 @@
 
 <style>
 	table :global(tr[tabindex='-1']) {
-		scroll-margin-top: 0.5rem;
+		scroll-margin-top: var(--space-8);
 	}
 
 	/*
@@ -1589,11 +1593,11 @@
 		margin: 0;
 		padding: 0;
 		border: 0;
-		border-radius: 3px;
+		border-radius: var(--radius-small);
 		background: none;
 		color: inherit;
 		font: inherit;
-		font-weight: 400;
+		font-weight: var(--weight-regular);
 		line-height: inherit;
 		text-align: right;
 		cursor: pointer;
@@ -1602,15 +1606,15 @@
 	.pick-line::before {
 		content: '+';
 		position: absolute;
-		left: -0.35rem;
+		left: -0.375rem;
 		top: 0.125rem;
 		width: 1rem;
 		height: 1rem;
-		border-radius: 3px;
+		border-radius: var(--radius-small);
 		background: var(--color-accent);
 		color: var(--color-background);
 		font-family: var(--font-body);
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 		line-height: 1rem;
 		text-align: center;
 		visibility: hidden;
@@ -1636,14 +1640,14 @@
 	 * followed a press of the pointer, as a click on a line's code moves it.
 	 */
 	.pick-line:focus {
-		box-shadow: inset 3px 0 0 var(--color-focus);
-		color: var(--color-focus);
-		font-weight: 700;
+		box-shadow: inset 3px 0 0 var(--color-accent);
+		color: var(--color-accent);
+		font-weight: var(--weight-semibold);
 	}
 
 	.pick-line.marked {
-		background: var(--color-selected-button);
-		box-shadow: 0 0 0 1px var(--color-focus);
+		background: var(--color-chosen);
+		box-shadow: 0 0 0 1px var(--color-accent);
 	}
 
 	.under td {
@@ -1653,18 +1657,18 @@
 
 	.folded-comments {
 		color: var(--color-text);
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 	}
 
 	.line-menu {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem 0.6rem;
-		max-width: 46rem;
-		margin: 0.4rem 0.75rem;
+		gap: var(--space-8);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
 	}
 
@@ -1673,16 +1677,11 @@
 		outline: none;
 	}
 
-	.line-menu button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
 	.asking {
-		max-width: 46rem;
-		margin: 0 0.75rem 0.5rem;
+		max-width: var(--measure);
+		margin: 0 var(--space-12) var(--space-8);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
 	}
 
@@ -1695,8 +1694,8 @@
 		border-collapse: collapse;
 		table-layout: fixed;
 		font-family: var(--font-code);
-		font-size: 0.8125rem;
-		line-height: 1.25rem;
+		font-size: var(--size-code);
+		line-height: var(--line-code);
 	}
 
 	.number-column {
@@ -1718,7 +1717,7 @@
 
 	.number {
 		width: 3.5rem;
-		padding: 0 0.5rem;
+		padding: 0 var(--space-8);
 		text-align: right;
 		color: var(--color-muted);
 		user-select: none;
@@ -1731,12 +1730,12 @@
 
 	.new {
 		font-family: var(--font-body);
-		font-size: 0.6875rem;
-		font-weight: 700;
-		color: var(--color-accent);
-		border: 1px solid var(--color-accent);
-		border-radius: 1rem;
-		padding: 0 0.3rem;
+		font-size: var(--size-small);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--color-attention-border);
+		border-radius: var(--radius-round);
+		background: var(--color-attention-background);
+		color: var(--color-attention);
 		line-height: 1rem;
 	}
 
@@ -1750,7 +1749,7 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		tab-size: 4;
-		padding-right: 0.75rem;
+		padding-right: var(--space-12);
 	}
 
 	.added {
@@ -1811,7 +1810,7 @@
 	}
 
 	td.cell-fresh.badge {
-		box-shadow: inset 3px 0 0 var(--color-accent);
+		box-shadow: inset 3px 0 0 var(--color-attention-border);
 	}
 
 	.side-start {
@@ -1819,17 +1818,17 @@
 	}
 
 	.fresh .badge {
-		box-shadow: inset 3px 0 0 var(--color-accent);
+		box-shadow: inset 3px 0 0 var(--color-attention-border);
 	}
 
 	.note td {
 		font-family: var(--font-body);
-		font-size: 0.75rem;
+		font-size: var(--size-small);
 		color: var(--color-muted);
 	}
 
 	.where {
-		padding: 0.1rem 0.75rem;
+		padding: var(--space-2) var(--space-12);
 		background: var(--color-subtle);
 	}
 
@@ -1838,9 +1837,9 @@
 	}
 
 	.hidden td {
-		background: var(--color-info-background);
+		background: var(--color-subtle);
 		font-family: var(--font-body);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 		color: var(--color-muted);
 	}
 
@@ -1848,17 +1847,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.2rem 0.75rem;
-	}
-
-	.open {
-		padding: 0 0.5rem;
-		font-size: 0.75rem;
+		gap: var(--space-4) var(--space-12);
+		padding: 0 var(--space-12);
+		min-height: 1.75rem;
 	}
 
 	.heading {
-		font-size: 0.75rem;
+		font-size: var(--size-small);
 		color: var(--color-text);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
@@ -1866,30 +1861,6 @@
 
 	.problem {
 		margin: 0;
-		padding: 0.2rem 0.75rem;
-		color: var(--color-removed);
-	}
-	.code :global(.tab) {
-		position: relative;
-	}
-
-	.code :global(.tab)::before {
-		content: '»';
-		position: absolute;
-		left: 0;
-		color: var(--color-muted);
-		opacity: 0.6;
-	}
-
-	.code :global(.trailing) {
-		background: var(--color-danger-background);
-		box-shadow: inset 0 -2px 0 var(--color-removed);
-	}
-
-	.lines :global(.escape) {
-		border: 1px solid var(--color-border);
-		border-radius: 3px;
-		padding: 0 1px;
-		color: var(--color-muted);
+		padding: var(--space-4) var(--space-12);
 	}
 </style>

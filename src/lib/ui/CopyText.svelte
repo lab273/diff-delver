@@ -33,33 +33,28 @@
 	}
 </script>
 
-<div class="copy">
+<div class="copy card">
 	<pre><code
 			>{#each lines as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText text={line} />{/each}</code
 		></pre>
-	<button type="button" onclick={copy}>{label}</button>
+	<button type="button" class="small" onclick={copy}>{label}</button>
 </div>
-<p class="status" role="status">{status}</p>
+<p class="status muted" role="status">{status}</p>
 
 <style>
 	.copy {
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		gap: var(--space-16);
+		padding: var(--space-8) var(--space-8) var(--space-8) var(--space-12);
 		background: var(--color-subtle);
-		padding: 0.5rem 0.5rem 0.5rem 0.75rem;
 	}
 
 	pre {
 		min-width: 0;
 		margin: 0;
-		padding: 0.25rem 0;
-		font-family: var(--font-code);
-		font-size: 0.8125rem;
-		line-height: 1.5;
+		padding: var(--space-2) 0;
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
@@ -69,9 +64,7 @@
 	}
 
 	.status {
-		margin: 0.25rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.8125rem;
+		margin: var(--space-4) 0 0;
 	}
 
 	/* Nothing said yet: it takes no room, and stays on the page to be said into. */

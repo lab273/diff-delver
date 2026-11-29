@@ -117,6 +117,8 @@ github:` does when it fetches diff delver.
 | `tests/agent-trials/` | The agent trials (see [Agent trials](#agent-trials)), with their results in its README. `run.ts` is `pnpm trials:run`: it builds the fixture outside this repository, starts a daemon in the harness's own process (`trial-world.ts`: the fixtures, the trials' fixed clock and sequential ids, and every report's final sorting written out), gives the agent a home folder of its own, and runs it with our MCP server behind `proxy.ts`, which logs every message both ways; `agent-cli.ts` is what each CLI is given (its arguments, settings and login) and how it is run and stopped, tested without a session by `agent-cli.test.ts`, and `run.test.ts` runs the harness with stand-ins for the CLI and its login. `recording.ts` is a recording's schema, how temporary folders, the port, entry codes, the home folder and the user name become placeholders, and what the skill forbids that a recording can show. `replay.ts` sends a recording's calls again; `replay.test.ts` replays every recording in `recordings/` through the real shim and scans them for personal data, and `skill.test.ts` checks the skill and the plugin. The agent's own transcripts go to the ignored `transcripts/`. |
 | `plugins/claude-code/` | The Claude Code plugin, not installable yet (no marketplace, and no release for its server address to find): its manifest, an `.mcp.json` that runs `diff-delver mcp` from the newest release, and the skill, `skills/diff-delver/SKILL.md` (DESIGN 7.3), the one copy of it, which `skills/diff-delver` links to. |
 | `scripts/verify.ts` | The `pnpm verify` runner. |
+| `src/app.css` | The design scale and the shared styles. See [Design scale](#design-scale). |
+| `scripts/design-scale.test.ts` | Holds every style to the [design scale](#design-scale). |
 | `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes. |
 | `scripts/release-package.ts`, `release-check.ts`, `release-preflight.ts` | Releasing (see [Releasing](#releasing)): `pnpm release:package` and `pnpm release:check`, and the release workflow's checks of what the person typed, run first and again just before the release, against the tags and releases `release-names.sh` lists. `release.test.ts` packs the build `pnpm verify` made and checks it, offline; `release-workflow.test.ts` holds the workflow to its rules and runs the checks. The release version (`src/lib/core/release-version.tiny.ts`) is three whole numbers with a `v` tag, and which of a running daemon and the command is newer, and what the command says when it replaced an older one or uses a newer one, with how to upgrade, is `src/lib/core/cli/replaced-daemon.ts`. |
 | `scripts/test-time-limits.ts` | Each type of test's time guidance and its hang timeout, the only time limit that fails a test. The Vitest and Playwright configs and `pnpm verify` read it. |
@@ -513,6 +515,22 @@ changed because of them, are in [tests/agent-trials/README.md](../tests/agent-tr
   journey's daemon (`journey.agentTrial`) and takes the page's steps like any
   journey; its images are kept and checked like the others. Which recordings
   have one yet, and why the others do not, is in the results.
+
+## Design scale
+
+[DESIGN 1.3](DESIGN.md#13-design-principles) says what the scale is and what each
+colour means. `src/app.css` has it as custom properties (`--size-…`, `--weight-…`,
+`--space-…`, `--radius…`, `--color-…`) and, as classes and element styles, everything
+more than one screen draws: buttons (plain by default, `primary`, `quiet`, `danger`,
+and `small`), `switch`, `actions`, `chip`, `kbd`, `card`, `bare` lists, `tick`,
+`label`, fields, dialogs, quiet links, the `chevron` and the focus ring. A component's
+own `<style>` holds its layout only; a look a second component needs goes in
+`src/app.css`.
+
+`scripts/design-scale.test.ts` fails, naming the file and line, on a literal size,
+weight, corner, space or colour outside the tokens; the few allowed, such as a
+hairline, are listed at its top with why. It also checks that text keeps a contrast
+of 4.5 to 1 in both themes on the grounds it lists.
 
 ## Checking the experience
 

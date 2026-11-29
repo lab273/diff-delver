@@ -17,10 +17,10 @@
 {#if repository.there}
 	<a href={resolve(`/choose?${query}`)}>Choose commits or a branch in {repository.repository}</a>
 	{#if repository.sameName}
-		<span class="where">(<VisibleText text={repository.directory} />)</span>
+		<span class="muted">(<VisibleText text={repository.directory} />)</span>
 	{/if}
 {:else}
-	<span class="gone">
+	<span class="muted">
 		Nothing new can be opened in {repository.repository}: its folder,
 		<span class="folder"><VisibleText text={repository.directory} /></span>, is no longer there. If
 		it was moved, run diff delver in it where it is now.
@@ -28,11 +28,6 @@
 {/if}
 
 <style>
-	.where,
-	.gone {
-		color: var(--color-muted);
-	}
-
 	.folder {
 		overflow-wrap: anywhere;
 	}

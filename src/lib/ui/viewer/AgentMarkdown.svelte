@@ -16,19 +16,18 @@
 
 <style>
 	.agent-prose {
-		max-width: 72ch;
-		margin-block: 0.55rem 0.85rem;
+		max-width: var(--measure);
+		margin-block: var(--space-8) var(--space-12);
 		overflow-wrap: anywhere;
 	}
 
 	.label {
-		color: var(--color-muted);
-		font-size: 0.8125rem;
-		font-weight: 700;
+		color: var(--color-agent);
+		font-size: var(--size-small);
 	}
 
 	.agent-prose > :global(*) {
-		margin-block: 0.5em;
+		margin-block: var(--space-4);
 	}
 
 	.agent-prose :global(pre) {
@@ -37,8 +36,8 @@
 
 	.agent-prose :global(blockquote) {
 		margin-inline: 0;
-		padding-inline-start: 0.75em;
-		border-inline-start: 0.2em solid var(--color-border);
+		padding-inline-start: var(--space-12);
+		border-inline-start: 3px solid var(--color-border);
 	}
 
 	.agent-prose :global(table) {

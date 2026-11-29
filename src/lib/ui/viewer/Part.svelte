@@ -217,7 +217,7 @@
 <!-- A click in the part says where the reader is; its controls answer for themselves. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <article
-	class="part"
+	class="part card"
 	class:reviewed
 	class:ignored
 	id="part-{at}"
@@ -236,7 +236,7 @@
 		<h3>
 			<button
 				type="button"
-				class="toggle"
+				class="toggle quiet"
 				id="part-{at}-toggle"
 				aria-expanded={state.open}
 				aria-controls="part-{at}-body"
@@ -257,10 +257,10 @@
 			</button>
 		</h3>
 		{#if change !== ''}
-			<span class="change">{change}</span>
+			<span class="muted">{change}</span>
 		{/if}
 		{#if part.modeChange !== null}
-			<span class="mode">
+			<span class="chip attention">
 				{capitalised(part.modeChange.words)}
 				<span class="modes">
 					<code>{part.modeChange.from}</code> to <code>{part.modeChange.to}</code>
@@ -268,14 +268,15 @@
 			</span>
 		{/if}
 		{#if part.steps > 0}
-			<span class="chip step" aria-hidden="true">{stepChip}</span>
+			<span class="chip" aria-hidden="true">{stepChip}</span>
 		{/if}
 		{#if part.of > 1}
 			<span class="chip" aria-hidden="true">Part {part.position} of {part.of}</span>
 		{/if}
 		{#each part.others as other, i (i)}
 			<a
-				class="chip link"
+				class="chip"
+				title={viewer.groupWithKey(other)?.name}
 				href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
 				aria-label="Also in {viewer.groupWithKey(other)?.name ?? 'another group'}: {shown}"
 				onclick={(event) => {
@@ -287,55 +288,57 @@
 			</a>
 		{/each}
 		{#if part.tally.fresh > 0 && !ignored}
-			<span class="fresh">
+			<span class="chip attention">
 				{formatCount(part.tally.fresh)} new<span class="visually-hidden">
 					since version {previousVersion}
 				</span>
 			</span>
 		{/if}
 		{#each part.ignored as reason, r (r)}
-			<span class="reason">
+			<span class="chip">
 				{reason.kind === 'agent' ? `Agent: ${reason.reason}` : reason.text}
 			</span>
 		{/each}
-		<span class="size"><DiffSize added={part.added} removed={part.removed} /></span>
-		{#if ignored}
-			<span class="tally">Not counted</span>
-		{:else}
-			{#if !reviewed}<span class="tally">{describeTally(part.tally)}</span>{/if}
-			<label class="tick">
-				<input
-					type="checkbox"
-					aria-label="Reviewed: {shown}{part.of > 1 ? ` in ${groupName}` : ''}{part.step === null
-						? ''
-						: `, step ${String(part.step)}`}"
-					checked={reviewed}
-					disabled={readOnly}
-					indeterminate={partly(part.tally)}
-					aria-describedby={[
-						state.busy ? `part-${String(at)}-saving` : '',
-						hiddenWhiteSpace > 0 && state.open ? `part-${String(at)}-white-space` : ''
-					]
-						.filter((id) => id !== '')
-						.join(' ') || undefined}
-					onchange={async (event) => {
-						const box = event.currentTarget;
-						// Never disabled while the tick is saved, so focus stays on it; a press
-						// meanwhile is ignored.
-						if (state.busy) {
-							box.checked = !box.checked;
-							return;
-						}
-						viewer.current = at;
-						await ontick(at, box.checked);
-						// A tick that was refused leaves the box as the diff has it.
-						showTally(box, state.part.tally);
-					}}
-				/>
-				Reviewed
-			</label>
-			{#if state.busy}<span class="visually-hidden" id="part-{at}-saving">Saving</span>{/if}
-		{/if}
+		<div class="end">
+			<DiffSize added={part.added} removed={part.removed} />
+			{#if ignored}
+				<span class="muted">Not counted</span>
+			{:else}
+				{#if !reviewed}<span class="tally muted">{describeTally(part.tally)}</span>{/if}
+				<label class="tick label">
+					<input
+						type="checkbox"
+						aria-label="Reviewed: {shown}{part.of > 1 ? ` in ${groupName}` : ''}{part.step === null
+							? ''
+							: `, step ${String(part.step)}`}"
+						checked={reviewed}
+						disabled={readOnly}
+						indeterminate={partly(part.tally)}
+						aria-describedby={[
+							state.busy ? `part-${String(at)}-saving` : '',
+							hiddenWhiteSpace > 0 && state.open ? `part-${String(at)}-white-space` : ''
+						]
+							.filter((id) => id !== '')
+							.join(' ') || undefined}
+						onchange={async (event) => {
+							const box = event.currentTarget;
+							// Never disabled while the tick is saved, so focus stays on it; a press
+							// meanwhile is ignored.
+							if (state.busy) {
+								box.checked = !box.checked;
+								return;
+							}
+							viewer.current = at;
+							await ontick(at, box.checked);
+							// A tick that was refused leaves the box as the diff has it.
+							showTally(box, state.part.tally);
+						}}
+					/>
+					Reviewed
+				</label>
+				{#if state.busy}<span class="visually-hidden" id="part-{at}-saving">Saving</span>{/if}
+			{/if}
+		</div>
 	</header>
 	{#if sortingProblem !== undefined || state.problem !== ''}
 		<div class="refused">
@@ -379,6 +382,7 @@
 					</p>
 					<button
 						type="button"
+						class="small"
 						onclick={() => {
 							viewer.showWhiteSpace(at);
 							// The button goes with what it showed; focus stays in the part, on its name.
@@ -400,12 +404,12 @@
 				</p>
 			{/if}
 			{#if part.content === 'submodule'}
-				<p class="about">
+				<p class="about muted">
 					A submodule: its files belong to another repository, so only the commit it points at
 					changed.
 				</p>
 			{:else if large}
-				<p class="about">
+				<p class="about muted">
 					This is a large change: {countOf(part.rows, 'line', 'lines')}. It is not shown until you
 					ask, so the page stays quick.
 				</p>
@@ -438,7 +442,7 @@
 				{/if}
 				{#if lines.sizes !== null}
 					{#if lines.image === null}
-						<p class="about">
+						<p class="about muted">
 							A binary file, so it is not shown as text:
 							{sizesText(lines.sizes)}.
 						</p>
@@ -448,6 +452,7 @@
 						<div class="tools">
 							<button
 								type="button"
+								class="small"
 								aria-label="{viewer.wholeShown(at)
 									? 'Show only the changes'
 									: 'Show the whole file'}: {shown}"
@@ -461,7 +466,7 @@
 						</div>
 					{/if}
 					{#if viewer.colouring && state.plain !== undefined}
-						<p class="about plain">{plainText(state.plain)}</p>
+						<p class="about plain muted">{plainText(state.plain)}</p>
 					{/if}
 					<PartLines
 						{bookmarkLine}
@@ -497,7 +502,7 @@
 					Try again
 				</button>
 			{:else}
-				<p class="about loading">Loading the lines…</p>
+				<p class="about loading muted">Loading the lines…</p>
 			{/if}
 		{/if}
 	</div>
@@ -505,11 +510,8 @@
 
 <style>
 	.part {
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		margin: 0 0 1rem;
-		scroll-margin-top: 1rem;
-		background: var(--color-background);
+		margin: 0 0 var(--space-16);
+		scroll-margin-top: var(--space-16);
 	}
 
 	header {
@@ -520,15 +522,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.4rem 0.75rem;
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-4) var(--space-12);
 		background: var(--color-subtle);
-		border-radius: 6px 6px 0 0;
-		font-size: 0.875rem;
+		border-radius: var(--radius) var(--radius) 0 0;
 	}
 
 	.part:has(.body[hidden]) header {
-		border-radius: 6px;
+		border-radius: var(--radius);
 	}
 
 	.part:not(:has(.body[hidden])) header {
@@ -537,102 +538,67 @@
 
 	h3 {
 		margin: 0;
-		font-size: inherit;
 		min-width: 0;
 	}
 
 	.toggle {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		border: 0;
-		background: none;
-		padding: 0.1rem 0.25rem;
-		font-weight: 700;
+		margin-inline: calc(-1 * var(--space-8)) calc(-1 * var(--space-4));
+		padding: var(--space-2) var(--space-8);
+		font-weight: var(--weight-semibold);
 		text-align: left;
 	}
 
-	.chevron {
-		flex: none;
-		width: 0.4rem;
-		height: 0.4rem;
-		border: solid var(--color-muted);
-		border-width: 0 2px 2px 0;
-		transform: rotate(-45deg);
-		margin-right: 0.15rem;
-	}
-
-	[aria-expanded='true'] .chevron {
-		transform: rotate(45deg);
-	}
-
-	.path {
-		font-family: var(--font-code);
-		overflow-wrap: anywhere;
-	}
-
-	.change,
-	.tally {
+	.toggle .chevron {
 		color: var(--color-muted);
 	}
 
-	.chip,
-	.reason,
-	.fresh {
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.5rem;
-		font-size: 0.75rem;
+	.toggle .path {
+		overflow-wrap: anywhere;
 	}
 
-	.chip.link {
-		color: var(--color-link);
+	/* A long section's name is cut short, so the header keeps to one line when it can. */
+	a.chip {
+		max-width: 16rem;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
-	.fresh {
-		color: var(--color-accent);
-		border-color: var(--color-accent);
-		font-weight: 700;
-	}
-
-	.size {
+	/* How much there is and what to do with it, kept together at the right. */
+	.end {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-4) var(--space-12);
+		min-height: 1.75rem;
 		margin-left: auto;
 	}
 
-	.tick {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-weight: 700;
-		cursor: pointer;
-	}
-
-	.tick input {
-		width: 1rem;
-		height: 1rem;
-		margin: 0;
+	/* A phone's header keeps to the path and one line of controls: the tick says how far the file is. */
+	@media (max-width: 30rem) {
+		.tally {
+			display: none;
+		}
 	}
 
 	.body {
 		overflow: hidden;
-		border-radius: 0 0 6px 6px;
+		border-radius: 0 0 var(--radius) var(--radius);
 	}
 
 	.unmarked,
 	.file-change,
 	.about,
-	.problem {
+	.body > .problem {
 		margin: 0;
-		padding: 0.5rem 0.75rem;
-		font-size: 0.875rem;
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.step-note {
-		padding: 0 0.75rem;
+		padding: 0 var(--space-12);
 		border-bottom: 1px solid var(--color-border);
-		border-left: 3px solid var(--color-border);
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		border-left: 3px solid var(--color-agent);
 	}
 
 	.unmarked {
@@ -644,10 +610,9 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.4rem 0.75rem;
-		font-size: 0.875rem;
-		background: var(--color-info-background);
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-8) var(--space-12);
+		background: var(--color-subtle);
 		border-bottom: 1px solid var(--color-border);
 	}
 
@@ -655,13 +620,8 @@
 		margin: 0;
 	}
 
-	.white-space button {
-		font-size: 0.75rem;
-		padding: 0.1rem 0.6rem;
-	}
-
 	.file-change {
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 		border-bottom: 1px solid var(--color-border);
 	}
 
@@ -671,62 +631,26 @@
 		border-bottom-color: var(--color-attention-border);
 	}
 
-	.file-change code {
-		font-family: var(--font-code);
-		font-size: 0.8125rem;
-	}
-
-	.mode {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 0.4rem;
-		padding: 0.05rem 0.5rem;
-		border: 1px solid var(--color-attention-border);
-		border-radius: 999px;
-		background: var(--color-attention-background);
-		font-size: 0.75rem;
-		font-weight: 700;
-	}
-
-	.modes {
-		font-weight: 400;
-	}
-
 	.modes code {
-		font-family: var(--font-code);
-	}
-
-	.about {
-		color: var(--color-muted);
+		font-size: inherit;
 	}
 
 	.plain {
-		padding: 0.25rem 0.75rem;
-		font-size: 0.75rem;
 		border-bottom: 1px solid var(--color-border);
 	}
 
 	.body > button {
-		margin: 0 0.75rem 0.75rem;
-	}
-
-	.problem {
-		color: var(--color-removed);
-	}
-
-	.refused {
-		border-bottom: 1px solid var(--color-border);
+		margin: 0 var(--space-12) var(--space-12);
 	}
 
 	.tools {
 		display: flex;
 		justify-content: flex-end;
-		padding: 0.25rem 0.75rem;
+		padding: var(--space-4) var(--space-12);
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	.tools button {
-		font-size: 0.75rem;
-		padding: 0.1rem 0.6rem;
+	.refused {
+		border-bottom: 1px solid var(--color-border);
 	}
 </style>

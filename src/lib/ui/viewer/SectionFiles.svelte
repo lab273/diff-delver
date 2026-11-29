@@ -24,7 +24,7 @@
 
 <button
 	type="button"
-	class="disclosure"
+	class="disclosure small quiet"
 	aria-label="Files in {group.name}"
 	aria-expanded={open}
 	aria-controls="{group.anchor}-files"
@@ -34,10 +34,11 @@
 </button>
 <div id="{group.anchor}-files" hidden={!open}>
 	{#if open}
-		<ul>
+		<ul class="bare">
 			{#each viewer.parts.slice(group.first + first, group.first + end) as { index, part, key } (key)}
 				<li>
 					<a
+						class="quiet path"
 						href="#part-{index}"
 						onclick={(event) => {
 							if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -47,10 +48,10 @@
 					>
 						<PathText path={part.path} />
 						{#if part.step !== null}
-							<span> Step {part.step}</span>
+							<span class="muted"> Step {part.step}</span>
 						{/if}
 						{#if part.of > 1}
-							<span> Part {part.position} of {part.of}</span>
+							<span class="muted"> Part {part.position} of {part.of}</span>
 						{/if}
 					</a>
 				</li>
@@ -61,6 +62,7 @@
 			<div class="pages">
 				<button
 					type="button"
+					class="small quiet"
 					aria-disabled={current === 0}
 					onclick={() => {
 						if (current > 0) page = current - 1;
@@ -70,6 +72,7 @@
 				</button>
 				<button
 					type="button"
+					class="small quiet"
 					aria-disabled={current === lastPage}
 					onclick={() => {
 						if (current < lastPage) page = current + 1;
@@ -84,33 +87,13 @@
 
 <style>
 	.disclosure {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
 		align-self: start;
-		margin-top: 0.2rem;
-		padding: 0 0.25rem;
-		border: 0;
-		background: none;
-		font-size: 0.8125rem;
-	}
-
-	.chevron {
-		width: 0.35rem;
-		height: 0.35rem;
-		border: solid currentColor;
-		border-width: 0 1px 1px 0;
-		transform: rotate(-45deg);
-	}
-
-	[aria-expanded='true'] .chevron {
-		transform: rotate(45deg);
+		margin-left: calc(-1 * var(--space-8));
 	}
 
 	ul {
-		list-style: none;
-		margin: 0.2rem 0;
-		padding: 0 0 0 0.75rem;
+		margin-block: var(--space-4);
+		padding-left: var(--space-12);
 		border-left: 1px solid var(--color-border);
 		max-block-size: 12rem;
 		overflow: auto;
@@ -118,22 +101,20 @@
 
 	a {
 		display: block;
-		padding-block: 0.2rem;
-		overflow-wrap: anywhere;
+		padding-block: var(--space-2);
 	}
 
 	a span {
 		display: block;
-		color: var(--color-muted);
 	}
 
 	p {
-		margin: 0.25rem 0;
+		margin: var(--space-4) 0;
 	}
 
 	.pages {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem;
+		gap: var(--space-4);
 	}
 </style>

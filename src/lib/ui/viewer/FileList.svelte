@@ -79,15 +79,15 @@
 			{viewer.files.length === 1 ? '1 file' : `${viewer.files.length} files`}
 		</span>
 	</h2>
-	<p class="explain">Each file once, with where its changes are. Ticking a file marks all of it.</p>
+	<p class="muted">Each file once, with where its changes are. Ticking a file marks all of it.</p>
 	{#if shown.length === 0}
-		<p class="explain">Every file is reviewed.</p>
+		<p class="muted">Every file is reviewed.</p>
 	{:else}
-		<ul class="files">
+		<ul class="bare card">
 			{#each shown.slice(0, drawnCount) as file, i (file.path)}
 				<li>
 					<span class="path"><PathText path={file.path} /></span>
-					<span class="change">{file.change}</span>
+					<span class="muted">{file.change}</span>
 					{#each file.parts as group, i (i)}
 						<a
 							class="chip"
@@ -104,10 +104,10 @@
 					{/each}
 					<span class="size"><DiffSize added={file.added} removed={file.removed} /></span>
 					{#if file.tally.units === 0}
-						<span class="tally">Ignored, not counted</span>
+						<span class="muted">Ignored, not counted</span>
 					{:else}
-						{#if !done(file.tally)}<span class="tally">{describeTally(file.tally)}</span>{/if}
-						<label class="tick">
+						{#if !done(file.tally)}<span class="muted">{describeTally(file.tally)}</span>{/if}
+						<label class="tick label">
 							<input
 								type="checkbox"
 								aria-label="Reviewed: {shownPath(file.path)}"
@@ -141,81 +141,30 @@
 </section>
 
 <style>
-	h2 {
-		font-size: 1.125rem;
-		margin: 0 0 0.25rem;
-	}
-
 	.count {
 		color: var(--color-muted);
-		font-weight: 400;
-		font-size: 0.875rem;
-		margin-left: 0.5rem;
-	}
-
-	.explain {
-		margin: 0 0 0.5rem;
-		color: var(--color-muted);
-		font-size: 0.875rem;
-	}
-
-	.files {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		font-size: var(--size-body);
+		font-weight: var(--weight-regular);
+		margin-left: var(--space-4);
 	}
 
 	li {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 0.75rem;
-		padding: 0.4rem 0.75rem;
-		font-size: 0.875rem;
-	}
-
-	li + li {
-		border-top: 1px solid var(--color-border);
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.path {
-		font-family: var(--font-code);
-		font-weight: 700;
-		overflow-wrap: anywhere;
-	}
-
-	.change,
-	.tally {
-		color: var(--color-muted);
-	}
-
-	.chip {
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.5rem;
-		font-size: 0.75rem;
+		font-weight: var(--weight-semibold);
 	}
 
 	.size {
 		margin-left: auto;
 	}
 
-	.tick {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-weight: 700;
-	}
-
 	.refused {
 		flex-basis: 100%;
-	}
-
-	.tick input {
-		width: 1rem;
-		height: 1rem;
-		margin: 0;
 	}
 </style>

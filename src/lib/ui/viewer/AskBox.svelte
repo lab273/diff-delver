@@ -83,7 +83,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <form
-	class="ask"
+	class="ask card"
 	aria-label="Ask the agent"
 	data-writing-comment
 	bind:this={form}
@@ -95,17 +95,23 @@
 >
 	<p class="where"><strong>Ask the agent</strong></p>
 	<fieldset>
-		<legend>About</legend>
+		<legend class="label">About</legend>
 		{#each choices as choice (choice.value)}
-			<label class="choice">
+			<label class="tick">
 				<input type="radio" name="{ids}-about" value={choice.value} bind:group={draft.about} />
 				{choice.label}
 			</label>
 		{/each}
 	</fieldset>
-	<div class="ready">
+	<div class="actions">
 		{#each READY_QUESTIONS as ready, r (r)}
-			<button type="button" data-ready aria-disabled={asking} onclick={() => ask(ready)}>
+			<button
+				type="button"
+				class="small"
+				data-ready
+				aria-disabled={asking}
+				onclick={() => ask(ready)}
+			>
 				{ready.replace(/\.$/, '')}
 			</button>
 		{/each}
@@ -126,7 +132,7 @@
 		</p>
 	{/if}
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}
-	<p class="note">
+	<p class="muted">
 		{connected
 			? 'Agent connected: it gets your question at once, and its answer appears here.'
 			: 'No agent connected: your question waits here. Copy it as a prompt and paste it to your agent, or ask your agent to listen for your questions in diff delver and it gets them here.'}
@@ -135,34 +141,35 @@
 		<button type="submit" class="primary" aria-disabled={asking}>
 			{asking ? 'Asking…' : 'Ask'}
 		</button>
-		<button type="button" onclick={onclose}>{draft.worthKeeping ? 'Discard' : 'Cancel'}</button>
+		<button type="button" class="quiet" onclick={onclose}>
+			{draft.worthKeeping ? 'Discard' : 'Cancel'}
+		</button>
 	</div>
 </form>
 
 <style>
 	.ask {
 		display: grid;
-		gap: 0.4rem;
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		scroll-margin-block: 4rem 0.75rem;
-		padding: 0.6rem 0.75rem;
-		border: 1px solid var(--color-accent);
-		border-radius: 6px;
-		background: var(--color-background);
+		gap: var(--space-8);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		scroll-margin-block: var(--clear-top) var(--space-12);
+		padding: var(--space-8) var(--space-12);
+		border-color: var(--color-accent);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
 	}
 
-	p {
+	p,
+	.actions {
 		margin: 0;
 	}
 
 	fieldset {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.2rem 1rem;
+		gap: var(--space-4) var(--space-16);
 		margin: 0;
 		padding: 0;
 		border: 0;
@@ -170,58 +177,12 @@
 
 	legend {
 		float: left;
-		margin-right: 0.6rem;
+		margin-right: var(--space-8);
 		padding: 0;
-		font-weight: 700;
-	}
-
-	.choice {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-	}
-
-	.ready,
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
 	}
 
 	.own {
 		display: grid;
-		gap: 0.2rem;
-	}
-
-	.label {
-		font-weight: 700;
-	}
-
-	textarea {
-		color: inherit;
-		background: var(--color-background);
-		border: 1px solid var(--color-border);
-		border-radius: 0.25rem;
-		padding: 0.35rem 0.5rem;
-		resize: vertical;
-	}
-
-	.note {
-		color: var(--color-muted);
-	}
-
-	.problem {
-		color: var(--color-removed);
-	}
-
-	.primary {
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
+		gap: var(--space-4);
 	}
 </style>

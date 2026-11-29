@@ -72,7 +72,7 @@
 	}}
 >
 	<div
-		class="search"
+		class="search card"
 		bind:offsetHeight={height}
 		role="search"
 		aria-label="Search the diff"
@@ -95,6 +95,7 @@
 			/>
 			<button
 				type="button"
+				class="quiet"
 				onclick={() => {
 					onstep(false);
 				}}
@@ -118,6 +119,7 @@
 		<div class="row options" role="group" aria-label="Search options">
 			<button
 				type="button"
+				class="small"
 				aria-pressed={search.matchCase}
 				onclick={() => {
 					onoption('match-case', !search.matchCase);
@@ -127,6 +129,7 @@
 			</button>
 			<button
 				type="button"
+				class="small"
 				aria-pressed={search.changedOnly}
 				onclick={() => {
 					onoption('changed-only', !search.changedOnly);
@@ -136,6 +139,7 @@
 			</button>
 			<button
 				type="button"
+				class="small"
 				aria-pressed={search.skipClosed}
 				onclick={() => {
 					onoption('skip-closed', !search.skipClosed);
@@ -144,7 +148,7 @@
 				Skip closed files
 			</button>
 		</div>
-		<p id="search-status" class="status" role="status">
+		<p id="search-status" class="status muted" role="status">
 			{status.count}<span class="visually-hidden">{status.where}</span>{note}
 		</p>
 	</div>
@@ -155,64 +159,31 @@
 		position: sticky;
 		top: 0;
 		z-index: 2;
+		margin-bottom: var(--space-16);
 	}
 
 	.search {
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
-		margin: 0 0 1rem;
-		padding: 0.6rem 0.75rem;
-		background: var(--color-background);
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		font-size: 0.875rem;
+		gap: var(--space-8);
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
+		gap: var(--space-8);
 	}
 
 	input {
 		flex: 1 1 14rem;
 		min-width: 0;
-		padding: 0.3rem 0.6rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
 		font-family: var(--font-code);
-		font-size: 0.875rem;
-	}
-
-	.options button {
-		font-size: 0.75rem;
-		padding: 0.1rem 0.6rem;
-	}
-
-	button[aria-pressed='true'] {
-		background: var(--color-selected-button);
-		border-color: var(--color-accent);
-	}
-
-	.quiet {
-		font-weight: 400;
-	}
-
-	kbd {
-		font-size: 0.75rem;
-		border: 1px solid currentColor;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		opacity: 0.8;
 	}
 
 	.status {
 		margin: 0;
-		min-height: 1.3rem;
-		color: var(--color-muted);
+		min-height: 1lh;
 	}
 </style>

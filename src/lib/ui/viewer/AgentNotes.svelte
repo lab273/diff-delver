@@ -46,6 +46,7 @@
 	<p class="actions">
 		<button
 			type="button"
+			class="small"
 			id="agent-notes-toggle"
 			bind:this={toggle}
 			aria-pressed={shown}
@@ -58,6 +59,7 @@
 		{#if act && dismissed > 0}
 			<button
 				type="button"
+				class="small quiet"
 				disabled={busy}
 				onclick={async () => {
 					busy = true;
@@ -76,42 +78,16 @@
 
 <style>
 	.notes {
-		margin-block: 0.75rem;
-		font-size: 0.875rem;
+		margin-block: var(--space-12);
 	}
 
 	p {
 		margin: 0;
-		max-width: 46rem;
+		max-width: var(--measure);
 	}
 
-	.muted {
-		color: var(--color-muted);
-	}
-
+	.problem,
 	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-		margin-top: 0.4rem;
-	}
-
-	.actions button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	.problem {
-		margin-top: 0.3rem;
-		color: var(--color-removed);
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-size: 0.75rem;
-		background: var(--color-subtle);
+		margin-top: var(--space-8);
 	}
 </style>

@@ -25,14 +25,13 @@
 <style>
 	.bar {
 		height: 0.5rem;
-		border-radius: 1rem;
-		background: var(--color-subtle);
-		border: 1px solid var(--color-border);
+		border-radius: var(--radius-round);
+		background: var(--color-border);
 		overflow: hidden;
 	}
 
 	.done {
 		height: 100%;
-		background: var(--color-added);
+		background: var(--color-primary);
 	}
 </style>

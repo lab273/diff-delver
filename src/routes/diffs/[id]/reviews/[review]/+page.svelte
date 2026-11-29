@@ -62,9 +62,9 @@
 	{@const review = past.review}
 	{@const n = String(review.number)}
 	<h1 tabindex="-1">Review {n} of {past.title}</h1>
-	<p class="when">
+	<p class="muted">
 		Finished {describeTimeAgo(review.submittedAt, past.now)} on version {review.version}
-		<span class="exact">({describeExactTime(review.submittedAt)})</span>.
+		<span>({describeExactTime(review.submittedAt)})</span>.
 		{review.version === past.current
 			? 'That is still the current version.'
 			: `The Delve is at version ${String(past.current)} now.`}
@@ -131,17 +131,19 @@
 				No comments or flags{review.overall ? ': only the overall review, in the text below' : ''}.
 			</p>
 		{:else}
-			<p class="note">
+			<p class="muted">
 				Each on the version it was written on, with where it stands today, on version {past.current}.
 			</p>
-			<ul class="items" aria-label="What review {n} held">
+			<ul class="items bare card" aria-label="What review {n} held">
 				{#each past.items as item, i (i)}
 					<li>
 						<p class="item-head">
 							<strong>{item.kind}</strong>
 							<span><PathText path={item.anchor.path} />, {describeCommentLines(item.anchor)}</span>
-							<span class="version">on version {item.version}</span>
-							<span class="status {item.status}">Today: {threadStatusWords(item.status)}</span>
+							<span class="muted">on version {item.version}</span>
+							<span class="chip" class:attention={item.status === 'changed'}>
+								Today: {threadStatusWords(item.status)}
+							</span>
 						</p>
 						{#if item.body !== ''}<CommentWords words={item.body} />{/if}
 					</li>
@@ -162,7 +164,7 @@
 									)}
 								</span>
 							{/if}
-							<span class="status {resolution.status}">
+							<span class="chip" class:attention={resolution.status === 'changed'}>
 								Today: {threadStatusWords(resolution.status)}
 							</span>
 						</p>
@@ -174,7 +176,7 @@
 
 	<section aria-labelledby="the-text">
 		<h2 id="the-text">The text handed over</h2>
-		<div class="text" role="region" aria-label="Review {n} as it was handed over">
+		<div class="text card" role="region" aria-label="Review {n} as it was handed over">
 			<pre><code
 					>{#each linesOf(review.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
 							text={line}
@@ -185,77 +187,44 @@
 {/if}
 
 <style>
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.75rem;
-	}
-
 	h2 {
-		font-size: 1.125rem;
-		margin: 1.5rem 0 0.5rem;
+		margin: var(--space-24) 0 var(--space-8);
 	}
 
 	p {
-		margin: 0.25rem 0;
-		max-width: 46rem;
-	}
-
-	.when,
-	.exact,
-	.note,
-	.version {
-		color: var(--color-muted);
-	}
-
-	.exact,
-	.note,
-	.version {
-		font-size: 0.875rem;
+		max-width: var(--measure);
 	}
 
 	.links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		margin: 0.5rem 0;
+		gap: var(--space-4) var(--space-16);
 	}
 
 	.items {
-		list-style: none;
-		padding: 0;
-		margin: 0;
 		max-width: 60rem;
 	}
 
 	.items > li {
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		padding: 0.5rem 0.75rem;
-		margin: 0 0 0.5rem;
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.item-head {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 0.75rem;
+		gap: var(--space-4) var(--space-12);
 		align-items: baseline;
-	}
-
-	.status {
-		font-size: 0.875rem;
-		font-weight: 700;
+		margin: 0;
 	}
 
 	.text {
 		max-width: 60rem;
 		overflow-x: auto;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
 	}
 
 	.text pre {
 		margin: 0;
-		padding: 0.75rem;
+		padding: var(--space-12);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}

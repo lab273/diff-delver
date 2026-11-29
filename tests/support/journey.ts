@@ -92,6 +92,9 @@ export { CHECKOUT_CHANGED } from './journey-world.ts';
 /** The only font families text may be drawn in: the ones bundled with the app. */
 const BUNDLED_FONTS: readonly string[] = ['Inter', 'JetBrains Mono'];
 
+/** What the bundled files call themselves: the semibold ones name their weight too. */
+const BUNDLED_FACES = BUNDLED_FONTS.flatMap((family) => [family, `${family} SemiBold`]);
+
 /**
  * How the images are handled, set by `pnpm journeys:*` (scripts/journeys.ts):
  * compared with the committed ones (the default), or written where they changed.
@@ -527,7 +530,7 @@ async function fontsNotBundled(page: Page): Promise<readonly string[]> {
 			const host = asked[index]?.host;
 			if (host === undefined) continue;
 			for (const font of fonts) {
-				if (!font.isCustomFont || !BUNDLED_FONTS.includes(font.familyName)) {
+				if (!font.isCustomFont || !BUNDLED_FACES.includes(font.familyName)) {
 					problems.push(
 						`<${host.localName}> has ${String(font.glyphCount)} character(s) drawn in an ` +
 							`installed font ("${font.familyName}"), not in one of the app's web fonts. ` +

@@ -353,6 +353,7 @@
 				{#each COMPARE_MODES as each (each)}
 					<button
 						type="button"
+						class="small"
 						bind:this={buttons[each]}
 						aria-pressed={mode === each}
 						onclick={() => {
@@ -363,7 +364,7 @@
 					</button>
 				{/each}
 			</div>
-			<span class="hint" aria-hidden="true"><kbd>i</kbd> switches</span>
+			<span class="muted" aria-hidden="true"><kbd>i</kbd> switches</span>
 		</div>
 	{/if}
 	{#if differ !== undefined}
@@ -379,17 +380,17 @@
 				<figure>
 					<figcaption>
 						<strong>{label}</strong>
-						<span class="facts">{facts(side, shown)}</span>
+						<span class="muted">{facts(side, shown)}</span>
 					</figcaption>
 					{#if shown.kind === 'other'}
 						<!-- No picture: its caption says what it is. -->
 					{:else if shown.kind === 'too-large'}
 						{@const tooLarge = describeTooLarge(shown.size, MAX_IMAGE_SIZE)}
-						<p class="about">
+						<p class="about muted">
 							Too large to show: {tooLarge.size}. diff delver shows images of up to {tooLarge.largest}.
 						</p>
 					{:else if failed[side]}
-						<p class="about">
+						<p class="about muted">
 							This image could not be drawn: the browser could not read it as {shown.format ===
 							'svg'
 								? 'an'
@@ -420,7 +421,7 @@
 		{@const overlay = shownMode}
 		<p class="captions">
 			{#each sides as { side, shown, label } (side)}
-				<span><strong>{label}</strong> <span class="facts">{facts(side, shown)}</span></span>
+				<span><strong>{label}</strong> <span class="muted">{facts(side, shown)}</span></span>
 			{/each}
 		</p>
 		<div class="frame">
@@ -508,7 +509,7 @@
 	{:else}
 		<p class="captions">
 			{#each sides as { side, shown, label } (side)}
-				<span><strong>{label}</strong> <span class="facts">{facts(side, shown)}</span></span>
+				<span><strong>{label}</strong> <span class="muted">{facts(side, shown)}</span></span>
 			{/each}
 		</p>
 		{#if difference.kind === 'found'}
@@ -536,87 +537,42 @@
 				></canvas>
 			</div>
 		{:else if difference.kind === 'too-large'}
-			<p class="about">
+			<p class="about muted">
 				These images are too large to compare pixel by pixel: {describeDimensions(difference.span)}
 				together, and diff delver compares up to {formatCount(MAX_COMPARED_PIXELS)} pixels. Compare them
 				side by side, with the slider or in onion skin instead.
 			</p>
 		{:else if difference.kind === 'failed'}
-			<p class="about">{failureText(difference.why)}</p>
+			<p class="about muted">{failureText(difference.why)}</p>
 		{:else}
-			<p class="about">Comparing the pixels…</p>
+			<p class="about muted">Comparing the pixels…</p>
 		{/if}
 	{/if}
 </div>
 
 <style>
 	.images {
-		padding: 0.75rem;
+		padding: var(--space-12);
 		border-bottom: 1px solid var(--color-border);
-		font-size: 0.875rem;
 	}
 
 	.modes {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 0.75rem;
-		margin-bottom: 0.75rem;
-	}
-
-	.switch {
-		display: flex;
-		flex-wrap: wrap;
-	}
-
-	.switch button {
-		font-size: 0.8125rem;
-		padding: 0.15rem 0.6rem;
-		border-radius: 0;
-	}
-
-	.switch button + button {
-		border-left: 0;
-	}
-
-	.switch button:first-child {
-		border-radius: 6px 0 0 6px;
-	}
-
-	.switch button:last-child {
-		border-radius: 0 6px 6px 0;
-	}
-
-	.switch button[aria-pressed='true'] {
-		background: var(--color-selected-button);
-		border-color: var(--color-accent);
-		color: var(--color-text);
-	}
-
-	.hint {
-		color: var(--color-muted);
-		font-size: 0.75rem;
-	}
-
-	kbd {
-		font-size: 0.75rem;
-		border: 1px solid currentColor;
-		border-radius: 4px;
-		padding: 0 0.3rem;
+		gap: var(--space-8) var(--space-12);
+		margin-bottom: var(--space-12);
 	}
 
 	.note {
-		margin: 0 0 0.75rem;
-		padding: 0.4rem 0.75rem;
-		background: var(--color-info-background);
-		border: 1px solid var(--color-info-border);
-		border-radius: 6px;
+		margin: 0 0 var(--space-12);
+		color: var(--color-muted);
 	}
 
 	.side-by-side {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 1rem;
+		gap: var(--space-16);
 		align-items: flex-start;
 	}
 
@@ -630,17 +586,12 @@
 	.captions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.5rem;
-		margin: 0 0 0.35rem;
+		gap: 0 var(--space-8);
+		margin: 0 0 var(--space-4);
 	}
 
 	.captions {
-		gap: 0 1.5rem;
-	}
-
-	.facts,
-	.about {
-		color: var(--color-muted);
+		gap: 0 var(--space-24);
 	}
 
 	.about {
@@ -651,7 +602,7 @@
 	.frame,
 	.sliding .after {
 		background: repeating-conic-gradient(var(--color-subtle) 0 25%, var(--color-background) 0 50%) 0
-			0 / 16px 16px;
+			0 / var(--space-16) var(--space-16);
 	}
 
 	/* The pixels that changed are marked over a pale copy of the image, read on light in both themes. */
@@ -660,7 +611,7 @@
 				var(--color-light-check) 0 25%,
 				var(--color-light-ground) 0 50%
 			)
-			0 0 / 16px 16px;
+			0 0 / var(--space-16) var(--space-16);
 	}
 
 	.frame {
@@ -681,7 +632,7 @@
 	}
 
 	.count {
-		margin: 0 0 0.5rem;
+		margin: 0 0 var(--space-8);
 	}
 
 	.enlarged {
@@ -724,9 +675,9 @@
 	.control {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-8);
 		max-width: 24rem;
-		margin-top: 0.5rem;
+		margin-top: var(--space-8);
 		color: var(--color-muted);
 	}
 

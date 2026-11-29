@@ -1,19 +1,91 @@
+/*
+ * The design scale (DESIGN 1.3, point 6) and the styles every page shares.
+ * Nothing outside this file sets a size, weight, corner, space or colour of its
+ * own: scripts/design-scale.test.ts checks it, and the contrast of the colours.
+ */
 :root {
 	color-scheme: light dark;
+
+	/* Sizes of text: 12, 13 (code only), 14 (what a page is in), 16 and 20 px. */
+	--size-small: 0.75rem;
+	--size-code: 0.8125rem;
+	--size-body: 0.875rem;
+	--size-large: 1rem;
+	--size-title: 1.25rem;
+
+	--weight-regular: 400;
+	--weight-semibold: 600;
+
+	/* Spaces, named by their size in px. */
+	--space-2: 0.125rem;
+	--space-4: 0.25rem;
+	--space-8: 0.5rem;
+	--space-12: 0.75rem;
+	--space-16: 1rem;
+	--space-24: 1.5rem;
+	--space-32: 2rem;
+
+	--radius-small: 4px;
+	--radius: 6px;
+	--radius-round: 999px;
+
+	/* A line of code, in the diff and in the file reader. */
+	--line-code: 1.25rem;
+	/* What is kept clear above something gone to: a file's header and the search box. */
+	--clear-top: 4rem;
+	/* Where a sentence is comfortable to read. */
+	--measure: 46rem;
+
+	/*
+	 * Only the fonts bundled with the app (src/routes/+layout.svelte imports them),
+	 * so text looks the same on every machine and the journey screenshots are
+	 * reproducible. No system family is listed, not even a generic one.
+	 */
+	--font-body: 'Inter';
+	--font-code: 'JetBrains Mono';
+
+	/* Plain: diff delver's own. */
 	--color-text: #1f2328;
 	--color-muted: #59636e;
 	--color-background: #ffffff;
 	--color-subtle: #f6f8fa;
+	--color-hover: #eaeef2;
 	--color-border: #d1d9e0;
-	--color-link: #0969da;
-	--color-focus: #0969da;
+	--color-backdrop: #00000066;
+	--shadow: 0 2px 10px #00000024;
+
+	/* Green: the next step, progress and added lines. */
+	--color-primary: #1a7f37;
+	--color-primary-hover: #116329;
+	--color-on-primary: #ffffff;
 	--color-added: #1a7f37;
-	--color-removed: #d1242f;
-	/* A unified diff's rows and their line numbers, as GitHub colours them. */
 	--color-diff-added: #e6ffec;
 	--color-diff-added-gutter: #ccffd8;
+
+	/* Red: deleting, what went wrong and removed lines. */
+	--color-danger: #cf222e;
+	--color-danger-hover: #a40e26;
+	--color-on-danger: #ffffff;
+	--color-danger-background: #ffebe9;
+	--color-danger-border: #ff818266;
+	--color-removed: #cf222e;
 	--color-diff-removed: #ffebe9;
 	--color-diff-removed-gutter: #ffd7d5;
+
+	/* Blue: you, links, focus and what is chosen. */
+	--color-accent: #0969da;
+	--color-chosen: #ddf4ff;
+
+	/* Violet: the agent. */
+	--color-agent: #8250df;
+	--color-agent-background: #fbefff;
+	--color-agent-border: #c297ff;
+
+	/* Yellow: what needs attention. */
+	--color-attention: #7d4e00;
+	--color-attention-background: #fff8c5;
+	--color-attention-border: #d4a72c;
+
 	/*
 	 * Code coloured by language, as GitHub colours it; each keeps a contrast of
 	 * at least 4.5 to 1 on every background code is drawn on, added and removed
@@ -25,21 +97,6 @@
 	--color-code-function: #6639ba;
 	--color-code-constant: #0550ae;
 	--color-code-parameter: #953800;
-	--color-attention-background: #fff8c5;
-	--color-attention-border: #d4a72c;
-	--color-danger-background: #ffebe9;
-	--color-danger-border: #ff818266;
-	--color-info-background: #ddf4ff;
-	--color-info-border: #54aeff66;
-	--color-accent: #0969da;
-	--color-button: #f6f8fa;
-	--color-button-hover: #eff2f5;
-	--color-danger-button: #cf222e;
-	--color-on-danger-button: #ffffff;
-	--color-primary-button: #1f883d;
-	--color-primary-button-hover: #1c8139;
-	--color-on-primary-button: #ffffff;
-	--color-selected-button: #ddf4ff;
 	/*
 	 * A search's matches; the one the person is on is outlined too, so colour is
 	 * not all that tells it. Code's colours keep 4.5 to 1 on both, on every row.
@@ -47,13 +104,6 @@
 	--color-match: #fff8c5;
 	--color-match-current: #fff1a8;
 	--color-match-current-border: #9a6700;
-	/*
-	 * Only the fonts bundled with the app (src/routes/+layout.svelte imports them),
-	 * so text looks the same on every machine and the journey screenshots are
-	 * reproducible. No system family is listed, not even a generic one.
-	 */
-	--font-body: 'Inter';
-	--font-code: 'JetBrains Mono';
 	/*
 	 * A light checked ground, the same in both themes, for the picture of the
 	 * pixels that changed, whose faded image is pale and must be read on light.
@@ -68,36 +118,42 @@
 		--color-muted: #9198a1;
 		--color-background: #0d1117;
 		--color-subtle: #151b23;
+		--color-hover: #262c36;
 		--color-border: #3d444d;
-		--color-link: #4493f8;
-		--color-focus: #1f6feb;
+		--color-backdrop: #00000099;
+		--shadow: 0 2px 10px #00000066;
+
+		--color-primary: #238636;
+		--color-primary-hover: #1d7330;
 		--color-added: #3fb950;
-		--color-removed: #f85149;
 		--color-diff-added: #2ea04326;
 		--color-diff-added-gutter: #3fb9504d;
+
+		--color-danger: #cf2f2c;
+		--color-danger-hover: #b62324;
+		--color-danger-background: #f8514926;
+		--color-danger-border: #f8514966;
+		--color-removed: #ff7b72;
 		--color-diff-removed: #f851491a;
 		--color-diff-removed-gutter: #f851494d;
+
+		--color-accent: #4493f8;
+		--color-chosen: #388bfd26;
+
+		--color-agent: #ab7df8;
+		--color-agent-background: #ab7df826;
+		--color-agent-border: #8957e5;
+
+		--color-attention: #e3b341;
+		--color-attention-background: #bb800926;
+		--color-attention-border: #bb800966;
+
 		--color-code-keyword: #ff7b72;
 		--color-code-string: #a5d6ff;
 		--color-code-comment: #9198a1;
 		--color-code-function: #d2a8ff;
 		--color-code-constant: #79c0ff;
 		--color-code-parameter: #ffa657;
-		--color-attention-background: #bb800926;
-		--color-attention-border: #bb800966;
-		--color-danger-background: #f8514926;
-		--color-danger-border: #f8514966;
-		--color-info-background: #388bfd1a;
-		--color-info-border: #388bfd66;
-		--color-accent: #4493f8;
-		--color-button: #212830;
-		--color-button-hover: #262c36;
-		--color-danger-button: #da3633;
-		--color-on-danger-button: #ffffff;
-		--color-primary-button: #238636;
-		--color-primary-button-hover: #29903b;
-		--color-on-primary-button: #ffffff;
-		--color-selected-button: #388bfd26;
 		--color-match: #bb80091a;
 		--color-match-current: #3a2a00;
 		--color-match-current-border: #e3b341;
@@ -109,19 +165,45 @@ html {
 	color: var(--color-text);
 	font-family: var(--font-body);
 	line-height: 1.5;
+	accent-color: var(--color-accent);
 	/* Only the weights and styles that are bundled; never a faked bold or italic. */
 	font-synthesis: none;
 }
 
-/*
- * Browsers draw form controls in their own font, not the page's. These inherit
- * it, like everything else (the journey font check fails a control that does not).
- */
-button,
-input,
-select,
-textarea {
-	font: inherit;
+body {
+	margin: 0;
+	font-size: var(--size-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+	margin: 0 0 var(--space-4);
+	font-size: var(--size-body);
+	font-weight: var(--weight-semibold);
+}
+
+h1 {
+	margin-bottom: var(--space-8);
+	font-size: var(--size-title);
+	line-height: 1.3;
+}
+
+h2 {
+	font-size: var(--size-large);
+}
+
+p {
+	margin: 0 0 var(--space-8);
+}
+
+b,
+strong,
+th {
+	font-weight: var(--weight-semibold);
 }
 
 code,
@@ -129,35 +211,112 @@ kbd,
 pre,
 samp {
 	font-family: var(--font-code);
+	font-size: var(--size-code);
+	line-height: var(--line-code);
 }
 
-body {
-	margin: 0;
+pre code {
+	font: inherit;
 }
 
-a {
-	color: var(--color-link);
-}
-
+/*
+ * The focus ring. A heading given the focus by the page, so a screen reader
+ * says where it is, is only as wide as its words, so the ring is too; in a
+ * dialog, opening is what shows where the focus went, so it needs none.
+ */
 :focus-visible {
-	outline: 2px solid var(--color-focus);
+	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 }
 
+:is(h1, h2, h3)[tabindex='-1'] {
+	width: fit-content;
+}
+
+dialog > h2[tabindex='-1']:focus {
+	outline: none;
+}
+
+a {
+	color: var(--color-accent);
+	text-underline-offset: 2px;
+}
+
+/* A link whose place says what it is, such as a name in a list of them. */
+a.quiet {
+	color: inherit;
+	text-decoration: none;
+}
+
+a.quiet:hover {
+	text-decoration: underline;
+}
+
+/*
+ * Buttons: plain, with an edge, unless they say otherwise. A primary one is the
+ * next thing to do, at most one on a screen; a quiet one has no edge; danger
+ * deletes; small is for what stands among lines or on a line of text.
+ */
 button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-8);
 	cursor: pointer;
-	padding: 0.3rem 0.9rem;
+	padding: var(--space-4) var(--space-12);
 	border: 1px solid var(--color-border);
-	border-radius: 6px;
-	background: var(--color-button);
+	border-radius: var(--radius);
+	background: var(--color-subtle);
 	color: var(--color-text);
-	font-weight: 700;
-	font-size: 0.875rem;
+	font-family: var(--font-body);
+	font-size: var(--size-body);
+	font-weight: var(--weight-semibold);
 	line-height: 1.5;
 }
 
 button:hover {
-	background: var(--color-button-hover);
+	background: var(--color-hover);
+}
+
+button.small {
+	padding: var(--space-2) var(--space-8);
+	font-size: var(--size-small);
+}
+
+button.quiet {
+	border-color: transparent;
+	background: none;
+	font-weight: var(--weight-regular);
+}
+
+button.quiet:hover {
+	background: var(--color-hover);
+}
+
+button.primary {
+	background: var(--color-primary);
+	border-color: var(--color-primary);
+	color: var(--color-on-primary);
+}
+
+button.primary:hover {
+	background: var(--color-primary-hover);
+}
+
+button.danger {
+	background: var(--color-danger);
+	border-color: var(--color-danger);
+	color: var(--color-on-danger);
+}
+
+button.danger:hover {
+	background: var(--color-danger-hover);
+}
+
+/* A choice that is on: one of a switch's, or a toggle by itself. */
+button[aria-pressed='true'] {
+	background: var(--color-chosen);
+	border-color: var(--color-accent);
 }
 
 button:disabled,
@@ -170,23 +329,240 @@ button[aria-disabled='true'] {
  * A primary button that cannot be pressed: faded, it is white on pale green,
  * which is hard to read in either theme. It is drawn as a plain button with
  * quiet text and a dashed edge instead, so it reads and is plainly not
- * pressable, by more than its colour. (Each page styles its own `.primary`.)
+ * pressable, by more than its colour.
  */
 button.primary:disabled,
-button.primary[aria-disabled='true'],
-button.primary:disabled:hover,
-button.primary[aria-disabled='true']:hover {
-	background: var(--color-button);
+button.primary[aria-disabled='true'] {
+	background: var(--color-subtle);
 	border: 1px dashed var(--color-muted);
 	color: var(--color-muted);
 	opacity: 1;
 	cursor: not-allowed;
 }
 
-button.danger {
-	background: var(--color-danger-button);
-	border-color: var(--color-danger-button);
-	color: var(--color-on-danger-button);
+/* Two or more choices side by side, one of them on. */
+.switch {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.switch button {
+	border-radius: 0;
+	font-weight: var(--weight-regular);
+}
+
+.switch button:first-child {
+	border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.switch button:last-child {
+	border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.switch button + button {
+	margin-left: -1px;
+}
+
+/* The edge of the one that is on is drawn over its neighbours'. */
+.switch button[aria-pressed='true'] {
+	position: relative;
+}
+
+/* What can be done here: in a dialog at its foot, on the right, the main one last. */
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8);
+	margin: var(--space-8) 0 0;
+}
+
+dialog > .actions {
+	flex: none;
+	justify-content: flex-end;
+	margin-top: var(--space-16);
+}
+
+/*
+ * Browsers draw form controls in their own font, not the page's. These take
+ * it, like everything else (the journey font check fails a control that does not).
+ */
+input,
+select,
+textarea {
+	font: inherit;
+}
+
+textarea,
+input:not([type='checkbox'], [type='radio'], [type='range']) {
+	box-sizing: border-box;
+	padding: var(--space-4) var(--space-8);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-background);
+	color: var(--color-text);
+}
+
+textarea {
+	resize: vertical;
+}
+
+input:is([type='checkbox'], [type='radio']) {
+	flex: none;
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+}
+
+/* A field's label above it. */
+.label {
+	font-weight: var(--weight-semibold);
+}
+
+/* A tick box or a radio button and its words. */
+.tick {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-8);
+	cursor: pointer;
+}
+
+/* A few words about the thing they are beside; `attention` for what must not be missed. */
+.chip {
+	padding: 0 var(--space-8);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-round);
+	background: var(--color-background);
+	color: var(--color-muted);
+	font-size: var(--size-small);
+	font-weight: var(--weight-regular);
+}
+
+a.chip {
+	color: var(--color-accent);
+	text-decoration: none;
+}
+
+a.chip:hover {
+	text-decoration: underline;
+}
+
+.chip.attention {
+	border-color: var(--color-attention-border);
+	background: var(--color-attention-background);
+	color: var(--color-attention);
+}
+
+kbd {
+	padding: 0 var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-small);
+	background: var(--color-background);
+	color: var(--color-muted);
+	font-size: var(--size-small);
+	font-weight: var(--weight-regular);
+}
+
+.primary kbd {
+	border-color: currentColor;
+	background: none;
+	color: inherit;
+}
+
+/* Points at what its button opens: across while closed, down while open. */
+.chevron {
+	flex: none;
+	width: 0.4rem;
+	height: 0.4rem;
+	border: solid currentColor;
+	border-width: 0 2px 2px 0;
+	transform: rotate(-45deg);
+}
+
+[aria-expanded='true'] > .chevron {
+	transform: rotate(45deg);
+}
+
+/* Something with an edge of its own. */
+.card {
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-background);
+}
+
+/* A list without marks; as a card, its items are divided by lines. */
+.bare {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.bare.card > li + li {
+	border-top: 1px solid var(--color-border);
+}
+
+dialog {
+	box-sizing: border-box;
+	max-height: calc(100% - var(--space-32));
+	padding: var(--space-16);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-background);
+	color: var(--color-text);
+	/* A dialog opened from among lines of code is still the page's own. */
+	font-family: var(--font-body);
+	font-size: var(--size-body);
+	line-height: 1.5;
+}
+
+dialog::backdrop {
+	background: var(--color-backdrop);
+}
+
+dialog > h2 {
+	margin-bottom: var(--space-8);
+}
+
+.muted {
+	color: var(--color-muted);
+}
+
+.problem {
+	color: var(--color-removed);
+}
+
+/* The path of a file. */
+.path {
+	font-family: var(--font-code);
+	font-size: var(--size-code);
+	line-height: var(--line-code);
+	overflow-wrap: anywhere;
+}
+
+/* A character that cannot be seen, written out; a tab; white space at a line's end. */
+.escape {
+	padding: 0 1px;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-small);
+	color: var(--color-muted);
+	font-family: var(--font-code);
+}
+
+.code .tab {
+	position: relative;
+}
+
+.code .tab::before {
+	content: '»';
+	position: absolute;
+	left: 0;
+	color: var(--color-muted);
+	opacity: 0.6;
+}
+
+.code .trailing {
+	background: var(--color-danger-background);
+	box-shadow: inset 0 -2px 0 var(--color-removed);
 }
 
 /* A search's matches, on code and on paths (`search/marks.ts`). */

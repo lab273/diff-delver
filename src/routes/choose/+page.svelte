@@ -356,7 +356,7 @@
 	{/if}
 
 	{#if fetched !== undefined}
-		<section class="remote" aria-label="Your copy and its remote">
+		<section class="remote card" aria-label="Your copy and its remote">
 			<p class="fetched">{fetched}</p>
 			<button type="button" aria-disabled={checking} onclick={checkRemotes}>
 				{describeCheckButton(loaded.remotes)}
@@ -387,7 +387,7 @@
 		<section class="pulls" aria-labelledby="pulls-heading">
 			<h2 id="pulls-heading">Pull requests on GitHub</h2>
 			<div class="pulls-bar">
-				<p class="quiet">
+				<p class="muted">
 					{pulls === undefined
 						? `${gitHub.remote} is ${gitHub.repository} on GitHub. Open one of its pull requests as a Delve; diff delver asks GitHub only when you press the button.`
 						: pulls.summary}
@@ -411,12 +411,12 @@
 				</Notice>
 			{/if}
 			{#if pulls !== undefined && pulls.pulls.length > 0}
-				<ul class="rows pull-rows">
+				<ul class="rows pull-rows bare card">
 					{#each pulls.pulls as pull (pull.number)}
 						<li>
 							<button
 								type="button"
-								class="pull"
+								class="pull quiet"
 								aria-disabled={openingPull !== undefined || opening}
 								onclick={() => {
 									void openPull(pull.source, pull.number);
@@ -424,7 +424,7 @@
 							>
 								<span class="subject">
 									<VisibleText text={pull.title} />
-									{#if pull.draft}<span class="tag">Draft</span>{/if}
+									{#if pull.draft}<span class="chip">Draft</span>{/if}
 								</span>
 								<span class="row-details">{pull.details}</span>
 							</button>
@@ -432,7 +432,7 @@
 					{/each}
 				</ul>
 				{#if pulls.more}
-					<p class="quiet">
+					<p class="muted">
 						GitHub has more. To review another, run <code>diff-delver open</code> with its address in
 						this repository.
 					</p>
@@ -444,7 +444,7 @@
 	<div class="columns">
 		<section class="branches" aria-labelledby="branches-heading">
 			<h2 id="branches-heading">Branches</h2>
-			<label class="find">
+			<label class="find label">
 				<span>Find a branch</span>
 				<input type="search" bind:value={find} oninput={findBranches} autocomplete="off" />
 			</label>
@@ -452,7 +452,7 @@
 				{#if findProblem !== ''}
 					<p class="problem">{findProblem}</p>
 				{:else if branches.length === 0}
-					<p class="quiet">
+					<p class="muted">
 						{find.trim() === ''
 							? describeNoBranches(loaded.noCommits)
 							: 'No branch has that in its name.'}
@@ -475,9 +475,9 @@
 								<span class="branch-text">
 									<span class="branch-name">
 										<VisibleText text={branchName(listed.ref)} />
-										{#if place !== undefined}<span class="tag">{place}</span>{/if}
-										{#if listed.current}<span class="tag">Checked out</span>{/if}
-										{#if listed.main}<span class="tag">Main branch</span>{/if}
+										{#if place !== undefined}<span class="chip">{place}</span>{/if}
+										{#if listed.current}<span class="chip">Checked out</span>{/if}
+										{#if listed.main}<span class="chip">Main branch</span>{/if}
 									</span>
 									<span class="branch-details">
 										{#if listed.ahead !== null && main !== undefined && !listed.main}
@@ -490,7 +490,7 @@
 						{/each}
 					</fieldset>
 					{#if matching > branches.length}
-						<p class="quiet">
+						<p class="muted">
 							Showing {formatCount(branches.length)} of {formatCount(matching)} branches. Type part of
 							a name to find another.
 						</p>
@@ -504,25 +504,26 @@
 				{@const place = describeBranchPlace(branch, remotes)}
 				<h2 id="commits-heading">
 					Commits on <VisibleText text={branchName(branch)} />
-					{#if place !== undefined}<span class="tag">{place}</span>{/if}
+					{#if place !== undefined}<span class="chip">{place}</span>{/if}
 				</h2>
 				{#if main !== undefined && !isMain && chosen?.ahead != null}
 					{#if chosen.ahead > 0}
 						<button
 							type="button"
-							class="primary whole"
+							class="whole"
+							class:primary={count === 0}
 							aria-disabled={opening}
 							onclick={reviewWholeBranch}
 						>
 							{describeWholeBranch(main, chosen.ahead, remotes)}
 						</button>
-						<p class="quiet">Or tick commits below to review only those.</p>
+						<p class="muted">Or tick commits below to review only those.</p>
 					{:else}
-						<p class="quiet">{describeNothingAhead(branch, main, remotes)}</p>
+						<p class="muted">{describeNothingAhead(branch, main, remotes)}</p>
 					{/if}
 				{/if}
 
-				<div class="chosen-bar" aria-label="Ticked commits" role="region">
+				<div class="chosen-bar card" aria-label="Ticked commits" role="region">
 					<p role="status" aria-busy={measuring}>
 						{describeSelection(rows, selection, size)}{measuring ? '…' : ''}
 					</p>
@@ -549,7 +550,7 @@
 				{#if commitsProblem !== ''}
 					<p class="problem">{commitsProblem}</p>
 				{/if}
-				<ol class="rows">
+				<ol class="rows bare card">
 					{#each rows as row, index (row.commit)}
 						{#if index === forkAt && index > 0 && main !== undefined}
 							<li class="fork">{describeForkPoint(branch, main, remotes)}</li>
@@ -565,10 +566,10 @@
 								/>
 								<span class="row-text">
 									<span class="subject">
-										{#if row.subject.trim() === ''}<span class="quiet">
+										{#if row.subject.trim() === ''}<span class="muted">
 												No message
 											</span>{:else}<VisibleText text={row.subject} />{/if}
-										{#if row.merge}<span class="tag">Merge</span>{/if}
+										{#if row.merge}<span class="chip">Merge</span>{/if}
 									</span>
 									<span class="row-details">
 										<code>{row.commit.slice(0, 7)}</code>
@@ -603,7 +604,7 @@
 					{/each}
 				</ol>
 				{#if rows.length === 0 && commitsProblem === '' && !loadingCommits}
-					<p class="quiet">This branch has no commits.</p>
+					<p class="muted">This branch has no commits.</p>
 				{/if}
 				{#if next !== null}
 					<button
@@ -622,30 +623,22 @@
 {/if}
 
 <style>
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.75rem;
-	}
-
 	h2 {
-		font-size: 1.125rem;
-		margin: 0 0 0.5rem;
+		margin-bottom: var(--space-8);
 	}
 
 	.lead {
-		margin: 0 0 1rem;
+		margin-bottom: var(--space-16);
 	}
 
 	.remote {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		gap: var(--space-4) var(--space-16);
 		background: var(--color-subtle);
-		padding: 0.5rem 1rem;
-		margin: 0 0 1.5rem;
+		padding: var(--space-8) var(--space-12);
+		margin: 0 0 var(--space-24);
 	}
 
 	.fetched {
@@ -662,13 +655,13 @@
 	}
 
 	.checked p {
-		margin: 0.25rem 0;
+		margin: var(--space-4) 0;
 	}
 
 	.columns {
 		display: grid;
 		grid-template-columns: minmax(14rem, 18rem) 1fr;
-		gap: 1.5rem;
+		gap: var(--space-24);
 		align-items: start;
 	}
 
@@ -680,19 +673,12 @@
 
 	.find {
 		display: grid;
-		gap: 0.25rem;
-		margin-bottom: 0.75rem;
-		font-size: 0.875rem;
-		font-weight: 700;
+		gap: var(--space-4);
+		margin-bottom: var(--space-12);
 	}
 
 	.find input {
-		font-weight: 400;
-		padding: 0.3rem 0.5rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
+		font-weight: var(--weight-regular);
 	}
 
 	fieldset {
@@ -700,24 +686,26 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: 0.25rem;
+		gap: var(--space-4);
 	}
 
 	.branch {
 		display: flex;
-		gap: 0.5rem;
+		gap: var(--space-8);
 		align-items: flex-start;
-		padding: 0.4rem 0.5rem;
-		border-radius: 6px;
+		padding: var(--space-8);
+		border-radius: var(--radius);
 		cursor: pointer;
 	}
 
 	.branch.chosen {
-		background: var(--color-selected-button);
+		background: var(--color-chosen);
 	}
 
-	.branch input {
-		margin-top: 0.3rem;
+	/* Level with the first line of words beside it. */
+	.branch input,
+	.row input {
+		margin-top: var(--space-2);
 	}
 
 	.branch-text,
@@ -727,64 +715,40 @@
 	}
 
 	.branch-name {
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 		overflow-wrap: anywhere;
 	}
 
 	.branch-details,
 	.row-details {
 		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 	}
 
 	.row-details {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.75rem;
+		gap: 0 var(--space-12);
 	}
 
-	.tag {
+	.row-details code {
+		font-size: inherit;
+	}
+
+	/* After the chip, not before it, so one that wraps starts level with the name. */
+	.chip {
 		display: inline-block;
-		/* After the tag, not before it, so a tag that wraps starts level with the name. */
-		margin-right: 0.25rem;
-		font-size: 0.75rem;
-		font-weight: 700;
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.5rem;
-		color: var(--color-muted);
+		margin-right: var(--space-4);
 		vertical-align: 1px;
 	}
 
-	.quiet {
-		color: var(--color-muted);
-		font-size: 0.875rem;
-	}
-
-	.problem {
-		color: var(--color-removed);
-	}
-
 	.note {
-		margin: 0.25rem 0 0;
-		font-size: 0.875rem;
-	}
-
-	.primary {
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
+		margin: var(--space-4) 0 0;
 	}
 
 	.whole {
-		display: block;
 		width: 100%;
-		margin: 0 0 0.25rem;
-		padding: 0.5rem 0.9rem;
+		margin: 0 0 var(--space-4);
 	}
 
 	.chosen-bar {
@@ -794,18 +758,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		padding: 0.5rem 0.75rem;
-		margin: 0.75rem 0;
+		gap: var(--space-8) var(--space-16);
+		padding: var(--space-8) var(--space-12);
+		margin: var(--space-12) 0;
 	}
 
 	.chosen-bar p[role='status'] {
 		margin: 0;
 		flex: 1 1 16rem;
-		font-size: 0.875rem;
 	}
 
 	.chosen-bar .note {
@@ -814,35 +774,23 @@
 	}
 
 	.rows {
-		list-style: none;
-		margin: 0 0 1rem;
-		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-	}
-
-	.rows li + li {
-		border-top: 1px solid var(--color-border);
+		margin: 0 0 var(--space-16);
 	}
 
 	.row label {
 		display: flex;
-		gap: 0.6rem;
+		gap: var(--space-8);
 		align-items: flex-start;
-		padding: 0.5rem 0.75rem;
+		padding: var(--space-8) var(--space-12);
 		cursor: pointer;
 	}
 
-	.row input {
-		margin-top: 0.3rem;
-	}
-
 	.row.ticked {
-		background: var(--color-selected-button);
+		background: var(--color-chosen);
 	}
 
 	.subject {
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 		overflow-wrap: anywhere;
 	}
 
@@ -851,14 +799,14 @@
 	}
 
 	.pulls {
-		margin: 0 0 1.5rem;
+		margin: 0 0 var(--space-24);
 	}
 
 	.pulls-bar {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.25rem 1rem;
+		gap: var(--space-4) var(--space-16);
 	}
 
 	.pulls-bar p {
@@ -867,30 +815,22 @@
 	}
 
 	.pull-rows {
-		margin-top: 0.75rem;
+		margin-top: var(--space-12);
 	}
 
 	.pull {
 		display: grid;
 		width: 100%;
+		justify-content: start;
+		gap: 0;
+		padding: var(--space-8) var(--space-12);
 		text-align: left;
-		border: 0;
-		border-radius: 0;
-		background: transparent;
-		padding: 0.5rem 0.75rem;
-		font: inherit;
-		color: inherit;
-		cursor: pointer;
-	}
-
-	.pull:hover {
-		background: var(--color-subtle);
 	}
 
 	.fork {
-		padding: 0.4rem 0.75rem;
+		padding: var(--space-8) var(--space-12);
 		background: var(--color-subtle);
 		color: var(--color-muted);
-		font-size: 0.8125rem;
+		font-size: var(--size-small);
 	}
 </style>

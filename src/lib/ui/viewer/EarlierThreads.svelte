@@ -85,11 +85,11 @@
 		<kbd aria-hidden="true">p</kbd> goes to the next one open.
 	</p>
 	{#if short.length > 0}
-		<ul>
+		<ul class="bare">
 			{#each short as thread (thread.id)}
 				{@const resolution = comments.resolutionOf(thread.id)}
 				<li>
-					<span class="status" class:changed={thread.status === 'changed'}>
+					<span class="chip" class:attention={thread.status === 'changed'}>
 						{resolution === true ? 'Resolved in this review' : threadStatusWords(thread.status)}
 					</span>
 					<span>{describeThreadStart(thread)}</span>
@@ -99,6 +99,7 @@
 					{/if}
 					<button
 						type="button"
+						class="small"
 						aria-label="Go to the {describeThreadStart(thread).toLowerCase()} on {thread.at === null
 							? ''
 							: `${shownPath(thread.at.path)}, ${describeCommentLines(thread.at)}`}"
@@ -108,7 +109,7 @@
 					>
 						Go to its lines
 					</button>
-					{#if teaser(thread) !== ''}<span class="teaser">“{teaser(thread)}”</span>{/if}
+					{#if teaser(thread) !== ''}<span class="teaser muted">“{teaser(thread)}”</span>{/if}
 				</li>
 			{/each}
 		</ul>
@@ -120,71 +121,28 @@
 
 <style>
 	.earlier {
-		margin-block: 0.75rem;
-		font-size: 0.875rem;
-	}
-
-	h2 {
-		margin: 0;
-		font-size: 1rem;
+		margin-block: var(--space-12);
 	}
 
 	p {
-		margin: 0.2rem 0 0;
-		max-width: 46rem;
-	}
-
-	.muted {
-		color: var(--color-muted);
+		margin: var(--space-4) 0 0;
+		max-width: var(--measure);
 	}
 
 	ul {
-		margin: 0.4rem 0 0;
-		padding: 0;
-		list-style: none;
+		margin-top: var(--space-8);
 	}
 
 	li {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.2rem 0.6rem;
-		max-width: 46rem;
-		padding: 0.2rem 0;
-	}
-
-	.status {
-		padding: 0 0.4rem;
-		border: 1px solid var(--color-border);
-		border-radius: 999px;
-	}
-
-	.status.changed {
-		border-color: var(--color-attention-border);
-		background: var(--color-attention-background);
-	}
-
-	.path {
-		font-family: var(--font-code);
-		overflow-wrap: anywhere;
+		align-items: center;
+		gap: var(--space-2) var(--space-8);
+		max-width: var(--measure);
+		padding: var(--space-4) 0;
 	}
 
 	.teaser {
 		flex-basis: 100%;
-		color: var(--color-muted);
-	}
-
-	li button {
-		padding: 0.1rem 0.6rem;
-		font-size: 0.8125rem;
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-size: 0.75rem;
-		background: var(--color-subtle);
 	}
 </style>

@@ -130,7 +130,7 @@
 
 <form
 	bind:this={form}
-	class="box"
+	class="box card"
 	class:docked
 	class:inside={where === 'comment' || where === 'listed'}
 	data-writing-comment
@@ -141,20 +141,20 @@
 		void save();
 	}}
 >
-	<p class="where">
+	<p class="where muted">
 		<strong>{title}</strong>
 		{#if docked}<span class="path"><PathText path={anchor.path} /></span>{/if}
 		<span>{lines}</span>
 		{#if docked && waiting}<span>Version {writing.place.version}</span>{/if}
 	</p>
 	{#if waiting}
-		<p class="note">
+		<p class="muted">
 			These lines are in version {writing.place.version}, and this page now shows version {version}.
 			To keep what you wrote, press the number of a line here, or press <kbd>c</kbd> on one: it moves
 			there with your words.
 		</p>
 	{:else if where === 'waiting'}
-		<p class="note">
+		<p class="muted">
 			{editing ? 'The comment it changes is' : 'Its lines are'} not on the page now, so it waits here.
 			You can still save it.
 		</p>
@@ -177,7 +177,7 @@
 		</p>
 	{/if}
 	{#if writing.changedElsewhere && writing.editing !== undefined}
-		<div class="note">
+		<div class="muted">
 			<p>Its words now, as changed elsewhere. Saving again puts yours in their place:</p>
 			<div class="other"><CommentWords words={writing.editing.body} /></div>
 		</div>
@@ -187,35 +187,33 @@
 		<p class="problem" role="alert">{writing.problem}</p>
 	{/if}
 	{#if !open}
-		<p class="note">This Delve is closed, so nothing can be saved. Reopen it to save this.</p>
+		<p class="muted">This Delve is closed, so nothing can be saved. Reopen it to save this.</p>
 	{/if}
 	<div class="actions">
 		<button type="submit" class="primary" aria-disabled={blocked}>
 			{writing.saving ? 'Saving…' : flag ? 'Save words' : editing ? 'Save changes' : 'Save comment'}
 		</button>
 		{#if behind}
-			<button type="button" onclick={showNewer}>Show the new version</button>
+			<button type="button" class="quiet" onclick={showNewer}>Show the new version</button>
 		{/if}
-		<button type="button" aria-disabled={writing.saving} onclick={discard}>
+		<button type="button" class="quiet" aria-disabled={writing.saving} onclick={discard}>
 			{editing ? 'Cancel' : 'Discard'}
 		</button>
-		{#if !editing}<span class="private">A private draft: only you see it.</span>{/if}
+		{#if !editing}<span class="private muted">A private draft: only you see it.</span>{/if}
 	</div>
 </form>
 
 <style>
 	.box {
 		display: grid;
-		gap: 0.4rem;
-		max-width: 46rem;
-		margin: 0.5rem 0.75rem;
-		scroll-margin-block: 4rem 0.75rem;
-		padding: 0.6rem 0.75rem;
-		border: 1px solid var(--color-accent);
-		border-radius: 6px;
-		background: var(--color-background);
+		gap: var(--space-8);
+		max-width: var(--measure);
+		margin: var(--space-8) var(--space-12);
+		scroll-margin-block: var(--clear-top) var(--space-12);
+		padding: var(--space-8) var(--space-12);
+		border-color: var(--color-accent);
 		font-family: var(--font-body);
-		font-size: 0.875rem;
+		font-size: var(--size-body);
 		line-height: 1.5;
 	}
 
@@ -229,90 +227,38 @@
 		padding: 0;
 		border: 0;
 		max-width: none;
+		background: none;
 	}
 
-	p {
+	p,
+	.actions {
 		margin: 0;
 	}
 
 	.where {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 0.6rem;
-		color: var(--color-muted);
+		gap: 0 var(--space-8);
+		font-size: var(--size-small);
 	}
 
 	.where strong {
 		color: var(--color-text);
 	}
 
-	.path {
-		font-family: var(--font-code);
-		font-size: 0.8125rem;
-		overflow-wrap: anywhere;
-	}
-
-	.note {
-		color: var(--color-muted);
-	}
-
 	label {
 		display: grid;
-		gap: 0.2rem;
-	}
-
-	.label {
-		font-weight: 700;
-	}
-
-	textarea {
-		color: inherit;
-		background: var(--color-background);
-		border: 1px solid var(--color-border);
-		border-radius: 0.25rem;
-		padding: 0.35rem 0.5rem;
-		resize: vertical;
-	}
-
-	.problem {
-		color: var(--color-removed);
+		gap: var(--space-4);
 	}
 
 	.other {
-		margin-top: 0.2rem;
-		padding-left: 0.6rem;
+		margin-top: var(--space-4);
+		padding-left: var(--space-12);
 		border-left: 3px solid var(--color-border);
 		color: var(--color-text);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.primary {
-		background: var(--color-primary-button);
-		border-color: var(--color-primary-button);
-		color: var(--color-on-primary-button);
-	}
-
-	.primary:hover {
-		background: var(--color-primary-button-hover);
-	}
-
 	.private {
-		color: var(--color-muted);
-		font-size: 0.8125rem;
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		font-size: 0.8125rem;
-		background: var(--color-subtle);
+		font-size: var(--size-small);
 	}
 </style>

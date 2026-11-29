@@ -56,7 +56,7 @@
 	</Notice>
 {:else if data.listed.value.diffs.length === 0}
 	<section class="empty" aria-labelledby="first-step">
-		<p>No Delves yet.</p>
+		<p class="muted">No Delves yet.</p>
 		<h2 id="first-step">Start a Delve</h2>
 		<p>In a terminal, go to a git repository with changes and run:</p>
 		<CopyCommand command={RUN_COMMAND} label="Copy the command" />
@@ -68,23 +68,25 @@
 {:else}
 	{@const now = data.listed.value.now}
 	{@const repositories = data.listed.value.repositories}
-	<ul class="diffs">
+	<ul class="diffs bare card">
 		{#each data.listed.value.diffs as diff, index (diff.kind === 'diff' ? diff.id : `damaged-${String(index)}`)}
 			<li>
-				{#if diff.kind === 'diff'}
-					<DelveEntry {diff} {now} folder={folderToShow(diff, repositories)} />
-				{:else}
-					<div class="line">
-						<span class="title">A Delve that cannot be read</span>
-						<span class="state damaged">Damaged</span>
-					</div>
-					<p class="details">{diff.problem}</p>
-				{/if}
+				<div class="entry">
+					{#if diff.kind === 'diff'}
+						<DelveEntry {diff} {now} folder={folderToShow(diff, repositories)} />
+					{:else}
+						<div class="line">
+							<span class="title">A Delve that cannot be read</span>
+							<span class="chip attention">Damaged</span>
+						</div>
+						<p class="details muted">{diff.problem}</p>
+					{/if}
+				</div>
 				{#if data.canReview && diff.id !== null}
 					{@const id = diff.id}
 					<button
 						type="button"
-						class="delete"
+						class="small"
 						aria-label="Delete {nameOf(diff)}"
 						onclick={() => {
 							problem = '';
@@ -105,12 +107,12 @@
 	</p>
 	<section class="open-more" aria-labelledby="open-more-heading">
 		<h2 id="open-more-heading">Open something else</h2>
-		<ul>
+		<ul class="bare">
 			{#each repositories as repository (repository.directory)}
 				<li><ChooseLink {repository} /></li>
 			{/each}
 		</ul>
-		<p class="more">
+		<p class="more muted">
 			For a repository that is not here yet, run <code>{RUN_COMMAND}</code> in it.
 		</p>
 	</section>
@@ -125,114 +127,53 @@
 />
 
 <style>
-	h1 {
-		margin: 0 0 1rem;
-		font-size: 1.75rem;
-	}
-
-	h1:focus {
-		outline: none;
-	}
-
 	.status {
 		margin: 0;
 	}
 
 	.status:not(:empty) {
-		margin-bottom: 1rem;
+		margin-bottom: var(--space-16);
 	}
 
 	.storage {
-		margin: 0.75rem 0 0;
-		font-size: 0.875rem;
+		margin: var(--space-12) 0 0;
 	}
 
-	.open-more h2 {
-		font-size: 1.125rem;
-		margin: 1.5rem 0 0.5rem;
-	}
-
-	.open-more ul {
-		list-style: none;
-		margin: 0;
-		padding: 0;
+	h2 {
+		margin: var(--space-24) 0 var(--space-8);
 	}
 
 	.open-more li + li {
-		margin-top: 0.25rem;
+		margin-top: var(--space-4);
 	}
 
 	.more {
-		margin: 0.75rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.875rem;
-	}
-
-	.empty h2 {
-		font-size: 1.25rem;
-		margin: 1.5rem 0 0.5rem;
-	}
-
-	.empty p {
-		margin: 0.5rem 0;
-	}
-
-	.empty > p:first-child {
-		color: var(--color-muted);
-	}
-
-	.diffs {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
+		margin: var(--space-12) 0 0;
 	}
 
 	.diffs li {
-		position: relative;
-		padding: 0.75rem 7rem 0.75rem 1rem;
+		display: flex;
+		align-items: flex-start;
+		gap: var(--space-16);
+		padding: var(--space-12) var(--space-16);
 	}
 
-	.diffs li + li {
-		border-top: 1px solid var(--color-border);
+	.entry {
+		flex: 1;
+		min-width: 0;
 	}
 
 	.line {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: var(--space-8);
 	}
 
 	.title {
-		font-weight: 700;
-	}
-
-	.state {
-		font-size: 0.75rem;
-		font-weight: 700;
-		border: 1px solid var(--color-border);
-		border-radius: 2rem;
-		padding: 0 0.5rem;
-	}
-
-	.state.damaged {
-		color: var(--color-removed);
-		border-color: var(--color-removed);
+		font-weight: var(--weight-semibold);
 	}
 
 	.details {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 1rem;
-		margin: 0.25rem 0 0;
-		color: var(--color-muted);
-		font-size: 0.875rem;
-	}
-
-	.delete {
-		position: absolute;
-		top: 0.75rem;
-		right: 1rem;
+		margin: var(--space-2) 0 0;
 	}
 </style>

@@ -58,25 +58,5 @@
 <style>
 	dialog {
 		max-width: 30rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
-		padding: 1rem 1.25rem;
-	}
-
-	dialog::backdrop {
-		background: rgb(0 0 0 / 40%);
-	}
-
-	h2 {
-		font-size: 1.125rem;
-		margin: 0 0 0.5rem;
-	}
-
-	.actions {
-		display: flex;
-		gap: 0.5rem;
-		margin-top: 1rem;
 	}
 </style>

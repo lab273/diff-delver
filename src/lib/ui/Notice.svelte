@@ -22,7 +22,7 @@
 	} = $props();
 </script>
 
-<section class="notice {tone}" aria-label={heading}>
+<section class="notice card {tone}" aria-label={heading}>
 	{#if headingId === undefined}
 		<h2>{heading}</h2>
 	{:else}
@@ -36,10 +36,8 @@
 
 <style>
 	.notice {
-		border: 1px solid;
-		border-radius: 6px;
-		padding: 0.75rem 1rem;
-		margin: 1rem 0;
+		padding: var(--space-12) var(--space-16);
+		margin: var(--space-16) 0;
 	}
 
 	.attention {
@@ -48,8 +46,7 @@
 	}
 
 	.info {
-		background: var(--color-info-background);
-		border-color: var(--color-info-border);
+		background: var(--color-subtle);
 	}
 
 	.danger {
@@ -58,17 +55,10 @@
 	}
 
 	h2 {
-		font-size: 1rem;
-		margin: 0 0 0.25rem;
+		font-size: var(--size-body);
 	}
 
 	.notice :global(p) {
-		margin: 0.25rem 0;
-	}
-
-	.actions {
-		display: flex;
-		gap: 0.5rem;
-		margin-top: 0.5rem;
+		margin: var(--space-4) 0 0;
 	}
 </style>

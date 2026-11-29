@@ -99,7 +99,6 @@
 <div class="agent" data-agent-help bind:this={whole}>
 	<button
 		type="button"
-		class="toggle"
 		aria-expanded={open}
 		aria-controls="agent-help-steps"
 		onclick={() => (open = !open)}
@@ -114,7 +113,7 @@
 	{#if open}
 		<section
 			id="agent-help-steps"
-			class="steps"
+			class="steps card"
 			aria-labelledby="agent-help-heading"
 			aria-busy={found === undefined && problem === undefined}
 		>
@@ -152,7 +151,7 @@
 						<fieldset>
 							<legend>Your agent</legend>
 							{#each AGENTS as choice (choice.agent)}
-								<label>
+								<label class="tick">
 									<input
 										type="radio"
 										name="agent-help-agent"
@@ -216,7 +215,7 @@
 						/>
 					</li>
 				</ol>
-				<p class="more">
+				<p class="muted">
 					The sections appear here as the agent makes them. It sorts better with the project’s
 					skill, which setup gives Claude Code and Codex; for another agent,
 					<a href={README_ADDRESS} target="_blank" rel="noopener noreferrer">
@@ -232,87 +231,56 @@
 
 <style>
 	.agent {
-		scroll-margin: 1rem;
-		margin: 0 0 0.75rem;
+		scroll-margin: var(--space-16);
+		margin: 0 0 var(--space-12);
 	}
 
 	.started {
-		margin: 0.5rem 0 0;
-		font-size: 0.875rem;
+		margin: var(--space-8) 0 0;
 	}
 
 	.steps {
-		max-width: 46rem;
-		margin-top: 0.75rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		padding: 0.75rem 1rem 0.25rem;
-		font-size: 0.875rem;
+		max-width: var(--measure);
+		margin-top: var(--space-12);
+		padding: var(--space-12) var(--space-16) var(--space-4);
 	}
 
 	h3 {
-		margin: 0 0 0.5rem;
-		font-size: 1rem;
-	}
-
-	h4 {
-		margin: 0 0 0.25rem;
-		font-size: 0.875rem;
-	}
-
-	p {
-		margin: 0 0 0.5rem;
+		margin-bottom: var(--space-8);
+		font-size: var(--size-large);
 	}
 
 	ol {
 		margin: 0;
-		padding-left: 1.5rem;
+		padding-left: var(--space-24);
 	}
 
 	li {
-		margin-bottom: 0.75rem;
+		margin-bottom: var(--space-16);
 	}
 
 	li::marker {
-		font-weight: 700;
+		font-weight: var(--weight-semibold);
 	}
 
 	fieldset {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1.25rem;
-		margin: 0 0 0.5rem;
+		gap: var(--space-4) var(--space-16);
+		margin: 0 0 var(--space-8);
 		border: 0;
 		padding: 0;
 	}
 
 	legend {
 		float: left;
-		margin-right: 1.25rem;
+		margin-right: var(--space-16);
 		padding: 0;
 		color: var(--color-muted);
 	}
 
-	label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.375rem;
-	}
-
-	label input {
-		margin: 0;
-	}
-
 	.heard {
 		border-left: 3px solid var(--color-border);
-		padding-left: 0.625rem;
-	}
-
-	.more {
-		color: var(--color-muted);
-	}
-
-	.problem {
-		color: var(--color-danger, inherit);
+		padding-left: var(--space-12);
 	}
 </style>

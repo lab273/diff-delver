@@ -29,13 +29,4 @@
 		overflow-wrap: anywhere;
 		tab-size: 4;
 	}
-
-	.escape {
-		border: 1px solid var(--color-border);
-		border-radius: 3px;
-		padding: 0 1px;
-		color: var(--color-muted);
-		font-family: var(--font-code);
-		font-size: 0.875em;
-	}
 </style>

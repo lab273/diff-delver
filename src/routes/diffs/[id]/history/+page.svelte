@@ -34,20 +34,20 @@
 {:else}
 	{@const history = data.history.value}
 	<h1 tabindex="-1">History of {history.title}</h1>
-	<p class="lead">
+	<p class="lead muted">
 		Every version of this Delve and every review you finished, oldest first.
 		<a href={resolve('/diffs/[id]', { id: data.id })}>Back to the Delve</a>
 	</p>
-	<ol class="timeline" aria-label="Versions and reviews">
+	<ol class="timeline bare" aria-label="Versions and reviews">
 		{#each history.entries as entry (entry.kind === 'version' ? `v${entry.version}` : `r${entry.review.number}`)}
 			{#if entry.kind === 'version'}
 				<li class="version" aria-labelledby="version-{entry.version}">
 					<h2 id="version-{entry.version}">
 						Version {entry.version}{entry.version === history.version ? ', the current one' : ''}
 					</h2>
-					<p class="when">
+					<p class="muted">
 						Arrived {describeTimeAgo(entry.arrivedAt, history.now)}
-						<span class="exact">({describeExactTime(entry.arrivedAt)})</span>
+						<span>({describeExactTime(entry.arrivedAt)})</span>
 					</p>
 					<p>{entry.text}</p>
 				</li>
@@ -55,9 +55,9 @@
 				{@const review = entry.review}
 				<li class="review" aria-labelledby="review-{review.number}">
 					<h2 id="review-{review.number}">Review {review.number}</h2>
-					<p class="when">
+					<p class="muted">
 						Finished {describeTimeAgo(review.submittedAt, history.now)} on version {review.version}
-						<span class="exact">({describeExactTime(review.submittedAt)})</span>
+						<span>({describeExactTime(review.submittedAt)})</span>
 					</p>
 					<p>
 						Held {entry.held}.
@@ -99,68 +99,53 @@
 {/if}
 
 <style>
-	h1 {
-		margin: 0 0 0.5rem;
-		font-size: 1.75rem;
-	}
-
 	.lead {
-		margin: 0 0 1rem;
-		color: var(--color-muted);
+		margin-bottom: var(--space-16);
 	}
 
 	.timeline {
-		list-style: none;
-		margin: 0;
-		padding: 0 0 0 1rem;
+		padding-left: var(--space-16);
 		border-left: 2px solid var(--color-border);
-		max-width: 46rem;
+		max-width: var(--measure);
 	}
 
 	.timeline > li {
 		position: relative;
-		margin: 0 0 1.25rem;
-		padding-left: 0.75rem;
+		margin: 0 0 var(--space-24);
+		padding-left: var(--space-12);
 	}
 
 	.timeline > li::before {
 		content: '';
 		position: absolute;
-		left: calc(-1rem - 6px);
+		left: calc(-1 * var(--space-16) - 6px);
 		top: 0.45rem;
 		width: 10px;
 		height: 10px;
-		border-radius: 50%;
+		border-radius: var(--radius-round);
 		background: var(--color-border);
 	}
 
 	.timeline > li.review::before {
-		background: var(--color-link);
+		background: var(--color-accent);
 	}
 
 	h2 {
-		font-size: 1.125rem;
 		margin: 0;
 	}
 
 	p {
-		margin: 0.25rem 0;
-	}
-
-	.when,
-	.exact {
-		color: var(--color-muted);
-		font-size: 0.875rem;
+		margin: var(--space-4) 0;
 	}
 
 	.deliveries {
-		margin: 0.25rem 0;
-		padding-left: 1.25rem;
+		margin: var(--space-4) 0;
+		padding-left: var(--space-16);
 	}
 
 	.links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
+		gap: var(--space-4) var(--space-16);
 	}
 </style>

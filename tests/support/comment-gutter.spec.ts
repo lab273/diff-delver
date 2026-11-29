@@ -450,8 +450,8 @@ test('a click on a line puts the keyboard there, and leaves text being selected 
 		// A click in another file's header, on no control of it, makes that file the one `r` marks.
 		const models = page.getByRole('article', { name: 'app/models.py' });
 		// The first click puts the word selected away, the second says where the reader is.
-		await models.locator('header > .size').click();
-		await models.locator('header > .size').click();
+		await models.locator('header .size').click();
+		await models.locator('header .size').click();
 		await page.keyboard.press('r');
 		await expect(models.getByRole('checkbox', { name: /^Reviewed: / })).toBeChecked();
 		await expect(lexer.getByRole('checkbox', { name: /^Reviewed: / })).not.toBeChecked();

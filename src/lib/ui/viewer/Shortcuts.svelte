@@ -68,38 +68,18 @@
 <style>
 	dialog {
 		max-width: 34rem;
-		border: 1px solid var(--color-border);
-		border-radius: 6px;
-		background: var(--color-background);
-		color: var(--color-text);
-		padding: 1rem 1.25rem;
-	}
-
-	dialog::backdrop {
-		background: rgb(0 0 0 / 40%);
-	}
-
-	h2 {
-		margin: 0 0 0.5rem;
-		font-size: 1.125rem;
-	}
-
-	p {
-		margin: 0 0 0.75rem;
-		color: var(--color-muted);
-		font-size: 0.875rem;
 	}
 
 	dl {
 		margin: 0;
 		display: grid;
-		gap: 0.35rem;
+		gap: var(--space-4);
 	}
 
 	dl > div {
 		display: grid;
 		grid-template-columns: 8.5rem 1fr;
-		gap: 0.75rem;
+		gap: var(--space-12);
 		align-items: baseline;
 	}
 
@@ -109,27 +89,9 @@
 
 	dd {
 		margin: 0;
-		font-size: 0.875rem;
-	}
-
-	kbd {
-		border: 1px solid var(--color-border);
-		border-bottom-width: 2px;
-		border-radius: 4px;
-		padding: 0 0.4rem;
-		font-size: 0.8125rem;
-		background: var(--color-subtle);
 	}
 
 	.or {
-		margin: 0 0.3rem;
 		color: var(--color-muted);
-		font-size: 0.8125rem;
-	}
-
-	.actions {
-		display: flex;
-		justify-content: flex-end;
-		margin-top: 1rem;
 	}
 </style>
