@@ -179,13 +179,15 @@ export async function sortShop(session: McpSession, report: string): Promise<Cat
 			{
 				id: 'rounding',
 				title: 'Prices round up to five cents',
-				summary: 'price() rounds up to the next five cents, and its test says so.',
+				summary:
+					'`price()` rounds up to the next five cents (`src/pricing.ts +2`). Its test expects 105 for 101.',
 				references: [{ file: 'src/cart.ts', lines: SHOP_LINES.cartUsesPrice }]
 			},
 			{
 				id: 'discounts',
 				title: 'A cart total can take a discount',
-				summary: 'discount() takes a percentage, and total() passes one through.'
+				summary:
+					'`discount()` takes off a percentage, rounded to a cent. `total()` takes a percentage, 0 by default, and passes the sum through it.'
 			},
 			{ id: 'housekeeping', title: 'Deploy script and docs' }
 		]
@@ -214,7 +216,8 @@ export async function sortShop(session: McpSession, report: string): Promise<Cat
 		sections: [
 			{
 				id: 'housekeeping',
-				summary: 'deploy.sh is now executable and says when it is done; the guide is renamed.'
+				summary:
+					'`scripts/deploy.sh` is executable and prints `done` at the end. `docs/guide.md` is renamed to `docs/handbook.md`.'
 			}
 		]
 	});
@@ -222,7 +225,7 @@ export async function sortShop(session: McpSession, report: string): Promise<Cat
 		report,
 		version,
 		markdown:
-			'Prices now round up to five cents (**rounding**), and a cart total can take a discount (**discounts**). The rest is housekeeping.'
+			'Prices round up to five cents (**rounding**). A cart total takes a discount (**discounts**). The deploy script is executable and the guide has a new name (**housekeeping**).'
 	});
 	await call('get_coverage', { report });
 	return { report, calls };

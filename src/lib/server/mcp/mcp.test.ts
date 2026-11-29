@@ -205,7 +205,7 @@ describe('the agent interface, through the stdio shim', () => {
 		expect(manifest.text).toContain(
 			'22 change lines: 0 not sorted yet, 19 in 3 sections, 3 ignored.'
 		);
-		expect(manifest.text).toContain('Overview: written (129 characters).');
+		expect(manifest.text).toContain('Overview: written (173 characters).');
 		expect(manifest.text).toContain(
 			'  rounding: "Prices round up to five cents", 6 change lines in 2 files, 1 change line cross-referenced'
 		);

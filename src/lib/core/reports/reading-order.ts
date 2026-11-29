@@ -54,7 +54,7 @@ export interface ReadingStep {
 	readonly path: RepoPath;
 	/** The file's change units in this step: never none. */
 	readonly units: FileUnitSet;
-	/** What to look at in it and why it comes here, as the agent wrote it. */
+	/** What it holds and why it comes here, as the agent wrote it. */
 	readonly note: AgentMarkdown | undefined;
 }
 
@@ -118,7 +118,7 @@ export function describeStepProblem(problem: StepProblem): ReviewerMessage {
 		case 'InvalidStepNote':
 			return reviewerMessage(
 				problem.reason === 'too-long'
-					? `Step ${String(problem.step)}: the note is longer than ${String(MAX_STEP_NOTE_LENGTH)} characters. Keep it to a sentence or two on what to look at and why it comes here.`
+					? `Step ${String(problem.step)}: the note is longer than ${String(MAX_STEP_NOTE_LENGTH)} characters. Keep it to a sentence or two on what it holds and why it comes here.`
 					: `Step ${String(problem.step)}: the note is ${problem.reason === 'blank' ? 'blank; leave it out instead' : 'not well-formed text'}.`
 			);
 	}

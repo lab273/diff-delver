@@ -191,6 +191,16 @@ describe('diff-delver setup', () => {
 		expect(await claudeCalls(on)).toHaveLength(1);
 		expect(await listDirectory(on.home)).toEqual(listing);
 
+		// A skill setup saved from an earlier version is brought up to date.
+		const saved = join(on.home, '.claude', 'skills', 'diff-delver', 'SKILL.md');
+		await writeFile(saved, `---\nname: diff-delver\n---\n\n${SKILL_MARK}\n\n# An earlier skill\n`);
+		const newer = await setup(on, ['--data-directory', data]);
+		expect(newer.code).toBe(0);
+		expect(newer.stdout).toContain(
+			"Updated the skill, ~/.claude/skills/diff-delver/SKILL.md, to this version of diff delver's."
+		);
+		expect((await text(saved))?.replace(`\n${SKILL_MARK}\n`, '')).toBe(skill);
+
 		const undone = await setup(on, ['--data-directory', data, '--undo']);
 		expect(undone.code).toBe(0);
 		expect(undone.stdout).toContain('Removed the MCP server diff-delver, from ~/.claude.json.');

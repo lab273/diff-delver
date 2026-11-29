@@ -58,9 +58,9 @@ describe('the skill and the Claude Code plugin', () => {
 		const tools = surface.tools.map((t) => t.name);
 		const named = [...skill.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1] ?? '');
 		expect(named.length).toBeGreaterThan(0);
-		expect(named.filter((name) => !tools.includes(name))).toEqual([]);
 		// Every argument the skill writes as JSON, `"role": "test"` or `{ "file" }`, is one a tool takes.
 		const properties = new Set(surface.tools.flatMap((t) => propertiesOf(t.inputSchema)));
+		expect(named.filter((name) => !tools.includes(name) && !properties.has(name))).toEqual([]);
 		const keys = [...skill.matchAll(/"([a-z_]+)"(?=\s*:|\s*\})/g)].map((m) => m[1] ?? '');
 		expect(keys.length).toBeGreaterThan(0);
 		expect(keys.filter((key) => !properties.has(key))).toEqual([]);
