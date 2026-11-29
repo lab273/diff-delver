@@ -95,7 +95,7 @@
 		<AgentMarkdown markdown={group.summary} label="Agent summary" />
 	</div>
 {:else if group.key.kind === 'uncategorised'}
-	<div class="unsorted">
+	<div class="unsorted" class:can-sort={writable}>
 		<p class="muted">
 			{viewer.sorted
 				? started
@@ -157,5 +157,12 @@
 
 	.unsorted p {
 		margin: 0;
+	}
+
+	@media (max-width: 40rem) {
+		/* The heading and sort button already say what happened and what to do. */
+		.unsorted.can-sort p {
+			display: none;
+		}
 	}
 </style>

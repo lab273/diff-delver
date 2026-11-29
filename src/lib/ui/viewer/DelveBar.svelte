@@ -250,6 +250,12 @@
 		}
 	}
 
+	@media (pointer: coarse) {
+		header :global(.tool) {
+			min-height: 2.75rem;
+		}
+	}
+
 	@media (max-width: 40rem) {
 		.file {
 			display: none;

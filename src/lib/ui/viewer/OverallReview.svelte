@@ -50,6 +50,8 @@
 		questions = 0,
 		asOf,
 		onexpand,
+		next,
+		onnext,
 		onfinish,
 		drafts,
 		earlier,
@@ -75,6 +77,8 @@
 		asOf?: ReviewNumber | undefined;
 		/** The person opened or put away the dock. */
 		onexpand: (expanded: boolean) => void;
+		next: 'start' | 'next' | 'finish' | undefined;
+		onnext: () => void;
 		/** The person asked to finish the review: the page takes them to Finish and copy. */
 		onfinish: () => void;
 		/** The draft's comments, drawn under the overall review while the footer is open. */
@@ -255,7 +259,33 @@
 			</span>
 			{#each aside as said (said)}<span class="muted">{said}</span>{/each}
 			{#if own && loaded && open && comments.finishable}
-				<button type="button" onclick={onfinish}>Finish review</button>
+				<button
+					type="button"
+					class:narrow-secondary={!expanded && next !== undefined}
+					onclick={onfinish}
+				>
+					Finish review
+				</button>
+			{/if}
+			{#if next === 'finish'}
+				<button
+					type="button"
+					class="primary narrow-next"
+					class:put-away={expanded}
+					onclick={onfinish}
+				>
+					Finish review
+				</button>
+			{:else if next !== undefined}
+				<button
+					type="button"
+					class="primary narrow-next"
+					class:put-away={expanded}
+					aria-keyshortcuts="n"
+					onclick={onnext}
+				>
+					{next === 'start' ? 'Start reviewing' : 'Next'}
+				</button>
 			{/if}
 		</div>
 		<!-- Kept drawn while put away, so nothing in it, such as a post under way, is lost. -->
@@ -431,6 +461,26 @@
 	.body > :global(*) {
 		box-sizing: border-box;
 		max-width: 60rem;
+	}
+
+	.narrow-next {
+		display: none;
+	}
+
+	@media (max-width: 60rem) {
+		.narrow-next:not(.put-away) {
+			display: inline-flex;
+		}
+
+		.narrow-secondary {
+			display: none;
+		}
+	}
+
+	@media (pointer: coarse) {
+		.head button {
+			min-height: 2.75rem;
+		}
 	}
 
 	@media (max-width: 48rem) {

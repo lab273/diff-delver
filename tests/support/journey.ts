@@ -1396,3 +1396,8 @@ export const test = base.extend<{ journey: Journey }>({
 		}
 	}
 });
+
+/** The narrowest phone width the layout is designed for, with a touch pointer. */
+export function usePhoneViewport(): void {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+}

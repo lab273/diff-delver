@@ -216,6 +216,12 @@
 		overflow-wrap: anywhere;
 	}
 
+	@media (pointer: coarse) {
+		.popup :global(.menu-item) {
+			min-height: 2.75rem;
+		}
+	}
+
 	.popup :global(.menu-item:is(:hover, :focus)) {
 		background: var(--color-hover);
 	}

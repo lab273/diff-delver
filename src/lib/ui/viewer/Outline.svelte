@@ -5,7 +5,7 @@
 	under it; another's open on request. Nothing else is in it.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 	import { describeProgress, reviewState, type ReviewState } from '#lib/core/viewer/outline.ts';
@@ -28,7 +28,9 @@
 		onfinish,
 		onoverview,
 		ongroup,
-		onfile
+		onfile,
+		barHeight = $bindable(0),
+		sectionsOpen = $bindable(false)
 	}: {
 		viewer: Viewer;
 		reading: ReadingLine;
@@ -44,6 +46,8 @@
 		onoverview: () => void;
 		ongroup: (group: GroupInfo) => void;
 		onfile: (at: PartIndex) => void;
+		barHeight?: number;
+		sectionsOpen?: boolean;
 	} = $props();
 
 	const overall = $derived(viewer.overall);
@@ -63,9 +67,30 @@
 	const listed = $derived(byFile || read === OVERVIEW ? viewer.groups[0]?.id : read);
 	/** The groups whose files the person opened or put away, until they read on into another. */
 	const chosen = new SvelteMap<string, boolean>();
-	/** Whether it is beside the diff: above it, files are listed only on request, so the diff is near. */
-	const beside = new MediaQuery('min-width: 60.001rem', true);
+	const beside = new MediaQuery('(width > 60rem)', true);
 	let outline = $state<HTMLElement>();
+	let dialog = $state<HTMLDialogElement>();
+
+	async function showSections(): Promise<void> {
+		const panel = dialog;
+		if (panel === undefined || panel.open) return;
+		panel.showModal();
+		sectionsOpen = true;
+		await tick();
+		panel.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+	}
+
+	function putSectionsAway(): void {
+		if (dialog?.open) dialog.close();
+		sectionsOpen = false;
+	}
+
+	$effect(() => {
+		if (beside.current) {
+			barHeight = 0;
+			if (sectionsOpen) putSectionsAway();
+		}
+	});
 
 	$effect(() => {
 		const id = listed;
@@ -98,32 +123,65 @@
 	}
 </script>
 
-<aside
-	class="outline"
-	aria-label="Outline"
+<div
+	class="section-bar"
+	data-sections-bar
+	bind:offsetHeight={barHeight}
 	style:--outline-top="{top}px"
-	style:--outline-bottom="{bottom}px"
-	bind:this={outline}
 >
-	<div class="progress">
-		<p
-			class="short"
-			data-progress
-			title="{progress.full}. Each added line, removed line and change to a file itself, such as a rename, is one change."
-		>
-			{progress.short}
-		</p>
+	<button type="button" class="quiet tool" aria-haspopup="dialog" onclick={showSections}>
+		Sections <span class="chevron" aria-hidden="true"></span>
+	</button>
+	<p>{progress.short}</p>
+	<div class="section-meter">
 		<ProgressBar tally={overall} label="Reviewed" text={progress.full} />
-		{#if left !== undefined}<p class="left muted">{left}</p>{/if}
-		{#if next === 'finish'}
-			<button type="button" class="primary" onclick={onfinish}>Finish review</button>
-		{:else if next !== undefined}
-			<button type="button" class="primary" aria-keyshortcuts="n" onclick={onnext}>
-				{next === 'start' ? 'Start reviewing' : 'Next'}
-				<kbd aria-hidden="true">n</kbd>
-			</button>
-		{/if}
 	</div>
+</div>
+
+{#if beside.current}
+	<aside
+		class="outline"
+		aria-label="Outline"
+		style:--outline-top="{top}px"
+		style:--outline-bottom="{bottom}px"
+		bind:this={outline}
+	>
+		<div class="progress">
+			<p
+				class="short"
+				data-progress
+				title="{progress.full}. Each added line, removed line and change to a file itself, such as a rename, is one change."
+			>
+				{progress.short}
+			</p>
+			<ProgressBar tally={overall} label="Reviewed" text={progress.full} />
+			{#if left !== undefined}<p class="left muted">{left}</p>{/if}
+			{#if next === 'finish'}
+				<button type="button" class="primary" onclick={onfinish}>Finish review</button>
+			{:else if next !== undefined}
+				<button type="button" class="primary" aria-keyshortcuts="n" onclick={onnext}>
+					{next === 'start' ? 'Start reviewing' : 'Next'}
+					<kbd aria-hidden="true">n</kbd>
+				</button>
+			{/if}
+		</div>
+		{@render sections()}
+	</aside>
+{:else}
+	<dialog
+		bind:this={dialog}
+		aria-labelledby="sections-title"
+		onclose={() => (sectionsOpen = false)}
+	>
+		<div class="sections-head">
+			<h2 id="sections-title">Sections</h2>
+			<button type="button" class="quiet tool" onclick={putSectionsAway}>Close</button>
+		</div>
+		{@render sections()}
+	</dialog>
+{/if}
+
+{#snippet sections()}
 	<nav aria-label="Sections">
 		<ol class="bare">
 			{#if viewer.overview !== null}
@@ -135,6 +193,7 @@
 							aria-describedby="overview-state"
 							onclick={(event) => {
 								event.preventDefault();
+								putSectionsAway();
 								onoverview();
 							}}
 						>
@@ -151,7 +210,7 @@
 				{@const tally = viewer.groupTally(group)}
 				{@const ignored = group.key.kind === 'ignored'}
 				{@const files = countOf(group.count, 'file', 'files')}
-				{@const open = chosen.get(group.id) ?? (group.id === listed && beside.current)}
+				{@const open = chosen.get(group.id) ?? group.id === listed}
 				<li>
 					<div class="row" class:current={current === group.id} class:ignored>
 						<a
@@ -160,6 +219,7 @@
 							aria-describedby="{group.anchor}-state"
 							onclick={(event) => {
 								event.preventDefault();
+								putSectionsAway();
 								ongroup(group);
 							}}
 						>
@@ -197,7 +257,10 @@
 								{viewer}
 								{group}
 								reading={!byFile && place?.section === group.id ? place.part : undefined}
-								ongo={onfile}
+								ongo={(at: PartIndex) => {
+									putSectionsAway();
+									onfile(at);
+								}}
 							/>
 						{/if}
 					</div>
@@ -205,7 +268,7 @@
 			{/each}
 		</ol>
 	</nav>
-</aside>
+{/snippet}
 
 <style>
 	.outline {
@@ -312,16 +375,79 @@
 		color: var(--color-muted);
 	}
 
+	.section-bar {
+		display: none;
+		grid-area: outline;
+		position: sticky;
+		top: var(--outline-top);
+		z-index: 3;
+		align-items: center;
+		gap: var(--space-12);
+		padding: 0 var(--space-16);
+		border-bottom: 1px solid var(--color-border);
+		background: var(--color-subtle);
+	}
+
 	@media (max-width: 60rem) {
 		.outline {
-			position: static;
-			max-height: none;
+			display: none;
+		}
+
+		.section-bar {
+			display: flex;
 		}
 	}
 
-	@media (max-width: 48rem) {
-		.outline {
-			padding-inline: var(--space-8);
+	.section-bar button {
+		min-height: 2.75rem;
+		margin-left: calc(-1 * var(--space-12));
+	}
+
+	.section-bar p {
+		flex: none;
+		margin: 0;
+		font-size: var(--size-small);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.section-meter {
+		flex: 1;
+	}
+
+	dialog {
+		box-sizing: border-box;
+		width: min(30rem, calc(100% - var(--space-32)));
+		max-height: calc(100dvh - var(--space-32));
+		padding: var(--space-16);
+	}
+
+	.sections-head {
+		position: sticky;
+		top: 0;
+		background: var(--color-background);
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	.sections-head h2 {
+		margin: 0;
+		font-size: var(--size-large);
+	}
+
+	dialog ol {
+		margin-top: var(--space-8);
+	}
+
+	@media (pointer: coarse) {
+		dialog button,
+		dialog a {
+			min-height: 2.75rem;
+		}
+
+		dialog a {
+			box-sizing: border-box;
+			align-items: center;
 		}
 	}
 </style>

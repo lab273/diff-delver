@@ -43,6 +43,7 @@
 		viewer,
 		state,
 		reading,
+		compactGutter,
 		previousVersion,
 		sortingProblem,
 		ontick,
@@ -61,6 +62,7 @@
 		state: PartState;
 		/** Told of the part, so the outline marks it while it is read. */
 		reading: ReadingLine;
+		compactGutter: boolean;
 		previousVersion: RevisionNumber | null;
 		sortingProblem?: string | undefined;
 		ontick: (at: PartIndex, reviewed: boolean) => Promise<void>;
@@ -272,7 +274,7 @@
 			</button>
 		</h3>
 		{#if change !== ''}
-			<span class="muted">{change}</span>
+			<span class="muted" class:ordinary={change === 'changed'}>{change}</span>
 		{/if}
 		{#if part.modeChange !== null}
 			<span class="chip attention">
@@ -493,6 +495,7 @@
 						colours={viewer.colouring ? state.colours : undefined}
 						busy={state.colouring > 0}
 						layout={viewer.layout}
+						{compactGutter}
 						path={part.path}
 						{previousVersion}
 						ongo={(place: PlaceView) => {
@@ -590,7 +593,8 @@
 
 	/* A phone's header keeps to the path and one line of controls: the tick shows how far the file is, and these words are only read out. */
 	@media (max-width: 30rem) {
-		.tally {
+		.tally,
+		.ordinary {
 			position: absolute;
 			width: 1px;
 			height: 1px;

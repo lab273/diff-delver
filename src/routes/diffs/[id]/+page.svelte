@@ -51,7 +51,7 @@
 	import Outline from '#lib/ui/viewer/Outline.svelte';
 	import { OVERVIEW, ReadingLine } from '#lib/ui/viewer/reading-line.svelte.ts';
 	import { collapseReviewedPart } from '#lib/ui/viewer/collapse-reviewed.ts';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
 	import { daemonWatch } from '#lib/ui/daemon-watch.svelte.ts';
 	import AppHeader from '#lib/ui/AppHeader.svelte';
 	import DaemonReplaced from '#lib/ui/DaemonReplaced.svelte';
@@ -656,6 +656,7 @@
 	}
 
 	const layout = $derived<Layout>(wide ? settings.layout : 'unified');
+	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
 		if (viewer !== undefined) viewer.layout = layout;
 	});
@@ -1501,8 +1502,11 @@
 	const SEARCH_INPUT = 'search-input';
 	let searchHeight = $state(0);
 	let barHeight = $state(0);
+	let sectionsBarHeight = $state(0);
+	let sectionsOpen = $state(false);
 	/** How much of the window's top the bar, and the search under it when it is open, keep. */
-	const stickyTop = $derived(barHeight + (viewer?.search.open ? searchHeight : 0));
+	const barsHeight = $derived(barHeight + sectionsBarHeight);
+	const stickyTop = $derived(barsHeight + (viewer?.search.open ? searchHeight : 0));
 	/** What had focus when the search was opened, to go back to when it closes. */
 	let searchOpenedFrom: HTMLElement | null = null;
 	/** Where the reader was before the search first moved them, to put them back. */
@@ -1876,6 +1880,7 @@
 			fileOpener ||
 			fileReaderOpen ||
 			switcher.open ||
+			sectionsOpen ||
 			document.querySelector('dialog[open]') !== null
 		);
 	}
@@ -2227,7 +2232,8 @@
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
-		const inBar = document.activeElement?.closest('header.delve, [role="search"]') != null;
+		const inBar =
+			document.activeElement?.closest('header.delve, [data-sections-bar], [role="search"]') != null;
 		document.documentElement.style.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
 		document.documentElement.style.scrollPaddingTop = `${String(inBar ? 0 : stickyTop)}px`;
 	}
@@ -2827,6 +2833,14 @@
 	{@const allDone = overall.units > 0 && overall.reviewed === overall.units}
 	{@const finishOffered =
 		writable && (!data.canReview || comments.finishable || viewer.latestReview === null)}
+	{@const next =
+		overall.reviewed === overall.units
+			? finishOffered
+				? 'finish'
+				: undefined
+			: overall.reviewed === 0
+				? 'start'
+				: 'next'}
 	{@const previousVersion = previousRevisionNumber(summary.version)}
 	{@const ignoredUnits = summary.progress.ignored}
 	{@const stale =
@@ -2928,13 +2942,9 @@
 			{byFile}
 			top={barHeight}
 			bottom={overallHeight}
-			next={overall.reviewed === overall.units
-				? finishOffered
-					? 'finish'
-					: undefined
-				: overall.reviewed === 0
-					? 'start'
-					: 'next'}
+			{next}
+			bind:barHeight={sectionsBarHeight}
+			bind:sectionsOpen
 			onnext={() => nextUnread()}
 			onfinish={goToFinish}
 			onoverview={() => goToSummary({ kind: 'overview' })}
@@ -2950,7 +2960,7 @@
 		<main
 			class="content"
 			style:--sticky-top="{stickyTop}px"
-			style:--bar-height="{barHeight}px"
+			style:--bar-height="{barsHeight}px"
 			onfocusin={onFocusIn}
 		>
 			{#if stale !== undefined && (byFile || (staleAt === undefined && staleGroup === undefined))}
@@ -3038,6 +3048,7 @@
 										{viewer}
 										{state}
 										{reading}
+										compactGutter={compactGutter.current}
 										closing={closingParts.has(state)}
 										bookmarkLine={bookmarkTarget?.part === state ? bookmarkTarget.line : undefined}
 										{previousVersion}
@@ -3070,6 +3081,8 @@
 		expanded={settings.overallReviewOpen}
 		{byFile}
 		onexpand={setOverallOpen}
+		{next}
+		onnext={() => nextUnread()}
 		onfinish={goToFinish}
 		onlisted={goToListed}
 		onthread={goToThread}

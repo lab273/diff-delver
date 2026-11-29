@@ -27,6 +27,8 @@
 		expanded,
 		byFile,
 		onexpand,
+		next,
+		onnext,
 		onfinish,
 		onlisted,
 		onthread,
@@ -48,6 +50,8 @@
 		/** The diff's lines are not shown, as in the list of files. */
 		byFile: boolean;
 		onexpand: (expanded: boolean) => void;
+		next: 'start' | 'next' | 'finish' | undefined;
+		onnext: () => void;
 		onfinish: () => void;
 		/** Goes to what the list of the draft's comments lists. */
 		onlisted: (place: CommentPlace, what: DraftCommentView | Writing) => void;
@@ -82,6 +86,8 @@
 		questions={otherVersions.length}
 		{asOf}
 		{onexpand}
+		{next}
+		{onnext}
 		{onfinish}
 		bind:height
 	>

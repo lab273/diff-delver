@@ -72,6 +72,7 @@
 		colours,
 		busy,
 		layout,
+		compactGutter,
 		marks,
 		comments,
 		canComment,
@@ -88,6 +89,7 @@
 		busy: boolean;
 		/** One column, or old and new side by side. */
 		layout: Layout;
+		compactGutter: boolean;
 		path: EscapedPath;
 		/** The version before this one, for "new since version 1"; null for a first version. */
 		previousVersion: RevisionNumber | null;
@@ -148,7 +150,7 @@
 	const split = $derived(layout === 'side-by-side');
 	/** Columns of one side by side: number, the "new" badge when any line has it, marker and code. */
 	const sideColumns = $derived(hasFresh ? 4 : 3);
-	const columns = $derived(split ? sideColumns * 2 : hasFresh ? 5 : 4);
+	const columns = $derived(split ? sideColumns * 2 : sideColumns + (compactGutter ? 0 : 1));
 
 	/** A line drawn, or a white-space change drawn as one unchanged line (`core/viewer/white-space.ts`). */
 	type Drawn = Quieted<ShownLineView>;
@@ -901,6 +903,24 @@
 	{/if}
 {/snippet}
 
+{#snippet numbers(before: LineNumber | undefined, after: LineNumber | undefined)}
+	{#if compactGutter}
+		<td class="number compact">
+			{#if after === undefined}
+				{@render lineNumber('old', before, true)}
+			{:else}
+				{@render lineNumber('new', after, true)}
+				{#if before !== undefined && canComment}
+					<span class="alternate">{@render lineNumber('old', before)}</span>
+				{/if}
+			{/if}
+		</td>
+	{:else}
+		<td class="number">{@render lineNumber('old', before, after === undefined)}</td>
+		<td class="number">{@render lineNumber('new', after, true)}</td>
+	{/if}
+{/snippet}
+
 {#snippet underneath(old: LineNumber | undefined, now: LineNumber | undefined)}
 	{@const items = underRow(old, now)}
 	{#if items !== undefined}
@@ -1090,16 +1110,10 @@
 		class:fresh={isFresh(line)}
 		data-current-match={holdsCurrent(line) ? '' : undefined}
 	>
-		<td class="number">
-			{@render lineNumber(
-				'old',
-				line.kind === 'added' ? undefined : line.old,
-				line.kind === 'deleted'
-			)}
-		</td>
-		<td class="number">
-			{@render lineNumber('new', line.kind === 'deleted' ? undefined : line.new, true)}
-		</td>
+		{@render numbers(
+			line.kind === 'added' ? undefined : line.old,
+			line.kind === 'deleted' ? undefined : line.new
+		)}
 		{#if hasFresh}
 			<td class="badge">
 				{#if isFresh(line)}<span class="new">
@@ -1128,9 +1142,8 @@
 	</tr>
 	{#if line.noNewlineAtEnd}
 		<tr class="note">
-			<td class="number"></td>
-			<td class="number"></td>
-			<td colspan={columns - 2} class="eof">No newline at end of file</td>
+			{@render numbers(undefined, undefined)}
+			<td colspan={sideColumns - 1} class="eof">No newline at end of file</td>
 		</tr>
 	{/if}
 	{@render underneath(
@@ -1147,12 +1160,10 @@
 		class:fresh={isFresh(removed) || isFresh(added)}
 		data-current-match={holdsCurrent(added) || holdsCurrent(removed) ? '' : undefined}
 	>
-		<td class="number">
-			{@render lineNumber('old', removed.kind === 'deleted' ? removed.old : undefined)}
-		</td>
-		<td class="number">
-			{@render lineNumber('new', added.kind === 'added' ? added.new : undefined, true)}
-		</td>
+		{@render numbers(
+			removed.kind === 'deleted' ? removed.old : undefined,
+			added.kind === 'added' ? added.new : undefined
+		)}
 		{#if hasFresh}
 			<td class="badge">
 				{#if isFresh(removed) || isFresh(added)}<span class="new">
@@ -1341,8 +1352,7 @@
 		</tr>
 	{:else}
 		<tr class="context opened" data-current-match={holdsCurrent(line) ? '' : undefined}>
-			<td class="number">{@render lineNumber('old', line.old)}</td>
-			<td class="number">{@render lineNumber('new', line.new, true)}</td>
+			{@render numbers(line.old, line.new)}
 			{#if hasFresh}<td class="badge"></td>{/if}
 			<td class="marker"></td>
 			<td
@@ -1399,16 +1409,20 @@
 		</thead>
 	{:else}
 		<colgroup>
-			<col class="number-column" />
-			<col class="number-column" />
+			<col class="number-column" class:compact={compactGutter} />
+			{#if !compactGutter}<col class="number-column" />{/if}
 			{#if hasFresh}<col class="badge-column" />{/if}
 			<col class="marker-column" />
 			<col />
 		</colgroup>
 		<thead class="visually-hidden">
 			<tr>
-				<th scope="col">Line before</th>
-				<th scope="col">Line after</th>
+				{#if compactGutter}
+					<th scope="col">Line</th>
+				{:else}
+					<th scope="col">Line before</th>
+					<th scope="col">Line after</th>
+				{/if}
 				{#if hasFresh}<th scope="col">New</th>{/if}
 				<th scope="col">Change</th>
 				<th scope="col">Code</th>
@@ -1721,6 +1735,34 @@
 		text-align: right;
 		color: var(--color-muted);
 		user-select: none;
+	}
+
+	.number-column.compact,
+	.number.compact {
+		width: 2.75rem;
+	}
+
+	.number.compact {
+		position: relative;
+	}
+
+	/* The after number is visible on a shared line. Arrow keys can still
+	   reach its before number and show it in the same cell. */
+	.alternate {
+		position: absolute;
+		inset: 0 var(--space-8);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.alternate:focus-within,
+	.alternate:has(.marked) {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.compact:has(.alternate:focus-within, .alternate .marked) > .pick-line {
+		opacity: 0;
 	}
 
 	.badge {
