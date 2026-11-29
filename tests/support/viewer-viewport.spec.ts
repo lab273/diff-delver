@@ -124,3 +124,33 @@ test('search shows a match between wrapped sticky controls and the draft review'
 		await world.close();
 	}
 });
+
+test('a historical Delve with no draft still offers the next change on a phone', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('shop');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toBeAttached();
+		await page.keyboard.press('v');
+		await page
+			.getByRole('textbox', { name: /^Your overall review/ })
+			.fill('Review to look back on.');
+		await page.getByRole('button', { name: 'Finish and copy', exact: true }).click();
+		await expect(page.getByRole('heading', { name: 'Finished reviews' })).toBeVisible();
+
+		const past = new URL(page.url());
+		past.searchParams.set('review', '1');
+		await page.goto(past.href);
+		await expect(page.locator('html[data-ready]')).toBeAttached();
+		const navigation = page.getByRole('region', { name: 'Review navigation' });
+		const next = navigation.getByRole('button', { name: 'Start reviewing', exact: true });
+		await expect(next).toBeInViewport();
+		await next.click();
+		await expect(page.getByRole('button', { name: 'src/cart.ts', exact: true })).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});

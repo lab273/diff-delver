@@ -100,6 +100,11 @@
 		{/if}
 	</nav>
 
+	<p class="said" role="status">{said}</p>
+	<button type="button" class="primary" onclick={() => copyAgain(review.text)}>
+		Copy review {n} again
+	</button>
+
 	<section aria-labelledby="handed-over">
 		<h2 id="handed-over">How it was handed over</h2>
 		{#if past.deliveries.length === 0}
@@ -120,8 +125,6 @@
 					: `, posted ${describePostedAs(review.posted.as)}.`}
 			</p>
 		{/if}
-		<p class="said" role="status">{said}</p>
-		<button type="button" onclick={() => copyAgain(review.text)}>Copy review {n} again</button>
 	</section>
 
 	<section aria-labelledby="what-it-held">
@@ -136,9 +139,10 @@
 			</p>
 			<ul class="items bare card" aria-label="What review {n} held">
 				{#each past.items as item, i (i)}
-					<li>
+					<li class="reviewer-voice">
 						<p class="item-head">
-							<strong>{item.kind}</strong>
+							<strong class="voice-name">You</strong>
+							<span>{item.kind}</span>
 							<span><PathText path={item.anchor.path} />, {describeCommentLines(item.anchor)}</span>
 							<span class="muted">on version {item.version}</span>
 							<span class="chip" class:attention={item.status === 'changed'}>

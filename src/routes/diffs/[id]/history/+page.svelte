@@ -35,7 +35,7 @@
 	{@const history = data.history.value}
 	<h1 tabindex="-1">History of {history.title}</h1>
 	<p class="lead muted">
-		Every version of this Delve and every review you finished, oldest first.
+		Versions and finished reviews, oldest first.
 		<a href={resolve('/diffs/[id]', { id: data.id })}>Back to the Delve</a>
 	</p>
 	<ol class="timeline bare" aria-label="Versions and reviews">

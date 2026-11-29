@@ -178,6 +178,9 @@ test.describe('J0 First run', () => {
 		await journey.expectText(listed, 'shop');
 		await journey.expectText(listed, 'Last active just now');
 		await journey.expectText(listed, 'Everything reviewed: 14 changes');
+		await journey.expectVisible(
+			journey.within(listed).byRole('progressbar', { name: 'Reviewed: Uncommitted changes' })
+		);
 		await journey.step('Home lists the diff as reviewed');
 	});
 });

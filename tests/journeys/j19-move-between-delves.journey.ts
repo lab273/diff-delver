@@ -97,9 +97,9 @@ test.describe('J19 Move between Delves', () => {
 		await journey.command([], namesake);
 		await journey.inAnotherTab('/', async (tab) => {
 			const delves = tab.nth(tab.byRole('list'), 1);
-			await tab.expectText(delves, /Uncommitted changes Open shop \(\/.*\/shop\)/);
-			await tab.expectText(delves, /Commit HEAD~1 Open shop \(\/.*\/shop\)/);
-			await tab.expectText(delves, /Open reading\s+Last active/);
+			await tab.expectText(delves, /Uncommitted changes\s+shop \(\/.*\/shop\)/);
+			await tab.expectText(delves, /Commit HEAD~1\s+shop \(\/.*\/shop\)/);
+			await tab.expectText(delves, /Uncommitted changes\s+reading\s+Last active/);
 			await tab.step('Repositories with the same name told apart by folder');
 		});
 	});

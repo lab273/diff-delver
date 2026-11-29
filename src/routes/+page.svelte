@@ -60,10 +60,7 @@
 		<h2 id="first-step">Start a Delve</h2>
 		<p>In a terminal, go to a git repository with changes and run:</p>
 		<CopyCommand command={RUN_COMMAND} label="Copy the command" />
-		<p>
-			It opens the uncommitted changes, or your branch compared with the main branch, here in your
-			browser. Nothing is written to your repository.
-		</p>
+		<p>It opens your uncommitted changes or a comparison with the main branch in this browser.</p>
 	</section>
 {:else}
 	{@const now = data.listed.value.now}
@@ -86,7 +83,7 @@
 					{@const id = diff.id}
 					<button
 						type="button"
-						class="small"
+						class="small quiet delete-link"
 						aria-label="Delete {nameOf(diff)}"
 						onclick={() => {
 							problem = '';

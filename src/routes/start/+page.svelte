@@ -79,10 +79,10 @@
 	{:else if data.asked !== undefined && opensNow}
 		{@const source = formatGitSourceSpec(data.asked)}
 		<h1>{describeGitSource(data.asked)} can be opened in {repository}</h1>
-		<p>Things have changed since the command ran: it can be opened now.</p>
 		<p>
 			<button
 				type="button"
+				class="primary"
 				aria-disabled={opening}
 				onclick={() => {
 					void choose({ source });
@@ -99,11 +99,6 @@
 		<p>{suggestion.reason}</p>
 	{:else}
 		<h1>What would you like to review in {repository}?</h1>
-		<p>
-			{candidates.length === 1
-				? 'This can be reviewed here. Choose it to open it.'
-				: 'There are several changes here. Choose one to open it.'}
-		</p>
 	{/if}
 
 	{#if candidates.length > 0}
@@ -115,6 +110,7 @@
 				<li>
 					<button
 						type="button"
+						class:primary={!opensNow && candidates.length === 1}
 						aria-disabled={opening}
 						onclick={() => {
 							void choose(candidate);

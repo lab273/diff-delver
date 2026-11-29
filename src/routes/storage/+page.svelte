@@ -43,10 +43,8 @@
 {:else}
 	{@const storage = data.storage.value}
 	<p class="lead">
-		diff delver keeps a copy of what each Delve shows, one store for each repository, so it can be
-		read after the repository has moved on. What each Delve takes is an estimate: Delves of a
-		repository share what they have in common, and only what a Delve alone holds is freed when it is
-		deleted. Sizes are measured a minute or so after anything changes.
+		Delves from the same repository share a store. Deleting a Delve frees only the space it uses
+		alone. Sizes are estimates measured about a minute after a change.
 	</p>
 	{#if storage.stores.length === 0}
 		<p>No Delves are stored.</p>
@@ -69,7 +67,7 @@
 							{#if data.canReview}
 								<button
 									type="button"
-									class="small"
+									class="small quiet delete-link"
 									aria-label="Delete {diff.title} in {store.repository}"
 									onclick={() => {
 										problem = '';

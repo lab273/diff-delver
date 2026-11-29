@@ -349,4 +349,10 @@
 	form input {
 		width: 9ch;
 	}
+	@media (pointer: coarse) {
+		header button,
+		footer button {
+			min-height: 2.75rem;
+		}
+	}
 </style>

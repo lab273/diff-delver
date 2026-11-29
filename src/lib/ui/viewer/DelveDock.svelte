@@ -68,15 +68,17 @@
 	const waiting = $derived(viewer.notes.filter((n) => !n.dismissed).length);
 	const shown = $derived(canReview && viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
+	const navigationOnly = $derived(asOf !== undefined && !shown && otherVersions.length === 0);
 </script>
 
-{#if asOf === undefined || shown || otherVersions.length > 0}
+{#if !navigationOnly || next !== undefined}
 	<OverallReview
 		id={summary.id}
 		{comments}
 		{open}
 		{canReview}
 		{expanded}
+		{navigationOnly}
 		notesWaiting={asOf === undefined ? waiting : 0}
 		earlierOpen={shown
 			? viewer.threads.filter(

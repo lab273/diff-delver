@@ -349,16 +349,13 @@
 	{@const fetched = describeLastFetch(loaded.lastFetch, now)}
 	<h1>Choose what to review in {loaded.repository}</h1>
 	{#if !loaded.noCommits}
-		<p class="lead">
-			Choose a branch, then tick the commits to review. Tick two to review them and every commit
-			between.
-		</p>
+		<p class="lead">Choose a branch, then tick one commit or the two ends of a range.</p>
 	{/if}
 
 	{#if fetched !== undefined}
 		<section class="remote card" aria-label="Your copy and its remote">
 			<p class="fetched">{fetched}</p>
-			<button type="button" aria-disabled={checking} onclick={checkRemotes}>
+			<button type="button" class="quiet" aria-disabled={checking} onclick={checkRemotes}>
 				{describeCheckButton(loaded.remotes)}
 			</button>
 			<div class="checked" role="status" aria-busy={checking}>
@@ -512,6 +509,7 @@
 							type="button"
 							class="whole"
 							class:primary={count === 0}
+							class:quiet={count > 0}
 							aria-disabled={opening}
 							onclick={reviewWholeBranch}
 						>

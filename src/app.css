@@ -309,6 +309,16 @@ button.quiet:where(:not(:disabled, [aria-disabled='true'])):hover {
 	background: var(--color-hover);
 }
 
+button.quiet.delete-link {
+	color: var(--color-removed);
+}
+
+@media (pointer: coarse) {
+	button.delete-link {
+		min-height: 2.75rem;
+	}
+}
+
 button.quiet.tool {
 	color: var(--color-text);
 }

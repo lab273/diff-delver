@@ -231,4 +231,9 @@
 	.actions a {
 		margin-right: auto;
 	}
+	@media (pointer: coarse) {
+		button {
+			min-height: 2.75rem;
+		}
+	}
 </style>

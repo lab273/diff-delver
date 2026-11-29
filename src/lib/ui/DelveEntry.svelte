@@ -19,6 +19,7 @@
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import DiffSize from '#lib/ui/DiffSize.svelte';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
+	import ProgressBar from '#lib/ui/viewer/ProgressBar.svelte';
 	import { hasUnsavedWords } from '#lib/ui/viewer/kept-comments.ts';
 
 	let {
@@ -38,9 +39,7 @@
 
 <div class="line">
 	<a class="title" href={resolve('/diffs/[id]', { id: diff.id })}>{diff.title}</a>
-	<span class="chip">
-		{diff.state.kind === 'open' ? 'Open' : 'Closed'}
-	</span>
+	{#if diff.state.kind === 'closed'}<span class="chip">Closed</span>{/if}
 </div>
 <p class="details muted">
 	<span>
@@ -68,7 +67,18 @@
 		<span title={diff.disk.inFull}>{diff.disk.text}</span>
 	{/if}
 </p>
-<p class="progress">{diff.progressText}</p>
+<div class="progress">
+	<p>{diff.progressText}</p>
+	{#if diff.progress.counted > 0}
+		<div class="meter">
+			<ProgressBar
+				tally={{ units: diff.progress.counted, reviewed: diff.progress.reviewed }}
+				label="Reviewed: {diff.title}"
+				text={diff.progressText}
+			/>
+		</div>
+	{/if}
+</div>
 {#if hasUnsavedWords(diff.id)}
 	<p class="unsaved">Something you were writing here is not saved yet. Open it to go on.</p>
 {/if}
@@ -81,6 +91,7 @@
 	}
 
 	.title {
+		overflow-wrap: anywhere;
 		font-weight: var(--weight-semibold);
 	}
 
@@ -95,7 +106,23 @@
 		overflow-wrap: anywhere;
 	}
 
-	.progress,
+	.progress {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-4) var(--space-12);
+		margin-top: var(--space-4);
+	}
+
+	.progress p {
+		margin: 0;
+	}
+
+	.meter {
+		flex: 1 1 5rem;
+		max-width: 10rem;
+	}
+
 	.unsaved {
 		margin: var(--space-2) 0 0;
 	}
@@ -103,5 +130,12 @@
 	.unsaved {
 		color: var(--color-attention);
 		font-weight: var(--weight-semibold);
+	}
+	@media (pointer: coarse) {
+		.title {
+			display: inline-flex;
+			align-items: center;
+			min-height: 2.75rem;
+		}
 	}
 </style>

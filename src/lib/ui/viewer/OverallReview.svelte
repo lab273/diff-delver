@@ -45,6 +45,7 @@
 		open,
 		canReview,
 		expanded,
+		navigationOnly = false,
 		notesWaiting = 0,
 		earlierOpen = 0,
 		questions = 0,
@@ -67,6 +68,8 @@
 		canReview: boolean;
 		/** Whether the bar is open, with its box. */
 		expanded: boolean;
+		/** A historical view with no draft can still offer its next step on a narrow window. */
+		navigationOnly?: boolean;
 		/** The agent's notes on the version shown that wait, counted apart from the reviewer's own. */
 		notesWaiting?: number;
 		/** How many comments of earlier reviews are still open. */
@@ -224,48 +227,53 @@
 	class="bar"
 	data-overall-review
 	class:expanded
+	class:navigation-only={navigationOnly}
 	aria-labelledby="{ids}-heading"
 	aria-busy={own && !loaded && comments.problem === ''}
 	bind:offsetHeight={height}
 >
 	<div role="presentation" onkeydown={onFooterKey} onfocusin={keepPage}>
 		<div class="head">
-			<h2 id="{ids}-heading" class="visually-hidden">Your review</h2>
-			<button
-				type="button"
-				class="toggle quiet tool"
-				aria-expanded={expanded}
-				aria-controls="{ids}-body"
-				aria-keyshortcuts="v"
-				bind:this={toggle}
-				onclick={() => {
-					onexpand(!expanded);
-				}}
-			>
-				<span class="chevron" aria-hidden="true"></span>
-				Your review
-			</button>
-			{#if asOf !== undefined}
-				<span class="muted">As of review {asOf}</span>
-			{:else if !canReview}
-				<span class="muted">Comments are off in this browser</span>
-			{/if}
-			{#if own && loaded}
-				{#if counted !== ''}<span>{counted}</span>{/if}
-				{#if unsaved}<span class="unsaved">Not saved</span>{/if}
-			{/if}
-			<span class="teaser muted">
-				{#if own && loaded && !expanded && teaser !== undefined}<VisibleText text={teaser} />{/if}
-			</span>
-			{#each aside as said (said)}<span class="muted">{said}</span>{/each}
-			{#if own && loaded && open && comments.finishable}
+			<h2 id="{ids}-heading" class="visually-hidden">
+				{navigationOnly ? 'Review navigation' : 'Your review'}
+			</h2>
+			{#if !navigationOnly}
 				<button
 					type="button"
-					class:narrow-secondary={!expanded && next !== undefined}
-					onclick={onfinish}
+					class="toggle quiet tool"
+					aria-expanded={expanded}
+					aria-controls="{ids}-body"
+					aria-keyshortcuts="v"
+					bind:this={toggle}
+					onclick={() => {
+						onexpand(!expanded);
+					}}
 				>
-					Finish review
+					<span class="chevron" aria-hidden="true"></span>
+					Your review
 				</button>
+				{#if asOf !== undefined}
+					<span class="muted">As of review {asOf}</span>
+				{:else if !canReview}
+					<span class="muted">Comments are off in this browser</span>
+				{/if}
+				{#if own && loaded}
+					{#if counted !== ''}<span>{counted}</span>{/if}
+					{#if unsaved}<span class="unsaved">Not saved</span>{/if}
+				{/if}
+				<span class="teaser muted">
+					{#if own && loaded && !expanded && teaser !== undefined}<VisibleText text={teaser} />{/if}
+				</span>
+				{#each aside as said (said)}<span class="muted">{said}</span>{/each}
+				{#if own && loaded && open && comments.finishable}
+					<button
+						type="button"
+						class:narrow-secondary={!expanded && next !== undefined}
+						onclick={onfinish}
+					>
+						Finish review
+					</button>
+				{/if}
 			{/if}
 			{#if next === 'finish'}
 				<button
@@ -280,7 +288,7 @@
 				<button
 					type="button"
 					class="narrow-next"
-					class:primary={!expanded}
+					class:primary={!expanded || navigationOnly}
 					aria-keyshortcuts="n"
 					onclick={onnext}
 				>
@@ -289,7 +297,7 @@
 			{/if}
 		</div>
 		<!-- Kept drawn while put away, so nothing in it, such as a post under way, is lost. -->
-		<div class="body" id="{ids}-body" hidden={!expanded} data-footer-body>
+		<div class="body" id="{ids}-body" hidden={!expanded || navigationOnly} data-footer-body>
 			{#if asOf !== undefined}
 				<!-- Nothing is written or finished as of a finished review. -->
 			{:else if !canReview}
@@ -468,11 +476,20 @@
 		max-width: 60rem;
 	}
 
+	.bar.navigation-only,
 	.narrow-next {
 		display: none;
 	}
 
 	@media (max-width: 60rem) {
+		.bar.navigation-only {
+			display: block;
+		}
+
+		.navigation-only .head {
+			justify-content: flex-end;
+		}
+
 		.narrow-next:not(.put-away) {
 			display: inline-flex;
 		}

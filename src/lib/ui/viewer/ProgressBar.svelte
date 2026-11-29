@@ -5,7 +5,11 @@
 <script lang="ts">
 	import type { TallyView } from '#lib/api/schemas.ts';
 
-	let { tally, label, text }: { tally: TallyView; label: string; text: string } = $props();
+	let {
+		tally,
+		label,
+		text
+	}: { tally: Pick<TallyView, 'units' | 'reviewed'>; label: string; text: string } = $props();
 
 	const share = $derived(tally.units === 0 ? 0 : tally.reviewed / tally.units);
 </script>

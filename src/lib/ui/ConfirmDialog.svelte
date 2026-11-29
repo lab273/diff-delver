@@ -45,6 +45,7 @@
 	<div class="actions">
 		<button
 			type="button"
+			class="quiet"
 			onclick={() => {
 				open = false;
 			}}
@@ -58,5 +59,10 @@
 <style>
 	dialog {
 		max-width: 30rem;
+	}
+	@media (pointer: coarse) {
+		button {
+			min-height: 2.75rem;
+		}
 	}
 </style>
