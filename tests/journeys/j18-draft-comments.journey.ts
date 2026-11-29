@@ -168,6 +168,9 @@ test.describe('J18 Draft comments', () => {
 		await journey.step('Saved on the new version, side by side');
 
 		// Every comment is listed in the draft, still open, with the version an earlier one was written on.
+		// Come back to from the list: opened again in place, the browser would put the page back
+		// where it was scrolled while its files' lines are still coming.
+		await journey.open('/');
 		await journey.open(newer.address);
 		await journey.expectState(draftToggle, { expanded: true });
 		const list = journey.within(draft.byRole('region', { name: 'Draft comments (2)' }));
