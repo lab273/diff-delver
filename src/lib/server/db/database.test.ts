@@ -37,6 +37,7 @@ import { insertReport, reportById, setReportState } from './tables/reports.ts';
 import { reviewsOf } from './tables/reviews.ts';
 import { threadsOf } from './tables/threads.ts';
 import { insertRevision } from './tables/revisions.ts';
+import { sectionsOf } from './tables/sections.ts';
 
 const clock = () => settableClock(at(1_700_000_000_000));
 
@@ -287,6 +288,11 @@ describe('the database', () => {
 				version: 23,
 				name: 'what each Delve, each store and the database take on disk, measured in the background',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 24,
+				name: 'what to look for in a section, where the agent says so',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
@@ -461,6 +467,32 @@ describe('the database', () => {
 		});
 		// Not a revision to check before the daemon serves: the report service counts its binary files afterwards.
 		expect(read.toCheck).toEqual([]);
+	});
+
+	it('keeps sections saved before they could say what to look for, as saying nothing', async () => {
+		const dir = await tempDirectory();
+		const ids = sequentialIds();
+		const id = ids.reportId();
+		const revision = aRevision(ids.revisionId(), id);
+		const before = value(await Database.open(dir, clock(), MIGRATIONS.slice(0, 23)));
+		value(
+			before.write((q) => {
+				insertReport(q, aReport(id));
+				insertRevision(q, revision);
+				q.run(
+					"INSERT INTO sections (revision_id, id, title, summary, position) VALUES (?, 'app', 'The app', 'It counts.', 0)",
+					revision.id
+				);
+				return ok(undefined);
+			})
+		);
+		before.close();
+
+		const db = await opened(dir);
+		expect(value(db.read((q) => sectionsOf(q, revision.id)))).toEqual([
+			{ id: 'app', title: 'The app', summary: 'It counts.', lookFor: undefined }
+		]);
+		db.close();
 	});
 
 	it('keeps comments saved before their times were kept, and never uses a deleted one’s id again', async () => {

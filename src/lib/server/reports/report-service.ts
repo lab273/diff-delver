@@ -115,6 +115,7 @@ import {
 import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import { overviewOf, setOverview as storeOverview } from '../db/tables/overviews.ts';
 import { markSummaryRead, summariesReadOf, type ReadCheck } from '../db/tables/summaries-read.ts';
+import { overviewWriting, sectionWriting } from '#lib/core/review/agent-writing.tiny.ts';
 import type { SummariesRead, SummaryPlace } from '#lib/core/review/summary-read.ts';
 import { referenceRowsFor, replaceReferenceRows } from '../db/tables/section-references.ts';
 import { readingStepsFor, type StoredStep } from '../db/tables/reading-steps.ts';
@@ -1085,19 +1086,20 @@ function asOf(
 	});
 }
 
-/** Which of a version's overview and section summaries were read, by the texts read. */
+/** Which of a version's overview and sections' writing were read, by the texts read. */
 function summariesReadIn(
 	read: ReadCheck,
 	overview: AgentMarkdown | undefined,
 	sections: readonly Section[]
 ): SummariesRead {
 	return {
-		overview: overview !== undefined && read({ kind: 'overview' }, overview),
+		overview: overview !== undefined && read({ kind: 'overview' }, overviewWriting(overview)),
 		sections: new Set(
 			sections
-				.filter(
-					(s) => s.summary !== undefined && read({ kind: 'section', section: s.id }, s.summary)
-				)
+				.filter((s) => {
+					const writing = sectionWriting(s.summary, s.lookFor);
+					return writing !== undefined && read({ kind: 'section', section: s.id }, writing);
+				})
 				.map((s) => s.id)
 		)
 	};
@@ -2559,8 +2561,8 @@ export class ReportService {
 	}
 
 	/**
-	 * The reviewer has read the agent's overview, or a section's summary, as
-	 * version `seen` has it (DESIGN 8.1): that text is read in every version of
+	 * The reviewer has read the agent's overview, or a section's summary with
+	 * what to look for in it, as version `seen` has it (DESIGN 8.1): that text is read in every version of
 	 * the Delve that has it, and a rewritten one is unread again. Never the
 	 * agent's to say. False when the version has no such text, so nothing was
 	 * read.
@@ -2574,11 +2576,15 @@ export class ReportService {
 			andThen(asOf(q, id, seen), ({ revision }): Result<boolean, ReportError> => {
 				const text =
 					place.kind === 'overview'
-						? overviewOf(q, revision.id)
-						: map(
-								sectionsOf(q, revision.id),
-								(sections) => sections.find((s) => s.id === place.section)?.summary
-							);
+						? map(overviewOf(q, revision.id), (overview) =>
+								overview === undefined ? undefined : overviewWriting(overview)
+							)
+						: map(sectionsOf(q, revision.id), (sections) => {
+								const section = sections.find((s) => s.id === place.section);
+								return section === undefined
+									? undefined
+									: sectionWriting(section.summary, section.lookFor);
+							});
 				if (!text.ok) return text;
 				if (text.value === undefined) return ok(false);
 				markSummaryRead(q, id, place, text.value);

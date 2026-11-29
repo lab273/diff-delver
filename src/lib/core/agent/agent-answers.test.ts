@@ -122,7 +122,8 @@ describe('answers for an agent', () => {
 		const sections: Section[] = Array.from({ length: MAX_SECTIONS }, (_, i) => ({
 			id: value(parseSectionId(`s${String(i).padStart(2, '0')}-${'a'.repeat(60)}`)),
 			title: value(parseSectionTitle('\u0001'.repeat(MAX_SECTION_TITLE_LENGTH))),
-			summary: undefined
+			summary: undefined,
+			lookFor: undefined
 		}));
 		const input: ManifestInput = {
 			heading,
@@ -155,7 +156,8 @@ describe('answers for an agent', () => {
 		const sections: Section[] = Array.from({ length: MAX_SECTIONS }, (_, i) => ({
 			id: value(parseSectionId(`s${String(i).padStart(2, '0')}-${'a'.repeat(60)}`)),
 			title: value(parseSectionTitle('\u0001'.repeat(MAX_SECTION_TITLE_LENGTH))),
-			summary: undefined
+			summary: undefined,
+			lookFor: undefined
 		}));
 		const text = renderManifest({
 			heading,
@@ -307,7 +309,8 @@ describe('answers for an agent', () => {
 		const section: Section = {
 			id: value(parseSectionId('app')),
 			title: value(parseSectionTitle('App')),
-			summary: undefined
+			summary: undefined,
+			lookFor: undefined
 		};
 		const requests = [
 			{ file: 'a.ts', section: 'app' },

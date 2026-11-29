@@ -23,6 +23,7 @@ import {
 	type ReviewedMarks
 } from '#lib/core/review/reviewed-marks.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
+import { parseLookFor } from '#lib/core/look-for.tiny.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSectionTitle } from '#lib/core/section-title.tiny.ts';
 import {
@@ -63,11 +64,12 @@ async function database(): Promise<Database> {
 	return value(await Database.open(await tempDirectory(), settableClock(at(0))));
 }
 
-function section(id: string, title: string, summary?: string): Section {
+function section(id: string, title: string, summary?: string, lookFor?: string): Section {
 	return {
 		id: value(parseSectionId(id)),
 		title: value(parseSectionTitle(title)),
-		summary: summary === undefined ? undefined : value(parseAgentMarkdown(summary))
+		summary: summary === undefined ? undefined : value(parseAgentMarkdown(summary)),
+		lookFor: lookFor === undefined ? undefined : value(parseLookFor(lookFor))
 	};
 }
 
@@ -127,7 +129,8 @@ describe('the tables', () => {
 		const revision = aRevision(ids.revisionId(), report.id);
 		const sections = [
 			section('second', 'Second'),
-			section('first', 'First', '**Why** it *matters*')
+			section('first', 'First', '**Why** it *matters*', 'The order of `lock` and `read` matters.'),
+			section('third', 'Third', undefined, 'Both sides must agree.')
 		];
 		value(
 			db.write((q) => {
@@ -149,7 +152,10 @@ describe('the tables', () => {
 		expect(read).toEqual({ r: report, v: revision, s: sections });
 
 		// Reordered and retitled in place; then the report closes.
-		const reordered = [section('first', 'First, renamed'), section('second', 'Second')];
+		const reordered = [
+			section('first', 'First, renamed', '**Why** it *matters*'),
+			section('second', 'Second', undefined, 'Now it has one.')
+		];
 		value(
 			db.write((q) => {
 				replaceSections(q, revision.id, reordered);

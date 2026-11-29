@@ -1,15 +1,15 @@
 /**
  * The `summaries_read` table: which texts of the agent's overview and of its
- * section summaries the reviewer has read in each Delve
+ * section summaries, with what to look for, the reviewer has read in each Delve
  * (`core/review/summary-read.ts`), by a hash of the text, so the same text is
  * read in every version and a rewritten one is unread again. The only code
  * that sees its rows.
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import { map, type Result } from '#lib/core/result.ts';
+import type { AgentWriting } from '#lib/core/review/agent-writing.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
 import { parseRows } from '../columns.ts';
@@ -28,12 +28,12 @@ function columnOf(place: SummaryPlace): string {
 	return place.kind === 'overview' ? OVERVIEW : place.section;
 }
 
-function hashOf(text: AgentMarkdown): string {
+function hashOf(text: AgentWriting): string {
 	return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
 /** Whether a text of the agent's was read, in this Delve. */
-export type ReadCheck = (place: SummaryPlace, text: AgentMarkdown) => boolean;
+export type ReadCheck = (place: SummaryPlace, text: AgentWriting) => boolean;
 
 /** What the Delve's reviewer has read of the agent's writing. */
 export function summariesReadOf(q: Queries, report: ReportId): Result<ReadCheck, StoredRowInvalid> {
@@ -58,7 +58,7 @@ export function markSummaryRead(
 	q: Queries,
 	report: ReportId,
 	place: SummaryPlace,
-	text: AgentMarkdown
+	text: AgentWriting
 ): void {
 	q.run(
 		`INSERT INTO summaries_read (report_id, section_id, text_hash) VALUES (?, ?, ?)

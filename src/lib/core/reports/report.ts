@@ -7,6 +7,7 @@ import type { AbsolutePath } from '../absolute-path.tiny.ts';
 import type { AgentMarkdown } from '../agent-markdown.tiny.ts';
 import type { CommitId } from '../commit-id.tiny.ts';
 import type { CommitRun } from '../history/commit-run.ts';
+import type { LookFor } from '../look-for.tiny.ts';
 import type { ReportId } from '../report-id.tiny.ts';
 import type { ReportIdentity } from '../report-identity.tiny.ts';
 import type { RepositoryName } from '../repository-name.tiny.ts';
@@ -128,7 +129,10 @@ export interface Revision {
 export interface Section {
 	readonly id: SectionId;
 	readonly title: SectionTitle;
+	/** What its code does now and what changed. */
 	readonly summary: AgentMarkdown | undefined;
+	/** Why its code is hard to judge, and what to know or check; seldom given (DESIGN 7.4). */
+	readonly lookFor: LookFor | undefined;
 }
 
 /** The source a report follows, as it is opened again: its git source, or its pull request. */

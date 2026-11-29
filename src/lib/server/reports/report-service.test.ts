@@ -364,6 +364,26 @@ describe('the report service', () => {
 		);
 		value(service.setOverview(id, second, value(parseAgentMarkdown('Counting, and a test.'))));
 		expect(await read()).toEqual([true, []]);
+		// What to look for is read with the summary: giving it, or changing it, makes the section unread.
+		const place = { kind: 'section', section: app } as const;
+		value(service.markSummaryRead(id, second, place));
+		const told = { id: 'app', lookFor: 'Four is also the limit in `README.md`.' };
+		value(await service.upsertSections(id, second, [told]));
+		expect(await read()).toEqual([true, []]);
+		value(service.markSummaryRead(id, second, place));
+		value(await service.upsertSections(id, second, [told]));
+		expect(await read()).toEqual([true, ['app']]);
+		await repo.write('README.md', '# App, once more\n');
+		expect(value(await service.update(id)).kind).toBe('updated');
+		const third = value(await service.load(id));
+		expect(third.sections.find((s) => s.id === app)?.lookFor).toBe(told.lookFor);
+		expect(await read()).toEqual([true, ['app']]);
+		const changed = { id: 'app', lookFor: 'Four is the limit.' };
+		value(await service.upsertSections(id, third.revision.number, [changed]));
+		expect(await read()).toEqual([true, []]);
+		// Removed again, the summary read before there was one is still read.
+		value(await service.upsertSections(id, third.revision.number, [{ id: 'app', lookFor: '' }]));
+		expect(await read()).toEqual([true, ['app']]);
 		// The first version's page still reads its own texts as read.
 		const first = value(await service.load(id, FIRST));
 		expect([first.read.overview, [...first.read.sections]]).toEqual([true, ['app']]);

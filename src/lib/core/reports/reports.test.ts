@@ -8,6 +8,7 @@ import {
 	describeSectionProblem,
 	MAX_REFERENCES
 } from './section-requests.ts';
+import { MAX_LOOK_FOR_LENGTH } from '../look-for.tiny.ts';
 import { parseSectionId } from '../section-id.tiny.ts';
 import { unitCountOf } from '../unit-count.tiny.ts';
 import { formatLineRanges, lineRangesOf } from '../line-range.ts';
@@ -47,6 +48,27 @@ describe('section requests', () => {
 	it('retitle or summarise a section and keep what an item leaves out', () => {
 		const next = sections(applySectionRequests(first, [{ id: 'auth', title: 'Signing in' }]));
 		expect(next[0]).toEqual({ id: 'auth', title: 'Signing in', summary: 'How *sign-in* works' });
+	});
+
+	it('set what to look for in a section, keep it when left out, and remove it when blank', () => {
+		const text = `${'é'.repeat(MAX_LOOK_FOR_LENGTH - 1)}👀`;
+		const set = sections(applySectionRequests(first, [{ id: 'auth', lookFor: text }]));
+		expect(set.map((s) => s.lookFor)).toEqual([text, undefined]);
+		const kept = sections(applySectionRequests(set, [{ id: 'auth', summary: 'Signs in.' }]));
+		expect(kept[0]).toMatchObject({ summary: 'Signs in.', lookFor: text });
+		for (const blank of ['', ' \n\t']) {
+			const removed = sections(applySectionRequests(kept, [{ id: 'auth', lookFor: blank }]));
+			expect(removed[0]).toMatchObject({ summary: 'Signs in.', lookFor: undefined });
+		}
+
+		const refused = applySectionRequests(set, [
+			{ id: 'auth', lookFor: `${text}x` },
+			{ id: 'ui', lookFor: 'half a pair \ud83d' }
+		]);
+		expect(refused.ok ? [] : refused.error.map(describeSectionProblem)).toEqual([
+			'Item 0: "look_for" is longer than 1000 characters. Say why the code is hard and what to know or check, in one to four sentences; what the code does goes in the summary.',
+			'Item 1: "look_for" is not valid text. Write it again as plain text, or leave it out.'
+		]);
 	});
 
 	it('reorder every section when an order is given', () => {

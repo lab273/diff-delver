@@ -44,7 +44,8 @@ const diff = syntheticDiff([
 const discounts: Section = {
 	id: sure(parseSectionId('discounts')),
 	title: sure(parseSectionTitle('Discounts')),
-	summary: undefined
+	summary: undefined,
+	lookFor: undefined
 };
 const state = assign(diff, initialState(diff), [
 	{ file: 'src/cart.ts', section: 'discounts' },

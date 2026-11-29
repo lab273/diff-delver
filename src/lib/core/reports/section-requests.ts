@@ -5,6 +5,8 @@
  *
  * - An item names a section by id. A new section needs a title; an existing one
  *   keeps whatever the item leaves out.
+ * - `lookFor`, what to look for in the section (DESIGN 7.4), is removed by an
+ *   item that gives it blank; a section of which it says nothing has none.
  * - A new section goes at the end of the reading order, in the order given.
  * - `order`, when given, is the whole new reading order: every section, old and
  *   new, exactly once.
@@ -32,6 +34,7 @@ import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.
 import { describeRejection, resolveUnits, type AssignRejection } from '../diff/assign.ts';
 import type { Diff } from '../diff/diff.ts';
 import { fileUnitsOf, type FileUnitSet, type UnitSet } from '../diff/unit-set.ts';
+import { MAX_LOOK_FOR_LENGTH, parseLookFor, type InvalidLookFor } from '../look-for.tiny.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import type { UnitCount } from '../unit-count.tiny.ts';
 import { parseSectionId, type InvalidSectionIdReason, type SectionId } from '../section-id.tiny.ts';
@@ -49,6 +52,8 @@ export interface SectionRequest {
 	readonly id: string;
 	readonly title?: string;
 	readonly summary?: string;
+	/** What to look for in it; left out, it keeps what it has, and blank removes it. */
+	readonly lookFor?: string;
 	/** The section's whole list of cross-references; left out, it keeps the ones it has. */
 	readonly references?: readonly ReferenceRequest[];
 }
@@ -109,6 +114,11 @@ export type SectionProblem =
 			readonly index: ItemIndex;
 			readonly reason: InvalidAgentMarkdown['reason'];
 	  }
+	| {
+			readonly kind: 'InvalidLookFor';
+			readonly index: ItemIndex;
+			readonly reason: Exclude<InvalidLookFor['reason'], 'blank'>;
+	  }
 	| { readonly kind: 'MissingTitle'; readonly index: ItemIndex; readonly id: SectionId }
 	| { readonly kind: 'RepeatedSection'; readonly index: ItemIndex; readonly id: SectionId }
 	| {
@@ -145,6 +155,12 @@ export function describeSectionProblem(problem: SectionProblem): ReviewerMessage
 		case 'InvalidSummary':
 			return reviewerMessage(
 				`Item ${String(problem.index)}: the summary is ${problem.reason === 'blank' ? 'blank' : problem.reason === 'too-long' ? 'too long' : 'not valid text'}. Leave it out, or write a summary in Markdown.`
+			);
+		case 'InvalidLookFor':
+			return reviewerMessage(
+				problem.reason === 'too-long'
+					? `Item ${String(problem.index)}: "look_for" is longer than ${String(MAX_LOOK_FOR_LENGTH)} characters. Say why the code is hard and what to know or check, in one to four sentences; what the code does goes in the summary.`
+					: `Item ${String(problem.index)}: "look_for" is not valid text. Write it again as plain text, or leave it out.`
 			);
 		case 'MissingTitle':
 			return reviewerMessage(
@@ -225,6 +241,12 @@ export function applySectionRequests(
 		if (summary !== undefined && !summary.ok) {
 			problems.push({ kind: 'InvalidSummary', index, reason: summary.error.reason });
 		}
+		const removesLookFor = request.lookFor?.trim() === '';
+		const lookFor =
+			request.lookFor === undefined || removesLookFor ? undefined : parseLookFor(request.lookFor);
+		if (lookFor !== undefined && !lookFor.ok && lookFor.error.reason !== 'blank') {
+			problems.push({ kind: 'InvalidLookFor', index, reason: lookFor.error.reason });
+		}
 		const before = sections.get(id.value);
 		const newTitle = title?.ok === true ? title.value : before?.title;
 		if (newTitle === undefined) {
@@ -234,7 +256,8 @@ export function applySectionRequests(
 		sections.set(id.value, {
 			id: id.value,
 			title: newTitle,
-			summary: summary?.ok === true ? summary.value : before?.summary
+			summary: summary?.ok === true ? summary.value : before?.summary,
+			lookFor: lookFor?.ok === true ? lookFor.value : removesLookFor ? undefined : before?.lookFor
 		});
 	});
 	let ordered = [...sections.values()];

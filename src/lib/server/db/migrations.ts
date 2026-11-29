@@ -937,6 +937,15 @@ CREATE TABLE database_size (
 	measured_at INTEGER NOT NULL CHECK (measured_at >= 0)
 ) STRICT;
 `
+	},
+	{
+		version: schemaVersionOf(24),
+		name: 'what to look for in a section, where the agent says so',
+		sql: `
+-- Why a section's code is hard to judge and what to know or check (DESIGN
+-- 7.4), as the agent wrote it. Most sections have none.
+ALTER TABLE sections ADD COLUMN look_for TEXT;
+`
 	}
 ];
 

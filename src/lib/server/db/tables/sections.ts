@@ -1,6 +1,7 @@
 /** The `sections` table: the sections of each revision, in reading order. The only code that sees its rows. */
 import { z } from 'zod';
 import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { parseLookFor } from '#lib/core/look-for.tiny.ts';
 import type { Section } from '#lib/core/reports/report.ts';
 import { map, type Result } from '#lib/core/result.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
@@ -13,7 +14,8 @@ import type { StoredRowInvalid } from '../database-error.ts';
 const row = z.object({
 	id: text(parseSectionId),
 	title: text(parseSectionTitle),
-	summary: nullable(text(parseAgentMarkdown))
+	summary: nullable(text(parseAgentMarkdown)),
+	lookFor: nullable(text(parseLookFor))
 });
 
 /** A revision's sections in reading order. */
@@ -26,11 +28,12 @@ export function sectionsOf(
 			'sections',
 			row,
 			q.all(
-				'SELECT id, title, summary FROM sections WHERE revision_id = ? ORDER BY position, id',
+				'SELECT id, title, summary, look_for AS lookFor FROM sections WHERE revision_id = ? ORDER BY position, id',
 				revision
 			)
 		),
-		(rows) => rows.map((r) => ({ id: r.id, title: r.title, summary: r.summary }))
+		(rows) =>
+			rows.map((r) => ({ id: r.id, title: r.title, summary: r.summary, lookFor: r.lookFor }))
 	);
 }
 
@@ -53,12 +56,13 @@ export function replaceSections(
 	}
 	sections.forEach((section, position) => {
 		q.run(
-			`INSERT INTO sections (revision_id, id, title, summary, position) VALUES (?, ?, ?, ?, ?)
-			 ON CONFLICT (revision_id, id) DO UPDATE SET title = excluded.title, summary = excluded.summary, position = excluded.position`,
+			`INSERT INTO sections (revision_id, id, title, summary, look_for, position) VALUES (?, ?, ?, ?, ?, ?)
+			 ON CONFLICT (revision_id, id) DO UPDATE SET title = excluded.title, summary = excluded.summary, look_for = excluded.look_for, position = excluded.position`,
 			revision,
 			section.id,
 			section.title,
 			section.summary ?? null,
+			section.lookFor ?? null,
 			position
 		);
 	});
