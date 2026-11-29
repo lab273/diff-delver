@@ -273,6 +273,9 @@
 				</span>
 			</button>
 		</h3>
+		{#if part.tests !== null}
+			<span class="chip">{part.tests === 'test' ? 'Test' : 'Snapshot'}</span>
+		{/if}
 		{#if change !== ''}
 			<span class="muted" class:ordinary={change === 'changed'}>{change}</span>
 		{/if}
