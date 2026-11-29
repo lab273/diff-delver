@@ -44,6 +44,7 @@ import { partPositionOf, type PartPosition } from '../part-position.tiny.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { ReviewedMarks } from '../review/reviewed-marks.ts';
+import type { Role } from '../role.tiny.ts';
 import type { SectionId } from '../section-id.tiny.ts';
 import { sliceCountOf, type SliceCount } from '../slice-count.tiny.ts';
 import { unitCountOf, type UnitCount } from '../unit-count.tiny.ts';
@@ -95,6 +96,9 @@ export function addTallies(...tallies: readonly PartTally[]): PartTally {
 	};
 }
 
+/** What a part whose changes are all tests or snapshots holds: snapshots alone, or tests. */
+export type PartTests = 'test' | 'snapshot';
+
 /** One file's part within one group, as the page lists it before drawing its lines. */
 export interface PartSummary {
 	readonly group: GroupKey;
@@ -127,6 +131,10 @@ export interface PartSummary {
 	readonly modeChange: ModeChange | undefined;
 	/** In Ignored: why, each reason once. Empty elsewhere. */
 	readonly ignored: readonly IgnoreReason[];
+	/** Outside Ignored, when all its changes are tests or snapshots: snapshots when all of them are. */
+	readonly tests: PartTests | undefined;
+	/** Outside Ignored, whether any of its changes is a test or a snapshot. */
+	readonly holdsTests: boolean;
 	readonly tally: PartTally;
 	/** How many rows its lines take when drawn, hidden unchanged lines aside: a measure of its size. */
 	readonly rows: LineCount;
@@ -205,6 +213,15 @@ interface Counted {
 	readonly removed: number;
 	readonly rows: number;
 	readonly ignored: readonly IgnoreReason[];
+	readonly tests: PartTests | undefined;
+	readonly holdsTests: boolean;
+}
+
+/** What changes of these roles are when all of them are tests or snapshots. */
+function testsOf(roles: Readonly<Record<Role, boolean>>): PartTests | undefined {
+	if (roles.code) return undefined;
+	if (roles.test) return 'test';
+	return roles.snapshot ? 'snapshot' : undefined;
 }
 
 function countSlice(slice: Slice, marks: PartMarks): Counted {
@@ -222,8 +239,10 @@ function countSlice(slice: Slice, marks: PartMarks): Counted {
 	let added = 0;
 	let removed = 0;
 	let rows = 0;
+	const roles = { code: false, test: false, snapshot: false };
 	const reasons: IgnoreReason[] = [];
 	const note = (assignment: Assignment): void => {
+		roles[assignment.role] = true;
 		const reason = reasonOf(assignment);
 		if (reason !== undefined && !reasons.some((r) => sameReason(r, reason))) reasons.push(reason);
 	};
@@ -261,7 +280,9 @@ function countSlice(slice: Slice, marks: PartMarks): Counted {
 		added,
 		removed,
 		rows,
-		ignored: reasons
+		ignored: reasons,
+		tests: testsOf(roles),
+		holdsTests: roles.test || roles.snapshot
 	};
 }
 
@@ -327,6 +348,8 @@ export function fileParts(
 			fileUnit: slice.fileUnit === undefined ? undefined : fileUnitWords(file.file),
 			modeChange: slice.fileUnit === undefined ? undefined : modeChangeOf(file.file),
 			ignored: counted.ignored,
+			tests: group.kind === 'ignored' ? undefined : counted.tests,
+			holdsTests: group.kind !== 'ignored' && counted.holdsTests,
 			tally: counted.tally,
 			rows: lineCountOf(counted.rows),
 			position: partPositionOf(index + 1),
@@ -361,7 +384,10 @@ export interface FrameFile {
 /**
  * The page's frame: the groups of `view` in reading order, each with its parts,
  * and every file once in the diff's order (by path), with its parts. Empty
- * groups are left out, except a section, which the reviewer may still look for.
+ * groups are left out, except a section, which the reviewer may still look
+ * for, unless its tests are apart and were all it had: its Tests group then
+ * stands for it. With tests apart, the files in Uncategorised whose changes
+ * there are all tests come last in it.
  */
 export interface Frame {
 	readonly groups: readonly FrameGroup[];
@@ -370,6 +396,8 @@ export interface Frame {
 	readonly overall: PartTally;
 	/** Every part in Ignored. */
 	readonly ignored: PartTally;
+	/** Whether any change outside Ignored is a test or a snapshot, so tests can be shown apart. */
+	readonly hasTests: boolean;
 }
 
 /** The tally of a file's parts outside Ignored, and its changes in Ignored. */
@@ -420,12 +448,20 @@ export function frameOf(
 			parts
 		});
 	}
+	const listed = (key: GroupKey): boolean =>
+		key.kind === 'section' && !groups.has(groupKeyId({ kind: 'tests', section: key.section }));
+	/** Where a part comes in its group: by step, then those after the steps, in path order (the sort keeps it). */
+	const rank = (part: PartSummary): number =>
+		part.group.kind === 'uncategorised' && view === 'tests-separate'
+			? part.tests === undefined
+				? 0
+				: 1
+			: stepRank(part.step);
 	const ordered = inReadingOrder([...groups.values()], (g) => g.key, sections)
-		.filter((g) => g.parts.length > 0 || g.key.kind === 'section')
+		.filter((g) => g.parts.length > 0 || listed(g.key))
 		.map((g): FrameGroup => ({
 			key: g.key,
-			// Steps first, in their order, then the rest in path order (the sort keeps it).
-			parts: [...g.parts].sort((a, b) => stepRank(a.step) - stepRank(b.step)),
+			parts: [...g.parts].sort((a, b) => rank(a) - rank(b)),
 			tally: addTallies(...g.parts.map((p) => p.tally))
 		}));
 	const counted = ordered.filter((g) => g.key.kind !== 'ignored').map((g) => g.tally);
@@ -434,7 +470,8 @@ export function frameOf(
 		groups: ordered,
 		files,
 		overall: addTallies(...counted),
-		ignored: addTallies(...ignored)
+		ignored: addTallies(...ignored),
+		hasTests: ordered.some((g) => g.parts.some((p) => p.holdsTests))
 	};
 }
 

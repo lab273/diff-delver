@@ -6,13 +6,29 @@
  * data folder of its own, starts from the defaults.
  */
 
+import type { ViewKind } from './diff/slices.ts';
+
 /** A part's lines one under another, as one column, or old and new side by side. */
 export type Layout = 'unified' | 'side-by-side';
+
+/** Tests where the agent put them, with their section, or lifted into a group of their own (DESIGN 4.4). */
+export type TestsShown = 'with-section' | 'apart';
+
+/** The view of the diff that shows tests so. */
+export function viewShowing(tests: TestsShown): ViewKind {
+	switch (tests) {
+		case 'with-section':
+			return 'sections';
+		case 'apart':
+			return 'tests-separate';
+	}
+}
 
 export interface ViewSettings {
 	/** Code coloured by language, or plain. */
 	readonly colours: boolean;
 	readonly layout: Layout;
+	readonly tests: TestsShown;
 	/** Changes that only change white space drawn as unchanged lines, or shown as changes. */
 	readonly hideWhiteSpace: boolean;
 	/** How a search reads: upper and lower case told apart. */
@@ -33,6 +49,7 @@ export interface ViewSettings {
 export const DEFAULT_SETTINGS: ViewSettings = {
 	colours: true,
 	layout: 'unified',
+	tests: 'with-section',
 	hideWhiteSpace: false,
 	searchMatchCase: false,
 	searchChangedOnly: false,
@@ -47,6 +64,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 export type SettingChange =
 	| { readonly name: 'colours'; readonly value: boolean }
 	| { readonly name: 'layout'; readonly value: Layout }
+	| { readonly name: 'tests'; readonly value: TestsShown }
 	| { readonly name: 'hide-white-space'; readonly value: boolean }
 	| { readonly name: 'search-match-case'; readonly value: boolean }
 	| { readonly name: 'search-changed-only'; readonly value: boolean }
@@ -61,6 +79,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, colours: change.value };
 		case 'layout':
 			return { ...settings, layout: change.value };
+		case 'tests':
+			return { ...settings, tests: change.value };
 		case 'hide-white-space':
 			return { ...settings, hideWhiteSpace: change.value };
 		case 'search-match-case':

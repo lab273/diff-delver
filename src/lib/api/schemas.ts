@@ -372,7 +372,7 @@ const orderStep = OrderStepSchema;
 const PlaceSchema = z.object({ group: GroupKeySchema, step: orderStep.nullable() });
 export type PlaceView = z.output<typeof PlaceSchema>;
 
-/** How the page groups the diff: by section with tests in them (the only view so far), or tests apart. */
+/** How the page groups the diff: by section with tests in them, or tests apart (DESIGN 4.4). */
 const ViewSchema = z.enum(['sections', 'tests-separate']);
 export type ViewName = z.output<typeof ViewSchema>;
 
@@ -423,6 +423,8 @@ const PartSchema = z.object({
 	of: parsed(z.number(), parseSliceCount),
 	/** The other groups the file's parts are in, each once, in reading order. */
 	others: z.array(GroupKeySchema),
+	/** Outside Ignored, when all its changes are tests or snapshots: which; null otherwise. */
+	tests: z.enum(['test', 'snapshot']).nullable(),
 	/** What the file holds: text, or no lines to show. */
 	content: z.enum(['text', 'binary', 'submodule'])
 });
@@ -602,18 +604,21 @@ export const DiffPageSchema = z.object({
 	groups: z.array(
 		z.object({
 			key: GroupKeySchema,
-			/** A section's title, as the agent wrote it; null for the other groups. */
+			/** A section's title, as the agent wrote it, for its Tests group too; null for the other groups. */
 			title: parsed(z.string(), parseSectionTitle).nullable(),
+			/** A section's summary, on the one group that shows it: its own or, with tests apart and no code of its own, its Tests group. */
 			summary: parsed(z.string(), parseAgentMarkdown).nullable(),
-			/** What the agent says to look for in a section, on its own group only; null where it says nothing. */
+			/** What the agent says to look for in a section, shown with its summary; null where it says nothing. */
 			lookFor: parsed(z.string(), parseLookFor).nullable(),
-			/** Its section's summary with what to look for; null with neither. */
+			/** The summary it shows with what to look for; null with neither. */
 			writing: WritingReadSchema.nullable(),
 			parts: z.array(PartSchema)
 		})
 	),
 	/** Every file once, in path order. */
 	files: z.array(FileSchema),
+	/** Whether any change outside Ignored is a test or a snapshot, so tests can be shown apart. */
+	hasTests: z.boolean(),
 	/** Whether any section exists, to explain "Not sorted yet". */
 	sorted: z.boolean(),
 	/** What the update that made this version did, and when; null for a first version. */
@@ -856,9 +861,11 @@ export type DiffSearchView = z.output<typeof DiffSearchSchema>;
 
 /** GET and POST /api/settings: how the person likes diffs shown (`core/settings.ts`). */
 const LayoutSchema = z.enum(['unified', 'side-by-side']);
+const TestsSchema = z.enum(['with-section', 'apart']);
 export const SettingsSchema = z.object({
 	colours: z.boolean(),
 	layout: LayoutSchema,
+	tests: TestsSchema,
 	hideWhiteSpace: z.boolean(),
 	searchMatchCase: z.boolean(),
 	searchChangedOnly: z.boolean(),
@@ -872,6 +879,7 @@ export type SettingsView = z.output<typeof SettingsSchema>;
 export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('colours'), value: z.boolean() }),
 	z.object({ name: z.literal('layout'), value: LayoutSchema }),
+	z.object({ name: z.literal('tests'), value: TestsSchema }),
 	z.object({ name: z.literal('hide-white-space'), value: z.boolean() }),
 	z.object({ name: z.literal('search-match-case'), value: z.boolean() }),
 	z.object({ name: z.literal('search-changed-only'), value: z.boolean() }),

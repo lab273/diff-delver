@@ -217,6 +217,7 @@ describe('the person’s settings', () => {
 			expect(value(await client.readSettings())).toEqual({
 				colours: true,
 				layout: 'unified',
+				tests: 'with-section',
 				hideWhiteSpace: false,
 				searchMatchCase: false,
 				searchChangedOnly: false,
@@ -225,6 +226,7 @@ describe('the person’s settings', () => {
 				agentNotes: true
 			});
 			value(await client.changeSetting({ name: 'colours', value: false }));
+			value(await client.changeSetting({ name: 'tests', value: 'apart' }));
 			value(await client.changeSetting({ name: 'hide-white-space', value: true }));
 			value(await client.changeSetting({ name: 'search-match-case', value: true }));
 			value(await client.changeSetting({ name: 'search-skip-closed', value: true }));
@@ -233,6 +235,7 @@ describe('the person’s settings', () => {
 			expect(value(await client.changeSetting({ name: 'layout', value: 'side-by-side' }))).toEqual({
 				colours: false,
 				layout: 'side-by-side',
+				tests: 'apart',
 				hideWhiteSpace: true,
 				searchMatchCase: true,
 				searchChangedOnly: false,
@@ -248,6 +251,7 @@ describe('the person’s settings', () => {
 			expect(value(await clientOf(second).readSettings())).toEqual({
 				colours: false,
 				layout: 'side-by-side',
+				tests: 'apart',
 				hideWhiteSpace: true,
 				searchMatchCase: true,
 				searchChangedOnly: false,

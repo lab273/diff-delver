@@ -21,6 +21,7 @@ const row = z.discriminatedUnion('name', [
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
 	}),
 	z.object({ name: z.literal('layout'), value: z.enum(['unified', 'side-by-side']) }),
+	z.object({ name: z.literal('tests'), value: z.enum(['with-section', 'apart']) }),
 	z.object({
 		name: z.literal('hide-white-space'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
@@ -66,6 +67,7 @@ function stored(change: SettingChange): string {
 		case 'agent-notes':
 			return change.value ? 'on' : 'off';
 		case 'layout':
+		case 'tests':
 			return change.value;
 	}
 }

@@ -414,6 +414,7 @@ export function partView(part: PartSummary): PartView {
 		fileUnit: part.fileUnit ?? null,
 		modeChange: part.modeChange ?? null,
 		ignored: [...part.ignored],
+		tests: part.tests ?? null,
 		tally: part.tally,
 		rows: part.rows,
 		position: part.position,
@@ -461,6 +462,7 @@ export function pageView(
 		loaded.sections.map((s) => s.id),
 		new StepLookup(loaded.readingOrders)
 	);
+	const listed = new Set(frame.groups.map((g) => groupKeyId(g.key)));
 	return {
 		now,
 		asOf:
@@ -491,16 +493,25 @@ export function pageView(
 		groups: frame.groups.map(({ key, parts }) => {
 			const sectionId = key.kind === 'section' || key.kind === 'tests' ? key.section : undefined;
 			const section = sectionId === undefined ? undefined : sections.get(sectionId);
+			// The agent's writing is shown once: with the section's code, or with its tests when it has none.
+			const writes =
+				key.kind === 'section' ||
+				(key.kind === 'tests' &&
+					!listed.has(groupKeyId({ kind: 'section', section: key.section })));
+			const written = writes ? section : undefined;
+			const read =
+				writes && sectionId !== undefined ? loaded.read.sections.get(sectionId) : undefined;
 			return {
 				key,
 				title: sectionId === undefined ? null : (section?.title ?? sectionTitleOf(sectionId)),
-				summary: section?.summary ?? null,
-				lookFor: key.kind === 'section' ? (section?.lookFor ?? null) : null,
-				writing: (sectionId && loaded.read.sections.get(sectionId)) ?? null,
+				summary: written?.summary ?? null,
+				lookFor: written?.lookFor ?? null,
+				writing: read ?? null,
 				parts: parts.map(partView)
 			};
 		}),
 		files: frame.files.map(fileView),
+		hasTests: frame.hasTests,
 		sorted: loaded.sections.length > 0,
 		update:
 			update === undefined

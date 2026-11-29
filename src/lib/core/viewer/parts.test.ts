@@ -109,6 +109,112 @@ describe('the frame', () => {
 		]);
 	});
 
+	describe('with tests apart', () => {
+		const tested = syntheticDiff([
+			{ path: 'a.test.ts', change: 'added', lines: 2 },
+			{ path: 'b.ts', change: 'added', lines: 4 },
+			{ path: 'b.ts.snap', change: 'added', lines: 1 },
+			{ path: 'c.test.ts', change: 'added', lines: 1 },
+			{ path: 'z.ts', change: 'added', lines: 1 }
+		]);
+		const listed = (frame: Frame): unknown =>
+			frame.groups.map((g) => [
+				named(g.key),
+				g.parts.map((p) => [p.file.file.path, p.tests ?? 'code'])
+			]);
+		const start = assign(tested, initialState(tested), [
+			{ file: 'a.test.ts', role: 'test' },
+			{ file: 'b.ts.snap', role: 'snapshot' },
+			{ file: 'c.test.ts', role: 'test' }
+		]).state;
+
+		it('lists files that are all tests last in what is not sorted, and only then', () => {
+			expect(listed(frameOf(tested, start, NOTHING, 'sections', []))).toEqual([
+				[
+					'uncategorised',
+					[
+						['a.test.ts', 'test'],
+						['b.ts', 'code'],
+						['b.ts.snap', 'snapshot'],
+						['c.test.ts', 'test'],
+						['z.ts', 'code']
+					]
+				]
+			]);
+			// A file with code and tests in it is code, so it stays among the code.
+			const mixed = assign(tested, start, [{ file: 'b.ts', lines: '+1', role: 'test' }]).state;
+			expect(listed(frameOf(tested, mixed, NOTHING, 'tests-separate', []))).toEqual([
+				[
+					'uncategorised',
+					[
+						['b.ts', 'code'],
+						['z.ts', 'code'],
+						['a.test.ts', 'test'],
+						['b.ts.snap', 'snapshot'],
+						['c.test.ts', 'test']
+					]
+				]
+			]);
+		});
+
+		it('lifts each section’s tests after the sections, and lists no section they were all of', () => {
+			const state = assign(tested, start, [
+				{ file: 'a.test.ts', section: 'alpha' },
+				{ file: 'b.ts', section: 'alpha' },
+				{ file: 'b.ts', lines: '+1', section: 'alpha', role: 'test' },
+				{ file: 'b.ts.snap', section: 'alpha' },
+				{ file: 'c.test.ts', section: 'beta' },
+				{ file: 'z.ts', section: 'ignored', reason: 'Generated' }
+			]).state;
+			const sections = [id('beta'), id('alpha'), id('empty')];
+			const frame = frameOf(tested, state, NOTHING, 'tests-separate', sections);
+			expect(listed(frame)).toEqual([
+				['section:alpha', [['b.ts', 'code']]],
+				// Empty in either view: still listed.
+				['section:empty', []],
+				['tests:beta', [['c.test.ts', 'test']]],
+				[
+					'tests:alpha',
+					[
+						['a.test.ts', 'test'],
+						['b.ts', 'test'],
+						['b.ts.snap', 'snapshot']
+					]
+				],
+				['ignored', [['z.ts', 'code']]]
+			]);
+			expect(frame.hasTests).toBe(true);
+			expect(frame.overall.units).toBe(
+				frameOf(tested, state, NOTHING, 'sections', sections).overall.units
+			);
+		});
+
+		it('calls a part of tests and snapshots a test, and says nothing of ignored ones', () => {
+			const both = assign(tested, initialState(tested), [
+				{ file: 'b.ts', lines: '+1', role: 'test' },
+				{ file: 'b.ts', lines: '+2..+4', role: 'snapshot' }
+			]).state;
+			// The file's own change, its being added, is code.
+			const whole = assign(tested, both, [{ file: 'b.ts', lines: 'file', role: 'snapshot' }]);
+			const part = frameOf(tested, whole.state, NOTHING, 'sections', []).files[1]?.parts[0];
+			expect(part?.tests).toBe('test');
+			const ignored = assign(tested, start, [
+				{ file: 'a.test.ts', section: 'ignored', reason: 'Recorded' },
+				{ file: 'b.ts.snap', section: 'ignored', reason: 'Recorded' },
+				{ file: 'c.test.ts', section: 'ignored', reason: 'Recorded' }
+			]).state;
+			const frame = frameOf(tested, ignored, NOTHING, 'sections', []);
+			expect(frame.groups.flatMap((g) => g.parts.map((p) => p.tests))).toEqual([
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined
+			]);
+			expect(frame.hasTests).toBe(false);
+		});
+	});
+
 	it('says in each part only what waits there, when a file’s lines and the change to the file itself are apart', () => {
 		const run = syntheticDiff([
 			{

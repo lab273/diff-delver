@@ -6,9 +6,9 @@
  * behind to read, and nothing waits once everything is reviewed.
  *
  * Groups are the page's, in reading order, each a run of parts; a group with
- * a summary names it by `summary`, the same for a section and its Tests
- * group, which show the same summary, so reading one reads both and it is
- * counted once.
+ * a summary names it by `unreadSummary`. With tests apart a section's summary
+ * is shown, and so waits, in one group only: the section's or, when only its
+ * tests are left of it, its Tests group; a summary named twice counts once.
  */
 import { partIndexOf, type PartIndex } from '../part-index.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
