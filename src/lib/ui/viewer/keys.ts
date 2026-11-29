@@ -89,12 +89,12 @@ export const SHORTCUTS: readonly {
 		action: 'flag',
 		purpose: 'write'
 	},
-	{ keys: ['F'], does: 'Go to the next flag', action: 'next-flag', purpose: 'read' },
+	{ keys: ['F'], does: 'Go to the next flag', action: 'next-flag', purpose: 'write' },
 	{
 		keys: ['p'],
 		does: 'Go to the next comment from a previous review that is still open, to reply to it or resolve it',
 		action: 'next-thread',
-		purpose: 'read'
+		purpose: 'write'
 	},
 	{
 		keys: ['q'],

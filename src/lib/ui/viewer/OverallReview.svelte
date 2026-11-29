@@ -201,7 +201,7 @@
 			<h2 id="{ids}-heading" class="visually-hidden">Your draft review</h2>
 			<button
 				type="button"
-				class="toggle quiet"
+				class="toggle quiet tool"
 				aria-expanded={expanded}
 				aria-controls="{ids}-body"
 				bind:this={toggle}

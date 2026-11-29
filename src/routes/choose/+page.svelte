@@ -416,7 +416,7 @@
 						<li>
 							<button
 								type="button"
-								class="pull quiet"
+								class="pull quiet tool"
 								aria-disabled={openingPull !== undefined || opening}
 								onclick={() => {
 									void openPull(pull.source, pull.number);

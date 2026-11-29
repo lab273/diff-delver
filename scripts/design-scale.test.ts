@@ -14,9 +14,40 @@ const APP_CSS = 'src/app.css';
 const SCALED =
 	/^(?:font-size|font-weight|border(?:-[a-z]+)*-radius|font|(?:scroll-)?(?:padding|margin)(?:-[a-z]+)*|(?:row-|column-)?gap)$/;
 const SPACE = /^(?:(?:scroll-)?(?:padding|margin)|(?:row-|column-)?gap)/;
+const COLOURED = /^(?:[a-z]+-)*color$/;
+/** Every colour CSS has a name for; the system's, such as Highlight, are the person's own. */
+const NAMED =
+	'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue ' +
+	'blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk ' +
+	'crimson cyan darkblue darkcyan darkgoldenrod darkgr[ae]y darkgreen darkkhaki darkmagenta ' +
+	'darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue ' +
+	'darkslategr[ae]y darkturquoise darkviolet deeppink deepskyblue dimgr[ae]y dodgerblue ' +
+	'firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gr[ae]y ' +
+	'green greenyellow honeydew hotpink indianred indigo ivory khaki lavender lavenderblush ' +
+	'lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgr[ae]y ' +
+	'lightgreen lightpink lightsalmon lightseagreen lightskyblue lightslategr[ae]y ' +
+	'lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine ' +
+	'mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen ' +
+	'mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite ' +
+	'navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen ' +
+	'paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple ' +
+	'rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell ' +
+	'sienna silver skyblue slateblue slategr[ae]y snow springgreen steelblue tan teal thistle ' +
+	'tomato turquoise violet wheat white whitesmoke yellow yellowgreen';
 /** Also what a custom property of a component holds: a colour there is a colour all the same. */
-const COLOUR =
-	/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(|(?<![\w-])(?:white|black|red|green|blue|yellow|orange|purple|violet|gr[ae]y|silver|gold|pink|brown)(?![\w-])/i;
+const COLOUR = new RegExp(
+	'#[0-9a-f]{3,8}\\b|\\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\\(|' +
+		`(?<![\\w-])(?:${NAMED.replaceAll(' ', '|')})(?![\\w-])`,
+	'i'
+);
+/** Which tokens a property takes: a space is no size, and neither is a colour. */
+const TOKENS: readonly { in: RegExp; token: RegExp }[] = [
+	{ in: /^font-size$/, token: /var\(--size-[a-z]+\)/g },
+	{ in: /^font-weight$/, token: /var\(--weight-[a-z]+\)/g },
+	{ in: /radius$/, token: /var\(--radius(?:-[a-z]+)?\)/g },
+	{ in: SPACE, token: /var\(--space-\d+\)/g },
+	{ in: COLOURED, token: /var\(--color-[a-z-]+\)/g }
+];
 
 /** The same text with its comments blanked, so every line keeps its number. */
 function withoutComments(css: string): string {
@@ -27,14 +58,21 @@ function withoutComments(css: string): string {
 const ALLOWED: readonly { in: RegExp; literal: RegExp; why: string }[] = [
 	{ in: /./, literal: /(?<![\w.])(?:0|auto|inherit|none)(?![\w.])/g, why: 'no step of a scale' },
 	{ in: SPACE, literal: /(?<![\w.])[123]px\b/g, why: 'a hairline, as thick as an edge' },
-	{ in: SPACE, literal: /(?<![\w.])\d*\.?\d+em\b/g, why: 'a nudge that follows the text' },
+	{ in: SPACE, literal: /(?<![\w.])0?\.[0-4]\d*em\b/g, why: 'a nudge that follows the text' },
+	{
+		in: SPACE,
+		literal: /var\(--(?:clear-top|dock-height)\b[^()]*\)/g,
+		why: 'a height of the layout'
+	},
 	{ in: SPACE, literal: /env\(safe-area-inset-[a-z]+\)/g, why: 'the device says' },
 	{ in: /radius$/, literal: /(?<![\w.])2px\b/g, why: 'a mark on a word, too small for a corner' }
 ];
 
 /** Whether a value keeps to the scale: tokens, sums of them, and what is allowed. */
 function onScale(property: string, value: string): boolean {
-	const tokensOut = value.replace(/var\([^()]*\)/g, ' ').replace(/-1 \*/g, ' ');
+	const tokensOut = TOKENS.filter((kind) => kind.in.test(property))
+		.reduce((left, kind) => left.replace(kind.token, ' '), value)
+		.replace(/-1 \*/g, ' ');
 	const rest = ALLOWED.filter((allowed) => allowed.in.test(property)).reduce(
 		(left, allowed) => left.replace(allowed.literal, ' '),
 		tokensOut
@@ -50,6 +88,7 @@ function offScale(file: string, css: string, firstLine: number): string[] {
 		const [declaration, property = '', value = ''] = match;
 		const wrong =
 			(SCALED.test(property) && !onScale(property, value)) ||
+			(COLOURED.test(property) && /var\((?!--color-)/.test(value)) ||
 			COLOUR.test(value.replace(/'[^']*'/g, ''));
 		const tidy = declaration.replace(/\s+/g, ' ');
 		if (!wrong) continue;
@@ -69,8 +108,8 @@ function offScaleInSvelte(file: string, text: string): string[] {
 		found.push(...offScale(file, `{${match[1] ?? ''}}`, before.split('\n').length));
 	}
 	text.split('\n').forEach((line, i) => {
-		const property = /\sstyle:([a-z-]+)=/.exec(line)?.[1];
-		if (/\sstyle=/.test(line) || (property !== undefined && SCALED.test(property)))
+		const set = [...line.matchAll(/(?<=\s)style:([a-z-]+)/g)].map(([, property = '']) => property);
+		if (/\sstyle=/.test(line) || set.some((p) => SCALED.test(p) || COLOURED.test(p)))
 			found.push(
 				`${file}:${String(i + 1)}: style its element in the <style>, with tokens of ${APP_CSS}`
 			);
@@ -125,7 +164,13 @@ describe('the design scale', () => {
 		'color: #fff',
 		'background: rgb(0 0 0 / 40%)',
 		'border: 1px solid red',
-		'font: 14px/1.5 serif'
+		'font: 14px/1.5 serif',
+		'border-color: rebeccapurple',
+		'margin-left: 2em',
+		'padding: 0.5em',
+		'font-size: var(--space-16)',
+		'gap: var(--size-body)',
+		'color: var(--space-4)'
 	])('finds %s', (declaration) => {
 		expect(offScale('a.css', `p {\n\t${declaration};\n}`, 1)).toEqual([
 			`a.css:2: "${declaration}" is off the design scale; use a token of src/app.css`
@@ -145,6 +190,7 @@ describe('the design scale', () => {
 
 	it('finds a style on an element', () => {
 		expect(offScaleInSvelte('A.svelte', '<p\n style="color: red">')).toHaveLength(1);
+		expect(offScaleInSvelte('A.svelte', '<p style:width="1px" style:color={c}>')).toHaveLength(1);
 	});
 });
 
@@ -188,16 +234,35 @@ function tokens(theme: 'light' | 'dark'): (name: string) => Rgba {
 	};
 }
 
-/** The grounds each colour of text is drawn on. */
+/** The grounds each colour of text is drawn on, each what is on top first. */
 const PLAIN = ['background', 'subtle', 'hover'];
+const ROWS = ['diff-added', 'diff-removed'];
+const GUTTERS = ['diff-added-gutter', 'diff-removed-gutter'];
 const READ_ON: Readonly<Record<string, readonly string[]>> = {
-	text: [...PLAIN, 'chosen', 'agent-background', 'attention-background', 'danger-background'],
-	muted: [...PLAIN, 'chosen', 'attention-background'],
-	accent: ['background', 'subtle', 'attention-background'],
+	text: [
+		...PLAIN,
+		...ROWS,
+		...GUTTERS,
+		'chosen',
+		'agent-background',
+		'attention-background',
+		'danger-background'
+	],
+	muted: [...PLAIN, ...ROWS, ...GUTTERS, 'chosen', 'attention-background'],
+	// On a flag's yellow too, under the pointer and not: quiet buttons stand there.
+	accent: [...PLAIN, 'attention-background'],
+	// The + on a line's number.
+	background: ['accent'],
 	agent: ['background', 'subtle', 'agent-background'],
-	attention: ['background', 'subtle', 'attention-background'],
-	added: ['background', 'subtle'],
-	removed: ['background', 'subtle', 'attention-background', 'danger-background'],
+	// A line's "new" mark is on the line's own ground.
+	attention: [
+		'background',
+		'subtle',
+		'attention-background',
+		...ROWS.map((row) => `attention-background over ${row}`)
+	],
+	added: ['background', 'subtle', 'chosen'],
+	removed: ['background', 'subtle', 'chosen', 'attention-background', 'danger-background'],
 	'on-primary': ['primary', 'primary-hover'],
 	'on-danger': ['danger', 'danger-hover']
 };
@@ -207,7 +272,10 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
 		const token = tokens(theme);
 		const low = Object.entries(READ_ON).flatMap(([text, grounds]) =>
 			grounds.flatMap((name) => {
-				const ratio = contrast(token(text), over(token(name), token('background')));
+				const ground = name
+					.split(' over ')
+					.reduceRight((under, layer) => over(token(layer), under), token('background'));
+				const ratio = contrast(token(text), ground);
 				return ratio < 4.5 ? [`--color-${text} on --color-${name}: ${ratio.toFixed(2)} to 1`] : [];
 			})
 		);

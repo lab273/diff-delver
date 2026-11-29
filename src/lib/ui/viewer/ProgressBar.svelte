@@ -34,4 +34,16 @@
 		height: 100%;
 		background: var(--color-primary);
 	}
+
+	/* Grounds are taken away there: an edge and the system's own colour stand in. */
+	@media (forced-colors: active) {
+		.bar {
+			border: 1px solid CanvasText;
+		}
+
+		.done {
+			forced-color-adjust: none;
+			background: Highlight;
+		}
+	}
 </style>

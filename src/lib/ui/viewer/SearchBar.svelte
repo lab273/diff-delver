@@ -95,7 +95,7 @@
 			/>
 			<button
 				type="button"
-				class="quiet"
+				class="quiet tool"
 				onclick={() => {
 					onstep(false);
 				}}
@@ -112,7 +112,7 @@
 			>
 				<span aria-hidden="true">↓</span> Next
 			</button>
-			<button type="button" class="quiet" onclick={onclose}>
+			<button type="button" class="quiet tool" onclick={onclose}>
 				Close <kbd aria-hidden="true">Esc</kbd>
 			</button>
 		</div>

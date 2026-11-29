@@ -521,8 +521,8 @@ changed because of them, are in [tests/agent-trials/README.md](../tests/agent-tr
 [DESIGN 1.3](DESIGN.md#13-design-principles) says what the scale is and what each
 colour means. `src/app.css` has it as custom properties (`--size-…`, `--weight-…`,
 `--space-…`, `--radius…`, `--color-…`) and, as classes and element styles, everything
-more than one screen draws: buttons (plain by default, `primary`, `quiet`, `danger`,
-and `small`), `switch`, `actions`, `chip`, `kbd`, `card`, `bare` lists, `tick`,
+more than one screen draws: buttons (plain by default, `primary`, `quiet`, which is
+`tool` too in a bar or a menu, `danger`, and `small`), `switch`, `actions`, `chip`, `kbd`, `card`, `bare` lists, `tick`,
 `label`, fields, dialogs, quiet links, the `chevron` and the focus ring. A component's
 own `<style>` holds its layout only; a look a second component needs goes in
 `src/app.css`.

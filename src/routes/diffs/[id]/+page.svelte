@@ -2160,7 +2160,7 @@
 	let dockHeight = $state(0);
 
 	// What takes the keyboard is scrolled clear of the draft's footer and the bookmarks at
-	// the foot. 16 pixels: the gap the footer keeps under it, and a little room above it.
+	// the foot, with 16 pixels of room above it.
 	// While the keyboard is in the footer itself, which is always on the screen, the
 	// footer is left out: counted, every control in it would seem hidden behind it, and
 	// the browser would scroll the page to its end to show it. Set at once on focus, as
@@ -2948,16 +2948,16 @@
 				</button>
 			{/if}
 			<div class="finders">
-				<button type="button" class="quiet" onclick={openSearch}>
+				<button type="button" class="quiet tool" onclick={openSearch}>
 					Search <kbd aria-hidden="true">/</kbd>
 				</button>
-				<button type="button" class="quiet" bind:this={fileMenuButton} onclick={openFileMenu}>
+				<button type="button" class="quiet tool" bind:this={fileMenuButton} onclick={openFileMenu}>
 					Open file <kbd aria-hidden="true">t</kbd>
 				</button>
 				<div class="desktop-bookmarks">{@render bookmarkButtons()}</div>
 				<button
 					type="button"
-					class="quiet"
+					class="quiet tool"
 					onclick={() => {
 						switcher.open = true;
 					}}
@@ -3068,7 +3068,7 @@
 				>
 					Colour the code
 				</button>
-				<button type="button" class="quiet" onclick={() => (helpOpen = true)}>
+				<button type="button" class="quiet tool" onclick={() => (helpOpen = true)}>
 					Keyboard shortcuts <kbd aria-hidden="true">?</kbd>
 				</button>
 			</div>
@@ -3353,11 +3353,11 @@
 {/if}
 
 {#snippet bookmarkButtons()}
-	<button type="button" class="quiet" onclick={markReadingPlace}>
+	<button type="button" class="quiet tool" onclick={markReadingPlace}>
 		Bookmark this spot <kbd aria-hidden="true">b</kbd>
 	</button>
 	{#if bookmark !== undefined}
-		<button type="button" class="bookmark-return quiet" onclick={returnToBookmark}>
+		<button type="button" class="bookmark-return quiet tool" onclick={returnToBookmark}>
 			<span>
 				Return to bookmark <span class="bookmark-path">{shownPath(bookmark.path)}</span>
 			</span>
@@ -3398,9 +3398,9 @@
 		box-sizing: border-box;
 		max-height: calc(100vh - var(--space-32));
 		overflow-y: auto;
-		/* Room for the focus ring of what is in it. */
-		margin-left: calc(-1 * var(--space-4));
-		padding: 0 var(--space-4) var(--space-16);
+		/* Room for the ground and the focus ring of the quiet buttons pulled left in it. */
+		margin-left: calc(-1 * var(--space-16));
+		padding: 0 var(--space-4) var(--space-16) var(--space-16);
 	}
 
 	.content {

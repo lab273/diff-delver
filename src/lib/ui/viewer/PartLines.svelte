@@ -1028,7 +1028,7 @@
 							</button>
 							<button
 								type="button"
-								class="small quiet"
+								class="small quiet tool"
 								data-raise="flag"
 								aria-label="Flag {words} to look at again"
 								onclick={async () => {
@@ -1041,7 +1041,7 @@
 							</button>
 							<button
 								type="button"
-								class="small quiet"
+								class="small quiet tool"
 								data-raise="ask"
 								aria-label="Ask the agent about {words}"
 								onclick={() => {
@@ -1052,7 +1052,7 @@
 							</button>
 							<button
 								type="button"
-								class="small quiet"
+								class="small quiet tool"
 								onclick={() => {
 									void closeMenu(lines);
 								}}
@@ -1641,7 +1641,6 @@
 	 */
 	.pick-line:focus {
 		box-shadow: inset 3px 0 0 var(--color-accent);
-		color: var(--color-accent);
 		font-weight: var(--weight-semibold);
 	}
 

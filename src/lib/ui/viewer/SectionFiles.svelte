@@ -24,7 +24,7 @@
 
 <button
 	type="button"
-	class="disclosure small quiet"
+	class="disclosure small quiet tool"
 	aria-label="Files in {group.name}"
 	aria-expanded={open}
 	aria-controls="{group.anchor}-files"
@@ -62,7 +62,7 @@
 			<div class="pages">
 				<button
 					type="button"
-					class="small quiet"
+					class="small quiet tool"
 					aria-disabled={current === 0}
 					onclick={() => {
 						if (current > 0) page = current - 1;
@@ -72,7 +72,7 @@
 				</button>
 				<button
 					type="button"
-					class="small quiet"
+					class="small quiet tool"
 					aria-disabled={current === lastPage}
 					onclick={() => {
 						if (current < lastPage) page = current + 1;

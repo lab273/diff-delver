@@ -246,7 +246,7 @@
 		<h3>
 			<button
 				type="button"
-				class="toggle quiet"
+				class="toggle quiet tool"
 				id="part-{at}-toggle"
 				aria-expanded={state.open}
 				aria-controls="part-{at}-body"
@@ -583,10 +583,15 @@
 		margin-left: auto;
 	}
 
-	/* A phone's header keeps to the path and one line of controls: the tick says how far the file is. */
+	/* A phone's header keeps to the path and one line of controls: the tick shows how far the file is, and these words are only read out. */
 	@media (max-width: 30rem) {
 		.tally {
-			display: none;
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 

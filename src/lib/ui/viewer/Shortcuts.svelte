@@ -35,8 +35,8 @@
 >
 	<h2 id="shortcuts-heading" tabindex="-1" bind:this={heading}>Keyboard shortcuts</h2>
 	<p class="muted">
-		Each does what a button on the page does. They work anywhere on the page except while you type
-		in a field, and act on the file and line you are on: click a line to be on it.
+		Each does what a button on the page does. They work anywhere on the page except while you type,
+		and act on the file and line you are on: click a line to be on it.
 	</p>
 	<div class="purposes">
 		{#each SHORTCUT_PURPOSES as { purpose, heading: named } (purpose)}
@@ -101,14 +101,16 @@
 
 	dl > div {
 		display: grid;
-		grid-template-columns: 6rem 1fr;
+		grid-template-columns: 4rem 1fr;
 		gap: var(--space-12);
 		align-items: baseline;
 	}
 
 	dt {
 		display: flex;
-		gap: var(--space-4);
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 var(--space-4);
 	}
 
 	dd {

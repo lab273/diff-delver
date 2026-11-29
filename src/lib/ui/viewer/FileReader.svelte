@@ -122,12 +122,12 @@
 					{side === 'old' ? 'Before the changes' : 'After the changes'}
 				{/if}
 			</span>
-			<button type="button" class="quiet" onclick={onclose}>Back to Delve</button>
+			<button type="button" class="quiet tool" onclick={onclose}>Back to Delve</button>
 			{#if file?.otherPath}
 				{@const destination = file.otherPath}
 				<button
 					type="button"
-					class="quiet"
+					class="quiet tool"
 					onclick={() => {
 						onswitch(destination, other);
 					}}
@@ -327,6 +327,11 @@
 		border-radius: 0;
 		background: var(--color-hover);
 		color: var(--color-text);
+	}
+
+	button.gutter:hover {
+		background: var(--color-chosen);
+		text-decoration: underline;
 	}
 
 	.changed {
