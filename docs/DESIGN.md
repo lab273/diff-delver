@@ -396,15 +396,26 @@ as a Rust `#[cfg(test)]` module.
 The agent assigns test lines to the section they cover, like any other line. Tests
 that cover nothing in particular go in a section of their own.
 
-The reviewer's toggle is then a pure view change:
+A part whose changes are all tests carries a **Test** chip by its path, or
+**Snapshot**, in every view, so a test is never taken for code.
 
-- **With their section**: slices appear where they were assigned.
-- **Separate**: every `test` and `snapshot` line that sits in a section is lifted
-  into a `Tests` group, sub-grouped by the section it came from. Test lines that
-  are ignored or not yet sorted stay where they are, so "not sorted yet" always
-  means the same thing.
+The reviewer's choice, in **View** and on `T`, is then a pure view change, remembered
+as the other view settings are:
 
-The underlying assignment does not change, and neither does review state.
+- **Tests with their section** (the default): slices appear where they were assigned.
+- **Tests apart**: every `test` and `snapshot` line that sits in a section is lifted
+  into a `Tests` group after the sections, sub-grouped by the section it came from, in
+  the same order. In the outline `Tests` is a heading over those sections; in the main
+  pane each is headed "Tests: *Session expiry*", and links to its section. A section's
+  summary, and what to look for in it, are shown once: with its code, or with its
+  tests when it has no code, and a section left with nothing is not listed. Test lines
+  that are ignored stay where they are. So do those not sorted yet, so "not sorted
+  yet" always means the same thing, but its files that are all tests come last in it,
+  which makes the choice useful on a diff no agent has sorted.
+
+The underlying assignment does not change, and neither does review state: switching
+keeps every tick, comment and flag, and the reader's place. The choice is offered only
+when the diff has tests.
 
 **A diff's size counts tests apart.** Wherever a diff's size is shown in lines,
 the lines with the role `test` or `snapshot` are counted beside the rest and not
@@ -910,8 +921,8 @@ needed for a first review.
     closed Delve, comments off in this browser) is a short notice in the bar with
     its one action; pressing its words says the rest. What an update brought is said
     once, under the bar, and can be put away.
-  - **View** holds how the diff is shown: by section or by file, only what is not
-    reviewed, unified or side by side, white-space changes, colours and agent notes.
+  - **View** holds how the diff is shown: by section or by file, tests with their
+    section or apart, only what is not reviewed, unified or side by side, white-space changes, colours and agent notes.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
     sizes, version, last activity, what one change is), the keyboard shortcuts and all
     your Delves.
