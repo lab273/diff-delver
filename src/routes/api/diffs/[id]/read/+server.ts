@@ -16,7 +16,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const read = locals.daemon.service.markSummaryRead(
 		id.value,
 		body.value.version,
-		body.value.place
+		body.value.place,
+		body.value.writing
 	);
 	if (!read.ok) return serviceFailure(read.error);
 	const answer: SummaryRead = { read: read.value };

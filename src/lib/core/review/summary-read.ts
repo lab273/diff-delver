@@ -6,18 +6,20 @@
  * rewritten one is unread again.
  */
 import type { SectionId } from '../section-id.tiny.ts';
+import type { WritingToken } from './writing-token.tiny.ts';
 
 /** One piece of the agent's writing: its overview, or a section's summary with what to look for. */
 export type SummaryPlace =
 	{ readonly kind: 'overview' } | { readonly kind: 'section'; readonly section: SectionId };
 
-/** What a version's writing is, read or not: the overview's, and each section's that has any. */
-export interface SummariesRead {
-	/** Whether the overview was read; false when there is none. */
-	readonly overview: boolean;
-	/** The sections whose writing was read. */
-	readonly sections: ReadonlySet<SectionId>;
+/** A piece of a version's writing: what names its words, and whether they were read. */
+export interface WritingRead {
+	readonly token: WritingToken;
+	readonly read: boolean;
 }
 
-/** Nothing read. */
-export const NOTHING_READ: SummariesRead = { overview: false, sections: new Set() };
+/** A version's writing: the overview's, undefined when there is none, and each section's that has any. */
+export interface SummariesRead {
+	readonly overview: WritingRead | undefined;
+	readonly sections: ReadonlyMap<SectionId, WritingRead>;
+}

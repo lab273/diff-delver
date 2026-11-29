@@ -470,7 +470,7 @@ export function pageView(
 		latestReview: reviews ? (loaded.latestReview ?? null) : null,
 		summary: summaryView(loaded.summary),
 		overview: loaded.overview ?? null,
-		overviewRead: loaded.read.overview,
+		overviewWriting: loaded.read.overview ?? null,
 		notes: notesView(loaded.notes),
 		earlierNotes:
 			loaded.earlierNotes === undefined ? null : describeEarlierNotes(loaded.earlierNotes),
@@ -495,8 +495,8 @@ export function pageView(
 				key,
 				title: sectionId === undefined ? null : (section?.title ?? sectionTitleOf(sectionId)),
 				summary: section?.summary ?? null,
-				lookFor: section?.lookFor ?? null,
-				summaryRead: sectionId !== undefined && loaded.read.sections.has(sectionId),
+				lookFor: key.kind === 'section' ? (section?.lookFor ?? null) : null,
+				writing: (sectionId && loaded.read.sections.get(sectionId)) ?? null,
 				parts: parts.map(partView)
 			};
 		}),

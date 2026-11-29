@@ -22,6 +22,7 @@ import { MAX_QUESTION_LENGTH } from '#lib/core/review/agent-request.ts';
 import { MAX_OVERALL_REVIEW_LENGTH } from '#lib/core/review/overall-review.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { parseWritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import { parseLookFor } from '#lib/core/look-for.tiny.ts';
 import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 import { parseCodeVersion } from '#lib/core/code-version.tiny.ts';
@@ -552,6 +553,10 @@ export const EarlierThreadSchema = z.strictObject({
 });
 export type EarlierThreadView = z.output<typeof EarlierThreadSchema>;
 
+const writingToken = parsed(z.string(), parseWritingToken);
+/** A piece of the agent's writing: what names its words, and whether the reviewer read them. */
+const WritingReadSchema = z.object({ token: writingToken, read: z.boolean() });
+
 /** GET /api/diffs/:id: a diff's page, without the code, which comes a part at a time. */
 const frameStamp = z.string().min(1).max(256);
 export const DiffPageSchema = z.object({
@@ -567,8 +572,8 @@ export const DiffPageSchema = z.object({
 	latestReview: parsed(z.number(), parseReviewNumber).nullable(),
 	summary: DiffSummarySchema,
 	overview: parsed(z.string(), parseAgentMarkdown).nullable(),
-	/** Whether the reviewer has read the overview, as this version has it; false when there is none. */
-	overviewRead: z.boolean(),
+	/** The overview as the reviewer has or has not read it; null when there is none. */
+	overviewWriting: WritingReadSchema.nullable(),
 	/** The agent's notes on this version, in the order they were added. */
 	notes: z.array(AgentNoteSchema),
 	/** On a version with no notes, what to say of the notes an earlier version has; null otherwise. */
@@ -600,13 +605,10 @@ export const DiffPageSchema = z.object({
 			/** A section's title, as the agent wrote it; null for the other groups. */
 			title: parsed(z.string(), parseSectionTitle).nullable(),
 			summary: parsed(z.string(), parseAgentMarkdown).nullable(),
-			/**
-			 * What the agent says to look for in its section, a Tests group's too,
-			 * as its summary; null where it says nothing.
-			 */
+			/** What the agent says to look for in a section, on its own group only; null where it says nothing. */
 			lookFor: parsed(z.string(), parseLookFor).nullable(),
-			/** Whether the reviewer has read its section's summary and what to look for, as this version has them. */
-			summaryRead: z.boolean(),
+			/** Its section's summary with what to look for; null with neither. */
+			writing: WritingReadSchema.nullable(),
 			parts: z.array(PartSchema)
 		})
 	),
@@ -982,11 +984,13 @@ export const SummaryReadRequestSchema = z.object({
 	place: z.discriminatedUnion('kind', [
 		z.object({ kind: z.literal('overview') }),
 		z.object({ kind: z.literal('section'), section: sectionId })
-	])
+	]),
+	/** What names the words the page showed, from its frame. */
+	writing: writingToken
 });
 export type SummaryReadRequest = z.input<typeof SummaryReadRequestSchema>;
 
-/** Whether the version had that text to read. */
+/** Whether it was read: false when the version has other words there now, or none. */
 export const SummaryReadSchema = z.object({ read: z.boolean() });
 export type SummaryRead = z.output<typeof SummaryReadSchema>;
 

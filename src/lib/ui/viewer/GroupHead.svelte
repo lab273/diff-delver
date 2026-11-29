@@ -96,7 +96,7 @@
 		<AgentMarkdown markdown={group.summary} kind="summary" />
 	</div>
 {/if}
-{#if group.lookFor !== null && group.showsLookFor}
+{#if group.lookFor !== null}
 	<!-- Without a summary it is the section's writing to read, and takes the keyboard in its place. -->
 	<div
 		id="{group.anchor}-{group.summary === null ? 'summary' : 'look-for'}"

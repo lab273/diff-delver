@@ -114,9 +114,19 @@ import {
 } from '#lib/core/reports/section-requests.ts';
 import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import { overviewOf, setOverview as storeOverview } from '../db/tables/overviews.ts';
-import { markSummaryRead, summariesReadOf, type ReadCheck } from '../db/tables/summaries-read.ts';
-import { overviewWriting, sectionWriting } from '#lib/core/review/agent-writing.tiny.ts';
-import type { SummariesRead, SummaryPlace } from '#lib/core/review/summary-read.ts';
+import {
+	markSummaryRead,
+	summariesReadOf,
+	writingToken,
+	type ReadCheck
+} from '../db/tables/summaries-read.ts';
+import {
+	overviewWriting,
+	sectionWriting,
+	type AgentWriting
+} from '#lib/core/review/agent-writing.tiny.ts';
+import type { SummariesRead, SummaryPlace, WritingRead } from '#lib/core/review/summary-read.ts';
+import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import { referenceRowsFor, replaceReferenceRows } from '../db/tables/section-references.ts';
 import { readingStepsFor, type StoredStep } from '../db/tables/reading-steps.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -1086,21 +1096,27 @@ function asOf(
 	});
 }
 
-/** Which of a version's overview and sections' writing were read, by the texts read. */
+/** A version's overview and sections' writing, and which were read, by the texts read. */
 function summariesReadIn(
-	read: ReadCheck,
+	check: ReadCheck,
 	overview: AgentMarkdown | undefined,
 	sections: readonly Section[]
 ): SummariesRead {
+	const of = (place: SummaryPlace, writing: AgentWriting | undefined): WritingRead | undefined => {
+		if (writing === undefined) return undefined;
+		const token = writingToken(writing);
+		return { token, read: check(place, token) };
+	};
 	return {
-		overview: overview !== undefined && read({ kind: 'overview' }, overviewWriting(overview)),
-		sections: new Set(
-			sections
-				.filter((s) => {
-					const writing = sectionWriting(s.summary, s.lookFor);
-					return writing !== undefined && read({ kind: 'section', section: s.id }, writing);
-				})
-				.map((s) => s.id)
+		overview: of(
+			{ kind: 'overview' },
+			overview === undefined ? undefined : overviewWriting(overview)
+		),
+		sections: new Map(
+			sections.flatMap((s) => {
+				const read = of({ kind: 'section', section: s.id }, sectionWriting(s.summary, s.lookFor));
+				return read === undefined ? [] : [[s.id, read] as const];
+			})
 		)
 	};
 }
@@ -2562,32 +2578,37 @@ export class ReportService {
 
 	/**
 	 * The reviewer has read the agent's overview, or a section's summary with
-	 * what to look for in it, as version `seen` has it (DESIGN 8.1): that text is read in every version of
-	 * the Delve that has it, and a rewritten one is unread again. Never the
-	 * agent's to say. False when the version has no such text, so nothing was
-	 * read.
+	 * what to look for in it, in version `seen` (DESIGN 8.1): `writing` names
+	 * the words their page showed. Those words are read in every version of the
+	 * Delve that has them, and rewritten ones are unread again. Never the
+	 * agent's to say. False, and nothing is read, when the version has other
+	 * words there now, which they have not seen, or none. A summary read with
+	 * what to look for is read alone too, so removing that leaves it read.
 	 */
 	markSummaryRead(
 		id: ReportId,
 		seen: RevisionNumber,
-		place: SummaryPlace
+		place: SummaryPlace,
+		writing: WritingToken
 	): Result<boolean, ReportError> {
 		return this.#db.write((q) =>
 			andThen(asOf(q, id, seen), ({ revision }): Result<boolean, ReportError> => {
-				const text =
+				const texts =
 					place.kind === 'overview'
 						? map(overviewOf(q, revision.id), (overview) =>
-								overview === undefined ? undefined : overviewWriting(overview)
+								overview === undefined ? [] : [overviewWriting(overview)]
 							)
 						: map(sectionsOf(q, revision.id), (sections) => {
 								const section = sections.find((s) => s.id === place.section);
-								return section === undefined
-									? undefined
-									: sectionWriting(section.summary, section.lookFor);
+								return [
+									sectionWriting(section?.summary, section?.lookFor),
+									sectionWriting(section?.summary, undefined)
+								].filter((text) => text !== undefined);
 							});
-				if (!text.ok) return text;
-				if (text.value === undefined) return ok(false);
-				markSummaryRead(q, id, place, text.value);
+				if (!texts.ok) return texts;
+				const tokens = texts.value.map(writingToken);
+				if (tokens[0] !== writing) return ok(false);
+				for (const token of tokens) markSummaryRead(q, id, place, token);
 				this.#frameVersions.edited(revision.id);
 				return ok(true);
 			})

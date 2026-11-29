@@ -16,8 +16,8 @@ export function overviewWriting(overview: AgentMarkdown): AgentWriting {
 
 /**
  * A section's summary and what to look for in it; undefined with neither. With
- * no `lookFor` it is the summary alone, so a summary read before a section had
- * one is still read; adding, changing or removing it makes another text.
+ * no `lookFor` it is the summary alone, as it was before sections had one;
+ * adding or changing it makes another text.
  */
 export function sectionWriting(
 	summary: AgentMarkdown | null | undefined,
@@ -28,6 +28,6 @@ export function sectionWriting(
 			? undefined
 			: (summary as string as AgentWriting);
 	}
-	// A character no text of the agent's is likely to hold keeps the two apart.
-	return `${summary ?? ''}\u0000${lookFor}` as AgentWriting;
+	// As JSON, so no two pairs are the same text.
+	return JSON.stringify([summary ?? null, lookFor]) as AgentWriting;
 }

@@ -97,7 +97,6 @@
 		done,
 		NEXT_BATCH,
 		Viewer,
-		writingShown,
 		type GroupInfo,
 		type PartState,
 		type TickTarget
@@ -823,7 +822,7 @@
 
 	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
 	function writingWords(group: GroupInfo): string {
-		if (!group.showsLookFor) return `The agent’s summary of ${group.name}.`;
+		if (group.lookFor === null) return `The agent’s summary of ${group.name}.`;
 		return group.summary === null
 			? `The agent’s words on what to look for in ${group.name}.`
 			: `The agent’s summary of ${group.name}, and what to look for in it.`;
@@ -1566,7 +1565,7 @@
 		// Its summary is where they are, so moving on from it reads it.
 		const group = viewer?.groups.findIndex((g) => g.anchor === anchor) ?? -1;
 		const at = viewer?.groups[group];
-		if (viewer !== undefined && at !== undefined && writingShown(at) !== undefined) {
+		if (viewer !== undefined && at?.writing !== undefined) {
 			viewer.atSummary = { kind: 'summary', group };
 		}
 	}
