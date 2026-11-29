@@ -67,6 +67,52 @@ Three rules shape the data model and the agent interface:
    extra context), it gives a path and line range. The server fetches and renders the
    code. Agent-written text is always shown as agent-written.
 
+### 1.3 Design principles
+
+How 1.1 is designed, on every screen. Each principle is followed by rules concrete
+enough to check a change against. When two pull apart, the earlier one wins.
+
+1. **Code first.** What surrounds the code is thin, stays put and never pushes it
+   down.
+   - On a Delve opened at the top, code or the agent's summary of it starts within
+     the first third of a laptop's window and within the first screen of a phone's.
+   - Around the code there are only the top bar, the outline and the dock (8.2).
+2. **One next step.** A screen has at most one primary (green) button, and it is
+   the next thing to do.
+   - While anything is left to review it is the way to the next of it; when nothing
+     is, it is finishing the review. It never goes away without a successor, except
+     on a screen with nothing left to do.
+   - A box being written in, a dialog or an open menu is a screen of its own for
+     this rule.
+3. **One place for each job.** The top bar says which Delve this is and holds the
+   tools; the outline says where you are and what is left; the dock holds what you
+   have said. A thing is in one of them, not two.
+4. **Say only what is unusual.** Normal states are silent: no "Open", "No changes"
+   or "0 comments". An explanation appears where it is first needed, once. Settings
+   are one press away, behind a control that names them.
+5. **Three voices.** You, the agent and diff delver each look the same everywhere,
+   so it is always clear who is speaking: yours in blue and headed "You", the
+   agent's in violet and headed "Agent", diff delver's plain. Never by colour alone.
+6. **One way for each thing.** One word for each idea (8.5), one component for each
+   job, and one small scale of sizes, spaces, corners and colours.
+   - The scale is in `src/app.css` and nothing outside it sets its own. Sizes: 12,
+     13 (code), 14, 16 and 20 px. Spaces: 2, 4, 8, 12, 16, 24 and 32 px. Corners: 4
+     px, 6 px and round. Weights: regular and semibold, semibold only for headings,
+     a control's label and what a person must not miss.
+   - A colour means one thing: green the next step, progress and added lines; red
+     deleting and removed lines; blue you, links, focus and what is chosen; violet
+     the agent; yellow what needs attention.
+   - Buttons are of three kinds: primary (2), plain, with an edge, and quiet,
+     without one. A row of actions has at most one that is not quiet, beside the
+     primary.
+7. **Nothing moves, nothing is lost.** What arrives later takes no space from what
+   is being read. Work saves as you go. Undoing is offered before asking; only
+   deleting asks (1.1, point 7).
+8. **Equal by pointer, keyboard and touch.** Everything works with each, from 390 px
+   wide up. With a coarse pointer a control is at least 40 px tall, and the next
+   step is within the thumb's reach. A key's hint is shown on the next step and in
+   menus and the list of keys, not on every button.
+
 ## 2. Decisions so far
 
 | Topic | Decision |
@@ -807,27 +853,47 @@ page says what it is, once and briefly:
 **Speed.** Opening a diff, moving between files and ticking feel instant. Long
 diffs are drawn as you scroll. Background work never freezes the page.
 
-**Not shown unless wanted.** Split view, whitespace hiding, the tests toggle,
+**Not shown unless wanted.** Side by side, whitespace hiding, the tests toggle,
 agent notes on or off, history and storage are each one click away and none is
 needed for a first review.
 
 ### 8.2 Layout
 
-- **Left rail**: the overview, then sections in reading order with progress,
-  then `Tests` (in separate mode), `Uncategorised` (if any) and `Ignored`.
-  Open a section’s file list to jump straight to its part of a file.
-- **Main pane**: the section summary, then its slices. Each slice has a tick, the
-  file path, chips for the file's other sections, and the diff.
-- **Side panel**: progress, threads, agent notes and the request queue.
-- **Draft review**: pinned to the foot of the page, everything the reviewer has
-  written in the draft and finishing it (8.6).
+- **Top bar**: one line, kept at the top as the page scrolls. The Delve's title,
+  which opens the panel of other Delves (below); its repository, its size and, for a
+  pull request, the link to it on GitHub; and the tools: **Search**, **Open file**,
+  **View** and **More**. It takes the place of the header other pages have.
+  - What needs attention (the files or the pull request changed, a newer version, a
+    closed Delve, comments off in this browser) is a short notice in the bar with
+    its one action; pressing its words says the rest. What an update brought is said
+    once, under the bar, and can be put away.
+  - **View** holds how the diff is shown: by section or by file, only what is not
+    reviewed, unified or side by side, white-space changes, colours and agent notes.
+  - **More** holds the rest: the bookmark, the Delve's history, its details (exact
+    sizes, version, last activity, what one change is), the keyboard shortcuts, all
+    your Delves, and which build this is.
+- **Outline**, on the left: how much is reviewed, the next step, the agent's
+  overview, then sections in reading order with how far each has got, then `Tests`
+  (in separate mode), what is not sorted yet, if anything, and `Ignored`. The section
+  being read is marked and its files are listed under it; another section's open on
+  request. Nothing else is in it.
+- **Main pane**: the section's name and summary, then its slices. Each slice has a
+  tick, the file path, chips for the file's other sections, and the diff.
+- **Dock**: the draft review, the full width of the window along its foot,
+  everything the reviewer has written in the draft and finishing it (8.6). Put away
+  it is one line: "Your review", what it holds, and **Finish review**.
 - **History**: the report's timeline of revisions and reviews (6.4).
-- **File tree view**: an alternative to the guided view that lists every file once
-  with chips showing where its parts live. This is the direct answer to "is every
-  file accounted for".
+- **By file**: an alternative to the guided view that lists every file once with
+  chips showing where its parts live. This is the direct answer to "is every file
+  accounted for".
+
+On a narrow window the outline is put away behind **Sections**, under the bar, with
+the progress beside it, and opens over the page; Search and the menus stay in the
+bar; and the next step is in the dock. Line numbers give up the side that says least,
+so the code keeps most of the width.
 
 **Moving between Delves.** Every page's header has a link to the list of Delves.
-A Delve's page has one control, **Open another**, in the rail and on `d`, that
+A Delve's page has one control, its title in the top bar, also on `d`, that
 opens a panel without leaving the page: the other Delves, most recently active
 first, described as the list describes them (with the folder, when two
 repositories share a name), with a box to find one by name when there are more
