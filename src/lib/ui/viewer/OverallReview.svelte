@@ -380,12 +380,12 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-4) var(--space-16);
 		min-height: 2.75rem;
 		box-sizing: border-box;
 		padding: var(--space-4) var(--space-24);
-		white-space: nowrap;
 	}
 
 	/* A quiet button: its words, not its edge, line up with the page's edge. */
@@ -431,17 +431,6 @@
 	.body > :global(*) {
 		box-sizing: border-box;
 		max-width: 60rem;
-	}
-
-	@media (max-width: 60rem) {
-		.head {
-			flex-wrap: wrap;
-			white-space: normal;
-		}
-
-		.teaser {
-			white-space: nowrap;
-		}
 	}
 
 	@media (max-width: 48rem) {

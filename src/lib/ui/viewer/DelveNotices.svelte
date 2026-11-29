@@ -245,6 +245,9 @@
 			they are today. Nothing can be changed here.
 		</p>
 		<div class="actions">
+			{#if first?.kind !== 'as-of'}
+				<a href={resolve('/diffs/[id]', { id: summary.id })}>Back to the current version</a>
+			{/if}
 			<a
 				href={resolve('/diffs/[id]/reviews/[review]', {
 					id: summary.id,

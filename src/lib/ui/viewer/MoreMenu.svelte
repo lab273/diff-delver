@@ -89,7 +89,7 @@
 	}
 
 	/* Wider, the bar itself says it (`DelveBar.svelte`). */
-	@media (min-width: 64.001rem) {
+	@media (width > 78rem) {
 		.build {
 			display: none;
 		}
