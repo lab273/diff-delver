@@ -63,12 +63,11 @@ test('putting tests apart keeps the keyboard’s line, what is typed, the search
 		await page.keyboard.press('/');
 		await page.keyboard.type('discount');
 		const search = page.getByRole('search');
-		await expect(search).toContainText('matches in 2 files');
-		const counted = await search.getByRole('status').textContent();
+		await expect(search).toContainText('4 matches in 2 files.');
 		await view.focus();
 		await page.keyboard.press('T');
 		await expect(files.first()).toHaveAccessibleName(/snap$/);
-		await expect(search.getByRole('status')).toHaveText(counted ?? '');
+		await expect(search.getByRole('status')).toContainText('4 matches in 2 files.');
 
 		// Opened again in the remembered view, its frame is asked for once.
 		await page.keyboard.press('T');

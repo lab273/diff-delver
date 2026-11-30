@@ -474,3 +474,78 @@ test('side by side, a diff of 2,000 files opens and moves at once, and a change 
 		await world.close();
 	}
 });
+
+test('tests of a diff of 2,000 files are put apart, and back, quickly', async ({
+	page
+}, testInfo) => {
+	const world = await makeJourneyWorld();
+	try {
+		const run = await world.command([], await world.repository('large'));
+		const report = new URL(run.address).pathname.split('/').at(-1) ?? '';
+		// Two sections of a thousand files, 300 of them tests.
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'first', title: 'First half' },
+				{ id: 'second', title: 'Second half' }
+			]
+		});
+		const tests = new Set([0, 1, 10]);
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: Array.from({ length: 20 }, (_, i) => ({
+				glob: `src/module-${String(i).padStart(2, '0')}/**`,
+				section: i < 10 ? 'first' : 'second',
+				role: tests.has(i) ? 'test' : 'code'
+			}))
+		});
+		await page.goto(run.address);
+		await expect(page.locator('#part-0 td.code').first()).toHaveText('old line 1');
+		await expect(page.locator('#part-1999')).toHaveCount(1);
+		/** From the key to a frame with the tests there, or not, and the first file wanted with its code. */
+		const pressed = (apart: boolean, path: string): Promise<number> =>
+			page.evaluate(
+				({ apart, path }) =>
+					new Promise<number>((resolve) => {
+						const started = performance.now();
+						(document.activeElement ?? document.body).dispatchEvent(
+							new KeyboardEvent('keydown', { key: 'T', bubbles: true, cancelable: true })
+						);
+						const look = (): void => {
+							const part = [...document.querySelectorAll('article.part')].find((article) => {
+								const box = article.getBoundingClientRect();
+								return box.bottom > 100 && box.top < window.innerHeight;
+							});
+							if (
+								(document.getElementById('outline-tests') !== null) === apart &&
+								part?.querySelector('.path')?.textContent.trim() === path &&
+								part.querySelector('td.code')?.textContent === 'old line 1'
+							) {
+								resolve(performance.now() - started);
+							} else requestAnimationFrame(look);
+						};
+						requestAnimationFrame(look);
+					}),
+				{ apart, path }
+			);
+		const first = 'src/module-00/file-0000.ts';
+		const code = 'src/module-02/file-0200.ts';
+		record(testInfo, 'time to put tests apart, 2,000 files', await pressed(true, code), 1_500);
+		record(testInfo, 'time to put tests back, 2,000 files', await pressed(false, first), 1_500);
+		// From the last file, with every one before it drawn again.
+		await page.keyboard.press('k');
+		const last = 'src/module-19/file-1999.ts';
+		await expect(page.locator('#part-1999 td.code').first()).toHaveText('old line 1');
+		await expect(page.locator('#part-1999-toggle')).toBeFocused();
+		record(
+			testInfo,
+			'time to put tests apart from the last file, 2,000 files',
+			await pressed(true, last),
+			2_000
+		);
+	} finally {
+		await world.close();
+	}
+});

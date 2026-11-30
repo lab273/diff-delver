@@ -27,15 +27,28 @@ import { shownPath } from '#lib/core/shown-path.tiny.ts';
 import { countOf, formatCount } from '#lib/core/viewer/words.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { openedMatches, placesIn, type MatchPlace } from './search-places.ts';
+import type { EscapedPath } from '#lib/core/path-bytes.ts';
+import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { BlockState, OpenLine, PartState, Viewer } from './viewer.svelte.ts';
 
 /** How long typing pauses before the diff is searched, so a search is not sent for every key. */
 export const SEARCH_PAUSE_MS = 150;
 
-/** A search as a newer version's viewer takes it over: open or not, and what is in the box. */
+/**
+ * A search as the viewer after takes it over: open or not, what is in the box
+ * and, for the same version drawn again, the match the person was on.
+ */
 export interface CarriedSearch {
 	readonly open: boolean;
 	readonly text: string;
+	readonly match:
+		| {
+				readonly version: RevisionNumber;
+				readonly text: string;
+				readonly path: EscapedPath;
+				readonly place: MatchPlace;
+		  }
+		| undefined;
 }
 
 /** What the daemon found for the text and options last searched. */
@@ -116,6 +129,13 @@ function placeInWords(path: string, place: MatchPlace): string {
 function samePlace(a: MatchPlace, b: MatchPlace): boolean {
 	if (a.kind === 'path' || b.kind === 'path') return a.kind === b.kind && a.start === b.start;
 	return a.line === b.line && a.start === b.start;
+}
+
+/** Whether two places, of a file drawn twice, are the same match: on the line with the same numbers. */
+function samePlaceInFile(a: MatchPlace, b: MatchPlace): boolean {
+	if (a.kind === 'path' || b.kind === 'path') return a.kind === b.kind && a.start === b.start;
+	const [x, y] = [numbersOf(a.line), numbersOf(b.line)];
+	return x.old === y.old && x.new === y.new && a.start === b.start;
 }
 
 /** A line's numbers, on each side it is on. */
@@ -219,6 +239,8 @@ export class DiffSearch {
 	/** Bumped for each search sent, so an answer to an older one is dropped. */
 	#asked = 0;
 	#pause: ReturnType<typeof setTimeout> | undefined;
+	/** The match to be on again, once the same search is made of the same version drawn again. */
+	#carried: CarriedSearch['match'];
 	/** A newer version's viewer has taken this search over: a move under way does nothing. */
 	#handedOver = false;
 
@@ -234,19 +256,29 @@ export class DiffSearch {
 		if (carried !== undefined) {
 			this.open = carried.open;
 			this.text = carried.text;
+			this.#carried = carried.match;
 		}
 	}
 
 	/**
-	 * Hands the search over to the viewer of a newer version, which searches it
-	 * again: whether it is open and what is in the box. This one stops, so no
-	 * answer about the older version lands after it.
+	 * Hands the search over to the viewer that takes this one's place, which
+	 * searches it again. This one stops, so no answer about what it showed lands
+	 * after it.
 	 */
 	handOver(): CarriedSearch {
 		clearTimeout(this.#pause);
 		this.#asked += 1;
 		this.#handedOver = true;
-		return { open: this.open, text: this.text };
+		const current = this.current;
+		const path = current === undefined ? undefined : this.#viewer.parts[current.at]?.part.path;
+		return {
+			open: this.open,
+			text: this.text,
+			match:
+				current === undefined || path === undefined
+					? this.#carried
+					: { version: this.#viewer.version, text: this.text, path, place: current.place }
+		};
 	}
 
 	get options(): DiffSearchOptions {
@@ -378,12 +410,22 @@ export class DiffSearch {
 				}
 				// The match the person was on is hidden or skipped now: Enter goes on from there.
 				const press =
-					current === undefined
+					current === undefined && !this.#startsAfterMatches()
 						? `${counted}. Press Enter to go to the first.`
 						: `${counted}. Press Enter to go to the next.`;
 				return { count: press, where: '', note: problem };
 			}
 		}
+	}
+
+	/** Whether Enter goes on from the part the person is on to a match that is not the first. */
+	#startsAfterMatches(): boolean {
+		const from = this.#viewer.current ?? 0;
+		const within = (first: number, end: number): boolean => {
+			for (let at = first; at < end; at += 1) if (this.matchesIn(partIndexOf(at)) > 0) return true;
+			return false;
+		};
+		return within(0, from) && within(from, this.#viewer.parts.length);
 	}
 
 	/** What the search box shows of what was found. */
@@ -488,6 +530,33 @@ export class DiffSearch {
 			options,
 			counts: this.#countsOf(answer.value)
 		};
+		await this.#findAgain(this.found);
+	}
+
+	/**
+	 * Puts the person on the match they were on when the same version is drawn
+	 * again, in the part that holds it now, its own before one that shows its
+	 * line muted or as context. It moves nothing.
+	 */
+	async #findAgain(found: Found): Promise<void> {
+		const carried = this.#carried;
+		this.#carried = undefined;
+		if (carried?.version !== this.#viewer.version || carried.text !== this.text) return;
+		let best: CurrentMatch | undefined;
+		for (const state of this.#viewer.parts) {
+			if (state.part.path !== carried.path || this.matchesIn(state.index) === 0) continue;
+			const places = await this.#loadedPlaces(state.index);
+			if (this.#outdated(found) || this.current !== undefined) return;
+			const place = places.find((p) => samePlaceInFile(p, carried.place));
+			if (place === undefined) continue;
+			best ??= { at: state.index, place };
+			const line = place.kind === 'line' ? place.line : undefined;
+			if (line !== undefined && 'home' in line && line.home.kind === 'here') {
+				best = { at: state.index, place };
+				break;
+			}
+		}
+		this.current = best;
 	}
 
 	#countsOf(answer: DiffSearchView): ReadonlyMap<PartIndex, number> {
