@@ -224,6 +224,7 @@ To take comment access away from every browser, run `diff-delver stop`, delete
 - Reading a diff: code coloured by language, one column or side by side, white-space
   changes hidden, unchanged lines opened, search, and a reading bookmark that
   survives reload in the same tab.
+- Tests read with the section they cover, or apart after the sections (`T`).
 - Writing, editing and deleting private draft comments, and flagging lines to look
   at again, on either side of a diff, including unchanged lines, and an overall review in a bar at the foot of the page,
   and finishing them as a numbered review that is copied for an agent and that an

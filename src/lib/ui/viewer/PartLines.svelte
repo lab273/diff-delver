@@ -205,10 +205,7 @@
 		const own = viewer.parts[at]?.part.group;
 		if (own !== undefined && groupKeyId(own) === groupKeyId(place.group)) {
 			// The Tests group holds only some of its section's steps: name the section.
-			const whose =
-				own.kind === 'tests'
-					? (viewer.groupWithKey({ kind: 'section', section: own.section })?.name ?? own.section)
-					: 'this section';
+			const whose = own.kind === 'tests' ? viewer.sectionTitle(own.section) : 'this section';
 			return place.step === null
 				? `${whose}, after its steps`
 				: `step ${String(place.step)} of ${whose}`;
@@ -425,8 +422,8 @@
 	/** The section the part is read in, which the Ask box offers to ask about. */
 	const section = $derived.by(() => {
 		const group = viewer.parts[at]?.part.group;
-		return group?.kind === 'section'
-			? { id: group.section, title: viewer.groupWithKey(group)?.name ?? '' }
+		return group?.kind === 'section' || group?.kind === 'tests'
+			? { id: group.section, title: viewer.sectionTitle(group.section) }
 			: undefined;
 	});
 	/** The agent's notes on this file, drawn after the reviewer's own, unless dismissed or all hidden. */

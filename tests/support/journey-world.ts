@@ -252,6 +252,68 @@ export const JOURNEY_REPOSITORIES = {
 		await repo.write('pnpm-lock.yaml', lines("lockfileVersion: '9.0'", 'packages:', '  zod: {}'));
 	}),
 
+	/**
+	 * A shop with its tests beside its code: a test and a snapshot of the cart's,
+	 * a test of the discounts', one that covers nothing in particular, and a
+	 * file with tests in it.
+	 */
+	tested: defineFixture('tested', async (repo) => {
+		const rounding = (body: string, test: string): string =>
+			lines(
+				'pub fn round(cents: u32) -> u32 {',
+				body,
+				'}',
+				'',
+				'#[cfg(test)]',
+				'mod tests {',
+				'    #[test]',
+				'    fn rounds() {',
+				test,
+				'    }',
+				'}'
+			);
+		const cart = (body: string): string =>
+			lines('export function total(items: number[]): number {', body, '}');
+		await repo.write('src/cart.ts', cart('\treturn items.length;'));
+		await repo.write(
+			'src/rounding.rs',
+			rounding('    cents', '        assert_eq!(super::round(1), 1);')
+		);
+		await repo.write(
+			'src/cart.test.ts',
+			lines("it('adds up', () => {", '\texpect(total([1])).toBe(1);', '});')
+		);
+		await repo.write('src/__snapshots__/cart.test.ts.snap', lines('exports[`adds up 1`] = `1`;'));
+		await repo.commit('A shop with tests');
+		await repo.write('src/cart.ts', cart('\treturn items.reduce((sum, item) => sum + item, 0);'));
+		await repo.write(
+			'src/rounding.rs',
+			rounding('    (cents + 4) / 5 * 5', '        assert_eq!(super::round(1), 5);')
+		);
+		await repo.write(
+			'src/cart.test.ts',
+			lines(
+				"it('adds up', () => {",
+				'\texpect(total([1, 2])).toBe(3);',
+				'\texpect(total([])).toBe(0);',
+				'});'
+			)
+		);
+		await repo.write('src/__snapshots__/cart.test.ts.snap', lines('exports[`adds up 1`] = `3`;'));
+		await repo.write(
+			'src/discount.test.ts',
+			lines("it('takes a tenth off', () => {", '\texpect(discount(100)).toBe(90);', '});')
+		);
+		await repo.write(
+			'src/discount.ts',
+			lines('export function discount(sum: number): number {', '\treturn sum * 0.9;', '}')
+		);
+		await repo.write(
+			'test/smoke.test.ts',
+			lines("it('starts', async () => {", '\tawait start();', '});')
+		);
+	}),
+
 	/** On a branch two commits ahead of main, with nothing uncommitted. */
 	'feature-branch': defineFixture('feature-branch', async (repo) => {
 		await repo.write('src/app.ts', lines('export const name = "app";'));

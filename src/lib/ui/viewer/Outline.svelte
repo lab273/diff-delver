@@ -1,7 +1,8 @@
 <!--
 	The outline on the left of a diff (DESIGN 8.2): how much is reviewed, the
 	next step, the agent's overview, then the sections in reading order with how
-	far each has got. The section being read is marked and its files are listed
+	far each has got, and the tests shown apart as a list of their own after
+	them. The section being read is marked and its files are listed
 	under it; another's open on request. Nothing else is in it.
 -->
 <script lang="ts">
@@ -49,6 +50,10 @@
 		barHeight?: number;
 		sectionsOpen?: boolean;
 	} = $props();
+
+	/** The groups as they are listed: those of tests shown apart together, where the first of them is. */
+	const tests = $derived(viewer.groups.filter((g) => g.key.kind === 'tests'));
+	const entries = $derived(viewer.groups.filter((g) => g.key.kind !== 'tests' || g === tests[0]));
 
 	const overall = $derived(viewer.overall);
 	const progress = $derived(describeProgress(overall.reviewed, overall.units));
@@ -206,68 +211,87 @@
 					</div>
 				</li>
 			{/if}
-			{#each viewer.groups as group (group.id)}
-				{@const tally = viewer.groupTally(group)}
-				{@const ignored = group.key.kind === 'ignored'}
-				{@const files = countOf(group.count, 'file', 'files')}
-				{@const open = chosen.get(group.id) ?? group.id === listed}
-				<li>
-					<div class="row" class:current={current === group.id} class:ignored>
-						<a
-							href="#{group.anchor}"
-							aria-current={current === group.id ? 'location' : undefined}
-							aria-describedby="{group.anchor}-state"
-							onclick={(event) => {
-								event.preventDefault();
-								putSectionsAway();
-								ongroup(group);
-							}}
-						>
-							<span class="mark">
-								<Mark shape={ignored ? 'dash' : shapeOf(reviewState(tally))} />
-							</span>
-							<span class="name">{group.name}</span>
-							<span class="tally" aria-hidden="true">
-								{ignored
-									? files
-									: tally.units === 0
-										? ''
-										: `${formatCount(tally.reviewed)}/${formatCount(tally.units)}`}
-							</span>
-						</a>
-						<span class="visually-hidden" id="{group.anchor}-state">
-							{ignored ? `${files}, not counted` : describeTally(tally)}
-						</span>
-						{#if group.count > 0}
-							<button
-								type="button"
-								class="files quiet tool"
-								aria-label="Files in {group.name}"
-								aria-expanded={open}
-								aria-controls="{group.anchor}-files"
-								onclick={() => chosen.set(group.id, !open)}
-							>
-								<span class="chevron" aria-hidden="true"></span>
-							</button>
-						{/if}
-					</div>
-					<div id="{group.anchor}-files" hidden={!open}>
-						{#if open}
-							<OutlineFiles
-								{viewer}
-								{group}
-								reading={!byFile && place?.section === group.id ? place.part : undefined}
-								ongo={(at: PartIndex) => {
-									putSectionsAway();
-									onfile(at);
-								}}
-							/>
-						{/if}
-					</div>
-				</li>
+			{#each entries as entry (entry.key.kind === 'tests' ? 'tests' : entry.id)}
+				{#if entry.key.kind === 'tests'}
+					<li>
+						<p class="apart" id="outline-tests">Tests</p>
+						<ol class="bare" aria-labelledby="outline-tests">
+							{#each tests as group (group.id)}
+								{@render row(group)}
+							{/each}
+						</ol>
+					</li>
+				{:else}
+					{@render row(entry)}
+				{/if}
 			{/each}
 		</ol>
 	</nav>
+{/snippet}
+
+{#snippet row(group: GroupInfo)}
+	{@const tally = viewer.groupTally(group)}
+	{@const ignored = group.key.kind === 'ignored'}
+	{@const files = countOf(group.count, 'file', 'files')}
+	{@const open = chosen.get(group.id) ?? group.id === listed}
+	<li>
+		<div class="row" class:current={current === group.id} class:ignored>
+			<a
+				href="#{group.anchor}"
+				aria-current={current === group.id ? 'location' : undefined}
+				aria-describedby="{group.anchor}-state"
+				onclick={(event) => {
+					event.preventDefault();
+					putSectionsAway();
+					ongroup(group);
+				}}
+			>
+				<span class="mark">
+					<Mark shape={ignored ? 'dash' : shapeOf(reviewState(tally))} />
+				</span>
+				<span class="name">
+					{#if group.key.kind === 'tests'}<span class="visually-hidden">
+							Tests:
+						</span>{group.title}{:else}{group.name}{/if}
+				</span>
+				<span class="tally" aria-hidden="true">
+					{ignored
+						? files
+						: tally.units === 0
+							? ''
+							: `${formatCount(tally.reviewed)}/${formatCount(tally.units)}`}
+				</span>
+			</a>
+			<span class="visually-hidden" id="{group.anchor}-state">
+				{ignored ? `${files}, not counted` : describeTally(tally)}
+			</span>
+			{#if group.count > 0}
+				<button
+					type="button"
+					class="files quiet tool"
+					aria-label="Files in {group.name}"
+					aria-expanded={open}
+					aria-controls="{group.anchor}-files"
+					onclick={() => chosen.set(group.id, !open)}
+				>
+					<span class="chevron" aria-hidden="true"></span>
+				</button>
+			{/if}
+		</div>
+		<div id="{group.anchor}-files" hidden={!open}>
+			{#if open}
+				<OutlineFiles
+					{viewer}
+					{group}
+					reading={!byFile && place?.section === group.id ? place.part : undefined}
+					ongo={(at: PartIndex) => {
+						putSectionsAway();
+						onfile(at);
+					}}
+				/>
+			{/if}
+		</div>
+	</li>
 {/snippet}
 
 <style>
@@ -307,6 +331,24 @@
 		display: grid;
 		gap: 1px;
 		margin-top: var(--space-16);
+	}
+
+	/* The tests shown apart, a list of their own under a heading that goes nowhere. */
+	.apart {
+		margin: var(--space-8) 0 var(--space-2);
+		padding-left: var(--space-8);
+		color: var(--color-muted);
+		font-size: var(--size-small);
+		font-weight: var(--weight-semibold);
+	}
+
+	li ol,
+	dialog li ol {
+		margin: 0 0 var(--space-8);
+	}
+
+	li li {
+		margin-left: var(--space-12);
 	}
 
 	.row {

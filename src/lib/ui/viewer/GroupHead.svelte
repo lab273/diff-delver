@@ -1,6 +1,6 @@
 <!--
 	The head of one section of a diff: its name, how far it has got and the tick
-	of all of it, why a tick of it did not happen, and then the agent's summary
+	of all of it; for a section's tests shown apart, the way to its code; why a tick of it did not happen, and then the agent's summary
 	and, set apart from it, what it says to look for, where it says so (DESIGN
 	7.4); or what the group is and, for what is not sorted, how to have an agent sort
 	it; and the reviewer's questions for the agent about the section.
@@ -26,6 +26,7 @@
 		started,
 		helpOpen = $bindable(),
 		ontick,
+		ongroup,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -43,10 +44,18 @@
 		/** Whether how to have an agent sort the Delve is shown. */
 		helpOpen: boolean;
 		ontick: (group: GroupInfo, reviewed: boolean) => Promise<void>;
+		/** Goes to a group's heading. */
+		ongroup: (group: GroupInfo) => void;
 		onshownewer: () => void;
 	} = $props();
 
 	const tally = $derived(viewer.groupTally(group));
+	/** For a section's tests shown apart, the section, when it is listed. */
+	const code = $derived(
+		group.key.kind === 'tests'
+			? viewer.groupWithKey({ kind: 'section', section: group.key.section })
+			: undefined
+	);
 
 	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
 	function groupProgress(of: TallyView): string {
@@ -61,6 +70,19 @@
 			? ', not counted'
 			: `, ${groupProgress(tally)}`}
 	</span>
+	{#if code !== undefined}
+		<a
+			class="quiet"
+			href="#{code.anchor}"
+			aria-label="Go to its code: {code.name}"
+			onclick={(event) => {
+				event.preventDefault();
+				ongroup(code);
+			}}
+		>
+			Go to its code
+		</a>
+	{/if}
 	{#if group.key.kind !== 'ignored' && tally.units > 0}
 		<label class="tick label">
 			<input
@@ -127,9 +149,9 @@
 		These need no review and are not counted; each says why. Open one to read it.
 	</p>
 {/if}
-{#if group.key.kind === 'section'}
-	{@const key = group.key}
-	{#each viewer.requests.filter((r) => r.version === viewer.version && r.anchor.kind === 'section' && r.anchor.section === key.section) as request (request.id)}
+{#if group.section !== undefined}
+	{@const section = group.section}
+	{#each viewer.requests.filter((r) => r.version === viewer.version && r.anchor.kind === 'section' && r.anchor.section === section) as request (request.id)}
 		<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
 	{/each}
 {/if}

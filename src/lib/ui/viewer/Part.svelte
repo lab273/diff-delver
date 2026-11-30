@@ -108,7 +108,7 @@
 	 */
 	const stepsOf = $derived(
 		part.group.kind === 'tests'
-			? ` of ${viewer.groupWithKey({ kind: 'section', section: part.group.section })?.name ?? part.group.section}`
+			? ` of ${viewer.sectionTitle(part.group.section)}`
 			: part.step === null
 				? ''
 				: ` of ${String(part.steps)}`

@@ -55,6 +55,12 @@ export class Turns {
 export class AskedLines {
 	readonly #asked = new Map<number, { readonly old: Set<number>; readonly new: Set<number> }>();
 
+	/** Counts as asked, for a part, what was asked of one in another list. */
+	take(part: number, from: AskedLines, was: number): void {
+		const asked = from.#asked.get(was);
+		if (asked !== undefined) this.#asked.set(part, asked);
+	}
+
 	/** Of these lines of a part, those not asked about yet, now counted as asked. */
 	ask(
 		part: number,

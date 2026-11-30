@@ -27,6 +27,8 @@ describe('the diff page’s shortcuts', () => {
 		expect(shortcutOf(press('r'))).toBe('mark-reviewed');
 		expect(shortcutOf(press('s'))).toBe('side-by-side');
 		expect(shortcutOf(press('w'))).toBe('white-space');
+		expect(shortcutOf(press('t'))).toBe('open-file');
+		expect(shortcutOf(press('T'))).toBe('tests-apart');
 		expect(shortcutOf(press('d'))).toBe('other-delves');
 		expect(shortcutOf(press('v'))).toBe('overall-review');
 		expect(shortcutOf(press('?'))).toBe('help');

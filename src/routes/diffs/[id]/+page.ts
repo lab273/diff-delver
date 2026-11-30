@@ -1,9 +1,11 @@
 import { error } from '@sveltejs/kit';
+import type { ApiClient } from '#lib/api/client.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
-import { DEFAULT_SETTINGS } from '#lib/core/settings.ts';
+import { DEFAULT_SETTINGS, viewShowing, type ViewSettings } from '#lib/core/settings.ts';
 import { pageClient } from '#lib/ui/client.ts';
+import { keptView } from '#lib/ui/viewer/page-view.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, depends, url }) => {
@@ -18,16 +20,25 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	const past = url.searchParams.get('review');
 	const review = past === null ? undefined : parseReviewNumber(Number(past));
 	if (review?.ok === false) error(400, 'This review number is not a valid number.');
+	// Opened in the view the person's settings say, so it is loaded once; loaded
+	// again while it is open, in the view it shows, which another tab may have changed.
+	const reading = client.readSettings();
+	const kept = keptView(id.value);
+	const view = kept ?? viewShowing(settingsOr(await reading).tests);
 	const [loaded, settings] = await Promise.all([
-		client.loadDiff(id.value, 'sections', version?.value, review?.value),
-		client.readSettings()
+		client.loadDiff(id.value, view, version?.value, review?.value),
+		reading
 	]);
-	// Settings that cannot be read are the defaults: the diff can still be read.
 	return {
 		id: id.value,
 		loaded,
 		requestedVersion: pinned,
 		requestedReview: past,
-		settings: settings.ok ? settings.value : DEFAULT_SETTINGS
+		settings: settingsOr(settings)
 	};
 };
+
+/** Settings that cannot be read are the defaults: the diff can still be read. */
+function settingsOr(read: Awaited<ReturnType<ApiClient['readSettings']>>): ViewSettings {
+	return read.ok ? read.value : DEFAULT_SETTINGS;
+}

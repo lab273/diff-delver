@@ -69,6 +69,7 @@ import {
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
+import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { countOf, describeChanges, formatCount } from '#lib/core/viewer/words.ts';
 import { pageClient } from '#lib/ui/client.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -247,6 +248,10 @@ export interface GroupInfo {
 	readonly anchor: string;
 	/** As the page names it: a section's title, "Ignored", "Not sorted yet". */
 	readonly name: string;
+	/** A section's title, its Tests group's too; null for the other groups. */
+	readonly title: DiffPageGroup['title'];
+	/** The section it stands for: its own, or its tests' when the section is not listed. */
+	readonly section: SectionId | undefined;
 	readonly summary: DiffPage['overview'];
 	/** What the agent says to look for in it. */
 	readonly lookFor: DiffPageGroup['lookFor'];
@@ -264,6 +269,46 @@ export function placeKey(group: GroupKeyView, step: OrderStep | null): string {
 
 function keyOf(group: GroupKeyView, path: EscapedPath, step: OrderStep | null): string {
 	return `${placeKey(group, step)}\u0000${path}`;
+}
+
+/**
+ * The section a group stands for: a section's own group, or its tests' when
+ * the section itself is not listed. The group shows what is the section's: the
+ * agent's writing and the reviewer's questions about it.
+ */
+function standsFor(key: GroupKeyView, groups: DiffPage['groups']): SectionId | undefined {
+	switch (key.kind) {
+		case 'section':
+			return key.section;
+		case 'tests':
+			return groups.some((g) => g.key.kind === 'section' && g.key.section === key.section)
+				? undefined
+				: key.section;
+		case 'ignored':
+		case 'uncategorised':
+			return undefined;
+	}
+}
+
+/**
+ * The same group with tests shown the other way: a section and its Tests
+ * group, which hold each other's parts when tests are put apart or back.
+ */
+function acrossViews(key: GroupKeyView): GroupKeyView | undefined {
+	switch (key.kind) {
+		case 'section':
+			return { kind: 'tests', section: key.section };
+		case 'tests':
+			return { kind: 'section', section: key.section };
+		case 'ignored':
+		case 'uncategorised':
+			return undefined;
+	}
+}
+
+/** Whether two tallies count the same changes. */
+function sameUnits(a: PartView, b: PartView): boolean {
+	return a.added === b.added && a.removed === b.removed && a.tally.units === b.tally.units;
 }
 
 /** The section whose summary a group shows, if it is a section's or its Tests group. */
@@ -286,6 +331,17 @@ export function waits(part: PartView): boolean {
 /** Whether every change of a part, file or group is reviewed. */
 export function done(tally: TallyView): boolean {
 	return tally.units > 0 && tally.reviewed === tally.units;
+}
+
+/**
+ * Whether a part is open after a regroup: as it was, but a part done now that
+ * was part of one that was not is put away, as a tick would. One made of two,
+ * the code and the tests of a section, is open if either was.
+ */
+function openAfter(part: PartView, before: readonly PartState[]): boolean {
+	if (before.length === 0) return part.group.kind !== 'ignored' && !done(part.tally);
+	if (!before.some((b) => b.open)) return false;
+	return !done(part.tally) || before.some((b) => b.open && done(b.part.tally));
 }
 
 /** Whether some but not all changes of a part, file or group are reviewed: its box is partly ticked. */
@@ -396,6 +452,8 @@ export class Viewer {
 	/** A lazy request found that this frame's assignments are no longer current. */
 	assignmentsChanged = $state(false);
 	readonly sorted: boolean;
+	/** Whether any change outside Ignored is a test or a snapshot, so tests can be shown apart. */
+	readonly hasTests: boolean;
 	groups: readonly GroupInfo[];
 	overview = $state<DiffPage['overview']>(null);
 	/** The agent's notes on this version, dismissed ones too; promoted ones are comments by then. */
@@ -486,7 +544,7 @@ export class Viewer {
 		client: ApiClient = pageClient(),
 		/** The search of the version shown before, which this one takes over. */
 		search?: CarriedSearch,
-		/** The same version before the agent changed its sorting. */
+		/** The same version before the agent changed its sorting, or with tests shown the other way. */
 		previous?: Viewer
 	) {
 		this.client = client;
@@ -503,6 +561,7 @@ export class Viewer {
 		this.#sorting = page.sorting;
 		this.assignments = page.assignments;
 		this.sorted = page.sorted;
+		this.hasTests = page.hasTests;
 		this.overview = page.overview;
 		this.notes = page.notes;
 		this.earlierNotes = page.earlierNotes;
@@ -513,6 +572,13 @@ export class Viewer {
 		this.#takeRead(page);
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
+		// Only the way tests are shown has changed: what is fetched of a part is kept.
+		const regrouped =
+			previous !== undefined &&
+			previous.view !== page.view &&
+			previous.assignments === page.assignments;
+		const partsOfFile = new SvelteMap<EscapedPath, number>();
+		if (regrouped) for (const p of previous.parts) partsOfFile.set(p.part.path, p.part.of);
 		const groups: GroupInfo[] = [];
 		const parts: PartState[] = [];
 		const byKey = new SvelteMap<string, PartIndex>();
@@ -522,6 +588,8 @@ export class Viewer {
 				id: groupKeyId(group.key),
 				anchor: `group-${groupKeyId(group.key)}`,
 				name: groupName(group.key, group.title),
+				title: group.title,
+				section: standsFor(group.key, page.groups),
 				summary: group.summary,
 				lookFor: group.lookFor,
 				writing: group.writing?.token,
@@ -532,7 +600,18 @@ export class Viewer {
 			for (const part of group.parts) {
 				const index = partIndexOf(parts.length);
 				const key = keyOf(part.group, part.path, part.step);
-				const before = previous === undefined ? undefined : previous.#partWithKey(key);
+				const before = previous === undefined ? [] : previous.#partsBefore(part, regrouped);
+				const same = before.length === 1 ? before[0] : undefined;
+				// Its lines are the same when its file is split as it was: a line of another
+				// part names the place it is shown in, which may be another in this view.
+				const kept =
+					regrouped &&
+					same !== undefined &&
+					sameUnits(same.part, part) &&
+					partsOfFile.get(part.path) === part.of &&
+					(part.of === 1 || (same.key === key && previous.#partsStay(part.path, page)))
+						? same
+						: undefined;
 				byKey.set(key, index);
 				this.#groupOf.push(groups.length - 1);
 				parts.push({
@@ -540,17 +619,21 @@ export class Viewer {
 					key,
 					measuring: false,
 					part,
-					open: before?.open ?? (part.group.kind !== 'ignored' && !done(part.tally)),
-					near: before?.near ?? false,
-					showLarge: before?.showLarge ?? false,
-					lines: { kind: 'waiting' },
+					open: openAfter(part, before),
+					near: before.some((b) => b.near),
+					showLarge: before.some((b) => b.showLarge),
+					lines: kept?.lines.kind === 'loaded' ? kept.lines : { kind: 'waiting' },
 					busy: false,
 					problem: '',
 					behind: false,
-					colours: { old: new SvelteMap(), new: new SvelteMap() },
+					colours: kept?.colours ?? { old: new SvelteMap(), new: new SvelteMap() },
 					colouring: 0,
-					plain: undefined
+					plain: kept?.plain
 				});
+				// Colours still on their way are asked for again.
+				if (kept !== undefined && previous !== undefined && kept.colouring === 0) {
+					this.#askedColours.take(index, previous.#askedColours, kept.index);
+				}
 			}
 		}
 		this.groups = $state.raw(groups);
@@ -566,7 +649,10 @@ export class Viewer {
 		if (was?.kind === 'overview') this.atSummary = was;
 		else if (was !== undefined && previous !== undefined) {
 			const id = previous.groups[was.group]?.id;
-			const group = groups.findIndex((g) => g.id === id);
+			const found = groups.findIndex((g) => g.id === id);
+			const at = id === undefined ? undefined : this.groupAcross(previous, id);
+			const group =
+				groups[found]?.writing === undefined && at !== undefined ? groups.indexOf(at) : found;
 			if (group >= 0) this.atSummary = { kind: 'summary', group };
 		}
 		this.files = $state([...page.files]);
@@ -589,10 +675,54 @@ export class Viewer {
 		return index === undefined ? undefined : this.parts[index];
 	}
 
-	/** Same slice, then the same file, then the closest displayed slice. */
+	/**
+	 * The parts that held a part's changes before: the same part, and, when tests
+	 * are shown another way now, the one its section's tests or code were in.
+	 */
+	#partsBefore(part: PartView, regrouped: boolean): PartState[] {
+		const other = regrouped ? acrossViews(part.group) : undefined;
+		return [
+			this.#partWithKey(keyOf(part.group, part.path, part.step)),
+			other === undefined ? undefined : this.#partWithKey(keyOf(other, part.path, part.step))
+		].filter((state) => state !== undefined);
+	}
+
+	/** Whether none of a file's parts, here or in another view's frame, is in a Tests group. */
+	#partsStay(path: EscapedPath, page: DiffPage): boolean {
+		const at = this.#fileAt.get(path);
+		return [
+			at === undefined ? undefined : this.files[at],
+			at === undefined ? undefined : page.files[at]
+		].every((file) => file?.path === path && file.parts.every((group) => group.kind !== 'tests'));
+	}
+
+	/** The group that stands where one of another viewer's did: the same, or its section's tests or code. */
+	groupAcross(before: Viewer, id: string): GroupInfo | undefined {
+		const was = before.groups.find((g) => g.id === id);
+		if (was === undefined) return undefined;
+		const other = acrossViews(was.key);
+		return (
+			this.groupWithKey(was.key) ?? (other === undefined ? undefined : this.groupWithKey(other))
+		);
+	}
+
+	/** A section's title, whether the section or only its tests are listed. */
+	sectionTitle(section: SectionId): string {
+		return (
+			this.groups.find(
+				(g) => (g.key.kind === 'section' || g.key.kind === 'tests') && g.key.section === section
+			)?.title ?? section
+		);
+	}
+
+	/** Same slice, or the same with tests shown the other way, then the same file, then the closest displayed slice. */
 	nearestPart(before: PartState): PartIndex | undefined {
+		const { group, path, step } = before.part;
 		const same = this.#byKey.get(before.key);
 		if (same !== undefined && this.shows(same)) return same;
+		const other = acrossViews(group);
+		const across = other === undefined ? undefined : this.partOf(other, path, step);
+		if (across !== undefined && this.shows(across)) return across;
 		const file = this.parts.find(
 			(part) => part.part.path === before.part.path && this.shows(part.index)
 		);
@@ -1155,21 +1285,27 @@ export class Viewer {
 	}
 
 	/**
-	 * Checks the version the page shows. A tick made while the request was
+	 * Checks the version the page shows, in its view or, to put tests apart or
+	 * back, another. A tick made while the request was
 	 * in flight takes precedence over its answer.
 	 */
-	async readRefresh(force: boolean): Promise<DiffPage | undefined> {
+	async readRefresh(force: boolean, view: ViewName = this.view): Promise<DiffPage | undefined> {
 		if (this.parts.some((p) => p.busy)) return;
 		const ticks = this.#ticks;
-		const loaded = force
-			? await this.client.loadDiff(this.id, this.view, this.version, this.asOf)
-			: await this.client.refreshDiff(this.id, this.view, this.version, this.#frame, this.asOf);
+		const loaded =
+			force || view !== this.view
+				? await this.client.loadDiff(this.id, view, this.version, this.asOf)
+				: await this.client.refreshDiff(this.id, this.view, this.version, this.#frame, this.asOf);
+		if (!loaded.ok && view !== this.view) {
+			this.announcement = `The way tests are shown could not be changed yet, and is tried again. ${describeApiError(loaded.error)}`;
+		}
 		if (!loaded.ok || ticks !== this.#ticks || this.parts.some((p) => p.busy)) return;
 		return loaded.value ?? undefined;
 	}
 
 	sameLayout(frame: DiffPage): boolean {
 		return (
+			this.view === frame.view &&
 			this.assignments === frame.assignments &&
 			this.groups.length === frame.groups.length &&
 			frame.groups.every((group, index) => groupKeyId(group.key) === this.groups[index]?.id)
@@ -1205,6 +1341,7 @@ export class Viewer {
 				: {
 						...info,
 						name,
+						title: group.title,
 						summary: group.summary,
 						lookFor: group.lookFor,
 						writing: group.writing?.token
