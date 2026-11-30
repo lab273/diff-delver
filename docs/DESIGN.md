@@ -397,7 +397,7 @@ The agent assigns test lines to the section they cover, like any other line. Tes
 that cover nothing in particular go in a section of their own.
 
 A part whose changes are all tests carries a **Test** chip by its path, or
-**Snapshot**, in every view, so a test is never taken for code.
+**Snapshot** when they are all snapshots, in every view, so a test is never taken for code.
 
 The reviewer's choice, in **View** and on `T`, is then a pure view change, remembered
 as the other view settings are:
@@ -408,7 +408,9 @@ as the other view settings are:
   the same order. In the outline `Tests` is a heading over those sections; in the main
   pane each is headed "Tests: *Session expiry*", and links to its section. A section's
   summary, and what to look for in it, are shown once: with its code, or with its
-  tests when it has no code, and a section left with nothing is not listed. Test lines
+  tests when it has no code, and a section whose tests were all it had is not listed
+  by itself. Both wait to be read while its code or its tests do, and your questions
+  about a section go with them. Test lines
   that are ignored stay where they are. So do those not sorted yet, so "not sorted
   yet" always means the same thing, but its files that are all tests come last in it,
   which makes the choice useful on a diff no agent has sorted.
@@ -928,7 +930,7 @@ needed for a first review.
     your Delves.
 - **Outline**, on the left: how much is reviewed, the next step, the agent's
   overview, then sections in reading order with how far each has got, then `Tests`
-  (in separate mode), what is not sorted yet, if anything, and `Ignored`. The section
+  (when they are apart), what is not sorted yet, if anything, and `Ignored`. The section
   being read is marked and its files are listed under it; another section's open on
   request. Nothing else is in it.
 - **Main pane**: the section's name and summary, then its slices. Each slice has a
