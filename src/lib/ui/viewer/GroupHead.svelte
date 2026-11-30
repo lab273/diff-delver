@@ -1,7 +1,8 @@
 <!--
 	The head of one section of a diff: its name, how far it has got and the tick
-	of all of it; for a section's tests shown apart, the way to its code; why a tick of it did not happen, and then the agent's summary
-	and, set apart from it, what it says to look for, where it says so (DESIGN
+	of all of it; for a section's tests shown apart, the way to its code; why a
+	tick of it did not happen, and then the agent's summary and, set apart from
+	it, what it says to look for, where it says so (DESIGN
 	7.4); or what the group is and, for what is not sorted, how to have an agent sort
 	it; and the reviewer's questions for the agent about the section.
 -->
@@ -50,6 +51,15 @@
 	} = $props();
 
 	const tally = $derived(viewer.groupTally(group));
+	/** The reviewer's questions for the agent about the section it stands for, on this version. */
+	const questions = $derived(
+		viewer.requests.filter(
+			(r) =>
+				r.version === viewer.version &&
+				r.anchor.kind === 'section' &&
+				r.anchor.section === group.section
+		)
+	);
 	/** For a section's tests shown apart, the section, when it is listed. */
 	const code = $derived(
 		group.key.kind === 'tests'
@@ -72,7 +82,6 @@
 	</span>
 	{#if code !== undefined}
 		<a
-			class="quiet"
 			href="#{code.anchor}"
 			aria-label="Go to its code: {code.name}"
 			onclick={(event) => {
@@ -149,12 +158,9 @@
 		These need no review and are not counted; each says why. Open one to read it.
 	</p>
 {/if}
-{#if group.section !== undefined}
-	{@const section = group.section}
-	{#each viewer.requests.filter((r) => r.version === viewer.version && r.anchor.kind === 'section' && r.anchor.section === section) as request (request.id)}
-		<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
-	{/each}
-{/if}
+{#each questions as request (request.id)}
+	<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+{/each}
 
 <style>
 	.group-head {

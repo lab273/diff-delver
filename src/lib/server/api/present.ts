@@ -85,6 +85,7 @@ import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import {
 	fileParts,
 	fileTally,
+	sectionStoodFor,
 	frameOf,
 	type FrameFile,
 	type PartMarks,
@@ -494,13 +495,9 @@ export function pageView(
 			const sectionId = key.kind === 'section' || key.kind === 'tests' ? key.section : undefined;
 			const section = sectionId === undefined ? undefined : sections.get(sectionId);
 			// The agent's writing is shown once: with the section's code, or with its tests when it has none.
-			const writes =
-				key.kind === 'section' ||
-				(key.kind === 'tests' &&
-					!listed.has(groupKeyId({ kind: 'section', section: key.section })));
-			const written = writes ? section : undefined;
-			const read =
-				writes && sectionId !== undefined ? loaded.read.sections.get(sectionId) : undefined;
+			const writes = sectionStoodFor(key, listed);
+			const written = writes === undefined ? undefined : section;
+			const read = writes === undefined ? undefined : loaded.read.sections.get(writes);
 			return {
 				key,
 				title: sectionId === undefined ? null : (section?.title ?? sectionTitleOf(sectionId)),

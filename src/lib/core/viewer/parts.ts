@@ -76,6 +76,28 @@ export const EMPTY_TALLY: PartTally = {
 	unmarked: unitCountOf(0)
 };
 
+/**
+ * The section a group stands for, among the groups listed: a section's own
+ * group, or its tests' when the section itself is not listed. That group shows
+ * what is the section's: the agent's writing and the reviewer's questions.
+ */
+export function sectionStoodFor(
+	key: GroupKey,
+	listed: ReadonlySet<GroupKeyId>
+): SectionId | undefined {
+	switch (key.kind) {
+		case 'section':
+			return key.section;
+		case 'tests':
+			return listed.has(groupKeyId({ kind: 'section', section: key.section }))
+				? undefined
+				: key.section;
+		case 'ignored':
+		case 'uncategorised':
+			return undefined;
+	}
+}
+
 /** The sum of tallies. */
 export function addTallies(...tallies: readonly PartTally[]): PartTally {
 	let units = 0;
@@ -450,7 +472,10 @@ export function frameOf(
 	}
 	const listed = (key: GroupKey): boolean =>
 		key.kind === 'section' && !groups.has(groupKeyId({ kind: 'tests', section: key.section }));
-	/** Where a part comes in its group: by step, then those after the steps, in path order (the sort keeps it). */
+	/**
+	 * Where a part comes in its group: by step, then those after the steps, in
+	 * path order (the sort keeps it).
+	 */
 	const rank = (part: PartSummary): number =>
 		part.group.kind === 'uncategorised' && view === 'tests-separate'
 			? part.tests === undefined

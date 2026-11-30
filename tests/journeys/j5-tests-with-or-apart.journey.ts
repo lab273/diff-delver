@@ -134,6 +134,11 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectVisible(
 			journey.byText('Left to read: 16 changes, 3 summaries', { exact: true })
 		);
+		// The outline marks what is on the screen: the keyboard, last in the menu, is nowhere in the diff.
+		await journey.expectState(
+			journey.within(groups).byRole('button', { name: `Files in ${totals}`, exact: true }),
+			{ expanded: true }
+		);
 		await journey.step('Tests apart');
 
 		// Lines of the file with both say where its others are, and lead there.
@@ -187,6 +192,16 @@ test.describe('J5 Tests with or apart', () => {
 		// And apart again, remembered for the next time.
 		await journey.press('T');
 		await journey.expectFocused(toggleIn(totalsTests, 'src/cart.test.ts'));
+		// With only what is left shown, its code is hidden: the way to it shows everything.
+		await journey.press('u');
+		await journey.expectHidden(region(totals));
+		await journey.activate(
+			journey.byRole('link', { name: `Go to its code: ${totals}`, exact: true })
+		);
+		await journey.expectFocused(journey.byRole('heading', { name: totals, exact: true }));
+		await journey.expectVisible(journey.byText('Showing everything.', { exact: true }));
+		await journey.activate(toggleIn(totalsTests, 'src/cart.test.ts'));
+		await journey.activate(toggleIn(totalsTests, 'src/cart.test.ts'));
 		await journey.press('r');
 		await journey.expectFocused(toggleIn(totalsTests, 'src/rounding.rs, part 2 of 2'));
 		await journey.press('r');

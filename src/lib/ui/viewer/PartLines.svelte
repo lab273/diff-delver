@@ -11,6 +11,7 @@
 	table's column headers, "Before" and "After", say which side a cell is on.
 -->
 <script lang="ts">
+	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import type { PlaceView, ShownLineView } from '#lib/api/schemas.ts';
 	import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -69,6 +70,7 @@
 		path,
 		previousVersion,
 		ongo,
+		onsection,
 		colours,
 		busy,
 		layout,
@@ -95,6 +97,8 @@
 		previousVersion: RevisionNumber | null;
 		/** Goes to the part of this file in another place: another group, or another step of this one. */
 		ongo: (place: PlaceView) => void;
+		/** Draws the head that stands for a section, where a question about it is shown. */
+		onsection: (section: SectionId) => Promise<void>;
 		/** A search's matches in the part, to mark; undefined when it has none. */
 		marks: PartMarks | undefined;
 		/** The reviewer's comments on this Delve, saved and being written. */
@@ -860,6 +864,7 @@
 		});
 		if (problem !== undefined) return problem;
 		comments.dropAsk(draft);
+		if (about === 'section' && section !== undefined) await onsection(section.id);
 		await tick();
 		const asked = viewer.lastAsked;
 		const shown =

@@ -62,10 +62,12 @@ import { partIndexOf, type PartIndex } from '#lib/core/part-index.tiny.ts';
 import {
 	nextUnreadPlace,
 	summariesLeft,
+	summariesWaiting,
 	type ReadingPlace,
 	type ToRead,
 	type WritingPlace
 } from '#lib/core/viewer/reading-places.ts';
+import { sectionStoodFor } from '#lib/core/viewer/parts.ts';
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -269,25 +271,6 @@ export function placeKey(group: GroupKeyView, step: OrderStep | null): string {
 
 function keyOf(group: GroupKeyView, path: EscapedPath, step: OrderStep | null): string {
 	return `${placeKey(group, step)}\u0000${path}`;
-}
-
-/**
- * The section a group stands for: a section's own group, or its tests' when
- * the section itself is not listed. The group shows what is the section's: the
- * agent's writing and the reviewer's questions about it.
- */
-function standsFor(key: GroupKeyView, groups: DiffPage['groups']): SectionId | undefined {
-	switch (key.kind) {
-		case 'section':
-			return key.section;
-		case 'tests':
-			return groups.some((g) => g.key.kind === 'section' && g.key.section === key.section)
-				? undefined
-				: key.section;
-		case 'ignored':
-		case 'uncategorised':
-			return undefined;
-	}
 }
 
 /**
@@ -579,6 +562,7 @@ export class Viewer {
 			previous.assignments === page.assignments;
 		const partsOfFile = new SvelteMap<EscapedPath, number>();
 		if (regrouped) for (const p of previous.parts) partsOfFile.set(p.part.path, p.part.of);
+		const listed = new SvelteSet(page.groups.map((g) => groupKeyId(g.key)));
 		const groups: GroupInfo[] = [];
 		const parts: PartState[] = [];
 		const byKey = new SvelteMap<string, PartIndex>();
@@ -589,7 +573,7 @@ export class Viewer {
 				anchor: `group-${groupKeyId(group.key)}`,
 				name: groupName(group.key, group.title),
 				title: group.title,
-				section: standsFor(group.key, page.groups),
+				section: sectionStoodFor(group.key, listed),
 				summary: group.summary,
 				lookFor: group.lookFor,
 				writing: group.writing?.token,
@@ -715,7 +699,10 @@ export class Viewer {
 		);
 	}
 
-	/** Same slice, or the same with tests shown the other way, then the same file, then the closest displayed slice. */
+	/**
+	 * Same slice, or the same with tests shown the other way, then the same file,
+	 * then the closest displayed slice.
+	 */
 	nearestPart(before: PartState): PartIndex | undefined {
 		const { group, path, step } = before.part;
 		const same = this.#byKey.get(before.key);
@@ -805,6 +792,7 @@ export class Viewer {
 				return {
 					first: group.first,
 					count: group.count,
+					section: place?.kind === 'section' ? place.section : undefined,
 					unreadSummary:
 						place?.kind === 'section' && this.summaryUnread(group) ? place.section : undefined
 				};
@@ -836,6 +824,12 @@ export class Viewer {
 			(this.current === undefined ? undefined : { kind: 'part', at: this.current })
 		);
 	}
+
+	/** The groups whose summary waits: their heads are drawn, so it can be read. */
+	readonly summariesWaiting: ReadonlySet<string> = $derived.by(() => {
+		const waits = summariesWaiting(this.toRead);
+		return new SvelteSet(this.groups.filter((_, i) => waits[i] === true).map((g) => g.id));
+	});
 
 	/** How much of the agent's writing is left to read. */
 	get summariesLeft(): { overview: boolean; summaries: number } {

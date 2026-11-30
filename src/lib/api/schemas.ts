@@ -606,7 +606,10 @@ export const DiffPageSchema = z.object({
 			key: GroupKeySchema,
 			/** A section's title, as the agent wrote it, for its Tests group too; null for the other groups. */
 			title: parsed(z.string(), parseSectionTitle).nullable(),
-			/** A section's summary, on the one group that shows it: its own or, with tests apart and no code of its own, its Tests group. */
+			/**
+			 * A section's summary, on the one group that shows it: its own or, with
+			 * tests apart and no code of its own, its Tests group.
+			 */
 			summary: parsed(z.string(), parseAgentMarkdown).nullable(),
 			/** What the agent says to look for in a section, shown with its summary; null where it says nothing. */
 			lookFor: parsed(z.string(), parseLookFor).nullable(),

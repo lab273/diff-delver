@@ -11,7 +11,10 @@ import type { ViewKind } from './diff/slices.ts';
 /** A part's lines one under another, as one column, or old and new side by side. */
 export type Layout = 'unified' | 'side-by-side';
 
-/** Tests where the agent put them, with their section, or lifted into a group of their own (DESIGN 4.4). */
+/**
+ * Tests where the agent put them, with their section, or lifted into a group of
+ * their own (DESIGN 4.4).
+ */
 export type TestsShown = 'with-section' | 'apart';
 
 /** The view of the diff that shows tests so. */

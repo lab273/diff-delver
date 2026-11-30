@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import type { GroupKeyView, PartLines as PartLinesView, PlaceView } from '#lib/api/schemas.ts';
+	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 	import AgentMarkdown from './AgentMarkdown.svelte';
 	import { describeByteSize, countOf, describeTally, formatCount } from '#lib/core/viewer/words.ts';
@@ -48,6 +49,7 @@
 		sortingProblem,
 		ontick,
 		ongo,
+		onsection,
 		onshownewer,
 		comments,
 		canComment,
@@ -68,6 +70,8 @@
 		ontick: (at: PartIndex, reviewed: boolean) => Promise<void>;
 		/** Goes to a part of a file: in `group`, its part of `step` when given, else its first. */
 		ongo: (path: EscapedPath, group: GroupKeyView, step?: OrderStep | null) => void;
+		/** Draws the head that stands for a section, where a question about it is shown. */
+		onsection: (section: SectionId) => Promise<void>;
 		/** Shows the diff's newer version, when a tick was refused for being behind it. */
 		onshownewer: () => void;
 		/** The reviewer's comments on this Delve, drawn under their lines. */
@@ -501,6 +505,7 @@
 						{compactGutter}
 						path={part.path}
 						{previousVersion}
+						{onsection}
 						ongo={(place: PlaceView) => {
 							ongo(part.path, place.group, place.step);
 						}}

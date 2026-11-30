@@ -24,6 +24,7 @@
 		EarlierThreadView,
 		NextSourceOffer
 	} from '#lib/api/schemas.ts';
+	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import { parseEscapedPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 	import { parseSide, type Side } from '#lib/core/side.tiny.ts';
@@ -67,6 +68,7 @@
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
 	import { DELVE_TITLE, NOTICE_WORDS, OPEN_FILE, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
+	import { focusNow, heldFocus } from '#lib/ui/viewer/regroup-focus.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
 	import { Comments, Writing, type CommentPlace } from '#lib/ui/viewer/comments.svelte.ts';
 	import { keptComments } from '#lib/ui/viewer/kept-comments.ts';
@@ -467,7 +469,14 @@
 	// Tests put apart, or back: the same version is drawn again in the other view,
 	// once no tick is under way, whose answer is for the view it was made in.
 	$effect(() => {
-		if (viewer === undefined || viewer.view === view) return;
+		if (viewer === undefined) return;
+		if (viewer.view === view) {
+			// Nothing waits any more, also when it was asked to be shown as it is again.
+			untrack(() => {
+				if (waitingForComment?.tests === true) waitingForComment = undefined;
+			});
+			return;
+		}
 		if (viewer.parts.some((part) => part.busy)) return;
 		void refreshReview(true);
 	});
@@ -489,20 +498,35 @@
 			: 'writing';
 	}
 
+	/** What waits for the reviewer to leave the lines, in words. */
+	function waitingWords(waiting: NonNullable<typeof waitingForComment>): string {
+		if (!waiting.tests) {
+			return waiting.doing === 'choosing'
+				? 'Finish choosing lines to see the updated sections.'
+				: 'The sections were updated. They show here once you leave the comment you are writing.';
+		}
+		const where = settings.tests === 'apart' ? 'apart' : 'with their section';
+		return waiting.doing === 'choosing'
+			? `Finish choosing lines to see tests ${where}.`
+			: `Tests are shown ${where} once you leave the comment you are writing.`;
+	}
+
 	async function readReview(force: boolean): Promise<void> {
 		const shown = viewer;
 		if (shown === undefined || !data.loaded.ok) return;
 		const initial = data.loaded.value;
 		// While the reviewer is in a comment or taking lines, tests stay as they are shown.
 		const switching = shown.view !== view;
-		const held = switching ? inLines() : undefined;
-		const frame = await shown.readRefresh(force, held === undefined ? view : shown.view);
+		const putOff = switching ? inLines() : undefined;
+		const frame = await shown.readRefresh(force, putOff === undefined ? view : shown.view);
 		if (frame === undefined || viewer !== shown) return;
 		// Asked to be shown as they are again, meanwhile.
 		if (frame.view !== shown.view && frame.view !== view) return;
 		if (shown.sameLayout(frame)) {
 			waitingForComment =
-				held === undefined ? undefined : { viewer: shown, doing: held, tests: true };
+				putOff === undefined || shown.view === view
+					? undefined
+					: { viewer: shown, doing: putOff, tests: true };
 			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
 			await keepingPlace(() => {
 				shown.applyFrame(frame);
@@ -532,9 +556,8 @@
 		mover.settle();
 		const active = document.activeElement;
 		const focused = partAtElement(shown, active);
-		const focusedLine = active?.closest('[data-reading-line]');
-		const inSection = active?.closest('section.group')?.id;
-		const inOutline = active?.closest('[aria-label="Sections"] a')?.getAttribute('href');
+		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
+		const held = frame.view === shown.view ? undefined : heldFocus(shown, active);
 		const keeping = viewportRestore?.viewer === shown ? viewportRestore.place : undefined;
 		const atTop = keeping === undefined && window.scrollY === 0;
 		const anchor = atTop || keeping !== undefined ? undefined : viewportPart(shown);
@@ -555,31 +578,6 @@
 					);
 		refreshed = { initial, frame };
 		const next = viewer;
-		// The same group, or with tests shown another way the one that holds its parts.
-		const anchorAfter = (was: string | undefined): string | undefined => {
-			const group = shown.groups.find((g) => g.anchor === was);
-			return group === undefined ? was : next.groupAcross(shown, group.id)?.anchor;
-		};
-		/** The outline's link to where one of `shown`'s went, or to the group it is in now. */
-		const outlineLink = (href: string): HTMLElement | null => {
-			const to = (anchor: string | undefined): HTMLElement | null =>
-				document.querySelector(`[aria-label="Sections"] a[href="#${CSS.escape(anchor ?? '')}"]`);
-			const index = parsePartIndex(Number(href.replace(/^#part-/, '')));
-			const was = index.ok ? shown.parts[index.value] : undefined;
-			const at = was === undefined ? undefined : next.nearestPart(was);
-			return at === undefined
-				? to(anchorAfter(href.slice(1)))
-				: (to(`part-${String(at)}`) ?? to(next.groupOfPart(at)?.anchor));
-		};
-		if (next.view !== shown.view) {
-			next.announcement = shown.announcement;
-			const section = reading.place?.section;
-			if (section !== undefined && section !== OVERVIEW && next.here() === undefined) {
-				const group = next.groupAcross(shown, section);
-				if (group === undefined) reading.forget();
-				else reading.goTo({ section: group.id });
-			}
-		}
 		let anchorAt = before === undefined ? undefined : next.nearestPart(before);
 		if (before !== undefined && seen !== null) {
 			const files = next.parts.filter((p) => p.part.path === before.part.path);
@@ -591,14 +589,15 @@
 		}
 		let focusAt =
 			focused === undefined || focused === before ? anchorAt : next.nearestPart(focused);
-		// With tests shown another way, the line whose number has the keyboard, to give it
-		// back in the part that draws it now.
-		const onLine = focusedLine == null || next.view === shown.view ? null : markedLine(focusedLine);
-		if (focused !== undefined && onLine !== null) {
-			const files = next.parts.filter((p) => p.part.path === focused.part.path);
-			const home = await linesHome(next, files, onLine, () => viewer === next);
-			if (viewer !== next) return;
-			if (home !== undefined) focusAt = home.part.index;
+		// With tests shown another way, the part that has the same box, or draws the same line.
+		if (held?.kind === 'part') {
+			focusAt = next.nearestPart(held.part);
+			if (held.line !== null) {
+				const files = next.parts.filter((p) => p.part.path === held.part.part.path);
+				const home = await linesHome(next, files, held.line, () => viewer === next);
+				if (viewer !== next) return;
+				focusAt = home?.part.index ?? focusAt;
+			}
 		}
 		const destination = anchorAt === undefined ? undefined : next.parts[anchorAt];
 		let waitingForHeight = false;
@@ -625,27 +624,54 @@
 				window.scrollBy(0, anchorNow.getBoundingClientRect().top - top);
 			}
 		}
-		if (focusLost()) {
-			const part = focusAt === undefined ? null : document.getElementById(`part-${focusAt}`);
-			const line =
-				onLine === null
+		if (focusLost() && (focused !== undefined || heading !== undefined || held !== undefined)) {
+			const headingNow = heading === undefined ? null : document.getElementById(heading);
+			const target =
+				(held === undefined
+					? focused === undefined
+						? headingNow
+						: null
+					: focusNow(shown, next, held, focusAt)) ??
+				(held?.kind === 'part' && held.control === 'tick'
 					? null
-					: part?.querySelector<HTMLElement>(
-							`button.pick-line[data-reading-line="${onLine.side}:${String(onLine.line)}"]`
-						);
-			const toggle = part === null ? null : document.getElementById(`${part.id}-toggle`);
-			const place =
-				focused !== undefined
-					? (line ?? toggle)
-					: inSection !== undefined
-						? (document.getElementById(`${anchorAfter(inSection) ?? ''}-heading`) ?? toggle)
-						: inOutline != null
-							? outlineLink(inOutline)
-							: undefined;
-			if (place !== undefined) {
-				(place ?? document.getElementById(DELVE_TITLE))?.focus({ preventScroll: true });
-			}
+					: focusAt === undefined
+						? null
+						: document.getElementById(`part-${focusAt}-toggle`)) ??
+				document.getElementById(DELVE_TITLE);
+			target?.focus({ preventScroll: true });
 		}
+		if (next.view === shown.view) return;
+		next.announcement = [describeTestsShown(next), notRemembered].filter((w) => w !== '').join(' ');
+		notRemembered = '';
+		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
+		if (!byFile && (held === undefined || held.kind === 'outline') && !hereOnScreen(next)) {
+			reading.forget();
+		}
+	}
+
+	/** Whether what the page has the reader on, a part or a summary, is on the screen. */
+	function hereOnScreen(shown: Viewer): boolean {
+		const here = shown.here();
+		if (here === undefined) return false;
+		const id =
+			here.kind === 'part'
+				? `part-${String(here.at)}`
+				: here.kind === 'overview'
+					? AGENT_OVERVIEW
+					: (shown.groups[here.group]?.anchor ?? '');
+		const element = document.getElementById(id);
+		return element !== null && onScreen(element);
+	}
+
+	/** How the page shows tests, in words, said once it does. */
+	function describeTestsShown(shown: Viewer): string {
+		if (shown.groups.some((g) => g.key.kind === 'tests')) {
+			return 'Tests are shown apart, after the sections they are in.';
+		}
+		if (shown.view === 'tests-separate') return 'Tests come last.';
+		return shown.sorted
+			? 'Tests are shown with their section.'
+			: 'Tests are in path order, with the other files.';
 	}
 
 	/**
@@ -829,15 +855,29 @@
 		);
 	}
 
-	/** Puts tests apart, or with their sections, once their parts are drawn again (`readReview`). */
+	/** Why how tests are shown will not be remembered, to say once they are shown so. */
+	let notRemembered = '';
+
+	/**
+	 * Puts tests apart, or with their sections, once their parts are drawn again
+	 * (`readReview`), which says so then.
+	 */
 	function setTests(tests: TestsShown): void {
-		if (viewer?.hasTests !== true || tests === settings.tests) return;
-		void changeSetting(
-			{ name: 'tests', value: tests },
-			tests === 'apart'
-				? 'Tests are shown apart, after the sections they are in.'
-				: 'Tests are shown with their section.'
-		);
+		const shown = viewer;
+		if (shown?.hasTests !== true || tests === settings.tests) return;
+		const change: SettingChange = { name: 'tests', value: tests };
+		settings = withSetting(settings, change);
+		notRemembered = '';
+		// Asked before the last change was shown: they are shown so already.
+		if (shown.view === viewShowing(tests)) shown.announcement = describeTestsShown(shown);
+		void pageClient()
+			.changeSetting(change)
+			.then((saved) => {
+				if (saved.ok || settings.tests !== tests || viewer === undefined) return;
+				const words = `It could not be remembered for next time: ${describeApiError(saved.error)}`;
+				if (viewer.view === view) viewer.announcement = `${describeTestsShown(viewer)} ${words}`;
+				else notRemembered = words;
+			});
 	}
 
 	function setHideWhiteSpace(hide: boolean): void {
@@ -1656,12 +1696,33 @@
 		});
 	}
 
+	/** Draws a group's head, showing everything when the filter hides it, which is said. */
+	async function drawHead(group: GroupInfo): Promise<void> {
+		viewer?.drawUpTo(group.first);
+		await tick();
+		if (!onlyWaiting || document.getElementById(`${group.anchor}-heading`) !== null) return;
+		const said = viewer?.announcement ?? '';
+		setOnlyWaiting(false);
+		if (viewer !== undefined && said.startsWith('Asked.')) {
+			viewer.announcement = `${said} ${viewer.announcement}`;
+		}
+		await tick();
+	}
+
+	/** Draws the head that stands for a section, for the reviewer's question about it to be seen. */
+	async function drawSectionHead(section: SectionId): Promise<void> {
+		const group = viewer?.groups.find((g) => g.section === section);
+		if (group !== undefined) await drawHead(group);
+	}
+
 	/**
 	 * Takes the reader to a group's heading, at the top of the screen. Focusing it
 	 * alone would scroll only until it showed, at the bottom of the screen, where
 	 * the parts above it, still filling in their lines, would push it off again.
 	 */
-	function goToGroupHeading(anchor: string): void {
+	async function goToGroupHeading(anchor: string): Promise<void> {
+		const group = viewer?.groups.find((g) => g.anchor === anchor);
+		if (group !== undefined) await drawHead(group);
 		const heading = document.getElementById(`${anchor}-heading`);
 		if (heading === null) return;
 		scrollToTop(heading);
@@ -1669,10 +1730,10 @@
 		const section = viewer?.groups.find((g) => g.anchor === anchor)?.id;
 		if (section !== undefined) reading.goTo({ section });
 		// Its summary is where they are, so moving on from it reads it.
-		const group = viewer?.groups.findIndex((g) => g.anchor === anchor) ?? -1;
-		const at = viewer?.groups[group];
+		const index = viewer?.groups.findIndex((g) => g.anchor === anchor) ?? -1;
+		const at = viewer?.groups[index];
 		if (viewer !== undefined && at?.writing !== undefined) {
-			viewer.atSummary = { kind: 'summary', group };
+			viewer.atSummary = { kind: 'summary', group: index };
 		}
 	}
 
@@ -3083,9 +3144,7 @@
 			onoverview={() => goToSummary({ kind: 'overview' })}
 			ongroup={(group: GroupInfo) => {
 				if (byFile) void showByFile(false);
-				void tick().then(() => {
-					goToGroupHeading(group.anchor);
-				});
+				void goToGroupHeading(group.anchor);
 			}}
 			onfile={goToSectionFile}
 		/>
@@ -3156,7 +3215,7 @@
 						{@const shown = parts.filter(
 							(p) => (viewer.shows(p.index) && viewer.drawn(p.index)) || closingParts.has(p)
 						)}
-						{#if shown.length > 0 || (!onlyWaiting && group.count === 0)}
+						{#if shown.length > 0 || (onlyWaiting ? viewer.drawn(group.first) && viewer.summariesWaiting.has(group.id) : group.count === 0)}
 							<section
 								class="group"
 								id={group.anchor}
@@ -3175,7 +3234,7 @@
 									bind:helpOpen={agentHelpOpen}
 									ontick={tickGroup}
 									ongroup={(to: GroupInfo) => {
-										goToGroupHeading(to.anchor);
+										void goToGroupHeading(to.anchor);
 									}}
 									onshownewer={showNewer}
 								/>
@@ -3195,6 +3254,7 @@
 										sortingProblem={staleAt === state.index ? stale?.message : undefined}
 										ontick={tickPart}
 										ongo={goTo}
+										onsection={drawSectionHead}
 										onshownewer={showNewer}
 										{imageMode}
 										onimagemode={setImageMode}
@@ -3230,13 +3290,7 @@
 	<div aria-live="polite">
 		{#if waitingForComment?.viewer === viewer}
 			<div class="said card" style:bottom="{overallHeight + 8}px">
-				{waitingForComment.tests
-					? waitingForComment.doing === 'choosing'
-						? `Finish choosing lines to see tests ${settings.tests === 'apart' ? 'apart' : 'with their section'}.`
-						: `Tests are shown ${settings.tests === 'apart' ? 'apart' : 'with their section'} once you leave the comment you are writing.`
-					: waitingForComment.doing === 'choosing'
-						? 'Finish choosing lines to see the updated sections.'
-						: 'The sections were updated. They show here once you leave the comment you are writing.'}
+				{waitingWords(waitingForComment)}
 			</div>
 		{:else if bookmarkMessage !== ''}
 			<div class="said card" style:bottom="{overallHeight + 8}px">

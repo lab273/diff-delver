@@ -1,7 +1,9 @@
 /**
  * The next unread thing, with the agent's writing among it (DESIGN 8.1): the
  * overview, then each group's summary before its parts. A summary waits while
- * it is unread and something it introduces still waits, the overview while
+ * it is unread and something of its section still waits, in its own group or,
+ * with tests apart, in its Tests group, so what is left to read is the same
+ * however tests are shown; the overview while
  * anything does, so finishing a section by its tick never leaves its summary
  * behind to read, and nothing waits once everything is reviewed.
  *
@@ -26,6 +28,8 @@ export interface GroupToRead {
 	/** Its parts' places in reading order: `first` to `first + count - 1`. */
 	readonly first: number;
 	readonly count: number;
+	/** The section it is of, its own or the one its tests are of, by what names it. */
+	readonly section?: string | undefined;
 	/** The summary it shows, by what names it, when it has one not read yet. */
 	readonly unreadSummary: string | undefined;
 }
@@ -43,15 +47,32 @@ interface Stop {
 	readonly waits: boolean;
 }
 
+/** Whether each group's summary waits. */
+export function summariesWaiting(toRead: ToRead): readonly boolean[] {
+	const waits = toRead.groups.map((group) =>
+		toRead.waiting.slice(group.first, group.first + group.count).includes(true)
+	);
+	const sections = new Set(
+		toRead.groups.flatMap(({ section }, i) =>
+			section !== undefined && waits[i] === true ? [section] : []
+		)
+	);
+	return toRead.groups.map(
+		({ section, unreadSummary }, i) =>
+			unreadSummary !== undefined &&
+			(waits[i] === true || (section !== undefined && sections.has(section)))
+	);
+}
+
 function stops(toRead: ToRead): Stop[] {
 	const { waiting } = toRead;
 	const any = waiting.includes(true);
+	const summaries = summariesWaiting(toRead);
 	const list: Stop[] = [{ place: { kind: 'overview' }, waits: toRead.overviewUnread && any }];
 	for (const [index, group] of toRead.groups.entries()) {
-		const parts = waiting.slice(group.first, group.first + group.count);
 		list.push({
 			place: { kind: 'summary', group: index },
-			waits: group.unreadSummary !== undefined && parts.includes(true)
+			waits: summaries[index] === true
 		});
 		for (let at = group.first; at < group.first + group.count; at += 1) {
 			list.push({ place: { kind: 'part', at: partIndexOf(at) }, waits: waiting[at] === true });

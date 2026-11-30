@@ -1,9 +1,18 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { arbitraryAssignScenario, marksFrom } from '../../../../tests/support/synthetic-diff.ts';
+import { assign } from '../diff/assign.ts';
+import type { ViewKind } from '../diff/slices.ts';
+import { initialState } from '../diff/state.ts';
+import { groupKeyId } from '../group-key-id.tiny.ts';
 import { partIndexOf } from '../part-index.tiny.ts';
+import { parseSectionId } from '../section-id.tiny.ts';
+import { frameOf, needsReview, NO_PART_MARKS, sectionStoodFor, type Frame } from './parts.ts';
 import {
 	describeLeftToRead,
 	nextUnreadPlace,
 	summariesLeft,
+	summariesWaiting,
 	type ReadingPlace,
 	type ToRead
 } from './reading-places.ts';
@@ -71,6 +80,62 @@ describe('the next unread place, with the agent’s writing', () => {
 		expect(nextUnreadPlace(tests, part(1))).toEqual(summary(2));
 		expect(nextUnreadPlace(tests, part(2))).toEqual(summary(0));
 		expect(summariesLeft(tests)).toEqual({ overview: false, summaries: 1 });
+	});
+
+	it('keeps a summary waiting while its section’s tests wait, wherever it is shown', () => {
+		const apart = (waiting: readonly boolean[]): ToRead => ({
+			overviewUnread: false,
+			groups: [
+				{ first: 0, count: 1, section: 'app', unreadSummary: 'app' },
+				{ first: 1, count: 1, section: 'docs', unreadSummary: 'docs' },
+				{ first: 2, count: 1, section: 'app', unreadSummary: undefined }
+			],
+			waiting
+		});
+		expect(summariesWaiting(apart([false, false, true]))).toEqual([true, false, false]);
+		expect(nextUnreadPlace(apart([false, false, true]), part(2))).toEqual(summary(0));
+		expect(summariesWaiting(apart([false, true, false]))).toEqual([false, true, false]);
+	});
+
+	it('leaves the same summaries to read with tests apart as with their section', () => {
+		const ids = ['alpha', 'beta'].map((text) => {
+			const id = parseSectionId(text);
+			if (!id.ok) throw new Error(text);
+			return id.value;
+		});
+		const toRead = (frame: Frame): ToRead => {
+			const listed = new Set(frame.groups.map((g) => groupKeyId(g.key)));
+			let first = 0;
+			return {
+				overviewUnread: true,
+				groups: frame.groups.map(({ key, parts }) => {
+					const group = {
+						first,
+						count: parts.length,
+						section: key.kind === 'section' || key.kind === 'tests' ? key.section : undefined,
+						unreadSummary: sectionStoodFor(key, listed)
+					};
+					first += parts.length;
+					return group;
+				}),
+				waiting: frame.groups.flatMap((g) => g.parts.map(needsReview))
+			};
+		};
+		fc.assert(
+			fc.property(
+				arbitraryAssignScenario,
+				fc.array(fc.boolean(), { minLength: 1, maxLength: 32 }),
+				([diff, calls], flags) => {
+					let state = initialState(diff);
+					for (const call of calls) state = assign(diff, state, call).state;
+					const marks = { ...NO_PART_MARKS, reviewed: marksFrom(diff, flags) };
+					const left = (view: ViewKind): unknown =>
+						summariesLeft(toRead(frameOf(diff, state, marks, view, ids)));
+					expect(left('tests-separate')).toEqual(left('sections'));
+				}
+			),
+			{ numRuns: 200 }
+		);
 	});
 
 	it('says what is left with the agent’s writing apart from the changes', () => {
