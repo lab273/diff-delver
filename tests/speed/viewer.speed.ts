@@ -12,6 +12,7 @@
  */
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { MEASURED_TIME_ANNOTATION } from '../../scripts/test-timings.ts';
+import { WAIT_HANG_TIMEOUTS } from '../../scripts/test-time-limits.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 import { PART_REQUESTS_AT_ONCE } from '../../src/lib/ui/viewer/requests.ts';
 
@@ -23,18 +24,52 @@ function record(testInfo: TestInfo, what: string, ms: number, guidance: number):
 }
 
 /**
- * Waits until a part's first line of code reads `text`, checking once a frame
- * in the page. Not `expect(locator).toHaveText`: each time that finds no
+ * Waits until `check` holds in the page, checking once a frame, for as long as
+ * an `expect` polls. Not an `expect` on a locator: each time one finds no
  * element yet, Playwright writes the whole page's accessibility tree for its
  * failure message, in the page, in one task. With 2,000 files drawn that task
  * takes seconds here and over a minute on CI, while it holds up the very
- * answers that would draw the line, so the wait outlives its own time limit.
+ * answers that would draw what it waits for, so the wait outlives its own
+ * time limit.
  */
+/** What a check in the page is given, since it runs where nothing of the test is. */
+interface Look {
+	readonly selector: string;
+	readonly text: string;
+}
+
+async function inPage(page: Page, check: (look: Look) => boolean, look: Look): Promise<void> {
+	await page.waitForFunction(check, look, {
+		polling: 'raf',
+		timeout: WAIT_HANG_TIMEOUTS.expectPolling
+	});
+}
+
+/** Waits until a part's first line of code reads `text`. */
 async function codeShows(page: Page, at: number, text: string): Promise<void> {
-	await page.waitForFunction(
-		({ at, text }) => document.querySelector(`#part-${at} td.code`)?.textContent === text,
-		{ at, text },
-		{ polling: 'raf' }
+	await inPage(
+		page,
+		({ selector, text }) => document.querySelector(selector)?.textContent === text,
+		{ selector: `#part-${String(at)} td.code`, text }
+	);
+}
+
+/** Waits until something `selector` finds is drawn. */
+async function drawn(page: Page, selector: string): Promise<void> {
+	await inPage(page, ({ selector }) => document.querySelector(selector) !== null, {
+		selector,
+		text: ''
+	});
+}
+
+/** Waits until the keyboard is on what `selector` finds, whose text starts with `text`. */
+async function focusIsOn(page: Page, selector: string, text = ''): Promise<void> {
+	await inPage(
+		page,
+		({ selector, text }) =>
+			document.activeElement?.matches(selector) === true &&
+			document.activeElement.textContent.trim().startsWith(text),
+		{ selector, text }
 	);
 }
 
@@ -385,7 +420,7 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 
 		// Every file once: the by-file view, to its heading and first file drawn.
 		await page.locator('#view-menu').press('Enter');
-		await expect(page.getByRole('menuitemradio', { name: 'By section' })).toBeFocused();
+		await focusIsOn(page, '[role="menuitemradio"]', 'By section');
 		const switched = await timeClick(
 			page,
 			'[role="menuitemradio"] + [role="menuitemradio"]',
@@ -399,7 +434,7 @@ test('a diff of 2,000 files and 200,000 changed lines opens and moves at once', 
 
 		// Searching every file: from the last key typed to the count of matches shown.
 		await page.keyboard.press('/');
-		await expect(page.locator('#search-input')).toBeFocused();
+		await focusIsOn(page, '#search-input');
 		await page.keyboard.type('new line 3');
 		const searching = performance.now();
 		await page.keyboard.type('7');
@@ -440,7 +475,7 @@ test('side by side, a diff of 2,000 files opens and moves at once, and a change 
 		await codeShows(page, 0, 'old line 1');
 		// Side by side is remembered, so the page opened again shows it from the start.
 		await page.keyboard.press('s');
-		await expect(page.locator('table.split').first()).toBeVisible();
+		await drawn(page, '#part-0 table.split td.code');
 		const opening = performance.now();
 		await page.reload();
 		await page.waitForFunction(
