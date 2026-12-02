@@ -162,8 +162,9 @@ enough to check a change against. When two pull apart, the earlier one wins.
                   diff delver's own git object store, one per repository
 ```
 
-One daemon per data directory, which by default means one per user, serves every report. It writes a lockfile with its port and a
-random token.
+One daemon per data directory serves every report of it. It writes a lockfile
+with its port and a random token. By default that means one per person; several
+instances of diff delver can run side by side, each with its own (3.3).
 
 Commands:
 
@@ -303,6 +304,40 @@ Every source offers the same three things:
 
 A patch-file source does not fit this shape (no surrounding content). It is out of
 v1.
+
+### 3.3 Instances
+
+Several diff delvers can run on one machine at once, each apart from the others:
+the person's everyday one, and one for each copy of diff delver being worked on.
+Each is an instance, with a data folder, a daemon, a port and cookies of its own,
+and none ever stops, replaces or reads another. Not built yet (dd-g2p).
+
+- **The default instance** is what `diff-delver` gives with no name: the
+  machine's default data folder, port 12321 and, when it is turned on, the
+  tailnet (9.2).
+- **A named instance** is asked for with `--instance <name>` on any command, or
+  `DIFF_DELVER_INSTANCE`: lower-case letters, digits and hyphens, at most 32. Its
+  data folder is `instances/<name>` in the default one, and its port is its own,
+  worked out from its name between 12322 and 12999, so its links keep working
+  across restarts; when that port is taken it takes a free one for that run and
+  says which, as the default instance does. `diff-delver setup --instance <name>`
+  gives agents its MCP server as `diff-delver-<name>`. `--data-directory` still
+  names any folder, as an instance with no name and a free port, and is refused
+  beside `--instance`.
+- **A copy being worked on gets one by itself.** A build that is not a release,
+  made in a linked git worktree of diff delver, defaults to an instance named
+  after the worktree's folder, so trying a change never touches the person's own
+  diff delver; the main checkout's build, and every release, default to the
+  default instance. `--instance default` asks for the default instance anyway.
+- **Each says which it is.** The command names a named instance in what it
+  prints, the header and a Delve's bar name it beside the build, and its log
+  says it when the daemon starts.
+- **A daemon outlives whatever started it.** Where the person's session has
+  systemd, the command starts the daemon as a user service of its own, named
+  after its instance, not as a process of the command, the agent or the
+  terminal that ran it, so a coding agent's session or a terminal that ends,
+  however its tools end it, leaves the daemon running. Elsewhere it is started
+  in the background as before.
 
 ## 4. The diff model
 
@@ -1228,8 +1263,9 @@ words are. The verdict (6.3) is not built yet.
   restart, or after a newer diff delver replaces it; a page served by an earlier
   version says so and offers to reload, and one let in by an agent's link, which
   is good for one daemon only, offers to reload to be told how to get back in.
-  A daemon of any other data folder takes a free port, and when 12321 is taken
-  the daemon takes another for that run and says which.
+  A named instance has a port of its own in the same way (3.3), a daemon of any
+  other data folder takes a free port, and when its port is taken a daemon takes
+  another for that run and says which.
 - The daemon binds to `127.0.0.1`, and reaches the person's tailnet only when
   they turn that on, through Tailscale, by the rules of 9.2, which let anyone on
   the tailnet in with no token or code. On the machine it checks `Host` and
