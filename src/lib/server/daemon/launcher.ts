@@ -35,7 +35,6 @@
  * listen on its preferred port, which the command says too.
  */
 import { execFile, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
 import { mkdir, open, readFile, rm, type FileHandle } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
@@ -50,6 +49,7 @@ import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-messag
 import { LATEST_VERSION, newestMigrationIn } from '../db/index.ts';
 import { connectionOf, type DaemonConnection } from './daemon.ts';
 import { readLockfile, removeLockfileIf, type Lock } from './lockfile.ts';
+import { newReadyFile, START_WITHIN_MS } from './ready-files.ts';
 import { clientFor, probeLock } from './probe.ts';
 import { versionOfLine } from '#lib/core/cli/version-line.ts';
 import { logEntry } from '#lib/core/daemon/log-line.ts';
@@ -114,8 +114,7 @@ export interface Launched {
 	readonly notice?: ReviewerMessage | undefined;
 }
 
-/** How long a new daemon has to say it is listening. */
-export const START_WITHIN_MS = 30_000;
+export { START_WITHIN_MS } from './ready-files.ts';
 
 /** How long an old daemon has to stop when asked. */
 const STOP_WITHIN_MS = 5_000;
@@ -320,9 +319,7 @@ async function startAsService(
 		if (!parsed.ok) throw new Error(`${text} is not a path.`);
 		return parsed.value;
 	};
-	const readyFile = path(
-		join(dataDirectory, `daemon-ready.${randomBytes(8).toString('hex')}.json`)
-	);
+	const readyFile = path(newReadyFile(dataDirectory));
 	try {
 		const started = await startService(
 			{

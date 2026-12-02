@@ -11,7 +11,8 @@
  *    daemon is gone or does not answer with its token. If another daemon holds
  *    it and answers, this one closes again and says so;
  * 4. registers itself for the app's routes (`context.ts`), and starts removing
- *    snapshots a crash left behind and counting the binary files of versions an
+ *    snapshots a crash left behind, and ready files commands left behind
+ *    (`ready-files.ts`), and counting the binary files of versions an
  *    earlier diff delver saved without them (`ReportService.countBinaryFiles`),
  *    without waiting for either;
  * 5. serves on the person's tailnet too when its data folder remembers that
@@ -107,6 +108,7 @@ import {
 	type DataDirectoryNotWritable,
 	type Lock
 } from './lockfile.ts';
+import { removeStaleReadyFiles } from './ready-files.ts';
 
 export interface DaemonOptions {
 	readonly dataDirectory: AbsolutePath;
@@ -543,13 +545,17 @@ export async function startDaemon(
 	const stopped = new Promise<void>((resolve) => {
 		markStopped = resolve;
 	});
-	const cleaned = service.removeUnusedSnapshots().then((removed) => {
-		if (!removed.ok) {
-			log(
-				`diff delver could not remove snapshots left behind: ${describeReportError(removed.error)}`
-			);
-		}
-	});
+	const cleaned = Promise.all([
+		service.removeUnusedSnapshots().then((removed) => {
+			if (!removed.ok) {
+				log(
+					`diff delver could not remove snapshots left behind: ${describeReportError(removed.error)}`
+				);
+			}
+		}),
+		// What commands killed while they waited for a daemon left behind.
+		removeStaleReadyFiles(options.dataDirectory).catch(() => undefined)
+	]).then(() => undefined);
 	const stopCounting = new AbortController();
 	let measuring: Promise<unknown> | undefined;
 	const measureDiskUsage = (): void => {
