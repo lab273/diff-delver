@@ -22,6 +22,22 @@ function record(testInfo: TestInfo, what: string, ms: number, guidance: number):
 	});
 }
 
+/**
+ * Waits until a part's first line of code reads `text`, checking once a frame
+ * in the page. Not `expect(locator).toHaveText`: each time that finds no
+ * element yet, Playwright writes the whole page's accessibility tree for its
+ * failure message, in the page, in one task. With 2,000 files drawn that task
+ * takes seconds here and over a minute on CI, while it holds up the very
+ * answers that would draw the line, so the wait outlives its own time limit.
+ */
+async function codeShows(page: Page, at: number, text: string): Promise<void> {
+	await page.waitForFunction(
+		({ at, text }) => document.querySelector(`#part-${at} td.code`)?.textContent === text,
+		{ at, text },
+		{ polling: 'raf' }
+	);
+}
+
 /** What a part shows when it is ready: its first line of code, and, when asked, focus. */
 interface Ready {
 	readonly at: number;
@@ -421,7 +437,7 @@ test('side by side, a diff of 2,000 files opens and moves at once, and a change 
 	try {
 		const run = await world.command([], await world.repository('large'));
 		await page.goto(run.address);
-		await expect(page.locator('#part-0 td.code').first()).toHaveText('old line 1');
+		await codeShows(page, 0, 'old line 1');
 		// Side by side is remembered, so the page opened again shows it from the start.
 		await page.keyboard.press('s');
 		await expect(page.locator('table.split').first()).toBeVisible();
@@ -502,7 +518,7 @@ test('tests of a diff of 2,000 files are put apart, and back, quickly', async ({
 			}))
 		});
 		await page.goto(run.address);
-		await expect(page.locator('#part-0 td.code').first()).toHaveText('old line 1');
+		await codeShows(page, 0, 'old line 1');
 		await expect(page.locator('#part-1999')).toHaveCount(1);
 		/** From the key to a frame with the tests there, or not, and the first file wanted with its code. */
 		const pressed = (apart: boolean, path: string): Promise<number> =>
@@ -537,7 +553,7 @@ test('tests of a diff of 2,000 files are put apart, and back, quickly', async ({
 		// From the last file, with every one before it drawn again.
 		await page.keyboard.press('k');
 		const last = 'src/module-19/file-1999.ts';
-		await expect(page.locator('#part-1999 td.code').first()).toHaveText('old line 1');
+		await codeShows(page, 1999, 'old line 1');
 		await expect(page.locator('#part-1999-toggle')).toBeFocused();
 		record(
 			testInfo,
