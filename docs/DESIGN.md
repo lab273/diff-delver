@@ -1358,7 +1358,8 @@ is answered.
 that opens something, turns it on and does what the command would do besides.
 `diff-delver mcp` never takes it. It is remembered in the data folder: the
 running daemon starts serving on the tailnet at once, as every later start of
-the daemon does, until `diff-delver tailscale off`, which stops it at once too.
+the daemon does, until `diff-delver tailscale off`, which stops it at once too,
+even while it is starting, and never starts a daemon to do so.
 `diff-delver tailscale` says whether it is on and gives the address. Only the
 daemon of the machine's default data folder can serve on the tailnet, as only it
 has the stable port; for any other data folder the command says so and carries
@@ -1400,14 +1401,17 @@ foreground `serve` set up when it stops, however it stops. It is never served
 through Funnel, which would put it on the internet.
 
 The daemon keeps the process id of its `serve` and its second listener's port in
-the data folder. A daemon that stops, or is replaced, stops its `serve` and waits
-for it to end before it lets its lockfile go, as it does with its server, so the
-next daemon finds the port free. A daemon that was killed cannot, and its `serve`
-is left passing requests to nothing: the next daemon finds the port served at the
-recorded listener, stops the recorded process if it is still a `tailscale
-serve`, or else has Tailscale stop serving the port, and serves it itself. Only
-something it has no record of counts as served by something else. A page open on another device meanwhile says the daemon was
-replaced and offers to reload, as on the machine.
+the data folder. A daemon that stops, or is replaced, stops its `serve`, even one
+still starting, and waits until Tailscale no longer lists it before it lets its
+lockfile go, as it does with its server, so the next daemon finds the port free.
+On Linux the system ends the `serve` of a daemon that dies, however it dies.
+Where it cannot, the `serve` of a killed daemon is left passing the tailnet's
+requests to a port of the machine that another program might take: the next
+daemon, before anything else, and `diff-delver tailscale off`, stop the recorded
+process if it is still that `tailscale serve`, or else have Tailscale stop
+serving the port, and forget it only once it is gone. Only something it has no
+record of counts as served by something else. A page open on another device
+meanwhile says the daemon was replaced and offers to reload, as on the machine.
 
 **Who gets in.** Anyone who reaches the machine on the tailnet from another
 device gets in with review access, with no entry code and no cookie: reading,
