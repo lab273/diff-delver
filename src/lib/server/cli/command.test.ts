@@ -403,4 +403,27 @@ describe('the diff-delver command', () => {
 		const usual = await run(['stop', '--data-directory', link], repo.dir, who, home);
 		expect(usual.stdout).toBe('diff delver is not running.\n');
 	});
+
+	it('takes an instance’s folder not made yet for that instance, under a link to where data is kept', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		// Where data is kept, by a link, as when ~/.local/share is one; nothing of diff delver's in it yet.
+		const real = await tempDirectory();
+		const link = join(await tempDirectory(), 'share');
+		await symlink(real, link);
+		const message =
+			'Instance foo of diff delver, apart from your usual one.\ndiff delver is not running.\n';
+		for (const [dataHome, given] of [
+			[link, real],
+			[real, link]
+		] as const) {
+			const named = await run(
+				['stop', '--data-directory', join(given, 'diff-delver', 'instances', 'foo')],
+				repo.dir,
+				who,
+				{ XDG_DATA_HOME: dataHome }
+			);
+			expect(named.stdout).toBe(message);
+		}
+	});
 });

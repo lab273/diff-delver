@@ -31,7 +31,7 @@ import {
 } from '#lib/core/instance.ts';
 import { READY_FILE_VARIABLE, SERVICE_UNIT_VARIABLE } from '#lib/core/daemon/user-service.ts';
 import { SYSTEMD } from '../daemon/user-service.ts';
-import { realFolder } from '../real-folder.ts';
+import { realPathSoFar } from '../real-folder.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
 import { daemonLog } from '../daemon/daemon-log.ts';
@@ -95,7 +95,8 @@ interface Where {
 
 /**
  * Where a command keeps its data. A data folder given by itself that is an
- * instance's own folder, with links resolved, is that instance (DESIGN 3.3),
+ * instance's own folder, with links resolved, even of a folder not made yet
+ * (`realPathSoFar`), is that instance (DESIGN 3.3),
  * so it has the instance's port, service and, for the default one, the tailnet.
  */
 async function whereOf(invocation: Invocation, cwd: string): Promise<Result<Where, string>> {
@@ -115,7 +116,7 @@ async function whereOf(invocation: Invocation, cwd: string): Promise<Result<Wher
 		}
 		const machine = machineDataDirectory();
 		const instance = machine.ok
-			? instanceAtFolder(await realFolder(path.value), await realFolder(machine.value))
+			? instanceAtFolder(await realPathSoFar(path.value), await realPathSoFar(machine.value))
 			: undefined;
 		return ok(
 			instance === undefined || !machine.ok
