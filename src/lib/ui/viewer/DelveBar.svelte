@@ -12,8 +12,10 @@
 	Drawn in, the bar keeps the height it had full in the page's flow and is
 	pushed up out of the window by all but its last line, so the code under it
 	never moves; only what shows of it is its `height`, which the page clears.
-	It stays full while the keyboard is in it, as in one of its menus, or while
-	`held`, as while the Delve switcher is open.
+	It stays full while the keyboard is in it, while one of its menus or the
+	panel of what needs attention is open, or while `held`, as while the Delve
+	switcher is open; a press or a tap that only leaves focus on a control
+	does not hold it.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -57,12 +59,15 @@
 	} = $props();
 
 	let bar = $state<HTMLElement>();
-	let focusIn = $state(false);
-	const compact = $derived(fold.compact && !held && !focusIn);
+	/** Whether the keyboard is in the bar: focus it shows, not a press that left focus there. */
+	let keyboardIn = $state(false);
+	/** Whether one of its menus, or the panel of what needs attention, is open. */
+	let opened = $state(false);
+	const compact = $derived(fold.compact && !held && !keyboardIn && !opened);
 
 	// Held, it opens out, and stays so until the reader scrolls down again.
 	$effect(() => {
-		if (held || focusIn) fold.open();
+		if (held || keyboardIn || opened) fold.open();
 	});
 	// Measured at once when it draws in or opens out, before the window is drawn, so it is never
 	// drawn at the wrong place; otherwise as it changes, by the binding.
@@ -81,6 +86,25 @@
 	$effect(() => {
 		fold.past = fullHeight;
 	});
+	// Whether a menu or the notice panel is open, from the buttons that open them, which may go while open.
+	$effect(() => {
+		const element = bar;
+		if (element === undefined) return;
+		const look = (): void => {
+			opened = element.querySelector('[aria-expanded="true"]') !== null;
+		};
+		look();
+		const changes = new MutationObserver(look);
+		changes.observe(element, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ['aria-expanded']
+		});
+		return () => {
+			changes.disconnect();
+		};
+	});
 
 	const files = $derived(
 		summary.size.files === 1 ? '1 file' : `${formatCount(summary.size.files)} files`
@@ -92,10 +116,13 @@
 	class:compact
 	style:height={compact ? `${String(fullHeight)}px` : undefined}
 	style:top={compact ? `${String(height - fullHeight)}px` : undefined}
-	onfocusin={() => (focusIn = true)}
+	onfocusin={(event) => {
+		keyboardIn = event.target instanceof Element && event.target.matches(':focus-visible');
+	}}
 	onfocusout={(event) => {
-		focusIn =
-			event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
+		// Focus going on within the bar says itself whether the keyboard took it there.
+		if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
+			keyboardIn = false;
 	}}
 >
 	<div class="bar" bind:this={bar} bind:offsetHeight={height}>

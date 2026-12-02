@@ -168,3 +168,62 @@ test('the page’s own scrolling keeps the bar as it is, and a move down the pag
 		await world.close();
 	}
 });
+
+/** Presses a control in the bar, or the page, with the mouse or a finger, then scrolls down as a reader. */
+async function pressThenRead(page: Page, touch: boolean): Promise<void> {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		const press = async (
+			name: RegExp | string,
+			role: 'button' | 'menuitemradio'
+		): Promise<void> => {
+			const control = page.getByRole(role, { name, exact: typeof name === 'string' });
+			if (touch) await control.tap();
+			else await control.click();
+		};
+		const pressAt = async (x: number, y: number): Promise<void> => {
+			if (touch) await page.touchscreen.tap(x, y);
+			else await page.mouse.click(x, y);
+		};
+		// A menu opened by a press keeps the bar full while it is open, and only then.
+		await press(/^View/, 'button');
+		const sideBySide = /^Side by side/;
+		await press(sideBySide, 'menuitemradio');
+		await page.mouse.move(200, 500);
+		await page.mouse.wheel(0, 900);
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+		await expect(compact(page)).toHaveCount(0);
+		// A press elsewhere puts the menu away.
+		await pressAt(200, 500);
+		await expect(page.getByRole('menuitemradio', { name: sideBySide })).toBeHidden();
+		await settledScroll(page);
+		await page.mouse.wheel(0, 300);
+		await expect(compact(page)).toHaveCount(1);
+
+		// Search, pressed and put away again by a press, leaves the bar free too.
+		await page.mouse.wheel(0, -100);
+		await expect(compact(page)).toHaveCount(0);
+		await press('Search', 'button');
+		await expect(page.getByRole('searchbox')).toBeFocused();
+		await press('Close', 'button');
+		await expect(page.getByRole('searchbox')).toBeHidden();
+		await settledScroll(page);
+		await page.mouse.wheel(0, 300);
+		await expect(compact(page)).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+}
+
+test('a press that leaves focus in the bar still lets it draw in', async ({ page }) => {
+	await pressThenRead(page, false);
+});
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
+
+	test('a tap that leaves focus in the bar still lets it draw in', async ({ page }) => {
+		await pressThenRead(page, true);
+	});
+});
