@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../absolute-path.tiny.ts';
 import { parseCodeVersion, type CodeVersion } from '../code-version.tiny.ts';
 import { parseInstanceName } from '../instance-name.tiny.ts';
+import { parseMcpServerName } from './mcp-server-name.tiny.ts';
 import { parseReportId } from '../report-id.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
 import {
@@ -148,6 +149,16 @@ describe('the data folder a command names', () => {
 		expect(dataDirectoryToName(usual, usual)).toBeUndefined();
 		expect(dataDirectoryToName(path('/srv/data'), usual)).toBe('/srv/data');
 		expect(dataDirectoryToName(path('/srv/data'), undefined)).toBe('/srv/data');
+	});
+});
+
+describe('the name of an instance’s MCP server', () => {
+	it('is diff-delver, or diff-delver and the instance’s name', () => {
+		expect(parseMcpServerName('diff-delver').ok).toBe(true);
+		expect(parseMcpServerName('diff-delver-my-copy').ok).toBe(true);
+		for (const text of ['', 'other', 'diff-delver-', 'diff-delver-My', 'diff-delver.x']) {
+			expect(parseMcpServerName(text).ok).toBe(false);
+		}
 	});
 });
 

@@ -19,6 +19,7 @@
  * writes takes the file's own line ending, so a file written with CRLF stays so.
  */
 import { SERVER_NAME } from './agent-server.ts';
+import type { McpServerName } from './mcp-server-name.tiny.ts';
 
 /** One line of the file: where it starts and ends (after its line break), and what it is. */
 interface ScannedLine {
@@ -284,7 +285,7 @@ export type CodexEntry =
  * it (`[mcp_servers.diff-delver.env]`) that follows it; blank lines and comments
  * after that belong to what comes next.
  */
-export function findCodexEntry(text: string, name: string = SERVER_NAME): CodexEntry {
+export function findCodexEntry(text: string, name: McpServerName = SERVER_NAME): CodexEntry {
 	const OUR_TABLE: readonly string[] = ['mcp_servers', name];
 	const lines = scan(text);
 	let table: readonly string[] = [];
@@ -426,7 +427,7 @@ export function addCodexEntry(
 	text: string,
 	entry: string,
 	runs: ServerCommand,
-	name: string = SERVER_NAME
+	name: McpServerName = SERVER_NAME
 ): CodexChange {
 	const found = findCodexEntry(text, name);
 	const eol = lineEndingOf(text);
@@ -481,7 +482,7 @@ export type CodexRemoval =
 export function removeCodexEntry(
 	text: string,
 	runs: ServerCommand,
-	name: string = SERVER_NAME
+	name: McpServerName = SERVER_NAME
 ): CodexRemoval {
 	const found = findCodexEntry(text, name);
 	switch (found.kind) {

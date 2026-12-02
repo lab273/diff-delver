@@ -201,8 +201,9 @@ Other commands and options:
 | | |
 |---|---|
 | `--no-open` | Print the page's address instead of opening a browser. The address works once. |
-| `diff-delver stop` | Stop diff delver. It otherwise keeps running in the background, so pages stay open. Any copy can stop whichever one is running. |
+| `diff-delver stop` | Stop diff delver. It otherwise keeps running in the background, so pages stay open. It stops the one of its own instance, whichever copy of diff delver started it. |
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
+| `--instance <name>` | Run a separate diff delver, with its own data, port and pages, beside your usual one, which is `--instance default`. The `DIFF_DELVER_INSTANCE` environment variable does the same. |
 | `--data-directory <folder>` | Keep its data in this folder. The `DIFF_DELVER_DATA_DIRECTORY` environment variable does the same. |
 | `--help`, `--version` | Show the help, or which version this is. |
 
@@ -210,7 +211,8 @@ diff delver keeps your Delves and ticks in one folder of its own,
 `~/.local/share/diff-delver` on Linux. It is reached only from your own machine,
 at `http://127.0.0.1:12321` every time, so a page left open still works after diff
 delver restarts. If another program is using that port, diff delver takes another
-and says which.
+and says which. On Linux with systemd, it runs as a user service of its own,
+`diff-delver`, so it keeps running when the terminal or agent that started it ends.
 To take comment access away from every browser, run `diff-delver stop`, delete
 `browser-access.json` in that folder, and start diff delver again.
 

@@ -47,6 +47,7 @@ import {
 import { codexConfigEntry } from '#lib/core/agent-setup/agent-server.ts';
 import { folderInWords, shellCommand } from '#lib/core/agent-setup/shell-words.ts';
 import { installedSkill, isSetupSkill, skillChange } from '#lib/core/agent-setup/skill-file.ts';
+import type { McpServerName } from '#lib/core/agent-setup/mcp-server-name.tiny.ts';
 import type {
 	ServerSetUp,
 	ServerUndone,
@@ -227,7 +228,7 @@ type ClaudeEntry =
 async function claudeEntry(
 	settings: AbsolutePath,
 	home: AbsolutePath | undefined,
-	name: string
+	name: McpServerName
 ): Promise<ClaudeEntry> {
 	let text: string | undefined;
 	try {

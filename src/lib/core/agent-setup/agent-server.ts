@@ -25,6 +25,8 @@
 import type { AbsolutePath } from '../absolute-path.tiny.ts';
 import type { CodeVersion } from '../code-version.tiny.ts';
 import type { InstanceName } from '../instance-name.tiny.ts';
+import type { Instance } from '../instance.ts';
+import { parseMcpServerName, type McpServerName } from './mcp-server-name.tiny.ts';
 import { releaseOfCodeVersion } from '../release-version.tiny.ts';
 import { shellCommand } from './shell-words.ts';
 import { textToCopy, type TextToCopy } from './text-to-copy.tiny.ts';
@@ -34,7 +36,13 @@ export const RELEASE_ADDRESS =
 	'https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz';
 
 /** The name an agent knows the default instance's server by, and the skill's. */
-export const SERVER_NAME = 'diff-delver';
+export const SERVER_NAME: McpServerName = serverName('diff-delver');
+
+function serverName(text: string): McpServerName {
+	const parsed = parseMcpServerName(text);
+	if (!parsed.ok) throw new Error(`No MCP server of diff delver is named ${parsed.error.given}.`);
+	return parsed.value;
+}
 
 /** Which copy of diff delver is running, as far as running it again goes. */
 export type RunningCopy =
@@ -89,13 +97,7 @@ export function dataDirectoryToName(
  * folder given by itself by its path unless it is the machine's default.
  */
 export function namedIn(
-	where: {
-		readonly dataDirectory: AbsolutePath;
-		readonly instance:
-			| { readonly kind: 'default' }
-			| { readonly kind: 'named'; readonly name: InstanceName }
-			| undefined;
-	},
+	where: { readonly dataDirectory: AbsolutePath; readonly instance: Instance | undefined },
 	machineDefault: AbsolutePath | undefined
 ): Pick<AgentServerSetup, 'instance' | 'dataDirectory'> {
 	if (where.instance?.kind === 'named')
@@ -108,8 +110,10 @@ export function namedIn(
 }
 
 /** The name an agent knows this instance's server by: `diff-delver`, or `diff-delver-<name>`. */
-export function serverNameOf(setup: Pick<AgentServerSetup, 'instance'>): string {
-	return setup.instance === undefined ? SERVER_NAME : `${SERVER_NAME}-${setup.instance}`;
+export function serverNameOf(setup: Pick<AgentServerSetup, 'instance'>): McpServerName {
+	return setup.instance === undefined
+		? SERVER_NAME
+		: serverName(`${SERVER_NAME}-${setup.instance}`);
 }
 
 /** A command of this copy on its data folder, its program and arguments each exact. */
