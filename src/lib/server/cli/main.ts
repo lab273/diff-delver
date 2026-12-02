@@ -52,7 +52,7 @@ import {
 	describeReplacedDaemon
 } from '#lib/core/cli/replaced-daemon.ts';
 import { runShim } from './mcp-shim.ts';
-import { openBrowser } from './open-browser.ts';
+import { browserOpenerFor, openBrowser } from './open-browser.ts';
 import {
 	chooseOutcome,
 	describerFor,
@@ -221,7 +221,7 @@ async function serve(where: Where, background: boolean, entry: string): Promise<
 		ids: randomIds,
 		version: codeVersion(),
 		app,
-		openBrowser: (address) => openBrowser(address, service === '' ? undefined : SYSTEMD.run),
+		openBrowser: browserOpenerFor(service === '' ? undefined : SYSTEMD.run),
 		preferredPort: preferredPortFor(instance),
 		instance: instance === undefined ? undefined : nameOf(instance),
 		// `entry` is the file this daemon was run by, so `node <entry> mcp` is this same copy.

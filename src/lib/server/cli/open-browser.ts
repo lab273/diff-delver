@@ -7,9 +7,10 @@
  * a transient scope of its own (`scopeCommandLine`), since a browser it starts
  * would otherwise be in the service's control group and be ended with the
  * daemon when the service is stopped or replaced. When systemd will not make
- * the scope, the opener runs as it would anywhere else.
+ * the scope, which is asked once per daemon, the opener runs as it would
+ * anywhere else; it is never run twice.
  */
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { scopeCommandLine } from '#lib/core/daemon/user-service.ts';
 
 /** A program and its arguments. */
@@ -60,51 +61,54 @@ function launch(how: Opener): Promise<boolean> {
 	});
 }
 
-/**
- * How long a scope's `systemd-run` has to fail, as it does at once when it
- * cannot make the scope, before the opener it runs is taken to have started.
- */
-const SCOPE_FAILS_WITHIN_MS = 1_000;
+/** How long the check that a scope can be made may take. */
+const SCOPE_CHECK_WITHIN_MS = 10_000;
 
 /**
- * Runs `how` in a scope of its own, and says whether that worked: false when
- * `systemd-run` is not there or ends at once with a failure.
+ * Whether `systemd-run` (`systemdRun`) makes a scope here: it runs `true` in
+ * one, so nothing of the person's is run twice to find out.
  */
-function launchInScope(how: Opener, systemdRun: string): Promise<boolean> {
-	const line = scopeCommandLine(systemdRun, how);
+function scopeCanBeMade(systemdRun: string): Promise<boolean> {
+	const line = scopeCommandLine(systemdRun, { command: 'true', args: [] });
 	return new Promise((resolve) => {
-		const child = spawn(line.command, line.args, {
-			stdio: 'ignore',
-			detached: true,
-			windowsHide: true
-		});
-		const timer = setTimeout(() => {
-			child.unref();
-			resolve(true);
-		}, SCOPE_FAILS_WITHIN_MS);
-		child.once('error', () => {
-			clearTimeout(timer);
-			resolve(false);
-		});
-		child.once('exit', (code) => {
-			clearTimeout(timer);
-			resolve(code === 0);
-		});
+		execFile(
+			line.command,
+			line.args,
+			{ timeout: SCOPE_CHECK_WITHIN_MS, windowsHide: true },
+			(error) => {
+				resolve(error === null);
+			}
+		);
 	});
 }
 
 /**
- * Opens with `how`, in a scope of its own run by `scope` (`systemd-run`) when
- * that is given, and otherwise, or when that fails, as it is.
+ * What opens addresses for one daemon: with `scope` (`systemd-run`), the
+ * opener runs in a scope of its own when one can be made, which is asked once,
+ * and otherwise as it is. The opener is run once either way: never again
+ * outside its scope when it fails inside it, which `systemd-run --scope`
+ * reports as its own failure, so a browser is never opened twice.
  */
-export async function openWith(how: Opener, scope: string | undefined): Promise<boolean> {
-	if (scope !== undefined && (await launchInScope(how, scope))) return true;
-	return launch(how);
+export function browserOpener(scope: string | undefined): (how: Opener) => Promise<boolean> {
+	let inScope: Promise<boolean> | undefined;
+	return async (how) => {
+		if (scope !== undefined && (await (inScope ??= scopeCanBeMade(scope)))) {
+			return launch(scopeCommandLine(scope, how));
+		}
+		return launch(how);
+	};
 }
 
-/** Opens `url` in the person's browser; with `scope`, in a scope of its own. */
-export async function openBrowser(url: string, scope?: string): Promise<boolean> {
-	const how = opener(url);
-	if (how === undefined) return false;
-	return openWith(how, scope);
+/** What opens `url` in the person's browser for one daemon; with `scope`, in a scope of its own. */
+export function browserOpenerFor(scope?: string): (url: string) => Promise<boolean> {
+	const open = browserOpener(scope);
+	return async (url) => {
+		const how = opener(url);
+		return how === undefined ? false : open(how);
+	};
+}
+
+/** Opens `url` in the person's browser. */
+export async function openBrowser(url: string): Promise<boolean> {
+	return browserOpenerFor()(url);
 }
