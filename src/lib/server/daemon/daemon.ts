@@ -655,7 +655,10 @@ export async function startDaemon(
 	// Serving on the tailnet through Tailscale, while the data folder remembers it is on.
 	const tailscale = await tailnetControl({
 		dataDirectory: options.dataDirectory,
-		defaultFolder: options.machine?.defaultDataDirectory === options.dataDirectory,
+		// Only the default instance: never a named one, nor another folder.
+		defaultFolder:
+			options.instance === undefined &&
+			options.machine?.defaultDataDirectory === options.dataDirectory,
 		tailscale: options.tailscale ?? {},
 		clock: options.clock,
 		log,

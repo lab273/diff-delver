@@ -7,7 +7,8 @@
  *   folder `instances/<name>` in the default one, and a port of its own from
  *   its name (`core/daemon/stable-port.ts`).
  * - A data folder given by itself (`--data-directory`, or
- *   `DIFF_DELVER_DATA_DIRECTORY`): no instance, and a free port.
+ *   `DIFF_DELVER_DATA_DIRECTORY`): no instance, and a free port; unless it is
+ *   an instance's own folder (`instanceAtFolder`), when it is that instance.
  *
  * Which one a command uses is `selectInstance`: what the command line says
  * first, then the environment, then the build's own default (a copy being
@@ -70,6 +71,26 @@ export function instanceDataDirectory(
 	const joined = parseAbsolutePath([base, INSTANCES_FOLDER, instance.name].join(separator));
 	if (!joined.ok) throw new Error(`Not absolute: ${base}`);
 	return joined.value;
+}
+
+/**
+ * The instance whose data folder `folder` is, for a data folder given by
+ * itself: the machine's default folder is the default instance's, and a
+ * folder of its `instances` folder named as an instance is that named
+ * instance's. Both paths are compared as given, so the caller resolves links
+ * first. Undefined for any other folder, which is no instance's.
+ */
+export function instanceAtFolder(
+	folder: AbsolutePath,
+	machineDefault: AbsolutePath
+): Instance | undefined {
+	if (folder === machineDefault) return DEFAULT_INSTANCE;
+	const separator = machineDefault.includes('/') ? '/' : '\\';
+	const last = folder.lastIndexOf(separator);
+	const name = parseInstanceName(folder.slice(last + 1));
+	if (!name.ok) return undefined;
+	const named: Instance = { kind: 'named', name: name.value };
+	return instanceDataDirectory(named, machineDefault) === folder ? named : undefined;
 }
 
 /** The systemd user service an instance's daemon runs as: `diff-delver`, or `diff-delver-<name>`. */

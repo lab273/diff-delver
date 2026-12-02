@@ -23,6 +23,7 @@ import { preferredPortFor } from '#lib/core/daemon/stable-port.ts';
 import {
 	describeNamedInstance,
 	describeSelectionError,
+	instanceAtFolder,
 	instanceDataDirectory,
 	nameOf,
 	selectInstance,
@@ -30,6 +31,7 @@ import {
 } from '#lib/core/instance.ts';
 import { READY_FILE_VARIABLE, SERVICE_UNIT_VARIABLE } from '#lib/core/daemon/user-service.ts';
 import { SYSTEMD } from '../daemon/user-service.ts';
+import { realFolder } from '../real-folder.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
 import { daemonLog } from '../daemon/daemon-log.ts';
@@ -91,7 +93,12 @@ interface Where {
 	readonly instance: Instance | undefined;
 }
 
-function whereOf(invocation: Invocation, cwd: string): Result<Where, string> {
+/**
+ * Where a command keeps its data. A data folder given by itself that is an
+ * instance's own folder, with links resolved, is that instance (DESIGN 3.3),
+ * so it has the instance's port, service and, for the default one, the tailnet.
+ */
+async function whereOf(invocation: Invocation, cwd: string): Promise<Result<Where, string>> {
 	const selected = selectInstance({
 		option: invocation.instance,
 		dataDirectoryOption: invocation.dataDirectory,
@@ -103,9 +110,18 @@ function whereOf(invocation: Invocation, cwd: string): Result<Where, string> {
 	if (selected.value.kind === 'folder') {
 		const { given } = selected.value;
 		const path = parseAbsolutePath(resolve(cwd, given));
-		return path.ok
-			? ok({ dataDirectory: path.value, instance: undefined })
-			: err(`${given} cannot be used as a data folder. Give the path of a folder instead.`);
+		if (!path.ok) {
+			return err(`${given} cannot be used as a data folder. Give the path of a folder instead.`);
+		}
+		const machine = machineDataDirectory();
+		const instance = machine.ok
+			? instanceAtFolder(await realFolder(path.value), await realFolder(machine.value))
+			: undefined;
+		return ok(
+			instance === undefined || !machine.ok
+				? { dataDirectory: path.value, instance: undefined }
+				: { dataDirectory: instanceDataDirectory(instance, machine.value), instance }
+		);
 	}
 	const { instance } = selected.value;
 	const machine = machineDataDirectory();
@@ -500,7 +516,7 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'choose':
 			break;
 	}
-	const found = whereOf(invocation, cwd);
+	const found = await whereOf(invocation, cwd);
 	if (!found.ok) {
 		terminal.printError(found.error);
 		return 1;

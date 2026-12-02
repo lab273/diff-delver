@@ -6,7 +6,7 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, symlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -390,5 +390,27 @@ describe('the diff-delver command', () => {
 		const bad = await run(['stop'], repo.dir, who, { ...home, DIFF_DELVER_INSTANCE: 'Not One' });
 		expect(bad.code).toBe(1);
 		expect(bad.stderr).toMatch(/^DIFF_DELVER_INSTANCE is set to "Not One"/);
+	});
+
+	it('takes a data folder given by its path that is an instance’s own folder for that instance', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		const data = await tempDirectory();
+		const home = { XDG_DATA_HOME: data };
+		const named = await run(
+			['stop', '--data-directory', join(data, 'diff-delver', 'instances', 'my-copy')],
+			repo.dir,
+			who,
+			home
+		);
+		expect(named.stdout).toBe(
+			'Instance my-copy of diff delver, apart from your usual one.\ndiff delver is not running.\n'
+		);
+		// The default folder, by a link to it: the default instance, whatever the build defaults to.
+		await mkdir(join(data, 'diff-delver'), { recursive: true });
+		const link = join(await tempDirectory(), 'link');
+		await symlink(join(data, 'diff-delver'), link);
+		const usual = await run(['stop', '--data-directory', link], repo.dir, who, home);
+		expect(usual.stdout).toBe('diff delver is not running.\n');
 	});
 });

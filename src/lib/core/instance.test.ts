@@ -6,6 +6,7 @@ import {
 	describeNamedInstance,
 	describeSelectionError,
 	INSTANCE_VARIABLE,
+	instanceAtFolder,
 	instanceDataDirectory,
 	instanceNameOfFolder,
 	instanceWord,
@@ -69,6 +70,26 @@ describe('an instance’s data folder and service', () => {
 		expect(serviceUnitOf({ kind: 'named', name: name('x'.repeat(32)) })).toBe(
 			`diff-delver-${'x'.repeat(32)}`
 		);
+	});
+});
+
+describe('the instance whose folder a data folder given by itself is', () => {
+	const machine = path('/home/r/.local/share/diff-delver');
+	it('is the default instance for the default folder, a named one for its own, and none for any other', () => {
+		expect(instanceAtFolder(machine, machine)).toEqual(DEFAULT_INSTANCE);
+		expect(
+			instanceAtFolder(path('/home/r/.local/share/diff-delver/instances/my-copy'), machine)
+		).toEqual({ kind: 'named', name: 'my-copy' });
+		for (const other of [
+			'/home/r/elsewhere',
+			'/home/r/.local/share/diff-delver/instances',
+			'/home/r/.local/share/diff-delver/instances/Not-A-Name',
+			'/home/r/.local/share/diff-delver/instances/default',
+			'/home/r/.local/share/diff-delver/other/my-copy',
+			'/home/r/.local/share/diff-delver/instances/my-copy/deeper'
+		]) {
+			expect(instanceAtFolder(path(other), machine)).toBeUndefined();
+		}
 	});
 });
 
