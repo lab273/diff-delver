@@ -16,7 +16,9 @@ import {
 	factsOfStatus,
 	SERVE_OFF_ARGUMENTS,
 	serveArguments,
+	serveNotEnabledIn,
 	serveProblemOf,
+	servesListener,
 	type ServedPort,
 	type TailnetFacts,
 	type TailscaleProblem
@@ -206,10 +208,17 @@ export interface ServeProcess {
 	stop(): Promise<void>;
 }
 
+/** How often a `serve` that has said something is asked after, until Tailscale lists it. */
+const CONFIRM_EVERY_MS = 100;
+
 /**
  * Starts `tailscale serve --https=12321 http://127.0.0.1:<listener>` in the
- * foreground and waits until it says it is serving, which it does once
- * Tailscale has taken its settings, or for why it could not.
+ * foreground and waits until Tailscale serves the listener at port 12321, or
+ * for why it could not. What `serve` prints first is not taken for serving:
+ * Tailscale may print that Serve is not enabled on the tailnet, with a link to
+ * turn it on, and wait; so once it has said anything, Tailscale is asked what
+ * it serves until it lists the listener, within `SERVE_STARTS_WITHIN_MS`.
+ * Otherwise it is killed and fails with its own first words.
  */
 export function startServe(
 	command: TailscaleCommand,
@@ -225,53 +234,54 @@ export function startServe(
 			stdio: ['ignore', 'pipe', 'pipe'],
 			env: process.env
 		});
+		// What it said on each stream, the last few thousand characters of each.
 		let said = '';
-		let started = false;
+		let printed = '';
+		// Whether the start has settled, as serving or as why not.
+		let settled = false;
+		let confirming = false;
 		let settle: (why: TailscaleWords) => void = () => undefined;
 		const ended = new Promise<TailscaleWords>((resolveEnded) => {
 			settle = resolveEnded;
 		});
+		const running = (): boolean => child.exitCode === null && child.signalCode === null;
+		/** Settles the start as failed, killing it if it runs. */
+		const fail = (problem: TailscaleProblem): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			signal.removeEventListener('abort', cutShort);
+			if (running()) child.kill('SIGKILL');
+			resolve(err(problem));
+		};
 		const timer = setTimeout(() => {
-			if (started) return;
-			child.kill('SIGKILL');
-			resolve(
-				err({
-					kind: 'failed',
-					detail: firstWords(
-						`its serve did not start within ${String(SERVE_STARTS_WITHIN_MS / 1000)} seconds`
-					)
-				})
+			fail(
+				printed.trim() === ''
+					? {
+							kind: 'failed',
+							detail: firstWords(
+								`its serve did not start within ${String(SERVE_STARTS_WITHIN_MS / 1000)} seconds`
+							)
+						}
+					: serveProblemOf(printed)
 			);
 		}, SERVE_STARTS_WITHIN_MS);
 		// Cut short while it starts: killed outright, as it serves nothing yet.
 		const cutShort = (): void => {
-			if (started) return;
-			clearTimeout(timer);
-			child.kill('SIGKILL');
-			resolve(err({ kind: 'interrupted' }));
+			fail({ kind: 'interrupted' });
 		};
 		signal.addEventListener('abort', cutShort, { once: true });
-		void ended.then(() => {
-			signal.removeEventListener('abort', cutShort);
-		});
-		child.stderr.setEncoding('utf8');
-		child.stderr.on('data', (chunk: string) => {
-			said = (said + chunk).slice(-4096);
-		});
-		child.stdout.setEncoding('utf8');
-		child.stdout.on('data', () => {
-			if (started) return;
-			const pid = parseProcessId(child.pid ?? 0);
-			if (!pid.ok) return;
-			started = true;
+		const serving = (pid: ProcessId): void => {
+			if (settled) return;
+			settled = true;
 			clearTimeout(timer);
 			signal.removeEventListener('abort', cutShort);
 			resolve(
 				ok({
-					pid: pid.value,
+					pid,
 					ended,
 					stop: async () => {
-						if (child.exitCode === null && child.signalCode === null) {
+						if (running()) {
 							const killer = setTimeout(() => child.kill('SIGKILL'), SERVE_STOPS_WITHIN_MS);
 							child.kill('SIGTERM');
 							await ended;
@@ -281,29 +291,57 @@ export function startServe(
 					}
 				})
 			);
+		};
+		/** Asks Tailscale what it serves until it lists the listener, while the start is open. */
+		const confirm = async (pid: ProcessId): Promise<void> => {
+			while (!settled && running()) {
+				const served = await readServed(command, signal);
+				if (served.ok && servesListener(served.value, listener)) {
+					if (running()) serving(pid);
+					return;
+				}
+				await new Promise((resolveWait) => setTimeout(resolveWait, CONFIRM_EVERY_MS));
+			}
+		};
+		child.stderr.setEncoding('utf8');
+		child.stderr.on('data', (chunk: string) => {
+			said = (said + chunk).slice(-4096);
+		});
+		child.stdout.setEncoding('utf8');
+		child.stdout.on('data', (chunk: string) => {
+			if (settled) return;
+			printed = (printed + chunk).slice(-4096);
+			const notEnabled = serveNotEnabledIn(printed);
+			if (notEnabled !== undefined) {
+				fail(notEnabled);
+				return;
+			}
+			const pid = parseProcessId(child.pid ?? 0);
+			if (confirming || !pid.ok) return;
+			confirming = true;
+			void confirm(pid.value);
 		});
 		child.on('error', (error: NodeJS.ErrnoException) => {
-			clearTimeout(timer);
 			settle(firstWords(error.message));
-			resolve(
-				err(
-					error.code === 'ENOENT'
-						? { kind: 'not-installed' }
-						: { kind: 'failed', detail: firstWords(error.message) }
-				)
+			fail(
+				error.code === 'ENOENT'
+					? { kind: 'not-installed' }
+					: { kind: 'failed', detail: firstWords(error.message) }
 			);
 		});
-		child.on('exit', (code, signal) => {
-			clearTimeout(timer);
+		child.on('exit', (code, endedBy) => {
 			const why = firstWords(
 				said.trim() !== ''
 					? said
-					: signal === null
+					: endedBy === null
 						? `it ended with status ${String(code)}`
-						: `it was ended by ${signal}`
+						: `it was ended by ${endedBy}`
 			);
 			settle(why);
-			if (!started) resolve(err(serveProblemOf(said === '' ? why : said)));
+			fail(serveProblemOf(said === '' ? (printed.trim() === '' ? why : printed) : said));
+		});
+		void ended.then(() => {
+			signal.removeEventListener('abort', cutShort);
 		});
 	});
 }

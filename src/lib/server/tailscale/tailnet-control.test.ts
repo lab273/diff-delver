@@ -112,6 +112,16 @@ function serveCalls(calls: Awaited<ReturnType<TailscaleStandIn['calls']>>): stri
 	);
 }
 
+/** Whether a process runs, by its id. */
+function running(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** A port nothing listens on, for a listener an earlier daemon recorded. */
 async function unusedPort(): Promise<number> {
 	const server = createServer();
@@ -511,6 +521,27 @@ describe('serving on the tailnet through Tailscale', () => {
 				expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
 			});
 		}
+
+		it(': Serve enabled on the tailnet, which serve asks for and waits', async () => {
+			const { data, standIn, start } = await world();
+			await standIn.set({ serveNotEnabled: true });
+			const daemon = await start();
+			const change = value(await clientOf(daemon).changeTailnet(true));
+			expect(change).toEqual({
+				kind: 'refused',
+				reason:
+					'Serve is not enabled on your tailnet. Turn it on at https://login.tailscale.com/f/serve?node=nExample, as Tailscale asks.',
+				stillOn: false
+			});
+			expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+			expect(daemon.tailnetPort()).toBeUndefined();
+			// The serve that waited is killed.
+			const [serve] = (await standIn.calls()).filter(
+				(call) => 'args' in call && call.args[0] === 'serve' && call.args[1] !== 'status'
+			);
+			if (serve === undefined) throw new Error('no serve');
+			await expect.poll(() => running(serve.pid)).toBe(false);
+		});
 
 		it(': the tailscale command', async () => {
 			const { data, start } = await world();

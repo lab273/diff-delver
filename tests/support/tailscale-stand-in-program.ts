@@ -8,7 +8,8 @@
  *   `Self.TailscaleIPs` and `CertDomains`, or, with no tailscaled, an error;
  * - `serve status --json`: what is served, in the background (what the test
  *   planted) and by each foreground `serve` running (`Foreground`);
- * - `serve --https=12321 <address>`: refused as Tailscale refuses it, or else
+ * - `serve --https=12321 <address>`: refused as Tailscale refuses it, saying
+ *   Serve is not enabled on the tailnet and waiting when the test says so, or else
  *   serving in the foreground until it is stopped: it says so, then passes each
  *   request on to the address with the headers Tailscale sets (`Host` and
  *   `X-Forwarded-Host` the machine's name at 12321, `X-Forwarded-Proto` https,
@@ -97,6 +98,14 @@ function serve(state: StandInState, port: number, target: string): void {
 		fail(
 			'Access denied: serve config denied\n\nUse `sudo tailscale serve` or set an operator with `sudo tailscale set --operator=$USER`.'
 		);
+	}
+	if (state.serveNotEnabled) {
+		// As Tailscale does: it says so on its standard output, and waits until it is turned on.
+		process.stdout.write(
+			'Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=nExample\n'
+		);
+		setInterval(() => undefined, 60_000);
+		return;
 	}
 	const name = state.dnsName.replace(/\.$/, '');
 	const record = join(servesFolder, `${String(process.pid)}.json`);

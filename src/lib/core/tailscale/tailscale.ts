@@ -67,6 +67,8 @@ export type TailscaleProblem =
 	| { readonly kind: 'account-unknown' }
 	/** The daemon could not listen for Tailscale on 127.0.0.1, for why the system gave. */
 	| { readonly kind: 'listener'; readonly detail: TailscaleWords }
+	/** Serve is not enabled on the tailnet; Tailscale gives the `link` where it is turned on. */
+	| { readonly kind: 'serve-not-enabled'; readonly link: TailscaleWords | undefined }
 	/** A `tailscale serve` an earlier diff delver left behind, process `pid`, would not end. */
 	| { readonly kind: 'left-behind'; readonly pid: ProcessId }
 	/** It was turned off, or the daemon began to stop, while it was starting to serve. */
@@ -180,9 +182,21 @@ export function isServeOf(args: readonly string[], listener: PortNumber): boolea
 	return at >= 0 && wanted.slice(1).every((arg) => args.slice(at + 1).includes(arg));
 }
 
+/**
+ * Whether `tailscale serve` said that Serve is not enabled on the tailnet,
+ * which it says, with a link to turn it on, before it waits for that.
+ */
+export function serveNotEnabledIn(printed: string): TailscaleProblem | undefined {
+	if (!/serve is not enabled on your tailnet/i.test(printed)) return undefined;
+	const link = /https:\/\/\S+/.exec(printed)?.[0];
+	return { kind: 'serve-not-enabled', link: link === undefined ? undefined : firstWords(link) };
+}
+
 /** Why a `tailscale serve` failed, from what it said. */
 export function serveProblemOf(said: string): TailscaleProblem {
 	if (/access denied/i.test(said)) return { kind: 'no-operator' };
+	const notEnabled = serveNotEnabledIn(said);
+	if (notEnabled !== undefined) return notEnabled;
 	return { kind: 'failed', detail: firstWords(said) };
 }
 
@@ -264,6 +278,12 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 		case 'listener':
 			return reviewerMessage(
 				`diff delver could not listen for Tailscale on this computer’s own address, 127.0.0.1 (${problem.detail}). Check that nothing such as a firewall rule blocks programs from listening there.`
+			);
+		case 'serve-not-enabled':
+			return reviewerMessage(
+				problem.link === undefined
+					? 'Serve is not enabled on your tailnet. Run tailscale serve once yourself, and turn it on where Tailscale says.'
+					: `Serve is not enabled on your tailnet. Turn it on at ${problem.link}, as Tailscale asks.`
 			);
 		case 'left-behind':
 			return reviewerMessage(

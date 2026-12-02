@@ -37,6 +37,8 @@ export const StandInStateSchema = z.object({
 	lingerMs: z.number(),
 	/** Whether a `serve` started from now on ignores SIGTERM, as a stuck one would. */
 	ignoreTerm: z.boolean(),
+	/** Whether Serve is turned off for the tailnet: a `serve` says so, with a link, and waits. */
+	serveNotEnabled: z.boolean(),
 	/** Whether every call from now on hangs, saying nothing, as when tailscaled hangs. */
 	hang: z.boolean()
 });

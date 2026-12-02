@@ -8,6 +8,7 @@ import {
 	isServeOf,
 	serveArguments,
 	SERVE_OFF_ARGUMENTS,
+	serveNotEnabledIn,
 	serveProblemOf,
 	servesListener,
 	tailscaledAccountOf,
@@ -156,6 +157,22 @@ describe('tailscale serve', () => {
 			detail: 'backend is not running'
 		});
 		expect(firstWords('')).toBe('it said nothing');
+	});
+
+	it('that waits for Serve to be enabled on the tailnet says so, with Tailscale’s link', () => {
+		const prompt =
+			'Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=nExample\n';
+		const problem = serveNotEnabledIn(prompt);
+		expect(problem).toEqual({
+			kind: 'serve-not-enabled',
+			link: 'https://login.tailscale.com/f/serve?node=nExample'
+		});
+		if (problem === undefined) throw new Error('not read');
+		expect(describeTailscaleProblem(problem)).toBe(
+			'Serve is not enabled on your tailnet. Turn it on at https://login.tailscale.com/f/serve?node=nExample, as Tailscale asks.'
+		);
+		expect(serveProblemOf(prompt)).toEqual(problem);
+		expect(serveNotEnabledIn('Available within your tailnet:')).toBeUndefined();
 		expect(firstWords('x'.repeat(500))).toHaveLength(200);
 	});
 });
@@ -194,6 +211,8 @@ describe('what is missing for the tailnet', () => {
 		{ kind: 'no-answer', seconds: 10 },
 		{ kind: 'left-behind', pid: pid(4242) },
 		{ kind: 'interrupted' },
+		{ kind: 'serve-not-enabled', link: firstWords('https://login.tailscale.com/f/serve?node=n1') },
+		{ kind: 'serve-not-enabled', link: undefined },
 		{ kind: 'unreadable', what: 'what it serves' },
 		{ kind: 'failed', detail: firstWords('it said no') }
 	];
