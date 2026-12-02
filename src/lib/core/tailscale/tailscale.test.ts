@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAccountId, type AccountId } from '../account-id.tiny.ts';
 import { parsePortNumber, type PortNumber } from '../port-number.tiny.ts';
+import { parseProcessId, type ProcessId } from '../process-id.tiny.ts';
 import {
 	describeTailscaleProblem,
 	factsOfStatus,
@@ -8,6 +9,7 @@ import {
 	serveArguments,
 	SERVE_OFF_ARGUMENTS,
 	serveProblemOf,
+	servesListener,
 	tailscaledAccountOf,
 	tailscaleOfferedOn,
 	whoServes,
@@ -20,6 +22,12 @@ const NAME = 'laptop.example-tailnet.ts.net';
 
 function port(value: number): PortNumber {
 	const parsed = parsePortNumber(value);
+	if (!parsed.ok) throw new Error(String(value));
+	return parsed.value;
+}
+
+function pid(value: number): ProcessId {
+	const parsed = parseProcessId(value);
 	if (!parsed.ok) throw new Error(String(value));
 	return parsed.value;
 }
@@ -92,6 +100,15 @@ describe('who serves port 12321 on the tailnet', () => {
 			)
 		).toEqual({ kind: 'other' });
 		expect(whoServes([{ port: port(12321), proxies: [] }], [ours])).toEqual({ kind: 'nobody' });
+	});
+
+	it('says whether a listener is still served, alone or beside another', () => {
+		expect(servesListener([{ port: port(12321), proxies: [at(40123)] }], ours)).toBe(true);
+		expect(servesListener([{ port: port(12321), proxies: [undefined, at(40123)] }], ours)).toBe(
+			true
+		);
+		expect(servesListener([{ port: port(443), proxies: [at(40123)] }], ours)).toBe(false);
+		expect(servesListener([{ port: port(12321), proxies: [at(40124)] }], ours)).toBe(false);
 	});
 });
 
@@ -175,6 +192,8 @@ describe('what is missing for the tailnet', () => {
 		{ kind: 'account-unknown' },
 		{ kind: 'listener', detail: firstWords('EACCES') },
 		{ kind: 'no-answer', seconds: 10 },
+		{ kind: 'left-behind', pid: pid(4242) },
+		{ kind: 'interrupted' },
 		{ kind: 'unreadable', what: 'what it serves' },
 		{ kind: 'failed', detail: firstWords('it said no') }
 	];

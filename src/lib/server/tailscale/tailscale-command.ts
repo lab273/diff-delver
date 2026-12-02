@@ -30,8 +30,12 @@ const ASK_WITHIN_MS = 10_000;
 /** How long `serve` has to say it is serving. */
 export const SERVE_STARTS_WITHIN_MS = 15_000;
 
-/** How long `serve` has to stop when asked, before it is made to. */
-const SERVE_STOPS_WITHIN_MS = 5_000;
+/**
+ * How long `serve` has to stop when asked, before it is made to: short, since
+ * a daemon that stops waits for it, and the command that replaces a daemon
+ * waits five seconds for the whole of that.
+ */
+const SERVE_STOPS_WITHIN_MS = 1_500;
 
 interface Said {
 	readonly code: number;
@@ -41,14 +45,29 @@ interface Said {
 
 function ask(
 	command: TailscaleCommand,
-	args: readonly string[]
+	args: readonly string[],
+	signal: AbortSignal | undefined
 ): Promise<Result<Said, TailscaleProblem>> {
 	return new Promise((resolve) => {
+		if (signal?.aborted === true) {
+			resolve(err({ kind: 'interrupted' }));
+			return;
+		}
 		execFile(
 			command,
 			args,
-			{ timeout: ASK_WITHIN_MS, maxBuffer: 4 * 1024 * 1024, env: process.env },
+			{
+				timeout: ASK_WITHIN_MS,
+				maxBuffer: 4 * 1024 * 1024,
+				env: process.env,
+				killSignal: 'SIGKILL',
+				...(signal === undefined ? {} : { signal })
+			},
 			(error, stdout, stderr) => {
+				if (signal?.aborted === true) {
+					resolve(err({ kind: 'interrupted' }));
+					return;
+				}
 				if (error !== null && 'code' in error && error.code === 'ENOENT') {
 					resolve(err({ kind: 'not-installed' }));
 					return;
@@ -88,9 +107,10 @@ const StatusSchema = z.object({
 
 /** The machine's name and addresses on the tailnet, or why it cannot be served there. */
 export async function readTailnetFacts(
-	command: TailscaleCommand
+	command: TailscaleCommand,
+	signal?: AbortSignal
 ): Promise<Result<TailnetFacts, TailscaleProblem>> {
-	const said = await ask(command, ['status', '--json']);
+	const said = await ask(command, ['status', '--json'], signal);
 	if (!said.ok) return said;
 	const status = StatusSchema.safeParse(json(said.value.stdout));
 	// With no tailscaled to ask, it says so and gives no status.
@@ -146,9 +166,10 @@ function portsOf(config: Config): ServedPort[] {
 
 /** What is served on the tailnet, in the background and by every foreground `serve`. */
 export async function readServed(
-	command: TailscaleCommand
+	command: TailscaleCommand,
+	signal?: AbortSignal
 ): Promise<Result<readonly ServedPort[], TailscaleProblem>> {
-	const said = await ask(command, ['serve', 'status', '--json']);
+	const said = await ask(command, ['serve', 'status', '--json'], signal);
 	if (!said.ok) return said;
 	if (said.value.code !== 0)
 		return err(serveProblemOf(`${said.value.stderr}\n${said.value.stdout}`));
@@ -165,8 +186,11 @@ export async function readServed(
 }
 
 /** Has Tailscale stop serving port 12321, whoever serves it. */
-export async function serveOff(command: TailscaleCommand): Promise<Result<void, TailscaleProblem>> {
-	const said = await ask(command, SERVE_OFF_ARGUMENTS);
+export async function serveOff(
+	command: TailscaleCommand,
+	signal?: AbortSignal
+): Promise<Result<void, TailscaleProblem>> {
+	const said = await ask(command, SERVE_OFF_ARGUMENTS, signal);
 	if (!said.ok) return said;
 	return said.value.code === 0
 		? ok(undefined)
@@ -189,9 +213,14 @@ export interface ServeProcess {
  */
 export function startServe(
 	command: TailscaleCommand,
-	listener: PortNumber
+	listener: PortNumber,
+	signal: AbortSignal
 ): Promise<Result<ServeProcess, TailscaleProblem>> {
 	return new Promise((resolve) => {
+		if (signal.aborted) {
+			resolve(err({ kind: 'interrupted' }));
+			return;
+		}
 		const child = spawn(command, serveArguments(listener), {
 			stdio: ['ignore', 'pipe', 'pipe'],
 			env: process.env
@@ -214,6 +243,17 @@ export function startServe(
 				})
 			);
 		}, SERVE_STARTS_WITHIN_MS);
+		// Cut short while it starts: killed outright, as it serves nothing yet.
+		const cutShort = (): void => {
+			if (started) return;
+			clearTimeout(timer);
+			child.kill('SIGKILL');
+			resolve(err({ kind: 'interrupted' }));
+		};
+		signal.addEventListener('abort', cutShort, { once: true });
+		void ended.then(() => {
+			signal.removeEventListener('abort', cutShort);
+		});
 		child.stderr.setEncoding('utf8');
 		child.stderr.on('data', (chunk: string) => {
 			said = (said + chunk).slice(-4096);
@@ -225,6 +265,7 @@ export function startServe(
 			if (!pid.ok) return;
 			started = true;
 			clearTimeout(timer);
+			signal.removeEventListener('abort', cutShort);
 			resolve(
 				ok({
 					pid: pid.value,

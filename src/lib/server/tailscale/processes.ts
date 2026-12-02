@@ -59,3 +59,25 @@ export async function processGone(pid: ProcessId): Promise<boolean> {
 		return true;
 	}
 }
+
+/**
+ * Sends `signal` to a process: `sent`; `gone`, when the system has no such
+ * process (ESRCH) and only then; or `refused`, as for another account's
+ * process (EPERM), which is not gone.
+ */
+export function signalProcess(pid: ProcessId, signal: NodeJS.Signals): 'sent' | 'gone' | 'refused' {
+	try {
+		process.kill(pid, signal);
+		return 'sent';
+	} catch (error) {
+		return error instanceof Error && 'code' in error && error.code === 'ESRCH' ? 'gone' : 'refused';
+	}
+}
+
+/**
+ * Whether `signal` has fired: read through a call, since it can fire during
+ * any wait, which a property read the compiler has narrowed would not show.
+ */
+export function cutShort(signal: AbortSignal): boolean {
+	return signal.aborted;
+}

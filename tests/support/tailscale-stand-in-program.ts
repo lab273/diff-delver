@@ -19,7 +19,11 @@
  *   for every foreground `serve`, as Tailscale does.
  *
  * Every call is recorded, with its process id, in `calls.jsonl`, and every
- * `serve` running in `serves/<pid>.json`. It touches nothing else and never
+ * `serve` running in `serves/<pid>.json`, listed as tailscaled lists it
+ * (`stillListed`): a `serve` that ends lingers for `lingerMs` when the test
+ * asks, and one killed outright is gone at once. A `serve` started while
+ * `ignoreTerm` is set ignores SIGTERM, and every call made while `hang` is
+ * set says nothing and never ends, as when tailscaled hangs. It touches nothing else and never
  * runs the machine's Tailscale.
  */
 import {
@@ -36,6 +40,7 @@ import { join } from 'node:path';
 import {
 	RunningServeSchema,
 	StandInStateSchema,
+	stillListed,
 	type RunningServe,
 	type StandInState
 } from './tailscale-stand-in-state.ts';
@@ -56,7 +61,12 @@ function runningServes(): RunningServe[] {
 	mkdirSync(servesFolder, { recursive: true });
 	return readdirSync(servesFolder).flatMap((name) => {
 		try {
-			return [RunningServeSchema.parse(JSON.parse(readFileSync(join(servesFolder, name), 'utf8')))];
+			const running = RunningServeSchema.parse(
+				JSON.parse(readFileSync(join(servesFolder, name), 'utf8'))
+			);
+			if (stillListed(running, Date.now())) return [running];
+			rmSync(join(servesFolder, name), { force: true });
+			return [];
 		} catch {
 			return [];
 		}
@@ -122,20 +132,26 @@ function serve(state: StandInState, port: number, target: string): void {
 		);
 	});
 	const stop = (): void => {
-		rmSync(record, { force: true });
+		if (state.lingerMs > 0) {
+			const running = RunningServeSchema.parse(JSON.parse(readFileSync(record, 'utf8')));
+			writeFileSync(record, JSON.stringify({ ...running, until: Date.now() + state.lingerMs }));
+		} else rmSync(record, { force: true });
 		appendFileSync(
 			join(folder, 'calls.jsonl'),
 			`${JSON.stringify({ pid: process.pid, ended: true })}\n`
 		);
 		process.exit(0);
 	};
-	process.on('SIGTERM', stop);
+	process.on('SIGTERM', state.ignoreTerm ? () => undefined : stop);
 	process.on('SIGINT', stop);
 }
 
 const state = readState();
 const [first, second, third] = args;
-if (first === 'status' && second === '--json') {
+if (state.hang) {
+	// Says nothing and never ends, until it is killed.
+	setInterval(() => undefined, 60_000);
+} else if (first === 'status' && second === '--json') {
 	if (!state.running)
 		fail('failed to connect to local tailscaled; it doesn’t appear to be running');
 	process.stdout.write(

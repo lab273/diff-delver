@@ -19,10 +19,20 @@
  * What it remembers is in the data folder (`tailnet-file.ts`): whether it is
  * on, written only once it serves, so a check that fails remembers nothing;
  * and the process id of its `serve` and its listener's port, so the next
- * daemon, if this one is killed, finds the port served at the recorded
- * listener and stops that `serve` (when it is still one, by its arguments)
- * or has Tailscale stop serving the port, and serves it itself. Anything else
- * serving the port is another's, and is left alone.
+ * daemon, if this one is killed, can end that `serve`. A recorded `serve` is
+ * ended (`leftover-serve.ts`: the process while its arguments say it is still
+ * that `serve`, then Tailscale asked to stop serving the port if it still
+ * lists the listener) at every start before anything else is checked, when
+ * it is turned off and when the daemon stops, and forgotten only once
+ * Tailscale no longer serves its listener; the daemon's own `serve`, once
+ * ended, is recorded the same way, since tailscaled may list it a moment
+ * longer. Anything else serving the port is another's, and is left alone.
+ *
+ * Turning it off takes effect at once: a start under way is cut short, its
+ * questions to Tailscale and a `serve` still starting killed, and nothing
+ * serves once the change has its turn. A daemon that stops cuts a start
+ * short the same way and gives its `serve` at most `STOP_WITHIN_MS` beyond
+ * asking it to stop.
  *
  * A `serve` that ends while it is on, or a start that fails, leaves the daemon
  * serving on the machine as usual; it says why in its log and tries again once
@@ -42,7 +52,7 @@ import {
 } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
-import type { ProcessId } from '#lib/core/process-id.tiny.ts';
+import type { TailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import {
@@ -53,7 +63,6 @@ import {
 } from '#lib/core/tailscale/tailnet-state.ts';
 import {
 	describeTailscaleProblem,
-	isServeOf,
 	tailscaleOfferedOn,
 	whoServes,
 	type TailscaleProblem
@@ -61,11 +70,11 @@ import {
 import { timeBetween, type Timestamp } from '#lib/core/timestamp.tiny.ts';
 import type { DaemonLog } from '../daemon/daemon-log.ts';
 import type { TailnetListenerUnavailable, TailnetOptions } from '../daemon/tailnet-listener.ts';
-import { findTailscaledAccount, processArguments, processGone } from './processes.ts';
+import { endServe } from './leftover-serve.ts';
+import { cutShort, findTailscaledAccount } from './processes.ts';
 import {
 	readServed,
 	readTailnetFacts,
-	serveOff,
 	startServe,
 	type ServeProcess
 } from './tailscale-command.ts';
@@ -119,33 +128,29 @@ export interface TailnetControlOptions {
 	readonly stopListening: () => Promise<void>;
 }
 
-/** How long a `serve` an earlier daemon left behind has to end once asked, before it is made to. */
-const LEFT_SERVE_STOPS_WITHIN_MS = 5_000;
-
-function wait(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function endProcess(pid: ProcessId): Promise<boolean> {
-	for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
-		try {
-			process.kill(pid, signal);
-		} catch {
-			return true;
-		}
-		const until = Date.now() + LEFT_SERVE_STOPS_WITHIN_MS;
-		while (Date.now() < until) {
-			if (await processGone(pid)) return true;
-			await wait(50);
-		}
-	}
-	return processGone(pid);
-}
+/**
+ * How long a daemon that stops gives its `serve`, and one left behind, to end
+ * and be seen gone by Tailscale, beyond the moment its own `serve` is asked to
+ * stop: the command that replaces a daemon waits five seconds for the whole
+ * of its stopping, so this stays well under that, even when tailscaled hangs.
+ */
+const STOP_WITHIN_MS = 2_500;
 
 interface Serving {
 	readonly serve: ServeProcess;
 	readonly address: TailnetAddress;
 	readonly listener: PortNumber;
+	readonly name: TailnetName;
+}
+
+/** A `serve` that was run and has not been seen gone: an earlier daemon's, or this one's own once it ended. */
+interface Recorded {
+	readonly serve: RecordedServe;
+	readonly earlier: boolean;
+}
+
+function recordOf(serving: Serving): RecordedServe {
+	return { pid: serving.serve.pid, listener: serving.listener };
 }
 
 export async function tailnetControl(options: TailnetControlOptions): Promise<TailnetControl> {
@@ -165,7 +170,8 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	}
 	let on = read.record.on && notHere === undefined;
 	// A serve an earlier daemon of this data folder recorded, which may be running still.
-	let recorded: RecordedServe | undefined = read.record.serve;
+	let recorded: Recorded | undefined =
+		read.record.serve === undefined ? undefined : { serve: read.record.serve, earlier: true };
 	let serving: Serving | undefined;
 	let state: TailnetState = on ? { kind: 'starting' } : { kind: 'off' };
 	let lastTry: Timestamp | undefined;
@@ -173,19 +179,32 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	let saidWhy: ReviewerMessage | undefined;
 	let stopping = false;
 	let trying = false;
+	// The start under way, which turning it off or stopping the daemon cuts short.
+	let starting: AbortController | undefined;
+	// Everything it asks of Tailscale gives up once the daemon begins to stop.
+	const lifetime = new AbortController();
 	let queue: Promise<unknown> = Promise.resolve();
 	const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = queue.then(work);
 		queue = next.catch(() => undefined);
 		return next;
 	};
+	/** Work that starts to serve, cut short by turning it off or stopping. */
+	const startable = async <T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+		const controller = new AbortController();
+		starting = controller;
+		try {
+			return await work(AbortSignal.any([controller.signal, lifetime.signal]));
+		} finally {
+			if (starting === controller) starting = undefined;
+		}
+	};
 
+	/** Writes whether it is on, and the `serve` that may be running: its own, else one not yet seen gone. */
 	const remember = async (): Promise<void> => {
-		const serve =
-			serving === undefined ? undefined : { pid: serving.serve.pid, listener: serving.listener };
+		const serve = serving === undefined ? recorded?.serve : recordOf(serving);
 		try {
 			await writeTailnetRecord(dataDirectory, { on, serve });
-			recorded = serve;
 		} catch (error) {
 			log(
 				`diff delver could not write what it remembers of your tailnet in ${dataDirectory} (${error instanceof Error ? error.message : String(error)}).`
@@ -193,79 +212,32 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		}
 	};
 
-	/** Stops the `serve` a killed daemon left at `listener`, or has Tailscale stop serving the port. */
-	const takeOver = async (listener: PortNumber): Promise<Result<void, TailscaleProblem>> => {
-		const left = recorded?.listener === listener ? recorded : undefined;
-		const args = left === undefined ? undefined : await processArguments(left.pid);
-		if (left !== undefined && args !== undefined && isServeOf(args, listener)) {
-			if (await endProcess(left.pid)) {
+	/**
+	 * Ends the recorded `serve`, and forgets it once Tailscale no longer serves
+	 * its listener; until then it stays recorded, for the next try or daemon.
+	 */
+	const endRecorded = async (signal: AbortSignal): Promise<Result<void, TailscaleProblem>> => {
+		const left = recorded;
+		if (left === undefined) return ok(undefined);
+		const gone = await endServe(command, left.serve, signal);
+		if (!gone.ok) return gone;
+		if (recorded === left) recorded = undefined;
+		switch (gone.value) {
+			case 'ended':
 				log('diff delver stopped the tailscale serve an earlier diff delver left behind.');
-				return ok(undefined);
-			}
+				break;
+			case 'served-off':
+				log(
+					left.earlier
+						? 'diff delver had Tailscale stop serving port 12321, which an earlier diff delver left passing requests to nothing.'
+						: 'diff delver had Tailscale stop serving port 12321, which it still listed for diff delver’s serve after that had ended.'
+				);
+				break;
+			case 'unlisted':
+				break;
 		}
-		const off = await serveOff(command);
-		if (!off.ok) return off;
-		log(
-			'diff delver had Tailscale stop serving port 12321, which an earlier diff delver left passing requests to nothing.'
-		);
-		return ok(undefined);
-	};
-
-	const ended = async (current: Serving, why: TailscaleWords): Promise<void> => {
-		// Stopped on purpose, or replaced.
-		if (serving !== current) return;
-		serving = undefined;
-		await options.stopListening();
-		lastTry = clock.now();
-		notServing(reviewerMessage(`Tailscale stopped serving diff delver: ${why}.`));
 		await remember();
-	};
-
-	/** Serves on the tailnet now, or says why it cannot. */
-	const serve = async (): Promise<Result<TailnetAddress, TailscaleProblem>> => {
-		if (serving !== undefined) return ok(serving.address);
-		const facts = await readTailnetFacts(command);
-		if (!facts.ok) return facts;
-		const served = await readServed(command);
-		if (!served.ok) return served;
-		const who = whoServes(served.value, recorded === undefined ? [] : [recorded.listener]);
-		if (who.kind === 'other') return err({ kind: 'port-taken' });
-		const account = options.tailscale.account ?? (await findTailscaledAccount());
-		if (account === undefined) return err({ kind: 'account-unknown' });
-		if (who.kind === 'ours') {
-			const taken = await takeOver(who.listener);
-			if (!taken.ok) return taken;
-		}
-		const listened = await options.listen({
-			name: facts.value.name,
-			ownAddresses: facts.value.ownAddresses,
-			account,
-			...(options.tailscale.connectionTables === undefined
-				? {}
-				: { connectionTables: options.tailscale.connectionTables })
-		});
-		if (!listened.ok) return err({ kind: 'listener', detail: firstWords(listened.error.reason) });
-		const started = await startServe(command, listened.value);
-		if (!started.ok) {
-			await options.stopListening();
-			return started;
-		}
-		const current: Serving = {
-			serve: started.value,
-			address: tailnetOrigin(facts.value.name),
-			listener: listened.value
-		};
-		serving = current;
-		void started.value.ended.then((why) => inTurn(() => ended(current, why)));
-		return ok(current.address);
-	};
-
-	const stopServing = async (): Promise<void> => {
-		const current = serving;
-		if (current === undefined) return;
-		serving = undefined;
-		await current.serve.stop();
-		await options.stopListening();
+		return ok(undefined);
 	};
 
 	function notServing(reason: ReviewerMessage): void {
@@ -279,8 +251,76 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		saidWhy = undefined;
 	}
 
-	const tryNow = async (): Promise<void> => {
-		const served = await serve();
+	const ended = async (current: Serving, why: TailscaleWords): Promise<void> => {
+		// Stopped on purpose, or replaced.
+		if (serving !== current) return;
+		serving = undefined;
+		await options.stopListening();
+		// Tailscale may list it a moment longer: the next try takes that as this daemon's.
+		recorded = { serve: recordOf(current), earlier: false };
+		lastTry = clock.now();
+		notServing(reviewerMessage(`Tailscale stopped serving diff delver: ${why}.`));
+		await remember();
+	};
+
+	/** Serves on the tailnet now, or says why it cannot. */
+	const serve = async (signal: AbortSignal): Promise<Result<TailnetAddress, TailscaleProblem>> => {
+		if (serving !== undefined) return ok(serving.address);
+		const interrupted: Result<never, TailscaleProblem> = err({ kind: 'interrupted' });
+		const facts = await readTailnetFacts(command, signal);
+		if (!facts.ok) return facts;
+		const served = await readServed(command, signal);
+		if (!served.ok) return served;
+		const who = whoServes(served.value, recorded === undefined ? [] : [recorded.serve.listener]);
+		if (who.kind === 'other') return err({ kind: 'port-taken' });
+		const account = options.tailscale.account ?? (await findTailscaledAccount());
+		if (account === undefined) return err({ kind: 'account-unknown' });
+		if (cutShort(signal)) return interrupted;
+		const cleared = await endRecorded(signal);
+		if (!cleared.ok) return cleared;
+		if (cutShort(signal)) return interrupted;
+		const listened = await options.listen({
+			name: facts.value.name,
+			ownAddresses: facts.value.ownAddresses,
+			account,
+			...(options.tailscale.connectionTables === undefined
+				? {}
+				: { connectionTables: options.tailscale.connectionTables })
+		});
+		if (!listened.ok) return err({ kind: 'listener', detail: firstWords(listened.error.reason) });
+		const started = cutShort(signal)
+			? interrupted
+			: await startServe(command, listened.value, signal);
+		if (!started.ok) {
+			await options.stopListening();
+			return started;
+		}
+		const current: Serving = {
+			serve: started.value,
+			address: tailnetOrigin(facts.value.name),
+			listener: listened.value,
+			name: facts.value.name
+		};
+		serving = current;
+		void started.value.ended.then((why) => inTurn(() => ended(current, why)));
+		return ok(current.address);
+	};
+
+	/** Stops its `serve`, and waits until Tailscale no longer lists it, keeping it recorded until then. */
+	const stopServing = async (signal: AbortSignal): Promise<void> => {
+		const current = serving;
+		if (current === undefined) return;
+		serving = undefined;
+		await current.serve.stop();
+		await options.stopListening();
+		recorded = { serve: recordOf(current), earlier: false };
+		await endRecorded(signal);
+	};
+
+	/** Tries to serve, while it is on; says nothing when it was turned off or stopped meanwhile. */
+	const tryNow = async (signal: AbortSignal): Promise<void> => {
+		const served = await serve(signal);
+		if (cutShort(signal)) return;
 		lastTry = clock.now();
 		if (served.ok) {
 			nowServing(served.value);
@@ -291,63 +331,95 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	return {
 		state: () => state,
 		turnOn: () =>
-			inTurn(async (): Promise<TailnetChange> => {
-				if (notHere !== undefined) {
-					return { kind: 'refused', reason: describeTailscaleProblem(notHere), stillOn: false };
-				}
-				if (stopping) {
-					return {
-						kind: 'refused',
-						reason: reviewerMessage('diff delver is stopping. Run the command again.'),
-						stillOn: on
-					};
-				}
-				const wasOn = on;
-				const served = await serve();
-				lastTry = clock.now();
-				if (!served.ok) {
-					const reason = describeTailscaleProblem(served.error);
-					if (wasOn) notServing(reason);
-					return { kind: 'refused', reason, stillOn: wasOn };
-				}
-				on = true;
-				nowServing(served.value);
-				await remember();
-				if (!wasOn) log(`diff delver was turned on for your tailnet, at ${served.value}.`);
-				return { kind: 'serving', address: served.value, newly: !wasOn };
-			}),
-		turnOff: () =>
-			inTurn(async (): Promise<TailnetChange> => {
-				const wasOn = on;
-				on = false;
-				await stopServing();
+			inTurn(() =>
+				startable(async (signal): Promise<TailnetChange> => {
+					if (notHere !== undefined) {
+						return { kind: 'refused', reason: describeTailscaleProblem(notHere), stillOn: false };
+					}
+					if (stopping) {
+						return {
+							kind: 'refused',
+							reason: reviewerMessage('diff delver is stopping. Run the command again.'),
+							stillOn: on
+						};
+					}
+					const wasOn = on;
+					const served = await serve(signal);
+					if (cutShort(signal)) {
+						// Turned off, or stopping, meanwhile: that undoes whatever this did.
+						return {
+							kind: 'refused',
+							reason: describeTailscaleProblem({ kind: 'interrupted' }),
+							stillOn: false
+						};
+					}
+					lastTry = clock.now();
+					if (!served.ok) {
+						const reason = describeTailscaleProblem(served.error);
+						if (wasOn) notServing(reason);
+						return { kind: 'refused', reason, stillOn: wasOn };
+					}
+					on = true;
+					nowServing(served.value);
+					await remember();
+					if (!wasOn) log(`diff delver was turned on for your tailnet, at ${served.value}.`);
+					return { kind: 'serving', address: served.value, newly: !wasOn };
+				})
+			),
+		turnOff: () => {
+			// At once: a start under way is cut short, and nothing serves once this has its turn.
+			const wasOn = on;
+			on = false;
+			starting?.abort();
+			return inTurn(async (): Promise<TailnetChange> => {
+				await stopServing(lifetime.signal);
+				// A serve an earlier daemon left behind ends too, or stays recorded until it can be.
+				await endRecorded(lifetime.signal);
 				state = { kind: 'off' };
 				saidWhy = undefined;
 				await remember();
 				if (wasOn) log('diff delver was turned off for your tailnet.');
 				return { kind: 'off', wasOn };
-			}),
+			});
+		},
 		resume: () =>
-			inTurn(async () => {
-				if (on && !stopping) await tryNow();
-			}),
+			inTurn(() =>
+				startable(async (signal) => {
+					// Whether or not it is on, a serve an earlier daemon left behind is ended first.
+					if (recorded !== undefined) {
+						const cleared = await endRecorded(signal);
+						if (!cleared.ok && !cutShort(signal) && !on) {
+							log(
+								`diff delver could not yet stop a tailscale serve an earlier diff delver left behind: ${describeTailscaleProblem(cleared.error)}`
+							);
+						}
+					}
+					if (on && !stopping && !cutShort(signal)) await tryNow(signal);
+				})
+			),
 		tryAgainIfDue: () => {
 			if (stopping || !on || serving !== undefined || trying) return;
 			if (lastTry !== undefined && timeBetween(lastTry, clock.now()) < TAILNET_RETRY_EVERY_MS) {
 				return;
 			}
 			trying = true;
-			void inTurn(async () => {
-				if (!stopping && on && serving === undefined) await tryNow();
-			}).finally(() => {
+			void inTurn(() =>
+				startable(async (signal) => {
+					if (!stopping && on && serving === undefined) await tryNow(signal);
+				})
+			).finally(() => {
 				trying = false;
 			});
 		},
 		stop: () => {
 			stopping = true;
+			starting?.abort();
+			lifetime.abort();
 			return inTurn(async () => {
-				if (serving === undefined) return;
-				await stopServing();
+				if (serving === undefined && recorded === undefined) return;
+				const signal = AbortSignal.timeout(STOP_WITHIN_MS);
+				await stopServing(signal);
+				await endRecorded(signal);
 				await remember();
 			});
 		},

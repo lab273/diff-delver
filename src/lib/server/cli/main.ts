@@ -54,6 +54,9 @@ import { setUpAgents, undoAgents } from './setup.ts';
 import { describeTailnetChange, describeTailnetState } from '#lib/core/tailscale/tailnet-state.ts';
 import { describeTailscaleProblem, tailscaleOfferedOn } from '#lib/core/tailscale/tailscale.ts';
 import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
+import { readLockfile, type Lock } from '../daemon/lockfile.ts';
+import { clientFor, probeLock } from '../daemon/probe.ts';
+import { turnOffWithoutDaemon } from '../tailscale/tailnet-off.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -238,6 +241,9 @@ async function tailscaleCommand(
 		terminal.print(notOffered);
 		return 0;
 	}
+	if (off && (await runningDaemon(dataDirectory)) === undefined) {
+		return turnOffAlone(dataDirectory);
+	}
 	const daemon = await daemonFor(dataDirectory, entry);
 	if (daemon === undefined) return 1;
 	const { client, describe } = daemon;
@@ -257,6 +263,33 @@ async function tailscaleCommand(
 	}
 	for (const line of describeTailnetState(state.value)) terminal.print(line);
 	return 0;
+}
+
+/** The daemon of `dataDirectory` running now, if one answers, without starting one. */
+async function runningDaemon(dataDirectory: AbsolutePath): Promise<Lock | undefined> {
+	const content = await readLockfile(dataDirectory);
+	if (content.kind !== 'lock') return undefined;
+	return (await probeLock(content.lock)).kind === 'answering' ? content.lock : undefined;
+}
+
+/**
+ * `diff-delver tailscale off` with no daemon running: turned off without
+ * starting one, which would serve first (`tailnet-off.ts`). A daemon started
+ * meanwhile may have read the data folder before it was written, so one
+ * running now is asked to turn it off too.
+ */
+async function turnOffAlone(dataDirectory: AbsolutePath): Promise<number> {
+	const done = await turnOffWithoutDaemon(dataDirectory);
+	const late = await runningDaemon(dataDirectory);
+	if (late !== undefined) await clientFor(late).changeTailnet(false);
+	for (const line of describeTailnetChange({ kind: 'off', wasOn: done.wasOn })) {
+		terminal.print(line);
+	}
+	if (done.leftBehind === undefined) return 0;
+	terminal.printError(
+		`diff delver could not yet stop the tailscale serve an earlier diff delver left behind: ${describeTailscaleProblem(done.leftBehind)}`
+	);
+	return 1;
 }
 
 /**

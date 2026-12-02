@@ -283,6 +283,137 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(daemon.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
 	});
 
+	it('ends a serve a killed daemon left behind at its start, though it cannot serve, and leaves none once off', async () => {
+		const { data, standIn, start } = await world();
+		const listener = await unusedPort();
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		// A check that fails before anything is served: here, no HTTPS certificates.
+		await standIn.set({ certDomains: [] });
+		const daemon = await start();
+		await daemon.tailnet.settled();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		expect(await standIn.serves()).toEqual([]);
+		expect(await standIn.calls()).toContainEqual({ pid: left.pid, ended: true });
+		expect(await remembered(data)).toEqual({ on: true });
+
+		expect(value(await clientOf(daemon).changeTailnet(false))).toEqual({
+			kind: 'off',
+			wasOn: true
+		});
+		expect(await standIn.serves()).toEqual([]);
+		expect(await remembered(data)).toEqual({ on: false });
+	});
+
+	it('keeps a serve left behind recorded while Tailscale cannot say it is gone, and ends it once it can', async () => {
+		const { data, standIn, start } = await world();
+		const listener = await unusedPort();
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		await standIn.set({ running: false });
+		const first = await start();
+		await first.tailnet.settled();
+		value(await clientOf(first).changeTailnet(false));
+		// Ended, but not seen gone: kept for the next daemon.
+		expect(await remembered(data)).toEqual({ on: false, serve: { pid: left.pid, listener } });
+		await first.stop();
+
+		await standIn.set({ running: true });
+		const second = await start();
+		await second.tailnet.settled();
+		expect(await remembered(data)).toEqual({ on: false });
+		expect(await standIn.serves()).toEqual([]);
+		expect(second.tailnet.state()).toEqual({ kind: 'off' });
+	});
+
+	it('makes a serve left behind end when it will not when asked, and checks it is still one first', async () => {
+		const { data, standIn, start, logged } = await world();
+		const listener = await unusedPort();
+		await standIn.set({ ignoreTerm: true });
+		const left = await standIn.leaveServe(listener);
+		await standIn.set({ ignoreTerm: false });
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		const daemon = await start();
+		await daemon.tailnet.settled();
+		await logged('an earlier diff delver left behind');
+		expect(daemon.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+		expect((await standIn.serves()).map((s) => s.pid)).not.toContain(left.pid);
+		expect(serveCalls(await standIn.calls())).not.toContain('serve --https=12321 off');
+	});
+
+	it('waits for Tailscale to stop listing its serve before the next daemon looks, so it is not taken for another’s', async () => {
+		const { data, standIn, start, lines } = await world();
+		// tailscaled lists a serve a moment after it ends.
+		await standIn.set({ lingerMs: 600 });
+		const first = await start();
+		value(await clientOf(first).changeTailnet(true));
+		await first.stop();
+		expect(await remembered(data)).toEqual({ on: true });
+
+		const second = await start();
+		await second.tailnet.settled();
+		expect(second.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+		expect(lines.join('\n')).not.toContain('Something else already serves port 12321');
+	});
+
+	it('turns off at once while a start hangs, serving nothing', async () => {
+		const { data, standIn, start } = await world();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		await standIn.set({ hang: true });
+		const daemon = await start();
+		const began = Date.now();
+		expect(value(await clientOf(daemon).changeTailnet(false))).toEqual({
+			kind: 'off',
+			wasOn: true
+		});
+		await daemon.tailnet.settled();
+		expect(Date.now() - began).toBeLessThan(2_000);
+		expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
+		expect(await remembered(data)).toEqual({ on: false });
+		await standIn.set({ hang: false });
+		expect(serveCalls(await standIn.calls())).toEqual([]);
+		expect(await standIn.serves()).toEqual([]);
+		expect(daemon.tailnetPort()).toBeUndefined();
+	});
+
+	it('stops well within the time a replacing command allows, though Tailscale hangs', async () => {
+		const { data, standIn, start } = await world();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		await standIn.set({ hang: true });
+		const starting = await start();
+		let began = Date.now();
+		await starting.stop();
+		expect(Date.now() - began).toBeLessThan(2_000);
+
+		await standIn.set({ hang: false });
+		const serving = await start();
+		await serving.tailnet.settled();
+		const [serve] = await standIn.serves();
+		if (serve === undefined) throw new Error('no serve');
+		await standIn.set({ hang: true });
+		began = Date.now();
+		await serving.stop();
+		expect(Date.now() - began).toBeLessThan(4_500);
+		// Its serve ended, but Tailscale could not say so: the next daemon takes it as its own.
+		expect(await remembered(data)).toEqual({
+			on: true,
+			serve: { pid: serve.pid, listener: Number(new URL(serve.proxy).port) }
+		});
+		await standIn.set({ hang: false });
+		const next = await start();
+		await next.tailnet.settled();
+		expect(next.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+	});
+
 	it('says why it cannot serve when it starts, and tries again every minute, reading the name again', async () => {
 		const { data, standIn, start, logged, lines } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));

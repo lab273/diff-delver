@@ -22,6 +22,7 @@ import { parseIpAddress, type IpAddress } from '../daemon/ip-address.tiny.ts';
 import { STABLE_PORT } from '../daemon/stable-port.ts';
 import { parseTailnetName, type TailnetName } from '../daemon/tailnet-name.tiny.ts';
 import type { PortNumber } from '../port-number.tiny.ts';
+import type { ProcessId } from '../process-id.tiny.ts';
 import { firstWords, type TailscaleWords } from './tailscale-words.tiny.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
@@ -66,6 +67,10 @@ export type TailscaleProblem =
 	| { readonly kind: 'account-unknown' }
 	/** The daemon could not listen for Tailscale on 127.0.0.1, for why the system gave. */
 	| { readonly kind: 'listener'; readonly detail: TailscaleWords }
+	/** A `tailscale serve` an earlier diff delver left behind, process `pid`, would not end. */
+	| { readonly kind: 'left-behind'; readonly pid: ProcessId }
+	/** It was turned off, or the daemon began to stop, while it was starting to serve. */
+	| { readonly kind: 'interrupted' }
 	/** Tailscale did not answer one of diff delver's questions within `seconds`. */
 	| { readonly kind: 'no-answer'; readonly seconds: number }
 	/** Tailscale's answer lacked `what`, or could not be read. */
@@ -143,6 +148,13 @@ export function whoServes(
 		proxies.every((proxy) => proxy === listenerAddress(listener))
 	);
 	return ours === undefined ? { kind: 'other' } : { kind: 'ours', listener: ours };
+}
+
+/** Whether anything serves port 12321 passing requests to `listener`, alone or beside others. */
+export function servesListener(served: readonly ServedPort[], listener: PortNumber): boolean {
+	return served.some(
+		(entry) => entry.port === SERVED_PORT && entry.proxies.includes(listenerAddress(listener))
+	);
 }
 
 /** The arguments that serve the tailnet listener at port 12321, in the foreground, never through Funnel. */
@@ -252,6 +264,14 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 		case 'listener':
 			return reviewerMessage(
 				`diff delver could not listen for Tailscale on this computer’s own address, 127.0.0.1 (${problem.detail}). Check that nothing such as a firewall rule blocks programs from listening there.`
+			);
+		case 'left-behind':
+			return reviewerMessage(
+				`A tailscale serve an earlier diff delver left behind, process ${String(problem.pid)}, would not stop. End that process, or run tailscale serve --https=${String(SERVED_PORT)} off.`
+			);
+		case 'interrupted':
+			return reviewerMessage(
+				'diff delver was turned off for your tailnet, or began to stop, while it was starting to serve there.'
 			);
 		case 'no-answer':
 			return reviewerMessage(

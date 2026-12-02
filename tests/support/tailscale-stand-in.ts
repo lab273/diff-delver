@@ -24,6 +24,7 @@ import { tempDirectory } from './fixture-repos.ts';
 import {
 	RunningServeSchema,
 	StandInStateSchema,
+	stillListed,
 	type RunningServe,
 	type StandInState
 } from './tailscale-stand-in-state.ts';
@@ -75,7 +76,10 @@ export async function tailscaleStandIn(): Promise<TailscaleStandIn> {
 		certDomains: [STAND_IN_NAME],
 		operator: true,
 		device: STAND_IN_DEVICE,
-		background: []
+		background: [],
+		lingerMs: 0,
+		ignoreTerm: false,
+		hang: false
 	};
 	await writeFile(statePath, JSON.stringify(state));
 	await mkdir(join(folder, 'serves'));
@@ -94,11 +98,14 @@ export async function tailscaleStandIn(): Promise<TailscaleStandIn> {
 				.filter((name) => name.endsWith('.json'))
 				.map(async (name) =>
 					RunningServeSchema.safeParse(
-						JSON.parse(await readFile(join(folder, 'serves', name), 'utf8'))
+						JSON.parse(await readFile(join(folder, 'serves', name), 'utf8').catch(() => 'null'))
 					)
 				)
 		);
-		return read.flatMap((parsed) => (parsed.success ? [parsed.data] : []));
+		const now = Date.now();
+		return read.flatMap((parsed) =>
+			parsed.success && stillListed(parsed.data, now) ? [parsed.data] : []
+		);
 	};
 
 	return {

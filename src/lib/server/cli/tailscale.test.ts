@@ -8,6 +8,7 @@
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
 	tailscaleCommand,
@@ -215,6 +216,35 @@ describe('diff-delver --tailscale', () => {
 			expect(ran.stdout).toContain('cannot find the tailscale command');
 			expect(ran.stdout).toContain('Open this in your browser:');
 		});
+	});
+
+	it('is turned off with no daemon running without starting one, ending a serve left behind', async () => {
+		const who = await reviewer();
+		const standIn = await tailscaleStandIn();
+		const data = await tempDirectory();
+		const listener = 40000 + (process.pid % 20000);
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		const off = await run(['tailscale', 'off', '--data-directory', data], data, who, standIn);
+		expect(off.code).toBe(0);
+		expect(off.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(existsSync(join(data, 'daemon.lock'))).toBe(false);
+		expect(await standIn.serves()).toEqual([]);
+		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
+		// Nothing was served first.
+		const serves = (await standIn.calls()).flatMap((call) =>
+			'args' in call && call.args[0] === 'serve' && call.args[1] !== 'status'
+				? [call.args.join(' ')]
+				: []
+		);
+		expect(serves).toEqual([`serve --https=12321 http://127.0.0.1:${String(listener)}`]);
+
+		const again = await run(['tailscale', 'off', '--data-directory', data], data, who, standIn);
+		expect(again.stdout).toContain('diff delver was not on your tailnet.');
+		expect(existsSync(join(data, 'daemon.lock'))).toBe(false);
 	});
 
 	it('is only for the default data folder’s diff delver, and carries on for any other', async () => {
