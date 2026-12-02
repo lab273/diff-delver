@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../absolute-path.tiny.ts';
 import { parseServiceUnit, type ServiceUnit } from './service-unit.tiny.ts';
 import {
+	isOurService,
 	NO_SERVICE_VARIABLE,
 	passedVariables,
 	READY_FILE_VARIABLE,
 	serviceCommandLine,
+	serviceDescription,
 	startWayFor,
 	type StartFacts
 } from './user-service.ts';
@@ -123,7 +125,7 @@ describe('the command line that starts a service', () => {
 				'--unit=diff-delver-copy',
 				'--collect',
 				'--quiet',
-				'--description=diff delver',
+				'--description=diff delver, instance copy',
 				'--property=StandardOutput=append:/data/daemon.log',
 				'--property=StandardError=append:/data/daemon.log',
 				'--setenv=GITHUB_TOKEN',
@@ -137,5 +139,16 @@ describe('the command line that starts a service', () => {
 				'copy'
 			]
 		});
+	});
+});
+
+describe('which units are diff delver’s', () => {
+	it('knows its own by their description, and none of a name it did not start', () => {
+		expect(serviceDescription(unit('diff-delver'))).toBe('diff delver, instance default');
+		expect(isOurService(unit('diff-delver-main'), 'diff delver, instance main')).toBe(true);
+		// A unit someone made by hand, with the name an instance would have.
+		expect(isOurService(unit('diff-delver-main'), 'diff delver (main)')).toBe(false);
+		expect(isOurService(unit('diff-delver-main'), 'diff delver, instance other')).toBe(false);
+		expect(isOurService(unit('diff-delver'), '')).toBe(false);
 	});
 });

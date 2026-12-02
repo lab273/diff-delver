@@ -9,8 +9,10 @@
  *   its value from this program's environment, as systemd-run does), its output
  *   appended to the files `StandardOutput=append:` and `StandardError=append:`
  *   name, and records its process in `<name>.pid`;
- * - `systemctl --user show --property=LoadState|ActiveState --value <name>.service`:
- *   `loaded` and `active` while that process runs, else `not-found` and
+ * - `systemctl --user show --property=<name>... [--value] <name>.service`:
+ *   `LoadState`, `ActiveState` and `Description`, as `name=value` lines or,
+ *   with `--value`, the values alone: `loaded`, `active` and the description
+ *   it was started with while that process runs, else `not-found` and
  *   `inactive`, as for a unit collected once it ended;
  * - `systemctl --user stop <name>.service`: ends the process and waits for it.
  *
@@ -72,6 +74,18 @@ function claim(unit: string): boolean {
 	return false;
 }
 
+/** The description a unit was started with, written just after its name is claimed. */
+async function descriptionOf(unit: string): Promise<string> {
+	for (let tries = 0; ; tries += 1) {
+		try {
+			return readFileSync(join(folder, `${unit}.description`), 'utf8');
+		} catch (error) {
+			if (tries > 100) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+	}
+}
+
 if (which === 'run') {
 	const end = args.indexOf('--');
 	const options = args.slice(0, end);
@@ -98,6 +112,9 @@ if (which === 'run') {
 			error = option.slice('--property=StandardError=append:'.length);
 		}
 	}
+	const description =
+		options.find((arg) => arg.startsWith('--description='))?.slice('--description='.length) ?? '';
+	writeFileSync(join(folder, `${unit}.description`), description);
 	const [program = '', ...rest] = command;
 	const child = spawn(program, rest, {
 		detached: true,
@@ -112,16 +129,24 @@ if (which === 'run') {
 	const unit = (args.at(-1) ?? '').replace(/\.service$/, '');
 	const pid = pidOf(unit);
 	if (args.includes('show')) {
-		const property = args.find((arg) => arg.startsWith('--property='));
-		if (property === '--property=ActiveState' && set['failActiveState'] === true) {
+		const properties = args
+			.filter((arg) => arg.startsWith('--property='))
+			.map((arg) => arg.slice('--property='.length));
+		if (properties.includes('ActiveState') && set['failActiveState'] === true) {
 			process.stderr.write('Failed to connect to bus: Connection refused\n');
 			process.exit(1);
 		}
 		const loaded = pid !== undefined;
+		const values: Record<string, string> = {
+			LoadState: loaded && set['hideLoaded'] !== true ? 'loaded' : 'not-found',
+			ActiveState: loaded ? 'active' : 'inactive',
+			Description: loaded ? await descriptionOf(unit) : `${unit}.service`
+		};
+		const value = (name: string): string => values[name] ?? '';
 		process.stdout.write(
-			property === '--property=LoadState'
-				? `${loaded && set['hideLoaded'] !== true ? 'loaded' : 'not-found'}\n`
-				: `${loaded ? 'active' : 'inactive'}\n`
+			properties
+				.map((name) => (args.includes('--value') ? value(name) : `${name}=${value(name)}`))
+				.join('\n') + '\n'
 		);
 	} else if (args.includes('stop') && typeof pid === 'number') {
 		process.kill(pid, 'SIGTERM');

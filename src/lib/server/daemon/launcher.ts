@@ -201,13 +201,17 @@ async function spawnDaemon(
 	const logPath = join(dataDirectory, LOG_NAME);
 	try {
 		let started: { readonly signal: StartSignal; readonly pid: number | undefined } | undefined;
+		/** What the command says of how it started the daemon, besides what the daemon said. */
+		let said: string | undefined;
 		if (start.way === 'service') {
 			const asService = await startAsService(dataDirectory, entry, start, logPath);
 			if (asService.ok) started = asService.value;
 			else if (asService.error.kind === 'name-taken') {
 				return failed(describeServiceNotStarted(asService.error));
 			} else {
-				// systemd would not start it: started in the background instead, as before.
+				// systemd would not start it, or the name is someone else's: started in
+				// the background instead, as before.
+				if (asService.error.kind === 'not-ours') said = describeServiceNotStarted(asService.error);
 				await log.write(
 					logEntry(
 						systemClock.now(),
@@ -227,11 +231,13 @@ async function spawnDaemon(
 			);
 		}
 		switch (signal.kind) {
-			case 'ready':
+			case 'ready': {
+				const notices = [said, signal.notice].filter((text) => text !== undefined);
 				return ok({
 					pid: signal.pid ?? started.pid,
-					notice: signal.notice === undefined ? undefined : reviewerMessage(signal.notice)
+					notice: notices.length === 0 ? undefined : reviewerMessage(notices.join(' '))
 				});
+			}
 			case 'failed':
 				return failed(signal.message);
 		}
@@ -376,6 +382,8 @@ function describeServiceNotStarted(error: ServiceNotStarted): string {
 	switch (error.kind) {
 		case 'name-taken':
 			return `diff delver's service ${error.unit} is still there, and no diff delver of its data folder answered while the command waited for it. Stop it with systemctl --user stop ${error.unit}, then try again.`;
+		case 'not-ours':
+			return `A service of your session is already named ${error.unit} (“${error.description}”), and diff delver did not start it, so it is left as it is and diff delver runs without a service of its own. To give diff delver the name, rename that service; or use another instance with --instance.`;
 		case 'refused':
 			return `diff delver could not be started as the service ${error.unit} of your session${error.said === '' ? '' : ` (systemd said: ${error.said})`}.`;
 	}

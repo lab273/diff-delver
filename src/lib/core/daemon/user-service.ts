@@ -107,6 +107,22 @@ export function passedVariables(
 		.sort();
 }
 
+/**
+ * The description every service the command starts has, which is how a unit
+ * of that name is known to be one of diff delver's: `diff delver, instance
+ * <name>`, or `default`. A unit of the same name with another description,
+ * such as one a person made by hand, is never waited on or stopped.
+ */
+export function serviceDescription(unit: ServiceUnit): string {
+	const name = unit === 'diff-delver' ? 'default' : unit.slice('diff-delver-'.length);
+	return `diff delver, instance ${name}`;
+}
+
+/** Whether a unit with that description is one the command started for `unit`. */
+export function isOurService(unit: ServiceUnit, description: string): boolean {
+	return description === serviceDescription(unit);
+}
+
 export interface ServiceStart {
 	readonly unit: ServiceUnit;
 	/** The Node the command runs on, and the file it was run by, so the service is this same copy. */
@@ -138,7 +154,7 @@ export function serviceCommandLine(start: ServiceStart): {
 			`--unit=${start.unit}`,
 			'--collect',
 			'--quiet',
-			'--description=diff delver',
+			`--description=${serviceDescription(start.unit)}`,
 			`--property=StandardOutput=append:${start.log}`,
 			`--property=StandardError=append:${start.log}`,
 			...start.passed.map((name) => `--setenv=${name}`),

@@ -27,6 +27,7 @@ import {
 	versionOnDisk
 } from './launcher.ts';
 import type { DaemonStart } from './user-service.ts';
+import { serviceDescription } from '#lib/core/daemon/user-service.ts';
 import { lockfilePath, readLockfile } from './lockfile.ts';
 
 /** Any program that is not diff delver, running until the test finishes. */
@@ -240,13 +241,25 @@ describe('a daemon started as a systemd user service', () => {
 	});
 
 	/** A unit of the stand-in's, of the start's name, that runs and serves nothing, as another command's still starting. */
-	async function unitStarting(standIn: SystemdStandIn, start: DaemonStart): Promise<void> {
+	async function unitStarting(
+		standIn: SystemdStandIn,
+		start: DaemonStart,
+		description = start.way === 'service' ? serviceDescription(start.unit) : ''
+	): Promise<void> {
 		if (start.way !== 'service') throw new Error('not a service');
 		const unit = start.unit;
 		await new Promise<void>((resolve, reject) => {
 			execFile(
 				standIn.commands.run,
-				['--user', `--unit=${unit}`, '--', process.execPath, '-e', 'setTimeout(() => {}, 60000)'],
+				[
+					'--user',
+					`--unit=${unit}`,
+					`--description=${description}`,
+					'--',
+					process.execPath,
+					'-e',
+					'setTimeout(() => {}, 60000)'
+				],
 				(error) => {
 					if (error === null) resolve();
 					else reject(new Error(error.message));
@@ -303,6 +316,35 @@ describe('a daemon started as a systemd user service', () => {
 		).toBeGreaterThan(0);
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
 		expect((await readLockfile(dataDirectory)).kind).toBe('lock');
+	});
+
+	it('leaves a unit of its name that it did not start alone, says so, and runs in the background', async () => {
+		const dataDirectory = await tempDirectory();
+		onTestFinished(async () => {
+			await stopDaemon(dataDirectory);
+		});
+		const { start, standIn } = await asService(dataDirectory);
+		if (start.way !== 'service') throw new Error('not a service');
+		// A service someone made by hand, with the name this instance's would have.
+		await unitStarting(standIn, start, 'diff delver (main)');
+		const theirs = await standIn.pidOf(start.unit);
+		const built = await versionOnDisk(BUILT_COMMAND);
+		if (built === undefined) throw new Error('no version');
+		const began = Date.now();
+		const launched = await ensureDaemon(dataDirectory, built, BUILT_COMMAND, { start });
+		if (!launched.ok) throw new Error(describeLaunchError(launched.error));
+		expect(launched.value.notice).toMatch(
+			/already named diff-delver-launcher-test \(“diff delver \(main\)”\), and diff delver did not start it/
+		);
+		// Not waited on, nor stopped, nor asked to stop.
+		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
+		expect(await standIn.pidOf(start.unit)).toBe(theirs);
+		expect((await standIn.calls()).some((call) => call.args.includes('stop'))).toBe(false);
+		const lock = await readLockfile(dataDirectory);
+		expect(lock.kind === 'lock' ? lock.lock.pid : undefined).not.toBe(theirs);
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(
+			/in the background instead/
+		);
 	});
 
 	it('gives two commands starting it at once the one daemon', async () => {
