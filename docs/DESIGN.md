@@ -1410,12 +1410,13 @@ something it has no record of counts as served by something else. A page open on
 replaced and offers to reload, as on the machine.
 
 **Who gets in.** Anyone who reaches the machine on the tailnet from another
-device gets in with review access: reading, ticking, writing drafts, finishing
-a review, posting it to GitHub and deleting a Delve, with no entry code and no
-cookie, and as the same reviewer as the person on the machine, since diff delver
-has one. Tailscale has already decided who they are; the tailnet's own access
-rules, and whom the person shares the machine with, decide who may reach it. The
-second listener:
+device gets in with review access, with no entry code and no cookie: reading,
+ticking, writing drafts, finishing a review, posting it to GitHub and deleting a
+Delve, and opening something new to review in any repository the person's
+account can read, as the person can on the machine. They act as the same
+reviewer as the person on the machine, since diff delver has one. Tailscale has
+already decided who they are; the tailnet's own access rules, and whom the
+person shares the machine with, decide who may reach it. The second listener:
 
 - answers only requests whose `Host` is the machine's tailnet name with port
   12321, as Tailscale sends it, and refuses any other, so a page elsewhere cannot
@@ -1433,8 +1434,9 @@ second listener:
   with no cookie the origin is all that stops another site's page from making
   changes; pages still cannot be framed by another site;
 - serves the website and its API, never `/mcp`, and never what gives out an
-  entry code or asks for a window to be opened, which it refuses rather than
-  hides; an entry code or a token in a request is ignored there;
+  entry code, asks for a window to be opened or stops the daemon, which it
+  refuses rather than hides, by the route the request reaches however its path
+  is written; an entry code, a token or a cookie in a request is ignored there;
 - on Linux, refuses a connection that the system's table of connections does not
   show as made by the account `tailscaled` runs as, so another account on the
   machine cannot pose as the tailnet by connecting to the listener itself. Where
