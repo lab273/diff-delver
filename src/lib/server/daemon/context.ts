@@ -18,6 +18,11 @@ import type { ReportService } from '../reports/index.ts';
 import type { DaemonLog } from './daemon-log.ts';
 
 export interface DaemonContext {
+	/**
+	 * Where the request came in: on the machine's own listener, or on the one
+	 * Tailscale passes the tailnet's requests to (`tailnet-listener.ts`).
+	 */
+	readonly reach: 'machine' | 'tailnet';
 	readonly service: ReportService;
 	readonly clock: Clock;
 	/** Where the daemon writes what it has to say, each line with its time (`daemon-log.ts`). */

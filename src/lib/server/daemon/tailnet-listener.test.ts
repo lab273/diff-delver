@@ -1,0 +1,315 @@
+import { describe, expect, it } from 'vitest';
+import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
+import { parseIpAddress, type IpAddress } from '#lib/core/daemon/ip-address.tiny.ts';
+import { parseTailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
+import {
+	defineFixture,
+	tempDirectory,
+	useFixture
+} from '../../../../tests/support/fixture-repos.ts';
+import {
+	clientOf,
+	rawRequest,
+	testDaemon,
+	type RawResponse
+} from '../../../../tests/support/daemons.ts';
+import { value } from '../../../../tests/support/git-source-helpers.ts';
+import type { RunningDaemon } from './daemon.ts';
+import { ACCOUNT_CHECK_BLIND, daemonAccount, type TailnetOptions } from './tailnet-listener.ts';
+
+const edited = defineFixture('tailnet-edited', async (repo) => {
+	await repo.write('src/a.ts', 'export const a = 1;\n');
+	await repo.commit('base');
+	await repo.write('src/a.ts', 'export const a = 2;\n');
+});
+
+const NAME = 'laptop.example-tailnet.ts.net';
+const HOST = `${NAME}:12321`;
+const ORIGIN = `https://${HOST}`;
+/** Another device of the tailnet, as Tailscale says it in X-Forwarded-For. */
+const DEVICE = '100.101.102.103';
+const OWN = '100.100.1.1';
+
+function ip(text: string): IpAddress {
+	const parsed = parseIpAddress(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function account(id: number): AccountId {
+	const parsed = parseAccountId(id);
+	if (!parsed.ok) throw new Error(String(id));
+	return parsed.value;
+}
+
+/** The account running the test, which makes every connection the test makes. */
+function testAccount(): AccountId {
+	const id = daemonAccount();
+	if (id === undefined) throw new Error('These tests need a system with accounts.');
+	return account(id);
+}
+
+function tailnet(changes: Partial<TailnetOptions> = {}): TailnetOptions {
+	const name = parseTailnetName(NAME);
+	if (!name.ok) throw new Error(NAME);
+	return {
+		name: name.value,
+		ownAddresses: [ip(OWN), ip('fd7a:115c:a1e0::1')],
+		account: testAccount(),
+		...changes
+	};
+}
+
+/** What Tailscale sends with a request from another device. */
+const THROUGH_TAILSCALE = {
+	host: HOST,
+	'x-forwarded-host': HOST,
+	'x-forwarded-for': DEVICE,
+	'x-forwarded-proto': 'https'
+} as const;
+
+function portOf(daemon: RunningDaemon): number {
+	const port = daemon.tailnetPort();
+	if (port === undefined) throw new Error('not serving on the tailnet');
+	return port;
+}
+
+function fromDevice(
+	daemon: RunningDaemon,
+	options: {
+		readonly method?: string;
+		readonly path: string;
+		readonly headers?: Readonly<Record<string, string>>;
+		readonly body?: string;
+	}
+): Promise<RawResponse> {
+	return rawRequest(portOf(daemon), {
+		...options,
+		headers: { ...THROUGH_TAILSCALE, ...options.headers }
+	});
+}
+
+/** What the layout tells every page of whether its browser may write the drafts. */
+function canReviewOn(page: RawResponse): unknown {
+	const parsed: unknown = JSON.parse(page.body);
+	if (typeof parsed !== 'object' || parsed === null || !('nodes' in parsed)) return undefined;
+	const nodes = parsed.nodes;
+	if (!Array.isArray(nodes)) return undefined;
+	const layout: unknown = nodes[0];
+	if (typeof layout !== 'object' || layout === null || !('data' in layout)) return undefined;
+	const data = layout.data;
+	if (!Array.isArray(data)) return undefined;
+	const keys: unknown = data[0];
+	if (typeof keys !== 'object' || keys === null || !('canReview' in keys)) return undefined;
+	const at = keys.canReview;
+	return typeof at === 'number' ? data[at] : undefined;
+}
+
+async function openedDelve(daemon: RunningDaemon): Promise<{ id: string; version: number }> {
+	const repo = await useFixture(edited);
+	const opened = value(await clientOf(daemon).start({ directory: repo.dir }));
+	if (opened.kind !== 'opened') throw new Error(opened.kind);
+	return { id: opened.diff.id, version: opened.diff.version };
+}
+
+function comment(version: number, body: string): string {
+	return JSON.stringify({
+		kind: 'comment',
+		version,
+		anchor: { path: 'src/a.ts', side: 'new', first: 1, last: 1 },
+		body
+	});
+}
+
+describe('the tailnet listener', () => {
+	it('lets another device read and write the drafts with no cookie and no code', async () => {
+		const lines: string[] = [];
+		const daemon = await testDaemon({
+			tailnet: tailnet(),
+			log: (...parts) => lines.push(parts.join(' '))
+		});
+		expect(daemon.tailnetPort()).not.toBe(daemon.port);
+		expect(lines).toContain(
+			`diff delver is serving on the tailnet at ${ORIGIN}, through 127.0.0.1:${String(portOf(daemon))}.`
+		);
+		const { id, version } = await openedDelve(daemon);
+
+		const page = await fromDevice(daemon, { path: `/diffs/${id}` });
+		expect(page.status).toBe(200);
+		expect(page.headers['set-cookie']).toBeUndefined();
+		expect(page.headers['x-frame-options']).toBe('DENY');
+		const data = await fromDevice(daemon, { path: `/diffs/${id}/__data.json` });
+		expect(canReviewOn(data)).toBe(true);
+
+		const saved = await fromDevice(daemon, {
+			method: 'POST',
+			path: `/api/diffs/${id}/comments`,
+			headers: { origin: ORIGIN, 'content-type': 'application/json' },
+			body: comment(version, 'Written on the tablet.')
+		});
+		expect(saved.status).toBe(201);
+		const drafts = await fromDevice(daemon, { path: `/api/diffs/${id}/comments` });
+		expect(drafts.status).toBe(200);
+		expect(drafts.body).toContain('Written on the tablet.');
+	});
+
+	it('honours no token, cookie or entry code, and gives none out', async () => {
+		const daemon = await testDaemon({ tailnet: tailnet() });
+		const { id } = await openedDelve(daemon);
+		// Ignored: the request is served as any other from the tailnet, with review access.
+		const withToken = await fromDevice(daemon, {
+			path: `/diffs/${id}/__data.json`,
+			headers: { authorization: 'Bearer nonsense', cookie: 'diff-delver-review-x=nonsense' }
+		});
+		expect(withToken.status).toBe(200);
+		expect(canReviewOn(withToken)).toBe(true);
+		// An entry code is not taken up there: it still lets a browser in on the machine.
+		const code = daemon.entryCode();
+		const entered = await fromDevice(daemon, { path: `/diffs/${id}?entry=${code}` });
+		expect(entered.status).toBe(200);
+		expect(entered.headers['set-cookie']).toBeUndefined();
+		const onMachine = await rawRequest(daemon.port, { path: `/?entry=${code}` });
+		expect(onMachine.status).toBe(303);
+		// Nothing that gives out a code, opens a window or stops the daemon, even for the command's token.
+		for (const path of ['/api/entry', '/api/review-window', '/api/daemon/stop', '/mcp']) {
+			const refused = await fromDevice(daemon, {
+				method: 'POST',
+				path,
+				headers: {
+					origin: ORIGIN,
+					authorization: `Bearer ${path === '/mcp' ? daemon.mcpToken : daemon.token}`,
+					'content-type': 'application/json'
+				},
+				body: '{}'
+			});
+			expect(refused.status, path).toBe(403);
+			expect(JSON.parse(refused.body), path).toMatchObject({ error: { kind: 'Refused' } });
+		}
+		expect((await rawRequest(daemon.port, { path: '/api/daemon' })).status).toBe(403);
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+	});
+
+	it('refuses what did not come through Tailscale from another device', async () => {
+		const lines: string[] = [];
+		const daemon = await testDaemon({
+			tailnet: tailnet(),
+			log: (...parts) => lines.push(parts.join(' '))
+		});
+		const { id, version } = await openedDelve(daemon);
+		const path = `/diffs/${id}`;
+
+		const otherHost = await fromDevice(daemon, { path, headers: { host: 'evil.example:12321' } });
+		expect(otherHost.status).toBe(421);
+		expect(otherHost.body).not.toContain(NAME);
+		const otherForwarded = await fromDevice(daemon, {
+			path,
+			headers: { 'x-forwarded-host': 'evil.example:12321' }
+		});
+		expect(otherForwarded.status).toBe(421);
+
+		for (const from of [undefined, '127.0.0.1', '192.168.1.20', OWN]) {
+			const headers: Record<string, string> = { ...THROUGH_TAILSCALE };
+			if (from === undefined) delete headers['x-forwarded-for'];
+			else headers['x-forwarded-for'] = from;
+			const refused = await rawRequest(portOf(daemon), { path, headers });
+			expect(refused.status, String(from)).toBe(403);
+			expect(refused.body, String(from)).toContain('http://127.0.0.1:12321');
+		}
+
+		for (const origin of [undefined, 'https://evil.example', `http://${HOST}`]) {
+			const refused = await fromDevice(daemon, {
+				method: 'POST',
+				path: `/api/diffs/${id}/comments`,
+				headers: {
+					'content-type': 'application/json',
+					...(origin === undefined ? {} : { origin })
+				},
+				body: comment(version, 'From another site.')
+			});
+			expect(refused.status, String(origin)).toBe(403);
+		}
+		const drafts = await fromDevice(daemon, { path: `/api/diffs/${id}/comments` });
+		expect(drafts.body).not.toContain('From another site.');
+
+		// Each kind of refusal is logged, and only once in a while, however many come.
+		const refusals = lines.filter((line) => line.includes('refused a request on the tailnet'));
+		expect(refusals).toHaveLength(3);
+	});
+
+	it('leaves the machine’s own listener as it was', async () => {
+		const daemon = await testDaemon({ tailnet: tailnet() });
+		const { id } = await openedDelve(daemon);
+		const asTailnet = await rawRequest(daemon.port, {
+			path: `/diffs/${id}`,
+			headers: { 'x-forwarded-for': DEVICE }
+		});
+		expect(asTailnet.status).toBe(403);
+		const tailnetHost = await rawRequest(daemon.port, {
+			path: `/diffs/${id}`,
+			headers: THROUGH_TAILSCALE
+		});
+		expect(tailnetHost.status).toBe(421);
+	});
+
+	describe('serves only connections made by the account Tailscale runs as', () => {
+		it('and refuses one made by any other account', async () => {
+			const daemon = await testDaemon({
+				tailnet: tailnet({ account: account(testAccount() + 1) })
+			});
+			const refused = await fromDevice(daemon, { path: '/' });
+			expect(refused.status).toBe(403);
+			expect(refused.body).toContain('did not come through Tailscale');
+			expect(refused.body).toContain('http://127.0.0.1:12321');
+		});
+
+		it('and refuses every connection where the system cannot say who made it', async () => {
+			const daemon = await testDaemon({
+				tailnet: tailnet({ connectionTables: await tempDirectory() })
+			});
+			const refused = await fromDevice(daemon, { path: '/' });
+			expect(refused.status).toBe(403);
+			expect(refused.body).toContain('did not come through Tailscale');
+		});
+
+		it('and says once when that account is the person’s own, so it tells nothing apart', async () => {
+			const lines: string[] = [];
+			await testDaemon({ tailnet: tailnet(), log: (...parts) => lines.push(parts.join(' ')) });
+			expect(lines.filter((line) => line === ACCOUNT_CHECK_BLIND)).toHaveLength(1);
+			const other: string[] = [];
+			await testDaemon({
+				tailnet: tailnet({ account: account(testAccount() + 1) }),
+				log: (...parts) => other.push(parts.join(' '))
+			});
+			expect(other).not.toContain(ACCOUNT_CHECK_BLIND);
+		});
+	});
+
+	it('starts and stops on a running daemon, and stops with it', async () => {
+		const lines: string[] = [];
+		const daemon = await testDaemon({ log: (...parts) => lines.push(parts.join(' ')) });
+		expect(daemon.tailnetPort()).toBeUndefined();
+		const first = value(await daemon.serveOnTailnet(tailnet()));
+		expect(daemon.tailnetPort()).toBe(first);
+		expect((await fromDevice(daemon, { path: '/' })).status).toBe(200);
+
+		// Served again with other settings, at another listener; the first is closed.
+		const second = value(await daemon.serveOnTailnet(tailnet({ ownAddresses: [ip(DEVICE)] })));
+		expect(second).not.toBe(first);
+		await expect(rawRequest(first, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
+		expect((await fromDevice(daemon, { path: '/' })).status).toBe(403);
+
+		await daemon.stopServingOnTailnet();
+		expect(daemon.tailnetPort()).toBeUndefined();
+		await expect(rawRequest(second, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
+		expect(
+			lines.filter((line) => line === 'diff delver stopped serving on the tailnet.')
+		).toHaveLength(2);
+		// The machine's listener is untouched.
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+
+		const third = value(await daemon.serveOnTailnet(tailnet()));
+		await daemon.stop();
+		await expect(rawRequest(third, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
+		expect((await daemon.serveOnTailnet(tailnet())).ok).toBe(false);
+	});
+});

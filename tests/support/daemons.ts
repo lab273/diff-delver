@@ -23,6 +23,8 @@ import {
 	type RunningDaemon
 } from '#lib/server/daemon/daemon.ts';
 import type { Result } from '#lib/core/result.ts';
+import type { DaemonLog } from '#lib/server/daemon/daemon-log.ts';
+import type { TailnetOptions } from '#lib/server/daemon/tailnet-listener.ts';
 import { tempDirectory } from './fixture-repos.ts';
 import { reviewer, type Reviewer } from './reviewer-git.ts';
 
@@ -50,6 +52,10 @@ export interface TestDaemonOptions {
 	readonly github?: GitHubAccess;
 	/** The port the daemon tries first: one the test chose free, never the command's `STABLE_PORT`. */
 	readonly preferredPort?: PortNumber;
+	/** Where the daemon writes what it has to say; by default its standard error. */
+	readonly log?: DaemonLog;
+	/** Serving on a tailnet from the start, with a name and an account the test gives. */
+	readonly tailnet?: TailnetOptions;
 }
 
 /** Starts a daemon, or says why it could not; one that starts is stopped when the test finishes. */
@@ -72,7 +78,9 @@ export async function tryStartDaemon(
 		...(options.openBrowser === undefined ? {} : { openBrowser: options.openBrowser }),
 		...(options.machine === undefined ? {} : { machine: options.machine }),
 		...(options.github === undefined ? {} : { github: options.github }),
-		...(options.preferredPort === undefined ? {} : { preferredPort: options.preferredPort })
+		...(options.preferredPort === undefined ? {} : { preferredPort: options.preferredPort }),
+		...(options.log === undefined ? {} : { log: options.log }),
+		...(options.tailnet === undefined ? {} : { tailnet: options.tailnet })
 	});
 	if (started.ok) {
 		const daemon = started.value;

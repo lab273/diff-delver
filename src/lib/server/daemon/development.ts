@@ -26,6 +26,7 @@ async function make(): Promise<DaemonContext> {
 	const service = await ReportService.open({ dataDirectory, clock: systemClock, ids: randomIds });
 	if (!service.ok) throw new Error(describeReportError(service.error));
 	return {
+		reach: 'machine',
 		service: service.value,
 		isReviewBrowser: () => true,
 		isCommand: () => true,

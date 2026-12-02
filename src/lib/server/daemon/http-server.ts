@@ -15,6 +15,7 @@ import {
 	type GateSettings,
 	type Refusal
 } from '#lib/core/daemon/request-gate.ts';
+import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { AppHandler } from './app-handler.ts';
 import type { DaemonLog } from './daemon-log.ts';
 
@@ -38,9 +39,19 @@ function escapeHtml(text: string): string {
 		.replaceAll('"', '&quot;');
 }
 
+/** What a refused page or API call says, and the one thing to type, with where. */
+export interface RefusalWords {
+	readonly title: ReviewerMessage;
+	readonly message: ReviewerMessage;
+	readonly hint: { readonly where: string; readonly code: string };
+}
+
+/** The hint on a refusal from the listener on the machine. */
+const IN_A_TERMINAL = { where: 'In a terminal, in your repository:', code: 'diff-delver' } as const;
+
 /** A whole page, with its own styles, since a refused browser gets none of the app's files. */
-export function refusalPage(refusal: Refusal): string {
-	const { title, message } = describeRefusal(refusal);
+export function refusalPage(words: RefusalWords): string {
+	const { title, message, hint } = words;
 	return `<!doctype html>
 <html lang="en">
 <head>
@@ -57,14 +68,14 @@ code { font-family: ui-monospace, monospace; }
 <main>
 <h1>${escapeHtml(title)}</h1>
 <p>${escapeHtml(message)}</p>
-<p>In a terminal, in your repository: <code>diff-delver</code></p>
+<p>${escapeHtml(hint.where)} <code>${escapeHtml(hint.code)}</code></p>
 </main>
 </body>
 </html>
 `;
 }
 
-function header(req: IncomingMessage, name: string): string | undefined {
+export function header(req: IncomingMessage, name: string): string | undefined {
 	const value = req.headers[name];
 	return Array.isArray(value) ? value[0] : value;
 }
@@ -109,12 +120,16 @@ function enter(
 	res.end();
 }
 
-function refuse(req: IncomingMessage, res: ServerResponse, refusal: Refusal): void {
-	const status = refusalStatus(refusal);
+/** Answers a refused request: JSON for the API and MCP, a page for anything else. */
+export function answerRefusal(
+	req: IncomingMessage,
+	res: ServerResponse,
+	status: number,
+	words: RefusalWords
+): void {
 	const api = (req.url ?? '').startsWith('/api/') || isMcpTarget(req.url ?? '');
 	if (api) {
-		const { message } = describeRefusal(refusal);
-		const body: ApiErrorBody = { error: { kind: 'Refused', message } };
+		const body: ApiErrorBody = { error: { kind: 'Refused', message: words.message } };
 		res.writeHead(status, { 'content-type': 'application/json' });
 		res.end(JSON.stringify(body));
 		return;
@@ -125,7 +140,19 @@ function refuse(req: IncomingMessage, res: ServerResponse, refusal: Refusal): vo
 		// The page is whole in itself: its own styles, nothing else.
 		'content-security-policy': REFUSAL_POLICY
 	});
-	res.end(refusalPage(refusal));
+	res.end(refusalPage(words));
+}
+
+function refuse(req: IncomingMessage, res: ServerResponse, refusal: Refusal): void {
+	answerRefusal(req, res, refusalStatus(refusal), {
+		...describeRefusal(refusal),
+		hint: IN_A_TERMINAL
+	});
+}
+
+/** Sets the headers every answer of the daemon carries, on either listener. */
+export function setAlwaysHeaders(res: ServerResponse): void {
+	for (const [name, value] of Object.entries(ALWAYS)) res.setHeader(name, value);
 }
 
 /** What answers requests to `/mcp` that the gate let in. */
@@ -138,7 +165,7 @@ export function daemonServer(
 	mcp?: McpHandler
 ): Server {
 	return createServer((req, res) => {
-		for (const [name, value] of Object.entries(ALWAYS)) res.setHeader(name, value);
+		setAlwaysHeaders(res);
 		const gate = settings();
 		if (gate === undefined) {
 			res.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
