@@ -32,6 +32,7 @@
  * listener from the system's tables of connections (`connection-table.ts`);
  * its refusals are described here with the others.
  */
+import { TAILSCALE_COMMAND } from '../cli/command-line.ts';
 import { STABLE_PORT } from './stable-port.ts';
 import type { Clock } from '../clock.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
@@ -243,7 +244,7 @@ export function describeTailnetRefusal(refusal: TailnetRefusal): {
 			return {
 				title: reviewerMessage('Open diff delver by its tailnet address'),
 				message: reviewerMessage(
-					'On your tailnet, diff delver answers only at the address its command prints, which starts with https:// and ends with :12321. Run diff-delver tailscale on the computer it runs on to see it.'
+					`On your tailnet, diff delver answers only at the address its command prints, which starts with https:// and ends with :12321. Run ${TAILSCALE_COMMAND} on the computer it runs on to see it.`
 				),
 				onThisComputer: false
 			};
@@ -284,7 +285,7 @@ export function describeTailnetRefusal(refusal: TailnetRefusal): {
 			return {
 				title: reviewerMessage('diff delver is not on your tailnet now'),
 				message: reviewerMessage(
-					'diff delver has stopped serving on your tailnet. On the computer it runs on, run diff-delver tailscale to see why, and diff-delver --tailscale to serve it there again.'
+					`diff delver has stopped serving on your tailnet. On the computer it runs on, run ${TAILSCALE_COMMAND} to see why, and diff-delver --tailscale to serve it there again.`
 				),
 				onThisComputer: false
 			};

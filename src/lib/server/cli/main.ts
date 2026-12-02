@@ -51,6 +51,9 @@ import { versionWithCommit } from '#lib/core/build-identity.ts';
 import { copyOf, dataDirectoryToName } from '#lib/core/agent-setup/agent-server.ts';
 import { anyFailed, describeSetup, describeUndo } from '#lib/core/agent-setup/setup-words.ts';
 import { setUpAgents, undoAgents } from './setup.ts';
+import { describeTailnetChange, describeTailnetState } from '#lib/core/tailscale/tailnet-state.ts';
+import { describeTailscaleProblem, tailscaleOfferedOn } from '#lib/core/tailscale/tailscale.ts';
+import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -195,6 +198,111 @@ async function serve(
 	return 0;
 }
 
+/**
+ * Why serving on the tailnet is not offered on this system, said before
+ * anything is asked of the daemon, or undefined where it is (DESIGN 9.2).
+ */
+function tailnetNotOffered(): ReviewerMessage | undefined {
+	return tailscaleOfferedOn(process.platform)
+		? undefined
+		: describeTailscaleProblem({ kind: 'not-offered', platform: process.platform });
+}
+
+/**
+ * `--tailscale`: asks the daemon to serve on the tailnet too, and says what
+ * became of it. Whatever it was, the command carries on as it would without
+ * the flag.
+ */
+async function turnOnTailnet(client: ApiClient, describe: DescribeApiError): Promise<void> {
+	const notOffered = tailnetNotOffered();
+	if (notOffered !== undefined) {
+		terminal.print(`${notOffered} diff delver carries on without your tailnet.`);
+		return;
+	}
+	const changed = await client.changeTailnet(true);
+	if (!changed.ok) {
+		terminal.printError(describe(changed.error));
+		return;
+	}
+	for (const line of describeTailnetChange(changed.value)) terminal.print(line);
+}
+
+/** `diff-delver tailscale`, and with `off`, `diff-delver tailscale off`. */
+async function tailscaleCommand(
+	dataDirectory: AbsolutePath,
+	off: boolean,
+	entry: string
+): Promise<number> {
+	const notOffered = tailnetNotOffered();
+	if (notOffered !== undefined) {
+		terminal.print(notOffered);
+		return 0;
+	}
+	const daemon = await daemonFor(dataDirectory, entry);
+	if (daemon === undefined) return 1;
+	const { client, describe } = daemon;
+	if (off) {
+		const changed = await client.changeTailnet(false);
+		if (!changed.ok) {
+			terminal.printError(describe(changed.error));
+			return 1;
+		}
+		for (const line of describeTailnetChange(changed.value)) terminal.print(line);
+		return 0;
+	}
+	const state = await client.tailnetState();
+	if (!state.ok) {
+		terminal.printError(describe(state.error));
+		return 1;
+	}
+	for (const line of describeTailnetState(state.value)) terminal.print(line);
+	return 0;
+}
+
+/**
+ * The daemon of `dataDirectory`, started or replaced as needed, after saying
+ * which it found; undefined, having said why, when there is none to be had.
+ */
+async function daemonFor(
+	dataDirectory: AbsolutePath,
+	entry: string
+): Promise<
+	| {
+			readonly client: ApiClient;
+			readonly origin: string;
+			readonly describe: DescribeApiError;
+	  }
+	| undefined
+> {
+	const launched = await ensureDaemon(dataDirectory, codeVersion(), entry);
+	if (!launched.ok) {
+		terminal.printError(describeLaunchError(launched.error));
+		return undefined;
+	}
+	const { connection, found, notice } = launched.value;
+	switch (found.kind) {
+		case 'own':
+			break;
+		case 'replaced':
+			terminal.print(
+				describeReplacedDaemon(found.version, codeVersion(), found.port === connection.port)
+			);
+			break;
+		case 'newer':
+			terminal.print(describeNewerDaemon(found.version, codeVersion(), entry));
+			break;
+		case 'database-newer':
+			terminal.print(describeDatabaseNewer(found.version, codeVersion(), entry));
+			break;
+	}
+	if (notice !== undefined) terminal.print(notice);
+	return {
+		client: new ApiClient({ fetch, base: connection.origin, token: connection.token }),
+		origin: connection.origin,
+		describe: describerFor(found, codeVersion(), entry)
+	};
+}
+
 /** What to do when the browser was asked to open the page and none appeared. */
 const NO_BROWSER =
 	'If no browser window appeared, run diff-delver again with --no-open, and open the address it prints yourself.';
@@ -247,6 +355,7 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'stop':
 		case 'mcp':
 		case 'setup':
+		case 'tailscale':
 		case 'start':
 		case 'open':
 		case 'choose':
@@ -260,6 +369,8 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 	switch (command.kind) {
 		case 'setup':
 			return setUp(dataDirectory.value, command.undo, entry);
+		case 'tailscale':
+			return tailscaleCommand(dataDirectory.value, command.off, entry);
 		case 'serve':
 			return serve(dataDirectory.value, process.send !== undefined, entry);
 		case 'mcp': {
@@ -311,37 +422,17 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 				);
 				return 1;
 			}
-			const launched = await ensureDaemon(dataDirectory.value, codeVersion(), entry);
-			if (!launched.ok) {
-				terminal.printError(describeLaunchError(launched.error));
-				return 1;
-			}
-			const { connection, found, notice } = launched.value;
-			switch (found.kind) {
-				case 'own':
-					break;
-				case 'replaced':
-					terminal.print(
-						describeReplacedDaemon(found.version, codeVersion(), found.port === connection.port)
-					);
-					break;
-				case 'newer':
-					terminal.print(describeNewerDaemon(found.version, codeVersion(), entry));
-					break;
-				case 'database-newer':
-					terminal.print(describeDatabaseNewer(found.version, codeVersion(), entry));
-					break;
-			}
-			if (notice !== undefined) terminal.print(notice);
-			const describe = describerFor(found, codeVersion(), entry);
-			const client = new ApiClient({ fetch, base: connection.origin, token: connection.token });
+			const daemon = await daemonFor(dataDirectory.value, entry);
+			if (daemon === undefined) return 1;
+			const { client, origin, describe } = daemon;
+			if (invocation.tailscale) await turnOnTailnet(client, describe);
 			const outcome =
 				command.kind === 'start'
 					? await startOutcome(client, directory.value, describe)
 					: command.kind === 'choose'
 						? await chooseOutcome(client, directory.value, describe)
 						: await openOutcome(client, directory.value, command.source, describe);
-			return show(client, connection.origin, outcome, invocation.noOpen, describe);
+			return show(client, origin, outcome, invocation.noOpen, describe);
 		}
 	}
 }

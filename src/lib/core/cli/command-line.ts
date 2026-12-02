@@ -23,6 +23,8 @@ export type Command =
 	| { readonly kind: 'mcp' }
 	/** Connects the coding agents on this machine to this copy, or with `undo` takes that out (DESIGN 3). */
 	| { readonly kind: 'setup'; readonly undo: boolean }
+	/** Says whether diff delver is on the person's tailnet, or with `off` turns that off (DESIGN 9.2). */
+	| { readonly kind: 'tailscale'; readonly off: boolean }
 	| { readonly kind: 'help' }
 	| { readonly kind: 'version' };
 
@@ -32,7 +34,12 @@ export interface Invocation {
 	readonly noOpen: boolean;
 	/** The data folder as given, relative to the folder the command runs in, or undefined for the default. */
 	readonly dataDirectory: string | undefined;
+	/** Serve on the person's tailnet too, from now on (`--tailscale`, DESIGN 9.2). */
+	readonly tailscale: boolean;
 }
+
+/** What the command that says whether diff delver is on the tailnet is called, as pages and messages name it. */
+export const TAILSCALE_COMMAND = 'diff-delver tailscale';
 
 /** The environment variable that names the data folder, when `--data-directory` is not given. */
 export const DATA_DIRECTORY_VARIABLE = 'DIFF_DELVER_DATA_DIRECTORY';
@@ -50,12 +57,24 @@ export type CommandLineError =
 	| { readonly kind: 'MissingOptionValue'; readonly option: string }
 	/** `--undo` with a command other than setup. */
 	| { readonly kind: 'UndoWithoutSetup' }
+	/** `--tailscale` with a command that opens nothing. */
+	| { readonly kind: 'TailscaleNotHere'; readonly command: (typeof COMMANDS)[number] }
 	| {
 			readonly kind: 'InvalidSource';
 			readonly message: ReviewerMessage;
 	  };
 
-const COMMANDS = ['open', 'choose', 'serve', 'stop', 'mcp', 'setup', 'help', 'version'] as const;
+const COMMANDS = [
+	'open',
+	'choose',
+	'serve',
+	'stop',
+	'mcp',
+	'setup',
+	'tailscale',
+	'help',
+	'version'
+] as const;
 
 /** Reads the arguments after the program's name. */
 export function parseCommandLine(args: readonly string[]): Result<Invocation, CommandLineError> {
@@ -64,6 +83,7 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 	let help = false;
 	let version = false;
 	let undo = false;
+	let tailscale = false;
 	const words: string[] = [];
 	let onlyWords = false;
 	for (let i = 0; i < args.length; i += 1) {
@@ -84,6 +104,8 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 			version = true;
 		} else if (arg === '--undo') {
 			undo = true;
+		} else if (arg === '--tailscale') {
+			tailscale = true;
 		} else if (arg === '--data-directory') {
 			const next = args[i + 1];
 			if (next === undefined || next === '') {
@@ -103,7 +125,7 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 		}
 	}
 	const done = (command: Command): Result<Invocation, CommandLineError> =>
-		ok({ command, noOpen, dataDirectory });
+		ok({ command, noOpen, dataDirectory, tailscale });
 	if (help) return done({ kind: 'help' });
 	if (version) return done({ kind: 'version' });
 
@@ -112,6 +134,10 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 	const known = COMMANDS.find((name) => name === first);
 	if (known === undefined) return err({ kind: 'UnknownCommand', word: first });
 	if (undo && known !== 'setup') return err({ kind: 'UndoWithoutSetup' });
+	// Only what opens something turns the tailnet on as it does so.
+	if (tailscale && known !== 'open' && known !== 'choose') {
+		return err({ kind: 'TailscaleNotHere', command: known });
+	}
 	switch (known) {
 		case 'open': {
 			const [source, ...extra] = rest;
@@ -130,6 +156,12 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 				return err({ kind: 'ExtraArgument', command: known, argument: rest[0] });
 			}
 			return done({ kind: 'setup', undo });
+		case 'tailscale': {
+			const [word, ...extra] = rest;
+			const argument = word !== undefined && word !== 'off' ? word : extra[0];
+			if (argument !== undefined) return err({ kind: 'ExtraArgument', command: known, argument });
+			return done({ kind: 'tailscale', off: word === 'off' });
+		}
 		case 'choose':
 		case 'serve':
 		case 'stop':
@@ -153,6 +185,8 @@ function describeExtraArgument(command: (typeof COMMANDS)[number], argument: str
 			return `diff delver did not expect "${argument}" there. To open a range, write it as one word, such as main...feature-x. ${SEE_HELP}`;
 		case 'choose':
 			return `diff-delver choose did not expect "${argument}" after it: it takes nothing. It shows the branches and commits of the repository whose folder you run it in, so change to that folder first. To open a commit or a range directly, use diff-delver open.`;
+		case 'tailscale':
+			return `${TAILSCALE_COMMAND} did not expect "${argument}" after it: it takes nothing, to say whether diff delver is on your tailnet, or off, to stop serving it there. To turn it on, run diff-delver --tailscale.`;
 		case 'serve':
 		case 'stop':
 		case 'mcp':
@@ -186,6 +220,12 @@ export function describeCommandLineError(error: CommandLineError): ReviewerMessa
 			return reviewerMessage(
 				`--undo goes with diff-delver setup: diff-delver setup --undo takes out what setup put in. ${SEE_HELP}`
 			);
+		case 'TailscaleNotHere':
+			return reviewerMessage(
+				error.command === 'mcp'
+					? 'diff-delver mcp never takes --tailscale, since agents run beside diff delver. To serve diff delver on your tailnet, run diff-delver --tailscale in a terminal.'
+					: `--tailscale goes with diff-delver alone, or with a command that opens something, such as diff-delver open HEAD --tailscale. To see whether diff delver is on your tailnet, run ${TAILSCALE_COMMAND}.`
+			);
 		case 'InvalidSource':
 			return error.message;
 	}
@@ -212,6 +252,9 @@ Usage:
                               server and its skill to each one it finds, and
                               says what it did. Run it once. With --undo, takes
                               out what it put in.
+  diff-delver tailscale       Say whether diff delver is served on your tailnet
+                              too, and its address there. With off, stop
+                              serving it there.
   diff-delver mcp             For coding agents: an MCP server on standard input
                               and output, which lets an agent sort the diff into
                               sections for you. diff-delver setup adds it to your
@@ -223,6 +266,10 @@ Usage:
 Options:
   --no-open                   Print the address instead of opening a browser.
                               The address works once.
+  --tailscale                 Serve diff delver on your Tailscale network, your
+                              tailnet, too, from now on, so your other devices
+                              can open it. With diff-delver alone or a command
+                              that opens something.
   --data-directory <folder>   Keep diff delver's data in this folder. The
                               ${DATA_DIRECTORY_VARIABLE} environment variable does
                               the same.

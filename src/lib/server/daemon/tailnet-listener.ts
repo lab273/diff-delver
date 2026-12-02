@@ -29,6 +29,7 @@ import type { Socket } from 'node:net';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { AccountId } from '#lib/core/account-id.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
+import { TAILSCALE_COMMAND } from '#lib/core/cli/command-line.ts';
 import {
 	connectionOwner,
 	parseConnectionTable,
@@ -180,7 +181,7 @@ export function tailnetServer(
 			// Never the tailnet name, which a page that reached the listener by another name must not learn.
 			hint: onThisComputer
 				? { where: 'On this computer:', code: ON_THIS_COMPUTER }
-				: { where: 'On the computer diff delver runs on:', code: 'diff-delver tailscale' }
+				: { where: 'On the computer diff delver runs on:', code: TAILSCALE_COMMAND }
 		});
 	};
 

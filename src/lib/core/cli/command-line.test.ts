@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { describeCommandLineError, HELP_TEXT, parseCommandLine } from './command-line.ts';
+import { describeTailnetRefusal } from '../daemon/tailnet-gate.ts';
+import {
+	describeCommandLineError,
+	HELP_TEXT,
+	parseCommandLine,
+	TAILSCALE_COMMAND
+} from './command-line.ts';
 
 describe('the command line', () => {
 	it('opens what is most likely to be reviewed with no arguments', () => {
 		expect(parseCommandLine([])).toEqual({
 			ok: true,
-			value: { command: { kind: 'start' }, noOpen: false, dataDirectory: undefined }
+			value: {
+				command: { kind: 'start' },
+				noOpen: false,
+				dataDirectory: undefined,
+				tailscale: false
+			}
 		});
 	});
 
@@ -69,7 +80,7 @@ describe('the command line', () => {
 	it('reads mcp, the shim agents start, with its options', () => {
 		expect(parseCommandLine(['mcp', '--no-open', '--data-directory', '/data'])).toEqual({
 			ok: true,
-			value: { command: { kind: 'mcp' }, noOpen: true, dataDirectory: '/data' }
+			value: { command: { kind: 'mcp' }, noOpen: true, dataDirectory: '/data', tailscale: false }
 		});
 		expect(parseCommandLine(['mcp', 'extra']).ok).toBe(false);
 		expect(HELP_TEXT).toMatch(/diff-delver mcp {13}For coding agents: an MCP server/);
@@ -130,5 +141,63 @@ describe('the command line', () => {
 		]) {
 			expect(HELP_TEXT).toContain(word);
 		}
+	});
+
+	describe('serving on the tailnet', () => {
+		it('takes --tailscale alone or with a command that opens something', () => {
+			expect(parseCommandLine(['--tailscale'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'start' }, tailscale: true }
+			});
+			expect(parseCommandLine(['open', 'HEAD', '--tailscale'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'open' }, tailscale: true }
+			});
+			expect(parseCommandLine(['--tailscale', 'choose'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'choose' }, tailscale: true }
+			});
+			for (const command of ['mcp', 'serve', 'stop', 'setup', 'tailscale']) {
+				const read = parseCommandLine([command, '--tailscale']);
+				expect(read, command).toMatchObject({
+					ok: false,
+					error: { kind: 'TailscaleNotHere', command }
+				});
+				if (read.ok) continue;
+				expect(describeCommandLineError(read.error)).toContain(
+					command === 'mcp' ? 'never takes --tailscale' : TAILSCALE_COMMAND
+				);
+			}
+		});
+
+		it('says where it stands with diff-delver tailscale, and stops with off', () => {
+			expect(parseCommandLine(['tailscale'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'tailscale', off: false } }
+			});
+			expect(parseCommandLine(['tailscale', 'off'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'tailscale', off: true } }
+			});
+			for (const extra of [['on'], ['off', 'now']]) {
+				const read = parseCommandLine(['tailscale', ...extra]);
+				expect(read).toMatchObject({ ok: false, error: { kind: 'ExtraArgument' } });
+				if (read.ok) continue;
+				expect(describeCommandLineError(read.error)).toContain('diff-delver --tailscale');
+			}
+			expect(HELP_TEXT).toContain('--tailscale');
+			expect(HELP_TEXT).toContain(TAILSCALE_COMMAND);
+		});
+
+		it('is the command the tailnet’s refusals name', () => {
+			const [program, ...args] = TAILSCALE_COMMAND.split(' ');
+			expect(program).toBe('diff-delver');
+			expect(parseCommandLine(args)).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'tailscale', off: false } }
+			});
+			expect(describeTailnetRefusal('wrong-host').message).toContain(TAILSCALE_COMMAND);
+			expect(describeTailnetRefusal('not-serving').message).toContain(TAILSCALE_COMMAND);
+		});
 	});
 });
