@@ -49,6 +49,25 @@ function underTheBar(page: Page): Promise<number> {
 	});
 }
 
+/** The window's scroll on every frame while `act` runs and for a while after. */
+async function scrollsDuring(page: Page, act: () => Promise<void>): Promise<number[]> {
+	const recording = page.evaluate(
+		() =>
+			new Promise<number[]>((resolve) => {
+				const seen: number[] = [];
+				const start = performance.now();
+				const record = (): void => {
+					seen.push(window.scrollY);
+					if (performance.now() - start < 500) requestAnimationFrame(record);
+					else resolve(seen);
+				};
+				requestAnimationFrame(record);
+			})
+	);
+	await act();
+	return recording;
+}
+
 /** Where the window's scroll is once a move under way has arrived: the same for ten frames. */
 function settledScroll(page: Page): Promise<number> {
 	return page.evaluate(
@@ -226,4 +245,36 @@ test.describe('on a phone', () => {
 	test('a tap that leaves focus in the bar still lets it draw in', async ({ page }) => {
 		await pressThenRead(page, true);
 	});
+});
+
+test('with reduced motion, a move down the page that draws the bar in lands at once under it', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await openLongDelve(page, world);
+		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+		await page.keyboard.press('j');
+		await expect(toggle('first.txt')).toBeFocused();
+		await expect(compact(page)).toHaveCount(0);
+		const from = await page.evaluate(() => window.scrollY);
+
+		// The move is worked out against the bar drawn in, so it takes one place and keeps it:
+		// worked out against the full bar, it would leave a strip above the file and be put right after.
+		const places = await scrollsDuring(page, () => page.keyboard.press('j'));
+		await expect(toggle('second.txt')).toBeFocused();
+		await expect(compact(page)).toHaveCount(1);
+		expect(new Set(places.filter((y) => y !== from)).size).toBe(1);
+		/** How far the part focused starts under what shows of the bar: its margin, as when it eases there. */
+		const gap = await page.evaluate(() => {
+			const header = document.querySelector('header.delve');
+			const part = document.activeElement?.closest('article.part');
+			if (header === null || part == null) throw new Error('No bar or part focused.');
+			return part.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+		});
+		expect(gap).toBe(16);
+	} finally {
+		await world.close();
+	}
 });

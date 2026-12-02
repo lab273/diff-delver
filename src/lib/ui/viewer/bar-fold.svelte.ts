@@ -48,6 +48,8 @@ export class BarFold {
 	past = 0;
 	/** Whether a move the page makes on its own is easing: its frames change nothing. */
 	readonly #pageMoving: () => boolean;
+	/** Told at once when a move the page makes changes the bar, before the move goes anywhere. */
+	#changed: (() => void) | undefined;
 
 	constructor(pageMoving: () => boolean) {
 		this.#pageMoving = pageMoving;
@@ -58,9 +60,24 @@ export class BarFold {
 		this.compact = false;
 	}
 
-	/** A move the page makes on its own, from `from` to `to`, as it starts. */
+	/**
+	 * A move the page makes on its own, from `from` to `to`, as it starts. When
+	 * it changes the bar, the bar is measured at once, so where the move goes is
+	 * worked out against what stays at the top once it has.
+	 */
 	pageMoves(from: number, to: number): void {
-		this.compact = compactAfter(this.compact, from, to, this.past, 'page');
+		const compact = compactAfter(this.compact, from, to, this.past, 'page');
+		if (compact === this.compact) return;
+		this.compact = compact;
+		this.#changed?.();
+	}
+
+	/** Tells `changed` when a move the page makes changes the bar, until the function returned is called. */
+	onChange(changed: () => void): () => void {
+		this.#changed = changed;
+		return () => {
+			if (this.#changed === changed) this.#changed = undefined;
+		};
 	}
 
 	/** Follows the window's scrolling until the function returned is called. */

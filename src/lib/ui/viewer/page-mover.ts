@@ -51,7 +51,7 @@ interface Run extends Move {
 
 export class PageMover {
 	#run: Run | undefined;
-	/** Told of each move as it starts, from where the window is to where it goes. */
+	/** Told of each move as it starts, from where the window is to where it goes; it may change the layout at once. */
 	readonly #starts: (from: number, to: number) => void;
 
 	constructor(starts: (from: number, to: number) => void = () => {}) {
@@ -68,9 +68,12 @@ export class PageMover {
 	 */
 	move(target: ScrollTarget): Move {
 		this.#run?.stop();
-		const to = target();
-		if (to === undefined) return { running: false, done: Promise.resolve() };
-		this.#starts(window.scrollY, to);
+		const first = target();
+		if (first === undefined) return { running: false, done: Promise.resolve() };
+		// What it is told may change what stays at the top, as drawing the bar in does: where the
+		// move goes is worked out again against that.
+		this.#starts(window.scrollY, first);
+		const to = target() ?? first;
 		if (prefersReducedMotion() || Math.abs(to - window.scrollY) < TOO_SHORT_TO_EASE) {
 			window.scrollTo(0, to);
 			return { running: false, done: Promise.resolve() };

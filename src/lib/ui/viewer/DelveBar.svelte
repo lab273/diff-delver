@@ -69,6 +69,28 @@
 	$effect(() => {
 		if (held || keyboardIn || opened) fold.open();
 	});
+	/**
+	 * How tall the bar is in one shape or the other, measured now: its class
+	 * changed for the measuring and put back in the same task, so nothing is
+	 * drawn in between.
+	 */
+	function heightAs(shape: boolean): number {
+		const header = bar?.parentElement;
+		if (bar === undefined || header == null) return 0;
+		const was = header.classList.contains('compact');
+		header.classList.toggle('compact', shape);
+		const measured = bar.offsetHeight;
+		header.classList.toggle('compact', was);
+		return measured;
+	}
+
+	// When a move the page makes draws it in, what shows of it is measured at once, so the
+	// move is worked out against what will stay at the top.
+	$effect(() =>
+		fold.onChange(() => {
+			height = heightAs(compact);
+		})
+	);
 	// Measured at once when it draws in or opens out, before the window is drawn, so it is never
 	// drawn at the wrong place; otherwise as it changes, by the binding.
 	let shape: boolean | undefined;
