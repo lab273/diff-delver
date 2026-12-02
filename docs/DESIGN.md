@@ -1005,7 +1005,10 @@ yet.
   Marking a file or section as reviewed briefly folds away its visible changes,
   with an immediate close when reduced motion is enabled.
 - **Bookmark this spot** saves one place per Delve in the current browser tab and
-  keeps it across reloads. On narrow screens the controls stay at the bottom of
+  keeps it across reloads. Loading a Delve's page again opens it at its top: the
+  browser's own return to a scroll offset lands on a page whose parts are still
+  arriving, so it would put the reader somewhere arbitrary. Keeping the reader's
+  place across a reload, by the file and line they were on, is owed (dd-2v8). On narrow screens the controls stay at the bottom of
   the screen while you read. **Return to bookmark** names the file and goes back
   to the saved line, even if the agent moved it to another section in the same
   version. For a line in expanded context, it opens a small window around it.
