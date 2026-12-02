@@ -11,6 +11,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { tailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
@@ -101,6 +102,14 @@ async function world(): Promise<World> {
 
 async function remembered(data: AbsolutePath): Promise<unknown> {
 	return JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'));
+}
+
+/**
+ * What the data folder remembers, or off when it remembers nothing: a start
+ * that fails leaves at most off, once the serve it recorded on starting has ended.
+ */
+async function rememberedOrOff(data: AbsolutePath): Promise<unknown> {
+	return existsSync(join(data, TAILNET_FILE)) ? remembered(data) : { on: false };
 }
 
 /** The calls that serve, or stop serving, a port. */
@@ -375,6 +384,39 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(lines.join('\n')).not.toContain('Something else already serves port 12321');
 	});
 
+	it('records its serve as soon as it is started, before Tailscale lists it, and forgets it once a start cut short has ended it', async () => {
+		const { data, standIn, start } = await world();
+		await standIn.set({ serveSlowMs: 60_000 });
+		const daemon = await start();
+		const turning = clientOf(daemon).changeTailnet(true);
+		// Recorded while it starts, as a daemon killed now would leave it, and still off.
+		await expect
+			.poll(async () => (existsSync(join(data, TAILNET_FILE)) ? await remembered(data) : undefined))
+			.toMatchObject({ on: false, serve: {} });
+		const file = z.object({ serve: z.object({ pid: z.number() }) }).parse(await remembered(data));
+		const pid = file.serve.pid;
+		expect(await remembered(data)).toEqual({
+			on: false,
+			serve: { pid, listener: daemon.tailnetPort() }
+		});
+		expect(running(pid)).toBe(true);
+		expect(await standIn.serves()).toEqual([]);
+		// The process recorded is the serve, once it has begun.
+		await expect
+			.poll(async () =>
+				(await standIn.calls()).some(
+					(call) => call.pid === pid && 'args' in call && call.args[1] !== 'status'
+				)
+			)
+			.toBe(true);
+		expect(serveCalls(await standIn.calls())).toHaveLength(1);
+
+		value(await clientOf(daemon).changeTailnet(false));
+		expect(value(await turning)).toMatchObject({ kind: 'refused', stillOn: false });
+		expect(running(pid)).toBe(false);
+		expect(await remembered(data)).toEqual({ on: false });
+	});
+
 	it('turns off at once while a start hangs, serving nothing', async () => {
 		const { data, standIn, start } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
@@ -564,7 +606,7 @@ describe('serving on the tailnet through Tailscale', () => {
 				expect(change).toMatchObject({ kind: 'refused', stillOn: false });
 				if (change.kind !== 'refused') throw new Error(change.kind);
 				expect(change.reason).toContain(says);
-				expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+				expect(await rememberedOrOff(data)).toEqual({ on: false });
 				expect(daemon.tailnetPort()).toBeUndefined();
 				expect(await standIn.serves()).toEqual([]);
 				expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
@@ -583,7 +625,7 @@ describe('serving on the tailnet through Tailscale', () => {
 						'Serve is not enabled on your tailnet. Turn it on at https://login.tailscale.com/f/serve?node=nExample, as Tailscale asks.',
 					stillOn: false
 				});
-				expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+				expect(await rememberedOrOff(data)).toEqual({ on: false });
 				expect(daemon.tailnetPort()).toBeUndefined();
 				// The serve that waited is killed.
 				const [serve] = (await standIn.calls()).filter(

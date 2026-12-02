@@ -203,7 +203,12 @@ describe('diff-delver --tailscale', () => {
 					'diff delver is not on your tailnet. Once that is done, run diff-delver --tailscale again.'
 				);
 				expect(ran.stdout).toContain('Open this in your browser:');
-				expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+				// Nothing on: at most off, once a serve it started and recorded has ended.
+				if (existsSync(join(data, TAILNET_FILE))) {
+					expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({
+						on: false
+					});
+				}
 				expect(await standIn.serves()).toEqual([]);
 			});
 		}

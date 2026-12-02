@@ -324,11 +324,16 @@ const CONFIRM_EVERY_MS = 100;
  * moment it is started, Tailscale is asked what it serves until it lists the
  * listener, within `SERVE_STARTS_WITHIN_MS`. Otherwise it is killed and fails
  * with its own first words, from either stream.
+ *
+ * `spawned` is told its process id as soon as it has one, before Tailscale
+ * lists it, so the caller can record it at once. A start that fails settles
+ * only once that process has ended, so the caller can forget it.
  */
 export async function startServe(
 	command: TailscaleCommand,
 	listener: PortNumber,
-	signal: AbortSignal
+	signal: AbortSignal,
+	spawned: (pid: ProcessId) => void = () => undefined
 ): Promise<Result<ServeProcess, TailscaleProblem>> {
 	const setpriv = await findSetpriv();
 	return new Promise((resolve) => {
@@ -352,14 +357,16 @@ export async function startServe(
 			settle = resolveEnded;
 		});
 		const running = (): boolean => child.exitCode === null && child.signalCode === null;
-		/** Settles the start as failed, killing it if it runs. */
+		/** Settles the start as failed, killing it if it runs, once it has ended. */
 		const fail = (problem: TailscaleProblem): void => {
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
 			signal.removeEventListener('abort', cutShort);
 			if (running()) child.kill('SIGKILL');
-			resolve(err(problem));
+			void ended.then(() => {
+				resolve(err(problem));
+			});
 		};
 		/** Everything it said, on either stream. */
 		const output = (): string => `${printed}\n${said}`;
@@ -454,6 +461,9 @@ export async function startServe(
 		});
 		// No id when it could not be started at all, which 'error' says.
 		const pid = parseProcessId(child.pid ?? 0);
-		if (pid.ok) void confirm(pid.value);
+		if (pid.ok) {
+			spawned(pid.value);
+			void confirm(pid.value);
+		}
 	});
 }

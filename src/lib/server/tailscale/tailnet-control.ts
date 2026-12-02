@@ -18,8 +18,10 @@
  *
  * What it remembers is in the data folder (`tailnet-file.ts`): whether it is
  * on, written only once it serves, so a check that fails remembers nothing;
- * and the process id of its `serve` and its listener's port, so the next
- * daemon, if this one is killed, can end that `serve`. A recorded `serve` is
+ * and the process id of its `serve` and its listener's port, written the
+ * moment it is started, before Tailscale lists it, so the next daemon, if
+ * this one is killed, can end that `serve`; a start that fails forgets it once
+ * it has ended. A recorded `serve` is
  * ended (`leftover-serve.ts`: the process while its arguments say it is still
  * that `serve`, then Tailscale asked to stop serving the port if it still
  * lists the listener) at every start before anything else is checked, when
@@ -329,13 +331,29 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 				: { connectionTables: options.tailscale.connectionTables })
 		});
 		if (!listened.ok) return err({ kind: 'listener', detail: firstWords(listened.error.reason) });
+		// Recorded as soon as it is started, keeping whether it is on as it is, so a
+		// daemon killed before Tailscale lists it leaves it for the next to end.
+		let spawned: RecordedServe | undefined;
+		let written: Promise<void> = Promise.resolve();
 		const started = cutShort(signal)
 			? interrupted
-			: await startServe(command, listened.value, signal);
+			: await startServe(command, listened.value, signal, (pid) => {
+					spawned = { pid, listener: listened.value };
+					recorded = { serve: spawned, earlier: false };
+					written = remember();
+				});
+		await written;
+		const own = (): boolean => spawned !== undefined && recorded?.serve === spawned;
 		if (!started.ok) {
+			// A failed start has ended its serve, and one killed outright is served no more.
+			if (own()) {
+				recorded = undefined;
+				await remember();
+			}
 			await options.stopListening();
 			return started;
 		}
+		if (own()) recorded = undefined;
 		const current: Serving = {
 			serve: started.value,
 			address: tailnetOrigin(facts.value.name),

@@ -43,6 +43,8 @@ export const StandInStateSchema = z.object({
 	saysOn: z.enum(['stdout', 'stderr']),
 	/** Whether a `serve` serves without saying anything, so only `serve status` shows it serves. */
 	quiet: z.boolean(),
+	/** How long a `serve` takes before it serves, as one can while tailscaled is busy: none by default. */
+	serveSlowMs: z.number(),
 	/** Whether every call from now on hangs, saying nothing, as when tailscaled hangs. */
 	hang: z.boolean()
 });

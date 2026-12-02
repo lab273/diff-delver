@@ -24,7 +24,8 @@
  * (`stillListed`): a `serve` that ends lingers for `lingerMs` when the test
  * asks, and one killed outright is gone at once. A `serve` started while
  * `ignoreTerm` is set ignores SIGTERM, a `serve` says what it says on standard
- * error when `saysOn` is, or says nothing at all while serving when `quiet` is, and every call made while `hang` is
+ * error when `saysOn` is, or says nothing at all while serving when `quiet` is,
+ * one takes `serveSlowMs` before it serves, and every call made while `hang` is
  * set says nothing and never ends, as when tailscaled hangs. It touches nothing else and never
  * runs the machine's Tailscale.
  */
@@ -138,7 +139,10 @@ function serve(state: StandInState, port: number, target: string): void {
 		});
 		req.pipe(passed);
 	});
-	server.listen({ host: '127.0.0.1', port: 0 }, () => {
+	const listen = (): void => {
+		server.listen({ host: '127.0.0.1', port: 0 }, listening);
+	};
+	const listening = (): void => {
 		const address = server.address();
 		const reachedAt = typeof address === 'object' && address !== null ? address.port : 0;
 		mkdirSync(servesFolder, { recursive: true });
@@ -148,7 +152,9 @@ function serve(state: StandInState, port: number, target: string): void {
 				state,
 				`Available within your tailnet:\n\nhttps://${name}:${String(port)}/\n|-- proxy ${target}\n\nPress Ctrl+C to exit.\n`
 			);
-	});
+	};
+	if (state.serveSlowMs > 0) setTimeout(listen, state.serveSlowMs);
+	else listen();
 	const stop = (): void => {
 		if (state.lingerMs > 0) {
 			const running = RunningServeSchema.parse(JSON.parse(readFileSync(record, 'utf8')));
