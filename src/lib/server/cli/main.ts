@@ -42,7 +42,7 @@ import {
 } from '../daemon/launcher.ts';
 import { machineDataDirectory } from '../store/index.ts';
 import { randomIds, systemClock } from '../system.ts';
-import { buildIdentity, codeVersion } from '../version.ts';
+import { buildDefaultInstance, buildIdentity, codeVersion } from '../version.ts';
 import {
 	describeDatabaseNewer,
 	describeNewerDaemon,
@@ -96,7 +96,7 @@ function whereOf(invocation: Invocation, cwd: string): Result<Where, string> {
 		dataDirectoryOption: invocation.dataDirectory,
 		variables: process.env,
 		dataDirectoryVariable: DATA_DIRECTORY_VARIABLE,
-		buildDefault: undefined
+		buildDefault: buildDefaultInstance()
 	});
 	if (!selected.ok) return err(describeSelectionError(selected.error, DATA_DIRECTORY_VARIABLE));
 	if (selected.value.kind === 'folder') {

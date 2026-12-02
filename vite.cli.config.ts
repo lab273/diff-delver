@@ -17,11 +17,16 @@
  * the working tree had changes not committed to what the hash is made of, for the header of every page
  * (`core/build-identity.ts`); nothing, when git or the repository is not there,
  * as for a build of a downloaded copy.
+ *
+ * A build that is no release, made in a linked git worktree of diff delver,
+ * records the worktree folder's name, which it makes into the instance it
+ * defaults to (DESIGN 3.3), so trying a change never touches the person's own
+ * diff delver; the main checkout's build and every release record none.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { defineConfig } from 'vite';
 import { parseReleaseVersion } from './src/lib/core/release-version.tiny.ts';
 
@@ -117,10 +122,23 @@ function buildCommit(): { commit: string; committedAt: number | null; changes: b
 	};
 }
 
+/** The worktree folder's name, for a build that is no release made in a linked git worktree; else null. */
+function worktreeFolder(): string | null {
+	const release = process.env['DIFF_DELVER_RELEASE_VERSION'];
+	if (release !== undefined && release !== '') return null;
+	const top = git('rev-parse', '--show-toplevel')?.trim();
+	if (top === undefined || realpathSync(top) !== realpathSync(root)) return null;
+	const own = git('rev-parse', '--path-format=absolute', '--git-dir')?.trim();
+	const common = git('rev-parse', '--path-format=absolute', '--git-common-dir')?.trim();
+	if (own === undefined || common === undefined || own === '' || common === '') return null;
+	return realpathSync(own) === realpathSync(common) ? null : basename(root);
+}
+
 export default defineConfig({
 	define: {
 		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash()}`),
-		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit())
+		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),
+		__DIFF_DELVER_WORKTREE__: JSON.stringify(worktreeFolder())
 	},
 	build: {
 		ssr: 'src/lib/server/cli/run.ts',

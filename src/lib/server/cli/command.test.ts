@@ -7,10 +7,13 @@
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { HELP_TEXT } from '#lib/core/cli/command-line.ts';
+import { instanceNameOfFolder } from '#lib/core/instance.ts';
 import { parseDaemonToken } from '#lib/core/daemon-token.tiny.ts';
 import { parseProcessId } from '#lib/core/process-id.tiny.ts';
 import { BUILT_COMMAND } from '../../../../tests/support/build.ts';
@@ -49,6 +52,7 @@ function environment(
 	delete env['DISPLAY'];
 	delete env['WAYLAND_DISPLAY'];
 	delete env['DIFF_DELVER_DATA_DIRECTORY'];
+	delete env['DIFF_DELVER_INSTANCE'];
 	return { ...env, ...extra };
 }
 
@@ -336,6 +340,30 @@ describe('the diff-delver command', () => {
 		const extra = await run(['choose', 'main'], repo.dir, who);
 		expect(extra.code).toBe(2);
 		expect(extra.stderr).toMatch(/^diff-delver choose did not expect "main" after it/);
+	});
+
+	it('uses the instance named after its worktree when built in a linked one, and the default instance when asked', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		const home = { XDG_DATA_HOME: await tempDirectory() };
+		// Whether this build was made in a linked worktree of diff delver, as its build tells.
+		const clone = dirname(dirname(BUILT_COMMAND));
+		const gitPath = (option: string): string =>
+			realpathSync(
+				execFileSync('git', ['-C', clone, 'rev-parse', '--path-format=absolute', option], {
+					encoding: 'utf8'
+				}).trim()
+			);
+		const worktree =
+			gitPath('--git-dir') === gitPath('--git-common-dir')
+				? undefined
+				: instanceNameOfFolder(basename(clone));
+		const plain = await run(['stop'], repo.dir, who, home);
+		expect(plain.stdout).toBe(
+			`${worktree === undefined ? '' : `Instance ${worktree} of diff delver, apart from your usual one.\n`}diff delver is not running.\n`
+		);
+		const usual = await run(['stop', '--instance', 'default'], repo.dir, who, home);
+		expect(usual.stdout).toBe('diff delver is not running.\n');
 	});
 
 	it('uses a named instance’s own data folder, says which it is, and never takes one beside a data folder', async () => {

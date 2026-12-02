@@ -8,6 +8,8 @@ import { z } from 'zod';
 import type { BuildCommit, BuildIdentity } from '#lib/core/build-identity.ts';
 import { parseCodeVersion, type CodeVersion } from '#lib/core/code-version.tiny.ts';
 import { parseCommitId } from '#lib/core/commit-id.tiny.ts';
+import { instanceNameOfFolder } from '#lib/core/instance.ts';
+import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import { releaseOfCodeVersion } from '#lib/core/release-version.tiny.ts';
 import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
 
@@ -51,4 +53,18 @@ function buildCommit(): BuildCommit | undefined {
 /** Which build this is, for the header of every page: its release, if any, and its commit. */
 export function buildIdentity(): BuildIdentity {
 	return { release: releaseOfCodeVersion(codeVersion()), commit: buildCommit() };
+}
+
+/**
+ * The instance this build defaults to when nothing else names one (DESIGN
+ * 3.3): for a build that is no release made in a linked git worktree of diff
+ * delver, an instance named after the worktree's folder; otherwise none, the
+ * default instance, as for the main checkout's build, every release, and code
+ * run from source.
+ */
+export function buildDefaultInstance(): InstanceName | undefined {
+	if (releaseOfCodeVersion(codeVersion()) !== undefined) return undefined;
+	const folder =
+		typeof __DIFF_DELVER_WORKTREE__ === 'string' ? __DIFF_DELVER_WORKTREE__ : undefined;
+	return folder === undefined ? undefined : instanceNameOfFolder(folder);
 }

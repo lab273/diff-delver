@@ -22,6 +22,8 @@ declare global {
 	const __DIFF_DELVER_VERSION__: string | undefined;
 	/** The commit the command was built from, as `vite.cli.config.ts` writes it in, or null. */
 	const __DIFF_DELVER_COMMIT__: unknown;
+	/** The linked git worktree's folder a build that is no release was made in, or null (`vite.cli.config.ts`). */
+	const __DIFF_DELVER_WORKTREE__: unknown;
 
 	/**
 	 * The context each request was handed to the app with, by the daemon's

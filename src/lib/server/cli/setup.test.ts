@@ -82,7 +82,8 @@ async function machine(agents: readonly ('claude' | 'codex')[]): Promise<Machine
 		await writeFile(join(bin, 'codex'), `#!/bin/sh\necho "$@" >> "${bin}/codex.log"\n`);
 		await chmod(join(bin, 'codex'), 0o755);
 	}
-	return { home, bin, env: { HOME: home, PATH: bin } };
+	// The default instance, as a release gives it: a build in a linked worktree would otherwise default to its own.
+	return { home, bin, env: { HOME: home, PATH: bin, DIFF_DELVER_INSTANCE: 'default' } };
 }
 
 interface Ran {
@@ -223,8 +224,7 @@ describe('diff-delver setup', () => {
 
 	it('gives a named instance a server of its own beside the default one’s, and undo takes out only that', async () => {
 		const on = await machine(['claude', 'codex']);
-		const env = { ...on.env, DIFF_DELVER_INSTANCE: 'default' };
-		const plain = await setup({ ...on, env });
+		const plain = await setup(on);
 		expect(plain.code).toBe(0);
 		const named = await setup(on, ['--instance', 'my-copy']);
 		expect(named.stderr).toBe('');
