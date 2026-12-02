@@ -9,17 +9,26 @@
  */
 import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { ServiceUnit } from '#lib/core/daemon/service-unit.tiny.ts';
-import { instanceWord, serviceUnitOf, type Instance } from '#lib/core/instance.ts';
+import {
+	instanceDataDirectory,
+	instanceWord,
+	serviceUnitOf,
+	type Instance
+} from '#lib/core/instance.ts';
 import {
 	isOurService,
 	passedVariables,
 	serviceCommandLine,
 	startWayFor,
+	takesExpandEnvironment,
 	type ServiceStart
 } from '#lib/core/daemon/user-service.ts';
+import { APP_FOLDER } from '#lib/core/data-directory.ts';
+import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { machineDataDirectory } from '../store/index.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 
 async function exists(path: string, mode: number): Promise<boolean> {
@@ -161,14 +170,24 @@ const WAIT_EVERY_MS = 100;
  * taken, as when another command started its unit between the look and the
  * run, is the same wait, never a reason to start in the background.
  */
+/** Whether this systemd's `systemd-run` takes `--expand-environment=no`, by its version. */
+async function expandOptionOf(systemd: SystemdCommands): Promise<boolean> {
+	const shown = await run(systemd.run, ['--version']);
+	return shown.ok && takesExpandEnvironment(shown.output);
+}
+
 export async function startService(
-	start: Omit<ServiceStart, 'passed'>,
+	start: Omit<ServiceStart, 'passed' | 'expandOption'>,
 	systemd: SystemdCommands,
 	withinMs: number,
 	daemonAnswering: () => Promise<boolean>
 ): Promise<Result<ServiceStarted, ServiceNotStarted>> {
 	const until = Date.now() + withinMs;
-	const line = serviceCommandLine({ ...start, passed: passedVariables(process.env) });
+	const line = serviceCommandLine({
+		...start,
+		passed: passedVariables(process.env),
+		expandOption: await expandOptionOf(systemd)
+	});
 	for (;;) {
 		if (await daemonAnswering()) return ok('answering');
 		const there = await unitThere(start.unit, systemd);
@@ -198,6 +217,8 @@ export type DaemonStart =
 			readonly way: 'service';
 			readonly unit: ServiceUnit;
 			readonly serveArguments: readonly string[];
+			/** `XDG_DATA_HOME` for the daemon (`ServiceStart.dataHome`). */
+			readonly dataHome: AbsolutePath;
 			readonly systemd: SystemdCommands;
 	  };
 
@@ -217,6 +238,16 @@ export async function daemonStartFor(
 	}
 	const serveArguments = ['--instance', instanceWord(instance)];
 	const unit = serviceUnitOf(instance);
+	// The folder that holds the machine's default data folder, which the daemon is
+	// given as XDG_DATA_HOME; none, and no service, should that not hold this one.
+	const machine = machineDataDirectory();
+	const dataHome =
+		machine.ok &&
+		basename(machine.value) === APP_FOLDER &&
+		instanceDataDirectory(instance, machine.value) === dataDirectory
+			? parseAbsolutePath(dirname(machine.value))
+			: undefined;
+	if (dataHome === undefined || !dataHome.ok) return { way: 'background', serveArguments };
 	const way = startWayFor({
 		platform: process.platform,
 		variables: process.env,
@@ -224,6 +255,6 @@ export async function daemonStartFor(
 		userManager: await userManagerRunning()
 	});
 	return way === 'service'
-		? { way, unit, serveArguments, systemd: SYSTEMD }
+		? { way, unit, serveArguments, dataHome: dataHome.value, systemd: SYSTEMD }
 		: { way, serveArguments };
 }

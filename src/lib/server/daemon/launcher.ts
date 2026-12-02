@@ -330,6 +330,7 @@ async function startAsService(
 				node: path(process.execPath),
 				entry: path(entry),
 				serveArguments: start.serveArguments,
+				dataHome: start.dataHome,
 				log: path(logPath),
 				readyFile
 			},

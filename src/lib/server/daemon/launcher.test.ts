@@ -8,7 +8,8 @@
  * it is ready, or is seen to have ended.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
@@ -158,7 +159,7 @@ describe('a daemon the call started', () => {
 
 describe('a daemon started as a systemd user service', () => {
 	/** The service start, with the stand-in systemd: never systemd's own. */
-	async function asService(dataDirectory: string): Promise<{
+	async function asService(dataDirectory: AbsolutePath): Promise<{
 		readonly start: DaemonStart;
 		readonly standIn: SystemdStandIn;
 	}> {
@@ -171,6 +172,7 @@ describe('a daemon started as a systemd user service', () => {
 				way: 'service',
 				unit: unit.value,
 				serveArguments: ['--data-directory', dataDirectory],
+				dataHome: dataDirectory,
 				systemd: standIn.commands
 			}
 		};
@@ -192,7 +194,9 @@ describe('a daemon started as a systemd user service', () => {
 		const lock = await readLockfile(dataDirectory);
 		if (lock.kind !== 'lock' || !launched.ok) throw new Error('no daemon');
 		expect(launched.value.connection.token).toBe(lock.lock.token);
-		const [run] = (await standIn.calls()).filter((call) => call.which === 'run');
+		const [run] = (await standIn.calls()).filter(
+			(call) => call.which === 'run' && call.args.includes('--')
+		);
 		// The same Node and command, serving the data folder, with what it said in its log.
 		expect(run?.args.slice(run.args.indexOf('--') + 1)).toEqual([
 			process.execPath,
@@ -207,13 +211,40 @@ describe('a daemon started as a systemd user service', () => {
 		);
 		expect(withValues?.map((arg) => arg.split('=')[1])).toEqual([
 			'DIFF_DELVER_READY_FILE',
-			'DIFF_DELVER_SERVICE_UNIT'
+			'DIFF_DELVER_SERVICE_UNIT',
+			'XDG_DATA_HOME'
 		]);
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(/ started at http/);
 		// The ready file is gone once read.
 		expect(
 			(await readdir(dataDirectory)).filter((name) => name.startsWith('daemon-ready'))
 		).toEqual([]);
+	});
+
+	it('runs a command whose path has a $ in it as it is, on a systemd old or new', async () => {
+		const built = await versionOnDisk(BUILT_COMMAND);
+		if (built === undefined) throw new Error('no version');
+		for (const systemdVersion of [255, 253]) {
+			const dataDirectory = await tempDirectory();
+			onTestFinished(async () => {
+				await stopDaemon(dataDirectory);
+			});
+			const { start, standIn } = await asService(dataDirectory);
+			await standIn.set({ version: systemdVersion });
+			// The command, by a folder whose name a systemd that expands would read as variables.
+			const folder = join(await tempDirectory(), 'a $HOME ${USER} b');
+			await mkdir(folder);
+			const entry = join(folder, 'diff-delver.js');
+			await symlink(BUILT_COMMAND, entry);
+			const launched = await ensureDaemon(dataDirectory, built, entry, { start });
+			expect(launched.ok ? launched.value.found : describeLaunchError(launched.error)).toEqual({
+				kind: 'own'
+			});
+			const run = (await standIn.calls()).find(
+				(call) => call.which === 'run' && call.args.includes('--')
+			);
+			expect(run?.args.includes('--expand-environment=no')).toBe(systemdVersion >= 254);
+		}
 	});
 
 	it('takes systemctl failing to say whether its service runs for no answer, not for a crash', async () => {
@@ -295,9 +326,11 @@ describe('a daemon started as a systemd user service', () => {
 		const launched = await launching;
 		expect(launched.ok ? launched.value.connection.token : launched.error).toBe(daemon.token);
 		// It never ran a unit of its own, nor started one in the background.
-		expect((await standIn.calls()).slice(before).filter((call) => call.which === 'run')).toEqual(
-			[]
-		);
+		expect(
+			(await standIn.calls())
+				.slice(before)
+				.filter((call) => call.which === 'run' && call.args.includes('--'))
+		).toEqual([]);
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
 	});
 
@@ -315,7 +348,9 @@ describe('a daemon started as a systemd user service', () => {
 		expect(launched.ok ? launched.value.connection.token : launched.error).toBe(daemon.token);
 		// systemd refused its unit, and it waited instead of starting one in the background.
 		expect(
-			(await standIn.calls()).slice(before).filter((call) => call.which === 'run').length
+			(await standIn.calls())
+				.slice(before)
+				.filter((call) => call.which === 'run' && call.args.includes('--')).length
 		).toBeGreaterThan(0);
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
 		expect((await readLockfile(dataDirectory)).kind).toBe('lock');

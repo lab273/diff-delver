@@ -29,6 +29,8 @@ export interface StandInSettings {
 	readonly failActiveState?: boolean;
 	/** Refuse every `--scope`. */
 	readonly refuseScope?: boolean;
+	/** The systemd version played; 255 by default. */
+	readonly version?: number;
 }
 
 export async function systemdStandIn(): Promise<SystemdStandIn> {

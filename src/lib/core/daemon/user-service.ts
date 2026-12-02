@@ -61,10 +61,16 @@ export function startWayFor(facts: StartFacts): StartWay {
  * are passed on from the command's. What it runs needs them: git, gh and
  * tailscale on `PATH`; the home folder and the XDG folders, from which the
  * machine's default data folder is worked out; the language; the display and
- * session bus the browser opener needs; ssh's agent, for asking a remote what
- * it has; a GitHub token, gh's settings and a proxy; Node's extra
+ * session bus and desktop session the browser opener needs; ssh's agent and
+ * what git uses to ask for passwords and to run ssh, for asking a remote what
+ * it has; git's own settings given in the environment (`GIT_CONFIG_*`, which
+ * git reads for its global and system files, and for settings given as
+ * `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_VALUE_<n>`, or
+ * by `git -c`); a GitHub token, gh's settings and a proxy; Node's extra
  * certificates; and diff delver's own settings, but not the ready file, which
- * each start names afresh.
+ * each start names afresh. `XDG_DATA_HOME` is not passed but given, always
+ * (`ServiceStart.dataHome`), so a user manager whose own differs never has
+ * the daemon serve another data folder.
  */
 const PASSED_NAMES: ReadonlySet<string> = new Set([
 	'PATH',
@@ -81,7 +87,16 @@ const PASSED_NAMES: ReadonlySet<string> = new Set([
 	'XAUTHORITY',
 	'DBUS_SESSION_BUS_ADDRESS',
 	'BROWSER',
+	'DESKTOP_SESSION',
+	'KDE_FULL_SESSION',
+	'GNOME_DESKTOP_SESSION_ID',
 	'SSH_AUTH_SOCK',
+	'GIT_SSH',
+	'GIT_SSH_COMMAND',
+	'GIT_SSH_VARIANT',
+	'GIT_ASKPASS',
+	'SSH_ASKPASS',
+	'SSH_ASKPASS_REQUIRE',
 	'GITHUB_TOKEN',
 	'NODE_EXTRA_CA_CERTS',
 	'SSL_CERT_FILE',
@@ -95,11 +110,12 @@ const PASSED_NAMES: ReadonlySet<string> = new Set([
 	'no_proxy',
 	'all_proxy'
 ]);
-const PASSED_PREFIXES: readonly string[] = ['LC_', 'XDG_', 'GH_', 'DIFF_DELVER_'];
+const PASSED_PREFIXES: readonly string[] = ['LC_', 'XDG_', 'GH_', 'GIT_CONFIG_', 'DIFF_DELVER_'];
 const NEVER_PASSED: ReadonlySet<string> = new Set([
 	READY_FILE_VARIABLE,
 	NO_SERVICE_VARIABLE,
-	SERVICE_UNIT_VARIABLE
+	SERVICE_UNIT_VARIABLE,
+	'XDG_DATA_HOME'
 ]);
 
 /** The names of the command's variables a daemon started as a service is given, in order. */
@@ -146,13 +162,35 @@ export interface ServiceStart {
 	readonly readyFile: AbsolutePath;
 	/** The variables passed on, by name (`passedVariables`). */
 	readonly passed: readonly string[];
+	/**
+	 * `XDG_DATA_HOME` for the daemon, the folder that holds the machine's
+	 * default data folder, so it works out the same data folder as the command.
+	 */
+	readonly dataHome: AbsolutePath;
+	/**
+	 * Whether `systemd-run` takes `--expand-environment=no` (systemd 254 and
+	 * later, `takesExpandEnvironment`); without it, `$` in the command is
+	 * written `$$`, which systemd reads back as `$`.
+	 */
+	readonly expandOption: boolean;
+}
+
+/** The first systemd that takes `systemd-run --expand-environment=`. */
+const EXPAND_ENVIRONMENT_SINCE = 254;
+
+/** Whether the systemd whose `systemd-run --version` printed `text` takes `--expand-environment=no`. */
+export function takesExpandEnvironment(text: string): boolean {
+	const found = /^systemd (\d+)/.exec(text.trim());
+	return found !== null && Number(found[1]) >= EXPAND_ENVIRONMENT_SINCE;
 }
 
 /**
  * The `systemd-run` command line that starts the daemon as a transient user
  * service, collected once it ends, however it ends. Variables are passed by
  * name, so their values, a GitHub token among them, go to systemd from
- * `systemd-run`'s own environment and never appear in any command line.
+ * `systemd-run`'s own environment and never appear in any command line. The
+ * command is run as given, never with `$NAME` replaced by a variable's value,
+ * as systemd would otherwise do: a folder may have a `$` in its name.
  */
 export function serviceCommandLine(start: ServiceStart): {
 	readonly command: 'systemd-run';
@@ -171,11 +209,12 @@ export function serviceCommandLine(start: ServiceStart): {
 			...start.passed.map((name) => `--setenv=${name}`),
 			`--setenv=${READY_FILE_VARIABLE}=${start.readyFile}`,
 			`--setenv=${SERVICE_UNIT_VARIABLE}=${start.unit}`,
+			`--setenv=XDG_DATA_HOME=${start.dataHome}`,
+			...(start.expandOption ? ['--expand-environment=no'] : []),
 			'--',
-			start.node,
-			start.entry,
-			'serve',
-			...start.serveArguments
+			...[start.node, start.entry, 'serve', ...start.serveArguments].map((word) =>
+				start.expandOption ? word : word.replaceAll('$', () => '$$')
+			)
 		]
 	};
 }

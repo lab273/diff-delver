@@ -11,6 +11,7 @@ import {
 	serviceCommandLine,
 	serviceDescription,
 	startWayFor,
+	takesExpandEnvironment,
 	type StartFacts
 } from './user-service.ts';
 
@@ -72,7 +73,7 @@ describe('how a daemon is started', () => {
 });
 
 describe('what a service is given of the command’s environment', () => {
-	it('is what the daemon and what it runs need, by name, and never the ready file or the guard', () => {
+	it('is what the daemon and what it runs need, by name, and never the ready file, the guard or XDG_DATA_HOME, which it is given', () => {
 		expect(
 			passedVariables({
 				PATH: '/usr/bin',
@@ -88,22 +89,38 @@ describe('what a service is given of the command’s environment', () => {
 				DIFF_DELVER_INSTANCE: 'mine',
 				[READY_FILE_VARIABLE]: '/ready',
 				[NO_SERVICE_VARIABLE]: '1',
+				GIT_SSH_COMMAND: 'ssh -i key',
+				GIT_ASKPASS: '/askpass',
+				GIT_CONFIG_GLOBAL: '/gitconfig',
+				GIT_CONFIG_COUNT: '1',
+				GIT_CONFIG_KEY_0: 'core.sshCommand',
+				GIT_CONFIG_VALUE_0: 'ssh',
+				DESKTOP_SESSION: 'plasma',
+				KDE_FULL_SESSION: 'true',
+				GIT_DIR: '/elsewhere/.git',
 				EDITOR: 'vi',
 				SOME_AGENT_SESSION: 'x',
 				'BAD NAME': 'x',
 				UNSET: undefined
 			})
 		).toEqual([
+			'DESKTOP_SESSION',
 			'DIFF_DELVER_INSTANCE',
 			'DISPLAY',
 			'GH_CONFIG_DIR',
 			'GITHUB_TOKEN',
+			'GIT_ASKPASS',
+			'GIT_CONFIG_COUNT',
+			'GIT_CONFIG_GLOBAL',
+			'GIT_CONFIG_KEY_0',
+			'GIT_CONFIG_VALUE_0',
+			'GIT_SSH_COMMAND',
 			'HOME',
+			'KDE_FULL_SESSION',
 			'LANG',
 			'LC_TIME',
 			'PATH',
 			'SSH_AUTH_SOCK',
-			'XDG_DATA_HOME',
 			'XDG_RUNTIME_DIR'
 		]);
 	});
@@ -118,7 +135,9 @@ describe('the command line that starts a service', () => {
 			serveArguments: ['--instance', 'copy'],
 			log: path('/data/daemon.log'),
 			readyFile: path('/data/daemon-ready.1.json'),
-			passed: ['GITHUB_TOKEN', 'PATH']
+			passed: ['GITHUB_TOKEN', 'PATH'],
+			dataHome: path('/home/r/.local/share'),
+			expandOption: true
 		});
 		expect(line).toEqual({
 			command: 'systemd-run',
@@ -134,6 +153,8 @@ describe('the command line that starts a service', () => {
 				'--setenv=PATH',
 				`--setenv=${READY_FILE_VARIABLE}=/data/daemon-ready.1.json`,
 				`--setenv=${SERVICE_UNIT_VARIABLE}=diff-delver-copy`,
+				'--setenv=XDG_DATA_HOME=/home/r/.local/share',
+				'--expand-environment=no',
 				'--',
 				'/opt/node/bin/node',
 				'/opt/diff-delver/bin/diff-delver.js',
@@ -142,6 +163,55 @@ describe('the command line that starts a service', () => {
 				'copy'
 			]
 		});
+	});
+});
+
+describe('a $ in the command a service runs', () => {
+	const start = {
+		unit: unit('diff-delver'),
+		node: path('/opt/node $HOME/bin/node'),
+		entry: path('/srv/${USER}/$$/diff-delver.js'),
+		serveArguments: ['--instance', 'default'],
+		log: path('/data/daemon.log'),
+		readyFile: path('/data/daemon-ready.1.json'),
+		passed: [],
+		dataHome: path('/home/r/.local/share')
+	};
+	const command = (expandOption: boolean): readonly string[] => {
+		const args = serviceCommandLine({ ...start, expandOption }).args;
+		return args.slice(args.indexOf('--'));
+	};
+
+	it('is kept as it is by systemd 254 and later, told not to expand variables', () => {
+		expect(command(true)).toEqual([
+			'--',
+			'/opt/node $HOME/bin/node',
+			'/srv/${USER}/$$/diff-delver.js',
+			'serve',
+			'--instance',
+			'default'
+		]);
+	});
+
+	it('is written $$ for an older systemd, which reads it back as $', () => {
+		expect(command(false)).toEqual([
+			'--',
+			'/opt/node $$HOME/bin/node',
+			'/srv/$${USER}/$$$$/diff-delver.js',
+			'serve',
+			'--instance',
+			'default'
+		]);
+		expect(serviceCommandLine({ ...start, expandOption: false }).args).not.toContain(
+			'--expand-environment=no'
+		);
+	});
+
+	it('is known by systemd’s version', () => {
+		expect(takesExpandEnvironment('systemd 254 (254.5-1)\n+PAM')).toBe(true);
+		expect(takesExpandEnvironment('systemd 257 (257.9)')).toBe(true);
+		expect(takesExpandEnvironment('systemd 253 (253.1)')).toBe(false);
+		expect(takesExpandEnvironment('not systemd')).toBe(false);
 	});
 });
 

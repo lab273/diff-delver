@@ -9,6 +9,9 @@
  *   its value from this program's environment, as systemd-run does), its output
  *   appended to the files `StandardOutput=append:` and `StandardError=append:`
  *   name, and records its process in `<name>.pid`;
+ * - `systemd-run --version`: the systemd it plays, 255 unless `version` is set;
+ *   one before 254 refuses `--expand-environment=no`, and without that option
+ *   the command's `$$`, `$NAME` and `${NAME}` are expanded, as systemd does;
  * - `systemd-run --user --scope ... -- <command>`: runs the command in the
  *   foreground and ends as it does, or, with `refuseScope` set, refuses, as
  *   systemd does when it cannot make the scope;
@@ -89,6 +92,14 @@ async function descriptionOf(unit: string): Promise<string> {
 	}
 }
 
+/** The systemd this plays, by its version: 255 unless the test sets another. */
+const version = typeof set['version'] === 'number' ? set['version'] : 255;
+
+if (which === 'run' && args.includes('--version')) {
+	process.stdout.write(`systemd ${String(version)} (stand-in)\n+PAM +AUDIT\n`);
+	process.exit(0);
+}
+
 if (which === 'run') {
 	const end = args.indexOf('--');
 	const options = args.slice(0, end);
@@ -109,6 +120,10 @@ if (which === 'run') {
 		);
 		process.exit(1);
 	}
+	if (options.includes('--expand-environment=no') && version < 254) {
+		process.stderr.write(`systemd-run: unrecognized option '--expand-environment=no'\n`);
+		process.exit(1);
+	}
 	const env: Record<string, string> = {};
 	let output = '/dev/null';
 	let error = '/dev/null';
@@ -127,7 +142,15 @@ if (which === 'run') {
 	const description =
 		options.find((arg) => arg.startsWith('--description='))?.slice('--description='.length) ?? '';
 	writeFileSync(join(folder, `${unit}.description`), description);
-	const [program = '', ...rest] = command;
+	// As systemd does unless told not to: `$$` is `$`, and `$NAME` or `${NAME}` a variable's value.
+	const expanded = options.includes('--expand-environment=no')
+		? command
+		: command.map((word) =>
+				word.replace(/\$\$|\$\{(\w+)\}|\$(\w+)/g, (whole, braced?: string, bare?: string) =>
+					whole === '$$' ? '$' : (env[braced ?? bare ?? ''] ?? '')
+				)
+			);
+	const [program = '', ...rest] = expanded;
 	const child = spawn(program, rest, {
 		detached: true,
 		env,
