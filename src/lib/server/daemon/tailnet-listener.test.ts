@@ -172,7 +172,13 @@ describe('the tailnet listener', () => {
 		const onMachine = await rawRequest(daemon.port, { path: `/?entry=${code}` });
 		expect(onMachine.status).toBe(303);
 		// Nothing that gives out a code, opens a window or stops the daemon, even for the command's token.
-		for (const path of ['/api/entry', '/api/review-window', '/api/daemon/stop', '/mcp']) {
+		for (const path of [
+			'/api/entry',
+			'/api/review-window',
+			'/api/daemon/stop',
+			'/api/daemon/tailnet',
+			'/mcp'
+		]) {
 			const refused = await fromDevice(daemon, {
 				method: 'POST',
 				path,
@@ -238,7 +244,12 @@ describe('the tailnet listener', () => {
 				built(req, res, next);
 			}
 		});
-		for (const route of ['/api/entry', '/api/review-window', '/api/daemon/stop']) {
+		for (const route of [
+			'/api/entry',
+			'/api/review-window',
+			'/api/daemon/stop',
+			'/api/daemon/tailnet'
+		]) {
 			const refused = await fromDevice(daemon, {
 				method: 'POST',
 				path: `/as-router-reads${route}`,

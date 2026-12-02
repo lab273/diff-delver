@@ -13,7 +13,9 @@
  * 4. registers itself for the app's routes (`context.ts`), and starts removing
  *    snapshots a crash left behind and counting the binary files of versions an
  *    earlier diff delver saved without them (`ReportService.countBinaryFiles`),
- *    without waiting for either.
+ *    without waiting for either;
+ * 5. serves on the person's tailnet too when its data folder remembers that
+ *    is on (`#lib/server/tailscale/tailnet-control.ts`), without waiting.
  *
  * Time and ids come from the `clock` and `ids` it is given. The command always
  * gives the real ones (`#lib/server/system.ts`); only tests and journeys, which
@@ -90,6 +92,11 @@ import {
 } from './tailnet-listener.ts';
 import { tailnetOrigin } from '#lib/core/daemon/tailnet-gate.ts';
 import { mcpHandler } from '../mcp/mcp-server.ts';
+import {
+	tailnetControl,
+	type TailnetControl,
+	type TailscaleOptions
+} from '../tailscale/tailnet-control.ts';
 import { probeLock } from './probe.ts';
 import {
 	lockText,
@@ -166,6 +173,15 @@ export interface DaemonOptions {
 	 * for it says why in its log and serves on the machine as usual.
 	 */
 	readonly tailnet?: TailnetOptions;
+	/**
+	 * How the daemon reaches Tailscale, to serve on the tailnet while the data
+	 * folder remembers it is on (`tailnet-control.ts`): the `tailscale` command
+	 * on `PATH`, and the account `tailscaled` runs as, found from the machine's
+	 * processes, unless given. Only the daemon of the machine's default data
+	 * folder (`machine.defaultDataDirectory`) serves there. Tests give a
+	 * stand-in's command and their own account.
+	 */
+	readonly tailscale?: TailscaleOptions;
 }
 
 export interface MachineFacts {
@@ -259,6 +275,8 @@ export interface RunningDaemon extends DaemonConnection {
 	stopServingOnTailnet(): Promise<void>;
 	/** The tailnet listener's port while the daemon serves on the tailnet. */
 	tailnetPort(): PortNumber | undefined;
+	/** Serving on the tailnet through Tailscale, as the command turns it on and off. */
+	readonly tailnet: Pick<TailnetControl, 'state' | 'turnOn' | 'turnOff' | 'settled'>;
 }
 
 export type DaemonStartError =
@@ -622,11 +640,23 @@ export async function startDaemon(
 			);
 			return ok(listened.value);
 		});
+	// Serving on the tailnet through Tailscale, while the data folder remembers it is on.
+	const tailscale = await tailnetControl({
+		dataDirectory: options.dataDirectory,
+		defaultFolder: options.machine?.defaultDataDirectory === options.dataDirectory,
+		tailscale: options.tailscale ?? {},
+		clock: options.clock,
+		log,
+		listen: serveOnTailnet,
+		stopListening: stopServingOnTailnet
+	});
 	const stop = (reason?: StopReason): Promise<void> => {
 		stopping ??= (async () => {
 			if (reason !== undefined) log(describeStop(reason));
 			stopChecking();
 			stopCounting.abort();
+			// Its serve ended before the lockfile goes, so the next daemon finds the port free.
+			await tailscale.stop();
 			await stopServingOnTailnet();
 			machine.context = undefined;
 			await close(server);
@@ -672,6 +702,7 @@ export async function startDaemon(
 		agents,
 		entryCode,
 		openForReview,
+		tailnet: tailscale,
 		requestStop: (reason) => {
 			// After the answer saying so has gone.
 			setTimeout(() => {
@@ -689,6 +720,7 @@ export async function startDaemon(
 			await stop({ kind: 'lockfile-gone', dataDirectory: options.dataDirectory });
 			return;
 		}
+		tailscale.tryAgainIfDue();
 		await tidyIfDue();
 		await collectFreed();
 		if (caughtUp) measureDiskUsage();
@@ -712,6 +744,8 @@ export async function startDaemon(
 		const served = await serveOnTailnet(options.tailnet);
 		if (!served.ok) log(describeTailnetListenerUnavailable(served.error));
 	}
+	// Not waited for: starting Tailscale's serve can take seconds, and the machine is served meanwhile.
+	void tailscale.resume();
 	return ok({
 		...connectionOf(lock),
 		mcpToken,
@@ -725,6 +759,7 @@ export async function startDaemon(
 		stopped,
 		serveOnTailnet,
 		stopServingOnTailnet,
-		tailnetPort: () => tailnet?.port
+		tailnetPort: () => tailnet?.port,
+		tailnet: tailscale
 	});
 }

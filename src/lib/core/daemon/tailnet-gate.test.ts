@@ -162,7 +162,7 @@ describe('a request on the tailnet', () => {
 	});
 
 	describe('never reaches what belongs to the machine', () => {
-		it('MCP, entry codes, windows on the machine or stopping the daemon', () => {
+		it('MCP, entry codes, windows on the machine, stopping the daemon or the tailnet’s switch', () => {
 			for (const target of [
 				'/mcp',
 				'/mcp?x=1',
@@ -175,6 +175,8 @@ describe('a request on the tailnet', () => {
 				'/api/review-window?x',
 				'/api/daemon/stop',
 				'/api/daemon%2Fstop',
+				'/api/daemon/tailnet',
+				'/api/daemon/x/../tailnet',
 				'/api/%zz',
 				'/api/x/../entry',
 				'/api/x/%2e%2e/review-window',

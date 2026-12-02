@@ -25,10 +25,14 @@ import {
 import type { Result } from '#lib/core/result.ts';
 import type { DaemonLog } from '#lib/server/daemon/daemon-log.ts';
 import type { TailnetOptions } from '#lib/server/daemon/tailnet-listener.ts';
+import type { TailscaleOptions } from '#lib/server/tailscale/tailnet-control.ts';
 import { tempDirectory } from './fixture-repos.ts';
 import { reviewer, type Reviewer } from './reviewer-git.ts';
 
 let app: Promise<AppHandler> | undefined;
+
+/** The `tailscale` command a test daemon is given when the test gives none: one that is not there. */
+const NO_TAILSCALE = '/nonexistent/diff-delver-tests/tailscale';
 
 export function version(text: string): CodeVersion {
 	const parsed = parseCodeVersion(text);
@@ -56,6 +60,11 @@ export interface TestDaemonOptions {
 	readonly log?: DaemonLog;
 	/** Serving on a tailnet from the start, with a name and an account the test gives. */
 	readonly tailnet?: TailnetOptions;
+	/**
+	 * How the daemon reaches Tailscale: a stand-in's (`tailscale-stand-in.ts`).
+	 * Left out, a command that is not there, so no test runs the machine's.
+	 */
+	readonly tailscale?: TailscaleOptions;
 	/**
 	 * The app the daemon serves, made from the build's: for a test that plays
 	 * the app reading a request otherwise than its listener did.
@@ -85,7 +94,9 @@ export async function tryStartDaemon(
 		...(options.github === undefined ? {} : { github: options.github }),
 		...(options.preferredPort === undefined ? {} : { preferredPort: options.preferredPort }),
 		...(options.log === undefined ? {} : { log: options.log }),
-		...(options.tailnet === undefined ? {} : { tailnet: options.tailnet })
+		...(options.tailnet === undefined ? {} : { tailnet: options.tailnet }),
+		// Never the machine's Tailscale: a stand-in's, or none at all.
+		tailscale: options.tailscale ?? { command: NO_TAILSCALE }
 	});
 	if (started.ok) {
 		const daemon = started.value;

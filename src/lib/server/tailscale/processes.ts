@@ -1,0 +1,61 @@
+/**
+ * What diff delver reads of the machine's processes, on Linux, for serving on
+ * the tailnet (DESIGN 9.2), from `/proc`:
+ *
+ * - the account `tailscaled` runs as: the owner of `/proc/<pid>` for each
+ *   process whose `comm` is `tailscaled`, which is how the system itself says
+ *   who runs it, with no question to Tailscale that might be refused; and the
+ *   socket Tailscale's command talks to is owned by root even when tailscaled
+ *   is not, so it would say nothing;
+ * - a process's arguments, `/proc/<pid>/cmdline`, to tell whether a `serve` an
+ *   earlier daemon recorded is still that `serve`, and whether it has ended.
+ */
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
+import type { ProcessId } from '#lib/core/process-id.tiny.ts';
+import { tailscaledAccountOf, type NamedProcess } from '#lib/core/tailscale/tailscale.ts';
+
+const PROC = '/proc';
+
+/** The account `tailscaled` runs as, or undefined when no one process says, or two say otherwise. */
+export async function findTailscaledAccount(): Promise<AccountId | undefined> {
+	const entries: readonly string[] = await readdir(PROC).catch(() => []);
+	const processes = await Promise.all(
+		entries
+			.filter((entry) => /^[0-9]+$/.test(entry))
+			.map(async (entry): Promise<NamedProcess | undefined> => {
+				try {
+					const name = (await readFile(join(PROC, entry, 'comm'), 'utf8')).trim();
+					if (name !== 'tailscaled') return undefined;
+					const owner = parseAccountId((await stat(join(PROC, entry))).uid);
+					return owner.ok ? { name, owner: owner.value } : undefined;
+				} catch {
+					// Gone since it was listed, or not ours to read.
+					return undefined;
+				}
+			})
+	);
+	return tailscaledAccountOf(processes.filter((p) => p !== undefined));
+}
+
+/** A process's arguments, or undefined when it is gone or cannot be read. */
+export async function processArguments(pid: ProcessId): Promise<readonly string[] | undefined> {
+	try {
+		const text = await readFile(join(PROC, String(pid), 'cmdline'), 'utf8');
+		return text.split('\0').filter((arg, i, all) => arg !== '' || i < all.length - 1);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Whether a process is gone: one the system no longer has, or one that has ended and waits to be collected. */
+export async function processGone(pid: ProcessId): Promise<boolean> {
+	try {
+		const status = await readFile(join(PROC, String(pid), 'stat'), 'utf8');
+		// The state follows the name in brackets; Z is a process that has ended.
+		return /\)\s+Z\s/.test(status);
+	} catch {
+		return true;
+	}
+}

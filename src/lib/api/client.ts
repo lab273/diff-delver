@@ -64,6 +64,8 @@ import {
 	type RunSizeQuery,
 	type RunSizeView,
 	DaemonInfoSchema,
+	TailnetChangeSchema,
+	TailnetStateSchema,
 	DeletedSchema,
 	EntryCodeSchema,
 	DiffListSchema,
@@ -98,6 +100,8 @@ import {
 	UpdateResponseSchema,
 	type ChangeCheckResponse,
 	type DaemonInfo,
+	type TailnetChangeView,
+	type TailnetStateView,
 	type DeletedResponse,
 	type EntryCodeResponse,
 	type DiffList,
@@ -615,6 +619,16 @@ export class ApiClient {
 	/** How to have a coding agent sort this Delve: what to copy, for this daemon and this Delve. */
 	agentSorting(id: ReportId): Promise<Result<AgentSorting, ApiError>> {
 		return this.#call('GET', `/api/diffs/${id}/agent`, AgentSortingSchema);
+	}
+
+	/** Whether diff delver is on the person's tailnet, and where. */
+	tailnetState(): Promise<Result<TailnetStateView, ApiError>> {
+		return this.#call('GET', '/api/tailnet', TailnetStateSchema);
+	}
+
+	/** Turns serving on the tailnet on or off, for the command; what became of it. */
+	changeTailnet(on: boolean): Promise<Result<TailnetChangeView, ApiError>> {
+		return this.#call('POST', '/api/daemon/tailnet', TailnetChangeSchema, { on });
 	}
 
 	/** Asks the daemon to stop, saying why, for its log. */

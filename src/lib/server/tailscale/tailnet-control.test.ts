@@ -1,0 +1,409 @@
+/**
+ * Serving on the tailnet through Tailscale (DESIGN 9.2), with a daemon in the
+ * test's process and the stand-in `tailscale` (`tests/support/
+ * tailscale-stand-in.ts`), never the machine's: turning it on and off through
+ * the command's API, what the data folder remembers, a `serve` stopped before
+ * the lockfile goes, one a killed daemon left behind, and trying again.
+ */
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
+import { settableClock, type SettableClock } from '#lib/core/clock.ts';
+import { TAILNET_RETRY_EVERY_MS } from '#lib/core/tailscale/tailnet-state.ts';
+import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
+import {
+	defineFixture,
+	tempDirectory,
+	useFixture
+} from '../../../../tests/support/fixture-repos.ts';
+import {
+	clientOf,
+	rawRequest,
+	testDaemon,
+	version,
+	type TestDaemonOptions
+} from '../../../../tests/support/daemons.ts';
+import { value } from '../../../../tests/support/git-source-helpers.ts';
+import {
+	STAND_IN_ADDRESS,
+	tailscaleStandIn,
+	type TailscaleStandIn
+} from '../../../../tests/support/tailscale-stand-in.ts';
+import type { RunningDaemon } from '../daemon/daemon.ts';
+import { LOCKFILE_NAME } from '../daemon/lockfile.ts';
+import { daemonAccount } from '../daemon/tailnet-listener.ts';
+import { TAILNET_FILE } from './tailnet-file.ts';
+
+const edited = defineFixture('tailscale-edited', async (repo) => {
+	await repo.write('src/a.ts', 'export const a = 1;\n');
+	await repo.commit('base');
+	await repo.write('src/a.ts', 'export const a = 2;\n');
+});
+
+/** The account running the test, which makes every connection the stand-in makes. */
+function testAccount(): AccountId {
+	const parsed = parseAccountId(daemonAccount() ?? -1);
+	if (!parsed.ok) throw new Error('These tests need a system with accounts.');
+	return parsed.value;
+}
+
+function startClock(): SettableClock {
+	const time = parseTimestamp(Date.UTC(2026, 0, 15, 9, 30));
+	if (!time.ok) throw new Error('bad time');
+	return settableClock(time.value);
+}
+
+interface World {
+	readonly data: AbsolutePath;
+	readonly standIn: TailscaleStandIn;
+	readonly lines: string[];
+	/** Starts a daemon of the machine's default data folder, `data`, on the stand-in. */
+	readonly start: (options?: TestDaemonOptions) => Promise<RunningDaemon>;
+	/** Settles once the log has a line that contains `text`, now or later. */
+	readonly logged: (text: string) => Promise<void>;
+}
+
+async function world(): Promise<World> {
+	const data = await tempDirectory();
+	const standIn = await tailscaleStandIn();
+	const lines: string[] = [];
+	const waiting: { text: string; resolve: () => void }[] = [];
+	const log = (...parts: unknown[]): void => {
+		const line = parts.map(String).join(' ');
+		lines.push(line);
+		for (const wait of waiting.filter((w) => line.includes(w.text))) wait.resolve();
+	};
+	return {
+		data,
+		standIn,
+		lines,
+		start: (options = {}) =>
+			testDaemon({
+				dataDirectory: data,
+				machine: { defaultDataDirectory: data },
+				tailscale: { command: standIn.command, account: testAccount() },
+				log,
+				...options
+			}),
+		logged: (text) =>
+			lines.some((line) => line.includes(text))
+				? Promise.resolve()
+				: new Promise((resolve) => {
+						waiting.push({ text, resolve });
+					})
+	};
+}
+
+async function remembered(data: AbsolutePath): Promise<unknown> {
+	return JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'));
+}
+
+/** The calls that serve, or stop serving, a port. */
+function serveCalls(calls: Awaited<ReturnType<TailscaleStandIn['calls']>>): string[] {
+	return calls.flatMap((call) =>
+		'args' in call && call.args[0] === 'serve' && call.args[1] !== 'status'
+			? [call.args.join(' ')]
+			: []
+	);
+}
+
+/** A port nothing listens on, for a listener an earlier daemon recorded. */
+async function unusedPort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+	const address = server.address();
+	await new Promise((resolve) => server.close(resolve));
+	if (typeof address !== 'object' || address === null) throw new Error('no port');
+	return address.port;
+}
+
+describe('serving on the tailnet through Tailscale', () => {
+	it('turns on for the command, serves a Delve with review access, and turns off at once', async () => {
+		const { data, standIn, start } = await world();
+		const daemon = await start();
+		const client = clientOf(daemon);
+		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
+
+		const on = value(await client.changeTailnet(true));
+		expect(on).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS, newly: true });
+		expect(value(await client.tailnetState())).toEqual({
+			kind: 'serving',
+			address: STAND_IN_ADDRESS
+		});
+		const [serve] = await standIn.serves();
+		if (serve === undefined) throw new Error('no serve');
+		expect(serve.proxy).toBe(`http://127.0.0.1:${String(daemon.tailnetPort())}`);
+		expect(serveCalls(await standIn.calls())).toEqual([
+			`serve --https=12321 http://127.0.0.1:${String(daemon.tailnetPort())}`
+		]);
+		expect(await remembered(data)).toEqual({
+			on: true,
+			serve: { pid: serve.pid, listener: daemon.tailnetPort() }
+		});
+
+		// Through Tailscale, another device reads the Delve and writes a comment with no code.
+		const repo = await useFixture(edited);
+		const opened = value(await client.start({ directory: repo.dir }));
+		if (opened.kind !== 'opened') throw new Error(opened.kind);
+		const comment = await rawRequest(serve.reachedAt, {
+			method: 'POST',
+			path: `/api/diffs/${opened.diff.id}/comments`,
+			headers: { origin: STAND_IN_ADDRESS, 'content-type': 'application/json' },
+			body: JSON.stringify({
+				kind: 'comment',
+				version: opened.diff.version,
+				anchor: { path: 'src/a.ts', side: 'new', first: 1, last: 1 },
+				body: 'From the tablet.'
+			})
+		});
+		expect(comment.status).toBe(201);
+		// The switch itself belongs to the machine.
+		const switched = await rawRequest(serve.reachedAt, {
+			method: 'POST',
+			path: '/api/daemon/tailnet',
+			headers: { origin: STAND_IN_ADDRESS, 'content-type': 'application/json' },
+			body: '{"on":false}'
+		});
+		expect(switched.status).toBe(403);
+
+		// Asked again, it is already on and says so without the warning.
+		expect(value(await client.changeTailnet(true))).toEqual({
+			kind: 'serving',
+			address: STAND_IN_ADDRESS,
+			newly: false
+		});
+		expect(await standIn.serves()).toHaveLength(1);
+
+		expect(value(await client.changeTailnet(false))).toEqual({ kind: 'off', wasOn: true });
+		expect(await standIn.serves()).toEqual([]);
+		expect(daemon.tailnetPort()).toBeUndefined();
+		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
+		expect(await remembered(data)).toEqual({ on: false });
+		expect(value(await client.changeTailnet(false))).toEqual({ kind: 'off', wasOn: false });
+	});
+
+	it('is turned on or off only by the command’s token', async () => {
+		const { start } = await world();
+		const daemon = await start();
+		const refused = await rawRequest(daemon.port, {
+			method: 'POST',
+			path: '/api/daemon/tailnet',
+			headers: { origin: daemon.origin, 'content-type': 'application/json' },
+			body: '{"on":true}'
+		});
+		expect(refused.status).toBe(403);
+	});
+
+	it('is remembered across a restart until turned off', async () => {
+		const { data, standIn, start } = await world();
+		const first = await start();
+		value(await clientOf(first).changeTailnet(true));
+		await first.stop();
+		expect(await standIn.serves()).toEqual([]);
+
+		const second = await start();
+		await second.tailnet.settled();
+		expect(second.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+		const [serve] = await standIn.serves();
+		expect(serve?.proxy).toBe(`http://127.0.0.1:${String(second.tailnetPort())}`);
+		value(await clientOf(second).changeTailnet(false));
+		await second.stop();
+
+		const third = await start();
+		await third.tailnet.settled();
+		expect(third.tailnet.state()).toEqual({ kind: 'off' });
+		expect(await standIn.serves()).toEqual([]);
+		expect(await remembered(data)).toEqual({ on: false });
+	});
+
+	it('stops its serve, and waits for it, before letting the lockfile go when replaced', async () => {
+		const { data, standIn, start, logged } = await world();
+		const daemon = await start();
+		value(await clientOf(daemon).changeTailnet(true));
+		const [serve] = await standIn.serves();
+		if (serve === undefined) throw new Error('no serve');
+		// Logged once the tailnet listener has closed, after its serve has ended.
+		const seen = logged('stopped serving on the tailnet').then(() => ({
+			serveRecord: existsSync(join(standIn.folder, 'serves', `${String(serve.pid)}.json`)),
+			lockfile: existsSync(join(data, LOCKFILE_NAME))
+		}));
+		value(
+			await clientOf(daemon).stopDaemon({
+				by: { kind: 'replacement', version: version('999.0.0+aaaaaaaaaaaa') }
+			})
+		);
+		await daemon.stopped;
+		expect(await seen).toEqual({ serveRecord: false, lockfile: true });
+		expect(existsSync(join(data, LOCKFILE_NAME))).toBe(false);
+		expect(await standIn.calls()).toContainEqual({ pid: serve.pid, ended: true });
+		// Still on, for the daemon that replaces it.
+		expect(await remembered(data)).toEqual({ on: true });
+	});
+
+	it('takes over a serve a killed daemon left behind, and stops nothing it has no record of', async () => {
+		const { data, standIn, start, logged } = await world();
+		const listener = await unusedPort();
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		const daemon = await start();
+		await daemon.tailnet.settled();
+		await logged('an earlier diff delver left behind');
+		expect(daemon.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+		expect(await standIn.calls()).toContainEqual({ pid: left.pid, ended: true });
+		const serves = await standIn.serves();
+		expect(serves.map((s) => s.proxy)).toEqual([
+			`http://127.0.0.1:${String(daemon.tailnetPort())}`
+		]);
+		expect(serveCalls(await standIn.calls())).not.toContain('serve --https=12321 off');
+	});
+
+	it('has Tailscale stop serving the port when the recorded serve is no longer one', async () => {
+		const { data, standIn, start, logged } = await world();
+		const listener = await unusedPort();
+		await standIn.set({
+			background: [{ port: 12321, proxy: `http://127.0.0.1:${String(listener)}` }]
+		});
+		// The recorded process is this test's, which is no tailscale serve and is never stopped.
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: process.pid, listener } })
+		);
+		const daemon = await start();
+		await daemon.tailnet.settled();
+		await logged('had Tailscale stop serving port 12321');
+		expect(serveCalls(await standIn.calls())).toContain('serve --https=12321 off');
+		expect(daemon.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+	});
+
+	it('says why it cannot serve when it starts, and tries again every minute, reading the name again', async () => {
+		const { data, standIn, start, logged } = await world();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		await standIn.set({ running: false });
+		const clock = startClock();
+		const checks: (() => Promise<void>)[] = [];
+		const daemon = await start({
+			clock,
+			repeat: (check) => {
+				checks.push(check);
+				return () => undefined;
+			}
+		});
+		const check = async (): Promise<void> => {
+			for (const run of checks) await run();
+			await daemon.tailnet.settled();
+		};
+		await daemon.tailnet.settled();
+		await logged('cannot serve on your tailnet now: Tailscale is not running');
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		expect(daemon.tailnetPort()).toBeUndefined();
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+
+		await standIn.set({
+			running: true,
+			dnsName: 'desk.example-tailnet.ts.net.',
+			certDomains: ['desk.example-tailnet.ts.net']
+		});
+		clock.advance(TAILNET_RETRY_EVERY_MS - 1);
+		await check();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		clock.advance(1);
+		await check();
+		expect(daemon.tailnet.state()).toEqual({
+			kind: 'serving',
+			address: 'https://desk.example-tailnet.ts.net:12321'
+		});
+
+		// Its serve ends of itself: it says why, and serves again a minute later.
+		const [serve] = await standIn.serves();
+		if (serve === undefined) throw new Error('no serve');
+		process.kill(serve.pid, 'SIGTERM');
+		await logged('Tailscale stopped serving diff delver');
+		await daemon.tailnet.settled();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		expect(daemon.tailnetPort()).toBeUndefined();
+		await check();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		await check();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'serving' });
+		expect(await standIn.serves()).toHaveLength(1);
+	});
+
+	describe('checks what Tailscale needs before remembering anything', () => {
+		const cases: readonly {
+			readonly what: string;
+			readonly set: Parameters<TailscaleStandIn['set']>[0];
+			readonly says: string;
+		}[] = [
+			{ what: 'running', set: { running: false }, says: 'Tailscale is not running' },
+			{ what: 'signed in', set: { backendState: 'NeedsLogin' }, says: 'not signed in' },
+			{
+				what: 'HTTPS certificates',
+				set: { certDomains: [] },
+				says: 'https://login.tailscale.com/admin/dns'
+			},
+			{
+				what: 'operator rights',
+				set: { operator: false },
+				says: 'sudo tailscale set --operator=$USER'
+			},
+			{
+				what: 'port 12321 free',
+				set: { background: [{ port: 12321, proxy: 'http://127.0.0.1:3000' }] },
+				says: 'Something else already serves port 12321'
+			}
+		];
+		for (const { what, set, says } of cases) {
+			it(`: ${what}`, async () => {
+				const { data, standIn, start } = await world();
+				await standIn.set(set);
+				const daemon = await start();
+				const change = value(await clientOf(daemon).changeTailnet(true));
+				expect(change).toMatchObject({ kind: 'refused', stillOn: false });
+				if (change.kind !== 'refused') throw new Error(change.kind);
+				expect(change.reason).toContain(says);
+				expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+				expect(daemon.tailnetPort()).toBeUndefined();
+				expect(await standIn.serves()).toEqual([]);
+				expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
+			});
+		}
+
+		it(': the tailscale command', async () => {
+			const { data, start } = await world();
+			const daemon = await start({
+				tailscale: { command: join(data, 'no-such-tailscale'), account: testAccount() }
+			});
+			const change = value(await clientOf(daemon).changeTailnet(true));
+			expect(change).toMatchObject({ kind: 'refused', stillOn: false });
+			if (change.kind !== 'refused') throw new Error(change.kind);
+			expect(change.reason).toContain('cannot find the tailscale command');
+		});
+
+		it(': the default data folder, and Linux', async () => {
+			const { data, standIn, start } = await world();
+			const other = await start({ machine: { defaultDataDirectory: await tempDirectory() } });
+			const notDefault = value(await clientOf(other).changeTailnet(true));
+			expect(notDefault).toMatchObject({ kind: 'refused', stillOn: false });
+			if (notDefault.kind !== 'refused') throw new Error(notDefault.kind);
+			expect(notDefault.reason).toContain('default data folder');
+			await other.stop();
+			const elsewhere = await start({
+				tailscale: { command: standIn.command, account: testAccount(), platform: 'darwin' }
+			});
+			const notLinux = value(await clientOf(elsewhere).changeTailnet(true));
+			expect(notLinux).toMatchObject({ kind: 'refused', stillOn: false });
+			if (notLinux.kind !== 'refused') throw new Error(notLinux.kind);
+			expect(notLinux.reason).toContain('not offered on macOS');
+			expect(await standIn.calls()).toEqual([]);
+			expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+		});
+	});
+});

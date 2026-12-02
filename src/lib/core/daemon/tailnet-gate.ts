@@ -20,8 +20,9 @@
  *   else, no header at all among it, is refused;
  * - every change has `Origin` exactly `https://<name>:12321`, since with no
  *   cookie the origin is all that stops another site's page making changes;
- * - `/mcp`, and what gives out an entry code, opens a window on the machine or
- *   stops the daemon, are refused: they belong to the machine.
+ * - `/mcp`, and what gives out an entry code, opens a window on the machine,
+ *   stops the daemon or turns serving on the tailnet on or off, are refused:
+ *   they belong to the machine.
  *
  * An entry code in the address, a token in `Authorization` and any cookie are
  * ignored: the listener takes them out before the app sees the request
@@ -65,7 +66,7 @@ export type TailnetRefusal =
 	| 'not-another-device'
 	/** A change from another site's page, or with no `Origin`. */
 	| 'wrong-origin'
-	/** `/mcp`, an entry code, a window on the machine or stopping the daemon. */
+	/** `/mcp`, an entry code, a window on the machine, stopping the daemon or the tailnet's own switch. */
 	| 'machine-only'
 	/** The connection was made by another account than Tailscale's. */
 	| 'wrong-account'
@@ -132,7 +133,8 @@ const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const MACHINE_ONLY_ROUTES: ReadonlySet<string> = new Set([
 	'/api/entry',
 	'/api/review-window',
-	'/api/daemon/stop'
+	'/api/daemon/stop',
+	'/api/daemon/tailnet'
 ]);
 
 /** How many times a path is read again for escapes within escapes before it is refused. */

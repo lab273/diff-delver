@@ -7,6 +7,7 @@
 import { DATA_DIRECTORY_VARIABLE } from '#lib/core/cli/command-line.ts';
 import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { agentActivity } from '#lib/core/daemon/agent-activity.ts';
+import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import { ReportService, describeReportError, randomIds, systemClock } from '../reports/index.ts';
 import { machineDataDirectory } from '../store/index.ts';
 import { randomEntryCode } from '../system.ts';
@@ -44,6 +45,17 @@ async function make(): Promise<DaemonContext> {
 		// `pnpm dev` has no gate, so the code lets nothing in that was not let in already.
 		entryCode: randomEntryCode,
 		openForReview: () => Promise.resolve('no-browser'),
+		// `pnpm dev` is never served on the tailnet.
+		tailnet: {
+			state: () => ({ kind: 'off' }),
+			turnOn: () =>
+				Promise.resolve({
+					kind: 'refused',
+					reason: reviewerMessage('pnpm dev is never served on your tailnet.'),
+					stillOn: false
+				}),
+			turnOff: () => Promise.resolve({ kind: 'off', wasOn: false })
+		},
 		requestStop: () => undefined
 	};
 }

@@ -1104,6 +1104,32 @@ export type StopRequest = z.output<typeof StopRequestSchema>;
 export const StoppingSchema = z.object({ stopping: z.literal(true) });
 export type Stopping = z.output<typeof StoppingSchema>;
 
+// ── The tailnet ──────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/tailnet: whether diff delver is on the person's tailnet, and where
+ * (DESIGN 9.2), for the command and the pages.
+ */
+export const TailnetStateSchema = z.discriminatedUnion('kind', [
+	z.strictObject({ kind: z.literal('off') }),
+	z.strictObject({ kind: z.literal('starting') }),
+	z.strictObject({ kind: z.literal('serving'), address: z.string() }),
+	z.strictObject({ kind: z.literal('not-serving'), reason: message })
+]);
+export type TailnetStateView = z.output<typeof TailnetStateSchema>;
+
+/** POST /api/daemon/tailnet: the command turning serving on the tailnet on or off. */
+export const TailnetChangeRequestSchema = z.strictObject({ on: z.boolean() });
+export type TailnetChangeRequest = z.output<typeof TailnetChangeRequestSchema>;
+
+/** What became of it. */
+export const TailnetChangeSchema = z.discriminatedUnion('kind', [
+	z.strictObject({ kind: z.literal('serving'), address: z.string(), newly: z.boolean() }),
+	z.strictObject({ kind: z.literal('refused'), reason: message, stillOn: z.boolean() }),
+	z.strictObject({ kind: z.literal('off'), wasOn: z.boolean() })
+]);
+export type TailnetChangeView = z.output<typeof TailnetChangeSchema>;
+
 // ── The choose page: commits or a branch ─────────────────────────────────────
 
 const commitId = parsed(z.string(), parseCommitId);
