@@ -354,9 +354,10 @@
 	/** Whether the bar is full or drawn in to one line (`bar-fold.svelte.ts`). */
 	const fold = new BarFold(() => mover.moving);
 	$effect(() => fold.watch(window));
-	// Opened again, as by a reload, the page would be put back where the window was, in pixels,
-	// before its parts are drawn: where that lands, and what the outline marks on the way, would
-	// depend on how soon they came. A Delve's page opens at its top; a bookmark keeps a place.
+	// Reloaded, the page would be put back where the window was, in pixels, before its parts are
+	// drawn: where that lands, and what the outline marks on the way, would depend on how soon they
+	// came. So a reloaded Delve's page opens at its top; a bookmark keeps a place. (Back from
+	// another of diff delver's pages still returns to the offset, after this runs: dd-2v8.)
 	$effect.pre(() => {
 		window.scrollTo(0, 0);
 	});
