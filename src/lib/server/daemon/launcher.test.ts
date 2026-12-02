@@ -3,10 +3,12 @@
  * process only when a daemon answers for it, never one a lockfile merely names;
  * finding a daemon of another release uses a newer one as it is and
  * replaces an older one, but never one serving a database this copy is too old
- * for; and a daemon the call started itself is used, whatever its version.
+ * for; a daemon the call started itself is used, whatever its version; and a
+ * daemon started as a systemd user service, with a stand-in systemd, says when
+ * it is ready, or is seen to have ended.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
@@ -14,7 +16,17 @@ import { join } from 'node:path';
 import { BUILT_COMMAND } from '../../../../tests/support/build.ts';
 import { testDaemon, version } from '../../../../tests/support/daemons.ts';
 import { DATABASE_FILE, LATEST_VERSION } from '../db/index.ts';
-import { ensureDaemon, stopDaemon, versionOnDisk } from './launcher.ts';
+import { parseServiceUnit } from '#lib/core/daemon/service-unit.tiny.ts';
+import { systemdStandIn, type SystemdStandIn } from '../../../../tests/support/systemd-stand-in.ts';
+import {
+	describeLaunchError,
+	ensureDaemon,
+	LOG_NAME,
+	START_WITHIN_MS,
+	stopDaemon,
+	versionOnDisk
+} from './launcher.ts';
+import type { DaemonStart } from './user-service.ts';
 import { lockfilePath, readLockfile } from './lockfile.ts';
 
 /** Any program that is not diff delver, running until the test finishes. */
@@ -140,5 +152,77 @@ describe('a daemon the call started', () => {
 		expect(launched.value.connection.token).toBe(lock.lock.token);
 		// The one daemon it started, from the command on disk, whose version that is.
 		expect(lock.lock.version).toBe(await versionOnDisk(BUILT_COMMAND));
+	});
+});
+
+describe('a daemon started as a systemd user service', () => {
+	/** The service start, with the stand-in systemd: never systemd's own. */
+	async function asService(dataDirectory: string): Promise<{
+		readonly start: DaemonStart;
+		readonly standIn: SystemdStandIn;
+	}> {
+		const standIn = await systemdStandIn();
+		const unit = parseServiceUnit('diff-delver-launcher-test');
+		if (!unit.ok) throw new Error('no unit');
+		return {
+			standIn,
+			start: {
+				way: 'service',
+				unit: unit.value,
+				serveArguments: ['--data-directory', dataDirectory],
+				systemd: standIn.commands
+			}
+		};
+	}
+
+	it('is started by its service, says it is ready in the file it is given, and is used', async () => {
+		const dataDirectory = await tempDirectory();
+		onTestFinished(async () => {
+			await stopDaemon(dataDirectory);
+		});
+		const { start, standIn } = await asService(dataDirectory);
+		const launched = await ensureDaemon(
+			dataDirectory,
+			version('0.0.1-dev+000000000000'),
+			BUILT_COMMAND,
+			{ start }
+		);
+		expect(launched).toMatchObject({ ok: true, value: { found: { kind: 'own' } } });
+		const lock = await readLockfile(dataDirectory);
+		if (lock.kind !== 'lock' || !launched.ok) throw new Error('no daemon');
+		expect(launched.value.connection.token).toBe(lock.lock.token);
+		const [run] = (await standIn.calls()).filter((call) => call.which === 'run');
+		// The same Node and command, serving the data folder, with what it said in its log.
+		expect(run?.args.slice(run.args.indexOf('--') + 1)).toEqual([
+			process.execPath,
+			BUILT_COMMAND,
+			'serve',
+			'--data-directory',
+			dataDirectory
+		]);
+		// Variables by name, but for the ready file, whose name is no secret.
+		const withValues = run?.args.filter(
+			(arg) => arg.startsWith('--setenv=') && arg.slice('--setenv='.length).includes('=')
+		);
+		expect(withValues?.map((arg) => arg.split('=')[1])).toEqual(['DIFF_DELVER_READY_FILE']);
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(/ started at http/);
+		// The ready file is gone once read.
+		expect(
+			(await readdir(dataDirectory)).filter((name) => name.startsWith('daemon-ready'))
+		).toEqual([]);
+	});
+
+	it('says it stopped while starting, without waiting out the time limit, when its service ends without a word', async () => {
+		const dataDirectory = await tempDirectory();
+		const { start } = await asService(dataDirectory);
+		const nowhere = join(await tempDirectory(), 'no-such-command.js');
+		const began = Date.now();
+		const launched = await ensureDaemon(dataDirectory, version('0.0.1-dev+000000000000'), nowhere, {
+			start
+		});
+		expect(launched.ok ? undefined : describeLaunchError(launched.error)).toMatch(
+			/stopped while it was starting/
+		);
+		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
 	});
 });

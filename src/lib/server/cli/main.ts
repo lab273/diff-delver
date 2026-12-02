@@ -5,6 +5,7 @@
  *
  * `bin/diff-delver.js` runs this from the build (`vite.cli.config.ts`).
  */
+import { rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { ApiClient, describeApiError, type ApiError } from '#lib/api/client.ts';
@@ -19,6 +20,7 @@ import {
 } from '#lib/core/cli/command-line.ts';
 import { describeNoDataDirectory } from '#lib/core/data-directory.ts';
 import { preferredPortFor } from '#lib/core/daemon/stable-port.ts';
+import { READY_FILE_VARIABLE } from '#lib/core/daemon/user-service.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
 import { daemonLog } from '../daemon/daemon-log.ts';
@@ -86,8 +88,32 @@ function dataDirectoryOf(invocation: Invocation, cwd: string): Result<AbsolutePa
 	return machine.ok ? machine : err(describeNoDataDirectory(machine.error));
 }
 
-/** Tells the command that started this daemon in the background how starting went. */
-function signalParent(signal: ReadySignal): void {
+/** The file a daemon started as a service writes how starting went in, if it was started so. */
+function readyFile(): string | undefined {
+	const path = process.env[READY_FILE_VARIABLE] ?? '';
+	return path.startsWith('/') ? path : undefined;
+}
+
+/**
+ * Tells the command that started this daemon how starting went: over IPC when
+ * it was started in the background, or, started as a service, in the file the
+ * command named, written whole.
+ */
+async function signalParent(signal: ReadySignal): Promise<void> {
+	const path = readyFile();
+	if (path !== undefined) {
+		// Said once: nothing this daemon runs is to write it.
+		Reflect.deleteProperty(process.env, READY_FILE_VARIABLE);
+		const pending = `${path}.pending`;
+		try {
+			await writeFile(pending, JSON.stringify({ ...signal, pid: process.pid }), { mode: 0o600 });
+			await rename(pending, path);
+		} catch {
+			// The command has gone, and with it the folder's need of the file.
+			await rm(pending, { force: true }).catch(() => undefined);
+		}
+		return;
+	}
 	if (process.send === undefined) return;
 	process.send(signal, undefined, {}, () => {
 		if (process.connected) process.disconnect?.();
@@ -165,13 +191,13 @@ async function serve(
 		// Started in the background by a command that raced another: the daemon that
 		// won serves it, so starting succeeded.
 		if (background && started.error.kind === 'AlreadyRunning') {
-			signalParent({ kind: 'ready' });
+			await signalParent({ kind: 'ready' });
 			return 0;
 		}
 		const message = describeDaemonStartError(started.error);
 		// In the background, standard error is the daemon's log.
 		if (background) {
-			signalParent({ kind: 'failed', message });
+			await signalParent({ kind: 'failed', message });
 			log(message);
 		} else terminal.printError(message);
 		return 1;
@@ -186,7 +212,7 @@ async function serve(
 		log(
 			`diff delver ${versionWithCommit(codeVersion(), buildIdentity().commit)} started at ${daemon.origin}, serving ${dataDirectory}.`
 		);
-		signalParent(
+		await signalParent(
 			daemon.portNotice === undefined
 				? { kind: 'ready' }
 				: { kind: 'ready', notice: daemon.portNotice }
@@ -457,7 +483,11 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'tailscale':
 			return tailscaleCommand(dataDirectory.value, command.off, entry);
 		case 'serve':
-			return serve(dataDirectory.value, process.send !== undefined, entry);
+			return serve(
+				dataDirectory.value,
+				process.send !== undefined || readyFile() !== undefined,
+				entry
+			);
 		case 'mcp': {
 			const directory = parseAbsolutePath(resolve(cwd));
 			if (!directory.ok) {

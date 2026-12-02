@@ -25,18 +25,22 @@
  *   new daemon is started, which replaces the stale lockfile. A process a stale
  *   lockfile names is never signalled: it may be any program by now.
  *
- * A new daemon is `diff-delver serve` run in the background, detached from the
- * terminal, writing to `daemon.log` in the data folder. It says over an IPC
- * channel when it is listening, or why it could not start, so the command waits
- * for exactly that and no longer, and for what it says when it could not
+ * A new daemon is `diff-delver serve`, writing to `daemon.log` in the data
+ * folder, started as a systemd user service of its own where the session has
+ * one (DESIGN 3.3, `core/daemon/user-service.ts`), so it outlives whatever ran
+ * the command, and otherwise in the background, detached from the terminal. It
+ * says when it is listening, or why it could not start, over an IPC channel
+ * or, as a service, which has none, in a file the command names, so the command
+ * waits for exactly that and no longer, and for what it says when it could not
  * listen on its preferred port, which the command says too.
  */
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, open, type FileHandle } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { mkdir, open, readFile, rm, type FileHandle } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { StopRequest } from '#lib/api/schemas.ts';
-import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import { orderOfDaemon } from '#lib/core/cli/replaced-daemon.ts';
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
@@ -48,13 +52,30 @@ import { connectionOf, type DaemonConnection } from './daemon.ts';
 import { readLockfile, removeLockfileIf, type Lock } from './lockfile.ts';
 import { clientFor, probeLock } from './probe.ts';
 import { versionOfLine } from '#lib/core/cli/version-line.ts';
+import { logEntry } from '#lib/core/daemon/log-line.ts';
+import { systemClock } from '../system.ts';
+import {
+	daemonStartFor,
+	startService,
+	stopUnit,
+	unitActive,
+	type DaemonStart,
+	type ServiceNotStarted
+} from './user-service.ts';
 
 export const LOG_NAME = 'daemon.log';
 
-/** What a background daemon says over its IPC channel once it is up, or has given up. */
+/**
+ * What a daemon started by the command says once it is up, or has given up:
+ * over its IPC channel, or as a service in the file the command named.
+ */
 export const ReadySignalSchema = z.discriminatedUnion('kind', [
-	/** With what the daemon said when it could not listen on its preferred port. */
-	z.object({ kind: z.literal('ready'), notice: z.string().optional() }),
+	/** With what the daemon said when it could not listen on its preferred port, and its process. */
+	z.object({
+		kind: z.literal('ready'),
+		notice: z.string().optional(),
+		pid: z.number().optional()
+	}),
 	z.object({ kind: z.literal('failed'), message: z.string() })
 ]);
 export type ReadySignal = z.output<typeof ReadySignalSchema>;
@@ -157,10 +178,13 @@ interface Spawned {
 	readonly notice: ReviewerMessage | undefined;
 }
 
-/** Starts `diff-delver serve` in the background, waits for it to listen, and gives what it started. */
+type StartSignal = ReadySignal | 'exited' | 'timed-out';
+
+/** Starts `diff-delver serve` as `start` says, waits for it to listen, and gives what it started. */
 async function spawnDaemon(
 	dataDirectory: AbsolutePath,
-	entry: string
+	entry: string,
+	start: DaemonStart
 ): Promise<Result<Spawned, LaunchError>> {
 	const failed = (message: string): Result<never, LaunchError> =>
 		err({ kind: 'StartFailed', message: reviewerMessage(message) });
@@ -173,38 +197,30 @@ async function spawnDaemon(
 			`diff delver could not write to its data folder ${dataDirectory} (${error instanceof Error ? error.message : String(error)}). Check that you can write there, or choose another folder with --data-directory, then try again.`
 		);
 	}
+	const logPath = join(dataDirectory, LOG_NAME);
 	try {
-		const child = spawn(process.execPath, [entry, 'serve', '--data-directory', dataDirectory], {
-			detached: true,
-			stdio: ['ignore', log.fd, log.fd, 'ipc'],
-			windowsHide: true
-		});
-		const signal = await new Promise<ReadySignal | 'exited' | 'timed-out'>((resolve) => {
-			const timer = setTimeout(() => {
-				resolve('timed-out');
-			}, START_WITHIN_MS);
-			child.once('message', (message) => {
-				clearTimeout(timer);
-				const parsed = ReadySignalSchema.safeParse(message);
-				resolve(parsed.success ? parsed.data : 'exited');
-			});
-			child.once('exit', () => {
-				clearTimeout(timer);
-				resolve('exited');
-			});
-			child.once('error', () => {
-				clearTimeout(timer);
-				resolve('exited');
-			});
-		});
-		if (child.connected) child.disconnect();
-		child.unref();
-		const logPath = join(dataDirectory, LOG_NAME);
+		let started: { readonly signal: StartSignal; readonly pid: number | undefined } | undefined;
+		if (start.way === 'service') {
+			const asService = await startAsService(dataDirectory, entry, start, logPath);
+			if (asService.ok) started = asService.value;
+			else if (asService.error.kind === 'name-taken') {
+				return failed(describeServiceNotStarted(asService.error));
+			} else {
+				// systemd would not start it: started in the background instead, as before.
+				await log.write(
+					logEntry(
+						systemClock.now(),
+						`${describeServiceNotStarted(asService.error)} Starting diff delver in the background instead.`
+					)
+				);
+			}
+		}
+		started ??= await startInBackground(entry, start.serveArguments, log);
+		const { signal } = started;
 		if (signal === 'exited') {
 			return failed(`diff delver stopped while it was starting. What it wrote is in ${logPath}.`);
 		}
 		if (signal === 'timed-out') {
-			child.kill();
 			return failed(
 				`diff delver took too long to start. What it wrote is in ${logPath}; try again in a moment.`
 			);
@@ -212,7 +228,7 @@ async function spawnDaemon(
 		switch (signal.kind) {
 			case 'ready':
 				return ok({
-					pid: child.pid,
+					pid: signal.pid ?? started.pid,
 					notice: signal.notice === undefined ? undefined : reviewerMessage(signal.notice)
 				});
 			case 'failed':
@@ -223,11 +239,141 @@ async function spawnDaemon(
 	}
 }
 
+/** Starts the daemon as a detached process of the command's, which says how starting went over IPC. */
+async function startInBackground(
+	entry: string,
+	serveArguments: readonly string[],
+	log: FileHandle
+): Promise<{ readonly signal: StartSignal; readonly pid: number | undefined }> {
+	const child = spawn(process.execPath, [entry, 'serve', ...serveArguments], {
+		detached: true,
+		stdio: ['ignore', log.fd, log.fd, 'ipc'],
+		windowsHide: true
+	});
+	const signal = await new Promise<StartSignal>((resolve) => {
+		const timer = setTimeout(() => {
+			resolve('timed-out');
+		}, START_WITHIN_MS);
+		child.once('message', (message) => {
+			clearTimeout(timer);
+			const parsed = ReadySignalSchema.safeParse(message);
+			resolve(parsed.success ? parsed.data : 'exited');
+		});
+		child.once('exit', () => {
+			clearTimeout(timer);
+			resolve('exited');
+		});
+		child.once('error', () => {
+			clearTimeout(timer);
+			resolve('exited');
+		});
+	});
+	if (child.connected) child.disconnect();
+	child.unref();
+	if (signal === 'timed-out') child.kill();
+	return { signal, pid: child.pid };
+}
+
+/** How often the command looks for the ready file of a daemon started as a service. */
+const READY_CHECK_EVERY_MS = 25;
+/** How often it asks systemd whether the service still runs, so one that ended is not waited for. */
+const SERVICE_CHECK_EVERY_MS = 250;
+
+/** What a daemon started as a service wrote in its ready file, or undefined while there is none yet. */
+async function readySignalIn(path: string): Promise<ReadySignal | 'unreadable' | undefined> {
+	let text: string;
+	try {
+		text = await readFile(path, 'utf8');
+	} catch {
+		return undefined;
+	}
+	try {
+		const parsed = ReadySignalSchema.safeParse(JSON.parse(text));
+		return parsed.success ? parsed.data : 'unreadable';
+	} catch {
+		return 'unreadable';
+	}
+}
+
+/**
+ * Starts the daemon as a systemd user service and waits for what it writes in
+ * the ready file the command names, which it writes whole, or for its service
+ * to end without writing it.
+ */
+async function startAsService(
+	dataDirectory: AbsolutePath,
+	entry: string,
+	start: Extract<DaemonStart, { way: 'service' }>,
+	logPath: string
+): Promise<
+	Result<{ readonly signal: StartSignal; readonly pid: number | undefined }, ServiceNotStarted>
+> {
+	const path = (text: string): AbsolutePath => {
+		const parsed = parseAbsolutePath(resolve(text));
+		if (!parsed.ok) throw new Error(`${text} is not a path.`);
+		return parsed.value;
+	};
+	const readyFile = path(
+		join(dataDirectory, `daemon-ready.${randomBytes(8).toString('hex')}.json`)
+	);
+	try {
+		const started = await startService(
+			{
+				unit: start.unit,
+				node: path(process.execPath),
+				entry: path(entry),
+				serveArguments: start.serveArguments,
+				log: path(logPath),
+				readyFile
+			},
+			start.systemd,
+			// A daemon it replaces has let its lockfile go, and is only exiting.
+			STOP_WITHIN_MS * 2
+		);
+		if (!started.ok) return started;
+		const until = Date.now() + START_WITHIN_MS;
+		let checkedService = Date.now();
+		for (;;) {
+			const signal = await readySignalIn(readyFile);
+			if (signal === 'unreadable') return ok({ signal: 'exited', pid: undefined });
+			if (signal !== undefined) return ok({ signal, pid: undefined });
+			if (Date.now() > until) {
+				await stopUnit(start.unit, start.systemd);
+				return ok({ signal: 'timed-out', pid: undefined });
+			}
+			if (Date.now() - checkedService >= SERVICE_CHECK_EVERY_MS) {
+				checkedService = Date.now();
+				if (!(await unitActive(start.unit, start.systemd))) {
+					// It may have written the file just before it ended.
+					const last = await readySignalIn(readyFile);
+					return ok({
+						signal: last === undefined || last === 'unreadable' ? 'exited' : last,
+						pid: undefined
+					});
+				}
+			}
+			await new Promise((wait) => setTimeout(wait, READY_CHECK_EVERY_MS));
+		}
+	} finally {
+		await rm(readyFile, { force: true });
+	}
+}
+
+function describeServiceNotStarted(error: ServiceNotStarted): string {
+	switch (error.kind) {
+		case 'name-taken':
+			return `diff delver's service ${error.unit} is still there from an earlier start, and did not end. Stop it with systemctl --user stop ${error.unit}, then try again.`;
+		case 'refused':
+			return `diff delver could not be started as the service ${error.unit} of your session${error.said === '' ? '' : ` (systemd said: ${error.said})`}.`;
+	}
+}
+
 /** The daemon of `dataDirectory` that runs `version`, started if need be. */
 export async function ensureDaemon(
 	dataDirectory: AbsolutePath,
 	version: CodeVersion,
-	entry: string
+	entry: string,
+	options: { readonly start?: DaemonStart } = {}
 ): Promise<Result<Launched, LaunchError>> {
 	let found: FoundDaemon = { kind: 'own' };
 	/** The daemon this call started, if it started one. */
@@ -269,7 +415,11 @@ export async function ensureDaemon(
 		}
 		// None, stale or unreadable: a new daemon replaces it. If another command
 		// started one meanwhile, the new one finds it and stops; it is used instead.
-		const started = await spawnDaemon(dataDirectory, entry);
+		const started = await spawnDaemon(
+			dataDirectory,
+			entry,
+			options.start ?? (await daemonStartFor(dataDirectory))
+		);
 		if (!started.ok) return started;
 		spawned = started.value.pid;
 		notice = started.value.notice;

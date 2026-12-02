@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { TEST_ENVIRONMENT } from './scripts/test-environment.ts';
 import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts';
 
 // Tests are held to time guidance, which `pnpm verify` reports as warnings. The
@@ -51,6 +52,7 @@ export default defineConfig({
 					name: 'core',
 					environment: 'node',
 					include: [`${CORE_TEST_DIRECTORY}**/*.test.ts`],
+					env: TEST_ENVIRONMENT,
 					testTimeout: TIME_LIMITS.core.hangTimeout,
 					hookTimeout: TIME_LIMITS.core.hangTimeout,
 					allowOnly: false,
@@ -70,6 +72,7 @@ export default defineConfig({
 					// The production build, which the daemon tests serve, runs as Node runs it,
 					// not through Vite's transform, as the command does.
 					server: { deps: { external: [/\/build\//] } },
+					env: TEST_ENVIRONMENT,
 					testTimeout: TIME_LIMITS.integration.hangTimeout,
 					hookTimeout: TIME_LIMITS.integration.hangTimeout,
 					allowOnly: false
