@@ -9,6 +9,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import {
@@ -22,7 +23,8 @@ import { FIRST_PAGE_SLOWER, WHO_CAN_REACH } from '#lib/core/tailscale/tailnet-st
 import { BUILT_COMMAND } from '../../../../tests/support/build.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import { versionOfLine } from '#lib/core/cli/version-line.ts';
-import { testDaemon } from '../../../../tests/support/daemons.ts';
+import { clientOf, testDaemon, version } from '../../../../tests/support/daemons.ts';
+import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
 	defineFixture,
 	tempDirectory,
@@ -106,7 +108,8 @@ interface World {
 /** A daemon of the machine's default data folder, as the test plays it, with the stand-in. */
 async function world(
 	state: Partial<StandInState> = {},
-	command?: TailscaleCommand
+	command?: TailscaleCommand,
+	daemonVersion?: CodeVersion
 ): Promise<World> {
 	const who = await reviewer();
 	const data = await tempDirectory();
@@ -115,7 +118,7 @@ async function world(
 	const daemon = await testDaemon({
 		dataDirectory: data,
 		who,
-		version: await commandVersion(who),
+		version: daemonVersion ?? (await commandVersion(who)),
 		machine: { defaultDataDirectory: data },
 		tailscale: { command: command ?? standIn.command, account: testAccount() }
 	});
@@ -320,6 +323,66 @@ describe('diff-delver --tailscale', () => {
 		const ran = await off;
 		expect(ran.code).toBe(0);
 		expect(ran.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
+	});
+
+	it('is turned off through a daemon of another version, which is never replaced to do it', async () => {
+		const { diffDelver, daemon, data, standIn } = await world({}, undefined, version('test'));
+		value(await clientOf(daemon).changeTailnet(true));
+		const lock = await readFile(join(data, 'daemon.lock'), 'utf8');
+		const off = await diffDelver('tailscale', 'off');
+		expect(off.stderr).toBe('');
+		expect(off.code).toBe(0);
+		expect(off.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(off.stdout).not.toContain('replaced');
+		expect(await standIn.serves()).toEqual([]);
+		expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
+		// The same daemon, still running.
+		expect(await readFile(join(data, 'daemon.lock'), 'utf8')).toBe(lock);
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+	});
+
+	it('is turned off alone beside a daemon from before serving on the tailnet, which cannot be asked', async () => {
+		const who = await reviewer();
+		const standIn = await tailscaleStandIn();
+		const data = await tempDirectory();
+		// An older diff delver: it answers who it is, and knows no tailnet.
+		const older = createHttpServer((request, response) => {
+			if (request.url === '/api/daemon') {
+				response.writeHead(200, { 'content-type': 'application/json' });
+				response.end(JSON.stringify({ version: '0.0.1', pid: process.pid }));
+				return;
+			}
+			response.writeHead(404, { 'content-type': 'text/plain' });
+			response.end('Not Found');
+		});
+		await new Promise<void>((resolve) => older.listen(0, '127.0.0.1', resolve));
+		onTestFinished(() => {
+			older.close();
+		});
+		const address = older.address();
+		if (typeof address !== 'object' || address === null) throw new Error('no port');
+		await writeFile(
+			join(data, 'daemon.lock'),
+			JSON.stringify({
+				port: address.port,
+				pid: process.pid,
+				token: 'a'.repeat(64),
+				version: '0.0.1',
+				startedAt: Date.UTC(2026, 0, 15)
+			})
+		);
+		const listener = 40000 + ((process.pid + 2) % 20000);
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		const off = await run(['tailscale', 'off', '--data-directory', data], data, who, standIn);
+		expect(off.stderr).toBe('');
+		expect(off.code).toBe(0);
+		expect(off.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(await standIn.serves()).toEqual([]);
 		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
 	});
 

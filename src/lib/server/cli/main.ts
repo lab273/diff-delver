@@ -7,7 +7,8 @@
  */
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
-import { ApiClient, describeApiError } from '#lib/api/client.ts';
+import { ApiClient, describeApiError, type ApiError } from '#lib/api/client.ts';
+import type { TailnetChangeView } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import {
 	DATA_DIRECTORY_VARIABLE,
@@ -251,21 +252,12 @@ async function tailscaleCommand(
 				terminal.printError(silentDaemon(found.lock));
 				return 1;
 			case 'answering':
-				break;
+				return turnOffThrough(found.lock, dataDirectory);
 		}
 	}
 	const daemon = await daemonFor(dataDirectory, entry);
 	if (daemon === undefined) return 1;
 	const { client, describe } = daemon;
-	if (off) {
-		const changed = await client.changeTailnet(false);
-		if (!changed.ok) {
-			terminal.printError(describe(changed.error));
-			return 1;
-		}
-		for (const line of describeTailnetChange(changed.value)) terminal.print(line);
-		return 0;
-	}
 	const state = await client.tailnetState();
 	if (!state.ok) {
 		terminal.printError(describe(state.error));
@@ -277,6 +269,43 @@ async function tailscaleCommand(
 
 /** How long a daemon has to turn serving on the tailnet off, which may wait for its serve to end. */
 const TURN_OFF_WITHIN_MS = 60_000;
+
+/** What became of asking a running daemon to turn serving on the tailnet off. */
+type OffSent =
+	| { readonly kind: 'off'; readonly change: TailnetChangeView }
+	/** An older diff delver, from before serving on the tailnet, which has no way to be asked and never serves there. */
+	| { readonly kind: 'never-serves' }
+	| { readonly kind: 'failed'; readonly error: ApiError };
+
+/** Asks the daemon of `lock` to turn serving on the tailnet off, whatever its version. */
+async function sendOff(lock: Lock): Promise<OffSent> {
+	const changed = await clientFor(lock, TURN_OFF_WITHIN_MS).changeTailnet(false);
+	if (changed.ok) return { kind: 'off', change: changed.value };
+	const { error } = changed;
+	return (error.kind === 'refused' || error.kind === 'unreadable') && error.status === 404
+		? { kind: 'never-serves' }
+		: { kind: 'failed', error };
+}
+
+/**
+ * `diff-delver tailscale off` with a daemon that answers, of any version: it is
+ * asked as it is, never replaced, since a daemon started in its place reads
+ * that it is on and may serve before it is asked. One from before serving on
+ * the tailnet never serves there, so it is turned off as with no daemon.
+ */
+async function turnOffThrough(lock: Lock, dataDirectory: AbsolutePath): Promise<number> {
+	const sent = await sendOff(lock);
+	switch (sent.kind) {
+		case 'off':
+			for (const line of describeTailnetChange(sent.change)) terminal.print(line);
+			return 0;
+		case 'never-serves':
+			return turnOffAlone(dataDirectory);
+		case 'failed':
+			terminal.printError(describeApiError(sent.error));
+			return 1;
+	}
+}
 
 /** What `tailscale off` says of a daemon whose process runs but that has not answered. */
 function silentDaemon(lock: Lock): string {
@@ -300,10 +329,10 @@ async function turnOffAlone(dataDirectory: AbsolutePath): Promise<number> {
 		terminal.printError(silentDaemon(late.lock));
 		code = 1;
 	} else if (late.kind === 'answering') {
-		const changed = await clientFor(late.lock, TURN_OFF_WITHIN_MS).changeTailnet(false);
-		if (!changed.ok) {
+		const sent = await sendOff(late.lock);
+		if (sent.kind === 'failed') {
 			terminal.printError(
-				`diff delver started meanwhile, and could not be turned off for your tailnet: ${describeApiError(changed.error)}`
+				`diff delver started meanwhile, and could not be turned off for your tailnet: ${describeApiError(sent.error)}`
 			);
 			code = 1;
 		}
