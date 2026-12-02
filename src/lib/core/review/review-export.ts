@@ -6,8 +6,8 @@
  * they are on, quotes the code it is on as the snapshot held it when the
  * review was finished, then gives the reviewer's words exactly as typed, quoted. The
  * lines the reviewer flagged to look at again follow, under "Flagged for
- * another look", each with any words they wrote, quoted the same way. Last
- * comes what was not reviewed, group by group.
+ * another look", each with any words they wrote, quoted the same way. What
+ * was not reviewed is not in it: the review is what the reviewer said.
  *
  * Threads from earlier reviews (`threads.ts`) come before the comments, under
  * "Still open from earlier reviews": each one open, or whose code changed
@@ -26,22 +26,15 @@
  */
 import type { HandoverCount } from '../handover-count.tiny.ts';
 import type { CommitId } from '../commit-id.tiny.ts';
-import type { Diff } from '../diff/diff.ts';
-import { jsonQuoted } from '../json-quoted.ts';
 import { agentPath, hiddenShown } from '../diff/agent-text.ts';
-import { groupOf, inReadingOrder, type GroupKey } from '../diff/slices.ts';
-import { assignedUnits, type AssignmentState } from '../diff/state.ts';
-import { groupKeyId, type GroupKeyId } from '../group-key-id.tiny.ts';
 import { visibleText } from '../hidden-characters.ts';
 import { languageOf } from '../highlight/language.ts';
 import type { LineText } from '../line-text.tiny.ts';
-import type { UnitProgress, Section } from '../reports/report.ts';
-import type { RepoPath } from '../repo-path.tiny.ts';
+import type { UnitProgress } from '../reports/report.ts';
 import type { ReportId } from '../report-id.tiny.ts';
 import type { ReviewNumber } from '../review-number.tiny.ts';
 import type { ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { RevisionNumber } from '../revision-number.tiny.ts';
-import type { SectionTitle } from '../section-title.tiny.ts';
 import { textForAgent, type TextForAgent } from '../text-for-agent.tiny.ts';
 import type { Timestamp } from '../timestamp.tiny.ts';
 import type { CommentCount } from '../comment-count.tiny.ts';
@@ -51,17 +44,12 @@ import { countOf, formatCount } from '../viewer/words.ts';
 import type { CommentAnchor, ThreadKind } from './draft-comment.ts';
 import { isWritten } from './overall-review.ts';
 import type { ThreadStatus } from './threads.ts';
-import { countWithin } from './progress.ts';
-import { fileUnitReviewed, reviewedLines, type ReviewedMarks } from './reviewed-marks.ts';
 
 /** At most this many lines of code are quoted with a comment; the rest are counted. */
 export const MAX_QUOTED_LINES = 40;
 
 /** A quoted line longer than this is cut, saying so. */
 export const MAX_QUOTED_LINE_LENGTH = 500;
-
-/** At most this many files are named for each group under "Not reviewed"; the rest are counted. */
-export const MAX_FILES_NAMED = 30;
 
 /**
  * One comment or flag of a finished review, with the code a comment is on as
@@ -101,78 +89,6 @@ export interface ExportedThread {
 	readonly action: 'resolved' | 'reopened' | undefined;
 }
 
-/** A group with changes nobody marked reviewed, and its files that have them. */
-export interface NotReviewedGroup {
-	readonly group:
-		{ readonly kind: 'section'; readonly title: SectionTitle } | { readonly kind: 'uncategorised' };
-	readonly files: readonly NotReviewedFile[];
-}
-
-export interface NotReviewedFile {
-	readonly path: RepoPath;
-	/** Whether some of its changes in the group are marked reviewed. */
-	readonly partly: boolean;
-}
-
-/**
- * The groups of the sections view, in reading order, whose changes are not all
- * marked reviewed, each with those files. Ignored is left out: it is not
- * counted as something to review.
- */
-export function notReviewed(
-	diff: Diff,
-	state: AssignmentState,
-	marks: ReviewedMarks,
-	sections: readonly Section[]
-): readonly NotReviewedGroup[] {
-	const titles = new Map(sections.map((s) => [s.id, s.title]));
-	const groups = new Map<GroupKeyId, { key: GroupKey; files: NotReviewedFile[] }>();
-	for (const file of diff.files) {
-		const path = file.file.path;
-		const old = reviewedLines(marks, path, 'old');
-		const now = reviewedLines(marks, path, 'new');
-		const tallies = new Map<GroupKeyId, { key: GroupKey; units: number; reviewed: number }>();
-		for (const units of assignedUnits(state, file)) {
-			const key = groupOf('sections', units.assignment);
-			if (key.kind === 'ignored') continue;
-			const id = groupKeyId(key);
-			const tally = tallies.get(id) ?? { key, units: 0, reviewed: 0 };
-			tallies.set(id, tally);
-			if (units.kind === 'file') {
-				tally.units += 1;
-				if (fileUnitReviewed(marks, path)) tally.reviewed += 1;
-			} else {
-				const { side, first, last } = units.range;
-				tally.units += last - first + 1;
-				tally.reviewed += countWithin(side === 'old' ? old : now, first, last);
-			}
-		}
-		for (const [id, tally] of tallies) {
-			if (tally.reviewed === tally.units) continue;
-			const group = groups.get(id) ?? { key: tally.key, files: [] };
-			groups.set(id, group);
-			group.files.push({ path, partly: tally.reviewed > 0 });
-		}
-	}
-	return inReadingOrder(
-		[...groups.values()],
-		(g) => g.key,
-		sections.map((s) => s.id)
-	).flatMap((g): NotReviewedGroup[] => {
-		switch (g.key.kind) {
-			case 'section': {
-				const title = titles.get(g.key.section);
-				return title === undefined ? [] : [{ group: { kind: 'section', title }, files: g.files }];
-			}
-			case 'uncategorised':
-				return [{ group: { kind: 'uncategorised' }, files: g.files }];
-			case 'tests':
-			case 'ignored':
-				return [];
-		}
-	});
-}
-
 /** Everything a finished review's text is made from. */
 export interface ReviewExportInput {
 	readonly number: ReviewNumber;
@@ -190,8 +106,6 @@ export interface ReviewExportInput {
 	readonly comments: readonly SubmittedComment[];
 	/** Threads from earlier reviews, in the order they were started; left out, none. */
 	readonly threads?: readonly ExportedThread[];
-	readonly notReviewed: readonly NotReviewedGroup[];
-	readonly progress: UnitProgress;
 }
 
 /**
@@ -255,9 +169,6 @@ export function renderReviewExport(input: ReviewExportInput): TextForAgent {
 		out.push('', '## Flagged for another look', '');
 		for (const flag of flags) out.push(...flagLines(flag, input.version));
 	}
-	out.push('', '## Not reviewed', '', coverageLine(input.progress));
-	if (input.notReviewed.length > 0) out.push('');
-	for (const group of input.notReviewed) out.push(groupLine(group));
 	return textForAgent(`${out.join('\n')}\n`);
 }
 
@@ -363,31 +274,6 @@ export function longestRun(lines: readonly string[], character: string): number 
 		}
 	}
 	return longest;
-}
-
-function coverageLine(progress: UnitProgress): string {
-	const counted = progress.counted;
-	if (counted === 0) return 'There was nothing to review.';
-	if (progress.reviewed === counted) {
-		return `Every change was marked reviewed (${countOf(counted, 'change', 'changes')}).`;
-	}
-	return `${formatCount(progress.reviewed)} of ${countOf(counted, 'change', 'changes')} were marked reviewed. These files have changes that were not:`;
-}
-
-function groupLine(group: NotReviewedGroup): string {
-	const name =
-		group.group.kind === 'section'
-			? `Section ${jsonQuoted(group.group.title)}`
-			: 'Not sorted into a section';
-	const named = group.files
-		.slice(0, MAX_FILES_NAMED)
-		.map((f) => `${agentPath(f.path)}${f.partly ? ' (partly)' : ''}`);
-	const more = group.files.length - named.length;
-	const files =
-		more > 0
-			? `${named.join(', ')} and ${countOf(more, 'more file', 'more files')}`
-			: named.join(', ');
-	return `- ${name}: ${files}`;
 }
 
 /**

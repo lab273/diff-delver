@@ -230,7 +230,6 @@ import {
 import { gitHubReviewAddress } from '#lib/core/github/github-review-address.tiny.ts';
 import {
 	MAX_QUOTED_LINES,
-	notReviewed,
 	renderReviewExport,
 	type FinishedReview
 } from '#lib/core/review/review-export.ts';
@@ -4493,9 +4492,7 @@ export class ReportService {
 								headCommit: revision.headCommit,
 								overall: draft.overall.body,
 								comments: rows.filter((r) => r.replyTo === undefined).map((r) => r.comment),
-								threads: handed,
-								notReviewed: notReviewed(diff, state, marks, sections),
-								progress
+								threads: handed
 							})
 						})
 					);

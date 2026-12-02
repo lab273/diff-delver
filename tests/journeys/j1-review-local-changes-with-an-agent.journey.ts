@@ -99,8 +99,7 @@ test.describe('J1 Review local changes with an agent', () => {
 				'> Read the codes from settings, not from the code.'
 			].join('\n')
 		);
-		expect(copied).toContain('- Section "A cart total can take a discount": src/discount.ts');
-		expect(copied).toContain('- Section "Checkout asks for a code": src/checkout.ts');
+		expect(copied).not.toContain('Not reviewed');
 		await journey.step('The review finished and copied');
 
 		// The agent reads exactly what was copied.

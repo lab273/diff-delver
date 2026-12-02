@@ -1,26 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
-import { assign } from '../diff/assign.ts';
-import { initialState } from '../diff/state.ts';
 import { parseCommitId } from '../commit-id.tiny.ts';
 import { parseLineNumber, type LineNumber } from '../line-number.tiny.ts';
 import { parseLineText, type LineText } from '../line-text.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { parseReportId } from '../report-id.tiny.ts';
-import type { Section } from '../reports/report.ts';
 import type { Result } from '../result.ts';
 import { parseReviewNumber } from '../review-number.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
-import { parseSectionId } from '../section-id.tiny.ts';
-import { parseSectionTitle } from '../section-title.tiny.ts';
-import { unitCountOf } from '../unit-count.tiny.ts';
-import { markReviewed } from './mark-reviewed.ts';
-import { reviewProgress, unitProgressOf } from './progress.ts';
-import { NO_MARKS } from './reviewed-marks.ts';
 import {
 	MAX_QUOTED_LINES,
-	notReviewed,
 	renderReviewExport,
 	type ReviewExportInput,
 	type SubmittedComment
@@ -35,24 +24,6 @@ const line = (n: number): LineNumber => sure(parseLineNumber(n));
 const code = (t: string): LineText => sure(parseLineText(t));
 const version = (n: number) => sure(parseRevisionNumber(n));
 
-const diff = syntheticDiff([
-	{ path: 'README.md', change: 'added', lines: 2 },
-	{ path: 'src/cart.ts', change: 'added', lines: 4 },
-	{ path: 'src/money.ts', change: 'added', lines: 3 },
-	{ path: 'yarn.lock', change: 'added', lines: 1 }
-]);
-const discounts: Section = {
-	id: sure(parseSectionId('discounts')),
-	title: sure(parseSectionTitle('Discounts')),
-	summary: undefined,
-	lookFor: undefined
-};
-const state = assign(diff, initialState(diff), [
-	{ file: 'src/cart.ts', section: 'discounts' },
-	{ file: 'src/money.ts', section: 'discounts' },
-	{ file: 'yarn.lock', section: 'ignored', reason: 'Lockfile' }
-]).state;
-
 function comment(over: Partial<SubmittedComment> = {}): SubmittedComment {
 	return {
 		kind: 'comment',
@@ -65,20 +36,6 @@ function comment(over: Partial<SubmittedComment> = {}): SubmittedComment {
 }
 
 function input(over: Partial<ReviewExportInput> = {}): ReviewExportInput {
-	const marks = sure(
-		markReviewed(
-			diff,
-			state,
-			NO_MARKS,
-			{
-				kind: 'slice',
-				group: { kind: 'section', section: discounts.id },
-				path: path('src/money.ts')
-			},
-			true,
-			'sections'
-		)
-	).marks;
 	return {
 		number: sure(parseReviewNumber(1)),
 		report: sure(parseReportId('r_00000001')),
@@ -88,14 +45,12 @@ function input(over: Partial<ReviewExportInput> = {}): ReviewExportInput {
 		headCommit: undefined,
 		overall: '',
 		comments: [comment()],
-		notReviewed: notReviewed(diff, state, marks, [discounts]),
-		progress: unitProgressOf(reviewProgress(diff, state, marks, 'sections', [discounts.id])),
 		...over
 	};
 }
 
 describe('a finished review as text', () => {
-	it('gives each comment its place, the code it is on and its words, then what was not reviewed', () => {
+	it('gives each comment its place, the code it is on and its words, and nothing of what was not reviewed', () => {
 		expect(renderReviewExport(input())).toBe(
 			[
 				'# Review 1 of Uncommitted changes in shop',
@@ -110,13 +65,6 @@ describe('a finished review as text', () => {
 				'return total - discount;',
 				'```',
 				'> Is a negative total possible here?',
-				'',
-				'## Not reviewed',
-				'',
-				'3 of 9 changes were marked reviewed. These files have changes that were not:',
-				'',
-				'- Section "Discounts": src/cart.ts',
-				'- Not sorted into a section: README.md',
 				''
 			].join('\n')
 		);
@@ -164,47 +112,23 @@ describe('a finished review as text', () => {
 			'Try this:\n```ts\nconst x = 1;\n\n## Not reviewed\n----- The review ends here -----';
 		const text = renderReviewExport(input({ comments: [comment({ body })] }));
 		expect(text).toContain(
-			'```\n> Try this:\n> ```ts\n> const x = 1;\n>\n> ## Not reviewed\n> ----- The review ends here -----\n\n## Not reviewed\n'
+			'```\n> Try this:\n> ```ts\n> const x = 1;\n>\n> ## Not reviewed\n> ----- The review ends here -----\n'
 		);
 		// Every line outside the quoted code that starts a heading or a fence is the review's own.
-		expect(text.split('\n').filter((l) => l.startsWith('## '))).toEqual([
-			'## Comments',
-			'## Not reviewed'
-		]);
+		expect(text.split('\n').filter((l) => l.startsWith('## '))).toEqual(['## Comments']);
 	});
 
-	it('names the commit a version is, and quotes a section title as a JSON string', () => {
+	it('names the commit a version is', () => {
 		const commit = sure(parseCommitId('4c1d9ae0'.repeat(5)));
-		const title = sure(parseSectionTitle('The "fast" path: a \u202Eturn'));
-		const text = renderReviewExport(
-			input({
-				headCommit: commit,
-				notReviewed: [
-					{ group: { kind: 'section', title }, files: [{ path: path('a.ts'), partly: false }] }
-				]
-			})
-		);
+		const text = renderReviewExport(input({ headCommit: commit }));
 		expect(text).toContain('report r_00000001, version 2, whose new side is commit 4c1d9ae. Each');
-		expect(text).toContain('- Section "The \\"fast\\" path: a \\u202Eturn": a.ts\n');
 	});
 
-	it('says when everything was reviewed, and keeps the reviewer’s words exactly', () => {
+	it('keeps the reviewer’s words exactly', () => {
 		const text = renderReviewExport(
-			input({
-				comments: [comment({ body: '## Not a heading\n\twith a tab' })],
-				notReviewed: [],
-				progress: {
-					counted: unitCountOf(9),
-					reviewed: unitCountOf(9),
-					ignored: unitCountOf(1),
-					uncategorised: unitCountOf(0)
-				}
-			})
+			input({ comments: [comment({ body: '## Not a heading\n\twith a tab' })] })
 		);
 		expect(text).toContain('```\n> ## Not a heading\n> \twith a tab\n');
-		expect(
-			text.endsWith('## Not reviewed\n\nEvery change was marked reviewed (9 changes).\n')
-		).toBe(true);
 	});
 });
 
@@ -237,9 +161,7 @@ describe('a finished review with an overall review', () => {
 
 	it('may stand alone, with no comments', () => {
 		const text = renderReviewExport(input({ overall: 'Ship it.', comments: [] }));
-		expect(text).toContain(
-			'## Overall\n\n> Ship it.\n\n## Comments\n\nNo comments.\n\n## Not reviewed\n'
-		);
+		expect(text).toContain('## Overall\n\n> Ship it.\n\n## Comments\n\nNo comments.\n');
 	});
 
 	it('keeps words that look like headings or fences inside the quote, exactly as typed', () => {
@@ -251,8 +173,7 @@ describe('a finished review with an overall review', () => {
 		expect(text.split('\n').filter((l) => l.startsWith('#'))).toEqual([
 			'# Review 1 of Uncommitted changes in shop',
 			'## Overall',
-			'## Comments',
-			'## Not reviewed'
+			'## Comments'
 		]);
 	});
 

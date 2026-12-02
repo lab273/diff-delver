@@ -89,9 +89,8 @@ describe('finishing a review', () => {
 			expect(review.text).toContain(
 				'### src/cart.ts:2-3 (new)\n```typescript\n2\n3\n```\n> Why are these numbers now?\n'
 			);
-			expect(review.text).toContain(
-				'1 of 6 changes were marked reviewed. These files have changes that were not:\n\n- Not sorted into a section: src/cart.ts\n'
-			);
+			expect(review.text).not.toContain('Not reviewed');
+			expect(review.text).not.toContain('marked reviewed');
 			expect(value(service.draftComments(id))).toEqual([]);
 			expect(value(service.review(id))).toEqual(review);
 			expect(value(service.review(id, value(parseReviewNumber(1))))).toEqual(review);
@@ -381,7 +380,7 @@ describe('flags', () => {
 			);
 			expect(review).toMatchObject({ comments: 1, flags: 1 });
 			expect(review.text).toContain(
-				'## Comments\n\n### src/cart.ts:2-3 (new, version 1)\n```typescript\n2\n3\n```\n> Why are these numbers now?\n\n## Flagged for another look\n\n- src/cart.ts:2-3 (new, version 1)\n  > Check the rounding.\n\n## Not reviewed'
+				'## Comments\n\n### src/cart.ts:2-3 (new, version 1)\n```typescript\n2\n3\n```\n> Why are these numbers now?\n\n## Flagged for another look\n\n- src/cart.ts:2-3 (new, version 1)\n  > Check the rounding.\n'
 			);
 			expect(value(service.draftComments(id))).toEqual([]);
 		} finally {

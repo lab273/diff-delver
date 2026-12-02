@@ -1105,12 +1105,12 @@ This drops the grace period. Was that intended?
 
 ## Flagged for another look
 - src/auth/tokens.ts:112 (new)
-
-## Not reviewed
-- Section "Migration": db/migrate/0042_sessions.sql
 ````
 
-The quoted code is inserted by the server from the snapshot.
+The quoted code is inserted by the server from the snapshot. The text holds only
+what the reviewer said, never which files were not reviewed: how far the review
+got is kept with it (6.3), but an agent acting on the review is not handed a
+list of files it might take as something to do.
 
 **What is built.** Finish and copy, the preview and the list of finished
 reviews, with comments and flags, threads from earlier reviews, and `get_review`.

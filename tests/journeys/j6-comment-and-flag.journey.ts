@@ -140,10 +140,10 @@ test.describe('J6 Comment and flag', () => {
 				'',
 				'- src/lexer.ts:2 (new)',
 				'  > Check this against the tokens in the parser.',
-				'',
-				'## Not reviewed'
+				''
 			].join('\n')
 		);
+		expect(copied).not.toContain('Not reviewed');
 		expect(copied).toContain('### src/lexer.ts:2-3 (new)');
 		await journey.expectVisible(
 			finish.byText('Review 1: 1 comment and 1 flag, finished', { exact: false })
