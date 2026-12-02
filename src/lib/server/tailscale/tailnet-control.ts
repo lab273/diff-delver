@@ -35,9 +35,12 @@
  * asking it to stop.
  *
  * A `serve` that ends while it is on, or a start that fails, leaves the daemon
- * serving on the machine as usual; it says why in its log and tries again once
- * `TAILNET_RETRY_EVERY_MS` has passed by its clock, from the daemon's own
- * repeating check, reading the machine's name again, since it can change.
+ * serving on the machine as usual; it says why in its log, once for each
+ * reason, and tries again once `TAILNET_RETRY_EVERY_MS` has passed by its
+ * clock, from the daemon's own repeating check, reading the machine's name
+ * again, since it can change. While it serves, it reads Tailscale's status
+ * as often: a renamed machine is served again at its new name, and one whose
+ * Tailscale stopped or signed out stops serving there and says why.
  * Changes are made one at a time.
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -136,6 +139,13 @@ export interface TailnetControlOptions {
  */
 const STOP_WITHIN_MS = 2_500;
 
+/** What Tailscale's status may say, while it serves, that means it serves no more. */
+const ENDS_SERVING: ReadonlySet<TailscaleProblem['kind']> = new Set([
+	'not-running',
+	'signed-out',
+	'no-certificates'
+]);
+
 interface Serving {
 	readonly serve: ServeProcess;
 	readonly address: TailnetAddress;
@@ -175,6 +185,8 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	let serving: Serving | undefined;
 	let state: TailnetState = on ? { kind: 'starting' } : { kind: 'off' };
 	let lastTry: Timestamp | undefined;
+	// When it last read, while serving, whether the machine's name and Tailscale's state still hold.
+	let lastLook: Timestamp | undefined;
 	// The reason the log last gave for not serving, so it says each reason once, not every minute.
 	let saidWhy: ReviewerMessage | undefined;
 	let stopping = false;
@@ -249,7 +261,36 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	function nowServing(address: TailnetAddress): void {
 		state = { kind: 'serving', address };
 		saidWhy = undefined;
+		lastLook = clock.now();
 	}
+
+	/**
+	 * While serving, reads Tailscale's status: a machine renamed is served again
+	 * at its new name, and one whose Tailscale stopped or signed out stops
+	 * serving, says why, and tries again every minute. A question that goes
+	 * unanswered changes nothing.
+	 */
+	const lookAgain = async (signal: AbortSignal): Promise<void> => {
+		const current = serving;
+		if (current === undefined) return;
+		lastLook = clock.now();
+		const facts = await readTailnetFacts(command, signal);
+		if (cutShort(signal) || serving !== current) return;
+		if (facts.ok) {
+			if (facts.value.name === current.name) return;
+			log(
+				`diff delver serves on your tailnet again, as this computer is now named ${facts.value.name} there.`
+			);
+			await stopServing(signal);
+			await tryNow(signal);
+			return;
+		}
+		if (!ENDS_SERVING.has(facts.error.kind)) return;
+		await stopServing(signal);
+		lastTry = clock.now();
+		notServing(describeTailscaleProblem(facts.error));
+		await remember();
+	};
 
 	const ended = async (current: Serving, why: TailscaleWords): Promise<void> => {
 		// Stopped on purpose, or replaced.
@@ -398,7 +439,17 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 				})
 			),
 		tryAgainIfDue: () => {
-			if (stopping || !on || serving !== undefined || trying) return;
+			if (stopping || !on || trying) return;
+			if (serving !== undefined) {
+				if (lastLook !== undefined && timeBetween(lastLook, clock.now()) < TAILNET_RETRY_EVERY_MS) {
+					return;
+				}
+				trying = true;
+				void inTurn(() => startable(lookAgain)).finally(() => {
+					trying = false;
+				});
+				return;
+			}
 			if (lastTry !== undefined && timeBetween(lastTry, clock.now()) < TAILNET_RETRY_EVERY_MS) {
 				return;
 			}

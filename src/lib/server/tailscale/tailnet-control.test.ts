@@ -482,6 +482,55 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(await standIn.serves()).toHaveLength(1);
 	});
 
+	it('while serving, serves again at a new name, and stops when Tailscale does, reading its status every minute', async () => {
+		const { standIn, start, logged } = await world();
+		const clock = startClock();
+		const checks: (() => Promise<void>)[] = [];
+		const daemon = await start({
+			clock,
+			repeat: (check) => {
+				checks.push(check);
+				return () => undefined;
+			}
+		});
+		const check = async (): Promise<void> => {
+			for (const run of checks) await run();
+			await daemon.tailnet.settled();
+		};
+		value(await clientOf(daemon).changeTailnet(true));
+		await standIn.set({
+			dnsName: 'desk.example-tailnet.ts.net.',
+			certDomains: ['desk.example-tailnet.ts.net']
+		});
+		clock.advance(TAILNET_RETRY_EVERY_MS - 1);
+		await check();
+		expect(daemon.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+		clock.advance(1);
+		await check();
+		await logged('now named desk.example-tailnet.ts.net');
+		expect(daemon.tailnet.state()).toEqual({
+			kind: 'serving',
+			address: 'https://desk.example-tailnet.ts.net:12321'
+		});
+		const serves = await standIn.serves();
+		expect(serves.map((s) => s.proxy)).toEqual([
+			`http://127.0.0.1:${String(daemon.tailnetPort())}`
+		]);
+
+		// tailscale down: it stops serving there, says why, and tries again a minute later.
+		await standIn.set({ backendState: 'Stopped' });
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		await check();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		await logged('cannot serve on your tailnet now: Tailscale is not running');
+		expect(await standIn.serves()).toEqual([]);
+		expect(daemon.tailnetPort()).toBeUndefined();
+		await standIn.set({ backendState: 'Running' });
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		await check();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'serving' });
+	});
+
 	describe('checks what Tailscale needs before remembering anything', () => {
 		const cases: readonly {
 			readonly what: string;
