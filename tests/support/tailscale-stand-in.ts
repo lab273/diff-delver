@@ -15,7 +15,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
 import { z } from 'zod';
-import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import {
+	tailscaleCommand,
+	type TailscaleCommand
+} from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { tempDirectory } from './fixture-repos.ts';
 import {
 	RunningServeSchema,
@@ -46,7 +50,7 @@ export type StandInCall = z.output<typeof CallSchema>;
 
 export interface TailscaleStandIn {
 	/** The executable, for `TailscaleOptions.command`. */
-	readonly command: AbsolutePath;
+	readonly command: TailscaleCommand;
 	/** Its folder, to put first on a command's `PATH`. */
 	readonly folder: AbsolutePath;
 	/** Changes what it says from now on. */
@@ -82,8 +86,6 @@ export async function tailscaleStandIn(): Promise<TailscaleStandIn> {
 		`#!/bin/sh\nexec ${quote(process.execPath)} ${quote(PROGRAM)} ${quote(folder)} "$@"\n`
 	);
 	await chmod(commandPath, 0o755);
-	const command = parseAbsolutePath(commandPath);
-	if (!command.ok) throw new Error(commandPath);
 
 	const serves = async (): Promise<readonly RunningServe[]> => {
 		const names = await readdir(join(folder, 'serves'));
@@ -100,7 +102,7 @@ export async function tailscaleStandIn(): Promise<TailscaleStandIn> {
 	};
 
 	return {
-		command: command.value,
+		command: tailscaleCommand(commandPath),
 		folder,
 		async set(changes) {
 			const now = StandInStateSchema.parse(JSON.parse(await readFile(statePath, 'utf8')));

@@ -35,6 +35,12 @@ import type { AccountId } from '#lib/core/account-id.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { Platform } from '#lib/core/data-directory.ts';
 import { tailnetOrigin } from '#lib/core/daemon/tailnet-gate.ts';
+import type { TailnetAddress } from '#lib/core/daemon/tailnet-address.tiny.ts';
+import {
+	MACHINE_TAILSCALE,
+	type TailscaleCommand
+} from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
 import type { ProcessId } from '#lib/core/process-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -68,7 +74,7 @@ import { readTailnetRecord, writeTailnetRecord, type RecordedServe } from './tai
 /** How the daemon reaches Tailscale. The command gives none of these; tests give a stand-in's. */
 export interface TailscaleOptions {
 	/** The `tailscale` command: `tailscale` on `PATH` by default. */
-	readonly command?: string;
+	readonly command?: TailscaleCommand;
 	/** The account `tailscaled` runs as: found from the machine's processes by default. */
 	readonly account?: AccountId;
 	/** Where the system's tables of connections are, for the listener: `/proc/net` by default. */
@@ -138,13 +144,13 @@ async function endProcess(pid: ProcessId): Promise<boolean> {
 
 interface Serving {
 	readonly serve: ServeProcess;
-	readonly address: string;
+	readonly address: TailnetAddress;
 	readonly listener: PortNumber;
 }
 
 export async function tailnetControl(options: TailnetControlOptions): Promise<TailnetControl> {
 	const { clock, log, dataDirectory } = options;
-	const command = options.tailscale.command ?? 'tailscale';
+	const command = options.tailscale.command ?? MACHINE_TAILSCALE;
 	const platform = options.tailscale.platform ?? process.platform;
 	const notHere: TailscaleProblem | undefined = !tailscaleOfferedOn(platform)
 		? { kind: 'not-offered', platform }
@@ -163,6 +169,8 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	let serving: Serving | undefined;
 	let state: TailnetState = on ? { kind: 'starting' } : { kind: 'off' };
 	let lastTry: Timestamp | undefined;
+	// The reason the log last gave for not serving, so it says each reason once, not every minute.
+	let saidWhy: ReviewerMessage | undefined;
 	let stopping = false;
 	let trying = false;
 	let queue: Promise<unknown> = Promise.resolve();
@@ -203,20 +211,18 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		return ok(undefined);
 	};
 
-	const ended = async (current: Serving, why: string): Promise<void> => {
+	const ended = async (current: Serving, why: TailscaleWords): Promise<void> => {
 		// Stopped on purpose, or replaced.
 		if (serving !== current) return;
 		serving = undefined;
 		await options.stopListening();
 		lastTry = clock.now();
-		const reason = reviewerMessage(`Tailscale stopped serving diff delver: ${why}.`);
-		state = { kind: 'not-serving', reason };
-		log(describeNotServing(reason));
+		notServing(reviewerMessage(`Tailscale stopped serving diff delver: ${why}.`));
 		await remember();
 	};
 
 	/** Serves on the tailnet now, or says why it cannot. */
-	const serve = async (): Promise<Result<string, TailscaleProblem>> => {
+	const serve = async (): Promise<Result<TailnetAddress, TailscaleProblem>> => {
 		if (serving !== undefined) return ok(serving.address);
 		const facts = await readTailnetFacts(command);
 		if (!facts.ok) return facts;
@@ -238,7 +244,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 				? {}
 				: { connectionTables: options.tailscale.connectionTables })
 		});
-		if (!listened.ok) return err({ kind: 'listener', detail: listened.error.reason });
+		if (!listened.ok) return err({ kind: 'listener', detail: firstWords(listened.error.reason) });
 		const started = await startServe(command, listened.value);
 		if (!started.ok) {
 			await options.stopListening();
@@ -262,16 +268,22 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		await options.stopListening();
 	};
 
-	const notServing = (reason: ReviewerMessage): void => {
+	function notServing(reason: ReviewerMessage): void {
 		state = { kind: 'not-serving', reason };
-		log(describeNotServing(reason));
-	};
+		if (reason !== saidWhy) log(describeNotServing(reason));
+		saidWhy = reason;
+	}
+
+	function nowServing(address: TailnetAddress): void {
+		state = { kind: 'serving', address };
+		saidWhy = undefined;
+	}
 
 	const tryNow = async (): Promise<void> => {
 		const served = await serve();
 		lastTry = clock.now();
 		if (served.ok) {
-			state = { kind: 'serving', address: served.value };
+			nowServing(served.value);
 			await remember();
 		} else notServing(describeTailscaleProblem(served.error));
 	};
@@ -299,7 +311,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 					return { kind: 'refused', reason, stillOn: wasOn };
 				}
 				on = true;
-				state = { kind: 'serving', address: served.value };
+				nowServing(served.value);
 				await remember();
 				if (!wasOn) log(`diff delver was turned on for your tailnet, at ${served.value}.`);
 				return { kind: 'serving', address: served.value, newly: !wasOn };
@@ -310,6 +322,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 				on = false;
 				await stopServing();
 				state = { kind: 'off' };
+				saidWhy = undefined;
 				await remember();
 				if (wasOn) log('diff delver was turned off for your tailnet.');
 				return { kind: 'off', wasOn };

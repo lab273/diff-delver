@@ -8,6 +8,7 @@
  * Optional values are `null` in JSON, never left out, so a value and its JSON
  * have the same keys.
  */
+import { parseTailnetAddress } from '#lib/core/daemon/tailnet-address.tiny.ts';
 import { GITHUB_REVIEW_KINDS } from '#lib/core/github/github-review.ts';
 import { parseGitHubReviewAddress } from '#lib/core/github/github-review-address.tiny.ts';
 import { parsePullRequestAddress } from '#lib/core/github/pull-request-address.tiny.ts';
@@ -1110,10 +1111,12 @@ export type Stopping = z.output<typeof StoppingSchema>;
  * GET /api/tailnet: whether diff delver is on the person's tailnet, and where
  * (DESIGN 9.2), for the command and the pages.
  */
+const tailnetAddress = parsed(z.string(), parseTailnetAddress);
+
 export const TailnetStateSchema = z.discriminatedUnion('kind', [
 	z.strictObject({ kind: z.literal('off') }),
 	z.strictObject({ kind: z.literal('starting') }),
-	z.strictObject({ kind: z.literal('serving'), address: z.string() }),
+	z.strictObject({ kind: z.literal('serving'), address: tailnetAddress }),
 	z.strictObject({ kind: z.literal('not-serving'), reason: message })
 ]);
 export type TailnetStateView = z.output<typeof TailnetStateSchema>;
@@ -1124,7 +1127,7 @@ export type TailnetChangeRequest = z.output<typeof TailnetChangeRequestSchema>;
 
 /** What became of it. */
 export const TailnetChangeSchema = z.discriminatedUnion('kind', [
-	z.strictObject({ kind: z.literal('serving'), address: z.string(), newly: z.boolean() }),
+	z.strictObject({ kind: z.literal('serving'), address: tailnetAddress, newly: z.boolean() }),
 	z.strictObject({ kind: z.literal('refused'), reason: message, stillOn: z.boolean() }),
 	z.strictObject({ kind: z.literal('off'), wasOn: z.boolean() })
 ]);

@@ -40,6 +40,7 @@ import { timeBetween, type Timestamp } from '../timestamp.tiny.ts';
 import { ipAddressBytes, parseIpAddress, type IpAddress } from './ip-address.tiny.ts';
 import { isMcpTarget } from './request-gate.ts';
 import type { TailnetName } from './tailnet-name.tiny.ts';
+import { tailnetAddressOf, type TailnetAddress } from './tailnet-address.tiny.ts';
 
 /** The parts of a request the tailnet's rules look at, as they came. */
 export interface TailnetGateRequest {
@@ -88,8 +89,8 @@ export function tailnetHost(name: TailnetName): string {
 }
 
 /** The address of diff delver on the tailnet, and the one origin its pages there have. */
-export function tailnetOrigin(name: TailnetName): string {
-	return `https://${tailnetHost(name)}`;
+export function tailnetOrigin(name: TailnetName): TailnetAddress {
+	return tailnetAddressOf(name);
 }
 
 /** Tailscale's IPv6 addresses for devices, `fd7a:115c:a1e0::/48`. */

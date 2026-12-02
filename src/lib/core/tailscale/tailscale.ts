@@ -22,6 +22,7 @@ import { parseIpAddress, type IpAddress } from '../daemon/ip-address.tiny.ts';
 import { STABLE_PORT } from '../daemon/stable-port.ts';
 import { parseTailnetName, type TailnetName } from '../daemon/tailnet-name.tiny.ts';
 import type { PortNumber } from '../port-number.tiny.ts';
+import { firstWords, type TailscaleWords } from './tailscale-words.tiny.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 
@@ -61,12 +62,20 @@ export type TailscaleProblem =
 	| { readonly kind: 'no-operator' }
 	/** Port 12321 on the tailnet is served by something not this data folder's diff delver. */
 	| { readonly kind: 'port-taken' }
-	/** Which account `tailscaled` runs as could not be told. */
+	/** No `tailscaled` process could be seen, or more than one account runs one. */
 	| { readonly kind: 'account-unknown' }
-	/** The daemon could not listen for Tailscale on 127.0.0.1. */
-	| { readonly kind: 'listener'; readonly detail: string }
+	/** The daemon could not listen for Tailscale on 127.0.0.1, for why the system gave. */
+	| { readonly kind: 'listener'; readonly detail: TailscaleWords }
+	/** Tailscale did not answer one of diff delver's questions within `seconds`. */
+	| { readonly kind: 'no-answer'; readonly seconds: number }
+	/** Tailscale's answer lacked `what`, or could not be read. */
+	| { readonly kind: 'unreadable'; readonly what: TailscaleAnswerPart }
 	/** Tailscale said something else, in its own words. */
-	| { readonly kind: 'failed'; readonly detail: string };
+	| { readonly kind: 'failed'; readonly detail: TailscaleWords };
+
+/** What of Tailscale's answers diff delver reads, in words. */
+export type TailscaleAnswerPart =
+	'this computer’s name on the tailnet' | 'what it serves' | 'what it says of itself';
 
 /** The port diff delver is served at on the tailnet: the default data folder's, 12321. */
 export const SERVED_PORT: PortNumber = STABLE_PORT;
@@ -84,7 +93,7 @@ export function factsOfStatus(status: TailscaleStatus): Result<TailnetFacts, Tai
 	if (status.backendState !== 'Running') return err({ kind: 'not-running' });
 	const name = parseTailnetName(status.dnsName ?? '');
 	if (!name.ok) {
-		return err({ kind: 'failed', detail: 'it gave this computer no name on the tailnet' });
+		return err({ kind: 'unreadable', what: 'this computer’s name on the tailnet' });
 	}
 	const certified = status.certDomains.some(
 		(domain) => domain.toLowerCase().replace(/\.$/, '') === name.value
@@ -103,7 +112,7 @@ export function factsOfStatus(status: TailscaleStatus): Result<TailnetFacts, Tai
  * address, or `undefined` for a handler that does anything else.
  */
 export interface ServedPort {
-	readonly port: number;
+	readonly port: PortNumber;
 	readonly proxies: readonly (string | undefined)[];
 }
 
@@ -163,16 +172,6 @@ export function isServeOf(args: readonly string[], listener: PortNumber): boolea
 export function serveProblemOf(said: string): TailscaleProblem {
 	if (/access denied/i.test(said)) return { kind: 'no-operator' };
 	return { kind: 'failed', detail: firstWords(said) };
-}
-
-/** What Tailscale said, on one line and not too long, for a message. */
-export function firstWords(said: string): string {
-	const line = said
-		.split('\n')
-		.map((text) => text.trim())
-		.find((text) => text !== '');
-	if (line === undefined) return 'it said nothing';
-	return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }
 
 /** A process by its name and the account that owns it. */
@@ -248,11 +247,19 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 			);
 		case 'account-unknown':
 			return reviewerMessage(
-				'diff delver cannot tell which account Tailscale’s service, tailscaled, runs as on this computer, so it could not tell Tailscale’s requests from those of other programs. Check that tailscaled is running, with tailscale status.'
+				'diff delver cannot tell which account Tailscale’s service, tailscaled, runs as on this computer: it found no tailscaled process it could see, or found tailscaled run by more than one account. Without it, diff delver cannot tell Tailscale’s requests from those of other programs. Check that tailscaled runs once, as one account, and that this account may see the system’s processes.'
 			);
 		case 'listener':
 			return reviewerMessage(
 				`diff delver could not listen for Tailscale on this computer’s own address, 127.0.0.1 (${problem.detail}). Check that nothing such as a firewall rule blocks programs from listening there.`
+			);
+		case 'no-answer':
+			return reviewerMessage(
+				`Tailscale did not answer within ${String(problem.seconds)} seconds. Check that it is working, with tailscale status.`
+			);
+		case 'unreadable':
+			return reviewerMessage(
+				`diff delver could not read ${problem.what} from what Tailscale said. Check what tailscale status says, and that Tailscale is up to date.`
 			);
 		case 'failed':
 			return reviewerMessage(

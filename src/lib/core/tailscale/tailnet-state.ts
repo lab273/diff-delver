@@ -3,7 +3,8 @@
  * it (DESIGN 9.2). The daemon holds the state and gives it through its API;
  * pages and the command read it.
  */
-import type { ReviewerMessage } from '../reviewer-message.tiny.ts';
+import type { TailnetAddress } from '../daemon/tailnet-address.tiny.ts';
+import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 
 /** Where diff delver is on the tailnet now. */
 export type TailnetState =
@@ -12,14 +13,14 @@ export type TailnetState =
 	/** Turned on, and the daemon is starting to serve there. */
 	| { readonly kind: 'starting' }
 	/** Served at `address`. */
-	| { readonly kind: 'serving'; readonly address: string }
+	| { readonly kind: 'serving'; readonly address: TailnetAddress }
 	/** Turned on, but it cannot serve there now, for `reason`; it tries again every minute. */
 	| { readonly kind: 'not-serving'; readonly reason: ReviewerMessage };
 
 /** What became of asking the daemon to turn serving on the tailnet on or off. */
 export type TailnetChange =
 	/** Served at `address`: turned on just now when `newly`, else it was already on. */
-	| { readonly kind: 'serving'; readonly address: string; readonly newly: boolean }
+	| { readonly kind: 'serving'; readonly address: TailnetAddress; readonly newly: boolean }
 	/** It could not serve, for `reason`: still on, and trying again, when it was on before. */
 	| { readonly kind: 'refused'; readonly reason: ReviewerMessage; readonly stillOn: boolean }
 	/** Turned off; whether it had been on. */
@@ -29,15 +30,21 @@ export type TailnetChange =
 export const TAILNET_RETRY_EVERY_MS = 60 * 1000;
 
 /** Said once, when it is turned on. */
-export const WHO_CAN_REACH =
-	'Anyone who can reach this computer on your tailnet can read and review your Delves.';
+export const WHO_CAN_REACH = reviewerMessage(
+	'Anyone who can reach this computer on your tailnet can read and review your Delves.'
+);
 
 /** Said once, when it is turned on. */
-export const FIRST_PAGE_SLOWER =
-	'The first page you open there can take a few seconds more, while Tailscale fetches this computer’s certificate.';
+export const FIRST_PAGE_SLOWER = reviewerMessage(
+	'The first page you open there can take a few seconds more, while Tailscale fetches this computer’s certificate.'
+);
 
 /** What the command prints after asking for the tailnet to be turned on or off. */
-export function describeTailnetChange(change: TailnetChange): readonly string[] {
+export function describeTailnetChange(change: TailnetChange): readonly ReviewerMessage[] {
+	return tailnetChangeLines(change).map(reviewerMessage);
+}
+
+function tailnetChangeLines(change: TailnetChange): readonly string[] {
 	switch (change.kind) {
 		case 'serving':
 			return change.newly
@@ -68,7 +75,11 @@ export function describeTailnetChange(change: TailnetChange): readonly string[] 
 }
 
 /** What `diff-delver tailscale` prints. */
-export function describeTailnetState(state: TailnetState): readonly string[] {
+export function describeTailnetState(state: TailnetState): readonly ReviewerMessage[] {
+	return tailnetStateLines(state).map(reviewerMessage);
+}
+
+function tailnetStateLines(state: TailnetState): readonly string[] {
 	switch (state.kind) {
 		case 'off':
 			return [

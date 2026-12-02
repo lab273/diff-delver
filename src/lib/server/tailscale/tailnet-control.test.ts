@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
+import { tailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
@@ -283,7 +284,7 @@ describe('serving on the tailnet through Tailscale', () => {
 	});
 
 	it('says why it cannot serve when it starts, and tries again every minute, reading the name again', async () => {
-		const { data, standIn, start, logged } = await world();
+		const { data, standIn, start, logged, lines } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
 		await standIn.set({ running: false });
 		const clock = startClock();
@@ -304,6 +305,10 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
 		expect(daemon.tailnetPort()).toBeUndefined();
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+		// Tried again for the same reason, it does not say it again.
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		await check();
+		expect(lines.filter((line) => line.includes('Tailscale is not running'))).toHaveLength(1);
 
 		await standIn.set({
 			running: true,
@@ -379,7 +384,10 @@ describe('serving on the tailnet through Tailscale', () => {
 		it(': the tailscale command', async () => {
 			const { data, start } = await world();
 			const daemon = await start({
-				tailscale: { command: join(data, 'no-such-tailscale'), account: testAccount() }
+				tailscale: {
+					command: tailscaleCommand(join(data, 'no-such-tailscale')),
+					account: testAccount()
+				}
 			});
 			const change = value(await clientOf(daemon).changeTailnet(true));
 			expect(change).toMatchObject({ kind: 'refused', stillOn: false });

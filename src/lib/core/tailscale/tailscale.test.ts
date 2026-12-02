@@ -4,7 +4,6 @@ import { parsePortNumber, type PortNumber } from '../port-number.tiny.ts';
 import {
 	describeTailscaleProblem,
 	factsOfStatus,
-	firstWords,
 	isServeOf,
 	serveArguments,
 	SERVE_OFF_ARGUMENTS,
@@ -15,6 +14,7 @@ import {
 	type TailscaleProblem,
 	type TailscaleStatus
 } from './tailscale.ts';
+import { firstWords } from './tailscale-words.tiny.ts';
 
 const NAME = 'laptop.example-tailnet.ts.net';
 
@@ -58,7 +58,7 @@ describe('what Tailscale’s status says', () => {
 		expect(problem({ backendState: 'NoState' })).toBe('not-running');
 		expect(problem({ certDomains: [] })).toBe('no-certificates');
 		expect(problem({ certDomains: ['other.example-tailnet.ts.net'] })).toBe('no-certificates');
-		expect(problem({ dnsName: undefined })).toBe('failed');
+		expect(problem({ dnsName: undefined })).toBe('unreadable');
 	});
 });
 
@@ -68,26 +68,30 @@ describe('who serves port 12321 on the tailnet', () => {
 
 	it('is nobody when nothing serves it, whatever else is served', () => {
 		expect(whoServes([], [ours])).toEqual({ kind: 'nobody' });
-		expect(whoServes([{ port: 443, proxies: [at(3000)] }], [ours])).toEqual({ kind: 'nobody' });
+		expect(whoServes([{ port: port(443), proxies: [at(3000)] }], [ours])).toEqual({
+			kind: 'nobody'
+		});
 	});
 
 	it('is ours only when every handler passes to a listener of ours', () => {
-		expect(whoServes([{ port: 12321, proxies: [at(40123)] }], [ours])).toEqual({
+		expect(whoServes([{ port: port(12321), proxies: [at(40123)] }], [ours])).toEqual({
 			kind: 'ours',
 			listener: ours
 		});
-		expect(whoServes([{ port: 12321, proxies: [at(40123)] }], [])).toEqual({ kind: 'other' });
-		expect(whoServes([{ port: 12321, proxies: [at(40124)] }], [ours])).toEqual({ kind: 'other' });
+		expect(whoServes([{ port: port(12321), proxies: [at(40123)] }], [])).toEqual({ kind: 'other' });
+		expect(whoServes([{ port: port(12321), proxies: [at(40124)] }], [ours])).toEqual({
+			kind: 'other'
+		});
 		expect(
 			whoServes(
 				[
-					{ port: 12321, proxies: [at(40123)] },
-					{ port: 12321, proxies: [undefined] }
+					{ port: port(12321), proxies: [at(40123)] },
+					{ port: port(12321), proxies: [undefined] }
 				],
 				[ours]
 			)
 		).toEqual({ kind: 'other' });
-		expect(whoServes([{ port: 12321, proxies: [] }], [ours])).toEqual({ kind: 'nobody' });
+		expect(whoServes([{ port: port(12321), proxies: [] }], [ours])).toEqual({ kind: 'nobody' });
 	});
 });
 
@@ -169,8 +173,10 @@ describe('what is missing for the tailnet', () => {
 		{ kind: 'no-operator' },
 		{ kind: 'port-taken' },
 		{ kind: 'account-unknown' },
-		{ kind: 'listener', detail: 'EACCES' },
-		{ kind: 'failed', detail: 'it said no' }
+		{ kind: 'listener', detail: firstWords('EACCES') },
+		{ kind: 'no-answer', seconds: 10 },
+		{ kind: 'unreadable', what: 'what it serves' },
+		{ kind: 'failed', detail: firstWords('it said no') }
 	];
 
 	it('is offered on Linux only, so far', () => {
@@ -194,5 +200,11 @@ describe('what is missing for the tailnet', () => {
 			'sudo tailscale set --operator=$USER'
 		);
 		expect(describeTailscaleProblem({ kind: 'port-taken' })).toContain('port 12321');
+		expect(describeTailscaleProblem({ kind: 'account-unknown' })).toContain(
+			'found no tailscaled process it could see, or found tailscaled run by more than one account'
+		);
+		expect(describeTailscaleProblem({ kind: 'no-answer', seconds: 10 })).toBe(
+			'Tailscale did not answer within 10 seconds. Check that it is working, with tailscale status.'
+		);
 	});
 });

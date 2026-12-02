@@ -25,6 +25,7 @@ import {
 import type { Result } from '#lib/core/result.ts';
 import type { DaemonLog } from '#lib/server/daemon/daemon-log.ts';
 import type { TailnetOptions } from '#lib/server/daemon/tailnet-listener.ts';
+import { tailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import type { TailscaleOptions } from '#lib/server/tailscale/tailnet-control.ts';
 import { tempDirectory } from './fixture-repos.ts';
 import { reviewer, type Reviewer } from './reviewer-git.ts';
@@ -32,7 +33,7 @@ import { reviewer, type Reviewer } from './reviewer-git.ts';
 let app: Promise<AppHandler> | undefined;
 
 /** The `tailscale` command a test daemon is given when the test gives none: one that is not there. */
-const NO_TAILSCALE = '/nonexistent/diff-delver-tests/tailscale';
+const NO_TAILSCALE = tailscaleCommand('/nonexistent/diff-delver-tests/tailscale');
 
 export function version(text: string): CodeVersion {
 	const parsed = parseCodeVersion(text);

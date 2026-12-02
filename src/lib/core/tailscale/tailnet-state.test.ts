@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseTailnetAddress } from '../daemon/tailnet-address.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
 import {
 	describeNotServing,
@@ -8,7 +9,9 @@ import {
 	WHO_CAN_REACH
 } from './tailnet-state.ts';
 
-const ADDRESS = 'https://laptop.example-tailnet.ts.net:12321';
+const parsedAddress = parseTailnetAddress('https://laptop.example-tailnet.ts.net:12321');
+if (!parsedAddress.ok) throw new Error('bad address');
+const ADDRESS = parsedAddress.value;
 const REASON = reviewerMessage(
 	'Tailscale is not running on this computer. Start it with tailscale up.'
 );

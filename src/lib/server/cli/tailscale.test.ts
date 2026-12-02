@@ -9,6 +9,10 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import {
+	tailscaleCommand,
+	type TailscaleCommand
+} from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
@@ -98,7 +102,10 @@ interface World {
 }
 
 /** A daemon of the machine's default data folder, as the test plays it, with the stand-in. */
-async function world(state: Partial<StandInState> = {}, command?: string): Promise<World> {
+async function world(
+	state: Partial<StandInState> = {},
+	command?: TailscaleCommand
+): Promise<World> {
 	const who = await reviewer();
 	const data = await tempDirectory();
 	const standIn = await tailscaleStandIn();
@@ -202,7 +209,7 @@ describe('diff-delver --tailscale', () => {
 
 		it('no tailscale command', async () => {
 			const data = await tempDirectory();
-			const { diffDelver } = await world({}, join(data, 'tailscale'));
+			const { diffDelver } = await world({}, tailscaleCommand(join(data, 'tailscale')));
 			const ran = await diffDelver('--tailscale');
 			expect(ran.code).toBe(0);
 			expect(ran.stdout).toContain('cannot find the tailscale command');

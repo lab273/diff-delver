@@ -9,12 +9,11 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { z } from 'zod';
-import type { PortNumber } from '#lib/core/port-number.tiny.ts';
+import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import { parseProcessId, type ProcessId } from '#lib/core/process-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import {
 	factsOfStatus,
-	firstWords,
 	SERVE_OFF_ARGUMENTS,
 	serveArguments,
 	serveProblemOf,
@@ -22,6 +21,8 @@ import {
 	type TailnetFacts,
 	type TailscaleProblem
 } from '#lib/core/tailscale/tailscale.ts';
+import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
 
 /** How long one of `tailscale`'s questions may take. */
 const ASK_WITHIN_MS = 10_000;
@@ -38,7 +39,10 @@ interface Said {
 	readonly stderr: string;
 }
 
-function ask(command: string, args: readonly string[]): Promise<Result<Said, TailscaleProblem>> {
+function ask(
+	command: TailscaleCommand,
+	args: readonly string[]
+): Promise<Result<Said, TailscaleProblem>> {
 	return new Promise((resolve) => {
 		execFile(
 			command,
@@ -49,8 +53,12 @@ function ask(command: string, args: readonly string[]): Promise<Result<Said, Tai
 					resolve(err({ kind: 'not-installed' }));
 					return;
 				}
+				if (error !== null && error.killed) {
+					resolve(err({ kind: 'no-answer', seconds: ASK_WITHIN_MS / 1000 }));
+					return;
+				}
 				if (error !== null && typeof error.code !== 'number') {
-					resolve(err({ kind: 'failed', detail: error.message }));
+					resolve(err({ kind: 'failed', detail: firstWords(error.message) }));
 					return;
 				}
 				resolve(ok({ code: error === null ? 0 : Number(error.code), stdout, stderr }));
@@ -80,7 +88,7 @@ const StatusSchema = z.object({
 
 /** The machine's name and addresses on the tailnet, or why it cannot be served there. */
 export async function readTailnetFacts(
-	command: string
+	command: TailscaleCommand
 ): Promise<Result<TailnetFacts, TailscaleProblem>> {
 	const said = await ask(command, ['status', '--json']);
 	if (!said.ok) return said;
@@ -119,23 +127,26 @@ type Config = z.output<typeof ConfigSchema>;
 
 /** Each port a configuration serves, with where its handlers pass requests. */
 function portsOf(config: Config): ServedPort[] {
-	return Object.entries(config.TCP ?? {}).map(([key, handler]) => {
-		const port = Number(key);
+	return Object.entries(config.TCP ?? {}).flatMap(([key, handler]) => {
+		const port = parsePortNumber(Number(key));
+		if (!port.ok) return [];
 		const web = Object.entries(config.Web ?? {})
 			.filter(([hostPort]) => hostPort.endsWith(`:${key}`))
 			.flatMap(([, site]) => Object.values(site?.Handlers ?? {}))
 			.map((h) => h?.Proxy);
 		const forward = handler?.TCPForward;
-		return {
-			port,
-			proxies: forward === undefined || forward === '' ? web : [...web, undefined]
-		};
+		return [
+			{
+				port: port.value,
+				proxies: forward === undefined || forward === '' ? web : [...web, undefined]
+			}
+		];
 	});
 }
 
 /** What is served on the tailnet, in the background and by every foreground `serve`. */
 export async function readServed(
-	command: string
+	command: TailscaleCommand
 ): Promise<Result<readonly ServedPort[], TailscaleProblem>> {
 	const said = await ask(command, ['serve', 'status', '--json']);
 	if (!said.ok) return said;
@@ -145,7 +156,7 @@ export async function readServed(
 	if (said.value.stdout.trim() === '') return ok([]);
 	const status = ServeStatusSchema.safeParse(json(said.value.stdout));
 	if (!status.success) {
-		return err({ kind: 'failed', detail: 'what it said it serves could not be read' });
+		return err({ kind: 'unreadable', what: 'what it serves' });
 	}
 	const foreground = Object.values(status.data.Foreground ?? {}).flatMap((config) =>
 		config === null ? [] : portsOf(config)
@@ -154,7 +165,7 @@ export async function readServed(
 }
 
 /** Has Tailscale stop serving port 12321, whoever serves it. */
-export async function serveOff(command: string): Promise<Result<void, TailscaleProblem>> {
+export async function serveOff(command: TailscaleCommand): Promise<Result<void, TailscaleProblem>> {
 	const said = await ask(command, SERVE_OFF_ARGUMENTS);
 	if (!said.ok) return said;
 	return said.value.code === 0
@@ -166,7 +177,7 @@ export async function serveOff(command: string): Promise<Result<void, TailscaleP
 export interface ServeProcess {
 	readonly pid: ProcessId;
 	/** Settles with why, once it has ended, however it ended. */
-	readonly ended: Promise<string>;
+	readonly ended: Promise<TailscaleWords>;
 	/** Asks it to stop, as Ctrl+C would, and waits until it has. */
 	stop(): Promise<void>;
 }
@@ -177,7 +188,7 @@ export interface ServeProcess {
  * Tailscale has taken its settings, or for why it could not.
  */
 export function startServe(
-	command: string,
+	command: TailscaleCommand,
 	listener: PortNumber
 ): Promise<Result<ServeProcess, TailscaleProblem>> {
 	return new Promise((resolve) => {
@@ -187,8 +198,8 @@ export function startServe(
 		});
 		let said = '';
 		let started = false;
-		let settle: (why: string) => void = () => undefined;
-		const ended = new Promise<string>((resolveEnded) => {
+		let settle: (why: TailscaleWords) => void = () => undefined;
+		const ended = new Promise<TailscaleWords>((resolveEnded) => {
 			settle = resolveEnded;
 		});
 		const timer = setTimeout(() => {
@@ -197,7 +208,9 @@ export function startServe(
 			resolve(
 				err({
 					kind: 'failed',
-					detail: `its serve did not start within ${String(SERVE_STARTS_WITHIN_MS / 1000)} seconds`
+					detail: firstWords(
+						`its serve did not start within ${String(SERVE_STARTS_WITHIN_MS / 1000)} seconds`
+					)
 				})
 			);
 		}, SERVE_STARTS_WITHIN_MS);
@@ -230,23 +243,24 @@ export function startServe(
 		});
 		child.on('error', (error: NodeJS.ErrnoException) => {
 			clearTimeout(timer);
-			settle(error.message);
+			settle(firstWords(error.message));
 			resolve(
 				err(
 					error.code === 'ENOENT'
 						? { kind: 'not-installed' }
-						: { kind: 'failed', detail: error.message }
+						: { kind: 'failed', detail: firstWords(error.message) }
 				)
 			);
 		});
 		child.on('exit', (code, signal) => {
 			clearTimeout(timer);
-			const why =
+			const why = firstWords(
 				said.trim() !== ''
-					? firstWords(said)
+					? said
 					: signal === null
 						? `it ended with status ${String(code)}`
-						: `it was ended by ${signal}`;
+						: `it was ended by ${signal}`
+			);
 			settle(why);
 			if (!started) resolve(err(serveProblemOf(said === '' ? why : said)));
 		});
