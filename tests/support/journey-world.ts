@@ -788,6 +788,8 @@ export interface JourneyWorld {
 		text: string,
 		message: string
 	): Promise<void>;
+	/** Someone renames an open pull request of the `on-github` repository on GitHub (the stand-in). */
+	retitlePullRequest(number: number, title: string): Promise<void>;
 	/**
 	 * A recorded agent trial (tests/agent-trials/recordings/), replayed in
 	 * `directory` against this journey's daemon: every MCP call, in order, as
@@ -838,6 +840,13 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		throw new Error('The journey time, version or build does not parse.');
 	// GitHub is a stand-in on this machine, so no journey reaches it.
 	const github = await startGitHubStandIn();
+	/** Pull requests renamed since the fixture made them. */
+	const titles = new Map<number, string>();
+	const pullNumbered = (number: number): StandInPull | undefined => {
+		const pull = journeyPulls().find((p) => p.number === number);
+		const title = titles.get(number);
+		return pull === undefined || title === undefined ? pull : { ...pull, title };
+	};
 	const started = await startDaemon({
 		dataDirectory: absolutePath(join(dir, 'data')),
 		clock: settableClock(time.value),
@@ -887,7 +896,7 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 			return copy;
 		},
 		async pushToPullRequest(directory, number, path, text, message) {
-			const pull = journeyPulls().find((p) => p.number === number);
+			const pull = pullNumbered(number);
 			if (pull === undefined)
 				throw new Error(`The on-github repository has no pull request #${String(number)}.`);
 			const upstream = GitRepo.open(absolutePath(join(directory, GITHUB_UPSTREAM)));
@@ -896,6 +905,13 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 			await upstream.git('add', '--all');
 			await upstream.git('commit', '--quiet', '--no-verify', '-m', message);
 			await upstream.git('checkout', '--quiet', 'main');
+			await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
+		},
+		async retitlePullRequest(number, title) {
+			titles.set(number, title);
+			const pull = pullNumbered(number);
+			if (pull === undefined)
+				throw new Error(`The on-github repository has no pull request #${String(number)}.`);
 			await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
 		},
 		async agentTrial(name, directory, afterCreate) {

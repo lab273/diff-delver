@@ -318,3 +318,79 @@ test('drawn in, the bar keeps the room it takes full as the window changes', asy
 		await world.close();
 	}
 });
+
+test('drawn in, a long title, a notice and a pull request’s link leave the tools whole', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('on-github');
+		const long =
+			'Add a discount rate to every price list the shop reads, and say beside each price which rate it was given';
+		await world.retitlePullRequest(7, long);
+		const pull = 'https://github.com/acme/shop/pull/7';
+		// Enough lines to scroll at every width.
+		await world.pushToPullRequest(
+			shop,
+			7,
+			'src/coupon.ts',
+			Array.from(
+				{ length: 120 },
+				(_, i) => `export const COUPON_${String(i)} = ${String(i)};\n`
+			).join(''),
+			'Add coupons'
+		);
+		const first = await world.command(['open', pull], shop);
+		await page.goto(first.address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		// A second version, so the first, shown again, says a newer one is there.
+		await world.pushToPullRequest(shop, 7, 'src/more.ts', 'export const MORE = 1;\n', 'Add more');
+		await world.command(['open', pull], shop);
+		await page.goto(`${new URL(first.address).origin}${new URL(first.address).pathname}?version=1`);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(
+			page.getByRole('heading', { level: 1, name: /Add a discount rate to every/ })
+		).toBeVisible();
+		await expect(bar(page).locator('.notices')).toBeVisible();
+		await expect(bar(page).getByRole('link', { name: /GitHub$/ })).toHaveCount(1);
+
+		for (const width of [769, 850, 1000, 390]) {
+			await page.setViewportSize({ width, height: 500 });
+			await page.evaluate(() => {
+				window.scrollTo(0, 0);
+			});
+			await page.mouse.move(Math.min(width - 20, 300), 400);
+			await page.mouse.wheel(0, 600);
+			await expect(compact(page), `drawn in at ${String(width)} pixels`).toHaveCount(1);
+			const place = await page.evaluate(() => {
+				const box = (selector: string): DOMRect => {
+					const found = document.querySelector(`header.delve ${selector}`);
+					if (found === null) throw new Error(`No ${selector} in the bar.`);
+					return found.getBoundingClientRect();
+				};
+				const overlap = (a: DOMRect, b: DOMRect): boolean =>
+					a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+				const tools = box('[role="group"][aria-label="Tools"]');
+				const title = box('h1');
+				const notice = box('.notices');
+				return {
+					tools,
+					overTitle: overlap(tools, title),
+					overNotice: overlap(tools, notice),
+					titleOverNotice: overlap(title, notice)
+				};
+			});
+			const at = `at ${String(width)} pixels`;
+			expect(place.tools.right, `the tools ${at}`).toBeLessThanOrEqual(width);
+			expect(place.tools.left, `the tools ${at}`).toBeGreaterThanOrEqual(0);
+			expect(place.tools.top, `the tools ${at}`).toBeGreaterThanOrEqual(0);
+			expect(place.overTitle, `the tools over the title ${at}`).toBe(false);
+			expect(place.overNotice, `the tools over the notice ${at}`).toBe(false);
+			expect(place.titleOverNotice, `the title over the notice ${at}`).toBe(false);
+			await expect(page.getByRole('button', { name: /^More/ })).toBeInViewport({ ratio: 1 });
+			await expect(bar(page).locator('.notices')).toBeInViewport({ ratio: 1 });
+		}
+	} finally {
+		await world.close();
+	}
+});
