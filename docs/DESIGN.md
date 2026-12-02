@@ -912,13 +912,29 @@ needed for a first review.
 
 ### 8.2 Layout
 
-- **Top bar**: one line, kept at the top as the page scrolls. The name, which goes to
-  all your Delves; the Delve's title, which opens the panel of other Delves (below);
-  its repository, its size and, for a pull request, the link to it on GitHub; and
-  the tools: **Search**, **Open file**,
+- **Top bar**: kept at the top as the page scrolls, in place of the header other
+  pages have. The name, which goes to all your Delves; the Delve's title, which opens
+  the panel of other Delves (below); its repository, its size and, for a pull
+  request, the link to it on GitHub; and the tools: **Search**, **Open file**,
   **View** and **More**; and, quietly at its right end, which build this is and how
-  long ago it was made, in More when there is no room. It takes the place of the
-  header other pages have.
+  long ago it was made, in More when there is no room.
+  - **The tools are never cut off.** However long the title, the tools and any
+    notice keep their place; the title gives way, cut short with an ellipsis, and
+    the whole of it is in its tooltip and in the panel it opens.
+  - **Full, then compact.** At the top of the page, and whenever the reader scrolls
+    up, the bar is full: the title has a line of its own under the name and the
+    tools, wrapping onto a second line before it is cut short, with the
+    repository, size and GitHub link beside or under it. Once the reader scrolls
+    down past it, the bar draws in to one compact line: the title, cut short, any
+    notice and the tools. The name, the repository line and the build wait in the
+    full bar. A move the page makes on its own (to a part, a match, the next
+    section) draws it in when it goes down the page and leaves it as it is
+    otherwise; keeping the reader's place, as a regroup does, changes nothing.
+  - It stays full while the keyboard is in it or one of its menus or the Delve
+    switcher is open, so nothing the reader is using moves away.
+  - Drawing in or opening out never moves what is being read: the code stays where
+    it is on the screen, and what the page brings into view clears the bar at the
+    height it has then. With reduced motion it changes at once, without sliding.
   - What needs attention (the files or the pull request changed, a newer version, a
     closed Delve, comments off in this browser) is a short notice in the bar with
     its one action; pressing its words says the rest. What an update brought is said
@@ -946,7 +962,9 @@ needed for a first review.
 
 On a narrow window the outline is put away behind **Sections**, under the bar, with
 the progress beside it, and opens over the page; Search and the menus stay in the
-bar; and the next step is in the dock. Line numbers give up the side that says least,
+bar; and the next step is in the dock. Room matters most there, so the compact bar
+is one short line of title and tools, and the full bar, with the title on as many
+as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers give up the side that says least,
 so the code keeps most of the width.
 
 **Moving between Delves.** Every page's header has a link to the list of Delves.
