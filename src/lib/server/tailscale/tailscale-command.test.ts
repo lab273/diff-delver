@@ -7,12 +7,15 @@
  * (`tests/support/serve-parent.ts`), as a daemon would, and ends that.
  */
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import { chmod, readFile, writeFile } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import { tailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import {
 	tailscaleStandIn,
 	type TailscaleStandIn
@@ -38,10 +41,12 @@ function running(pid: number): boolean {
 
 /** A process of its own that has started a `serve` on the stand-in, and that `serve`'s id. */
 async function serveParent(
-	standIn: TailscaleStandIn
+	standIn: TailscaleStandIn,
+	env: NodeJS.ProcessEnv = process.env
 ): Promise<{ parent: ChildProcessByStdio<Writable, Readable, null>; serve: number }> {
 	const parent = spawn(process.execPath, [PARENT, standIn.command, '40123'], {
-		stdio: ['pipe', 'pipe', 'inherit']
+		stdio: ['pipe', 'pipe', 'inherit'],
+		env
 	});
 	onTestFinished(() => {
 		parent.kill('SIGKILL');
@@ -63,6 +68,25 @@ async function serveParent(
 		if (running(serve)) process.kill(serve, 'SIGKILL');
 	});
 	return { parent, serve };
+}
+
+/**
+ * A folder holding a stand-in `setpriv`, which writes each call's arguments to
+ * `calls` beside it: one that takes `--pdeathsig` runs the command after `--`,
+ * and one too old to take it refuses it, as util-linux before 2.33 and
+ * BusyBox do.
+ */
+async function setprivStandIn(takesDeathSignal: boolean): Promise<string> {
+	const folder = await tempDirectory();
+	const calls = join(folder, 'calls');
+	const refuse = `if [ "$1" = --pdeathsig ]; then echo "setpriv: unrecognized option '--pdeathsig'" >&2; exit 1; fi`;
+	const run = 'shift 3; exec "$@"';
+	await writeFile(
+		join(folder, 'setpriv'),
+		`#!/bin/sh\necho "$*" >> '${calls}'\n${takesDeathSignal ? run : refuse}\n`
+	);
+	await chmod(join(folder, 'setpriv'), 0o755);
+	return folder;
 }
 
 describe('a tailscale serve and the daemon that started it', () => {
@@ -99,6 +123,35 @@ describe('a tailscale serve and the daemon that started it', () => {
 			parent.kill('SIGKILL');
 			await expect.poll(() => running(serve)).toBe(false);
 			expect(await standIn.serves()).toEqual([]);
+		}
+	);
+
+	it.runIf(process.platform === 'linux')(
+		'uses a setpriv only once it is seen to take --pdeathsig',
+		async () => {
+			const modern = await setprivStandIn(true);
+			const old = await setprivStandIn(false);
+			const path = process.env['PATH'] ?? '';
+			expect(await findSetpriv(`${modern}${delimiter}${path}`)).toBe(join(modern, 'setpriv'));
+			expect(await findSetpriv(`${old}${delimiter}${path}`)).toBeUndefined();
+			expect(await readFile(join(old, 'calls'), 'utf8')).toBe('--pdeathsig KILL -- true\n');
+		}
+	);
+
+	it.runIf(process.platform === 'linux')(
+		'serves as it is where setpriv is too old to take --pdeathsig',
+		async () => {
+			const old = await setprivStandIn(false);
+			const standIn = await tailscaleStandIn();
+			const { parent, serve } = await serveParent(standIn, {
+				...process.env,
+				PATH: `${old}${delimiter}${process.env['PATH'] ?? ''}`
+			});
+			expect((await standIn.serves()).map((s) => s.pid)).toEqual([serve]);
+			// Asked once whether it takes the option, and never given the serve.
+			expect(await readFile(join(old, 'calls'), 'utf8')).toBe('--pdeathsig KILL -- true\n');
+			parent.stdin.write('exit\n');
+			await expect.poll(() => running(serve)).toBe(false);
 		}
 	);
 

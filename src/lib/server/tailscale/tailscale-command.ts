@@ -16,7 +16,8 @@
  * that forked it ends: Node's `child_process.spawn` runs `uv_spawn` on the
  * thread that calls it, which here is always the main thread, whose event
  * loop the daemon runs on and which ends only with the process. Where there
- * is no `setpriv`, `serve` is run as it is. A daemon that exits otherwise
+ * is no `setpriv`, or one too old to take `--pdeathsig` (util-linux before
+ * 2.33, BusyBox), `serve` is run as it is. A daemon that exits otherwise
  * than by SIGKILL kills every `serve` it started on its way out (`exit`).
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
@@ -248,25 +249,53 @@ export function serveCommandLine(
 /** The status `setpriv` ends with when the command it runs is not there, as a shell's. */
 const EXEC_NOT_FOUND = 127;
 
-let foundSetpriv: Promise<AbsolutePath | undefined> | undefined;
+/**
+ * Whether `setpriv` takes `--pdeathsig`, by running `true` through it: util-linux's
+ * before 2.33, as on older long-term systems, and BusyBox's do not, and refuse it.
+ */
+function takesDeathSignal(setpriv: AbsolutePath): Promise<boolean> {
+	return new Promise((resolve) => {
+		execFile(
+			setpriv,
+			['--pdeathsig', 'KILL', '--', 'true'],
+			{ timeout: ASK_WITHIN_MS, killSignal: 'SIGKILL', env: process.env },
+			(error) => {
+				resolve(error === null);
+			}
+		);
+	});
+}
 
-/** util-linux's `setpriv` on `PATH`, on Linux; looked for once. */
-export function findSetpriv(): Promise<AbsolutePath | undefined> {
-	foundSetpriv ??= (async () => {
+/** What was found for each `PATH` looked through, looked for once each. */
+const foundSetpriv = new Map<string, Promise<AbsolutePath | undefined>>();
+
+/**
+ * A `setpriv` on `searchPath` (`PATH` by default) that takes `--pdeathsig`, on
+ * Linux; undefined where there is none, or none that takes it, and then a
+ * `serve` is run as it is.
+ */
+export function findSetpriv(
+	searchPath: string = process.env['PATH'] ?? ''
+): Promise<AbsolutePath | undefined> {
+	const known = foundSetpriv.get(searchPath);
+	if (known !== undefined) return known;
+	const found = (async () => {
 		if (process.platform !== 'linux') return undefined;
-		for (const folder of (process.env['PATH'] ?? '').split(delimiter)) {
+		for (const folder of searchPath.split(delimiter)) {
 			const path = parseAbsolutePath(join(folder, 'setpriv'));
 			if (folder === '' || !path.ok) continue;
 			try {
 				await access(path.value, constants.X_OK);
-				return path.value;
 			} catch {
 				// Not here.
+				continue;
 			}
+			return (await takesDeathSignal(path.value)) ? path.value : undefined;
 		}
 		return undefined;
 	})();
-	return foundSetpriv;
+	foundSetpriv.set(searchPath, found);
+	return found;
 }
 
 /** Every `serve` this process started that is still running, killed if it exits without stopping them. */
