@@ -345,10 +345,13 @@ and none ever stops, replaces or reads another.
   however its tools end it, leaves the daemon running. Elsewhere it is started
   in the background as before. Two commands starting the same instance at once
   end up with one daemon, which both use. The command only ever stops, or waits
-  for, a service it started itself; one of the same name that is not diff
-  delver's is reported, never touched, and the daemon is then started in the
-  background as elsewhere. A browser the daemon opens is started
-  apart from its service, so stopping or replacing the daemon never closes it.
+  for, a service it started itself for the same data folder; one of the same
+  name that is not diff delver's, or is diff delver's for another data folder,
+  is reported, never touched, and the daemon is then started in the background
+  as elsewhere. A browser the daemon opens is started in a scope of its own,
+  apart from its service, so stopping or replacing the daemon does not close
+  it; where systemd will not make that scope, the browser is started as it is,
+  and may then end with the service.
 
 ## 4. The diff model
 
