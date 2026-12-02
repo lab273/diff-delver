@@ -141,6 +141,13 @@ describe('tailscale serve', () => {
 				listener
 			)
 		).toBe(true);
+		// Through setpriv, for the moment before it execs tailscale.
+		expect(
+			isServeOf(
+				['/usr/bin/setpriv', '--pdeathsig', 'KILL', '--', 'tailscale', ...serveArguments(listener)],
+				listener
+			)
+		).toBe(true);
 		expect(isServeOf(['tailscale', ...serveArguments(port(40124))], listener)).toBe(false);
 		expect(isServeOf(['tailscale', 'status'], listener)).toBe(false);
 		expect(isServeOf(['bash'], listener)).toBe(false);

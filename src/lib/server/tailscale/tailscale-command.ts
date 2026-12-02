@@ -6,8 +6,25 @@
  * with `--bg` and never through Funnel. The command is found on `PATH` unless
  * the daemon is given another (`TailscaleOptions.command`), as tests give a
  * stand-in, so no test runs the machine's Tailscale.
+ *
+ * A `serve` must not outlive its daemon, or it would go on passing the
+ * tailnet's requests to a port of 127.0.0.1 that another program may take.
+ * A daemon that stops ends it; for one that dies, on Linux, `serve` is run
+ * through util-linux's `setpriv --pdeathsig KILL`, which asks the kernel to
+ * kill it when its parent dies (`PR_SET_PDEATHSIG`) and then execs it, so its
+ * process id is the `serve`'s. That signal comes when the parent *thread*
+ * that forked it ends: Node's `child_process.spawn` runs `uv_spawn` on the
+ * thread that calls it, which here is always the main thread, whose event
+ * loop the daemon runs on and which ends only with the process. Where there
+ * is no `setpriv`, `serve` is run as it is. A daemon that exits otherwise
+ * than by SIGKILL kills every `serve` it started on its way out (`exit`).
  */
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { constants } from 'node:fs';
+import { access } from 'node:fs/promises';
+import { delimiter, join } from 'node:path';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { z } from 'zod';
 import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import { parseProcessId, type ProcessId } from '#lib/core/process-id.tiny.ts';
@@ -208,6 +225,64 @@ export interface ServeProcess {
 	stop(): Promise<void>;
 }
 
+/** The program a `serve` is started by and its arguments. */
+export interface CommandLine {
+	readonly file: TailscaleCommand | AbsolutePath;
+	readonly args: readonly string[];
+}
+
+/**
+ * How a `serve` of `listener` is started: through `setpriv --pdeathsig KILL`,
+ * when there is one, so it dies with its daemon, or else as it is.
+ */
+export function serveCommandLine(
+	command: TailscaleCommand,
+	listener: PortNumber,
+	setpriv: AbsolutePath | undefined
+): CommandLine {
+	return setpriv === undefined
+		? { file: command, args: serveArguments(listener) }
+		: { file: setpriv, args: ['--pdeathsig', 'KILL', '--', command, ...serveArguments(listener)] };
+}
+
+/** The status `setpriv` ends with when the command it runs is not there, as a shell's. */
+const EXEC_NOT_FOUND = 127;
+
+let foundSetpriv: Promise<AbsolutePath | undefined> | undefined;
+
+/** util-linux's `setpriv` on `PATH`, on Linux; looked for once. */
+export function findSetpriv(): Promise<AbsolutePath | undefined> {
+	foundSetpriv ??= (async () => {
+		if (process.platform !== 'linux') return undefined;
+		for (const folder of (process.env['PATH'] ?? '').split(delimiter)) {
+			const path = parseAbsolutePath(join(folder, 'setpriv'));
+			if (folder === '' || !path.ok) continue;
+			try {
+				await access(path.value, constants.X_OK);
+				return path.value;
+			} catch {
+				// Not here.
+			}
+		}
+		return undefined;
+	})();
+	return foundSetpriv;
+}
+
+/** Every `serve` this process started that is still running, killed if it exits without stopping them. */
+const runningServes = new Set<ChildProcess>();
+let killedOnExit = false;
+
+function killOnExit(child: ChildProcess): void {
+	runningServes.add(child);
+	child.once('exit', () => runningServes.delete(child));
+	if (killedOnExit) return;
+	killedOnExit = true;
+	process.on('exit', () => {
+		for (const serve of runningServes) serve.kill('SIGKILL');
+	});
+}
+
 /** How often a `serve` that has said something is asked after, until Tailscale lists it. */
 const CONFIRM_EVERY_MS = 100;
 
@@ -220,20 +295,23 @@ const CONFIRM_EVERY_MS = 100;
  * it serves until it lists the listener, within `SERVE_STARTS_WITHIN_MS`.
  * Otherwise it is killed and fails with its own first words.
  */
-export function startServe(
+export async function startServe(
 	command: TailscaleCommand,
 	listener: PortNumber,
 	signal: AbortSignal
 ): Promise<Result<ServeProcess, TailscaleProblem>> {
+	const setpriv = await findSetpriv();
 	return new Promise((resolve) => {
 		if (signal.aborted) {
 			resolve(err({ kind: 'interrupted' }));
 			return;
 		}
-		const child = spawn(command, serveArguments(listener), {
+		const line = serveCommandLine(command, listener, setpriv);
+		const child = spawn(line.file, line.args, {
 			stdio: ['ignore', 'pipe', 'pipe'],
 			env: process.env
 		});
+		killOnExit(child);
 		// What it said on each stream, the last few thousand characters of each.
 		let said = '';
 		let printed = '';
@@ -338,6 +416,8 @@ export function startServe(
 						: `it was ended by ${endedBy}`
 			);
 			settle(why);
+			// setpriv could not find the command to run, as spawn would say ENOENT.
+			if (setpriv !== undefined && code === EXEC_NOT_FOUND) fail({ kind: 'not-installed' });
 			fail(serveProblemOf(said === '' ? (printed.trim() === '' ? why : printed) : said));
 		});
 		void ended.then(() => {
