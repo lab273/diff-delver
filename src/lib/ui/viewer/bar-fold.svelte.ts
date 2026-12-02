@@ -135,8 +135,10 @@ export class BarFold {
 			this.compact = compactAfter(this.compact, last, y, this.past, by);
 			last = y;
 		};
+		// A drag of the scroll bar may end with no pointerup, so the scroll's end lets go too.
 		const ended = (): void => {
 			theirs = false;
+			held = false;
 		};
 		const options = { capture: true, passive: true } as const;
 		win.addEventListener('wheel', ask, options);
@@ -145,6 +147,7 @@ export class BarFold {
 		win.addEventListener('touchcancel', released, options);
 		win.addEventListener('pointerdown', pressed, options);
 		win.addEventListener('pointerup', released, options);
+		win.addEventListener('pointercancel', released, options);
 		win.addEventListener('keydown', keyed, options);
 		win.addEventListener('scroll', scrolled, { passive: true });
 		win.addEventListener('scrollend', ended, { passive: true });
@@ -155,6 +158,7 @@ export class BarFold {
 			win.removeEventListener('touchcancel', released, options);
 			win.removeEventListener('pointerdown', pressed, options);
 			win.removeEventListener('pointerup', released, options);
+			win.removeEventListener('pointercancel', released, options);
 			win.removeEventListener('keydown', keyed, options);
 			win.removeEventListener('scroll', scrolled);
 			win.removeEventListener('scrollend', ended);
