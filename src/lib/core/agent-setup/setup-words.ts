@@ -43,7 +43,8 @@ export type ServerSetUp =
 	| { readonly kind: 'failed'; readonly detail: string; readonly before?: string };
 
 export type SkillSetUp =
-	| { readonly kind: 'added' | 'unchanged' | 'updated' | 'theirs' }
+	/** `shared`: setup's, of another version, left, since every instance shares it and this set up a named one. */
+	| { readonly kind: 'added' | 'unchanged' | 'updated' | 'theirs' | 'shared' }
 	| { readonly kind: 'failed'; readonly detail: string };
 
 /** What undoing did to an agent's MCP server entry. */
@@ -163,6 +164,10 @@ function skillSetUpLines(result: SetupResult & { found: true }, setup: AgentServ
 		case 'theirs':
 			return [
 				`  - ${file} is there already, with other words, and setup did not put it there, so it is left as it is. To have this version's, delete it and run setup again.`
+			];
+		case 'shared':
+			return [
+				`  - Left the skill, ${file}, as it is: every instance of diff delver shares it, and diff-delver setup, without --instance, keeps it up to date.`
 			];
 		case 'failed':
 			return [`  - The skill could not be saved as ${file}: ${result.skill.detail}`];

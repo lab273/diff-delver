@@ -226,9 +226,17 @@ describe('diff-delver setup', () => {
 		const on = await machine(['claude', 'codex']);
 		const plain = await setup(on);
 		expect(plain.code).toBe(0);
+		// The skill the default instance's setup saved, as from another version: shared, so left.
+		const saved = join(on.home, '.claude', 'skills', 'diff-delver', 'SKILL.md');
+		const earlier = `---\nname: diff-delver\n---\n\n${SKILL_MARK}\n\n# An earlier skill\n`;
+		await writeFile(saved, earlier);
 		const named = await setup(on, ['--instance', 'my-copy']);
 		expect(named.stderr).toBe('');
 		expect(named.code).toBe(0);
+		expect(await text(saved)).toBe(earlier);
+		expect(named.stdout).toContain(
+			'Left the skill, ~/.claude/skills/diff-delver/SKILL.md, as it is: every instance of diff delver shares it, and diff-delver setup, without --instance, keeps it up to date.'
+		);
 		expect(named.stdout).toContain(
 			'Claude Code:\n  - Added the MCP server diff-delver-my-copy, in ~/.claude.json'
 		);

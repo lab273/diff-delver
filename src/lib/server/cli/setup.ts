@@ -383,9 +383,15 @@ async function codexServerUndo(
 	}
 }
 
-async function saveSkill(file: AbsolutePath): Promise<SkillSetUp> {
+/**
+ * Saves the skill. Every instance's agents share the one file, so a named
+ * instance's setup adds it only when there is none, and never replaces one
+ * the default instance's setup, perhaps of another version, keeps up to date.
+ */
+async function saveSkill(file: AbsolutePath, setup: AgentServerSetup): Promise<SkillSetUp> {
 	try {
 		const change = skillChange(await readIfThere(file), SKILL);
+		if (change === 'update' && setup.instance !== undefined) return { kind: 'shared' };
 		switch (change) {
 			case 'unchanged':
 			case 'theirs':
@@ -439,7 +445,7 @@ export async function setUpAgents(
 					configFile: places.claudeSettings,
 					skillFile: places.claudeSkill,
 					server: await claudeServer(places.claude, places.claudeSettings, setup),
-					skill: await saveSkill(places.claudeSkill)
+					skill: await saveSkill(places.claudeSkill, setup)
 				},
 		!places.codexFound
 			? { agent: 'codex', found: false, configFile: path(join(places.codexHome, 'config.toml')) }
@@ -449,7 +455,7 @@ export async function setUpAgents(
 					configFile: path(join(places.codexHome, 'config.toml')),
 					skillFile: codexSkill,
 					server: await codexServer(places.codexHome, setup),
-					skill: await saveSkill(codexSkill)
+					skill: await saveSkill(codexSkill, setup)
 				}
 	];
 }
