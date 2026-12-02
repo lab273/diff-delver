@@ -192,6 +192,8 @@ Commands:
   or starts it again and sends the message again; the agent never notices. Clients
   that speak HTTP MCP can connect directly.
 - `diff-delver serve` runs the daemon in the foreground.
+- `diff-delver --tailscale` serves the website on the person's tailnet too, from
+  then on, and `diff-delver tailscale off` stops it (9.2).
 
 ### 3.1 Every source becomes two git trees
 
@@ -1228,7 +1230,8 @@ words are. The verdict (6.3) is not built yet.
   is good for one daemon only, offers to reload to be told how to get back in.
   A daemon of any other data folder takes a free port, and when 12321 is taken
   the daemon takes another for that run and says which.
-- The daemon binds to `127.0.0.1`, checks `Host` and `Origin`, and requires a
+- The daemon binds to `127.0.0.1`, and reaches the person's tailnet only when they
+  turn that on, through Tailscale, by the rules of 9.2. It checks `Host` and `Origin`, and requires a
   bearer token or browser session cookie. No token appears on a command line or in
   an address. A browser is let in by a single-use code, which the daemon exchanges
   for a session cookie. A code does not run out with time: it is kept, in memory
@@ -1332,6 +1335,78 @@ How it is measured:
   daemon that starts collects again any store with a pack younger than that, once
   it is old enough. The confirmation therefore always says "within about an hour".
 
+### 9.2 Reviewing from another device, over Tailscale
+
+The person can read and review on their tablet or another computer, through
+their [Tailscale](https://tailscale.com) network, their tailnet. The website is
+served there; `/mcp` never is, since agents run beside the daemon. Not built yet
+(dd-5tj).
+
+**Turning it on.** `--tailscale`, given to `diff-delver` alone or to any command
+that opens something, turns it on and does what the command would do besides.
+It is remembered in the data folder: every later start of the daemon serves on
+the tailnet too, until `diff-delver tailscale off`. `diff-delver tailscale` says
+whether it is on and gives the address. The command prints the address, such
+as `https://laptop.example-tailnet.ts.net:12321`; the address names the machine
+as the tailnet does and always uses port 12321.
+
+Before remembering anything, the command checks what Tailscale needs and, if
+something is missing, says what it is and the one thing to do about it, turns
+nothing on and otherwise carries on as it would without the flag:
+
+- the `tailscale` command is not installed;
+- Tailscale is not running, or this machine is not signed in to a tailnet;
+- the tailnet has HTTPS certificates turned off (it names the page of Tailscale's
+  admin console where they are turned on);
+- this account may not change Tailscale's settings without `sudo`, for which it
+  gives the one command, `sudo tailscale set --operator=$USER`; diff delver never
+  runs `sudo` itself;
+- port 12321 on the tailnet is already served, by something else or by another
+  diff delver.
+
+Once it is on, a daemon that cannot serve on the tailnet when it starts, because
+Tailscale is stopped for instance, serves on the machine as usual, says why in
+its log, and tries again every minute. The list of Delves and a Delve's More menu
+say "Not on your tailnet" with the reason until it works.
+
+**How it is served.** The daemon runs `tailscale serve --https=12321` in the
+foreground, as a process of its own, pointed at a second listener of the daemon
+on `127.0.0.1` with a free port. Tailscale ends HTTPS on the tailnet with the
+machine's certificate and passes each request on. Tailscale removes what a
+foreground `serve` set up when it stops, however it stops, so a daemon that is
+stopped, replaced or killed leaves nothing served. It is never served through
+Funnel, which would put it on the internet. A daemon that replaces another
+starts `serve` again; a page open on another device meanwhile says the daemon
+was replaced and offers to reload, as on the machine.
+
+**Who gets in.** Anyone who can reach the machine on the tailnet gets in with
+review access: reading, ticking, writing drafts, finishing a review and
+deleting a Delve, with no entry code and no cookie. Tailscale has already
+decided who they are; the tailnet's own access rules, and whom the person
+shares the machine with, decide who may reach it. The second listener:
+
+- answers only requests whose `Host` is the machine's tailnet name with port
+  12321, as Tailscale sends it, and refuses any other;
+- checks `Origin` on every change, as the main listener does, against that
+  address;
+- serves the website and its API, never `/mcp`, and nothing that hands out an
+  entry code;
+- on Linux, refuses a connection that is not made by the system account
+  Tailscale runs as, so another account on the machine cannot pose as the
+  tailnet. Where the operating system does not say who made a connection, only
+  the `Host` check applies, which is accepted for a tool one person runs on their
+  own machine.
+
+A page seen from the tailnet never offers to turn comments on, since it can
+already write them, and never asks the daemon to open a window, which would
+appear on the other machine. Links in an agent's answers stay addresses on the
+machine.
+
+**Where the address is shown.** While it is on, the list of Delves and a
+Delve's More menu have **Open on another device**, which shows the address of
+the page being read and copies it. The header, and a Delve's
+bar, say "On your tailnet" quietly beside the build.
+
 ## 10. User journeys
 
 Each journey is a named scenario, written from the reviewer's side. The developer
@@ -1363,6 +1438,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J21 | The overall review | write an overall review in the draft review pinned to the bottom of a Delve, put it away and see its first words and how many comments there are, change it, and find it at the top of the finished review |
 | J22 | Read a section in the agent's order | open a section the agent ordered, read its steps in order with the agent's note on each, a file split over two steps among them, tick each step and move on with `r`, and see lines no step names come last |
 | J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock; a long title on two lines in the full bar, one short line once they scroll down |
+| J24 | Review from another device | turn on serving over Tailscale with one command, see the tailnet address, open a Delve there and tick and comment with no code to enter, see it on the machine's own page, and turn it off |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the
@@ -1415,7 +1491,8 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
   the report and when it sorts new lines after a diff update.
 - **Patch-file sources.** They have no surrounding content.
 - **Symbol navigation.** Search and occurrence jumps only.
-- **Sharing and multiple reviewers.** One reviewer, one machine.
+- **Sharing and multiple reviewers.** One reviewer, on one machine or, through
+  their tailnet, their other devices (9.2).
 - **Retention rules.** Everything is kept until a report is deleted.
 
 ## 14. To verify before building
