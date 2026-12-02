@@ -1359,7 +1359,9 @@ that opens something, turns it on and does what the command would do besides.
 `diff-delver mcp` never takes it. It is remembered in the data folder: the
 running daemon starts serving on the tailnet at once, as every later start of
 the daemon does, until `diff-delver tailscale off`, which stops it at once too,
-even while it is starting, and never starts a daemon to do so.
+even while it is starting, and never starts a daemon to do so; when a daemon
+is running but has not answered for half a minute, it says so and changes
+nothing.
 `diff-delver tailscale` says whether it is on and gives the address. Only the
 daemon of the machine's default data folder can serve on the tailnet, as only it
 has the stable port; for any other data folder the command says so and carries
