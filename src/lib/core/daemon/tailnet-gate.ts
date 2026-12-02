@@ -109,28 +109,66 @@ export function lastForwardedFor(header: string | undefined): IpAddress | undefi
 /** Methods that only read; everything else is a change, as on the machine (`request-gate.ts`). */
 const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** The paths that belong to the machine and are never served on the tailnet. */
-const MACHINE_ONLY = new Set(['/api/entry', '/api/review-window', '/api/daemon/stop']);
+/**
+ * The paths that belong to the machine and are never served on the tailnet,
+ * which are also the ids of their routes in the app (`src/routes/`): the
+ * listener refuses them before the app sees the request, and the app's hook
+ * refuses them again once its router has decided the route (`hooks.server.ts`).
+ */
+export const MACHINE_ONLY_ROUTES: ReadonlySet<string> = new Set([
+	'/api/entry',
+	'/api/review-window',
+	'/api/daemon/stop'
+]);
+
+/** How many times a path is read again for escapes within escapes before it is refused. */
+const MOST_READINGS = 4;
 
 /**
- * Whether `target` is one of the machine's own paths, however it is spelled: with
- * escapes, trailing slashes or repeated slashes, which the app might read as the
- * same route. One whose escapes cannot be read counts as one.
+ * The path of `target` as the app's router reads it, and every path it might
+ * be taken for: the request line joined to an address as the app joins it
+ * (adapter-node's `base + url`), so dot segments are resolved and a backslash
+ * is a slash as in any URL; then escapes read, a backslash taken as a slash
+ * and repeated slashes taken as one, again until nothing changes, so that an
+ * escaped dot segment or slash counts as one too. Undefined when it cannot be
+ * read, or is still changing after `MOST_READINGS`.
+ */
+function plainPath(target: string): string | undefined {
+	let path = target;
+	for (let reading = 0; reading < MOST_READINGS; reading++) {
+		let decoded: string;
+		try {
+			decoded = decodeURIComponent(new URL(`http://x${path}`).pathname);
+		} catch {
+			return undefined;
+		}
+		const plain = `/${decoded
+			.replaceAll('\\', '/')
+			.split('/')
+			.filter((part) => part !== '')
+			.join('/')}`;
+		if (plain === path) return plain;
+		path = plain;
+	}
+	return undefined;
+}
+
+/**
+ * Whether `target` is one of the machine's own paths, however it is spelled:
+ * with escapes, dot segments, backslashes, trailing slashes or repeated
+ * slashes, which the app might read as the same route. One that cannot be read
+ * counts as one. This is the listener's early check; the app's hook checks the
+ * route it decided on as well.
  */
 export function isMachineOnly(target: string): boolean {
 	if (isMcpTarget(target)) return true;
-	const raw = target.split(/[?#]/, 1)[0] ?? '';
-	let path: string;
-	try {
-		path = decodeURIComponent(raw);
-	} catch {
-		return true;
-	}
-	const plain = `/${path
-		.split('/')
-		.filter((part) => part !== '')
-		.join('/')}`;
-	return plain === '/mcp' || plain.startsWith('/mcp/') || MACHINE_ONLY.has(plain);
+	const plain = plainPath(target);
+	return (
+		plain === undefined ||
+		plain === '/mcp' ||
+		plain.startsWith('/mcp/') ||
+		MACHINE_ONLY_ROUTES.has(plain)
+	);
 }
 
 /** What the listener does with a request that came through on a connection Tailscale made. */

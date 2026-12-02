@@ -175,7 +175,19 @@ describe('a request on the tailnet', () => {
 				'/api/review-window?x',
 				'/api/daemon/stop',
 				'/api/daemon%2Fstop',
-				'/api/%zz'
+				'/api/%zz',
+				'/api/x/../entry',
+				'/api/x/%2e%2e/review-window',
+				'/api/x/%2E%2E/review-window',
+				'/api/daemon/x/../stop',
+				'/api/daemon/./stop',
+				'/api\\entry',
+				'/api%5centry',
+				'/x/../mcp',
+				'/x/%2e%2e/mcp',
+				'/./mcp',
+				'/api/x/%2e%2e%2fentry',
+				'/api/%2565ntry'
 			]) {
 				expect(isMachineOnly(target), target).toBe(true);
 				expect(decide({ method: 'POST', origin: ORIGIN, target }), target).toBe('machine-only');
@@ -191,7 +203,9 @@ describe('a request on the tailnet', () => {
 				'/api/daemon',
 				'/api/entryway',
 				'/mcpx',
-				'/storage'
+				'/storage',
+				'/api/entry/../diffs',
+				'/diffs/r_1/../r_2'
 			]) {
 				expect(isMachineOnly(target), target).toBe(false);
 			}

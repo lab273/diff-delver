@@ -189,6 +189,44 @@ describe('the tailnet listener', () => {
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
 	});
 
+	it('refuses what belongs to the machine however its path is spelled', async () => {
+		const daemon = await testDaemon({ tailnet: tailnet() });
+		const spellings = [
+			'/api/x/../entry',
+			'/api/x/%2e%2e/review-window',
+			'/api/daemon/x/../stop',
+			'/api\\entry',
+			'/api%5centry',
+			'//api//entry/',
+			'/x/../mcp',
+			'/x/%2E%2E/mcp',
+			'/./mcp',
+			'/mcp/'
+		];
+		for (const path of spellings) {
+			for (const method of ['GET', 'POST']) {
+				const refused = await fromDevice(daemon, {
+					method,
+					path,
+					headers: {
+						origin: ORIGIN,
+						authorization: `Bearer ${path.includes('mcp') ? daemon.mcpToken : daemon.token}`,
+						accept: 'application/json, text/event-stream',
+						'content-type': 'application/json'
+					},
+					body: method === 'POST' ? '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' : ''
+				});
+				expect(refused.status, `${method} ${path}`).toBe(403);
+				expect(refused.body, `${method} ${path}`).toContain(
+					'This is done only on the computer diff delver runs on'
+				);
+				expect(refused.body, `${method} ${path}`).not.toContain('jsonrpc');
+			}
+		}
+		// Still running, and still serving the machine.
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+	});
+
 	it('refuses what did not come through Tailscale from another device', async () => {
 		const lines: string[] = [];
 		const daemon = await testDaemon({

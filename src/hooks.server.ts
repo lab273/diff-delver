@@ -1,8 +1,12 @@
 /**
  * Finds the daemon serving each request (`#lib/server/daemon/context.ts`) and
- * hands it to the routes as `locals.daemon`. The daemon's own HTTP server has
- * already checked the request's host, origin and token before the app sees it
- * (`#lib/server/daemon/http-server.ts`).
+ * hands it to the routes as `locals.daemon`. The listener the request came in
+ * on has already let it in before the app sees it: on the machine's, by its
+ * host, origin and token or cookie (`#lib/server/daemon/http-server.ts`); on
+ * the tailnet's, by its host, where it came from, its origin and the account
+ * that made its connection (`#lib/server/daemon/tailnet-listener.ts`). On the
+ * tailnet's, the routes that belong to the machine are refused here too, by
+ * the route the router decided on, however the path was spelled.
  *
  * The app on its own, as `node build` would run it, has no daemon and serves
  * nothing but a page saying how to start diff delver. `pnpm dev` makes a daemon
@@ -10,6 +14,8 @@
  * on the pages.
  */
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import type { ApiErrorBody } from '#lib/api/schemas.ts';
+import { describeTailnetRefusal, MACHINE_ONLY_ROUTES } from '#lib/core/daemon/tailnet-gate.ts';
 import { daemonOnPort } from '#lib/server/daemon/context.ts';
 import {
 	GIVE_UP_AFTER_MS,
@@ -58,6 +64,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 			'This is diff delver’s app without diff delver around it. Start diff delver with the diff-delver command instead.\n',
 			{ status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } }
 		);
+	}
+	if (
+		daemon.reach === 'tailnet' &&
+		event.route.id !== null &&
+		MACHINE_ONLY_ROUTES.has(event.route.id)
+	) {
+		const body: ApiErrorBody = {
+			error: { kind: 'Refused', message: describeTailnetRefusal('machine-only').message }
+		};
+		return Response.json(body, { status: 403 });
 	}
 	event.locals.daemon = daemon;
 	const script = earlyKeysScript(event.route.id);
