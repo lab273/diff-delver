@@ -931,7 +931,8 @@ needed for a first review.
     section) draws it in when it goes down the page and leaves it as it is
     otherwise; keeping the reader's place, as a regroup does, changes nothing.
   - It stays full while the keyboard is in it or one of its menus or the Delve
-    switcher is open, so nothing the reader is using moves away.
+    switcher is open, so nothing the reader is using moves away. What the compact
+    bar leaves out can still be reached with Tab, which opens the bar out.
   - Drawing in or opening out never moves what is being read: the code stays where
     it is on the screen, and what the page brings into view clears the bar at the
     height it has then. With reduced motion it changes at once, without sliding.
@@ -1349,14 +1350,14 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J13 | Visual changes | compare a changed image in each mode and see a snapshot image beside its test |
 | J14 | Agent notes | hide all notes, dismiss one, promote one into the review |
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
-| J16 | Reading and finding | read code coloured by language or plain, in one column or side by side, with white-space changes hidden, search the whole diff, move from match to match, and open changed and unchanged files by name |
+| J16 | Reading and finding | read code coloured by language or plain, in one column or side by side, with white-space changes hidden, search the whole diff, move from match to match, and open changed and unchanged files by name; a long title cut short in the full bar, which draws in as they scroll down or move to the next file and opens out as they scroll up |
 | J17 | Choose commits to review | open the choose page for a repository, see its branches and commits with their times and sizes, pick a run of commits or a whole branch with the keyboard, open it, and see when the repository last fetched and whether origin has moved on |
 | J18 | Draft comments | open a Delve from an agent's link and turn comments on in one press, comment on a line or a run of lines from the line itself, see each comment at its lines and in a list that goes to it, edit and delete one, and keep what was typed through a refused save and an update |
 | J19 | Move between Delves | go from a Delve to another through the panel that lists the others, open the choose page for the Delve's repository from the panel and open a branch there, and reach the list from the header, where each repository offers the same way to open something new, with no terminal |
 | J20 | Have an agent sort this Delve | on a Delve no agent has sorted, open the steps under "Not sorted yet", copy the command for an agent, the folder and the sentence that names this Delve, see the page say an agent connected, and see the steps give way to the agent's sections |
 | J21 | The overall review | write an overall review in the draft review pinned to the bottom of a Delve, put it away and see its first words and how many comments there are, change it, and find it at the top of the finished review |
 | J22 | Read a section in the agent's order | open a section the agent ordered, read its steps in order with the agent's note on each, a file split over two steps among them, tick each step and move on with `r`, and see lines no step names come last |
-| J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock |
+| J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock; a long title on two lines in the full bar, one short line once they scroll down |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the
