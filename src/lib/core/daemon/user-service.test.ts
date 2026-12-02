@@ -6,6 +6,8 @@ import {
 	NO_SERVICE_VARIABLE,
 	passedVariables,
 	READY_FILE_VARIABLE,
+	scopeCommandLine,
+	SERVICE_UNIT_VARIABLE,
 	serviceCommandLine,
 	serviceDescription,
 	startWayFor,
@@ -131,6 +133,7 @@ describe('the command line that starts a service', () => {
 				'--setenv=GITHUB_TOKEN',
 				'--setenv=PATH',
 				`--setenv=${READY_FILE_VARIABLE}=/data/daemon-ready.1.json`,
+				`--setenv=${SERVICE_UNIT_VARIABLE}=diff-delver-copy`,
 				'--',
 				'/opt/node/bin/node',
 				'/opt/diff-delver/bin/diff-delver.js',
@@ -150,5 +153,24 @@ describe('which units are diff delver’s', () => {
 		expect(isOurService(unit('diff-delver-main'), 'diff delver (main)')).toBe(false);
 		expect(isOurService(unit('diff-delver-main'), 'diff delver, instance other')).toBe(false);
 		expect(isOurService(unit('diff-delver'), '')).toBe(false);
+	});
+});
+
+describe('the browser of a daemon running as a service', () => {
+	it('is opened in a scope of its own, which systemd collects once it ends', () => {
+		expect(
+			scopeCommandLine('systemd-run', { command: 'xdg-open', args: ['http://127.0.0.1:12321/'] })
+		).toEqual({
+			command: 'systemd-run',
+			args: [
+				'--user',
+				'--scope',
+				'--collect',
+				'--quiet',
+				'--',
+				'xdg-open',
+				'http://127.0.0.1:12321/'
+			]
+		});
 	});
 });

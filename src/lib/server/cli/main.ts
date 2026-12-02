@@ -28,7 +28,8 @@ import {
 	selectInstance,
 	type Instance
 } from '#lib/core/instance.ts';
-import { READY_FILE_VARIABLE } from '#lib/core/daemon/user-service.ts';
+import { READY_FILE_VARIABLE, SERVICE_UNIT_VARIABLE } from '#lib/core/daemon/user-service.ts';
+import { SYSTEMD } from '../daemon/user-service.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
 import { daemonLog } from '../daemon/daemon-log.ts';
@@ -191,6 +192,10 @@ async function serve(where: Where, background: boolean, entry: string): Promise<
 	const machine = machineDataDirectory();
 	// The daemon's log: each line with its time, as the daemon writes its own.
 	const log = daemonLog(systemClock);
+	// Started as a service, it opens the browser in a scope of its own, so stopping
+	// the service never ends the browser; nothing it runs is told it is one.
+	const service = process.env[SERVICE_UNIT_VARIABLE] ?? '';
+	Reflect.deleteProperty(process.env, SERVICE_UNIT_VARIABLE);
 	const started = await startDaemon({
 		log,
 		build: buildIdentity(),
@@ -199,7 +204,7 @@ async function serve(where: Where, background: boolean, entry: string): Promise<
 		ids: randomIds,
 		version: codeVersion(),
 		app,
-		openBrowser,
+		openBrowser: (address) => openBrowser(address, service === '' ? undefined : SYSTEMD.run),
 		preferredPort: preferredPortFor(instance),
 		instance: instance === undefined ? undefined : nameOf(instance),
 		// `entry` is the file this daemon was run by, so `node <entry> mcp` is this same copy.

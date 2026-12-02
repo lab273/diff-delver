@@ -29,6 +29,13 @@ export const NO_SERVICE_VARIABLE = 'DIFF_DELVER_NO_SERVICE';
  */
 export const READY_FILE_VARIABLE = 'DIFF_DELVER_READY_FILE';
 
+/**
+ * Set by the command on a daemon it starts as a service, to the service's
+ * name, so the daemon knows to open the browser in a scope of its own
+ * (`scopeCommandLine`).
+ */
+export const SERVICE_UNIT_VARIABLE = 'DIFF_DELVER_SERVICE_UNIT';
+
 /** How a daemon is started: as a systemd user service of its own, or a detached process of the command's. */
 export type StartWay = 'service' | 'background';
 
@@ -89,7 +96,11 @@ const PASSED_NAMES: ReadonlySet<string> = new Set([
 	'all_proxy'
 ]);
 const PASSED_PREFIXES: readonly string[] = ['LC_', 'XDG_', 'GH_', 'DIFF_DELVER_'];
-const NEVER_PASSED: ReadonlySet<string> = new Set([READY_FILE_VARIABLE, NO_SERVICE_VARIABLE]);
+const NEVER_PASSED: ReadonlySet<string> = new Set([
+	READY_FILE_VARIABLE,
+	NO_SERVICE_VARIABLE,
+	SERVICE_UNIT_VARIABLE
+]);
 
 /** The names of the command's variables a daemon started as a service is given, in order. */
 export function passedVariables(
@@ -159,11 +170,28 @@ export function serviceCommandLine(start: ServiceStart): {
 			`--property=StandardError=append:${start.log}`,
 			...start.passed.map((name) => `--setenv=${name}`),
 			`--setenv=${READY_FILE_VARIABLE}=${start.readyFile}`,
+			`--setenv=${SERVICE_UNIT_VARIABLE}=${start.unit}`,
 			'--',
 			start.node,
 			start.entry,
 			'serve',
 			...start.serveArguments
 		]
+	};
+}
+
+/**
+ * The command line that runs the browser opener of a daemon running as a
+ * service in a transient scope of its own. A browser the opener starts stays
+ * in the opener's control group; in the service's, it would be ended with the
+ * daemon, when the service is stopped or replaced.
+ */
+export function scopeCommandLine(
+	systemdRun: string,
+	opener: { readonly command: string; readonly args: readonly string[] }
+): { readonly command: string; readonly args: readonly string[] } {
+	return {
+		command: systemdRun,
+		args: ['--user', '--scope', '--collect', '--quiet', '--', opener.command, ...opener.args]
 	};
 }

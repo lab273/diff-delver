@@ -201,11 +201,14 @@ describe('a daemon started as a systemd user service', () => {
 			'--data-directory',
 			dataDirectory
 		]);
-		// Variables by name, but for the ready file, whose name is no secret.
+		// Variables by name, but for the ready file and the service's name, which are no secret.
 		const withValues = run?.args.filter(
 			(arg) => arg.startsWith('--setenv=') && arg.slice('--setenv='.length).includes('=')
 		);
-		expect(withValues?.map((arg) => arg.split('=')[1])).toEqual(['DIFF_DELVER_READY_FILE']);
+		expect(withValues?.map((arg) => arg.split('=')[1])).toEqual([
+			'DIFF_DELVER_READY_FILE',
+			'DIFF_DELVER_SERVICE_UNIT'
+		]);
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(/ started at http/);
 		// The ready file is gone once read.
 		expect(

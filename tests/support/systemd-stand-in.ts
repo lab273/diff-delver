@@ -27,6 +27,8 @@ export interface StandInSettings {
 	readonly hideLoaded?: boolean;
 	/** Fail every `show` of a unit's `ActiveState`. */
 	readonly failActiveState?: boolean;
+	/** Refuse every `--scope`. */
+	readonly refuseScope?: boolean;
 }
 
 export async function systemdStandIn(): Promise<SystemdStandIn> {

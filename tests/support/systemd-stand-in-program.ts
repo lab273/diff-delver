@@ -9,6 +9,9 @@
  *   its value from this program's environment, as systemd-run does), its output
  *   appended to the files `StandardOutput=append:` and `StandardError=append:`
  *   name, and records its process in `<name>.pid`;
+ * - `systemd-run --user --scope ... -- <command>`: runs the command in the
+ *   foreground and ends as it does, or, with `refuseScope` set, refuses, as
+ *   systemd does when it cannot make the scope;
  * - `systemctl --user show --property=<name>... [--value] <name>.service`:
  *   `LoadState`, `ActiveState` and `Description`, as `name=value` lines or,
  *   with `--value`, the values alone: `loaded`, `active` and the description
@@ -23,7 +26,7 @@
  *
  * Every call is recorded in `calls.jsonl`. It never runs systemd.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, closeSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -90,6 +93,15 @@ if (which === 'run') {
 	const end = args.indexOf('--');
 	const options = args.slice(0, end);
 	const command = args.slice(end + 1);
+	if (options.includes('--scope')) {
+		if (set['refuseScope'] === true) {
+			process.stderr.write('Failed to start transient scope unit: Access denied\n');
+			process.exit(1);
+		}
+		const [program = '', ...rest] = command;
+		const ran = spawnSync(program, rest, { stdio: 'inherit' });
+		process.exit(ran.status ?? 1);
+	}
 	const unit = options.find((arg) => arg.startsWith('--unit='))?.slice('--unit='.length) ?? '';
 	if (!claim(unit)) {
 		process.stderr.write(
