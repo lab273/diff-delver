@@ -19,9 +19,9 @@ import {
 	type Instance
 } from '#lib/core/instance.ts';
 import {
-	isOurService,
 	passedVariables,
 	serviceCommandLine,
+	serviceOwner,
 	startWayFor,
 	takesExpandEnvironment,
 	type ServiceStart
@@ -87,14 +87,19 @@ function run(
 
 /**
  * Whether a unit of that name is loaded in the user manager, in any state, and
- * so its name is taken; and if so, whether it is one the command started, by
- * its description (`isOurService`), or someone else's.
+ * so its name is taken; and if so, whose it is, by its description
+ * (`serviceOwner`): the command's for this data folder, the command's for
+ * another, or someone else's.
  */
 async function unitThere(
 	unit: ServiceUnit,
+	dataDirectory: AbsolutePath,
 	systemd: SystemdCommands
 ): Promise<
-	{ readonly kind: 'none' } | { readonly kind: 'ours' | 'theirs'; readonly description: string }
+	| { readonly kind: 'none' }
+	| { readonly kind: 'ours' }
+	| { readonly kind: 'another-folder'; readonly folder: string }
+	| { readonly kind: 'theirs'; readonly description: string }
 > {
 	const shown = await run(systemd.ctl, [
 		'--user',
@@ -113,7 +118,8 @@ async function unitThere(
 	const load = values.get('LoadState') ?? '';
 	if (load === '' || load === 'not-found') return { kind: 'none' };
 	const description = values.get('Description') ?? '';
-	return { kind: isOurService(unit, description) ? 'ours' : 'theirs', description };
+	const owner = serviceOwner(unit, dataDirectory, description);
+	return owner.kind === 'theirs' ? { kind: 'theirs', description } : owner;
 }
 
 /**
@@ -145,6 +151,17 @@ export type ServiceNotStarted =
 	| { readonly kind: 'name-taken'; readonly unit: ServiceUnit }
 	/** A unit of the name is there that the command did not start, such as one made by hand: never waited on or stopped. */
 	| { readonly kind: 'not-ours'; readonly unit: ServiceUnit; readonly description: string }
+	/**
+	 * A unit of the name is one the command started for another data folder, as
+	 * from a shell whose default data folder differs: never waited on or stopped.
+	 */
+	| {
+			readonly kind: 'another-folder';
+			readonly unit: ServiceUnit;
+			readonly folder: string;
+			/** This command's data folder. */
+			readonly dataDirectory: AbsolutePath;
+	  }
 	| { readonly kind: 'refused'; readonly unit: ServiceUnit; readonly said: string };
 
 /**
@@ -161,8 +178,9 @@ const ALREADY_THERE = /already (?:loaded|exists|active)|has a fragment file/i;
 const WAIT_EVERY_MS = 100;
 
 /**
- * Starts the service. A unit of the same name that the command did not start
- * is never waited on: it is said, and left as it is. While one of its own is there, which is a
+ * Starts the service. A unit of the same name that the command did not start,
+ * or started for another data folder, is never waited on: it is said, and left
+ * as it is. While one of its own is there, which is a
  * daemon this one replaces, still exiting, or one another command started at
  * the same moment, still starting, it waits up to `withinMs`, asking each time
  * whether a daemon of the data folder answers (`daemonAnswering`): one that
@@ -190,9 +208,17 @@ export async function startService(
 	});
 	for (;;) {
 		if (await daemonAnswering()) return ok('answering');
-		const there = await unitThere(start.unit, systemd);
+		const there = await unitThere(start.unit, start.dataDirectory, systemd);
 		if (there.kind === 'theirs') {
 			return err({ kind: 'not-ours', unit: start.unit, description: there.description });
+		}
+		if (there.kind === 'another-folder') {
+			return err({
+				kind: 'another-folder',
+				unit: start.unit,
+				folder: there.folder,
+				dataDirectory: start.dataDirectory
+			});
 		}
 		if (there.kind === 'none') {
 			const ran = await run(systemd.run, line.args);

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../absolute-path.tiny.ts';
 import { parseServiceUnit, type ServiceUnit } from './service-unit.tiny.ts';
 import {
-	isOurService,
 	NO_SERVICE_VARIABLE,
 	passedVariables,
 	READY_FILE_VARIABLE,
@@ -10,6 +9,7 @@ import {
 	SERVICE_UNIT_VARIABLE,
 	serviceCommandLine,
 	serviceDescription,
+	serviceOwner,
 	startWayFor,
 	takesExpandEnvironment,
 	type StartFacts
@@ -130,6 +130,7 @@ describe('the command line that starts a service', () => {
 	it('runs the same Node and command, appends to the log, and passes variables by name only', () => {
 		const line = serviceCommandLine({
 			unit: unit('diff-delver-copy'),
+			dataDirectory: path('/home/r/.local/share/diff-delver/instances/copy'),
 			node: path('/opt/node/bin/node'),
 			entry: path('/opt/diff-delver/bin/diff-delver.js'),
 			serveArguments: ['--instance', 'copy'],
@@ -146,7 +147,7 @@ describe('the command line that starts a service', () => {
 				'--unit=diff-delver-copy',
 				'--collect',
 				'--quiet',
-				'--description=diff delver, instance copy',
+				'--description=diff delver, instance copy, data folder /home/r/.local/share/diff-delver/instances/copy',
 				'--property=StandardOutput=append:/data/daemon.log',
 				'--property=StandardError=append:/data/daemon.log',
 				'--setenv=GITHUB_TOKEN',
@@ -169,6 +170,7 @@ describe('the command line that starts a service', () => {
 describe('a $ in the command a service runs', () => {
 	const start = {
 		unit: unit('diff-delver'),
+		dataDirectory: path('/home/r/.local/share/diff-delver'),
 		node: path('/opt/node $HOME/bin/node'),
 		entry: path('/srv/${USER}/$$/diff-delver.js'),
 		serveArguments: ['--instance', 'default'],
@@ -216,13 +218,30 @@ describe('a $ in the command a service runs', () => {
 });
 
 describe('which units are diff delver’s', () => {
-	it('knows its own by their description, and none of a name it did not start', () => {
-		expect(serviceDescription(unit('diff-delver'))).toBe('diff delver, instance default');
-		expect(isOurService(unit('diff-delver-main'), 'diff delver, instance main')).toBe(true);
+	it('knows its own by their description, with the data folder each serves, and none it did not start', () => {
+		const folder = path('/home/r/.local/share/diff-delver/instances/main');
+		expect(serviceDescription(unit('diff-delver'), path('/home/r/.local/share/diff-delver'))).toBe(
+			'diff delver, instance default, data folder /home/r/.local/share/diff-delver'
+		);
+		const main = unit('diff-delver-main');
+		expect(serviceOwner(main, folder, serviceDescription(main, folder))).toEqual({ kind: 'ours' });
+		// One started from a shell whose default data folder is elsewhere.
+		expect(
+			serviceOwner(
+				main,
+				folder,
+				'diff delver, instance main, data folder /srv/data/diff-delver/instances/main'
+			)
+		).toEqual({ kind: 'another-folder', folder: '/srv/data/diff-delver/instances/main' });
 		// A unit someone made by hand, with the name an instance would have.
-		expect(isOurService(unit('diff-delver-main'), 'diff delver (main)')).toBe(false);
-		expect(isOurService(unit('diff-delver-main'), 'diff delver, instance other')).toBe(false);
-		expect(isOurService(unit('diff-delver'), '')).toBe(false);
+		expect(serviceOwner(main, folder, 'diff delver (main)')).toEqual({ kind: 'theirs' });
+		expect(serviceOwner(main, folder, 'diff delver, instance main, data folder ')).toEqual({
+			kind: 'theirs'
+		});
+		expect(serviceOwner(main, folder, 'diff delver, instance other, data folder /x').kind).toBe(
+			'theirs'
+		);
+		expect(serviceOwner(unit('diff-delver'), folder, '')).toEqual({ kind: 'theirs' });
 	});
 });
 

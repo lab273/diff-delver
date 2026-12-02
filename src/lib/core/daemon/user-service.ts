@@ -136,22 +136,49 @@ export function passedVariables(
 
 /**
  * The description every service the command starts has, which is how a unit
- * of that name is known to be one of diff delver's: `diff delver, instance
- * <name>`, or `default`. A unit of the same name with another description,
- * such as one a person made by hand, is never waited on or stopped.
+ * of that name is known to be one of diff delver's, and which data folder it
+ * serves: `diff delver, instance <name>, data folder <folder>`, the name being
+ * `default` for the default instance. Two shells whose default data folders
+ * differ, as when one sets `XDG_DATA_HOME`, want a unit of the same name; the
+ * folder tells one's from the other's.
  */
-export function serviceDescription(unit: ServiceUnit): string {
-	const name = unit === 'diff-delver' ? 'default' : unit.slice('diff-delver-'.length);
-	return `diff delver, instance ${name}`;
+export function serviceDescription(unit: ServiceUnit, dataDirectory: AbsolutePath): string {
+	return `${descriptionStart(unit)}${dataDirectory}`;
 }
 
-/** Whether a unit with that description is one the command started for `unit`. */
-export function isOurService(unit: ServiceUnit, description: string): boolean {
-	return description === serviceDescription(unit);
+function descriptionStart(unit: ServiceUnit): string {
+	const name = unit === 'diff-delver' ? 'default' : unit.slice('diff-delver-'.length);
+	return `diff delver, instance ${name}, data folder `;
+}
+
+/**
+ * Whose a unit named `unit` with that description is: one the command started
+ * for this data folder (`ours`), one it started for another (`another-folder`,
+ * with that folder as its description says it), or one it did not start, such
+ * as one a person made by hand (`theirs`). Only `ours` is ever waited on, or
+ * stopped, or advised to be stopped.
+ */
+export type ServiceOwner =
+	| { readonly kind: 'ours' }
+	| { readonly kind: 'another-folder'; readonly folder: string }
+	| { readonly kind: 'theirs' };
+
+export function serviceOwner(
+	unit: ServiceUnit,
+	dataDirectory: AbsolutePath,
+	description: string
+): ServiceOwner {
+	if (description === serviceDescription(unit, dataDirectory)) return { kind: 'ours' };
+	const start = descriptionStart(unit);
+	return description.startsWith(start) && description.length > start.length
+		? { kind: 'another-folder', folder: description.slice(start.length) }
+		: { kind: 'theirs' };
 }
 
 export interface ServiceStart {
 	readonly unit: ServiceUnit;
+	/** The data folder the daemon serves, which its description names (`serviceDescription`). */
+	readonly dataDirectory: AbsolutePath;
 	/** The Node the command runs on, and the file it was run by, so the service is this same copy. */
 	readonly node: AbsolutePath;
 	readonly entry: AbsolutePath;
@@ -203,7 +230,7 @@ export function serviceCommandLine(start: ServiceStart): {
 			`--unit=${start.unit}`,
 			'--collect',
 			'--quiet',
-			`--description=${serviceDescription(start.unit)}`,
+			`--description=${serviceDescription(start.unit, start.dataDirectory)}`,
 			`--property=StandardOutput=append:${start.log}`,
 			`--property=StandardError=append:${start.log}`,
 			...start.passed.map((name) => `--setenv=${name}`),

@@ -208,9 +208,10 @@ async function spawnDaemon(
 			else if (asService.error.kind === 'name-taken') {
 				return failed(describeServiceNotStarted(asService.error));
 			} else {
-				// systemd would not start it, or the name is someone else's: started in
+				// systemd would not start it, or the name is someone else's or another data
+				// folder's: started in
 				// the background instead, as before.
-				if (asService.error.kind === 'not-ours') said = describeServiceNotStarted(asService.error);
+				if (asService.error.kind !== 'refused') said = describeServiceNotStarted(asService.error);
 				await log.write(
 					logEntry(
 						systemClock.now(),
@@ -324,6 +325,7 @@ async function startAsService(
 		const started = await startService(
 			{
 				unit: start.unit,
+				dataDirectory,
 				node: path(process.execPath),
 				entry: path(entry),
 				serveArguments: start.serveArguments,
@@ -382,6 +384,8 @@ function describeServiceNotStarted(error: ServiceNotStarted): string {
 			return `diff delver's service ${error.unit} is still there, and no diff delver of its data folder answered while the command waited for it. Stop it with systemctl --user stop ${error.unit}, then try again.`;
 		case 'not-ours':
 			return `A service of your session is already named ${error.unit} (“${error.description}”), and diff delver did not start it, so it is left as it is and diff delver runs without a service of its own. To give diff delver the name, rename that service; or use another instance with --instance.`;
+		case 'another-folder':
+			return `The service ${error.unit} of your session is diff delver for another data folder, ${error.folder}, as when it was started from a shell with another XDG_DATA_HOME, so it is left as it is and diff delver for ${error.dataDirectory} runs without a service of its own. To share one, start diff delver with the same XDG_DATA_HOME as that one; or use another instance with --instance.`;
 		case 'refused':
 			return `diff delver could not be started as the service ${error.unit} of your session${error.said === '' ? '' : ` (systemd said: ${error.said})`}.`;
 	}

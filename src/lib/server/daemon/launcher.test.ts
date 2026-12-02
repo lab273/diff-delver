@@ -205,6 +205,10 @@ describe('a daemon started as a systemd user service', () => {
 			'--data-directory',
 			dataDirectory
 		]);
+		// Its description names the data folder it serves.
+		expect(run?.args).toContain(
+			`--description=diff delver, instance launcher-test, data folder ${dataDirectory}`
+		);
 		// Variables by name, but for the ready file and the service's name, which are no secret.
 		const withValues = run?.args.filter(
 			(arg) => arg.startsWith('--setenv=') && arg.slice('--setenv='.length).includes('=')
@@ -274,11 +278,17 @@ describe('a daemon started as a systemd user service', () => {
 		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
 	});
 
+	/** The description the command gives its service for `dataDirectory`. */
+	function ourDescription(start: DaemonStart, dataDirectory: AbsolutePath): string {
+		if (start.way !== 'service') throw new Error('not a service');
+		return serviceDescription(start.unit, dataDirectory);
+	}
+
 	/** A unit of the stand-in's, of the start's name, that runs and serves nothing, as another command's still starting. */
 	async function unitStarting(
 		standIn: SystemdStandIn,
 		start: DaemonStart,
-		description = start.way === 'service' ? serviceDescription(start.unit) : ''
+		description: string
 	): Promise<void> {
 		if (start.way !== 'service') throw new Error('not a service');
 		const unit = start.unit;
@@ -317,7 +327,7 @@ describe('a daemon started as a systemd user service', () => {
 	it('waits on a unit of its name another command is still starting, and uses the daemon that then answers', async () => {
 		const dataDirectory = await tempDirectory();
 		const { start, standIn } = await asService(dataDirectory);
-		await unitStarting(standIn, start);
+		await unitStarting(standIn, start, ourDescription(start, dataDirectory));
 		const before = (await standIn.calls()).length;
 		const launching = ensureDaemon(dataDirectory, version('test'), BUILT_COMMAND, { start });
 		await askedAgain(standIn, before, 3);
@@ -337,7 +347,7 @@ describe('a daemon started as a systemd user service', () => {
 	it('takes systemd refusing a name another command took a moment ago as the same wait', async () => {
 		const dataDirectory = await tempDirectory();
 		const { start, standIn } = await asService(dataDirectory);
-		await unitStarting(standIn, start);
+		await unitStarting(standIn, start, ourDescription(start, dataDirectory));
 		// Its look finds no unit, as one made just before the other command's start would.
 		await standIn.set({ hideLoaded: true });
 		const before = (await standIn.calls()).length;
@@ -375,6 +385,37 @@ describe('a daemon started as a systemd user service', () => {
 			/already named diff-delver-launcher-test \(“diff delver \(main\)”\), and diff delver did not start it/
 		);
 		// Not waited on, nor stopped, nor asked to stop.
+		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
+		expect(await standIn.pidOf(start.unit)).toBe(theirs);
+		expect((await standIn.calls()).some((call) => call.args.includes('stop'))).toBe(false);
+		const lock = await readLockfile(dataDirectory);
+		expect(lock.kind === 'lock' ? lock.lock.pid : undefined).not.toBe(theirs);
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(
+			/in the background instead/
+		);
+	});
+
+	it('leaves a unit of its name started for another data folder alone, says so, and runs in the background', async () => {
+		const dataDirectory = await tempDirectory();
+		onTestFinished(async () => {
+			await stopDaemon(dataDirectory);
+		});
+		const { start, standIn } = await asService(dataDirectory);
+		if (start.way !== 'service') throw new Error('not a service');
+		// The same instance's service, started from a shell whose default data folder is elsewhere.
+		const elsewhere = await tempDirectory();
+		await unitStarting(standIn, start, ourDescription(start, elsewhere));
+		const theirs = await standIn.pidOf(start.unit);
+		const built = await versionOnDisk(BUILT_COMMAND);
+		if (built === undefined) throw new Error('no version');
+		const began = Date.now();
+		const launched = await ensureDaemon(dataDirectory, built, BUILT_COMMAND, { start });
+		if (!launched.ok) throw new Error(describeLaunchError(launched.error));
+		expect(launched.value.notice).toContain(
+			`The service diff-delver-launcher-test of your session is diff delver for another data folder, ${elsewhere},`
+		);
+		// Not waited on, nor stopped, nor advised to be stopped.
+		expect(launched.value.notice).not.toMatch(/systemctl/);
 		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
 		expect(await standIn.pidOf(start.unit)).toBe(theirs);
 		expect((await standIn.calls()).some((call) => call.args.includes('stop'))).toBe(false);
