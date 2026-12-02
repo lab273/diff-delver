@@ -214,8 +214,31 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		}
 	};
 
-	/** Writes whether it is on, and the `serve` that may be running: its own, else one not yet seen gone. */
-	const remember = async (): Promise<void> => {
+	/**
+	 * Whether the data folder says it is off while this daemon has it on: the
+	 * command turns it off without a daemon when it finds none running, which a
+	 * daemon starting meanwhile, or one that did not answer it, is not told of.
+	 */
+	const offOnDisk = async (): Promise<boolean> =>
+		on && !(await readTailnetRecord(dataDirectory)).record.on;
+
+	/** Turns off, as the data folder now says, once what is under way has had its turn. */
+	const adoptOff = (): void => {
+		if (!on) return;
+		on = false;
+		starting?.abort();
+		log('diff delver was turned off for your tailnet by diff-delver tailscale off.');
+		void inTurn(off);
+	};
+
+	/**
+	 * Writes whether it is on, and the `serve` that may be running: its own,
+	 * else one not yet seen gone. Only turning it on writes on over an off the
+	 * data folder holds; anything else takes that off as the command's, and
+	 * turns off.
+	 */
+	const remember = async (turningOn = false): Promise<void> => {
+		if (!turningOn && (await offOnDisk())) adoptOff();
 		const serve = serving === undefined ? recorded?.serve : recordOf(serving);
 		try {
 			await writeTailnetRecord(dataDirectory, { on, serve });
@@ -376,8 +399,15 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		await endRecorded(signal);
 	};
 
-	/** Tries to serve, while it is on; says nothing when it was turned off or stopped meanwhile. */
+	/**
+	 * Tries to serve, while it is on and the data folder still says so; says
+	 * nothing when it was turned off or stopped meanwhile.
+	 */
 	const tryNow = async (signal: AbortSignal): Promise<void> => {
+		if (await offOnDisk()) {
+			adoptOff();
+			return;
+		}
 		const served = await serve(signal);
 		if (cutShort(signal)) return;
 		lastTry = clock.now();
@@ -386,6 +416,16 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 			await remember();
 		} else notServing(describeTailscaleProblem(served.error));
 	};
+
+	/** Stops serving and ends whatever `serve` is recorded, remembering it is off. */
+	async function off(): Promise<void> {
+		await stopServing(lifetime.signal);
+		// A serve an earlier daemon left behind ends too, or stays recorded until it can be.
+		await endRecorded(lifetime.signal);
+		state = { kind: 'off' };
+		saidWhy = undefined;
+		await remember();
+	}
 
 	return {
 		state: () => state,
@@ -420,7 +460,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 					}
 					on = true;
 					nowServing(served.value);
-					await remember();
+					await remember(true);
 					if (!wasOn) log(`diff delver was turned on for your tailnet, at ${served.value}.`);
 					return { kind: 'serving', address: served.value, newly: !wasOn };
 				})
@@ -431,12 +471,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 			on = false;
 			starting?.abort();
 			return inTurn(async (): Promise<TailnetChange> => {
-				await stopServing(lifetime.signal);
-				// A serve an earlier daemon left behind ends too, or stays recorded until it can be.
-				await endRecorded(lifetime.signal);
-				state = { kind: 'off' };
-				saidWhy = undefined;
-				await remember();
+				await off();
 				if (wasOn) log('diff delver was turned off for your tailnet.');
 				return { kind: 'off', wasOn };
 			});

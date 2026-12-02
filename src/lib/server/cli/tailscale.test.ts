@@ -6,9 +6,10 @@
  * machine's default data folder's, at a free port, never 12321: it reports
  * the built command's own version, so the command uses it as it is.
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import {
 	tailscaleCommand,
@@ -267,6 +268,58 @@ describe('diff-delver --tailscale', () => {
 		expect(off.stderr).toBe('');
 		expect(off.code).toBe(0);
 		expect(off.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
+	});
+
+	it('waits for a daemon whose process runs but does not answer, never taking it for gone', async () => {
+		const who = await reviewer();
+		const standIn = await tailscaleStandIn();
+		const data = await tempDirectory();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		// A daemon slow to answer: its process runs, and its port drops every connection.
+		let asked = 0;
+		const port = createServer((socket) => {
+			asked += 1;
+			socket.destroy();
+		});
+		await new Promise<void>((resolve) => port.listen(0, '127.0.0.1', resolve));
+		onTestFinished(() => {
+			port.close();
+		});
+		const address = port.address();
+		if (typeof address !== 'object' || address === null) throw new Error('no port');
+		const slow = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], {
+			stdio: 'ignore'
+		});
+		onTestFinished(() => {
+			slow.kill('SIGKILL');
+		});
+		await writeFile(
+			join(data, 'daemon.lock'),
+			JSON.stringify({
+				port: address.port,
+				pid: slow.pid,
+				token: 'a'.repeat(64),
+				version: '0.0.1',
+				startedAt: Date.UTC(2026, 0, 15)
+			})
+		);
+		let done = false;
+		const off = run(['tailscale', 'off', '--data-directory', data], data, who, standIn).then(
+			(ran) => {
+				done = true;
+				return ran;
+			}
+		);
+		// Asked again and again, rather than taken for gone.
+		await expect.poll(() => asked, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+		expect(done).toBe(false);
+		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: true });
+		// Gone, it is no daemon, and the command turns it off itself.
+		slow.kill('SIGKILL');
+		const ran = await off;
+		expect(ran.code).toBe(0);
+		expect(ran.stdout).toContain('diff delver is no longer on your tailnet.');
 		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
 	});
 

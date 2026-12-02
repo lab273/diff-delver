@@ -483,6 +483,62 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(next.tailnet.state()).toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
 	});
 
+	it('takes an off the command wrote without it as final, never serving again on its own', async () => {
+		const { data, standIn, start, logged } = await world();
+		const clock = startClock();
+		const checks: (() => Promise<void>)[] = [];
+		const daemon = await start({
+			clock,
+			repeat: (check) => {
+				checks.push(check);
+				return () => undefined;
+			}
+		});
+		const check = async (): Promise<void> => {
+			for (const run of checks) await run();
+			await daemon.tailnet.settled();
+		};
+		value(await clientOf(daemon).changeTailnet(true));
+		const [serve] = await standIn.serves();
+		if (serve === undefined) throw new Error('no serve');
+		// As diff-delver tailscale off does when it takes the daemon for gone: off, and its serve ended.
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: false }));
+		process.kill(serve.pid, 'SIGTERM');
+		await logged('turned off for your tailnet by diff-delver tailscale off');
+		await daemon.tailnet.settled();
+		expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
+		expect(await remembered(data)).toEqual({ on: false });
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		await check();
+		expect(await standIn.serves()).toEqual([]);
+		expect(serveCalls(await standIn.calls())).toHaveLength(1);
+	});
+
+	it('reads the data folder again before it tries to serve, so an off written meanwhile wins', async () => {
+		const { data, standIn, start } = await world();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		await standIn.set({ running: false });
+		const clock = startClock();
+		const checks: (() => Promise<void>)[] = [];
+		const daemon = await start({
+			clock,
+			repeat: (check) => {
+				checks.push(check);
+				return () => undefined;
+			}
+		});
+		await daemon.tailnet.settled();
+		expect(daemon.tailnet.state()).toMatchObject({ kind: 'not-serving' });
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: false }));
+		await standIn.set({ running: true });
+		clock.advance(TAILNET_RETRY_EVERY_MS);
+		for (const run of checks) await run();
+		await daemon.tailnet.settled();
+		expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
+		expect(serveCalls(await standIn.calls())).toEqual([]);
+		expect(await remembered(data)).toEqual({ on: false });
+	});
+
 	it('says why it cannot serve when it starts, and tries again every minute, reading the name again', async () => {
 		const { data, standIn, start, logged, lines } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));

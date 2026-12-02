@@ -7,7 +7,7 @@
  */
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
-import { ApiClient } from '#lib/api/client.ts';
+import { ApiClient, describeApiError } from '#lib/api/client.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import {
 	DATA_DIRECTORY_VARIABLE,
@@ -25,6 +25,7 @@ import { describeDaemonStartError, entryAddress, startDaemon } from '../daemon/d
 import {
 	describeLaunchError,
 	ensureDaemon,
+	START_WITHIN_MS,
 	stopDaemon,
 	type ReadySignal
 } from '../daemon/launcher.ts';
@@ -54,9 +55,9 @@ import { setUpAgents, undoAgents } from './setup.ts';
 import { describeTailnetChange, describeTailnetState } from '#lib/core/tailscale/tailnet-state.ts';
 import { describeTailscaleProblem, tailscaleOfferedOn } from '#lib/core/tailscale/tailscale.ts';
 import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
-import { readLockfile, type Lock } from '../daemon/lockfile.ts';
-import { clientFor, probeLock } from '../daemon/probe.ts';
-import { turnOffWithoutDaemon } from '../tailscale/tailnet-off.ts';
+import type { Lock } from '../daemon/lockfile.ts';
+import { clientFor } from '../daemon/probe.ts';
+import { daemonToTurnOff, turnOffWithoutDaemon } from '../tailscale/tailnet-off.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -241,8 +242,17 @@ async function tailscaleCommand(
 		terminal.print(notOffered);
 		return 0;
 	}
-	if (off && (await runningDaemon(dataDirectory)) === undefined) {
-		return turnOffAlone(dataDirectory);
+	if (off) {
+		const found = await daemonToTurnOff(dataDirectory);
+		switch (found.kind) {
+			case 'none':
+				return turnOffAlone(dataDirectory);
+			case 'silent':
+				terminal.printError(silentDaemon(found.lock));
+				return 1;
+			case 'answering':
+				break;
+		}
 	}
 	const daemon = await daemonFor(dataDirectory, entry);
 	if (daemon === undefined) return 1;
@@ -265,27 +275,40 @@ async function tailscaleCommand(
 	return 0;
 }
 
-/** The daemon of `dataDirectory` running now, if one answers, without starting one. */
-async function runningDaemon(dataDirectory: AbsolutePath): Promise<Lock | undefined> {
-	const content = await readLockfile(dataDirectory);
-	if (content.kind !== 'lock') return undefined;
-	return (await probeLock(content.lock)).kind === 'answering' ? content.lock : undefined;
+/** How long a daemon has to turn serving on the tailnet off, which may wait for its serve to end. */
+const TURN_OFF_WITHIN_MS = 60_000;
+
+/** What `tailscale off` says of a daemon whose process runs but that has not answered. */
+function silentDaemon(lock: Lock): string {
+	return `diff delver is running (process ${String(lock.pid)}) but has not answered for ${String(START_WITHIN_MS / 1000)} seconds, so it was not turned off for your tailnet. Try again in a moment; if it keeps happening, run diff-delver stop, then diff-delver tailscale off again.`;
 }
 
 /**
  * `diff-delver tailscale off` with no daemon running: turned off without
  * starting one, which would serve first (`tailnet-off.ts`). A daemon started
- * meanwhile may have read the data folder before it was written, so one
- * running now is asked to turn it off too.
+ * meanwhile reads the data folder again before it serves, and one running now
+ * is asked to turn it off too, in case it read it before it was written.
  */
 async function turnOffAlone(dataDirectory: AbsolutePath): Promise<number> {
 	const done = await turnOffWithoutDaemon(dataDirectory);
-	const late = await runningDaemon(dataDirectory);
-	if (late !== undefined) await clientFor(late).changeTailnet(false);
 	for (const line of describeTailnetChange({ kind: 'off', wasOn: done.wasOn })) {
 		terminal.print(line);
 	}
-	if (done.leftBehind === undefined) return 0;
+	let code = 0;
+	const late = await daemonToTurnOff(dataDirectory);
+	if (late.kind === 'silent') {
+		terminal.printError(silentDaemon(late.lock));
+		code = 1;
+	} else if (late.kind === 'answering') {
+		const changed = await clientFor(late.lock, TURN_OFF_WITHIN_MS).changeTailnet(false);
+		if (!changed.ok) {
+			terminal.printError(
+				`diff delver started meanwhile, and could not be turned off for your tailnet: ${describeApiError(changed.error)}`
+			);
+			code = 1;
+		}
+	}
+	if (done.leftBehind === undefined) return code;
 	terminal.printError(
 		`diff delver could not yet stop the tailscale serve an earlier diff delver left behind: ${describeTailscaleProblem(done.leftBehind)}`
 	);

@@ -93,7 +93,7 @@ export interface Launched {
 }
 
 /** How long a new daemon has to say it is listening. */
-const START_WITHIN_MS = 30_000;
+export const START_WITHIN_MS = 30_000;
 
 /** How long an old daemon has to stop when asked. */
 const STOP_WITHIN_MS = 5_000;
