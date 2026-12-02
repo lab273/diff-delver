@@ -335,7 +335,7 @@ describe('serving on the tailnet through Tailscale', () => {
 			join(data, TAILNET_FILE),
 			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
 		);
-		await standIn.set({ running: false });
+		await standIn.set({ garbled: true });
 		const first = await start();
 		await first.tailnet.settled();
 		value(await clientOf(first).changeTailnet(false));
@@ -343,12 +343,29 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(await remembered(data)).toEqual({ on: false, serve: { pid: left.pid, listener } });
 		await first.stop();
 
-		await standIn.set({ running: true });
+		await standIn.set({ garbled: false });
 		const second = await start();
 		await second.tailnet.settled();
 		expect(await remembered(data)).toEqual({ on: false });
 		expect(await standIn.serves()).toEqual([]);
 		expect(second.tailnet.state()).toEqual({ kind: 'off' });
+	});
+
+	it('forgets a serve left behind once it has ended, though tailscaled is not running to say so', async () => {
+		const { data, standIn, start, lines } = await world();
+		const listener = await unusedPort();
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: false, serve: { pid: left.pid, listener } })
+		);
+		// With no tailscaled, nothing is served: a foreground serve's setting ends with it.
+		await standIn.set({ running: false });
+		const daemon = await start();
+		await daemon.tailnet.settled();
+		expect(await standIn.calls()).toContainEqual({ pid: left.pid, ended: true });
+		expect(await remembered(data)).toEqual({ on: false });
+		expect(lines.join('\n')).not.toContain('could not yet stop');
 	});
 
 	it('makes a serve left behind end when it will not when asked, and checks it is still one first', async () => {

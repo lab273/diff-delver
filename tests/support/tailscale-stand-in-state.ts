@@ -45,6 +45,8 @@ export const StandInStateSchema = z.object({
 	quiet: z.boolean(),
 	/** How long a `serve` takes before it serves, as one can while tailscaled is busy: none by default. */
 	serveSlowMs: z.number(),
+	/** Whether `serve status` answers with what cannot be read, so it cannot say what is served. */
+	garbled: z.boolean(),
 	/** Whether every call from now on hangs, saying nothing, as when tailscaled hangs. */
 	hang: z.boolean()
 });

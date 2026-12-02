@@ -83,7 +83,8 @@ export async function tailscaleStandIn(): Promise<TailscaleStandIn> {
 		serveNotEnabled: false,
 		saysOn: 'stdout',
 		quiet: false,
-		serveSlowMs: 0
+		serveSlowMs: 0,
+		garbled: false
 	};
 	await writeFile(statePath, JSON.stringify(state));
 	await mkdir(join(folder, 'serves'));

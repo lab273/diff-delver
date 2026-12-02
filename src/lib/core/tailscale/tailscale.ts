@@ -195,6 +195,8 @@ export function serveNotEnabledIn(printed: string): TailscaleProblem | undefined
 /** Why a `tailscale serve` failed, from what it said. */
 export function serveProblemOf(said: string): TailscaleProblem {
 	if (/access denied/i.test(said)) return { kind: 'no-operator' };
+	// As the command says when there is no tailscaled to ask.
+	if (/failed to connect to local tailscaled/i.test(said)) return { kind: 'not-running' };
 	const notEnabled = serveNotEnabledIn(said);
 	if (notEnabled !== undefined) return notEnabled;
 	return { kind: 'failed', detail: firstWords(said) };

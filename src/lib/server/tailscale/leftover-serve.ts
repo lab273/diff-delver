@@ -11,7 +11,11 @@
  * `LISTED_AFTER_END_MS`; if it still is, and nothing else serves the port,
  * Tailscale is asked to stop serving it. Only once Tailscale is seen not to
  * serve the listener is the serve gone; until then the caller keeps the
- * record, so the next try, or the next daemon, takes it as its own.
+ * record, so the next try, or the next daemon, takes it as its own. One
+ * exception: when the process has ended, or was no longer that `serve`, and
+ * Tailscale cannot be asked because it is not installed or tailscaled is not
+ * running, the serve is gone too, since a foreground serve's configuration
+ * ends with its process and with tailscaled.
  */
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
 import type { ProcessId } from '#lib/core/process-id.tiny.ts';
@@ -92,6 +96,12 @@ export type ServeGone =
 	/** Tailscale still served its listener, and was asked to stop serving the port. */
 	| 'served-off';
 
+/** Problems that mean nothing is served on the tailnet at all: no Tailscale, or no tailscaled. */
+const NOTHING_SERVED: ReadonlySet<TailscaleProblem['kind']> = new Set([
+	'not-installed',
+	'not-running'
+]);
+
 /**
  * Ends a recorded `serve` and waits until Tailscale no longer serves its
  * listener, or says why it may still: Tailscale could not be asked, the
@@ -105,20 +115,22 @@ export async function endServe(
 ): Promise<Result<ServeGone, TailscaleProblem>> {
 	const ended = await endProcess(serve, signal);
 	if (cutShort(signal)) return err({ kind: 'interrupted' });
+	const gone = ok<ServeGone>(ended === 'ended' ? 'ended' : 'unlisted');
+	/** Why it may still be served, unless Tailscale's absence says it is not. */
+	const notAsked = (problem: TailscaleProblem): Result<ServeGone, TailscaleProblem> =>
+		ended !== 'refused' && NOTHING_SERVED.has(problem.kind) ? gone : err(problem);
 	const until = Date.now() + LISTED_AFTER_END_MS;
 	for (;;) {
 		const served = await readServed(command, signal);
-		if (!served.ok) return served;
-		if (!servesListener(served.value, serve.listener)) {
-			return ok(ended === 'ended' ? 'ended' : 'unlisted');
-		}
+		if (!served.ok) return notAsked(served.error);
+		if (!servesListener(served.value, serve.listener)) return gone;
 		if (ended === 'refused' || Date.now() >= until) break;
 		await wait(LOOK_EVERY_MS * 2, signal);
 		if (cutShort(signal)) return err({ kind: 'interrupted' });
 	}
 	// Still served: only what is all ours is stopped, as anything else at the port is another's.
 	const served = await readServed(command, signal);
-	if (!served.ok) return served;
+	if (!served.ok) return notAsked(served.error);
 	if (!servesListener(served.value, serve.listener)) return ok('unlisted');
 	if (whoServes(served.value, [serve.listener]).kind !== 'ours') return err({ kind: 'port-taken' });
 	const off = await serveOff(command, signal);

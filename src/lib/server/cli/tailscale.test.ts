@@ -252,6 +252,24 @@ describe('diff-delver --tailscale', () => {
 		expect(existsSync(join(data, 'daemon.lock'))).toBe(false);
 	});
 
+	it('is turned off with no daemon running though tailscaled is not, forgetting a serve that has ended', async () => {
+		const who = await reviewer();
+		const standIn = await tailscaleStandIn();
+		const data = await tempDirectory();
+		const listener = 40000 + ((process.pid + 1) % 20000);
+		const left = await standIn.leaveServe(listener);
+		await writeFile(
+			join(data, TAILNET_FILE),
+			JSON.stringify({ on: true, serve: { pid: left.pid, listener } })
+		);
+		await standIn.set({ running: false });
+		const off = await run(['tailscale', 'off', '--data-directory', data], data, who, standIn);
+		expect(off.stderr).toBe('');
+		expect(off.code).toBe(0);
+		expect(off.stdout).toContain('diff delver is no longer on your tailnet.');
+		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: false });
+	});
+
 	it('is only for the default data folder’s diff delver, and carries on for any other', async () => {
 		const who = await reviewer();
 		const standIn = await tailscaleStandIn();

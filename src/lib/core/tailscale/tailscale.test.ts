@@ -159,6 +159,11 @@ describe('tailscale serve', () => {
 				'Access denied: serve config denied\n\nUse `sudo tailscale serve` or `tailscale set --operator=$USER`.'
 			)
 		).toEqual({ kind: 'no-operator' });
+		expect(
+			serveProblemOf(
+				'failed to connect to local tailscaled; it doesn’t appear to be running (sudo systemctl start tailscaled ?)'
+			)
+		).toEqual({ kind: 'not-running' });
 		expect(serveProblemOf('\n  backend is not running\nmore')).toEqual({
 			kind: 'failed',
 			detail: 'backend is not running'

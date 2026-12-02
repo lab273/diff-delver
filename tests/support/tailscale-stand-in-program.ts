@@ -25,7 +25,8 @@
  * asks, and one killed outright is gone at once. A `serve` started while
  * `ignoreTerm` is set ignores SIGTERM, a `serve` says what it says on standard
  * error when `saysOn` is, or says nothing at all while serving when `quiet` is,
- * one takes `serveSlowMs` before it serves, and every call made while `hang` is
+ * one takes `serveSlowMs` before it serves, `serve status` answers what cannot
+ * be read while `garbled` is set, and every call made while `hang` is
  * set says nothing and never ends, as when tailscaled hangs. It touches nothing else and never
  * runs the machine's Tailscale.
  */
@@ -188,6 +189,10 @@ if (state.hang) {
 } else if (first === 'serve' && second === 'status' && third === '--json') {
 	if (!state.running)
 		fail('failed to connect to local tailscaled; it doesn’t appear to be running');
+	if (state.garbled) {
+		process.stdout.write('{"TCP": ');
+		process.exit(0);
+	}
 	const name = state.dnsName.replace(/\.$/, '');
 	const foreground = Object.fromEntries(
 		runningServes().map((s) => [`session-${String(s.pid)}`, config(name, [s])])
