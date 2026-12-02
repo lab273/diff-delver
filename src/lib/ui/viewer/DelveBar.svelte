@@ -3,8 +3,17 @@
 	the header other pages have: the name, which goes to all the Delves; the
 	Delve's title, which opens the panel of other Delves; its repository, its
 	size and, for a pull request, the link to it on GitHub; what needs
-	attention; the tools; and which build this is. One line: what there is no
-	room for is cut short, with all of it in its title, or is in More.
+	attention; the tools; and which build this is. The tools and the notice
+	keep their room; the title gives way, cut short, with all of it in its
+	tooltip.
+
+	Full, the title has a line of its own, on as many as two lines; compact
+	(`bar-fold.svelte.ts`), one line holds the title, the notice and the tools.
+	Drawn in, the bar keeps the height it had full in the page's flow and is
+	pushed up out of the window by all but its last line, so the code under it
+	never moves; only what shows of it is its `height`, which the page clears.
+	It stays full while the keyboard is in it, as in one of its menus, or while
+	`held`, as while the Delve switcher is open.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -14,6 +23,7 @@
 	import { formatCount } from '#lib/core/viewer/words.ts';
 	import Build from '#lib/ui/Build.svelte';
 	import DiffSize from '#lib/ui/DiffSize.svelte';
+	import type { BarFold } from './bar-fold.svelte.ts';
 	import { DELVE_TITLE, OPEN_FILE } from './bar-ids.ts';
 
 	let {
@@ -24,6 +34,8 @@
 		onopenfile,
 		notices,
 		menus,
+		fold,
+		held,
 		height = $bindable(0)
 	}: {
 		summary: DiffSummary;
@@ -33,77 +45,125 @@
 		onopenfile: () => void;
 		notices: Snippet;
 		menus: Snippet;
-		/** How tall the bar is, so the page keeps what it goes to clear of it. */
+		/** Whether the bar is full or compact. */
+		fold: BarFold;
+		/** Keeps the bar full, as while the Delve switcher it opens is open. */
+		held: boolean;
+		/** How much of the window the bar takes, so the page keeps what it goes to clear of it. */
 		height?: number;
 	} = $props();
+
+	let bar = $state<HTMLElement>();
+	let focusIn = $state(false);
+	const compact = $derived(fold.compact && !held && !focusIn);
+	/** How tall the bar is full: where the reader has scrolled past it, and its room in the page. */
+	let fullHeight = $state(0);
+
+	// Held, it opens out, and stays so until the reader scrolls down again.
+	$effect(() => {
+		if (held || focusIn) fold.open();
+	});
+	// Measured at once when it draws in or opens out, before the window is drawn, so it is never
+	// drawn at the wrong place; otherwise as it changes, by the binding.
+	let shape: boolean | undefined;
+	$effect(() => {
+		if (bar === undefined || shape === compact) return;
+		const first = shape === undefined;
+		shape = compact;
+		if (first) return;
+		height = bar.offsetHeight;
+		if (!compact) fullHeight = height;
+	});
+	$effect(() => {
+		if (!compact && height > 0) fullHeight = height;
+	});
+	$effect(() => {
+		fold.past = fullHeight;
+	});
 
 	const files = $derived(
 		summary.size.files === 1 ? '1 file' : `${formatCount(summary.size.files)} files`
 	);
 </script>
 
-<header class="delve" bind:offsetHeight={height}>
-	<a href={resolve('/')} class="product quiet" title="Your Delves">diff delver</a>
-	<h1>
-		<button
-			type="button"
-			class="quiet tool"
-			id={DELVE_TITLE}
-			aria-haspopup="dialog"
-			aria-keyshortcuts="d"
-			aria-describedby="delve-title-does"
-			title={summary.title}
-			onclick={onswitch}
-		>
-			<span class="clip">{summary.title}</span>
-			<span class="chevron" aria-hidden="true"></span>
-		</button>
-	</h1>
-	<span class="visually-hidden" id="delve-title-does">Open another Delve</span>
-	<p class="about muted">
-		<span class="clip" title={summary.directory}>{summary.repository}</span>
-		<span class="size" title={summary.sizeText}>
-			<span class="files">{files}</span>
-			<span class="whole">
-				<DiffSize added={summary.size.added} removed={summary.size.removed} />
-			</span>
-			<span class="apart">
-				<DiffSize
-					added={summary.size.added}
-					removed={summary.size.removed}
-					tests={summary.size.tests}
-				/>
-			</span>
-		</span>
-		{#if summary.pullRequest !== null}
-			<a
-				class="github"
-				href={summary.pullRequest.address}
-				target="_blank"
-				rel="external noopener noreferrer"
-			>
-				<span class="visually-hidden">{summary.pullRequest.text.replace(/GitHub$/, '')}</span>GitHub
-			</a>
-		{/if}
-	</p>
-	<div class="end">
-		{@render notices()}
-		<div class="tools" role="group" aria-label="Tools">
-			<button type="button" class="quiet tool" aria-keyshortcuts="/ Control+f" onclick={onsearch}>
-				Search
-			</button>
-			<button
-				type="button"
-				class="file quiet tool"
-				id={OPEN_FILE}
-				aria-keyshortcuts="t"
-				onclick={onopenfile}
-			>
-				Open file
-			</button>
-			{@render menus()}
+<header
+	class="delve"
+	class:compact
+	style:height={compact ? `${String(fullHeight)}px` : undefined}
+	style:top={compact ? `${String(height - fullHeight)}px` : undefined}
+	onfocusin={() => (focusIn = true)}
+	onfocusout={(event) => {
+		focusIn =
+			event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
+	}}
+>
+	<div class="bar" bind:this={bar} bind:offsetHeight={height}>
+		<a href={resolve('/')} class="product quiet" title="Your Delves">diff delver</a>
+		<div class="heading">
+			<h1>
+				<button
+					type="button"
+					class="quiet tool"
+					id={DELVE_TITLE}
+					aria-haspopup="dialog"
+					aria-keyshortcuts="d"
+					aria-describedby="delve-title-does"
+					title={summary.title}
+					onclick={onswitch}
+				>
+					<span class="title">{summary.title}</span>
+					<span class="chevron" aria-hidden="true"></span>
+				</button>
+			</h1>
+			<span class="visually-hidden" id="delve-title-does">Open another Delve</span>
+			<p class="about muted">
+				<span class="clip" title={summary.directory}>{summary.repository}</span>
+				<span class="size" title={summary.sizeText}>
+					<span class="files">{files}</span>
+					<span class="whole">
+						<DiffSize added={summary.size.added} removed={summary.size.removed} />
+					</span>
+					<span class="apart">
+						<DiffSize
+							added={summary.size.added}
+							removed={summary.size.removed}
+							tests={summary.size.tests}
+						/>
+					</span>
+				</span>
+				{#if summary.pullRequest !== null}
+					<a
+						class="github"
+						href={summary.pullRequest.address}
+						target="_blank"
+						rel="external noopener noreferrer"
+					>
+						<span class="visually-hidden">
+							{summary.pullRequest.text.replace(/GitHub$/, '')}
+						</span>GitHub
+					</a>
+				{/if}
+			</p>
 		</div>
-		<Build {build} bar="delve" />
+		<div class="end">
+			{@render notices()}
+			<div class="tools" role="group" aria-label="Tools">
+				<button type="button" class="quiet tool" aria-keyshortcuts="/ Control+f" onclick={onsearch}>
+					Search
+				</button>
+				<button
+					type="button"
+					class="file quiet tool"
+					id={OPEN_FILE}
+					aria-keyshortcuts="t"
+					onclick={onopenfile}
+				>
+					Open file
+				</button>
+				{@render menus()}
+			</div>
+			<Build {build} bar="delve" />
+		</div>
 	</div>
 </header>
 
@@ -112,26 +172,55 @@
 		position: sticky;
 		top: 0;
 		z-index: 4;
-		box-sizing: border-box;
 		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		header {
+			transition: top 150ms ease-out;
+		}
+	}
+
+	.bar {
+		box-sizing: border-box;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-areas: 'product end' 'heading heading';
 		align-items: center;
-		gap: var(--space-4) var(--space-16);
+		gap: 0 var(--space-16);
 		min-height: 3rem;
 		padding: var(--space-4) var(--space-24);
 		border-bottom: 1px solid var(--color-border);
 		background: var(--color-subtle);
 	}
 
+	.compact .bar {
+		grid-template-areas: 'heading end';
+	}
+
 	.product {
-		flex: none;
+		grid-area: product;
+		justify-self: start;
 		color: var(--color-muted);
 		white-space: nowrap;
 	}
 
-	/* A quiet button: its words, not its edge, stand off from the name. */
+	/* The title, and beside it, or under it when there is no room, what the Delve is of. */
+	.heading {
+		grid-area: heading;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 var(--space-16);
+		min-width: 0;
+	}
+
+	/* A quiet button: its words, not its edge, stand off from the bar's edge. */
 	h1 {
 		flex: 0 1 auto;
-		min-width: 7rem;
+		min-width: 0;
 		margin: 0 0 0 calc(-1 * var(--space-12));
 		font-size: var(--size-body);
 	}
@@ -140,11 +229,44 @@
 		max-width: 100%;
 		font-size: var(--size-large);
 		font-weight: var(--weight-semibold);
+		text-align: start;
 	}
 
 	h1 .chevron {
 		margin-top: calc(-1 * var(--space-4));
 		transform: rotate(45deg);
+	}
+
+	/* Full, on as many as two lines before it is cut short; compact, on one. */
+	.title {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	.compact .title {
+		display: block;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+
+	.compact .end > :global(.build) {
+		display: none;
+	}
+
+	/* Out of sight, but still in the keyboard's way round: reached, they open the bar out. */
+	.compact .product,
+	.compact .about {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 
 	.clip {
@@ -156,11 +278,11 @@
 
 	.about {
 		display: flex;
-		flex: 0 100 auto;
+		flex: 0 1 auto;
 		align-items: baseline;
 		gap: var(--space-12);
 		min-width: 0;
-		margin: 0 0 0 calc(-1 * var(--space-12));
+		margin: 0;
 		/* Cut short first, with room for its link's focus ring. */
 		overflow: clip;
 		overflow-clip-margin: 4px;
@@ -182,9 +304,10 @@
 		flex: none;
 	}
 
+	/* What needs attention and the tools: never cut short by the title. */
 	.end {
+		grid-area: end;
 		display: flex;
-		flex: 1 1 auto;
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-12);
@@ -199,11 +322,12 @@
 	}
 
 	/* Quiet buttons: their words, not their edges, line up with the page's right edge. */
-	.tools:last-child {
+	.tools:last-child,
+	.compact .tools {
 		margin-right: calc(-1 * var(--space-12));
 	}
 
-	/* Less room: first how many of the lines are tests, then the size, then the rest of what it is about. */
+	/* Less room: first how many of the lines are tests, then how many files. */
 	@media (max-width: 78rem) {
 		.apart {
 			display: none;
@@ -225,28 +349,30 @@
 	}
 
 	@media (max-width: 48rem) {
-		header {
-			flex-wrap: wrap;
+		.bar {
+			row-gap: var(--space-4);
 			padding-inline: var(--space-16);
-		}
-
-		.product,
-		.about {
-			display: none;
-		}
-
-		h1 {
-			flex: 1 1 0;
 		}
 
 		.end {
 			display: contents;
 		}
 
-		/* Under the title and the tools, only while there is something to say. */
+		.tools {
+			grid-area: end;
+			justify-self: end;
+		}
+
+		/* Under the title, only while there is something to say. */
 		.end > :global(.notices) {
-			order: 1;
-			flex-basis: 100%;
+			grid-row: 3;
+			grid-column: 1 / -1;
+			justify-self: start;
+			max-width: 100%;
+		}
+
+		.compact .end > :global(.notices) {
+			grid-row: 2;
 		}
 	}
 

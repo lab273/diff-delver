@@ -46,6 +46,7 @@
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
+	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
 	import { parsePartIndex, type PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 	import FileList from '#lib/ui/viewer/FileList.svelte';
@@ -347,7 +348,12 @@
 
 	const EVERYTHING_REVIEWED = 'everything-reviewed';
 	/** Every move the page makes on its own, eased into place (`page-mover.ts`). */
-	const mover = new PageMover();
+	const mover = new PageMover((from, to) => {
+		fold.pageMoves(from, to);
+	});
+	/** Whether the bar is full or drawn in to one line (`bar-fold.svelte.ts`). */
+	const fold = new BarFold(() => mover.moving);
+	$effect(() => fold.watch(window));
 	const AGENT_OVERVIEW = 'agent-overview';
 	/** Where in the diff the reader is, for the outline. */
 	const reading = new ReadingLine();
@@ -3060,6 +3066,8 @@
 		}}
 		onsearch={openSearch}
 		onopenfile={openFileMenu}
+		{fold}
+		held={switcher.open}
 		bind:height={barHeight}
 	>
 		{#snippet notices()}

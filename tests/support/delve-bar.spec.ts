@@ -1,0 +1,170 @@
+import { expect, test, type Page } from '@playwright/test';
+import { absolutePath, GitRepo } from './git-repo.ts';
+import { makeJourneyWorld, type JourneyWorld } from './journey-world.ts';
+
+// A Delve's bar (DESIGN 8.2): its tools are never cut off however long the
+// title, it draws in as the reader scrolls down and opens out as they scroll up,
+// and neither moves the code. Journeys run with reduced motion; here the bar
+// slides, as it does for most people.
+test.use({ reducedMotion: 'no-preference', viewport: { width: 1000, height: 600 } });
+
+const LONG_SUBJECTS = [
+	'Read every price list in one pass, keep the words of each line as they were written, and say which of them changed since the shop last looked at its prices',
+	'Write the prices out again in the order the shop reads them, with the old price beside each one that changed and a line that says how many changed in all'
+];
+
+/** A Delve of two commits with long subjects, and enough lines to scroll, opened. */
+async function openLongDelve(page: Page, world: JourneyWorld): Promise<void> {
+	const directory = await world.repository('reading');
+	const repo = GitRepo.open(absolutePath(directory));
+	await repo.commit('Before the long ones');
+	const from = (await repo.git('rev-parse', 'HEAD')).trim();
+	for (const [n, subject] of LONG_SUBJECTS.entries()) {
+		for (const name of ['first.txt', 'second.txt', 'third.txt']) {
+			const lines = Array.from({ length: 80 }, (_, i) => `${name} ${String(i + n)}\n`);
+			await repo.write(name, lines.join(''));
+		}
+		await repo.commit(subject);
+	}
+	const to = (await repo.git('rev-parse', 'HEAD')).trim();
+	await page.goto((await world.command(['open', `${from}..${to}`], directory)).address);
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	await expect(
+		page.getByRole('heading', { level: 1, name: /^2 commits: “Read every/ })
+	).toBeVisible();
+}
+
+const bar = (page: Page) => page.locator('header.delve');
+const compact = (page: Page) => page.locator('header.delve.compact');
+
+/**
+ * Where what follows the bar starts in the document: were the bar to take more
+ * or less room in the page, everything under it would move on the screen.
+ */
+function underTheBar(page: Page): Promise<number> {
+	return bar(page).evaluate((header) => {
+		const next = header.nextElementSibling;
+		if (next === null) throw new Error('Nothing follows the bar.');
+		return next.getBoundingClientRect().top + window.scrollY;
+	});
+}
+
+/** Where the window's scroll is once a move under way has arrived: the same for ten frames. */
+function settledScroll(page: Page): Promise<number> {
+	return page.evaluate(
+		() =>
+			new Promise<number>((resolve) => {
+				let last = window.scrollY;
+				let still = 0;
+				const look = (): void => {
+					still = window.scrollY === last ? still + 1 : 0;
+					last = window.scrollY;
+					if (still >= 10) resolve(last);
+					else requestAnimationFrame(look);
+				};
+				requestAnimationFrame(look);
+			})
+	);
+}
+
+test('the tools keep their place beside a long title at every width', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		for (const width of [1280, 1000, 760, 600, 390]) {
+			await page.setViewportSize({ width, height: 600 });
+			const place = await page.evaluate(() => {
+				const box = (selector: string): DOMRect | undefined =>
+					document.querySelector(selector)?.getBoundingClientRect();
+				const tools = box('[role="group"][aria-label="Tools"]');
+				const title = box('h1');
+				if (tools === undefined || title === undefined) throw new Error('No tools or title.');
+				const overlap =
+					tools.left < title.right &&
+					title.left < tools.right &&
+					tools.top < title.bottom &&
+					title.top < tools.bottom;
+				return { right: tools.right, overlap };
+			});
+			expect(place.right, `the tools at ${String(width)} pixels`).toBeLessThanOrEqual(width);
+			expect(place.overlap, `the tools over the title at ${String(width)} pixels`).toBe(false);
+			await expect(page.getByRole('button', { name: /^More/ })).toBeInViewport({ ratio: 1 });
+		}
+	} finally {
+		await world.close();
+	}
+});
+
+test('scrolling down draws the bar in and up opens it out, never moving the code', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		const before = await underTheBar(page);
+		const fullHeight = await bar(page).evaluate((header) => header.getBoundingClientRect().height);
+
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 900);
+		await expect(compact(page)).toHaveCount(1);
+		expect(await underTheBar(page)).toBe(before);
+		// Drawn in, it keeps its room in the page: only its last line is in the window.
+		expect(await bar(page).evaluate((header) => header.getBoundingClientRect().height)).toBe(
+			fullHeight
+		);
+		const shown = await bar(page).evaluate((header) => header.getBoundingClientRect().bottom);
+		expect(shown).toBeLessThan(fullHeight);
+
+		await page.mouse.wheel(0, -200);
+		await expect(compact(page)).toHaveCount(0);
+		expect(await underTheBar(page)).toBe(before);
+	} finally {
+		await world.close();
+	}
+});
+
+test('the page’s own scrolling keeps the bar as it is, and a move down the page draws it in', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		// The page's own scrolling, as when it keeps the reader's place, changes nothing.
+		await page.evaluate(() => {
+			window.scrollBy(0, 700);
+		});
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(700);
+		await expect(compact(page)).toHaveCount(0);
+		await page.evaluate(() => {
+			window.scrollTo(0, 0);
+		});
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+		// A move the page makes down the page, past the bar, draws it in; one up the
+		// page leaves it as it is.
+		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+		for (const name of ['first.txt', 'second.txt', 'third.txt']) {
+			await page.keyboard.press('j');
+			await expect(toggle(name)).toBeFocused();
+			await settledScroll(page);
+		}
+		await expect(compact(page)).toHaveCount(1);
+		await page.keyboard.press('k');
+		await expect(toggle('second.txt')).toBeFocused();
+		await settledScroll(page);
+		await expect(compact(page)).toHaveCount(1);
+
+		const settled = await settledScroll(page);
+		await page.evaluate(() => {
+			window.scrollBy(0, -40);
+		});
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(settled - 40);
+		await expect(compact(page)).toHaveCount(1);
+
+		// The keyboard in the bar opens it out.
+		await page.getByRole('button', { name: 'Search', exact: true }).focus();
+		await expect(compact(page)).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});

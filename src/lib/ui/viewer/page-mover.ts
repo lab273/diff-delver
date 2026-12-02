@@ -51,6 +51,12 @@ interface Run extends Move {
 
 export class PageMover {
 	#run: Run | undefined;
+	/** Told of each move as it starts, from where the window is to where it goes. */
+	readonly #starts: (from: number, to: number) => void;
+
+	constructor(starts: (from: number, to: number) => void = () => {}) {
+		this.#starts = starts;
+	}
 
 	/** Whether a move is easing now. */
 	get moving(): boolean {
@@ -64,6 +70,7 @@ export class PageMover {
 		this.#run?.stop();
 		const to = target();
 		if (to === undefined) return { running: false, done: Promise.resolve() };
+		this.#starts(window.scrollY, to);
 		if (prefersReducedMotion() || Math.abs(to - window.scrollY) < TOO_SHORT_TO_EASE) {
 			window.scrollTo(0, to);
 			return { running: false, done: Promise.resolve() };

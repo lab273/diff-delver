@@ -16,7 +16,8 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
 	const firstRow = cart.byRole('row', { name: /import.*discount/ });
 	await journey.expectVisible(firstRow);
-	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 / 3);
+	// Under the full bar, whose title has a line of its own, code starts in the top third or so.
+	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.36);
 	await journey.expectUncovered(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);
@@ -84,4 +85,45 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectHidden(panel);
 	await journey.expectInView(lookFor);
 	await journey.step('What to look for in a section');
+
+	// A long title is on two lines of its own in the full bar, and cut short there,
+	// with the tools beside the name above it.
+	await journey.commitAll(
+		shop,
+		'Let a cart take a discount code at checkout, with the rate looked up from the list of codes and the total said again with what was taken off it'
+	);
+	await journey.open((await journey.command(['choose'], shop)).address);
+	await journey.activate(
+		journey.byRole('checkbox', { name: /^Let a cart take a discount/ }),
+		'Space'
+	);
+	await journey.activate(journey.byRole('button', { name: 'Review this commit' }));
+	const title = journey.byRole('heading', {
+		level: 1,
+		name: /^1 commit: “Let a cart take a discount/
+	});
+	// Full, the title has a line of its own under the name; drawn in, it is on the bar's one line.
+	const drawnIn = async (): Promise<void> => {
+		await expect.poll(() => journey.verticalPosition(title)).toBeLessThan(fullTop);
+	};
+	const full = async (): Promise<void> => {
+		await expect.poll(() => journey.verticalPosition(title)).toBe(fullTop);
+	};
+	const tools = journey.byRole('group', { name: 'Tools' });
+	await journey.expectVisible(title);
+	const fullTop = await journey.verticalPosition(title);
+	expect(fullTop).toBeGreaterThan(
+		await journey.verticalPosition(journey.byRole('link', { name: 'diff delver' }))
+	);
+	await journey.expectUncovered(tools);
+	await journey.step('A long title on a phone');
+
+	// Scrolling down draws it in to one short line of title and tools; scrolling up opens it out.
+	await journey.scroll('PageDown');
+	await drawnIn();
+	await journey.expectUncovered(tools);
+	await journey.step('The bar drawn in on a phone');
+	await journey.scroll('PageUp');
+	await full();
+	await journey.step('The bar full again on a phone');
 });
