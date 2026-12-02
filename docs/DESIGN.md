@@ -1401,10 +1401,12 @@ foreground `serve` set up when it stops, however it stops. It is never served
 through Funnel, which would put it on the internet.
 
 The daemon keeps the process id of its `serve` and its second listener's port in
-the data folder. A daemon that stops, or is replaced, stops its `serve`, even one
-still starting, and waits until Tailscale no longer lists it before it lets its
-lockfile go, as it does with its server, so the next daemon finds the port free.
-On Linux the system ends the `serve` of a daemon that dies, however it dies.
+the data folder from the moment it starts it. A daemon that stops, or is
+replaced, stops its `serve`, even one still starting, and waits a moment for
+Tailscale to stop listing it before it lets its lockfile go, as it does with its
+server, so the next daemon finds the port free; one Tailscale still lists, the
+next daemon knows as its own. On Linux, where the system's `setpriv` can ask
+for it, the system ends the `serve` of a daemon that dies, however it dies.
 Where it cannot, the `serve` of a killed daemon is left passing the tailnet's
 requests to a port of the machine that another program might take: the next
 daemon, before anything else, and `diff-delver tailscale off`, stop the recorded
