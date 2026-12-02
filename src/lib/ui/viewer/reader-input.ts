@@ -8,6 +8,13 @@
  * it is the reader's too.
  */
 
+/**
+ * How soon a scroll must start after the reader's input to be theirs; once it
+ * has, it is theirs until it ends (`scrollend`), as a wheel's or a flick's
+ * goes on for a while. A scroll that starts later is the page's.
+ */
+export const SCROLL_STARTS_WITHIN_MS = 500;
+
 /** The events by which a reader moves the page themselves. */
 export const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 

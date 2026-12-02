@@ -13,6 +13,8 @@
  * page makes later, as when it keeps the reader's place, is the page's.
  */
 
+import { SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
+
 /** Who moved the page: the reader, the page on its own, or the page keeping the reader's place. */
 export type Mover = 'reader' | 'page' | 'kept';
 
@@ -33,9 +35,6 @@ export function compactAfter(
 	if (by === 'reader' && to < from) return false;
 	return compact;
 }
-
-/** How soon a scroll must start after the reader's input to be theirs. */
-const STARTS_WITHIN_MS = 500;
 
 /** Fields keep every key typed in them for themselves, so it scrolls nothing. */
 const FIELDS = 'input, textarea, select, [contenteditable]';
@@ -67,8 +66,11 @@ export class BarFold {
 	/** Follows the window's scrolling until the function returned is called. */
 	watch(win: Window): () => void {
 		let last = win.scrollY;
-		/** The reader's input that may start a scroll, and when; a key, until the page is known not to take it. */
-		let asked: { readonly at: number; readonly key?: KeyboardEvent } | undefined;
+		/** The reader's input that may start a scroll, and when; a key, until the page is known not to take it, and where the window was. */
+		let asked:
+			| { readonly at: number }
+			| { readonly at: number; readonly key: KeyboardEvent; readonly y: number }
+			| undefined;
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
 		let held = false;
@@ -93,7 +95,7 @@ export class BarFold {
 			const target = event.target instanceof Element ? event.target : null;
 			const own =
 				target?.closest(FIELDS) != null || (event.key === ' ' && target?.closest('button') != null);
-			if (SCROLLING_KEYS.has(event.key) && !own) asked = { at: now(), key: event };
+			if (SCROLLING_KEYS.has(event.key) && !own) asked = { at: now(), key: event, y: win.scrollY };
 		};
 		const scrolled = (): void => {
 			const y = win.scrollY;
@@ -103,15 +105,15 @@ export class BarFold {
 				last = y;
 				return;
 			}
-			// Whether the page took the key is known only once its own listeners have run.
-			if (
-				asked !== undefined &&
-				asked.key?.defaultPrevented !== true &&
-				now() - asked.at < STARTS_WITHIN_MS
-			) {
-				theirs = true;
+			// Whether the page took the key is known only once its own listeners have run. A key's
+			// scroll follows it, so a scroll that has not moved the window since the key is the page's,
+			// made just before, its event come after: the key waits for the scroll it starts. (A wheel's
+			// or a touch's scroll may come before their events, which the compositor does not wait for.)
+			if (asked !== undefined && !('key' in asked && y === asked.y)) {
+				const taken = 'key' in asked && asked.key.defaultPrevented;
+				if (!taken && now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
+				asked = undefined;
 			}
-			asked = undefined;
 			const by = theirs || held ? 'reader' : 'kept';
 			this.compact = compactAfter(this.compact, last, y, this.past, by);
 			last = y;

@@ -36,7 +36,8 @@
 		menus,
 		fold,
 		held,
-		height = $bindable(0)
+		height = $bindable(0),
+		fullHeight = $bindable(0)
 	}: {
 		summary: DiffSummary;
 		build: BuildWords | undefined;
@@ -51,13 +52,13 @@
 		held: boolean;
 		/** How much of the window the bar takes, so the page keeps what it goes to clear of it. */
 		height?: number;
+		/** How tall the bar is full: where the reader has scrolled past it, and its room in the page. */
+		fullHeight?: number;
 	} = $props();
 
 	let bar = $state<HTMLElement>();
 	let focusIn = $state(false);
 	const compact = $derived(fold.compact && !held && !focusIn);
-	/** How tall the bar is full: where the reader has scrolled past it, and its room in the page. */
-	let fullHeight = $state(0);
 
 	// Held, it opens out, and stays so until the reader scrolls down again.
 	$effect(() => {

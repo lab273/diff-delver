@@ -354,6 +354,12 @@
 	/** Whether the bar is full or drawn in to one line (`bar-fold.svelte.ts`). */
 	const fold = new BarFold(() => mover.moving);
 	$effect(() => fold.watch(window));
+	// Opened again, as by a reload, the page would be put back where the window was, in pixels,
+	// before its parts are drawn: where that lands, and what the outline marks on the way, would
+	// depend on how soon they came. A Delve's page opens at its top; a bookmark keeps a place.
+	$effect.pre(() => {
+		window.scrollTo(0, 0);
+	});
 	const AGENT_OVERVIEW = 'agent-overview';
 	/** Where in the diff the reader is, for the outline. */
 	const reading = new ReadingLine();
@@ -790,7 +796,7 @@
 
 	// The outline marks where the reader is: where the page or the keyboard took them, or where they scrolled.
 	$effect(() => {
-		const top = stickyTop;
+		const top = readingTop;
 		return untrack(() => reading.start(top));
 	});
 	$effect(() => {
@@ -1662,11 +1668,17 @@
 	const SEARCH_INPUT = 'search-input';
 	let searchHeight = $state(0);
 	let barHeight = $state(0);
+	/** How tall the bar is full, which it keeps in the page's flow even when drawn in. */
+	let barFullHeight = $state(0);
 	let sectionsBarHeight = $state(0);
 	let sectionsOpen = $state(false);
 	/** How much of the window's top the bar, and the search under it when it is open, keep. */
 	const barsHeight = $derived(barHeight + sectionsBarHeight);
 	const stickyTop = $derived(barsHeight + (viewer?.search.open ? searchHeight : 0));
+	/** Where the outline's reading line is: under the bar as it is full, so it stays put as the bar draws in and opens out. */
+	const readingTop = $derived(
+		barFullHeight + sectionsBarHeight + (viewer?.search.open ? searchHeight : 0)
+	);
 	/** What had focus when the search was opened, to go back to when it closes. */
 	let searchOpenedFrom: HTMLElement | null = null;
 	/** Where the reader was before the search first moved them, to put them back. */
@@ -3069,6 +3081,7 @@
 		{fold}
 		held={switcher.open}
 		bind:height={barHeight}
+		bind:fullHeight={barFullHeight}
 	>
 		{#snippet notices()}
 			<DelveNotices

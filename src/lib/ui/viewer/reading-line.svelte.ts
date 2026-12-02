@@ -5,10 +5,13 @@
  * for all of them, on a line one pixel high), so a page of thousands of files
  * measures none of them. Somewhere the page takes the reader, or a file they
  * put the keyboard in, is where they are until they scroll by their own input,
- * even when the page is too short to put it at the line.
+ * even when the page is too short to put it at the line. A scroll is theirs
+ * when it starts just after their input (`reader-input.ts`), never the page's
+ * own later on.
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
+import { SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
 
 /** A section, by its group's id, or the agent's overview. */
 export interface SectionPlace {
@@ -52,9 +55,12 @@ export class ReadingLine {
 	start(top: number): () => void {
 		const y = Math.round(top + UNDER);
 		const line = (): IntersectionObserver => {
-			this.#at.clear();
+			// What the line crossed stays known until the new line says what it crosses.
+			let first = true;
 			const observer = new IntersectionObserver(
 				(entries) => {
+					if (first) this.#at.clear();
+					first = false;
 					for (const entry of entries) {
 						if (entry.isIntersecting) this.#at.add(entry.target);
 						else this.#at.delete(entry.target);
@@ -71,28 +77,47 @@ export class ReadingLine {
 			this.#observer?.disconnect();
 			this.#observer = line();
 		};
-		/** Whether the reader's last input was one that scrolls, so a scroll that follows is theirs. */
-		let scrolling = false;
+		/** When the reader last gave input that scrolls, and for a key where the window was, until a scroll starts from it. */
+		let asked: { readonly at: number; readonly y?: number } | undefined;
+		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
+		let theirs = false;
 		const input = (event: Event): void => {
-			scrolling =
-				event instanceof KeyboardEvent
-					? SCROLLING.has(event.key)
-					: // A press on the page itself, not on anything in it, is on its scroll bar.
-						event.type !== 'pointerdown' || event.target === document.documentElement;
+			const key = event instanceof KeyboardEvent;
+			const scrolls = key
+				? SCROLLING.has(event.key)
+				: // A press on the page itself, not on anything in it, is on its scroll bar.
+					event.type !== 'pointerdown' || event.target === document.documentElement;
+			asked = !scrolls
+				? undefined
+				: key
+					? { at: performance.now(), y: window.scrollY }
+					: { at: performance.now() };
 		};
+		// Only a scroll that starts just after the reader's input is theirs: the page's own, as when
+		// it keeps their place through a regroup, leaves where they were put. A key's scroll follows
+		// it, so one that has not moved the window since the key is the page's, its event come after.
 		const scrolled = (): void => {
-			if (scrolling) this.#placed = undefined;
+			if (asked !== undefined && asked.y !== window.scrollY) {
+				if (performance.now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
+				asked = undefined;
+			}
+			if (theirs) this.#placed = undefined;
+		};
+		const ended = (): void => {
+			theirs = false;
 		};
 		const options = { capture: true, passive: true } as const;
 		const inputs = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
 		window.addEventListener('resize', again);
 		window.addEventListener('scroll', scrolled, options);
+		window.addEventListener('scrollend', ended, options);
 		for (const type of inputs) window.addEventListener(type, input, options);
 		return () => {
 			this.#observer?.disconnect();
 			this.#observer = undefined;
 			window.removeEventListener('resize', again);
 			window.removeEventListener('scroll', scrolled, options);
+			window.removeEventListener('scrollend', ended, options);
 			for (const type of inputs) window.removeEventListener(type, input, options);
 		};
 	}
