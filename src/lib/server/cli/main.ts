@@ -309,7 +309,7 @@ async function turnOffThrough(lock: Lock, dataDirectory: AbsolutePath): Promise<
 
 /** What `tailscale off` says of a daemon whose process runs but that has not answered. */
 function silentDaemon(lock: Lock): string {
-	return `diff delver is running (process ${String(lock.pid)}) but has not answered for ${String(START_WITHIN_MS / 1000)} seconds, so it was not turned off for your tailnet. Try again in a moment; if it keeps happening, run diff-delver stop, then diff-delver tailscale off again.`;
+	return `diff delver is running (process ${String(lock.pid)}) but has not answered for over ${String(START_WITHIN_MS / 1000)} seconds, so it was not turned off for your tailnet. Try again in a moment; if it keeps happening, run diff-delver stop, then diff-delver tailscale off again.`;
 }
 
 /**

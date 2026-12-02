@@ -8,12 +8,16 @@
  *   socket Tailscale's command talks to is owned by root even when tailscaled
  *   is not, so it would say nothing;
  * - a process's arguments, `/proc/<pid>/cmdline`, to tell whether a `serve` an
- *   earlier daemon recorded is still that `serve`, and whether it has ended.
+ *   earlier daemon recorded is still that `serve`, and whether it has ended;
+ * - when a process started, so a lockfile's process id given since to another
+ *   program is not taken for a daemon that is slow to answer.
  */
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
 import type { ProcessId } from '#lib/core/process-id.tiny.ts';
+import { processStartOf } from '#lib/core/daemon/process-start.ts';
+import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 import { tailscaledAccountOf, type NamedProcess } from '#lib/core/tailscale/tailscale.ts';
 
 const PROC = '/proc';
@@ -44,6 +48,19 @@ export async function processArguments(pid: ProcessId): Promise<readonly string[
 	try {
 		const text = await readFile(join(PROC, String(pid), 'cmdline'), 'utf8');
 		return text.split('\0').filter((arg, i, all) => arg !== '' || i < all.length - 1);
+	} catch {
+		return undefined;
+	}
+}
+
+/** When a process started, or undefined when it is gone or the system does not say. */
+export async function processStartedAt(pid: ProcessId): Promise<Timestamp | undefined> {
+	try {
+		const [stat, system] = await Promise.all([
+			readFile(join(PROC, String(pid), 'stat'), 'utf8'),
+			readFile(join(PROC, 'stat'), 'utf8')
+		]);
+		return processStartOf(stat, system);
 	} catch {
 		return undefined;
 	}

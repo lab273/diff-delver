@@ -266,7 +266,11 @@ function takesDeathSignal(setpriv: AbsolutePath): Promise<boolean> {
 	});
 }
 
-/** What was found for each `PATH` looked through, looked for once each. */
+/**
+ * The `setpriv` found for each `PATH` looked through, kept once found; a
+ * search that found none is made again next time, since its probe may only
+ * have been slow.
+ */
 const foundSetpriv = new Map<string, Promise<AbsolutePath | undefined>>();
 
 /**
@@ -290,11 +294,15 @@ export function findSetpriv(
 				// Not here.
 				continue;
 			}
+			// The first on the path is the one the system would run, as for any command.
 			return (await takesDeathSignal(path.value)) ? path.value : undefined;
 		}
 		return undefined;
 	})();
 	foundSetpriv.set(searchPath, found);
+	void found.then((setpriv) => {
+		if (setpriv === undefined) foundSetpriv.delete(searchPath);
+	});
 	return found;
 }
 

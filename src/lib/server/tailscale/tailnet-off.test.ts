@@ -5,7 +5,7 @@
  * it may be slow or still starting.
  */
 import { spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -68,6 +68,17 @@ describe('diff-delver tailscale off finds its daemon', () => {
 		const found = await daemonToTurnOff(data, 600);
 		expect(Date.now() - began).toBeGreaterThanOrEqual(600);
 		expect(found).toMatchObject({ kind: 'silent', lock: { pid } });
+	});
+
+	it('as none at once when its process started after the lockfile was written', async () => {
+		const data = await tempDirectory();
+		const pid = quietProcess();
+		// Written long before the process started, as by a daemon killed outright
+		// whose id the system has since given to another program.
+		await lockfile(data, pid, await unusedPort());
+		const long = new Date(Date.now() - 60 * 60 * 1000);
+		await utimes(join(data, LOCKFILE_NAME), long, long);
+		expect(await daemonToTurnOff(data, 30_000)).toEqual({ kind: 'none' });
 	});
 
 	it('as answering once it answers, while it waits', async () => {

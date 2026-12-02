@@ -218,9 +218,13 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 	 * Whether the data folder says it is off while this daemon has it on: the
 	 * command turns it off without a daemon when it finds none running, which a
 	 * daemon starting meanwhile, or one that did not answer it, is not told of.
+	 * A file that cannot be read says nothing, and turns nothing off.
 	 */
-	const offOnDisk = async (): Promise<boolean> =>
-		on && !(await readTailnetRecord(dataDirectory)).record.on;
+	const offOnDisk = async (): Promise<boolean> => {
+		if (!on) return false;
+		const read = await readTailnetRecord(dataDirectory);
+		return read.unreadable === undefined && !read.record.on;
+	};
 
 	/** Turns off, as the data folder now says, once what is under way has had its turn. */
 	const adoptOff = (): void => {
