@@ -111,7 +111,10 @@ export function daemonAccount(): number | undefined {
 	return process.getuid?.();
 }
 
-/** What the log says, once, when the account check cannot tell Tailscale from the person. */
+/**
+ * What the log says when the account check cannot tell Tailscale from the
+ * person: once in a daemon's life, however often it serves on the tailnet again.
+ */
 export const ACCOUNT_CHECK_BLIND = `diff delver cannot tell Tailscale’s connections from those of other programs of your account, since Tailscale runs as your own account, as it does with userspace networking; only its other checks apply on the tailnet.`;
 
 async function readTables(folder: string): Promise<readonly ConnectionRow[] | undefined> {
@@ -161,7 +164,6 @@ export function tailnetServer(
 	const tables = options.connectionTables ?? '/proc/net';
 	const checked = new WeakMap<Socket, Promise<TailnetRefusal | undefined>>();
 	const notes = refusalNotes(daemon.clock);
-	if (options.account === daemonAccount()) daemon.log(ACCOUNT_CHECK_BLIND);
 	const settings = { name: options.name, ownAddresses: options.ownAddresses };
 
 	const refuse = (req: IncomingMessage, res: ServerResponse, refusal: TailnetRefusal): void => {

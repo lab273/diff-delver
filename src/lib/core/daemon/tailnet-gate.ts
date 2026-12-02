@@ -12,7 +12,8 @@
  *   cannot reach the listener through a name of its own;
  * - the last address in `X-Forwarded-For`, which Tailscale sets to where the
  *   request came from, is a tailnet address (`100.64.0.0/10` or
- *   `fd7a:115c:a1e0::/48`) and not one of the machine's own: a program on the
+ *   `fd7a:115c:a1e0::/48` but not its 4via6 range, `fd7a:115c:a1e0:b1a::/64`)
+ *   and not one of the machine's own: a program on the
  *   machine, an agent among them, reaching the tailnet address from the
  *   machine's own tailnet address, from 127.0.0.1 or from the local network
  *   would otherwise come in as another device. This is an allow-list: anything
@@ -87,15 +88,26 @@ export function tailnetOrigin(name: TailnetName): string {
 	return `https://${tailnetHost(name)}`;
 }
 
+/** Tailscale's IPv6 addresses for devices, `fd7a:115c:a1e0::/48`. */
+const TAILNET_PREFIX = [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0];
+
+/**
+ * Tailscale's 4via6 addresses, `fd7a:115c:a1e0:b1a::/64`, inside its own:
+ * hosts behind a subnet router, which are not devices of the tailnet.
+ */
+const FOUR_VIA_SIX_PREFIX = [...TAILNET_PREFIX, 0x0b, 0x1a];
+
 /**
  * Whether `address` is in the addresses Tailscale gives devices:
- * `100.64.0.0/10` and `fd7a:115c:a1e0::/48`.
+ * `100.64.0.0/10` and `fd7a:115c:a1e0::/48`, but not its 4via6 addresses,
+ * `fd7a:115c:a1e0:b1a::/64`, of hosts behind a subnet router.
  */
 export function isTailnetAddress(address: IpAddress): boolean {
 	const bytes = ipAddressBytes(address);
 	if (bytes.length === 4) return bytes[0] === 100 && ((bytes[1] ?? 0) & 0xc0) === 64;
-	const prefix = [0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0];
-	return bytes.length === 16 && prefix.every((byte, i) => bytes[i] === byte);
+	const startsWith = (prefix: readonly number[]): boolean =>
+		prefix.every((byte, i) => bytes[i] === byte);
+	return bytes.length === 16 && startsWith(TAILNET_PREFIX) && !startsWith(FOUR_VIA_SIX_PREFIX);
 }
 
 /** The last address of an `X-Forwarded-For` header, the one Tailscale wrote, if it is one. */

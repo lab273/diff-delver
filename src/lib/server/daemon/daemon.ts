@@ -81,6 +81,8 @@ import { releaseOfCodeVersion } from '#lib/core/release-version.tiny.ts';
 import { daemonServer } from './http-server.ts';
 import {
 	describeTailnetListenerUnavailable,
+	ACCOUNT_CHECK_BLIND,
+	daemonAccount,
 	tailnetContextOf,
 	tailnetServer,
 	type TailnetListenerUnavailable,
@@ -575,6 +577,8 @@ export async function startDaemon(
 		  }
 		| undefined;
 	let tailnetChange: Promise<unknown> = Promise.resolve();
+	// Whether the log has said the account check tells nothing apart; it says so once.
+	let saidBlind = false;
 	const changeTailnet = <T>(change: () => Promise<T>): Promise<T> => {
 		const next = tailnetChange.then(change);
 		tailnetChange = next.catch(() => undefined);
@@ -596,6 +600,10 @@ export async function startDaemon(
 			await closeTailnet();
 			if (stopping !== undefined) {
 				return err({ kind: 'TailnetListenerUnavailable', reason: 'diff delver is stopping' });
+			}
+			if (!saidBlind && tailnetOptions.account === daemonAccount()) {
+				saidBlind = true;
+				log(ACCOUNT_CHECK_BLIND);
 			}
 			const serving: { context: DaemonContext | undefined } = {
 				context: tailnetContextOf(context)

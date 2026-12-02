@@ -230,6 +230,14 @@ describe('Tailscale’s addresses', () => {
 		expect(isTailnetAddress(ip('::6440:1'))).toBe(false);
 	});
 
+	it('but not its 4via6 addresses, of hosts behind a subnet router', () => {
+		expect(isTailnetAddress(ip('fd7a:115c:a1e0:b1a:0:7:c0a8:1'))).toBe(false);
+		expect(isTailnetAddress(ip('fd7a:115c:a1e0:b1a::'))).toBe(false);
+		expect(isTailnetAddress(ip('fd7a:115c:a1e0:b1a:ffff:ffff:ffff:ffff'))).toBe(false);
+		expect(isTailnetAddress(ip('fd7a:115c:a1e0:b1b::1'))).toBe(true);
+		expect(isTailnetAddress(ip('fd7a:115c:a1e0:ab12:4843:cd96:6258:b240'))).toBe(true);
+	});
+
 	it('are read from the last of X-Forwarded-For only', () => {
 		expect(lastForwardedFor('1.2.3.4, 100.64.0.1')).toBe('100.64.0.1');
 		expect(lastForwardedFor('100.64.0.1, nonsense')).toBeUndefined();

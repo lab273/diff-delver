@@ -343,7 +343,14 @@ describe('the tailnet listener', () => {
 
 		it('and says once when that account is the person’s own, so it tells nothing apart', async () => {
 			const lines: string[] = [];
-			await testDaemon({ tailnet: tailnet(), log: (...parts) => lines.push(parts.join(' ')) });
+			const daemon = await testDaemon({
+				tailnet: tailnet(),
+				log: (...parts) => lines.push(parts.join(' '))
+			});
+			expect(lines.filter((line) => line === ACCOUNT_CHECK_BLIND)).toHaveLength(1);
+			// Served again, as its starter does every minute, it says nothing more.
+			value(await daemon.serveOnTailnet(tailnet()));
+			value(await daemon.serveOnTailnet(tailnet({ ownAddresses: [ip(OWN)] })));
 			expect(lines.filter((line) => line === ACCOUNT_CHECK_BLIND)).toHaveLength(1);
 			const other: string[] = [];
 			await testDaemon({
@@ -357,29 +364,31 @@ describe('the tailnet listener', () => {
 	it('starts and stops on a running daemon, and stops with it', async () => {
 		const lines: string[] = [];
 		const daemon = await testDaemon({ log: (...parts) => lines.push(parts.join(' ')) });
+		// Logged once a listener has closed, so a count of them says how many are closed.
+		const stopped = (): number =>
+			lines.filter((line) => line === 'diff delver stopped serving on the tailnet.').length;
 		expect(daemon.tailnetPort()).toBeUndefined();
 		const first = value(await daemon.serveOnTailnet(tailnet()));
 		expect(daemon.tailnetPort()).toBe(first);
 		expect((await fromDevice(daemon, { path: '/' })).status).toBe(200);
+		expect(stopped()).toBe(0);
 
 		// Served again with other settings, at another listener; the first is closed.
 		const second = value(await daemon.serveOnTailnet(tailnet({ ownAddresses: [ip(DEVICE)] })));
-		expect(second).not.toBe(first);
-		await expect(rawRequest(first, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
+		expect(daemon.tailnetPort()).toBe(second);
+		expect(stopped()).toBe(1);
 		expect((await fromDevice(daemon, { path: '/' })).status).toBe(403);
 
 		await daemon.stopServingOnTailnet();
 		expect(daemon.tailnetPort()).toBeUndefined();
-		await expect(rawRequest(second, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
-		expect(
-			lines.filter((line) => line === 'diff delver stopped serving on the tailnet.')
-		).toHaveLength(2);
+		expect(stopped()).toBe(2);
 		// The machine's listener is untouched.
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
 
-		const third = value(await daemon.serveOnTailnet(tailnet()));
+		value(await daemon.serveOnTailnet(tailnet()));
 		await daemon.stop();
-		await expect(rawRequest(third, { path: '/', headers: THROUGH_TAILSCALE })).rejects.toThrow();
+		expect(daemon.tailnetPort()).toBeUndefined();
+		expect(stopped()).toBe(3);
 		expect((await daemon.serveOnTailnet(tailnet())).ok).toBe(false);
 	});
 });
