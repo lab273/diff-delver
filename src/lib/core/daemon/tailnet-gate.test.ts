@@ -252,7 +252,8 @@ describe('a refusal on the tailnet', () => {
 		'wrong-origin',
 		'machine-only',
 		'wrong-account',
-		'account-unknown'
+		'account-unknown',
+		'not-serving'
 	];
 
 	it('says what happened, and sends a request from the machine to its own address', () => {
@@ -267,6 +268,8 @@ describe('a refusal on the tailnet', () => {
 		expect(describeTailnetRefusal('wrong-host').onThisComputer).toBe(false);
 		expect(tailnetRefusalStatus('wrong-host')).toBe(421);
 		expect(tailnetRefusalStatus('machine-only')).toBe(403);
+		expect(tailnetRefusalStatus('not-serving')).toBe(503);
+		expect(describeTailnetRefusal('not-serving').onThisComputer).toBe(false);
 	});
 
 	it('is logged at most once every ten minutes for each kind', () => {

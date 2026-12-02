@@ -608,11 +608,10 @@ export async function startDaemon(
 			const serving: { context: DaemonContext | undefined } = {
 				context: tailnetContextOf(context)
 			};
-			const listener = tailnetServer(
-				appWithContext(options.app, () => serving.context),
-				tailnetOptions,
-				{ clock: options.clock, log }
-			);
+			const listener = tailnetServer(options.app, () => serving.context, tailnetOptions, {
+				clock: options.clock,
+				log
+			});
 			const listened = await listenOn(listener, 0);
 			if (!listened.ok) {
 				return err({ kind: 'TailnetListenerUnavailable', reason: listened.error.message });

@@ -70,7 +70,9 @@ export type TailnetRefusal =
 	/** The connection was made by another account than Tailscale's. */
 	| 'wrong-account'
 	/** The system could not say which account made the connection. */
-	| 'account-unknown';
+	| 'account-unknown'
+	/** It came as the daemon was stopping serving on the tailnet, on a connection opened before. */
+	| 'not-serving';
 
 export type TailnetGateDecision =
 	{ readonly kind: 'serve' } | { readonly kind: 'refuse'; readonly refusal: TailnetRefusal };
@@ -210,10 +212,12 @@ export function gateTailnetRequest(
 }
 
 /** The status a refusal on the tailnet is answered with. */
-export function tailnetRefusalStatus(refusal: TailnetRefusal): 403 | 421 {
+export function tailnetRefusalStatus(refusal: TailnetRefusal): 403 | 421 | 503 {
 	switch (refusal) {
 		case 'wrong-host':
 			return 421;
+		case 'not-serving':
+			return 503;
 		case 'not-another-device':
 		case 'wrong-origin':
 		case 'machine-only':
@@ -274,6 +278,14 @@ export function describeTailnetRefusal(refusal: TailnetRefusal): {
 				),
 				onThisComputer: true
 			};
+		case 'not-serving':
+			return {
+				title: reviewerMessage('diff delver is not on your tailnet now'),
+				message: reviewerMessage(
+					'diff delver has stopped serving on your tailnet. On the computer it runs on, run diff-delver tailscale to see why, and diff-delver --tailscale to serve it there again.'
+				),
+				onThisComputer: false
+			};
 	}
 }
 
@@ -293,6 +305,8 @@ export function tailnetRefusalNote(refusal: TailnetRefusal): string {
 				return 'its connection was made by another account than the one Tailscale runs as';
 			case 'account-unknown':
 				return 'the system could not say which account made its connection';
+			case 'not-serving':
+				return 'it came as diff delver was stopping serving there';
 		}
 	})();
 	return `diff delver refused a request on the tailnet, since ${why}; more like it are not logged for a while.`;

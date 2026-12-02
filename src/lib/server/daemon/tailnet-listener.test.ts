@@ -1,3 +1,4 @@
+import { connect, type Socket } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
 import { parseIpAddress, type IpAddress } from '#lib/core/daemon/ip-address.tiny.ts';
@@ -391,4 +392,90 @@ describe('the tailnet listener', () => {
 		expect(stopped()).toBe(3);
 		expect((await daemon.serveOnTailnet(tailnet())).ok).toBe(false);
 	});
+
+	it('refuses as the tailnet does a request that comes as it stops, on a connection opened before', async () => {
+		// The app holds /held until let go, so the connection is busy, and kept, as the listener closes.
+		let arrived = (): void => undefined;
+		const held = new Promise<void>((resolve) => {
+			arrived = resolve;
+		});
+		let letGo = (): void => undefined;
+		const released = new Promise<void>((resolve) => {
+			letGo = resolve;
+		});
+		const daemon = await testDaemon({
+			tailnet: tailnet(),
+			app: (built) => (req, res, next) => {
+				if (req.url !== '/held') {
+					built(req, res, next);
+					return;
+				}
+				arrived();
+				void released.then(() => {
+					res.writeHead(200, { 'content-length': '0' });
+					res.end();
+				});
+			}
+		});
+		const socket = connect(portOf(daemon), '127.0.0.1');
+		socket.on('error', () => undefined);
+		const received = answers(socket);
+		const request = (path: string): string =>
+			[
+				`GET ${path} HTTP/1.1`,
+				...Object.entries(THROUGH_TAILSCALE).map(([name, text]) => `${name}: ${text}`),
+				'',
+				''
+			].join('\r\n');
+		socket.write(request('/held'));
+		await held;
+		const stopping = daemon.stopServingOnTailnet();
+		// Stopping begins with the listener's context taken away, before it waits for connections.
+		await new Promise((resolve) => setImmediate(resolve));
+		letGo();
+		expect(await received.next()).toMatch(/^HTTP\/1\.1 200/);
+		socket.write(request('/api/daemon'));
+		const refused = await received.next();
+		expect(refused).toMatch(/^HTTP\/1\.1 503/);
+		expect(refused).toContain('stopped serving on your tailnet');
+		expect(refused).not.toContain('without diff delver around it');
+		socket.destroy();
+		await stopping;
+	});
 });
+
+/** The answers that come on `socket`, one at a time, each whole once its body has come, chunks and all. */
+function answers(socket: Socket): { next(): Promise<string> } {
+	let text = '';
+	let waiting: (() => void) | undefined;
+	socket.setEncoding('utf8');
+	socket.on('data', (chunk: string) => {
+		text += chunk;
+		waiting?.();
+	});
+	const whole = (): string | undefined => {
+		const end = text.indexOf('\r\n\r\n');
+		if (end < 0) return undefined;
+		const head = text.slice(0, end);
+		const length = /content-length: (\d+)/i.exec(head)?.[1];
+		// A body sent in chunks ends with an empty chunk.
+		const last = /transfer-encoding: chunked/i.test(head) ? text.indexOf('\r\n0\r\n\r\n', end) : -1;
+		const size = last >= 0 ? last + 7 : end + 4 + Number(length ?? '0');
+		if (/transfer-encoding: chunked/i.test(head) && last < 0) return undefined;
+		if (text.length < size) return undefined;
+		const answer = text.slice(0, size);
+		text = text.slice(size);
+		return answer;
+	};
+	return {
+		async next() {
+			for (;;) {
+				const answer = whole();
+				if (answer !== undefined) return answer;
+				await new Promise<void>((resolve) => {
+					waiting = resolve;
+				});
+			}
+		}
+	};
+}

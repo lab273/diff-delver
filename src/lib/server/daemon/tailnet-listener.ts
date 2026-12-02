@@ -49,7 +49,7 @@ import type { TailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
 import { parsePortNumber } from '#lib/core/port-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { AppHandler } from './app-handler.ts';
-import type { DaemonContext } from './context.ts';
+import { appWithContext, type DaemonContext } from './context.ts';
 import type { DaemonLog } from './daemon-log.ts';
 import { answerRefusal, header, setAlwaysHeaders } from './http-server.ts';
 
@@ -153,11 +153,16 @@ async function checkAccount(
 }
 
 /**
- * The tailnet listener's server, not yet listening: the daemon listens on it
- * and gives it the app handing each request `tailnetContextOf` its own context.
+ * The tailnet listener's server, not yet listening: the daemon listens on it.
+ * Each request it lets through goes to the app with `context()`, the daemon's
+ * context as `tailnetContextOf` changes it; while there is none, as when the
+ * listener is closing and a connection opened before sends another request,
+ * the request is refused as the tailnet's, never left to the app, which would
+ * say it has no diff delver around it.
  */
 export function tailnetServer(
 	app: AppHandler,
+	context: () => DaemonContext | undefined,
 	options: TailnetOptions,
 	daemon: { readonly clock: Clock; readonly log: DaemonLog }
 ): Server {
@@ -181,6 +186,11 @@ export function tailnetServer(
 
 	const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		setAlwaysHeaders(res);
+		const serving = context();
+		if (serving === undefined) {
+			refuse(req, res, 'not-serving');
+			return;
+		}
 		const socket = req.socket;
 		let account = checked.get(socket);
 		if (account === undefined) {
@@ -210,7 +220,7 @@ export function tailnetServer(
 		// Credentials are never honoured here: every request has the same access.
 		delete req.headers.authorization;
 		delete req.headers.cookie;
-		app(req, res, () => {
+		appWithContext(app, () => serving)(req, res, () => {
 			res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
 			res.end('Not found\n');
 		});
