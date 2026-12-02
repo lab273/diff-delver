@@ -105,6 +105,23 @@
 	$effect(() => {
 		if (!compact && height > 0) fullHeight = height;
 	});
+	// Drawn in, how tall it would be full is measured again whenever it could have changed: the
+	// window's size, or what the bar holds, such as a notice that came.
+	$effect(() => {
+		const element = bar;
+		if (element === undefined || !compact) return;
+		const measure = (): void => {
+			fullHeight = heightAs(false);
+		};
+		measure();
+		const changes = new MutationObserver(measure);
+		changes.observe(element, { subtree: true, childList: true, characterData: true });
+		window.addEventListener('resize', measure);
+		return () => {
+			changes.disconnect();
+			window.removeEventListener('resize', measure);
+		};
+	});
 	$effect(() => {
 		fold.past = fullHeight;
 	});
@@ -233,7 +250,9 @@
 		}
 	}
 
+	/* Never squeezed into the room the bar keeps drawn in, so it can be measured as it is full. */
 	.bar {
+		flex: none;
 		box-sizing: border-box;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;

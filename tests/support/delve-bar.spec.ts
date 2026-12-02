@@ -278,3 +278,43 @@ test('with reduced motion, a move down the page that draws the bar in lands at o
 		await world.close();
 	}
 });
+
+test('drawn in, the bar keeps the room it takes full as the window changes', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 900);
+		await expect(compact(page)).toHaveCount(1);
+
+		for (const width of [600, 1000]) {
+			await page.setViewportSize({ width, height: 600 });
+			await page.mouse.move(width / 2, 400);
+			await expect(compact(page)).toHaveCount(1);
+			const drawnIn = await underTheBar(page);
+			// What shows of it is its last line, at the top of the window, once it has slid there.
+			const shown = (): Promise<{ top: number; lineTop: number }> =>
+				bar(page).evaluate((header) => {
+					const line = header.firstElementChild;
+					if (line === null) throw new Error('The bar has no line.');
+					return {
+						top: header.getBoundingClientRect().top,
+						lineTop: line.getBoundingClientRect().top
+					};
+				});
+			await expect
+				.poll(async () => (await shown()).lineTop, `its line at ${String(width)} pixels`)
+				.toBe(0);
+			expect((await shown()).top, `the bar's top at ${String(width)} pixels`).toBeLessThan(0);
+
+			await page.mouse.wheel(0, -100);
+			await expect(compact(page)).toHaveCount(0);
+			expect(await underTheBar(page), `the code at ${String(width)} pixels`).toBe(drawnIn);
+			await settledScroll(page);
+			await page.mouse.wheel(0, 300);
+			await expect(compact(page)).toHaveCount(1);
+		}
+	} finally {
+		await world.close();
+	}
+});
