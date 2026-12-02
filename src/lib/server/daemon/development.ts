@@ -35,6 +35,7 @@ async function make(): Promise<DaemonContext> {
 		log: daemonLog(systemClock),
 		version: codeVersion(),
 		build: buildIdentity(),
+		instance: undefined,
 		// `vite dev` serves no /mcp, so no agent is ever heard from here.
 		agentSetup: agentSetupOf({
 			dataDirectory,

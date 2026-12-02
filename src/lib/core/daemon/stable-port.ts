@@ -1,15 +1,18 @@
 /**
- * The port a daemon listens on (DESIGN 3). The daemon of the machine's default
- * data folder listens at the same address every time, `127.0.0.1:12321`
+ * The port a daemon listens on (DESIGN 3, 3.3). The daemon of the default
+ * instance listens at the same address every time, `127.0.0.1:12321`
  * (`STABLE_PORT`), so a page left open across a restart, or a replacement by
- * another version, reaches the new daemon where it found the old one. A
- * daemon of any other data folder takes a free port, as tests, journeys and
- * agent trials do, so it never takes the stable port from the person's own.
+ * another version, reaches the new daemon where it found the old one. A named
+ * instance's daemon listens at a port of its own, worked out from its name
+ * between 12322 and 12999 (`namedInstancePort`), for the same reason. A
+ * daemon of a data folder given by itself takes a free port, as tests,
+ * journeys and agent trials do, so it never takes an instance's port.
  *
  * When something else already listens on the stable port, the daemon does not
  * fail: it takes a free port and says so once (`describeStablePortTaken`).
  */
-import type { AbsolutePath } from '../absolute-path.tiny.ts';
+import type { InstanceName } from '../instance-name.tiny.ts';
+import type { Instance } from '../instance.ts';
 import { parsePortNumber, type PortNumber } from '../port-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 
@@ -22,12 +25,28 @@ function port(value: number): PortNumber {
 /** Where the daemon of the machine's default data folder listens. */
 export const STABLE_PORT: PortNumber = port(12321);
 
-/** The port a daemon of `dataDirectory` tries first, or undefined for any free one. */
-export function preferredPortFor(
-	dataDirectory: AbsolutePath,
-	machineDefault: AbsolutePath | undefined
-): PortNumber | undefined {
-	return dataDirectory === machineDefault ? STABLE_PORT : undefined;
+/** The first and last ports named instances are given. */
+export const FIRST_NAMED_PORT: PortNumber = port(12322);
+export const LAST_NAMED_PORT: PortNumber = port(12999);
+
+/**
+ * A named instance's port, the same on every machine and every run: its name's
+ * FNV-1a hash, among the ports from `FIRST_NAMED_PORT` to `LAST_NAMED_PORT`.
+ * Two names may share one; the second to start then takes a free port and says so.
+ */
+export function namedInstancePort(name: InstanceName): PortNumber {
+	let hash = 0x811c9dc5;
+	for (let i = 0; i < name.length; i += 1) {
+		hash ^= name.charCodeAt(i);
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return port(FIRST_NAMED_PORT + (hash % (LAST_NAMED_PORT - FIRST_NAMED_PORT + 1)));
+}
+
+/** The port the daemon of an instance tries first, or undefined, for a data folder given by itself, any free one. */
+export function preferredPortFor(instance: Instance | undefined): PortNumber | undefined {
+	if (instance === undefined) return undefined;
+	return instance.kind === 'default' ? STABLE_PORT : namedInstancePort(instance.name);
 }
 
 /** Why a daemon could not listen on its preferred port. */

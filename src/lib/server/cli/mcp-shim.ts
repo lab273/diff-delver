@@ -40,6 +40,7 @@ import {
 import { MCP_PATH } from '#lib/core/daemon/request-gate.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import type { DaemonConnection } from '../daemon/daemon.ts';
+import type { Instance } from '#lib/core/instance.ts';
 import { describeLaunchError, ensureDaemon, versionOnDisk } from '../daemon/launcher.ts';
 import {
 	browserHeader,
@@ -50,6 +51,8 @@ import {
 
 export interface ShimOptions {
 	readonly dataDirectory: AbsolutePath;
+	/** The instance whose data folder that is, or undefined for one given by itself (DESIGN 3.3). */
+	readonly instance: Instance | undefined;
 	/** The folder the agent started the shim in. */
 	readonly directory: AbsolutePath;
 	readonly noOpen: boolean;
@@ -86,7 +89,9 @@ export async function runShim(options: ShimOptions): Promise<number> {
 		const version = again
 			? ((await versionOnDisk(options.entry)) ?? options.version)
 			: options.version;
-		const launched = await ensureDaemon(options.dataDirectory, version, options.entry);
+		const launched = await ensureDaemon(options.dataDirectory, version, options.entry, {
+			instance: options.instance
+		});
 		if (!launched.ok) return err(describeLaunchError(launched.error));
 		const { found, notice, connection } = launched.value;
 		switch (found.kind) {

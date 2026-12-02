@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeBuild, type BuildIdentity } from './build-identity.ts';
+import { parseInstanceName } from './instance-name.tiny.ts';
 import { parseCommitId, type CommitId } from './commit-id.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from './release-version.tiny.ts';
 import { parseTimestamp, type Timestamp } from './timestamp.tiny.ts';
@@ -36,6 +37,26 @@ describe('the build in the header', () => {
 			ago: '2 hours ago',
 			full: `Built from commit ${id}, made 15 January 2026, 07:30 UTC`
 		});
+	});
+
+	it('names a named instance first, even with nothing known of the build', () => {
+		const instance = parseInstanceName('my-copy');
+		if (!instance.ok) throw new Error('no name');
+		expect(
+			describeBuild(
+				{ release: undefined, commit: { commit, committedAt: time(-2), changes: false } },
+				now,
+				instance.value
+			)
+		).toEqual({
+			text: 'instance my-copy · a3f9c21 · 2 hours ago',
+			named: 'instance my-copy · a3f9c21',
+			ago: '2 hours ago',
+			full: `Instance my-copy of diff delver, built from commit ${id}, made 15 January 2026, 07:30 UTC`
+		});
+		expect(
+			describeBuild({ release: undefined, commit: undefined }, now, instance.value)?.text
+		).toBe('instance my-copy');
 	});
 
 	it('says when the build had changes not committed', () => {

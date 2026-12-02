@@ -20,6 +20,14 @@ import {
 } from '#lib/core/cli/command-line.ts';
 import { describeNoDataDirectory } from '#lib/core/data-directory.ts';
 import { preferredPortFor } from '#lib/core/daemon/stable-port.ts';
+import {
+	describeNamedInstance,
+	describeSelectionError,
+	instanceDataDirectory,
+	nameOf,
+	selectInstance,
+	type Instance
+} from '#lib/core/instance.ts';
 import { READY_FILE_VARIABLE } from '#lib/core/daemon/user-service.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
@@ -52,7 +60,7 @@ import {
 } from './outcome.ts';
 import { versionLine } from '#lib/core/cli/version-line.ts';
 import { versionWithCommit } from '#lib/core/build-identity.ts';
-import { copyOf, dataDirectoryToName } from '#lib/core/agent-setup/agent-server.ts';
+import { copyOf, namedIn } from '#lib/core/agent-setup/agent-server.ts';
 import { anyFailed, describeSetup, describeUndo } from '#lib/core/agent-setup/setup-words.ts';
 import { setUpAgents, undoAgents } from './setup.ts';
 import { describeTailnetChange, describeTailnetState } from '#lib/core/tailscale/tailnet-state.ts';
@@ -76,16 +84,33 @@ const terminal: Terminal = {
 	}
 };
 
-function dataDirectoryOf(invocation: Invocation, cwd: string): Result<AbsolutePath, string> {
-	const given = invocation.dataDirectory ?? process.env[DATA_DIRECTORY_VARIABLE];
-	if (given !== undefined && given !== '') {
+/** Where a command keeps its data: an instance's data folder, or one given by itself (`instance` undefined). */
+interface Where {
+	readonly dataDirectory: AbsolutePath;
+	readonly instance: Instance | undefined;
+}
+
+function whereOf(invocation: Invocation, cwd: string): Result<Where, string> {
+	const selected = selectInstance({
+		option: invocation.instance,
+		dataDirectoryOption: invocation.dataDirectory,
+		variables: process.env,
+		dataDirectoryVariable: DATA_DIRECTORY_VARIABLE,
+		buildDefault: undefined
+	});
+	if (!selected.ok) return err(describeSelectionError(selected.error, DATA_DIRECTORY_VARIABLE));
+	if (selected.value.kind === 'folder') {
+		const { given } = selected.value;
 		const path = parseAbsolutePath(resolve(cwd, given));
 		return path.ok
-			? ok(path.value)
+			? ok({ dataDirectory: path.value, instance: undefined })
 			: err(`${given} cannot be used as a data folder. Give the path of a folder instead.`);
 	}
+	const { instance } = selected.value;
 	const machine = machineDataDirectory();
-	return machine.ok ? machine : err(describeNoDataDirectory(machine.error));
+	return machine.ok
+		? ok({ dataDirectory: instanceDataDirectory(instance, machine.value), instance })
+		: err(describeNoDataDirectory(machine.error));
 }
 
 /** The file a daemon started as a service writes how starting went in, if it was started so. */
@@ -135,8 +160,8 @@ function homeFolder(): AbsolutePath | undefined {
 	}
 }
 
-/** `diff-delver setup`, or with `undo` its undoing, for this copy on `dataDirectory`. */
-async function setUp(dataDirectory: AbsolutePath, undo: boolean, entry: string): Promise<number> {
+/** `diff-delver setup`, or with `undo` its undoing, for this copy on its data folder. */
+async function setUp(where: Where, undo: boolean, entry: string): Promise<number> {
 	const home = homeFolder();
 	if (home === undefined) {
 		terminal.printError(
@@ -147,7 +172,7 @@ async function setUp(dataDirectory: AbsolutePath, undo: boolean, entry: string):
 	const machine = machineDataDirectory();
 	const setup = {
 		copy: copyOf(codeVersion(), absolute(entry), absolute(process.execPath)),
-		dataDirectory: dataDirectoryToName(dataDirectory, machine.ok ? machine.value : undefined),
+		...namedIn(where, machine.ok ? machine.value : undefined),
 		home
 	};
 	if (undo) {
@@ -160,11 +185,8 @@ async function setUp(dataDirectory: AbsolutePath, undo: boolean, entry: string):
 	return anyFailed(results) ? 1 : 0;
 }
 
-async function serve(
-	dataDirectory: AbsolutePath,
-	background: boolean,
-	entry: string
-): Promise<number> {
+async function serve(where: Where, background: boolean, entry: string): Promise<number> {
+	const { dataDirectory, instance } = where;
 	const app = await loadAppHandler();
 	const machine = machineDataDirectory();
 	// The daemon's log: each line with its time, as the daemon writes its own.
@@ -178,7 +200,8 @@ async function serve(
 		version: codeVersion(),
 		app,
 		openBrowser,
-		preferredPort: preferredPortFor(dataDirectory, machine.ok ? machine.value : undefined),
+		preferredPort: preferredPortFor(instance),
+		instance: instance === undefined ? undefined : nameOf(instance),
 		// `entry` is the file this daemon was run by, so `node <entry> mcp` is this same copy.
 		machine: {
 			entry: absolute(entry),
@@ -210,7 +233,7 @@ async function serve(
 	}
 	if (background) {
 		log(
-			`diff delver ${versionWithCommit(codeVersion(), buildIdentity().commit)} started at ${daemon.origin}, serving ${dataDirectory}.`
+			`diff delver ${versionWithCommit(codeVersion(), buildIdentity().commit)}${instance?.kind === 'named' ? `, instance ${instance.name},` : ''} started at ${daemon.origin}, serving ${dataDirectory}.`
 		);
 		await signalParent(
 			daemon.portNotice === undefined
@@ -218,6 +241,7 @@ async function serve(
 				: { kind: 'ready', notice: daemon.portNotice }
 		);
 	} else {
+		if (instance?.kind === 'named') terminal.print(describeNamedInstance(instance.name));
 		terminal.print(
 			`diff delver is running. Open this in your browser: ${entryAddress(daemon.origin, '/', daemon.entryCode())}`
 		);
@@ -259,11 +283,8 @@ async function turnOnTailnet(client: ApiClient, describe: DescribeApiError): Pro
 }
 
 /** `diff-delver tailscale`, and with `off`, `diff-delver tailscale off`. */
-async function tailscaleCommand(
-	dataDirectory: AbsolutePath,
-	off: boolean,
-	entry: string
-): Promise<number> {
+async function tailscaleCommand(where: Where, off: boolean, entry: string): Promise<number> {
+	const { dataDirectory } = where;
 	const notOffered = tailnetNotOffered();
 	if (notOffered !== undefined) {
 		terminal.print(notOffered);
@@ -281,7 +302,7 @@ async function tailscaleCommand(
 				return turnOffThrough(found.lock, dataDirectory);
 		}
 	}
-	const daemon = await daemonFor(dataDirectory, entry);
+	const daemon = await daemonFor(where, entry);
 	if (daemon === undefined) return 1;
 	const { client, describe } = daemon;
 	const state = await client.tailnetState();
@@ -375,7 +396,7 @@ async function turnOffAlone(dataDirectory: AbsolutePath): Promise<number> {
  * which it found; undefined, having said why, when there is none to be had.
  */
 async function daemonFor(
-	dataDirectory: AbsolutePath,
+	where: Where,
 	entry: string
 ): Promise<
 	| {
@@ -385,7 +406,9 @@ async function daemonFor(
 	  }
 	| undefined
 > {
-	const launched = await ensureDaemon(dataDirectory, codeVersion(), entry);
+	const launched = await ensureDaemon(where.dataDirectory, codeVersion(), entry, {
+		instance: where.instance
+	});
 	if (!launched.ok) {
 		terminal.printError(describeLaunchError(launched.error));
 		return undefined;
@@ -472,22 +495,29 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'choose':
 			break;
 	}
-	const dataDirectory = dataDirectoryOf(invocation, cwd);
-	if (!dataDirectory.ok) {
-		terminal.printError(dataDirectory.error);
+	const found = whereOf(invocation, cwd);
+	if (!found.ok) {
+		terminal.printError(found.error);
 		return 1;
+	}
+	const where = found.value;
+	const dataDirectory = { value: where.dataDirectory };
+	// Said first, so the person knows which diff delver answered; never on mcp's standard output, the protocol's.
+	if (
+		where.instance?.kind === 'named' &&
+		command.kind !== 'mcp' &&
+		command.kind !== 'serve' &&
+		command.kind !== 'setup'
+	) {
+		terminal.print(describeNamedInstance(where.instance.name));
 	}
 	switch (command.kind) {
 		case 'setup':
-			return setUp(dataDirectory.value, command.undo, entry);
+			return setUp(where, command.undo, entry);
 		case 'tailscale':
-			return tailscaleCommand(dataDirectory.value, command.off, entry);
+			return tailscaleCommand(where, command.off, entry);
 		case 'serve':
-			return serve(
-				dataDirectory.value,
-				process.send !== undefined || readyFile() !== undefined,
-				entry
-			);
+			return serve(where, process.send !== undefined || readyFile() !== undefined, entry);
 		case 'mcp': {
 			const directory = parseAbsolutePath(resolve(cwd));
 			if (!directory.ok) {
@@ -498,6 +528,7 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 			}
 			return runShim({
 				dataDirectory: dataDirectory.value,
+				instance: where.instance,
 				directory: directory.value,
 				noOpen: invocation.noOpen,
 				version: codeVersion(),
@@ -537,7 +568,7 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 				);
 				return 1;
 			}
-			const daemon = await daemonFor(dataDirectory.value, entry);
+			const daemon = await daemonFor(where, entry);
 			if (daemon === undefined) return 1;
 			const { client, origin, describe } = daemon;
 			if (invocation.tailscale) await turnOnTailnet(client, describe);

@@ -8,6 +8,7 @@
  */
 import type { CodeVersion } from './code-version.tiny.ts';
 import type { CommitId } from './commit-id.tiny.ts';
+import type { InstanceName } from './instance-name.tiny.ts';
 import { describeExactTime } from './history/history-words.ts';
 import { releaseTag, type ReleaseVersion } from './release-version.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from './reviewer-message.tiny.ts';
@@ -56,13 +57,24 @@ export interface BuildWords {
 	readonly full: ReviewerMessage;
 }
 
-/** The build in words, measured from `now`, the daemon's clock; undefined when nothing is known of it. */
-export function describeBuild(build: BuildIdentity, now: Timestamp): BuildWords | undefined {
+/**
+ * The build in words, measured from `now`, the daemon's clock, with the named
+ * instance it serves first (DESIGN 3.3); undefined when nothing is known of either.
+ */
+export function describeBuild(
+	build: BuildIdentity,
+	now: Timestamp,
+	instance?: InstanceName
+): BuildWords | undefined {
 	const { release, commit } = build;
-	if (release === undefined && commit === undefined) return undefined;
+	if (release === undefined && commit === undefined && instance === undefined) return undefined;
 	const shown: string[] = [];
 	const full: string[] = [];
 	let ago: ReviewerMessage | undefined;
+	if (instance !== undefined) {
+		shown.push(`instance ${instance}`);
+		full.push(`instance ${instance} of diff delver`);
+	}
 	if (release !== undefined) {
 		shown.push(releaseTag(release));
 		full.push(`diff delver ${releaseTag(release)}`);
@@ -79,12 +91,13 @@ export function describeBuild(build: BuildIdentity, now: Timestamp): BuildWords 
 	}
 	// The product's name is written in lowercase; a sentence that starts otherwise has a capital.
 	const sentence = full.join(', ');
+	const startsWithName = release !== undefined && instance === undefined;
 	return {
 		text: reviewerMessage([...shown, ...(ago === undefined ? [] : [ago])].join(' · ')),
 		named: reviewerMessage(shown.join(' · ')),
 		ago,
 		full: reviewerMessage(
-			release === undefined ? `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}` : sentence
+			startsWithName ? sentence : `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
 		)
 	};
 }

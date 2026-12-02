@@ -15,6 +15,7 @@ import {
 	claudeCodeCommand,
 	codexConfigEntry,
 	plainServerCommand,
+	serverNameOf,
 	setupCommand,
 	type AgentServerSetup
 } from './agent-server.ts';
@@ -53,7 +54,8 @@ export type ServerUndone =
 	| { readonly kind: 'failed'; readonly detail: string };
 
 export type SkillUndone =
-	| { readonly kind: 'removed' | 'none' | 'theirs' }
+	/** `shared`: left, since every instance shares it and this undid a named one's setup. */
+	| { readonly kind: 'removed' | 'none' | 'theirs' | 'shared' }
 	| { readonly kind: 'failed'; readonly detail: string };
 
 /** One agent, as setup or its undo found it. */
@@ -103,30 +105,31 @@ function serverSetUpLines(
 	const file = folderInWords(result.configFile, setup.home);
 	const name = AGENT_NAMES[result.agent];
 	const server = result.server;
+	const ours = serverNameOf(setup);
 	switch (server.kind) {
 		case 'added':
 			return [
-				`  - Added the MCP server diff-delver, in ${file}, for every folder you start ${name} in.`
+				`  - Added the MCP server ${ours}, in ${file}, for every folder you start ${name} in.`
 			];
 		case 'unchanged':
-			return ['  - The MCP server diff-delver was already set up the same way. Nothing changed.'];
+			return [`  - The MCP server ${ours} was already set up the same way. Nothing changed.`];
 		case 'replaced':
 			switch (result.agent) {
 				case 'claudeCode':
 					return [
-						`  - Replaced the MCP server diff-delver, in ${file}, which ran something else. It was:`,
+						`  - Replaced the MCP server ${ours}, in ${file}, which ran something else. It was:`,
 						...indented(server.before)
 					];
 				case 'codex':
 					return [
-						`  - Changed what the MCP server diff-delver runs, in ${file}, to this copy of diff delver; its other settings are kept. It was:`,
+						`  - Changed what the MCP server ${ours} runs, in ${file}, to this copy of diff delver; its other settings are kept. It was:`,
 						...indented(server.before)
 					];
 			}
 			break;
 		case 'elsewhere':
 			return [
-				`  - ${file} already names diff-delver, in a form setup does not change, so it is left as it is. To have setup's, take diff-delver out of it and run setup again, or make its entry this:`,
+				`  - ${file} already names ${ours}, in a form setup does not change, so it is left as it is. To have setup's, take ${ours} out of it and run setup again, or make its entry this:`,
 				...indented(codexConfigEntry(setup))
 			];
 		case 'failed':
@@ -135,7 +138,7 @@ function serverSetUpLines(
 				...(server.before === undefined
 					? []
 					: [
-							'    The MCP server diff-delver that ran something else was removed first. It was:',
+							`    The MCP server ${ours} that ran something else was removed first. It was:`,
 							...indented(server.before)
 						]),
 				...(result.agent === 'claudeCode'
@@ -229,19 +232,20 @@ function serverUndoneLines(
 ): string[] {
 	const file = folderInWords(result.configFile, setup.home);
 	const server = result.server;
+	const ours = serverNameOf(setup);
 	switch (server.kind) {
 		case 'removed':
-			return [`  - Removed the MCP server diff-delver, from ${file}.`];
+			return [`  - Removed the MCP server ${ours}, from ${file}.`];
 		case 'none':
-			return ['  - There was no MCP server diff-delver to remove.'];
+			return [`  - There was no MCP server ${ours} to remove.`];
 		case 'other':
 			return [
-				`  - The MCP server diff-delver, in ${file}, runs something other than this copy of diff delver, so setup did not add it here and it is left as it is. It runs:`,
+				`  - The MCP server ${ours}, in ${file}, runs something other than this copy of diff delver, so setup did not add it here and it is left as it is. It runs:`,
 				...indented(server.before)
 			];
 		case 'elsewhere':
 			return [
-				`  - ${file} names diff-delver in a form setup does not change, so it is left as it is. Take it out of the file yourself if you want it gone.`
+				`  - ${file} names ${ours} in a form setup does not change, so it is left as it is. Take it out of the file yourself if you want it gone.`
 			];
 		case 'failed':
 			return [`  - The MCP server could not be removed: ${server.detail}`];
@@ -258,6 +262,10 @@ function skillUndoneLines(result: UndoResult & { found: true }, setup: AgentServ
 		case 'theirs':
 			return [
 				`  - ${file} was not put there by setup, so it is left as it is. Delete it yourself if you want it gone.`
+			];
+		case 'shared':
+			return [
+				`  - Left the skill, ${file}, which every instance of diff delver shares. diff-delver setup --undo, without --instance, takes it out.`
 			];
 		case 'failed':
 			return [`  - The skill could not be removed: ${result.skill.detail}`];

@@ -77,10 +77,40 @@ describe('the command line', () => {
 		});
 	});
 
+	it('reads the instance in both spellings, default among them, and never beside a data folder', () => {
+		expect(parseCommandLine(['--instance', 'my-copy', 'serve'])).toMatchObject({
+			ok: true,
+			value: { command: { kind: 'serve' }, instance: { kind: 'named', name: 'my-copy' } }
+		});
+		expect(parseCommandLine(['mcp', '--instance=default'])).toMatchObject({
+			ok: true,
+			value: { command: { kind: 'mcp' }, instance: { kind: 'default' } }
+		});
+		const said = (args: readonly string[]): string => {
+			const read = parseCommandLine(args);
+			return read.ok ? '' : describeCommandLineError(read.error);
+		};
+		expect(said(['--instance', 'My Copy'])).toBe(
+			'"My Copy" is no instance’s name. An instance’s name is lower-case letters, digits and hyphens, at most 32 of them, or default for the default instance.'
+		);
+		expect(said(['--instance'])).toBe(
+			'--instance needs a name after it, such as --instance my-copy, or default for the default instance.'
+		);
+		expect(said(['--instance', 'a', '--data-directory', '/data'])).toBe(
+			'--instance and --data-directory each choose where diff delver keeps its data, so give one or the other, not both.'
+		);
+	});
+
 	it('reads mcp, the shim agents start, with its options', () => {
 		expect(parseCommandLine(['mcp', '--no-open', '--data-directory', '/data'])).toEqual({
 			ok: true,
-			value: { command: { kind: 'mcp' }, noOpen: true, dataDirectory: '/data', tailscale: false }
+			value: {
+				command: { kind: 'mcp' },
+				noOpen: true,
+				dataDirectory: '/data',
+				instance: undefined,
+				tailscale: false
+			}
 		});
 		expect(parseCommandLine(['mcp', 'extra']).ok).toBe(false);
 		expect(HELP_TEXT).toMatch(/diff-delver mcp {13}For coding agents: an MCP server/);
@@ -136,6 +166,8 @@ describe('the command line', () => {
 			'stop',
 			'--no-open',
 			'--data-directory',
+			'--instance',
+			'DIFF_DELVER_INSTANCE',
 			'--help',
 			'--version'
 		]) {

@@ -1,26 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { parseAbsolutePath, type AbsolutePath } from '../absolute-path.tiny.ts';
 import { parsePortNumber } from '../port-number.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
-import { describeStablePortTaken, preferredPortFor, STABLE_PORT } from './stable-port.ts';
+import { parseInstanceName, type InstanceName } from '../instance-name.tiny.ts';
+import {
+	describeStablePortTaken,
+	namedInstancePort,
+	preferredPortFor,
+	STABLE_PORT
+} from './stable-port.ts';
 
-function path(text: string): AbsolutePath {
-	const parsed = parseAbsolutePath(text);
-	if (!parsed.ok) throw new Error('not a path');
+function named(text: string): InstanceName {
+	const parsed = parseInstanceName(text);
+	if (!parsed.ok) throw new Error('not a name');
 	return parsed.value;
 }
 
 describe('the port a daemon tries first', () => {
-	const machine = path('/home/someone/.local/share/diff-delver');
-
-	it('is 12321 for the machine’s default data folder', () => {
+	it('is 12321 for the default instance', () => {
 		expect(STABLE_PORT).toBe(12321);
-		expect(preferredPortFor(machine, machine)).toBe(STABLE_PORT);
+		expect(preferredPortFor({ kind: 'default' })).toBe(STABLE_PORT);
 	});
 
-	it('is any free one for another data folder, or when the machine has no default', () => {
-		expect(preferredPortFor(path('/tmp/journey-1/data'), machine)).toBeUndefined();
-		expect(preferredPortFor(machine, undefined)).toBeUndefined();
+	it('is any free one for a data folder given by itself', () => {
+		expect(preferredPortFor(undefined)).toBeUndefined();
+	});
+
+	it('is one of its own for a named instance, from its name, the same every time', () => {
+		expect(preferredPortFor({ kind: 'named', name: named('my-copy') })).toBe(
+			namedInstancePort(named('my-copy'))
+		);
+		expect(namedInstancePort(named('my-copy'))).toBe(namedInstancePort(named('my-copy')));
+		expect(namedInstancePort(named('my-copy'))).not.toBe(namedInstancePort(named('other')));
+		const ports = new Set<number>();
+		for (const name of ['a', 'b', 'main', 'feature-x', 'x'.repeat(32), '0', 'my-copy']) {
+			const taken = namedInstancePort(named(name));
+			expect(taken).toBeGreaterThanOrEqual(12322);
+			expect(taken).toBeLessThanOrEqual(12999);
+			ports.add(taken);
+		}
+		expect(ports.size).toBeGreaterThan(1);
 	});
 
 	it('says which port it took instead, and why', () => {

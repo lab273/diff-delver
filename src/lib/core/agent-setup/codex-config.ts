@@ -1,6 +1,7 @@
 /**
  * diff delver's entry in Codex's `config.toml`, changed by `diff-delver setup`
- * as a person would change it by hand: the `[mcp_servers.diff-delver]` table,
+ * as a person would change it by hand: the `[mcp_servers.diff-delver]` table
+ * (or a named instance's, `[mcp_servers.diff-delver-<name>]`),
  * and any table under it, is found, compared, replaced or removed, and every
  * other byte of the file is kept as it was. Nothing else is read or rewritten,
  * so the file's comments, order and spacing stay the person's.
@@ -245,8 +246,6 @@ function startsWith(path: readonly string[], prefix: readonly string[]): boolean
 	return prefix.every((key, i) => path[i] === key);
 }
 
-const OUR_TABLE = ['mcp_servers', SERVER_NAME] as const;
-
 /** The program and arguments an MCP server entry runs. */
 export interface ServerCommand {
 	readonly command: string;
@@ -285,7 +284,8 @@ export type CodexEntry =
  * it (`[mcp_servers.diff-delver.env]`) that follows it; blank lines and comments
  * after that belong to what comes next.
  */
-export function findCodexEntry(text: string): CodexEntry {
+export function findCodexEntry(text: string, name: string = SERVER_NAME): CodexEntry {
+	const OUR_TABLE: readonly string[] = ['mcp_servers', name];
 	const lines = scan(text);
 	let table: readonly string[] = [];
 	let first: number | undefined;
@@ -422,8 +422,13 @@ function shown(text: string): string {
  * something else, its `command` and `args` put in place of that table's, so
  * its other settings stay.
  */
-export function addCodexEntry(text: string, entry: string, runs: ServerCommand): CodexChange {
-	const found = findCodexEntry(text);
+export function addCodexEntry(
+	text: string,
+	entry: string,
+	runs: ServerCommand,
+	name: string = SERVER_NAME
+): CodexChange {
+	const found = findCodexEntry(text, name);
 	const eol = lineEndingOf(text);
 	switch (found.kind) {
 		case 'elsewhere':
@@ -473,8 +478,12 @@ export type CodexRemoval =
  * table goes, with the one blank line that setup put before it when nothing
  * follows it, so a file set up and then undone is as it was.
  */
-export function removeCodexEntry(text: string, runs: ServerCommand): CodexRemoval {
-	const found = findCodexEntry(text);
+export function removeCodexEntry(
+	text: string,
+	runs: ServerCommand,
+	name: string = SERVER_NAME
+): CodexRemoval {
+	const found = findCodexEntry(text, name);
 	switch (found.kind) {
 		case 'none':
 		case 'elsewhere':

@@ -49,7 +49,7 @@ export interface TailnetFacts {
 export type TailscaleProblem =
 	/** Serving on the tailnet is offered only on Linux so far. */
 	| { readonly kind: 'not-offered'; readonly platform: Platform }
-	/** Only the daemon of the machine's default data folder may serve there. */
+	/** Only the daemon of the default instance, the machine's default data folder, may serve there (DESIGN 3.3). */
 	| { readonly kind: 'not-default-folder' }
 	/** There is no `tailscale` command. */
 	| { readonly kind: 'not-installed' }
@@ -247,7 +247,7 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 			);
 		case 'not-default-folder':
 			return reviewerMessage(
-				'Only diff delver’s default data folder can be served on your tailnet, since only its diff delver keeps the same address, and this command uses another. Run it without --data-directory, and with DIFF_DELVER_DATA_DIRECTORY not set.'
+				'Only diff delver’s default instance can be served on your tailnet, at the one address there, and this command uses another instance or data folder. Run it with --instance default, or without --instance and --data-directory and with DIFF_DELVER_INSTANCE and DIFF_DELVER_DATA_DIRECTORY not set.'
 			);
 		case 'not-installed':
 			return reviewerMessage(

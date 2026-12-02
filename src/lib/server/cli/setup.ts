@@ -34,6 +34,7 @@ import { z } from 'zod';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import {
 	SERVER_NAME,
+	serverNameOf,
 	serverWords,
 	type AgentServerSetup
 } from '#lib/core/agent-setup/agent-server.ts';
@@ -225,7 +226,8 @@ type ClaudeEntry =
  */
 async function claudeEntry(
 	settings: AbsolutePath,
-	home: AbsolutePath | undefined
+	home: AbsolutePath | undefined,
+	name: string
 ): Promise<ClaudeEntry> {
 	let text: string | undefined;
 	try {
@@ -241,7 +243,7 @@ async function claudeEntry(
 		return { kind: 'unreadable' };
 	}
 	const parsed = ClaudeSettingsSchema.safeParse(json);
-	const entry = parsed.success ? parsed.data.mcpServers?.[SERVER_NAME] : undefined;
+	const entry = parsed.success ? parsed.data.mcpServers?.[name] : undefined;
 	if (entry === undefined) return { kind: 'none' };
 	const command = ClaudeEntrySchema.safeParse(entry);
 	if (command.success && (command.data.type === undefined || command.data.type === 'stdio')) {
@@ -276,23 +278,29 @@ const ADD = (setup: AgentServerSetup): string[] => [
 	'add',
 	'--scope',
 	'user',
-	SERVER_NAME,
+	serverNameOf(setup),
 	'--',
 	...serverWords(setup)
 ];
-const REMOVE = ['mcp', 'remove', '--scope', 'user', SERVER_NAME];
+const REMOVE = (setup: AgentServerSetup): string[] => [
+	'mcp',
+	'remove',
+	'--scope',
+	'user',
+	serverNameOf(setup)
+];
 
 async function claudeServer(
 	claude: AbsolutePath,
 	settings: AbsolutePath,
 	setup: AgentServerSetup
 ): Promise<ServerSetUp> {
-	const now = await claudeEntry(settings, setup.home);
+	const now = await claudeEntry(settings, setup.home, serverNameOf(setup));
 	if (now.kind === 'unreadable')
 		return { kind: 'failed', detail: unreadable(settings, setup.home) };
 	if (now.kind === 'command' && sameCommand(now.runs, ours(setup))) return { kind: 'unchanged' };
 	if (now.kind !== 'none') {
-		const removed = await runAgent(claude, REMOVE, setup.home);
+		const removed = await runAgent(claude, REMOVE(setup), setup.home);
 		if (removed !== undefined) return { kind: 'failed', detail: removed };
 	}
 	const added = await runAgent(claude, ADD(setup), setup.home);
@@ -310,7 +318,7 @@ async function claudeServerUndo(
 	settings: AbsolutePath,
 	setup: AgentServerSetup
 ): Promise<ServerUndone> {
-	const now = await claudeEntry(settings, setup.home);
+	const now = await claudeEntry(settings, setup.home, serverNameOf(setup));
 	switch (now.kind) {
 		case 'none':
 			return { kind: 'none' };
@@ -320,7 +328,7 @@ async function claudeServerUndo(
 			return { kind: 'other', before: now.shown };
 		case 'command': {
 			if (!sameCommand(now.runs, ours(setup))) return { kind: 'other', before: now.shown };
-			const removed = await runAgent(claude, REMOVE, setup.home);
+			const removed = await runAgent(claude, REMOVE(setup), setup.home);
 			return removed === undefined ? { kind: 'removed' } : { kind: 'failed', detail: removed };
 		}
 	}
@@ -332,7 +340,8 @@ async function codexServer(codexHome: AbsolutePath, setup: AgentServerSetup): Pr
 		const change = addCodexEntry(
 			(await readIfThere(file)) ?? '',
 			codexConfigEntry(setup),
-			ours(setup)
+			ours(setup),
+			serverNameOf(setup)
 		);
 		switch (change.kind) {
 			case 'unchanged':
@@ -358,7 +367,7 @@ async function codexServerUndo(
 	try {
 		const text = await readIfThere(file);
 		if (text === undefined) return { kind: 'none' };
-		const removal = removeCodexEntry(text, ours(setup));
+		const removal = removeCodexEntry(text, ours(setup), serverNameOf(setup));
 		switch (removal.kind) {
 			case 'none':
 			case 'elsewhere':
@@ -403,6 +412,14 @@ async function removeSkill(file: AbsolutePath): Promise<SkillUndone> {
 	} catch (error) {
 		return { kind: 'failed', detail: problem(error) };
 	}
+}
+
+/**
+ * The skill is the same for every instance, so undoing a named instance's
+ * setup leaves it for the others; the default instance's undo takes it out.
+ */
+async function removeSkillOf(file: AbsolutePath, setup: AgentServerSetup): Promise<SkillUndone> {
+	return setup.instance === undefined ? removeSkill(file) : { kind: 'shared' };
 }
 
 /** Sets up every agent found, Claude Code then Codex, each whatever became of the other. */
@@ -454,7 +471,7 @@ export async function undoAgents(
 					configFile: places.claudeSettings,
 					skillFile: places.claudeSkill,
 					server: await claudeServerUndo(places.claude, places.claudeSettings, setup),
-					skill: await removeSkill(places.claudeSkill)
+					skill: await removeSkillOf(places.claudeSkill, setup)
 				},
 		!places.codexFound
 			? { agent: 'codex', found: false, configFile: path(join(places.codexHome, 'config.toml')) }
@@ -464,7 +481,7 @@ export async function undoAgents(
 					configFile: path(join(places.codexHome, 'config.toml')),
 					skillFile: codexSkill,
 					server: await codexServerUndo(places.codexHome, setup),
-					skill: await removeSkill(codexSkill)
+					skill: await removeSkillOf(codexSkill, setup)
 				}
 	];
 }

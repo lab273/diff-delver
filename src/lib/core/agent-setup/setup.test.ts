@@ -24,11 +24,13 @@ function path(text: string): AbsolutePath {
 }
 
 const release: AgentServerSetup = {
+	instance: undefined,
 	copy: { kind: 'release' },
 	dataDirectory: undefined,
 	home: path('/home/r')
 };
 const build: AgentServerSetup = {
+	instance: undefined,
 	copy: {
 		kind: 'build',
 		entry: path('/home/r/src/diff-delver/bin/diff-delver.js'),

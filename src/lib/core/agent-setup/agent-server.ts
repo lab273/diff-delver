@@ -11,6 +11,8 @@
  *   the daemon the page is on. Its program is the Node the daemon runs on,
  *   by its whole path: the `node` an agent finds first may be another, such
  *   as an older one under a version manager, which the build would refuse.
+ * - A named instance (DESIGN 3.3) is named with `--instance`, and its server
+ *   is `diff-delver-<name>`, so it sits beside the default instance's.
  * - A data folder that is not this machine's default is named with
  *   `--data-directory`, or the agent's server would start a second daemon on
  *   the default folder and never see the person's Delves.
@@ -22,6 +24,7 @@
  */
 import type { AbsolutePath } from '../absolute-path.tiny.ts';
 import type { CodeVersion } from '../code-version.tiny.ts';
+import type { InstanceName } from '../instance-name.tiny.ts';
 import { releaseOfCodeVersion } from '../release-version.tiny.ts';
 import { shellCommand } from './shell-words.ts';
 import { textToCopy, type TextToCopy } from './text-to-copy.tiny.ts';
@@ -30,7 +33,7 @@ import { textToCopy, type TextToCopy } from './text-to-copy.tiny.ts';
 export const RELEASE_ADDRESS =
 	'https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz';
 
-/** The name an agent knows the server by. */
+/** The name an agent knows the default instance's server by, and the skill's. */
 export const SERVER_NAME = 'diff-delver';
 
 /** Which copy of diff delver is running, as far as running it again goes. */
@@ -64,7 +67,9 @@ export function copyOf(
 
 export interface AgentServerSetup {
 	readonly copy: RunningCopy;
-	/** The daemon's data folder when it is not this machine's default, and undefined when it is. */
+	/** The named instance, or undefined for the default instance and a data folder given by itself. */
+	readonly instance: InstanceName | undefined;
+	/** The daemon's data folder when it is neither an instance's nor this machine's default, else undefined. */
 	readonly dataDirectory: AbsolutePath | undefined;
 	/** The person's home folder, which shortens what is pasted into a terminal. */
 	readonly home: AbsolutePath | undefined;
@@ -78,12 +83,46 @@ export function dataDirectoryToName(
 	return dataDirectory === machineDefault ? undefined : dataDirectory;
 }
 
+/**
+ * The instance or data folder to name, from where a command keeps its data:
+ * a named instance by its name, the default instance by nothing, and a data
+ * folder given by itself by its path unless it is the machine's default.
+ */
+export function namedIn(
+	where: {
+		readonly dataDirectory: AbsolutePath;
+		readonly instance:
+			| { readonly kind: 'default' }
+			| { readonly kind: 'named'; readonly name: InstanceName }
+			| undefined;
+	},
+	machineDefault: AbsolutePath | undefined
+): Pick<AgentServerSetup, 'instance' | 'dataDirectory'> {
+	if (where.instance?.kind === 'named')
+		return { instance: where.instance.name, dataDirectory: undefined };
+	if (where.instance?.kind === 'default') return { instance: undefined, dataDirectory: undefined };
+	return {
+		instance: undefined,
+		dataDirectory: dataDirectoryToName(where.dataDirectory, machineDefault)
+	};
+}
+
+/** The name an agent knows this instance's server by: `diff-delver`, or `diff-delver-<name>`. */
+export function serverNameOf(setup: Pick<AgentServerSetup, 'instance'>): string {
+	return setup.instance === undefined ? SERVER_NAME : `${SERVER_NAME}-${setup.instance}`;
+}
+
 /** A command of this copy on its data folder, its program and arguments each exact. */
 export function commandWords(
 	setup: AgentServerSetup,
 	command: 'mcp' | 'setup'
 ): readonly [string, ...string[]] {
-	const data = setup.dataDirectory === undefined ? [] : ['--data-directory', setup.dataDirectory];
+	const data =
+		setup.instance !== undefined
+			? ['--instance', setup.instance]
+			: setup.dataDirectory === undefined
+				? []
+				: ['--data-directory', setup.dataDirectory];
 	switch (setup.copy.kind) {
 		case 'release':
 			return ['npx', '--yes', RELEASE_ADDRESS, command, ...data];
@@ -116,7 +155,7 @@ export function setupCommand(setup: AgentServerSetup, undo = false): TextToCopy 
 export function claudeCodeCommand(setup: AgentServerSetup): TextToCopy {
 	return textToCopy(
 		shellCommand(
-			['claude', 'mcp', 'add', '--scope', 'user', SERVER_NAME, '--', ...serverWords(setup)],
+			['claude', 'mcp', 'add', '--scope', 'user', serverNameOf(setup), '--', ...serverWords(setup)],
 			setup.home
 		)
 	);
@@ -132,7 +171,7 @@ export function codexConfigEntry(setup: AgentServerSetup): TextToCopy {
 	const [command, ...args] = serverWords(setup);
 	return textToCopy(
 		[
-			`[mcp_servers.${SERVER_NAME}]`,
+			`[mcp_servers.${serverNameOf(setup)}]`,
 			`command = ${toml(command)}`,
 			`args = [${args.map(toml).join(', ')}]`
 		].join('\n')

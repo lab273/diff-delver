@@ -13,6 +13,7 @@ export const load: LayoutServerLoad = ({ locals, request, depends }) => {
 		canReview: canReview(locals.daemon, request),
 		daemonVersion: locals.daemon.version,
 		build: locals.daemon.build,
+		instance: locals.daemon.instance,
 		now: locals.daemon.clock.now()
 	};
 };

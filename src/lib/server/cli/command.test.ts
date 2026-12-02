@@ -337,4 +337,30 @@ describe('the diff-delver command', () => {
 		expect(extra.code).toBe(2);
 		expect(extra.stderr).toMatch(/^diff-delver choose did not expect "main" after it/);
 	});
+
+	it('uses a named instance’s own data folder, says which it is, and never takes one beside a data folder', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		const data = await tempDirectory();
+		// The machine's default data folder is the test's: XDG_DATA_HOME names where it is.
+		const home = { XDG_DATA_HOME: data };
+		const stopped = await run(['stop', '--instance', 'my-copy'], repo.dir, who, home);
+		expect(stopped).toEqual({
+			code: 0,
+			stdout:
+				'Instance my-copy of diff delver, apart from your usual one.\ndiff delver is not running.\n',
+			stderr: ''
+		});
+		const variable = await run(['stop'], repo.dir, who, {
+			...home,
+			DIFF_DELVER_INSTANCE: 'from-env'
+		});
+		expect(variable.stdout).toMatch(/^Instance from-env of diff delver/);
+		const both = await run(['stop', '--instance', 'x', '--data-directory', data], repo.dir, who);
+		expect(both.code).toBe(2);
+		expect(both.stderr).toMatch(/^--instance and --data-directory each choose/);
+		const bad = await run(['stop'], repo.dir, who, { ...home, DIFF_DELVER_INSTANCE: 'Not One' });
+		expect(bad.code).toBe(1);
+		expect(bad.stderr).toMatch(/^DIFF_DELVER_INSTANCE is set to "Not One"/);
+	});
 });

@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../absolute-path.tiny.ts';
 import { parseCodeVersion, type CodeVersion } from '../code-version.tiny.ts';
+import { parseInstanceName } from '../instance-name.tiny.ts';
 import { parseReportId } from '../report-id.tiny.ts';
 import { reviewerMessage } from '../reviewer-message.tiny.ts';
 import {
@@ -11,7 +12,9 @@ import {
 	dataDirectoryToName,
 	plainServerCommand,
 	serverWords,
-	type AgentServerSetup
+	type AgentServerSetup,
+	namedIn,
+	setupCommand
 } from './agent-server.ts';
 import { folderInWords, shellCommand, shellPath, shellWord } from './shell-words.ts';
 import { goToFolderCommand, sortRequest } from './sort-request.ts';
@@ -150,6 +153,7 @@ describe('the data folder a command names', () => {
 
 describe('the command that gives an agent this diff delver', () => {
 	const release: AgentServerSetup = {
+		instance: undefined,
 		copy: { kind: 'release' },
 		dataDirectory: undefined,
 		home: path('/home/reviewer')
@@ -217,8 +221,42 @@ describe('the command that gives an agent this diff delver', () => {
 		);
 	});
 
+	it('names a named instance after mcp, and its server after it, beside the default one’s', () => {
+		const instance = parseInstanceName('my-copy');
+		if (!instance.ok) throw new Error('no name');
+		const named: AgentServerSetup = { ...release, instance: instance.value };
+		expect(serverWords(named)).toEqual(['npx', '--yes', RELEASE, 'mcp', '--instance', 'my-copy']);
+		expect(claudeCodeCommand(named)).toBe(
+			`claude mcp add --scope user diff-delver-my-copy -- npx --yes ${RELEASE} mcp --instance my-copy`
+		);
+		expect(codexConfigEntry(named)).toBe(
+			[
+				'[mcp_servers.diff-delver-my-copy]',
+				'command = "npx"',
+				`args = ["--yes", "${RELEASE}", "mcp", "--instance", "my-copy"]`
+			].join('\n')
+		);
+		expect(setupCommand(named, true)).toBe(`npx --yes ${RELEASE} setup --instance my-copy --undo`);
+		const machine = path('/home/reviewer/.local/share/diff-delver');
+		expect(
+			namedIn(
+				{ dataDirectory: path('/x'), instance: { kind: 'named', name: instance.value } },
+				machine
+			)
+		).toEqual({ instance: 'my-copy', dataDirectory: undefined });
+		expect(namedIn({ dataDirectory: machine, instance: { kind: 'default' } }, machine)).toEqual({
+			instance: undefined,
+			dataDirectory: undefined
+		});
+		expect(namedIn({ dataDirectory: path('/x'), instance: undefined }, machine)).toEqual({
+			instance: undefined,
+			dataDirectory: '/x'
+		});
+	});
+
 	it('pastes odd folders as themselves: spaces, quotes, and what a shell would run', () => {
 		const odd: AgentServerSetup = {
+			instance: undefined,
 			copy: {
 				kind: 'build',
 				entry: path('/srv/it\'s "mine"/$(reboot)/bin/diff-delver.js'),

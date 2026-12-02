@@ -32,7 +32,7 @@
 	const daemon = provideDaemonWatch();
 
 	/** Which build is running, by the daemon's clock, so it reads the same on every run of a journey. */
-	const build = $derived(describeBuild(data.build, data.now));
+	const build = $derived(describeBuild(data.build, data.now, data.instance));
 
 	/** The Delve the page is of, when it is a Delve's page: there the panel that opens another is drawn. */
 	const delve = $derived.by(() => {

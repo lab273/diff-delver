@@ -10,6 +10,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { AgentServerSetup } from '#lib/core/agent-setup/agent-server.ts';
 import type { BuildIdentity } from '#lib/core/build-identity.ts';
+import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { AgentActivity } from '#lib/core/daemon/agent-activity.ts';
 import type { StopReason } from '#lib/core/daemon/stop-reason.ts';
@@ -34,6 +35,8 @@ export interface DaemonContext {
 	readonly version: CodeVersion;
 	/** Which build this is, for the header of every page (`core/build-identity.ts`). */
 	readonly build: BuildIdentity;
+	/** The named instance this daemon serves, for the header of every page; undefined for the default one (DESIGN 3.3). */
+	readonly instance: InstanceName | undefined;
 	/** How an agent is given this daemon as its MCP server: this copy, on this data folder. */
 	readonly agentSetup: AgentServerSetup;
 	/** The agents this daemon has heard from, which it remembers only while it runs. */

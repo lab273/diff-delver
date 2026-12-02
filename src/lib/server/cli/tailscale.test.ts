@@ -401,7 +401,7 @@ describe('diff-delver --tailscale', () => {
 			standIn
 		);
 		expect(ran.code).toBe(0);
-		expect(ran.stdout).toContain('Only diff delver’s default data folder can be served');
+		expect(ran.stdout).toContain('Only diff delver’s default instance can be served');
 		expect(ran.stdout).toContain('Open this in your browser:');
 		expect(await standIn.calls()).toEqual([]);
 	});

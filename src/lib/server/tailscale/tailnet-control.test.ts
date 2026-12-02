@@ -741,7 +741,7 @@ describe('serving on the tailnet through Tailscale', () => {
 			const notDefault = value(await clientOf(other).changeTailnet(true));
 			expect(notDefault).toMatchObject({ kind: 'refused', stillOn: false });
 			if (notDefault.kind !== 'refused') throw new Error(notDefault.kind);
-			expect(notDefault.reason).toContain('default data folder');
+			expect(notDefault.reason).toContain('default instance');
 			await other.stop();
 			const elsewhere = await start({
 				tailscale: { command: standIn.command, account: testAccount(), platform: 'darwin' }

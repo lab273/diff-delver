@@ -9,6 +9,7 @@ import type { GitHubAccess } from '#lib/server/sources/github/index.ts';
 import { request as httpRequest } from 'node:http';
 import { onTestFinished } from 'vitest';
 import { ApiClient } from '#lib/api/client.ts';
+import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
 import { parseCodeVersion, type CodeVersion } from '#lib/core/code-version.tiny.ts';
@@ -71,6 +72,8 @@ export interface TestDaemonOptions {
 	 * the app reading a request otherwise than its listener did.
 	 */
 	readonly app?: (built: AppHandler) => AppHandler;
+	/** The named instance the daemon serves (DESIGN 3.3); by default none. */
+	readonly instance?: InstanceName;
 }
 
 /** Starts a daemon, or says why it could not; one that starts is stopped when the test finishes. */
@@ -96,6 +99,7 @@ export async function tryStartDaemon(
 		...(options.preferredPort === undefined ? {} : { preferredPort: options.preferredPort }),
 		...(options.log === undefined ? {} : { log: options.log }),
 		...(options.tailnet === undefined ? {} : { tailnet: options.tailnet }),
+		...(options.instance === undefined ? {} : { instance: options.instance }),
 		// Never the machine's Tailscale: a stand-in's, or none at all.
 		tailscale: options.tailscale ?? { command: NO_TAILSCALE }
 	});

@@ -420,7 +420,7 @@
 	 */
 	const loadedDelve = $derived(data.loaded);
 	/** Which build is running, for the bar. */
-	const build = $derived(describeBuild(data.build, data.now));
+	const build = $derived(describeBuild(data.build, data.now, data.instance));
 	const viewer = $derived.by(() => {
 		if (!loadedDelve.ok) return undefined;
 		const initial = loadedDelve.value;

@@ -53,6 +53,7 @@ import { readLockfile, removeLockfileIf, type Lock } from './lockfile.ts';
 import { clientFor, probeLock } from './probe.ts';
 import { versionOfLine } from '#lib/core/cli/version-line.ts';
 import { logEntry } from '#lib/core/daemon/log-line.ts';
+import type { Instance } from '#lib/core/instance.ts';
 import { systemClock } from '../system.ts';
 import {
 	daemonStartFor,
@@ -373,7 +374,12 @@ export async function ensureDaemon(
 	dataDirectory: AbsolutePath,
 	version: CodeVersion,
 	entry: string,
-	options: { readonly start?: DaemonStart } = {}
+	options: {
+		/** How to start a daemon, when one is started; `daemonStartFor` decides by default. */
+		readonly start?: DaemonStart;
+		/** The instance whose data folder it is, or undefined for one given by itself (DESIGN 3.3). */
+		readonly instance?: Instance | undefined;
+	} = {}
 ): Promise<Result<Launched, LaunchError>> {
 	let found: FoundDaemon = { kind: 'own' };
 	/** The daemon this call started, if it started one. */
@@ -418,7 +424,7 @@ export async function ensureDaemon(
 		const started = await spawnDaemon(
 			dataDirectory,
 			entry,
-			options.start ?? (await daemonStartFor(dataDirectory))
+			options.start ?? (await daemonStartFor(dataDirectory, options.instance))
 		);
 		if (!started.ok) return started;
 		spawned = started.value.pid;

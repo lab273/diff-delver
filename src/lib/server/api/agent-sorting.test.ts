@@ -241,6 +241,7 @@ describe('the sentence the page gives, pasted to an agent', () => {
 		const info = value(await client.daemonInfo());
 		expect(found.connect.claudeCode).toBe(
 			claudeCodeCommand({
+				instance: undefined,
 				copy: copyOf(info.version, absolutePath(BUILT_COMMAND), absolutePath(process.execPath)),
 				dataDirectory: data,
 				// The daemon's home folder is the test reviewer's, never the machine's.

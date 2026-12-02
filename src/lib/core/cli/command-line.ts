@@ -3,6 +3,7 @@
  * asks a question: a command that cannot be read says what was wrong and how to
  * see what the command can do.
  */
+import { INSTANCE_NAMES, INSTANCE_VARIABLE, parseInstance, type Instance } from '../instance.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { parseGitSourceSpec } from '../sources/git-source-spec.ts';
@@ -34,6 +35,8 @@ export interface Invocation {
 	readonly noOpen: boolean;
 	/** The data folder as given, relative to the folder the command runs in, or undefined for the default. */
 	readonly dataDirectory: string | undefined;
+	/** The instance `--instance` names (DESIGN 3.3), or undefined when it is not given. */
+	readonly instance: Instance | undefined;
 	/** Serve on the person's tailnet too, from now on (`--tailscale`, DESIGN 9.2). */
 	readonly tailscale: boolean;
 }
@@ -55,6 +58,9 @@ export type CommandLineError =
 			readonly argument: string;
 	  }
 	| { readonly kind: 'MissingOptionValue'; readonly option: string }
+	/** `--instance` with what is no instance's name. */
+	| { readonly kind: 'InvalidInstance'; readonly given: string }
+	| { readonly kind: 'InstanceWithDataDirectory' }
 	/** `--undo` with a command other than setup. */
 	| { readonly kind: 'UndoWithoutSetup' }
 	/** `--tailscale` with a command that opens nothing. */
@@ -80,6 +86,7 @@ const COMMANDS = [
 export function parseCommandLine(args: readonly string[]): Result<Invocation, CommandLineError> {
 	let noOpen = false;
 	let dataDirectory: string | undefined;
+	let instanceGiven: string | undefined;
 	let help = false;
 	let version = false;
 	let undo = false;
@@ -117,6 +124,17 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 			const given = arg.slice('--data-directory='.length);
 			if (given === '') return err({ kind: 'MissingOptionValue', option: '--data-directory' });
 			dataDirectory = given;
+		} else if (arg === '--instance') {
+			const next = args[i + 1];
+			if (next === undefined || next === '') {
+				return err({ kind: 'MissingOptionValue', option: arg });
+			}
+			instanceGiven = next;
+			i += 1;
+		} else if (arg.startsWith('--instance=')) {
+			const given = arg.slice('--instance='.length);
+			if (given === '') return err({ kind: 'MissingOptionValue', option: '--instance' });
+			instanceGiven = given;
 		} else if (words[0] === 'open' && words.length === 1 && parseGitSourceSpec(arg).ok) {
 			// `diff-delver open --staged`: a source that looks like an option.
 			words.push(arg);
@@ -124,8 +142,15 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 			return err({ kind: 'UnknownOption', option: arg });
 		}
 	}
+	let instance: Instance | undefined;
+	if (instanceGiven !== undefined) {
+		const parsed = parseInstance(instanceGiven);
+		if (!parsed.ok) return err({ kind: 'InvalidInstance', given: instanceGiven });
+		if (dataDirectory !== undefined) return err({ kind: 'InstanceWithDataDirectory' });
+		instance = parsed.value;
+	}
 	const done = (command: Command): Result<Invocation, CommandLineError> =>
-		ok({ command, noOpen, dataDirectory, tailscale });
+		ok({ command, noOpen, dataDirectory, instance, tailscale });
 	if (help) return done({ kind: 'help' });
 	if (version) return done({ kind: 'version' });
 
@@ -214,7 +239,15 @@ export function describeCommandLineError(error: CommandLineError): ReviewerMessa
 			return reviewerMessage(describeExtraArgument(error.command, error.argument));
 		case 'MissingOptionValue':
 			return reviewerMessage(
-				`${error.option} needs a folder after it, such as ${error.option} ~/diff-delver-data.`
+				error.option === '--instance'
+					? '--instance needs a name after it, such as --instance my-copy, or default for the default instance.'
+					: `${error.option} needs a folder after it, such as ${error.option} ~/diff-delver-data.`
+			);
+		case 'InvalidInstance':
+			return reviewerMessage(`"${error.given}" is no instance’s name. ${INSTANCE_NAMES}`);
+		case 'InstanceWithDataDirectory':
+			return reviewerMessage(
+				'--instance and --data-directory each choose where diff delver keeps its data, so give one or the other, not both.'
 			);
 		case 'UndoWithoutSetup':
 			return reviewerMessage(
@@ -270,6 +303,13 @@ Options:
                               tailnet, too, from now on, so your other devices
                               can open it. With diff-delver alone or a command
                               that opens something.
+  --instance <name>           Use a diff delver of its own, apart from your
+                              usual one, with its own data and address: run
+                              the same command with the same name to come back
+                              to it. Names are lower-case letters, digits and
+                              hyphens; default is the usual one. The
+                              ${INSTANCE_VARIABLE} environment variable does
+                              the same.
   --data-directory <folder>   Keep diff delver's data in this folder. The
                               ${DATA_DIRECTORY_VARIABLE} environment variable does
                               the same.

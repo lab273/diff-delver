@@ -221,6 +221,54 @@ describe('diff-delver setup', () => {
 		expect(await text(join(on.bin, 'codex.log'))).toBeUndefined();
 	});
 
+	it('gives a named instance a server of its own beside the default one’s, and undo takes out only that', async () => {
+		const on = await machine(['claude', 'codex']);
+		const env = { ...on.env, DIFF_DELVER_INSTANCE: 'default' };
+		const plain = await setup({ ...on, env });
+		expect(plain.code).toBe(0);
+		const named = await setup(on, ['--instance', 'my-copy']);
+		expect(named.stderr).toBe('');
+		expect(named.code).toBe(0);
+		expect(named.stdout).toContain(
+			'Claude Code:\n  - Added the MCP server diff-delver-my-copy, in ~/.claude.json'
+		);
+		expect(named.stdout).toContain('setup --instance my-copy --undo');
+		const mine = [process.execPath, BUILT_COMMAND, 'mcp', '--instance', 'my-copy'];
+		expect((await claudeCalls(on)).at(-1)).toEqual([
+			'mcp',
+			'add',
+			'--scope',
+			'user',
+			'diff-delver-my-copy',
+			'--',
+			...mine
+		]);
+		const config = await text(join(on.home, '.codex', 'config.toml'));
+		expect(config).toContain('[mcp_servers.diff-delver]\n');
+		expect(config).toContain(
+			`[mcp_servers.diff-delver-my-copy]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${mine
+				.slice(1)
+				.map((arg) => JSON.stringify(arg))
+				.join(', ')}]\n`
+		);
+
+		const undone = await setup(on, ['--instance', 'my-copy', '--undo']);
+		expect(undone.code).toBe(0);
+		expect(undone.stdout).toContain(
+			'Removed the MCP server diff-delver-my-copy, from ~/.claude.json.'
+		);
+		expect(undone.stdout).toContain(
+			'Left the skill, ~/.claude/skills/diff-delver/SKILL.md, which every instance of diff delver shares.'
+		);
+		expect(await claudeServer(on)).toBeDefined();
+		const after = await text(join(on.home, '.codex', 'config.toml'));
+		expect(after).toContain('[mcp_servers.diff-delver]\n');
+		expect(after).not.toContain('diff-delver-my-copy');
+		expect(await text(join(on.home, '.claude', 'skills', 'diff-delver', 'SKILL.md'))).toContain(
+			SKILL_MARK
+		);
+	});
+
 	it('replaces an entry that runs something else, saying what it ran, keeps Codex’s other settings and CRLF, and leaves a skill saved by hand', async () => {
 		const on = await machine(['claude', 'codex']);
 		await writeFile(

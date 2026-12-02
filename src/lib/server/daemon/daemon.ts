@@ -40,6 +40,7 @@
 import type { GitHubAccess } from '../sources/github/index.ts';
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
+import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import {
 	copyOf,
@@ -182,6 +183,12 @@ export interface DaemonOptions {
 	 * stand-in's command and their own account.
 	 */
 	readonly tailscale?: TailscaleOptions;
+	/**
+	 * The named instance this daemon serves (DESIGN 3.3), which its pages, its
+	 * log and how an agent is given it name; undefined for the default instance
+	 * and for a data folder given by itself.
+	 */
+	readonly instance?: InstanceName | undefined;
 }
 
 export interface MachineFacts {
@@ -197,14 +204,19 @@ export interface MachineFacts {
 
 /** How an agent is given the daemon that `options` describe. */
 export function agentSetupOf(
-	options: Pick<DaemonOptions, 'dataDirectory' | 'version' | 'machine'>
+	options: Pick<DaemonOptions, 'dataDirectory' | 'version' | 'machine' | 'instance'>
 ): AgentServerSetup {
 	return {
 		copy: copyOf(options.version, options.machine?.entry, options.machine?.node),
-		dataDirectory: dataDirectoryToName(
-			options.dataDirectory,
-			options.machine?.defaultDataDirectory
-		),
+		...(options.instance === undefined
+			? {
+					instance: undefined,
+					dataDirectory: dataDirectoryToName(
+						options.dataDirectory,
+						options.machine?.defaultDataDirectory
+					)
+				}
+			: { instance: options.instance, dataDirectory: undefined }),
 		home: options.machine?.home
 	};
 }
@@ -698,6 +710,7 @@ export async function startDaemon(
 		log,
 		version: options.version,
 		build: options.build ?? { release: releaseOfCodeVersion(options.version), commit: undefined },
+		instance: options.instance,
 		agentSetup: agentSetupOf(options),
 		agents,
 		entryCode,

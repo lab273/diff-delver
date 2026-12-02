@@ -11,7 +11,8 @@ import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
-import { parseServiceUnit, type ServiceUnit } from '#lib/core/daemon/service-unit.tiny.ts';
+import type { ServiceUnit } from '#lib/core/daemon/service-unit.tiny.ts';
+import { instanceWord, serviceUnitOf, type Instance } from '#lib/core/instance.ts';
 import {
 	passedVariables,
 	serviceCommandLine,
@@ -19,7 +20,6 @@ import {
 	type ServiceStart
 } from '#lib/core/daemon/user-service.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { machineDataDirectory } from '../store/index.ts';
 
 async function exists(path: string, mode: number): Promise<boolean> {
 	return access(path, mode).then(
@@ -142,22 +142,22 @@ export type DaemonStart =
 			readonly systemd: SystemdCommands;
 	  };
 
-/** The service the daemon of the machine's default data folder runs as. */
-function defaultUnit(): ServiceUnit {
-	const unit = parseServiceUnit('diff-delver');
-	if (!unit.ok) throw new Error('The default service has no name.');
-	return unit.value;
-}
-
 /**
  * How the daemon of `dataDirectory` is started: the one place that decides,
- * by `startWayFor`, which `NO_SERVICE_VARIABLE` turns off for the tests.
+ * by `startWayFor`, which `NO_SERVICE_VARIABLE` turns off for the tests. An
+ * instance's daemon may be a service, named after it, and is told its
+ * instance, as the command was; a data folder given by itself is never a
+ * service, and is named as it was given.
  */
-export async function daemonStartFor(dataDirectory: AbsolutePath): Promise<DaemonStart> {
-	const machine = machineDataDirectory();
-	const unit = machine.ok && machine.value === dataDirectory ? defaultUnit() : undefined;
-	const serveArguments = ['--data-directory', dataDirectory];
-	if (unit === undefined) return { way: 'background', serveArguments };
+export async function daemonStartFor(
+	dataDirectory: AbsolutePath,
+	instance: Instance | undefined
+): Promise<DaemonStart> {
+	if (instance === undefined) {
+		return { way: 'background', serveArguments: ['--data-directory', dataDirectory] };
+	}
+	const serveArguments = ['--instance', instanceWord(instance)];
+	const unit = serviceUnitOf(instance);
 	const way = startWayFor({
 		platform: process.platform,
 		variables: process.env,

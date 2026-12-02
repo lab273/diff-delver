@@ -14,7 +14,7 @@ export interface InvalidServiceUnit {
 	readonly text: string;
 }
 
-const SERVICE_UNIT = /^diff-delver(?:-[a-z0-9][a-z0-9-]{0,31})?$/;
+const SERVICE_UNIT = /^diff-delver(?:-[a-z0-9-]{1,32})?$/;
 
 export function parseServiceUnit(text: string): Result<ServiceUnit, InvalidServiceUnit> {
 	return SERVICE_UNIT.test(text)
