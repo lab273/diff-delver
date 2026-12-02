@@ -21,6 +21,7 @@ import { parseServiceUnit } from '#lib/core/daemon/service-unit.tiny.ts';
 import { systemdStandIn, type SystemdStandIn } from '../../../../tests/support/systemd-stand-in.ts';
 import {
 	describeLaunchError,
+	describeServiceNotStarted,
 	ensureDaemon,
 	LOG_NAME,
 	START_WITHIN_MS,
@@ -424,6 +425,14 @@ describe('a daemon started as a systemd user service', () => {
 		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).toMatch(
 			/in the background instead/
 		);
+	});
+
+	it('names a unit it did not start by its description only when it has one', async () => {
+		const { start } = await asService(await tempDirectory());
+		if (start.way !== 'service') throw new Error('not a service');
+		expect(
+			describeServiceNotStarted({ kind: 'not-ours', unit: start.unit, description: '' })
+		).toMatch(/^A service of your session is already named diff-delver-launcher-test, and /);
 	});
 
 	it('gives two commands starting it at once the one daemon', async () => {

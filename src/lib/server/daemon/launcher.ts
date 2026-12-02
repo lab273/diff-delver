@@ -378,12 +378,13 @@ async function daemonAnswers(dataDirectory: AbsolutePath): Promise<boolean> {
 	return content.kind === 'lock' && (await probeLock(content.lock)).kind === 'answering';
 }
 
-function describeServiceNotStarted(error: ServiceNotStarted): string {
+/** Why a daemon was not started as a service, for the person and the log. */
+export function describeServiceNotStarted(error: ServiceNotStarted): string {
 	switch (error.kind) {
 		case 'name-taken':
 			return `diff delver's service ${error.unit} is still there, and no diff delver of its data folder answered while the command waited for it. Stop it with systemctl --user stop ${error.unit}, then try again.`;
 		case 'not-ours':
-			return `A service of your session is already named ${error.unit} (“${error.description}”), and diff delver did not start it, so it is left as it is and diff delver runs without a service of its own. To give diff delver the name, rename that service; or use another instance with --instance.`;
+			return `A service of your session is already named ${error.unit}${error.description === '' ? '' : ` (“${error.description}”)`}, and diff delver did not start it, so it is left as it is and diff delver runs without a service of its own. To give diff delver the name, rename that service; or use another instance with --instance.`;
 		case 'another-folder':
 			return `The service ${error.unit} of your session is diff delver for another data folder, ${error.folder}, as when it was started from a shell with another XDG_DATA_HOME, so it is left as it is and diff delver for ${error.dataDirectory} runs without a service of its own. To share one, start diff delver with the same XDG_DATA_HOME as that one; or use another instance with --instance.`;
 		case 'refused':

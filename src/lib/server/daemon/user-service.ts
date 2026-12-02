@@ -177,6 +177,12 @@ const ALREADY_THERE = /already (?:loaded|exists|active)|has a fragment file/i;
 /** How often a start waiting on a unit of the same name looks again. */
 const WAIT_EVERY_MS = 100;
 
+/** Whether this systemd's `systemd-run` takes `--expand-environment=no`, by its version. */
+async function expandOptionOf(systemd: SystemdCommands): Promise<boolean> {
+	const shown = await run(systemd.run, ['--version']);
+	return shown.ok && takesExpandEnvironment(shown.output);
+}
+
 /**
  * Starts the service. A unit of the same name that the command did not start,
  * or started for another data folder, is never waited on: it is said, and left
@@ -188,12 +194,6 @@ const WAIT_EVERY_MS = 100;
  * taken, as when another command started its unit between the look and the
  * run, is the same wait, never a reason to start in the background.
  */
-/** Whether this systemd's `systemd-run` takes `--expand-environment=no`, by its version. */
-async function expandOptionOf(systemd: SystemdCommands): Promise<boolean> {
-	const shown = await run(systemd.run, ['--version']);
-	return shown.ok && takesExpandEnvironment(shown.output);
-}
-
 export async function startService(
 	start: Omit<ServiceStart, 'passed' | 'expandOption'>,
 	systemd: SystemdCommands,
