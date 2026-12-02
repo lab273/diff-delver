@@ -7,7 +7,7 @@
  * daemon started as a systemd user service, with a stand-in systemd, says when
  * it is ready, or is seen to have ended.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -212,6 +212,19 @@ describe('a daemon started as a systemd user service', () => {
 		).toEqual([]);
 	});
 
+	it('takes systemctl failing to say whether its service runs for no answer, not for a crash', async () => {
+		const dataDirectory = await tempDirectory();
+		onTestFinished(async () => {
+			await stopDaemon(dataDirectory);
+		});
+		const { start, standIn } = await asService(dataDirectory);
+		await standIn.set({ failActiveState: true });
+		const built = await versionOnDisk(BUILT_COMMAND);
+		if (built === undefined) throw new Error('no version');
+		const launched = await ensureDaemon(dataDirectory, built, BUILT_COMMAND, { start });
+		expect(launched).toMatchObject({ ok: true, value: { found: { kind: 'own' } } });
+	});
+
 	it('says it stopped while starting, without waiting out the time limit, when its service ends without a word', async () => {
 		const dataDirectory = await tempDirectory();
 		const { start } = await asService(dataDirectory);
@@ -224,5 +237,93 @@ describe('a daemon started as a systemd user service', () => {
 			/stopped while it was starting/
 		);
 		expect(Date.now() - began).toBeLessThan(START_WITHIN_MS / 2);
+	});
+
+	/** A unit of the stand-in's, of the start's name, that runs and serves nothing, as another command's still starting. */
+	async function unitStarting(standIn: SystemdStandIn, start: DaemonStart): Promise<void> {
+		if (start.way !== 'service') throw new Error('not a service');
+		const unit = start.unit;
+		await new Promise<void>((resolve, reject) => {
+			execFile(
+				standIn.commands.run,
+				['--user', `--unit=${unit}`, '--', process.execPath, '-e', 'setTimeout(() => {}, 60000)'],
+				(error) => {
+					if (error === null) resolve();
+					else reject(new Error(error.message));
+				}
+			);
+		});
+		onTestFinished(async () => {
+			await new Promise((resolve) => {
+				execFile(standIn.commands.ctl, ['--user', 'stop', `${unit}.service`], resolve);
+			});
+		});
+	}
+
+	/** Waits until the stand-in has been asked something `times` times more than `before`. */
+	async function askedAgain(standIn: SystemdStandIn, before: number, times: number): Promise<void> {
+		while ((await standIn.calls()).length < before + times) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+	}
+
+	it('waits on a unit of its name another command is still starting, and uses the daemon that then answers', async () => {
+		const dataDirectory = await tempDirectory();
+		const { start, standIn } = await asService(dataDirectory);
+		await unitStarting(standIn, start);
+		const before = (await standIn.calls()).length;
+		const launching = ensureDaemon(dataDirectory, version('test'), BUILT_COMMAND, { start });
+		await askedAgain(standIn, before, 3);
+		// The other command's daemon comes up.
+		const daemon = await testDaemon({ dataDirectory });
+		const launched = await launching;
+		expect(launched.ok ? launched.value.connection.token : launched.error).toBe(daemon.token);
+		// It never ran a unit of its own, nor started one in the background.
+		expect((await standIn.calls()).slice(before).filter((call) => call.which === 'run')).toEqual(
+			[]
+		);
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
+	});
+
+	it('takes systemd refusing a name another command took a moment ago as the same wait', async () => {
+		const dataDirectory = await tempDirectory();
+		const { start, standIn } = await asService(dataDirectory);
+		await unitStarting(standIn, start);
+		// Its look finds no unit, as one made just before the other command's start would.
+		await standIn.set({ hideLoaded: true });
+		const before = (await standIn.calls()).length;
+		const launching = ensureDaemon(dataDirectory, version('test'), BUILT_COMMAND, { start });
+		await askedAgain(standIn, before, 4);
+		const daemon = await testDaemon({ dataDirectory });
+		const launched = await launching;
+		expect(launched.ok ? launched.value.connection.token : launched.error).toBe(daemon.token);
+		// systemd refused its unit, and it waited instead of starting one in the background.
+		expect(
+			(await standIn.calls()).slice(before).filter((call) => call.which === 'run').length
+		).toBeGreaterThan(0);
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
+		expect((await readLockfile(dataDirectory)).kind).toBe('lock');
+	});
+
+	it('gives two commands starting it at once the one daemon', async () => {
+		const dataDirectory = await tempDirectory();
+		onTestFinished(async () => {
+			await stopDaemon(dataDirectory);
+		});
+		const { start, standIn } = await asService(dataDirectory);
+		// The built command's own version, so neither takes the other's daemon for another version's.
+		const built = await versionOnDisk(BUILT_COMMAND);
+		if (built === undefined) throw new Error('no version');
+		const [first, second] = await Promise.all(
+			[0, 1].map(() => ensureDaemon(dataDirectory, built, BUILT_COMMAND, { start }))
+		);
+		const lock = await readLockfile(dataDirectory);
+		if (lock.kind !== 'lock') throw new Error('no daemon');
+		expect(first?.ok ? first.value.connection.token : first).toBe(lock.lock.token);
+		expect(second?.ok ? second.value.connection.token : second).toBe(lock.lock.token);
+		// The daemon is the unit's, not one started in the background.
+		if (start.way !== 'service') throw new Error('not a service');
+		expect(lock.lock.pid).toBe(await standIn.pidOf(start.unit));
+		expect(await readFile(join(dataDirectory, LOG_NAME), 'utf8')).not.toMatch(/background/);
 	});
 });

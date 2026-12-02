@@ -14,18 +14,41 @@
  *   `inactive`, as for a unit collected once it ended;
  * - `systemctl --user stop <name>.service`: ends the process and waits for it.
  *
+ * What the test set in `settings.json` changes that: `hideLoaded` answers
+ * `not-found` for `LoadState` even while the unit runs, as a look made just
+ * before another command started it would; `failActiveState` fails every
+ * `show` of `ActiveState`, as a `systemctl` that could not reach the manager.
+ *
  * Every call is recorded in `calls.jsonl`. It never runs systemd.
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [folder = '', which = '', ...args] = process.argv.slice(2);
 appendFileSync(join(folder, 'calls.jsonl'), `${JSON.stringify({ which, args })}\n`);
 
-function pidOf(unit: string): number | undefined {
+function settings(): Record<string, unknown> {
 	try {
-		const pid = Number(readFileSync(join(folder, `${unit}.pid`), 'utf8'));
+		const parsed: unknown = JSON.parse(readFileSync(join(folder, 'settings.json'), 'utf8'));
+		return typeof parsed === 'object' && parsed !== null ? { ...parsed } : {};
+	} catch {
+		return {};
+	}
+}
+const set = settings();
+
+/** The unit's process while it runs; `starting` while a `run` has claimed its name and not yet started it. */
+function pidOf(unit: string): number | 'starting' | undefined {
+	let text: string;
+	try {
+		text = readFileSync(join(folder, `${unit}.pid`), 'utf8');
+	} catch {
+		return undefined;
+	}
+	if (text === '') return 'starting';
+	try {
+		const pid = Number(text);
 		process.kill(pid, 0);
 		return pid;
 	} catch {
@@ -33,12 +56,28 @@ function pidOf(unit: string): number | undefined {
 	}
 }
 
+/** Claims the unit's name, as systemd does, so two `run`s at once never both start it. */
+function claim(unit: string): boolean {
+	const file = join(folder, `${unit}.pid`);
+	for (let tries = 0; tries < 2; tries += 1) {
+		try {
+			closeSync(openSync(file, 'wx'));
+			return true;
+		} catch {
+			if (pidOf(unit) !== undefined) return false;
+			// The unit ended: its name is free again.
+			rmSync(file, { force: true });
+		}
+	}
+	return false;
+}
+
 if (which === 'run') {
 	const end = args.indexOf('--');
 	const options = args.slice(0, end);
 	const command = args.slice(end + 1);
 	const unit = options.find((arg) => arg.startsWith('--unit='))?.slice('--unit='.length) ?? '';
-	if (pidOf(unit) !== undefined) {
+	if (!claim(unit)) {
 		process.stderr.write(
 			`Failed to start transient service unit: Unit ${unit}.service was already loaded or has a fragment file.\n`
 		);
@@ -74,13 +113,17 @@ if (which === 'run') {
 	const pid = pidOf(unit);
 	if (args.includes('show')) {
 		const property = args.find((arg) => arg.startsWith('--property='));
+		if (property === '--property=ActiveState' && set['failActiveState'] === true) {
+			process.stderr.write('Failed to connect to bus: Connection refused\n');
+			process.exit(1);
+		}
 		const loaded = pid !== undefined;
 		process.stdout.write(
 			property === '--property=LoadState'
-				? `${loaded ? 'loaded' : 'not-found'}\n`
+				? `${loaded && set['hideLoaded'] !== true ? 'loaded' : 'not-found'}\n`
 				: `${loaded ? 'active' : 'inactive'}\n`
 		);
-	} else if (args.includes('stop') && pid !== undefined) {
+	} else if (args.includes('stop') && typeof pid === 'number') {
 		process.kill(pid, 'SIGTERM');
 		while (pidOf(unit) !== undefined) await new Promise((resolve) => setTimeout(resolve, 25));
 	}

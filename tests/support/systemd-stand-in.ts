@@ -14,8 +14,19 @@ const PROGRAM = join(import.meta.dirname, 'systemd-stand-in-program.ts');
 
 export interface SystemdStandIn {
 	readonly commands: SystemdCommands;
+	/** How the stand-in answers from now on (`systemd-stand-in-program.ts`). */
+	readonly set: (settings: StandInSettings) => Promise<void>;
+	/** The process a unit of that name runs, as recorded when it was started. */
+	readonly pidOf: (unit: string) => Promise<number | undefined>;
 	/** The arguments of every call, in order, with which of the two was called. */
 	readonly calls: () => Promise<readonly { readonly which: string; readonly args: string[] }[]>;
+}
+
+export interface StandInSettings {
+	/** Answer `not-found` for a unit's `LoadState` even while it runs. */
+	readonly hideLoaded?: boolean;
+	/** Fail every `show` of a unit's `ActiveState`. */
+	readonly failActiveState?: boolean;
 }
 
 export async function systemdStandIn(): Promise<SystemdStandIn> {
@@ -36,6 +47,11 @@ export async function systemdStandIn(): Promise<SystemdStandIn> {
 	};
 	return {
 		commands,
+		set: (settings) => writeFile(join(folder, 'settings.json'), JSON.stringify(settings)),
+		pidOf: async (unit) => {
+			const text = await readFile(join(folder, `${unit}.pid`), 'utf8').catch(() => undefined);
+			return text === undefined ? undefined : Number(text);
+		},
 		calls: async () =>
 			(await readFile(join(folder, 'calls.jsonl'), 'utf8').catch(() => ''))
 				.split('\n')

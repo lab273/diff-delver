@@ -328,10 +328,13 @@ async function startAsService(
 				readyFile
 			},
 			start.systemd,
-			// A daemon it replaces has let its lockfile go, and is only exiting.
-			STOP_WITHIN_MS * 2
+			// A daemon it replaces has let its lockfile go, and is only exiting; one
+			// another command started at the same moment may take as long to start.
+			START_WITHIN_MS,
+			() => daemonAnswers(dataDirectory)
 		);
 		if (!started.ok) return started;
+		if (started.value === 'answering') return ok({ signal: { kind: 'ready' }, pid: undefined });
 		const until = Date.now() + START_WITHIN_MS;
 		let checkedService = Date.now();
 		for (;;) {
@@ -344,13 +347,16 @@ async function startAsService(
 			}
 			if (Date.now() - checkedService >= SERVICE_CHECK_EVERY_MS) {
 				checkedService = Date.now();
-				if (!(await unitActive(start.unit, start.systemd))) {
-					// It may have written the file just before it ended.
+				// Only an answer that it ended counts: one systemctl that failed is no crash.
+				if ((await unitActive(start.unit, start.systemd)) === 'ended') {
+					// It may have written the file just before it ended, or another daemon may answer now.
 					const last = await readySignalIn(readyFile);
-					return ok({
-						signal: last === undefined || last === 'unreadable' ? 'exited' : last,
-						pid: undefined
-					});
+					if (last !== undefined && last !== 'unreadable')
+						return ok({ signal: last, pid: undefined });
+					if (await daemonAnswers(dataDirectory)) {
+						return ok({ signal: { kind: 'ready' }, pid: undefined });
+					}
+					return ok({ signal: 'exited', pid: undefined });
 				}
 			}
 			await new Promise((wait) => setTimeout(wait, READY_CHECK_EVERY_MS));
@@ -360,10 +366,16 @@ async function startAsService(
 	}
 }
 
+/** Whether a daemon answers for the data folder's lockfile now. */
+async function daemonAnswers(dataDirectory: AbsolutePath): Promise<boolean> {
+	const content = await readLockfile(dataDirectory);
+	return content.kind === 'lock' && (await probeLock(content.lock)).kind === 'answering';
+}
+
 function describeServiceNotStarted(error: ServiceNotStarted): string {
 	switch (error.kind) {
 		case 'name-taken':
-			return `diff delver's service ${error.unit} is still there from an earlier start, and did not end. Stop it with systemctl --user stop ${error.unit}, then try again.`;
+			return `diff delver's service ${error.unit} is still there, and no diff delver of its data folder answered while the command waited for it. Stop it with systemctl --user stop ${error.unit}, then try again.`;
 		case 'refused':
 			return `diff delver could not be started as the service ${error.unit} of your session${error.said === '' ? '' : ` (systemd said: ${error.said})`}.`;
 	}

@@ -87,8 +87,14 @@ async function unitLoaded(unit: ServiceUnit, systemd: SystemdCommands): Promise<
 	return shown.ok && shown.output !== 'not-found' && shown.output !== '';
 }
 
-/** Whether the unit is running or starting, as opposed to ended or gone. */
-export async function unitActive(unit: ServiceUnit, systemd: SystemdCommands): Promise<boolean> {
+/**
+ * Whether the unit is running or starting, ended or gone, or `unknown` when
+ * `systemctl` did not say, which is no reason to think it ended.
+ */
+export async function unitActive(
+	unit: ServiceUnit,
+	systemd: SystemdCommands
+): Promise<'active' | 'ended' | 'unknown'> {
 	const shown = await run(systemd.ctl, [
 		'--user',
 		'show',
@@ -96,7 +102,8 @@ export async function unitActive(unit: ServiceUnit, systemd: SystemdCommands): P
 		'--value',
 		`${unit}.service`
 	]);
-	return shown.ok && (shown.output === 'active' || shown.output === 'activating');
+	if (!shown.ok || shown.output === '') return 'unknown';
+	return shown.output === 'active' || shown.output === 'activating' ? 'active' : 'ended';
 }
 
 /** Stops the unit, for a daemon that took too long to start. */
@@ -110,22 +117,47 @@ export type ServiceNotStarted =
 	| { readonly kind: 'refused'; readonly unit: ServiceUnit; readonly said: string };
 
 /**
- * Starts the service, after waiting up to `withinMs` for a unit of the same
- * name, a daemon this one replaces, to be gone.
+ * What became of starting the service: started, or not started because a
+ * daemon of the data folder answers now, started meanwhile by another command
+ * (or one this replaces had not yet gone), which the command uses instead.
+ */
+export type ServiceStarted = 'started' | 'answering';
+
+/** What `systemd-run` says when a unit of that name is there already. */
+const ALREADY_THERE = /already (?:loaded|exists|active)|has a fragment file/i;
+
+/** How often a start waiting on a unit of the same name looks again. */
+const WAIT_EVERY_MS = 100;
+
+/**
+ * Starts the service. While a unit of the same name is there, which is a
+ * daemon this one replaces, still exiting, or one another command started at
+ * the same moment, still starting, it waits up to `withinMs`, asking each time
+ * whether a daemon of the data folder answers (`daemonAnswering`): one that
+ * does is used, never stopped. `systemd-run` refusing because the name is
+ * taken, as when another command started its unit between the look and the
+ * run, is the same wait, never a reason to start in the background.
  */
 export async function startService(
 	start: Omit<ServiceStart, 'passed'>,
 	systemd: SystemdCommands,
-	withinMs: number
-): Promise<Result<void, ServiceNotStarted>> {
+	withinMs: number,
+	daemonAnswering: () => Promise<boolean>
+): Promise<Result<ServiceStarted, ServiceNotStarted>> {
 	const until = Date.now() + withinMs;
-	while (await unitLoaded(start.unit, systemd)) {
-		if (Date.now() > until) return err({ kind: 'name-taken', unit: start.unit });
-		await new Promise((resolve) => setTimeout(resolve, 100));
-	}
 	const line = serviceCommandLine({ ...start, passed: passedVariables(process.env) });
-	const ran = await run(systemd.run, line.args);
-	return ran.ok ? ok(undefined) : err({ kind: 'refused', unit: start.unit, said: ran.output });
+	for (;;) {
+		if (await daemonAnswering()) return ok('answering');
+		if (!(await unitLoaded(start.unit, systemd))) {
+			const ran = await run(systemd.run, line.args);
+			if (ran.ok) return ok('started');
+			if (!ALREADY_THERE.test(ran.output)) {
+				return err({ kind: 'refused', unit: start.unit, said: ran.output });
+			}
+		}
+		if (Date.now() > until) return err({ kind: 'name-taken', unit: start.unit });
+		await new Promise((resolve) => setTimeout(resolve, WAIT_EVERY_MS));
+	}
 }
 
 /**
