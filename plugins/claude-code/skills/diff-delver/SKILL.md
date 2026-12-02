@@ -194,7 +194,8 @@ call `get_review` with the report's id (`list_reports` lists the reports if you 
 not have it). It gives their latest finished review, exactly as they copied it:
 their overall review of the change first, when they wrote one, then each
 comment with its file, its lines and side (`new` is after the change, `old`
-before), the code it was on, and their words, then what they did not review.
+before), the code it was on, and their words, then the lines they flagged to
+look at again, with any words they wrote.
 Read the overall review first: it says what they think of the change as a whole.
 Work through the comments one at a time in the repository: change what they ask
 for, and answer what they ask about instead of changing code for it. Then tell

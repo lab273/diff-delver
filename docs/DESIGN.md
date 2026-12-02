@@ -682,7 +682,7 @@ Live loop and review:
 |---|---|
 | `wait_for_requests(report, timeout?)` | Long-poll. Returns reviewer requests, or an idle status when the timeout passes. Also reports "diff updated" and "review submitted". |
 | `answer_request(request, body, references?, version?)` | Reply in the thread. `references` are path and line ranges that the server renders as code excerpts, at most ten of forty lines each, read from the Delve's current version, as `get_file` and `get_diff` read it; `version` is the one the agent read, the version the question was asked on when left out, and the call is refused when it is not the current one. |
-| `get_review(report, review?)` | A submitted review by number, the latest by default: comments, flags, promoted notes, unread slices, and threads still open from earlier reviews. Same content as the clipboard export. |
+| `get_review(report, review?)` | A submitted review by number, the latest by default: comments, flags, promoted notes and threads still open from earlier reviews. Same content as the clipboard export. |
 
 `assign` example:
 
