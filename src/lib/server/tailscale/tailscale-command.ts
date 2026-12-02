@@ -312,17 +312,18 @@ function killOnExit(child: ChildProcess): void {
 	});
 }
 
-/** How often a `serve` that has said something is asked after, until Tailscale lists it. */
+/** How often a `serve` that has started is asked after, until Tailscale lists it. */
 const CONFIRM_EVERY_MS = 100;
 
 /**
  * Starts `tailscale serve --https=12321 http://127.0.0.1:<listener>` in the
  * foreground and waits until Tailscale serves the listener at port 12321, or
- * for why it could not. What `serve` prints first is not taken for serving:
+ * for why it could not. What `serve` prints is not taken for serving:
  * Tailscale may print that Serve is not enabled on the tailnet, with a link to
- * turn it on, and wait; so once it has said anything, Tailscale is asked what
- * it serves until it lists the listener, within `SERVE_STARTS_WITHIN_MS`.
- * Otherwise it is killed and fails with its own first words.
+ * turn it on, and wait, which is looked for on both its streams; so from the
+ * moment it is started, Tailscale is asked what it serves until it lists the
+ * listener, within `SERVE_STARTS_WITHIN_MS`. Otherwise it is killed and fails
+ * with its own first words, from either stream.
  */
 export async function startServe(
 	command: TailscaleCommand,
@@ -346,7 +347,6 @@ export async function startServe(
 		let printed = '';
 		// Whether the start has settled, as serving or as why not.
 		let settled = false;
-		let confirming = false;
 		let settle: (why: TailscaleWords) => void = () => undefined;
 		const ended = new Promise<TailscaleWords>((resolveEnded) => {
 			settle = resolveEnded;
@@ -361,16 +361,18 @@ export async function startServe(
 			if (running()) child.kill('SIGKILL');
 			resolve(err(problem));
 		};
+		/** Everything it said, on either stream. */
+		const output = (): string => `${printed}\n${said}`;
 		const timer = setTimeout(() => {
 			fail(
-				printed.trim() === ''
+				output().trim() === ''
 					? {
 							kind: 'failed',
 							detail: firstWords(
 								`its serve did not start within ${String(SERVE_STARTS_WITHIN_MS / 1000)} seconds`
 							)
 						}
-					: serveProblemOf(printed)
+					: serveProblemOf(output())
 			);
 		}, SERVE_STARTS_WITHIN_MS);
 		// Cut short while it starts: killed outright, as it serves nothing yet.
@@ -410,23 +412,21 @@ export async function startServe(
 				await new Promise((resolveWait) => setTimeout(resolveWait, CONFIRM_EVERY_MS));
 			}
 		};
+		/** Fails at once when it says Serve is not enabled on the tailnet, on either stream. */
+		const lookForNotEnabled = (): void => {
+			if (settled) return;
+			const notEnabled = serveNotEnabledIn(output());
+			if (notEnabled !== undefined) fail(notEnabled);
+		};
 		child.stderr.setEncoding('utf8');
 		child.stderr.on('data', (chunk: string) => {
 			said = (said + chunk).slice(-4096);
+			lookForNotEnabled();
 		});
 		child.stdout.setEncoding('utf8');
 		child.stdout.on('data', (chunk: string) => {
-			if (settled) return;
 			printed = (printed + chunk).slice(-4096);
-			const notEnabled = serveNotEnabledIn(printed);
-			if (notEnabled !== undefined) {
-				fail(notEnabled);
-				return;
-			}
-			const pid = parseProcessId(child.pid ?? 0);
-			if (confirming || !pid.ok) return;
-			confirming = true;
-			void confirm(pid.value);
+			lookForNotEnabled();
 		});
 		child.on('error', (error: NodeJS.ErrnoException) => {
 			settle(firstWords(error.message));
@@ -452,5 +452,8 @@ export async function startServe(
 		void ended.then(() => {
 			signal.removeEventListener('abort', cutShort);
 		});
+		// No id when it could not be started at all, which 'error' says.
+		const pid = parseProcessId(child.pid ?? 0);
+		if (pid.ok) void confirm(pid.value);
 	});
 }

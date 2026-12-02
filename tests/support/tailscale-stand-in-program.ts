@@ -23,7 +23,8 @@
  * `serve` running in `serves/<pid>.json`, listed as tailscaled lists it
  * (`stillListed`): a `serve` that ends lingers for `lingerMs` when the test
  * asks, and one killed outright is gone at once. A `serve` started while
- * `ignoreTerm` is set ignores SIGTERM, and every call made while `hang` is
+ * `ignoreTerm` is set ignores SIGTERM, a `serve` says what it says on standard
+ * error when `saysOn` is, or says nothing at all while serving when `quiet` is, and every call made while `hang` is
  * set says nothing and never ends, as when tailscaled hangs. It touches nothing else and never
  * runs the machine's Tailscale.
  */
@@ -91,6 +92,11 @@ function fail(message: string): never {
 	process.exit(1);
 }
 
+/** Says something as a `serve` does, on the stream the test chose. */
+function say(state: StandInState, text: string): void {
+	(state.saysOn === 'stdout' ? process.stdout : process.stderr).write(text);
+}
+
 function serve(state: StandInState, port: number, target: string): void {
 	if (!state.running)
 		fail('failed to connect to local tailscaled; it doesn’t appear to be running');
@@ -101,7 +107,8 @@ function serve(state: StandInState, port: number, target: string): void {
 	}
 	if (state.serveNotEnabled) {
 		// As Tailscale does: it says so on its standard output, and waits until it is turned on.
-		process.stdout.write(
+		say(
+			state,
 			'Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=nExample\n'
 		);
 		setInterval(() => undefined, 60_000);
@@ -136,9 +143,11 @@ function serve(state: StandInState, port: number, target: string): void {
 		const reachedAt = typeof address === 'object' && address !== null ? address.port : 0;
 		mkdirSync(servesFolder, { recursive: true });
 		writeFileSync(record, JSON.stringify({ pid: process.pid, port, proxy: target, reachedAt }));
-		process.stdout.write(
-			`Available within your tailnet:\n\nhttps://${name}:${String(port)}/\n|-- proxy ${target}\n\nPress Ctrl+C to exit.\n`
-		);
+		if (!state.quiet)
+			say(
+				state,
+				`Available within your tailnet:\n\nhttps://${name}:${String(port)}/\n|-- proxy ${target}\n\nPress Ctrl+C to exit.\n`
+			);
 	});
 	const stop = (): void => {
 		if (state.lingerMs > 0) {

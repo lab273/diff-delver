@@ -39,6 +39,10 @@ export const StandInStateSchema = z.object({
 	ignoreTerm: z.boolean(),
 	/** Whether Serve is turned off for the tailnet: a `serve` says so, with a link, and waits. */
 	serveNotEnabled: z.boolean(),
+	/** Which stream a `serve` says what it says on: standard output, as Tailscale does, or standard error. */
+	saysOn: z.enum(['stdout', 'stderr']),
+	/** Whether a `serve` serves without saying anything, so only `serve status` shows it serves. */
+	quiet: z.boolean(),
 	/** Whether every call from now on hangs, saying nothing, as when tailscaled hangs. */
 	hang: z.boolean()
 });

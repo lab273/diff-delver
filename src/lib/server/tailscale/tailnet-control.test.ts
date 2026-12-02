@@ -571,25 +571,39 @@ describe('serving on the tailnet through Tailscale', () => {
 			});
 		}
 
-		it(': Serve enabled on the tailnet, which serve asks for and waits', async () => {
-			const { data, standIn, start } = await world();
-			await standIn.set({ serveNotEnabled: true });
-			const daemon = await start();
-			const change = value(await clientOf(daemon).changeTailnet(true));
-			expect(change).toEqual({
-				kind: 'refused',
-				reason:
-					'Serve is not enabled on your tailnet. Turn it on at https://login.tailscale.com/f/serve?node=nExample, as Tailscale asks.',
-				stillOn: false
+		for (const saysOn of ['stdout', 'stderr'] as const) {
+			it(`: Serve enabled on the tailnet, which serve asks for, on ${saysOn}, and waits`, async () => {
+				const { data, standIn, start } = await world();
+				await standIn.set({ serveNotEnabled: true, saysOn });
+				const daemon = await start();
+				const change = value(await clientOf(daemon).changeTailnet(true));
+				expect(change).toEqual({
+					kind: 'refused',
+					reason:
+						'Serve is not enabled on your tailnet. Turn it on at https://login.tailscale.com/f/serve?node=nExample, as Tailscale asks.',
+					stillOn: false
+				});
+				expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
+				expect(daemon.tailnetPort()).toBeUndefined();
+				// The serve that waited is killed.
+				const [serve] = (await standIn.calls()).filter(
+					(call) => 'args' in call && call.args[0] === 'serve' && call.args[1] !== 'status'
+				);
+				if (serve === undefined) throw new Error('no serve');
+				await expect.poll(() => running(serve.pid)).toBe(false);
 			});
-			expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
-			expect(daemon.tailnetPort()).toBeUndefined();
-			// The serve that waited is killed.
-			const [serve] = (await standIn.calls()).filter(
-				(call) => 'args' in call && call.args[0] === 'serve' && call.args[1] !== 'status'
-			);
-			if (serve === undefined) throw new Error('no serve');
-			await expect.poll(() => running(serve.pid)).toBe(false);
+		}
+
+		it(': nothing more than Tailscale listing it, for a serve that says nothing', async () => {
+			const { data, standIn, start } = await world();
+			await standIn.set({ quiet: true });
+			const daemon = await start();
+			expect(value(await clientOf(daemon).changeTailnet(true))).toEqual({
+				kind: 'serving',
+				address: STAND_IN_ADDRESS,
+				newly: true
+			});
+			expect(await remembered(data)).toMatchObject({ on: true });
 		});
 
 		it(': the tailscale command', async () => {
