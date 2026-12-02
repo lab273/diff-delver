@@ -1,10 +1,13 @@
 /**
  * What the app's routes need from the daemon that serves them, and where they
  * find it. The daemon (`daemon.ts`) is part of the command's build and the
- * routes are part of the app's (`build/handler.js`), so the daemon registers its
- * context under its port in a global the two share, and `hooks.server.ts` looks
- * it up for each request by the port the request came in on.
+ * routes are part of the app's (`build/handler.js`), so each of the daemon's
+ * listeners records, for every request it hands the app, the context it serves
+ * that request with, in a global the two share, and `hooks.server.ts` reads it
+ * back for the request. It is the request's own, never looked up by port, so a
+ * port another listener has since taken never lends a request its context.
  */
+import type { IncomingMessage } from 'node:http';
 import type { AgentServerSetup } from '#lib/core/agent-setup/agent-server.ts';
 import type { BuildIdentity } from '#lib/core/build-identity.ts';
 import type { Clock } from '#lib/core/clock.ts';
@@ -13,8 +16,8 @@ import type { StopReason } from '#lib/core/daemon/stop-reason.ts';
 import type { ReviewWindowOutcome } from '#lib/core/daemon/review-windows.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import type { EntryCode } from '#lib/core/entry-code.tiny.ts';
-import type { PortNumber } from '#lib/core/port-number.tiny.ts';
 import type { ReportService } from '../reports/index.ts';
+import type { AppHandler } from './app-handler.ts';
 import type { DaemonLog } from './daemon-log.ts';
 
 export interface DaemonContext {
@@ -48,20 +51,28 @@ export interface DaemonContext {
 	readonly requestStop: (reason: StopReason) => void;
 }
 
-function registry(): Map<number, DaemonContext> {
-	globalThis.diffDelverDaemons ??= new Map<number, DaemonContext>();
-	return globalThis.diffDelverDaemons;
+function contexts(): WeakMap<IncomingMessage, DaemonContext> {
+	globalThis.diffDelverRequests ??= new WeakMap<IncomingMessage, DaemonContext>();
+	return globalThis.diffDelverRequests;
 }
 
-export function registerDaemon(port: PortNumber, context: DaemonContext): void {
-	registry().set(port, context);
+/**
+ * The app, handed each request with the context a listener serves it with:
+ * `context()` as the request comes, or none while the listener has none, as
+ * when it is closing, and the app then says diff delver is not around it.
+ */
+export function appWithContext(
+	app: AppHandler,
+	context: () => DaemonContext | undefined
+): AppHandler {
+	return (req, res, next) => {
+		const daemon = context();
+		if (daemon !== undefined) contexts().set(req, daemon);
+		app(req, res, next);
+	};
 }
 
-export function unregisterDaemon(port: PortNumber): void {
-	registry().delete(port);
-}
-
-/** The daemon listening on `port` in this process, if there is one. */
-export function daemonOnPort(port: number | undefined): DaemonContext | undefined {
-	return port === undefined ? undefined : registry().get(port);
+/** The context a listener of this process handed `req` to the app with, if any. */
+export function daemonOfRequest(req: IncomingMessage | undefined): DaemonContext | undefined {
+	return req === undefined ? undefined : contexts().get(req);
 }

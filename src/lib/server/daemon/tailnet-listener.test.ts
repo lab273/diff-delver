@@ -227,6 +227,38 @@ describe('the tailnet listener', () => {
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
 	});
 
+	it('refuses the machine’s own routes by the route the app decided on, whatever the listener read', async () => {
+		// An app that reads /as-router-reads/<path> as <path>, as a router that
+		// disagreed with the listener's reading of a path would.
+		const daemon = await testDaemon({
+			tailnet: tailnet(),
+			app: (built) => (req, res, next) => {
+				req.url = (req.url ?? '/').replace(/^\/as-router-reads/, '');
+				built(req, res, next);
+			}
+		});
+		for (const route of ['/api/entry', '/api/review-window', '/api/daemon/stop']) {
+			const refused = await fromDevice(daemon, {
+				method: 'POST',
+				path: `/as-router-reads${route}`,
+				headers: { origin: ORIGIN, 'content-type': 'application/json' },
+				body: '{}'
+			});
+			expect(refused.status, route).toBe(403);
+			expect(JSON.parse(refused.body), route).toMatchObject({ error: { kind: 'Refused' } });
+			expect(refused.body, route).toContain('only on the computer diff delver runs on');
+		}
+		// The daemon was not stopped, and the machine's listener serves the same routes as before.
+		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
+		const entry = await rawRequest(daemon.port, {
+			method: 'POST',
+			path: '/as-router-reads/api/entry',
+			headers: { authorization: `Bearer ${daemon.token}`, 'content-type': 'application/json' },
+			body: '{}'
+		});
+		expect(entry.status).toBe(200);
+	});
+
 	it('refuses what did not come through Tailscale from another device', async () => {
 		const lines: string[] = [];
 		const daemon = await testDaemon({

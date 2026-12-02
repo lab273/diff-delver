@@ -1,5 +1,6 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 // for information about these interfaces
+import type { IncomingMessage } from 'node:http';
 import type { DaemonContext } from '#lib/server/daemon/context.ts';
 import type { KeptPress } from '#lib/ui/early-input.ts';
 
@@ -23,12 +24,13 @@ declare global {
 	const __DIFF_DELVER_COMMIT__: unknown;
 
 	/**
-	 * The daemons running in this process, by the port each listens on, for the
-	 * app's routes to find theirs (src/lib/server/daemon/context.ts). The daemon
-	 * and the app are built separately, so a module of one cannot hold the other's
-	 * state; this global is where they meet.
+	 * The context each request was handed to the app with, by the daemon's
+	 * listener it came in on, for the app's routes to find their daemon
+	 * (src/lib/server/daemon/context.ts). The daemon and the app are built
+	 * separately, so a module of one cannot hold the other's state; this global
+	 * is where they meet.
 	 */
-	var diffDelverDaemons: Map<number, DaemonContext> | undefined;
+	var diffDelverRequests: WeakMap<IncomingMessage, DaemonContext> | undefined;
 
 	interface Window {
 		/**

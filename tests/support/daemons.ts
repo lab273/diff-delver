@@ -56,6 +56,11 @@ export interface TestDaemonOptions {
 	readonly log?: DaemonLog;
 	/** Serving on a tailnet from the start, with a name and an account the test gives. */
 	readonly tailnet?: TailnetOptions;
+	/**
+	 * The app the daemon serves, made from the build's: for a test that plays
+	 * the app reading a request otherwise than its listener did.
+	 */
+	readonly app?: (built: AppHandler) => AppHandler;
 }
 
 /** Starts a daemon, or says why it could not; one that starts is stopped when the test finishes. */
@@ -72,7 +77,7 @@ export async function tryStartDaemon(
 		clock,
 		ids: sequentialIds(),
 		version: options.version ?? version('test'),
-		app: await app,
+		app: options.app === undefined ? await app : options.app(await app),
 		repository: { gitEnv: who.gitEnv },
 		...(options.repeat === undefined ? {} : { repeat: options.repeat }),
 		...(options.openBrowser === undefined ? {} : { openBrowser: options.openBrowser }),

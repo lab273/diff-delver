@@ -16,7 +16,7 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import type { ApiErrorBody } from '#lib/api/schemas.ts';
 import { describeTailnetRefusal, MACHINE_ONLY_ROUTES } from '#lib/core/daemon/tailnet-gate.ts';
-import { daemonOnPort } from '#lib/server/daemon/context.ts';
+import { daemonOfRequest } from '#lib/server/daemon/context.ts';
 import {
 	GIVE_UP_AFTER_MS,
 	READY_ATTRIBUTE,
@@ -58,7 +58,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// the daemon is the command's, which serves the app.
 	const daemon = import.meta.env.DEV
 		? await (await import('#lib/server/daemon/development.ts')).developmentDaemon()
-		: daemonOnPort(event.platform?.req.socket.localPort);
+		: daemonOfRequest(event.platform?.req);
 	if (daemon === undefined) {
 		return new Response(
 			'This is diff delver’s app without diff delver around it. Start diff delver with the diff-delver command instead.\n',

@@ -72,7 +72,7 @@ import { ReportService, describeReportError } from '../reports/index.ts';
 import type { RepositoryOptions } from '../sources/git/index.ts';
 import { randomEntryCode } from '../system.ts';
 import type { AppHandler } from './app-handler.ts';
-import { registerDaemon, unregisterDaemon, type DaemonContext } from './context.ts';
+import { appWithContext, type DaemonContext } from './context.ts';
 import { browserAccess } from './browser-access.ts';
 import { daemonLog, type DaemonLog } from './daemon-log.ts';
 import { describeStop, type StopReason } from '#lib/core/daemon/stop-reason.ts';
@@ -467,8 +467,10 @@ export async function startDaemon(
 		const opened = await openBrowser(entryAddress(origin.value, page, issue('review')));
 		return opened ? 'opened' : 'no-browser';
 	};
+	// The context the machine's listener hands the app each request with, once it is made.
+	const machine: { context: DaemonContext | undefined } = { context: undefined };
 	const server = daemonServer(
-		options.app,
+		appWithContext(options.app, () => machine.context),
 		() => gate.settings,
 		log,
 		mcpHandler({
@@ -565,7 +567,13 @@ export async function startDaemon(
 		await collecting;
 	};
 	// The tailnet listener while there is one; changes to it are made one at a time.
-	let tailnet: { readonly server: Server; readonly port: PortNumber } | undefined;
+	let tailnet:
+		| {
+				readonly server: Server;
+				readonly port: PortNumber;
+				readonly serving: { context: DaemonContext | undefined };
+		  }
+		| undefined;
 	let tailnetChange: Promise<unknown> = Promise.resolve();
 	const changeTailnet = <T>(change: () => Promise<T>): Promise<T> => {
 		const next = tailnetChange.then(change);
@@ -574,9 +582,9 @@ export async function startDaemon(
 	};
 	const closeTailnet = async (): Promise<void> => {
 		if (tailnet === undefined) return;
-		const { server: listener, port: listenerPort } = tailnet;
+		const { server: listener, serving } = tailnet;
 		tailnet = undefined;
-		unregisterDaemon(listenerPort);
+		serving.context = undefined;
 		await close(listener);
 		log('diff delver stopped serving on the tailnet.');
 	};
@@ -589,13 +597,19 @@ export async function startDaemon(
 			if (stopping !== undefined) {
 				return err({ kind: 'TailnetListenerUnavailable', reason: 'diff delver is stopping' });
 			}
-			const listener = tailnetServer(options.app, tailnetOptions, { clock: options.clock, log });
+			const serving: { context: DaemonContext | undefined } = {
+				context: tailnetContextOf(context)
+			};
+			const listener = tailnetServer(
+				appWithContext(options.app, () => serving.context),
+				tailnetOptions,
+				{ clock: options.clock, log }
+			);
 			const listened = await listenOn(listener, 0);
 			if (!listened.ok) {
 				return err({ kind: 'TailnetListenerUnavailable', reason: listened.error.message });
 			}
-			tailnet = { server: listener, port: listened.value };
-			registerDaemon(listened.value, tailnetContextOf(context));
+			tailnet = { server: listener, port: listened.value, serving };
 			log(
 				`diff delver is serving on the tailnet at ${tailnetOrigin(tailnetOptions.name)}, through 127.0.0.1:${String(listened.value)}.`
 			);
@@ -607,7 +621,7 @@ export async function startDaemon(
 			stopChecking();
 			stopCounting.abort();
 			await stopServingOnTailnet();
-			unregisterDaemon(lock.port);
+			machine.context = undefined;
 			await close(server);
 			await cleaned;
 			await binaryCounted;
@@ -658,7 +672,7 @@ export async function startDaemon(
 			}, 0);
 		}
 	};
-	registerDaemon(lock.port, context);
+	machine.context = context;
 	// Its lockfile gone or another's: nothing could find or stop this daemon, so it stops.
 	const text = lockText(lock);
 	stopChecking = (options.repeat ?? everyFewSeconds)(async () => {

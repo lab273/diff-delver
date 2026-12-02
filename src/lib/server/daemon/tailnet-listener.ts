@@ -5,9 +5,9 @@
  * tailnet-gate.ts`) instead of the machine's gate, and never MCP.
  *
  * Every request it lets through has review access, by the same path as a
- * browser with the review cookie: the app finds the daemon by the port a
- * request came in on (`context.ts`), and this listener's port is registered
- * with the daemon's context changed only where the tailnet differs
+ * browser with the review cookie: the app finds the daemon by the context
+ * the listener handed it each request with (`context.ts`), which here is the
+ * daemon's context changed only where the tailnet differs
  * (`tailnetContextOf`): every browser there may write the person's drafts, no
  * request is the command, no entry code is given out and no window is opened.
  * The request's `Authorization` and `Cookie` are taken out before the app sees
@@ -151,7 +151,7 @@ async function checkAccount(
 
 /**
  * The tailnet listener's server, not yet listening: the daemon listens on it
- * and registers its port with `tailnetContextOf` its own context.
+ * and gives it the app handing each request `tailnetContextOf` its own context.
  */
 export function tailnetServer(
 	app: AppHandler,
