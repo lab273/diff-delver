@@ -310,7 +310,7 @@ v1.
 Several diff delvers can run on one machine at once, each apart from the others:
 the person's everyday one, and one for each copy of diff delver being worked on.
 Each is an instance, with a data folder, a daemon, a port and cookies of its own,
-and none ever stops, replaces or reads another. Not built yet (dd-g2p).
+and none ever stops, replaces or reads another.
 
 - **The default instance** is what `diff-delver` gives with no name: the
   machine's default data folder, port 12321 and, when it is turned on, the
@@ -321,14 +321,20 @@ and none ever stops, replaces or reads another. Not built yet (dd-g2p).
   worked out from its name between 12322 and 12999, so its links keep working
   across restarts; when that port is taken it takes a free one for that run and
   says which, as the default instance does. `diff-delver setup --instance <name>`
-  gives agents its MCP server as `diff-delver-<name>`. `--data-directory` still
-  names any folder, as an instance with no name and a free port, and is refused
-  beside `--instance`.
+  gives agents its MCP server as `diff-delver-<name>`, and writes the skill only
+  where there is none, since every instance's agents share it.
+  `--data-directory` still names any folder, as an instance with no name and a
+  free port, and is refused beside `--instance`; given the default data folder,
+  or a named instance's, it is that instance.
 - **A copy being worked on gets one by itself.** A build that is not a release,
-  made in a linked git worktree of diff delver, defaults to an instance named
-  after the worktree's folder, so trying a change never touches the person's own
-  diff delver; the main checkout's build, and every release, default to the
-  default instance. `--instance default` asks for the default instance anyway.
+  made in a linked git worktree or a secondary jj workspace of diff delver,
+  defaults to an instance named after its folder (a folder named `default`
+  gives `default-copy`), so trying a change never touches the person's own diff
+  delver; the main checkout's build, and every release, default to the default
+  instance. `--instance default` asks for the default instance anyway. Such an
+  instance runs until stopped: `diff-delver stop` from its build stops it, and
+  its folder under `instances/` can then be deleted. Listing the instances, and
+  removing those whose copy is gone, is not built yet (dd-g2p.4).
 - **Each says which it is.** The command names a named instance in what it
   prints, the header and a Delve's bar name it beside the build, and its log
   says it when the daemon starts.
@@ -337,7 +343,12 @@ and none ever stops, replaces or reads another. Not built yet (dd-g2p).
   after its instance, not as a process of the command, the agent or the
   terminal that ran it, so a coding agent's session or a terminal that ends,
   however its tools end it, leaves the daemon running. Elsewhere it is started
-  in the background as before.
+  in the background as before. Two commands starting the same instance at once
+  end up with one daemon, which both use. The command only ever stops, or waits
+  for, a service it started itself; one of the same name that is not diff
+  delver's is reported, never touched, and the daemon is then started in the
+  background as elsewhere. A browser the daemon opens is started
+  apart from its service, so stopping or replacing the daemon never closes it.
 
 ## 4. The diff model
 
