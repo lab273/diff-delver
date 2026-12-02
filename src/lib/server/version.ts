@@ -57,8 +57,8 @@ export function buildIdentity(): BuildIdentity {
 
 /**
  * The instance this build defaults to when nothing else names one (DESIGN
- * 3.3): for a build that is no release made in a linked git worktree of diff
- * delver, an instance named after the worktree's folder; otherwise none, the
+ * 3.3): for a build that is no release made in a linked git worktree or jj
+ * workspace of diff delver, an instance named after its folder; otherwise none, the
  * default instance, as for the main checkout's build, every release, and code
  * run from source.
  */

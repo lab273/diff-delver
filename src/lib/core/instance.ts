@@ -19,7 +19,11 @@
 import type { AbsolutePath } from './absolute-path.tiny.ts';
 import { parseAbsolutePath } from './absolute-path.tiny.ts';
 import { parseServiceUnit, type ServiceUnit } from './daemon/service-unit.tiny.ts';
-import { parseInstanceName, type InstanceName } from './instance-name.tiny.ts';
+import {
+	MOST_INSTANCE_NAME_LENGTH,
+	parseInstanceName,
+	type InstanceName
+} from './instance-name.tiny.ts';
 import { err, ok, type Result } from './result.ts';
 
 export type Instance =
@@ -174,17 +178,22 @@ export function describeSelectionError(
 }
 
 /**
- * The instance a build made in a linked git worktree of diff delver defaults
- * to, from the worktree's folder name: lower-cased, every other character a
- * hyphen, cut to 32; undefined when nothing is left or it would be `default`.
+ * The instance a build made in a linked worktree of diff delver (a git
+ * worktree or a jj workspace) defaults to, from the worktree's folder name:
+ * lower-cased, every other character a hyphen, cut to 32. Never the default
+ * instance, so a worktree never shares the person's own diff delver: a folder
+ * named `default` is `default-copy`, and one with nothing left is `worktree`.
  */
-export function instanceNameOfFolder(folder: string): InstanceName | undefined {
+export function instanceNameOfFolder(folder: string): InstanceName {
 	const made = folder
 		.toLowerCase()
 		.replace(/[^a-z0-9-]/g, '-')
-		.slice(0, 32);
-	const name = parseInstanceName(made);
-	return name.ok ? name.value : undefined;
+		.slice(0, MOST_INSTANCE_NAME_LENGTH);
+	const name = parseInstanceName(
+		made === '' ? 'worktree' : made === DEFAULT_INSTANCE_WORD ? 'default-copy' : made
+	);
+	if (!name.ok) throw new Error(`No instance is named ${name.error.given}.`);
+	return name.value;
 }
 
 /** What the command prints first when it uses a named instance, so the person knows which diff delver answered. */

@@ -18,7 +18,7 @@
  * (`core/build-identity.ts`); nothing, when git or the repository is not there,
  * as for a build of a downloaded copy.
  *
- * A build that is no release, made in a linked git worktree of diff delver,
+ * A build that is no release, made in a linked git worktree or jj workspace of diff delver,
  * records the worktree folder's name, which it makes into the instance it
  * defaults to (DESIGN 3.3), so trying a change never touches the person's own
  * diff delver; the main checkout's build and every release record none.
@@ -26,9 +26,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { defineConfig } from 'vite';
 import { parseReleaseVersion } from './src/lib/core/release-version.tiny.ts';
+import { worktreeOf } from './scripts/worktree-folder.ts';
 
 const root = import.meta.dirname;
 
@@ -49,6 +50,7 @@ const CODE_FILES = [
 	'pnpm-lock.yaml',
 	'vite.config.ts',
 	'vite.cli.config.ts',
+	'scripts/worktree-folder.ts',
 	'plugins/claude-code/skills/diff-delver/SKILL.md'
 ];
 
@@ -122,16 +124,26 @@ function buildCommit(): { commit: string; committedAt: number | null; changes: b
 	};
 }
 
-/** The worktree folder's name, for a build that is no release made in a linked git worktree; else null. */
+/**
+ * The worktree folder's name, for a build that is no release made in a linked
+ * git worktree or jj workspace; else null. When neither git nor jj can say,
+ * the build says so, and uses the default instance.
+ */
 function worktreeFolder(): string | null {
 	const release = process.env['DIFF_DELVER_RELEASE_VERSION'];
 	if (release !== undefined && release !== '') return null;
-	const top = git('rev-parse', '--show-toplevel')?.trim();
-	if (top === undefined || realpathSync(top) !== realpathSync(root)) return null;
-	const own = git('rev-parse', '--path-format=absolute', '--git-dir')?.trim();
-	const common = git('rev-parse', '--path-format=absolute', '--git-common-dir')?.trim();
-	if (own === undefined || common === undefined || own === '' || common === '') return null;
-	return realpathSync(own) === realpathSync(common) ? null : basename(root);
+	const found = worktreeOf(root);
+	switch (found.kind) {
+		case 'linked':
+			return found.folder;
+		case 'main':
+			return null;
+		case 'unknown':
+			console.warn(
+				`Could not tell whether this is a worktree of diff delver (${found.why}), so this build uses the default instance.`
+			);
+			return null;
+	}
 }
 
 export default defineConfig({

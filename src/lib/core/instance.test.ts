@@ -189,7 +189,9 @@ describe('the instance a worktree’s build defaults to', () => {
 		);
 		expect(instanceNameOfFolder('My Feature_Branch')).toBe('my-feature-branch');
 		expect(instanceNameOfFolder('a'.repeat(40))).toBe('a'.repeat(32));
-		expect(instanceNameOfFolder('Default')).toBeUndefined();
-		expect(instanceNameOfFolder('')).toBeUndefined();
+		// Never the default instance, nor none.
+		expect(instanceNameOfFolder('Default')).toBe('default-copy');
+		expect(instanceNameOfFolder('default')).toBe('default-copy');
+		expect(instanceNameOfFolder('')).toBe('worktree');
 	});
 });

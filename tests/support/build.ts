@@ -18,6 +18,8 @@ const INPUTS = [
 	'pnpm-lock.yaml',
 	'vite.config.ts',
 	'vite.cli.config.ts',
+	// Which worktree a build is made in, which the command's build reads.
+	'scripts/worktree-folder.ts',
 	// The skill, which the command bundles for diff-delver setup.
 	'plugins/claude-code/skills'
 ];

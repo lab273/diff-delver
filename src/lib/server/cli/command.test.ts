@@ -7,9 +7,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdir, symlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { worktreeOf } from '../../../../scripts/worktree-folder.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { HELP_TEXT } from '#lib/core/cli/command-line.ts';
@@ -347,17 +346,8 @@ describe('the diff-delver command', () => {
 		const repo = await emptyRepo();
 		const home = { XDG_DATA_HOME: await tempDirectory() };
 		// Whether this build was made in a linked worktree of diff delver, as its build tells.
-		const clone = dirname(dirname(BUILT_COMMAND));
-		const gitPath = (option: string): string =>
-			realpathSync(
-				execFileSync('git', ['-C', clone, 'rev-parse', '--path-format=absolute', option], {
-					encoding: 'utf8'
-				}).trim()
-			);
-		const worktree =
-			gitPath('--git-dir') === gitPath('--git-common-dir')
-				? undefined
-				: instanceNameOfFolder(basename(clone));
+		const found = worktreeOf(dirname(dirname(BUILT_COMMAND)));
+		const worktree = found.kind === 'linked' ? instanceNameOfFolder(found.folder) : undefined;
 		const plain = await run(['stop'], repo.dir, who, home);
 		expect(plain.stdout).toBe(
 			`${worktree === undefined ? '' : `Instance ${worktree} of diff delver, apart from your usual one.\n`}diff delver is not running.\n`
