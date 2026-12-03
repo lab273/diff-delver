@@ -30,6 +30,8 @@ test.describe('J7 Ask for more context', () => {
 		await journey.expectFocused(
 			discount.byRole('button', { name: 'src/discount.ts', exact: true })
 		);
+		// Its lines have come, so the page has carried it to the top before `q`.
+		await journey.expectVisible(line(1));
 		await journey.press('q');
 		await journey.expectFocused(line(1));
 		await journey.press('ArrowDown');

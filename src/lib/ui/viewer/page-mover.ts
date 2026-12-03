@@ -148,9 +148,11 @@ export class PageMover {
 	 * it goes has changed since, as when the page grew above its place while
 	 * parts fetched their lines: told as a move is, so a move that only now goes
 	 * down past the bar draws it in. Keeping the reader's place is not a move
-	 * and does not come here.
+	 * and does not come here. A move easing meanwhile, which follows its own
+	 * target, is left to arrive.
 	 */
 	follow(target: ScrollTarget): void {
+		if (this.moving) return;
 		const first = target();
 		if (first === undefined || first === window.scrollY) return;
 		this.#starts(window.scrollY, first);
