@@ -27,7 +27,7 @@
 	import { chunksOf } from '#lib/core/viewer/chunks.ts';
 	import { EXPANSION_STEP, type Direction } from '#lib/core/viewer/expansion.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
-	import { sideBySide, type LineSide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
+	import { drawnSide, sideBySide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
 	import type { Quieted } from '#lib/core/viewer/white-space.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import type { Mark } from '#lib/core/search/marks.ts';
@@ -167,7 +167,7 @@
 	function pairedRows(shown: readonly Drawn[]): readonly SideRow<Drawn>[] {
 		const kept = PAIRED.get(shown);
 		if (kept !== undefined) return kept;
-		const rows = sideBySide(shown, sideOf);
+		const rows = sideBySide(shown, drawnSide);
 		PAIRED.set(shown, rows);
 		return rows;
 	}
@@ -175,19 +175,6 @@
 	/** The line a drawn row stands for, to say where it belongs: a white-space change's removed line. */
 	function lineOf(item: Drawn): ShownLineView {
 		return item.kind === 'line' ? item.line : item.removed;
-	}
-
-	function sideOf(item: Drawn): LineSide {
-		if (item.kind === 'quiet') return 'both';
-		const line = item.line;
-		switch (line.kind) {
-			case 'context':
-				return 'both';
-			case 'deleted':
-				return 'old';
-			case 'added':
-				return 'new';
-		}
 	}
 
 	/** The lines that start a run of another group's changes, with that group, to say where once. */

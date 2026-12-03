@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { sideBySide, type LineSide } from './side-by-side.ts';
+import { sideBySide, sideBySideRows, type LineSide } from './side-by-side.ts';
 
 interface Line {
 	readonly id: number;
@@ -61,6 +61,27 @@ describe('lines side by side', () => {
 						Math.min(r.old?.id ?? Infinity, r.new?.id ?? Infinity);
 					const order = rows.map(firstOf);
 					expect([...order].sort((a, b) => a - b)).toEqual(order);
+				}
+			)
+		);
+	});
+
+	it('says which row each line is drawn in, so an added line can come before a removed one', () => {
+		// two removed, three added: the second removed line is beside the second added one
+		expect(sideBySideRows(lines('--+++'), sideOf)).toEqual([0, 1, 0, 1, 2]);
+		expect(sideBySideRows(lines(' -+ '), sideOf)).toEqual([0, 1, 1, 2]);
+		fc.assert(
+			fc.property(
+				fc.array(fc.constantFrom<LineSide>('both', 'old', 'new'), { maxLength: 60 }),
+				(sides) => {
+					const unified: Line[] = sides.map((side, id) => ({ id, side }));
+					const rows = sideBySide(unified, sideOf);
+					const rowOf = sideBySideRows(unified, sideOf);
+					expect(rowOf).toHaveLength(unified.length);
+					for (const [id, row] of rowOf.entries()) {
+						const pair = rows[row];
+						expect(pair?.old?.id === id || pair?.new?.id === id).toBe(true);
+					}
 				}
 			)
 		);

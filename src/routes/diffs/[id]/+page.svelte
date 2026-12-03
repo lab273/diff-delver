@@ -44,6 +44,7 @@
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
+	import { drawnSide, sideBySideRows } from '#lib/core/viewer/side-by-side.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
@@ -2966,15 +2967,42 @@
 		return destination;
 	}
 
-	/** A place in reading order: the part, then the block and the row it is drawn in. */
+	/** A place in reading order: the part, then the block and the row it is drawn in, in the layout shown. */
 	type ReadingPlace = readonly [part: number, block: number, row: number];
 
 	function comparePlaces(a: ReadingPlace, b: ReadingPlace): number {
 		return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 	}
 
+	/** Each hunk's lines as drawn, by the row each is drawn in side by side. */
+	const SIDE_BY_SIDE_ROWS = new WeakMap<readonly unknown[], readonly number[]>();
+
+	/**
+	 * The row a line found in a block is drawn in, in the layout shown: side by
+	 * side, an added line is beside the removed line it replaces, so it can be
+	 * above a removed line the unified view draws before it.
+	 */
+	function drawnRow(shown: Viewer, found: BookmarkDestination): number {
+		const block = found.block;
+		if (block.kind === 'hidden') return found.row;
+		const line = block.lines[found.row];
+		const drawn = shown.drawnLines(block);
+		const at = drawn.findIndex((item) =>
+			item.kind === 'line' ? item.line === line : item.removed === line || item.added === line
+		);
+		if (at < 0) return found.row;
+		if (layout !== 'side-by-side') return at;
+		let rows = SIDE_BY_SIDE_ROWS.get(drawn);
+		if (rows === undefined) {
+			rows = sideBySideRows(drawn, drawnSide);
+			SIDE_BY_SIDE_ROWS.set(drawn, rows);
+		}
+		return rows[at] ?? at;
+	}
+
 	/** Where a line is drawn in a part whose lines are loaded; the earliest, of several. */
 	function earliestPlace(
+		shown: Viewer,
 		part: PartState,
 		lines: readonly BookmarkLine[]
 	): ReadingPlace | undefined {
@@ -2982,7 +3010,7 @@
 		for (const line of lines) {
 			const found = bookmarkDestination(part, line);
 			if (found === undefined) continue;
-			const place: ReadingPlace = [part.index, found.index, found.row];
+			const place: ReadingPlace = [part.index, found.index, drawnRow(shown, found)];
 			if (earliest === undefined || comparePlaces(place, earliest) < 0) earliest = place;
 		}
 		return earliest;
@@ -3005,12 +3033,12 @@
 		if (active !== null && element.contains(active)) {
 			const own = active.closest('[data-reading-line]');
 			const line = own === null ? null : markedLine(own);
-			if (line !== null) return earliestPlace(part, [line]) ?? start;
+			if (line !== null) return earliestPlace(shown, part, [line]) ?? start;
 			// A comment is drawn under its last line: the row above it says which.
 			let row = active.closest('tr');
 			while (row !== null) {
 				const lines = readingLines(row);
-				if (lines.length > 0) return earliestPlace(part, lines) ?? start;
+				if (lines.length > 0) return earliestPlace(shown, part, lines) ?? start;
 				row =
 					row.previousElementSibling instanceof HTMLTableRowElement
 						? row.previousElementSibling
@@ -3021,7 +3049,7 @@
 		if (box.bottom <= stickyTop || box.top >= window.innerHeight) return start;
 		const header = element.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
 		const row = rowInView(element, Math.max(stickyTop, box.top, header), window.innerHeight);
-		return row === null ? start : (earliestPlace(part, readingLines(row)) ?? start);
+		return row === null ? start : (earliestPlace(shown, part, readingLines(row)) ?? start);
 	}
 
 	/** The `F` press under way, which a later one, or another viewer, replaces. */
@@ -3097,11 +3125,9 @@
 				.map(({ flag }) => ({
 					flag,
 					// A flag whose lines are not found is at the start of its part.
-					place: earliestPlace(part, [{ side: flag.anchor.side, line: flag.anchor.last }]) ?? [
-						part.index,
-						-1,
-						-1
-					]
+					place: earliestPlace(shown, part, [
+						{ side: flag.anchor.side, line: flag.anchor.last }
+					]) ?? [part.index, -1, -1]
 				}))
 				.sort((a, b) => comparePlaces(a.place, b.place) || Number(a.flag.id) - Number(b.flag.id));
 		};

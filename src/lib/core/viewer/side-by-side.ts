@@ -11,6 +11,8 @@
  * the new (added).
  */
 
+import type { Quieted } from './white-space.ts';
+
 export type LineSide = 'both' | 'old' | 'new';
 
 /** One row: the line on each side, the same line on both for an unchanged one. */
@@ -51,4 +53,38 @@ export function sideBySide<T>(
 	}
 	flush();
 	return rows;
+}
+
+/**
+ * The row of `sideBySide` each line is drawn in, by the line's place in
+ * `lines`: so what is drawn by a line, such as a flag under it, can be put in
+ * the order it is read side by side, where an added line can come above a
+ * removed one that comes before it in the unified view.
+ */
+export function sideBySideRows<T>(
+	lines: readonly T[],
+	sideOf: (line: T) => LineSide
+): readonly number[] {
+	const rows = sideBySide([...lines.entries()], ([, line]) => sideOf(line));
+	const rowOf: number[] = [];
+	for (const [row, pair] of rows.entries()) {
+		if (pair.old !== undefined) rowOf[pair.old[0]] = row;
+		if (pair.new !== undefined) rowOf[pair.new[0]] = row;
+	}
+	return rowOf;
+}
+
+/** The side a line is drawn on, as the page draws it: a white-space change hidden is on both. */
+export function drawnSide(
+	item: Quieted<{ readonly kind: 'context' | 'deleted' | 'added' }>
+): LineSide {
+	if (item.kind === 'quiet') return 'both';
+	switch (item.line.kind) {
+		case 'context':
+			return 'both';
+		case 'deleted':
+			return 'old';
+		case 'added':
+			return 'new';
+	}
 }
