@@ -1112,7 +1112,8 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		setTailscale: (changes) => tailscale.set(changes),
 		async tailnetLooksAgain() {
 			clock.advance(TAILNET_RETRY_EVERY_MS);
-			await check?.();
+			if (check === undefined) throw new Error('The daemon has not started its regular check yet.');
+			await check();
 			await daemon.tailnet.settled();
 		},
 		async close() {

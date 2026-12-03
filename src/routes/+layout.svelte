@@ -49,9 +49,10 @@
 		return id.ok ? id.value : undefined;
 	});
 
-	// A link in the panel was followed: the panel is put away before the next page is drawn.
+	// A link was followed: the panel and the tailnet's dialog are put away before the next page is drawn.
 	onNavigate(() => {
 		switcher.open = false;
+		tailnet.dialogOpen = false;
 	});
 
 	/** A Delve's page has a bar of its own in place of the header, and draws its own main part. */

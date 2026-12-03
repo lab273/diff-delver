@@ -38,6 +38,7 @@
 			<button
 				type="button"
 				class="tailnet quiet"
+				aria-haspopup="dialog"
 				title={onTailnet.more}
 				onclick={() => (tailnet.dialogOpen = true)}
 			>
