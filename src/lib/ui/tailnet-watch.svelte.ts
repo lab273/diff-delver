@@ -1,10 +1,11 @@
 /**
  * Whether diff delver is on the person's tailnet, and where (DESIGN 9.2), as
  * every page shows it: quietly beside the build, and as the way to open the
- * page on another device. The layout's load reads it once, with the page, so
- * it is drawn from the start; the watch asks again when the person comes back
- * to the page, as after running `diff-delver --tailscale` or `tailscale off`
- * in a terminal, and never on a timer. Made once by the layout and handed down
+ * page on another device. The layout's load reads it with the page, so it is
+ * drawn from the start, and the layout takes what it reads each time it runs
+ * again; the watch asks again when the person comes back to the page, as
+ * after running `diff-delver --tailscale` or `tailscale off` in a terminal,
+ * and never on a timer. Made once by the layout and handed down
  * as context.
  */
 import { getContext, setContext } from 'svelte';
