@@ -238,7 +238,8 @@ one chosen, its commits, newest first, each with when it was made and how many
 lines and files it changes. What a person picks there is always one of the sources
 above, because a diff is between two points in history:
 
-- One commit ticked is the `commit` source, named in the report by its subject.
+- One commit ticked is the `commit` source, named in the report by its short id and
+  subject.
 - Two or more are always one unbroken run of commits next to each other: ticking a
   second commit takes in every commit between the two, and unticking one in the
   middle keeps the newer part and says why. A run is a `range` from the parent of
@@ -1146,7 +1147,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | Internal term | On screen |
 |---|---|
 | report | A Delve is a saved review, named by its source: "Pull request #123", "Uncommitted changes", "feature-x compared with main" |
-| a run of commits | Named by how many commits it is and their subjects: "3 commits: “Add a discount rate” to “Say which code was used”", "2 commits: “A” and “B”", "The first 5 commits: …" from a repository's first commit. Never by commit ids |
+| a run of commits | One commit by its short id and subject: "Commit abc1234: “Add prices”", so Delves of one repository read apart. More than one by how many commits it is and their subjects: "3 commits: “Add a discount rate” to “Say which code was used”", "2 commits: “A” and “B”", "The first 5 commits: …" from a repository's first commit, never by commit ids |
 | the main branch, a remote-tracking branch | "Main branch" on the one branch that counts and comparisons name; "On origin" on a branch that is the remote's, not a local one |
 | revision | "Version 2", with when it arrived and what changed |
 | snapshot | Not shown. Its size appears on the update |
