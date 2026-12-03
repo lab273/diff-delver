@@ -9,8 +9,11 @@
 	changed in magenta over a faded copy of the image after, worked out in the
 	page by the rule in `core/image/pixel-difference.ts`, with how many changed.
 	Images of different
-	sizes are lined up at the top left, and the page says so. Busy until what
-	the chosen way shows is drawn, or has failed.
+	sizes are lined up at the top left, and the page says so. A side whose
+	header gave its size in pixels is given its place at that size before its
+	picture arrives, so nothing below it moves as it loads; one whose header
+	did not is measured when it loads, as the browser reads it. Busy until
+	what the chosen way shows is drawn, or has failed.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -63,7 +66,23 @@
 	} = $props();
 
 	/** Each side's size in pixels, once a picture of it has loaded. */
-	let sizes = $state<Record<Side, Dimensions | undefined>>({ old: undefined, new: undefined });
+	const loadedSizes = $state<Record<Side, Dimensions | undefined>>({
+		old: undefined,
+		new: undefined
+	});
+	/** A side's size in pixels as its header gave it, before any picture loads. */
+	function headerSize(side: Side): Dimensions | undefined {
+		const shown = image[side];
+		return shown === null || shown.kind === 'other' ? undefined : (shown.dimensions ?? undefined);
+	}
+	/**
+	 * Each side's size in pixels: as the browser read it once its picture has
+	 * loaded, and until then as its header gave it, so the first paint has it.
+	 */
+	const sizes = $derived<Record<Side, Dimensions | undefined>>({
+		old: loadedSizes.old ?? headerSize('old'),
+		new: loadedSizes.new ?? headerSize('new')
+	});
 	/** Each side the browser could not read. */
 	let failed = $state<Record<Side, boolean>>({ old: false, new: false });
 	/** Which pictures have loaded, as `<drawing>:<side>`. */
@@ -255,8 +274,8 @@
 	function compared(a: HTMLImageElement | undefined, b: HTMLImageElement | undefined): Difference {
 		if (a === undefined || b === undefined) return { kind: 'failed', why: 'unreadable' };
 		if (!hasSize(a) || !hasSize(b)) return { kind: 'failed', why: 'no-size' };
-		sizes.old ??= sizeOf(a);
-		sizes.new ??= sizeOf(b);
+		loadedSizes.old ??= sizeOf(a);
+		loadedSizes.new ??= sizeOf(b);
 		if (!comparable(sizeOf(a), sizeOf(b))) {
 			return { kind: 'too-large', span: spanOf(sizeOf(a), sizeOf(b)) };
 		}
@@ -307,7 +326,7 @@
 	function onload(drawnIn: Drawing, side: Side, event: Event): void {
 		const element = event.currentTarget;
 		if (!(element instanceof HTMLImageElement)) return;
-		sizes[side] ??= {
+		loadedSizes[side] ??= {
 			width: pixelCountOf(element.naturalWidth),
 			height: pixelCountOf(element.naturalHeight)
 		};
@@ -406,6 +425,8 @@
 							<img
 								src={address(side)}
 								alt="{label}: {name}"
+								width={size?.width}
+								height={size?.height}
 								class:enlarged={scale > 1}
 								style:width={drawnWidth(size?.width)}
 								onload={(event) => {
@@ -449,6 +470,8 @@
 					<img
 						src={address('old')}
 						alt="Before: {name}"
+						width={sizes.old?.width}
+						height={sizes.old?.height}
 						class:enlarged={scale > 1}
 						style:width={share('old')}
 						draggable="false"
@@ -468,6 +491,8 @@
 					<img
 						src={address('new')}
 						alt="After: {name}"
+						width={sizes.new?.width}
+						height={sizes.new?.height}
 						class:enlarged={scale > 1}
 						style:width={share('new')}
 						draggable="false"
