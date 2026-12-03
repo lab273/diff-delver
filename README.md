@@ -203,6 +203,7 @@ Other commands and options:
 | `--no-open` | Print the page's address instead of opening a browser. The address works once. |
 | `diff-delver stop` | Stop diff delver. It otherwise keeps running in the background, so pages stay open. It stops the one of its own instance, whichever copy of diff delver started it. |
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
+| `--tailscale` | Also serve diff delver on your [Tailscale](https://tailscale.com) network, so you can review from your tablet or another computer there, until `diff-delver tailscale off`. Anyone who can reach this computer on your tailnet can then read and review your Delves. Linux only for now. |
 | `--instance <name>` | Run a separate diff delver, with its own data, port and pages, beside your usual one, which is `--instance default`. The `DIFF_DELVER_INSTANCE` environment variable does the same. |
 | `--data-directory <folder>` | Keep its data in this folder. The `DIFF_DELVER_DATA_DIRECTORY` environment variable does the same. |
 | `--help`, `--version` | Show the help, or which version this is. |
@@ -263,6 +264,10 @@ To take comment access away from every browser, run `diff-delver stop`, delete
 - A reading order within a section: the agent can order a section's code in steps,
   a definition before its use, with a short note on a step. Each step is a part you
   tick on its own; lines no step names come after the steps.
+- Reviewing from another device on your Tailscale network, on Linux: after
+  `diff-delver --tailscale`, pages say "On your tailnet", and **Open on another
+  device**, in the list of Delves and a Delve's More menu, gives the page's address
+  there to type on the other device, which needs no code to get in.
 - Asking the agent about lines, a file or a section from the page, while it listens
   with `wait_for_requests`; its answer appears beside the question with excerpts of
   the code it points at. With no agent connected, a question is copied as a prompt.

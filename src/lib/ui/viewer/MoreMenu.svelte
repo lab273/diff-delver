@@ -1,8 +1,10 @@
 <!--
 	What else a Delve's page offers, in the bar's More menu (DESIGN 8.2): the
 	bookmark and the way back to it, the Delve's history, its details, the
-	keyboard shortcuts and all the person's Delves; on a window too narrow for
-	them in the bar, also opening a file and which build this is.
+	keyboard shortcuts and all the person's Delves; while diff delver is on for
+	the person's tailnet, opening this page on another device there, or why it
+	is not on the tailnet now (DESIGN 9.2); on a window too narrow for them in
+	the bar, also opening a file and which build this is.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -11,6 +13,7 @@
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuItem from '#lib/ui/MenuItem.svelte';
+	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import { MORE_MENU } from './bar-ids.ts';
 	import type { Bookmark } from './bookmark.ts';
 
@@ -23,7 +26,8 @@
 		onbookmark,
 		onreturn,
 		ondetails,
-		onshortcuts
+		onshortcuts,
+		onanotherdevice
 	}: {
 		id: ReportId;
 		bookmark: Bookmark | undefined;
@@ -35,7 +39,11 @@
 		onreturn: () => void;
 		ondetails: () => void;
 		onshortcuts: () => void;
+		/** Shows this page's address on the tailnet, or why diff delver is not there now. */
+		onanotherdevice: () => void;
 	} = $props();
+
+	const tailnet = tailnetWatch();
 </script>
 
 <Menu label="More" id={MORE_MENU}>
@@ -62,6 +70,11 @@
 		<MenuItem onpick={ondetails}>Details</MenuItem>
 	</div>
 	<div role="group" aria-label="diff delver">
+		{#if tailnet.state.kind === 'serving'}
+			<MenuItem onpick={onanotherdevice}>Open on another device</MenuItem>
+		{:else if tailnet.state.kind === 'not-serving'}
+			<MenuItem onpick={onanotherdevice}>Not on your tailnet</MenuItem>
+		{/if}
 		<MenuItem key="?" onpick={onshortcuts}>Keyboard shortcuts</MenuItem>
 		<a class="menu-item" role="menuitem" tabindex="-1" href={resolve('/')}>Your Delves</a>
 	</div>

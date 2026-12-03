@@ -23,6 +23,7 @@
 	import DelveSwitcherPanel from '#lib/ui/DelveSwitcherPanel.svelte';
 	import { provideDelveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import { pageReady } from '#lib/ui/early-input.ts';
+	import { provideTailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
 
@@ -30,6 +31,8 @@
 
 	const switcher = provideDelveSwitcher();
 	const daemon = provideDaemonWatch();
+	// What the load read with the page; asked again when the person comes back to it.
+	const tailnet = provideTailnetWatch(untrack(() => data.tailnet));
 
 	/** Which build is running, by the daemon's clock, so it reads the same on every run of a journey. */
 	const build = $derived(describeBuild(data.build, data.now, data.instance));
@@ -55,6 +58,7 @@
 	// The version the page's scripts came with: the first one it was given.
 	const servedBy = untrack(() => data.daemonVersion);
 	onMount(() => daemon.watch(servedBy));
+	onMount(() => tailnet.watch());
 </script>
 
 <svelte:head>

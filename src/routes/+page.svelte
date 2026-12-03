@@ -14,8 +14,10 @@
 	import type { DeleteTarget } from '#lib/ui/delete-target.ts';
 	import DelveEntry from '#lib/ui/DelveEntry.svelte';
 	import Notice from '#lib/ui/Notice.svelte';
+	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
+	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -24,6 +26,9 @@
 	let deleting: DeleteTarget | undefined = $state();
 	let status = $state('');
 	let problem = $state('');
+	/** Whether the dialog with this page's address on the tailnet is open. */
+	let anotherDevice = $state(false);
+	const tailnet = tailnetWatch();
 
 	function nameOf(diff: ListedDiff): string {
 		return diff.kind === 'diff' ? `${diff.title} in ${diff.repository}` : 'this damaged entry';
@@ -102,6 +107,17 @@
 	<p class="storage">
 		<a href={resolve('/storage')}>What your Delves take on disk</a>
 	</p>
+	{#if tailnet.state.kind === 'serving'}
+		<p class="another-device">
+			<button type="button" class="small" onclick={() => (anotherDevice = true)}>
+				Open on another device
+			</button>
+		</p>
+	{:else if tailnet.state.kind === 'not-serving'}
+		<p class="another-device muted">
+			Not on your tailnet now. {tailnet.state.reason} diff delver tries again every minute.
+		</p>
+	{/if}
 	<section class="open-more" aria-labelledby="open-more-heading">
 		<h2 id="open-more-heading">Open something else</h2>
 		<ul class="bare">
@@ -114,6 +130,8 @@
 		</p>
 	</section>
 {/if}
+
+<OnAnotherDevice bind:open={anotherDevice} />
 
 <DeleteDelve
 	bind:target={deleting}
@@ -132,7 +150,8 @@
 		margin-bottom: var(--space-16);
 	}
 
-	.storage {
+	.storage,
+	.another-device {
 		margin: var(--space-12) 0 0;
 	}
 
