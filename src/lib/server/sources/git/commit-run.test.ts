@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseCommitId, type CommitId } from '#lib/core/commit-id.tiny.ts';
 import { EMPTY_TREE } from '#lib/core/object-format.ts';
 import { parseGitSourceSpec, type GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import { listingsAround } from '../../../../../tests/support/directory-listing.ts';
@@ -45,6 +46,7 @@ describe('what a run of commits is made of', () => {
 		const { repo, ids } = await shop();
 		const found = value(await locateRepository(repo.dir, { gitEnv: (await reviewer()).gitEnv }));
 		const id = (name: string): string => ids[name] ?? '';
+		const commitId = (name: string): CommitId => value(parseCommitId(id(name)));
 		const { before, after, result } = await listingsAround([repo.dir], async () => ({
 			// "Add prices"’s parent to the newest: the merge counts once, its side commit not at all.
 			single: await readCommitRun(found, value(parseGitSourceSpec(id('code')))),
@@ -52,16 +54,40 @@ describe('what a run of commits is made of', () => {
 			two: await readCommitRun(found, range(id('merge'), id('code'))),
 			one: await readCommitRun(found, range(id('total'), id('code'))),
 			fromFirst: await readCommitRun(found, range(EMPTY_TREE.sha1, id('prices'))),
-			first: await readCommitRun(found, range(EMPTY_TREE.sha1, id('start')))
+			first: await readCommitRun(found, range(EMPTY_TREE.sha1, id('start'))),
+			// One commit opened by a name is the commit its snapshot took, never what the name means now.
+			named: await readCommitRun(found, value(parseGitSourceSpec('HEAD')), commitId('total'))
 		}));
 		expect(after).toEqual(before);
+		const one = (subject: string, newestCommit: string) => ({
+			commits: 1,
+			oldest: subject,
+			newest: subject,
+			newestCommit: id(newestCommit)
+		});
 		expect(result).toEqual({
-			single: { commits: 1, oldest: 'Say which code was used', newest: 'Say which code was used' },
-			four: { commits: 4, oldest: 'Add prices', newest: 'Say which code was used' },
-			two: { commits: 2, oldest: 'Show the total', newest: 'Say which code was used' },
-			one: { commits: 1, oldest: 'Say which code was used', newest: 'Say which code was used' },
-			fromFirst: { commits: 2, oldest: 'Start the shop', newest: 'Add prices' },
-			first: { commits: 1, oldest: 'Start the shop', newest: 'Start the shop' }
+			single: one('Say which code was used', 'code'),
+			four: {
+				commits: 4,
+				oldest: 'Add prices',
+				newest: 'Say which code was used',
+				newestCommit: id('code')
+			},
+			two: {
+				commits: 2,
+				oldest: 'Show the total',
+				newest: 'Say which code was used',
+				newestCommit: id('code')
+			},
+			one: one('Say which code was used', 'code'),
+			fromFirst: {
+				commits: 2,
+				oldest: 'Start the shop',
+				newest: 'Add prices',
+				newestCommit: id('prices')
+			},
+			first: one('Start the shop', 'start'),
+			named: one('Show the total', 'total')
 		});
 	});
 

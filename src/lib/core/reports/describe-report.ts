@@ -6,6 +6,7 @@ import { visibleText } from '../hidden-characters.ts';
 import { formatCount } from '../viewer/words.ts';
 import type { AbsolutePath } from '../absolute-path.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
+import { parseCommitId } from '../commit-id.tiny.ts';
 import { describeCommitRun } from '../history/commit-run.ts';
 import {
 	describeGitSource,
@@ -18,14 +19,22 @@ import type { ClosedReason, ReportSource, UnitProgress } from './report.ts';
 /**
  * The report's title: its source in plain words, such as "Uncommitted changes",
  * and a run of commits by how many it is and their subjects, such as `3
- * commits: “Add a discount rate” to “Say which code was used”`, and a pull
+ * commits: “Add a discount rate” to “Say which code was used”`, one commit by
+ * its short id and subject, `Commit abc1234: “Add prices”`, and a pull
  * request by its number and title, `Pull request #12: “Add a discount rate”`.
  */
 export function reportTitle(source: ReportSource): ReviewerMessage {
 	if (source.kind === 'github') return describePullRequest(source.pullRequest, source.title);
 	const { spec, run } = source;
 	if (run !== undefined) {
-		return describeCommitRun(run, spec.kind === 'range' && isEmptyTreeRevision(spec.from));
+		// A run kept before its newest commit was is named by ids, which never change.
+		const newest = spec.kind === 'commit' ? spec.revision : spec.kind === 'range' ? spec.to : '';
+		const pinned = parseCommitId(newest);
+		const commit = run.newestCommit ?? (pinned.ok ? pinned.value : undefined);
+		return describeCommitRun(
+			{ ...run, newestCommit: commit },
+			spec.kind === 'range' && isEmptyTreeRevision(spec.from)
+		);
 	}
 	return describeGitSource(spec);
 }

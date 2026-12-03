@@ -21,7 +21,8 @@ test.describe('J19 Move between Delves', () => {
 		await journey.command([], assorted);
 		const opened = await journey.command(['open', 'HEAD~1'], shop);
 		await journey.open(opened.address);
-		const first = 'Commit HEAD~1';
+		// Each commit is named by its short id and subject, so Delves of one repository read apart.
+		const first = /^Commit [0-9a-f]{7}: “Apply discounts at checkout”$/;
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: first }));
 
 		// One key opens the panel, from anywhere on the page: the other Delves, most recently
@@ -32,7 +33,7 @@ test.describe('J19 Move between Delves', () => {
 		const others = journey.within(panel).byRole('list', { name: 'Your other Delves' });
 		const find = journey.within(panel).byRole('searchbox', { name: 'Find a Delve by name' });
 		await journey.expectFocused(find);
-		await journey.expectText(others, 'Commit HEAD~2');
+		await journey.expectText(others, /Commit [0-9a-f]{7}: “Add a discount rate”/);
 		await journey.expectVisible(
 			journey.within(panel).byRole('link', { name: 'Choose commits or a branch in shop' })
 		);
@@ -44,7 +45,9 @@ test.describe('J19 Move between Delves', () => {
 		await journey.expectVisible(
 			journey.within(others).byRole('link', { name: 'Uncommitted changes' })
 		);
-		await journey.expectHidden(journey.within(others).byRole('link', { name: 'Commit HEAD~2' }));
+		await journey.expectHidden(
+			journey.within(others).byRole('link', { name: /“Add a discount rate”$/ })
+		);
 		await journey.step('A Delve found by name');
 
 		// Escape puts it away; the Delve's title opens it again, with the box empty.
@@ -53,8 +56,8 @@ test.describe('J19 Move between Delves', () => {
 		const another = journey.byRole('button', { name: first });
 		await journey.activate(another);
 		await journey.expectFocused(find);
-		await journey.type('last');
-		const second = 'The last commit';
+		await journey.type('which code');
+		const second = /^Commit [0-9a-f]{7}: “Say which code was used”$/;
 		await journey.activate(journey.within(panel).byRole('link', { name: second }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: second }));
 		await journey.expectHidden(panel);
@@ -98,7 +101,10 @@ test.describe('J19 Move between Delves', () => {
 		await journey.inAnotherTab('/', async (tab) => {
 			const delves = tab.nth(tab.byRole('list'), 1);
 			await tab.expectText(delves, /Uncommitted changes\s+shop \(\/.*\/shop\)/);
-			await tab.expectText(delves, /Commit HEAD~1\s+shop \(\/.*\/shop\)/);
+			await tab.expectText(
+				delves,
+				/Commit [0-9a-f]{7}: “Apply discounts at checkout”\s+shop \(\/.*\/shop\)/
+			);
 			await tab.expectText(delves, /Uncommitted changes\s+reading\s+Last active/);
 			await tab.step('Repositories with the same name told apart by folder');
 		});

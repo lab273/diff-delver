@@ -2,7 +2,7 @@
  * What a run of commits is made of, for its diff's title (`core/history/commit-run.ts`):
  * how many commits it is and the subjects of its oldest and newest.
  *
- * A run is one pinned commit or a range between two commit ids, `from` the first parent of its
+ * A run is one commit, or a range between two commit ids, `from` the first parent of its
  * oldest commit (or git's empty tree, from the repository's first commit) and
  * `to` its newest: what ticking commits on the choose page opens. A range
  * between two ids written by hand may not be one: `from` may lie off `to`'s
@@ -10,9 +10,12 @@
  * diff is titled by its source alone.
  *
  * Read once, when the report is opened: ids never come to name other commits.
+ * One commit opened by a name, such as `HEAD~1`, is read as the commit its
+ * snapshot took (`head`), so an update to another commit reads it again.
  * Only reads the repository; at most three short commands, none of which prints more
  * than a line.
  */
+import { parseCommitId, type CommitId } from '#lib/core/commit-id.tiny.ts';
 import { commitCountOf } from '#lib/core/history/commit-count.tiny.ts';
 import type { CommitRun } from '#lib/core/history/commit-run.ts';
 import { runSubjectOf } from '#lib/core/history/run-subject.tiny.ts';
@@ -26,15 +29,22 @@ const FULL_ID = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 const PARENTS_AND_SUBJECT = '--format=%P%x00%s';
 
 /**
- * Reads the title data for a pinned commit or a first-parent range. For a range,
- * `from` must be the first parent of the oldest selected commit, or the empty tree
- * when the selection starts at the root. Returns undefined if git cannot read it.
+ * Reads the title data for one commit or a first-parent range. One commit is
+ * `head`, the commit its snapshot took, or, without it, the commit id it was
+ * opened with; a name alone is never read, since it may mean another commit by
+ * then. For a range, `from` must be the first parent of the oldest selected
+ * commit, or the empty tree when the selection starts at the root. Returns
+ * undefined if git cannot read it.
  */
 export async function readCommitRun(
 	repo: LocalRepository,
-	spec: GitSourceSpec
+	spec: GitSourceSpec,
+	head?: CommitId
 ): Promise<CommitRun | undefined> {
-	if (spec.kind === 'commit' && FULL_ID.test(spec.revision)) {
+	if (spec.kind === 'commit') {
+		const pinned = parseCommitId(spec.revision);
+		const commit = head ?? (pinned.ok ? pinned.value : undefined);
+		if (commit === undefined) return undefined;
 		const logged = await gitIn(repo, gitCwd(repo), [
 			'log',
 			'--max-count=1',
@@ -42,16 +52,18 @@ export async function readCommitRun(
 			'--no-show-signature',
 			'--format=%s',
 			'--end-of-options',
-			spec.revision,
+			commit,
 			'--'
 		]);
 		if (!logged.ok) return undefined;
 		const subject = runSubjectOf(
 			subjectLineOf(logged.value.stdout.toString('utf8').replace(/\n$/, ''))
 		);
-		return { commits: commitCountOf(1), oldest: subject, newest: subject };
+		return { commits: commitCountOf(1), oldest: subject, newest: subject, newestCommit: commit };
 	}
-	if (spec.kind !== 'range' || !FULL_ID.test(spec.to)) return undefined;
+	if (spec.kind !== 'range') return undefined;
+	const to = parseCommitId(spec.to);
+	if (!to.ok) return undefined;
 	const fromNothing = isEmptyTreeRevision(spec.from);
 	if (!fromNothing && !FULL_ID.test(spec.from)) return undefined;
 	// The commits on `to`'s first parents that `from` does not have.
@@ -91,6 +103,7 @@ export async function readCommitRun(
 	return {
 		commits: commitCountOf(count),
 		oldest: runSubjectOf(subjectLineOf(oldest.subject)),
-		newest: runSubjectOf(subjectLineOf(newest.subject))
+		newest: runSubjectOf(subjectLineOf(newest.subject)),
+		newestCommit: to.value
 	};
 }

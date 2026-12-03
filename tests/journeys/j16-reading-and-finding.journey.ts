@@ -449,7 +449,7 @@ test.describe('J16 Reading and finding', () => {
 		await journey.activate(journey.byRole('button', { name: 'Review this commit' }));
 		const title = journey.byRole('heading', {
 			level: 1,
-			name: /^1 commit: “Read every price list/
+			name: /^Commit [0-9a-f]{7}: “Read every price list/
 		});
 		// Full, the title has a line of its own under the name; drawn in, it is on the bar's one line.
 		const drawnIn = async (): Promise<void> => {

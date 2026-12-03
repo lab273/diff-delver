@@ -8,6 +8,7 @@ import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseLineRange } from '#lib/core/line-range.ts';
 import { makeDiff, type Diff } from '#lib/core/diff/diff.ts';
 import { initialState, type AssignmentState } from '#lib/core/diff/state.ts';
+import { parseCommitId } from '#lib/core/commit-id.tiny.ts';
 import { commitCountOf } from '#lib/core/history/commit-count.tiny.ts';
 import { runSubjectOf } from '#lib/core/history/run-subject.tiny.ts';
 import { subjectLineOf } from '#lib/core/history/subject-line.tiny.ts';
@@ -44,7 +45,8 @@ import {
 	marksFrom,
 	syntheticDiff
 } from '../../../../tests/support/synthetic-diff.ts';
-import { Database } from './database.ts';
+import { Database, type Queries } from './database.ts';
+import { replaceCommitRun } from './tables/commit-runs.ts';
 import { assignmentRowsFor, replaceAssignmentRows } from './tables/assignments.ts';
 import {
 	deleteReportRow,
@@ -186,7 +188,8 @@ describe('the tables', () => {
 		const run = {
 			commits: commitCountOf(3),
 			oldest: runSubjectOf(subjectLineOf('Add a discount rate')),
-			newest: runSubjectOf(subjectLineOf('Say which code \u202Ewas used'))
+			newest: runSubjectOf(subjectLineOf('Say which code \u202Ewas used')),
+			newestCommit: value(parseCommitId('abcdef0123456789abcdef0123456789abcdef01'))
 		};
 		const plain = aReport(ids.reportId());
 		const based = aReport(ids.reportId(), WORKTREE, range);
@@ -215,6 +218,56 @@ describe('the tables', () => {
 				r.ok && r.value.source.kind === 'git' ? r.value.source.run : 'unreadable'
 			)
 		).toEqual([undefined, run]);
+
+		// A run kept before its newest commit was has none; one kept again replaces it.
+		const one = {
+			commits: commitCountOf(1),
+			oldest: runSubjectOf(subjectLineOf('Add prices')),
+			newest: runSubjectOf(subjectLineOf('Add prices')),
+			newestCommit: value(parseCommitId('1123456789abcdef0123456789abcdef01234567'))
+		};
+		const runOf = () =>
+			value(
+				db.read((q) =>
+					andThen(reportById(q, report.id), (r) =>
+						ok(r?.source.kind === 'git' ? r.source.run : 'none')
+					)
+				)
+			);
+		const write = (change: (q: Queries) => void) => {
+			value(
+				db.write((q) => {
+					change(q);
+					return ok(undefined);
+				})
+			);
+		};
+		write((q) =>
+			q.run('UPDATE commit_runs SET newest_commit = NULL WHERE report_id = ?', report.id)
+		);
+		expect(runOf()).toEqual({ ...run, newestCommit: undefined });
+		write((q) => {
+			replaceCommitRun(q, report.id, one);
+		});
+		expect(runOf()).toEqual(one);
+		write((q) => {
+			replaceCommitRun(q, report.id, undefined);
+		});
+		expect(runOf()).toBeUndefined();
+		write((q) => {
+			replaceCommitRun(q, report.id, run);
+		});
+		expect(runOf()).toEqual(run);
+		write((q) =>
+			q.run("UPDATE commit_runs SET newest_commit = 'abc1234' WHERE report_id = ?", report.id)
+		);
+		expect(db.read((q) => reportById(q, report.id))).toMatchObject({
+			ok: false,
+			error: { kind: 'StoredRowInvalid', table: 'commit_runs' }
+		});
+		write((q) => {
+			replaceCommitRun(q, report.id, run);
+		});
 
 		// A row that holds what a run never does: the report is unreadable, and says which table.
 		value(

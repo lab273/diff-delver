@@ -36,9 +36,11 @@ export type { DiffSize } from './diff-size.ts';
  * jj changes.
  *
  * For git, `run` is what its title is made of when the source is a run of
- * commits, read when the report was opened; undefined for any other source,
- * for a range between two commit ids that is not such a run, and for a report
- * opened before runs were kept.
+ * commits or one commit, read when the report was opened, and for one commit
+ * opened by a name, such as `HEAD~1`, when an update found it means another;
+ * undefined for any other source, for a range between two commit ids that is
+ * not such a run, and for a report opened before runs were kept, until it is
+ * next opened or updated.
  *
  * For a pull request, its title and description as GitHub gave them when the
  * report was opened or last brought up to date.

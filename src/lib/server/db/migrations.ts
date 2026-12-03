@@ -946,6 +946,18 @@ CREATE TABLE database_size (
 -- 7.4), as the agent wrote it. Most sections have none.
 ALTER TABLE sections ADD COLUMN look_for TEXT;
 `
+	},
+	{
+		version: schemaVersionOf(25),
+		name: 'the newest commit of a run, so one commit is titled by its id and subject',
+		sql: `
+-- The full id of a run's newest commit, its only one when it is one, which a
+-- title shortens: "Commit abc1234: “Add prices”". A row kept before this
+-- column has none, and its report's source names it by id. A single commit
+-- opened by a name, such as HEAD~1, has a row too now, of the commit its
+-- current version shows, written again when an update finds another.
+ALTER TABLE commit_runs ADD COLUMN newest_commit TEXT;
+`
 	}
 ];
 

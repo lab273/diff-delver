@@ -6,11 +6,18 @@
  * A run is what ticking commits on the choose page opens (`commit-selection.ts`):
  * a single commit id, a range between two commit ids, or from git's empty tree to one. Ids never
  * come to name other commits, so what a run is made of is read once, when its
- * report is opened, and kept with the report.
+ * report is opened, and kept with the report. A single commit opened by a name,
+ * such as `HEAD~1`, is a run of one too, of the commit its version shows, read
+ * again when an update finds the name means another commit.
+ *
+ * One commit is titled by its short id and subject, `Commit abc1234: “Add
+ * prices”`, so two Delves of one repository never read alike and a name that
+ * has moved on is never shown as if it still meant that commit.
  */
 import { visibleText } from '../hidden-characters.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { formatCount } from '../viewer/words.ts';
+import type { CommitId } from '../commit-id.tiny.ts';
 import type { CommitCount } from './commit-count.tiny.ts';
 import type { RunSubject } from './run-subject.tiny.ts';
 import type { SubjectLine } from './subject-line.tiny.ts';
@@ -22,6 +29,13 @@ export interface CommitRun {
 	/** The subject of its oldest commit; of its only commit when it is one. */
 	readonly oldest: RunSubject;
 	readonly newest: RunSubject;
+	/** Its newest commit; undefined for a run kept before diff delver kept it. */
+	readonly newestCommit: CommitId | undefined;
+}
+
+/** A commit id as a title shows it: its first seven characters, as git shows one by default. */
+export function shortCommitId(commit: CommitId): string {
+	return commit.slice(0, 7);
 }
 
 /** How long a subject may be in a sentence or a title before it is cut short. */
@@ -43,15 +57,20 @@ export function quotedSubject(subject: SubjectLine | RunSubject): string {
 
 /**
  * A run of commits as a title: `3 commits: “Add a discount rate” to “Say which
- * code was used”`, two as `2 commits: “A” and “B”`, one as `1 commit: “A”`.
- * With `fromFirst`, the run starts at the repository's first commit, and says
- * so: `The first 3 commits: “Start the shop” to “Add prices”`.
+ * code was used”`, two as `2 commits: “A” and “B”`, one as `Commit abc1234:
+ * “A”`, or `1 commit: “A”` when its id was not kept. With `fromFirst`, the run
+ * starts at the repository's first commit, and says so: `The first 3 commits:
+ * “Start the shop” to “Add prices”`, and `The first commit: “Start the shop”`.
  */
 export function describeCommitRun(run: CommitRun, fromFirst: boolean): ReviewerMessage {
 	const oldest = quotedSubject(run.oldest);
 	const newest = quotedSubject(run.newest);
 	if (run.commits <= 1) {
-		return reviewerMessage(`${fromFirst ? 'The first commit' : '1 commit'}: ${newest}`);
+		if (fromFirst) return reviewerMessage(`The first commit: ${newest}`);
+		const commit = run.newestCommit;
+		return reviewerMessage(
+			`${commit === undefined ? '1 commit' : `Commit ${shortCommitId(commit)}`}: ${newest}`
+		);
 	}
 	const count = formatCount(run.commits);
 	const many = fromFirst ? `The first ${count} commits` : `${count} commits`;

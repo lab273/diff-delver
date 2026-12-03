@@ -48,6 +48,7 @@ import type { FileMatch, FileReaderView } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
+import type { CommitRun } from '#lib/core/history/commit-run.ts';
 import type { BranchRef } from '#lib/core/history/branch-ref.tiny.ts';
 import type { LastFetch } from '#lib/core/history/history-words.ts';
 import { assign, type AssignOutcome, type AssignRequest } from '#lib/core/diff/assign.ts';
@@ -371,6 +372,7 @@ import {
 } from '../db/tables/unmarked-units.ts';
 import { replaceReviewedRows, reviewedRowsFor } from '../db/tables/reviewed-marks.ts';
 import { insertRevisionUpdate, revisionUpdateFor } from '../db/tables/revision-updates.ts';
+import { insertCommitRun, replaceCommitRun } from '../db/tables/commit-runs.ts';
 import {
 	currentRevision,
 	currentRevisions,
@@ -5195,10 +5197,17 @@ export class ReportService {
 		});
 	}
 
-	/** The source of a new report of `spec`, with what it is named by. */
-	async #reportSourceOf(repo: LocalRepository, spec: SourceSpec): Promise<Report['source']> {
+	/**
+	 * The source of a new report of `spec`, with what it is named by; `head` is
+	 * the commit its snapshot took, which names one commit.
+	 */
+	async #reportSourceOf(
+		repo: LocalRepository,
+		spec: SourceSpec,
+		head: CommitId | undefined
+	): Promise<Report['source']> {
 		if (spec.kind !== 'pull-request') {
-			return { kind: 'git', spec, run: await readCommitRun(repo, spec) };
+			return { kind: 'git', spec, run: await readCommitRun(repo, spec, head) };
 		}
 		const kept = this.#pullRequests.get(pullRequestIdentityParts(spec.pullRequest).join('/'));
 		return {
@@ -5382,8 +5391,8 @@ export class ReportService {
 		};
 		const diff = await this.#diffOf(snapshot);
 		if (!diff.ok) return discard(diff);
-		// A run of commits is named by its commits, read now and kept with the report.
-		const source = await this.#reportSourceOf(repo, spec);
+		// A run of commits, or one commit, is named by its commits, read now and kept with the report.
+		const source = await this.#reportSourceOf(repo, spec, taken.value.headCommit);
 		if (diff.value.files.length === 0) {
 			return discard(
 				ok({
@@ -5692,6 +5701,8 @@ export class ReportService {
 
 	/** See `update`; the repository is the report's, already checked. */
 	async #update(id: ReportId, repo: LocalRepository): Promise<Result<UpdateOutcome, ReportError>> {
+		const titled = await this.#keepCommitTitle(id, repo);
+		if (!titled.ok) return titled;
 		for (let attempt = 0; ; attempt += 1) {
 			const found = this.#db.read((q) => currentOpen(q, id));
 			if (!found.ok) return found;
@@ -5724,7 +5735,13 @@ export class ReportService {
 			}
 			const { prepared } = probe.value;
 			const { snapshot } = prepared.taken;
-			const written = await this.#writeUpdate(found.value, prepared);
+			// One commit opened by a name now means another, read for its title.
+			const source = report.source;
+			const run =
+				source.kind === 'git' && source.spec.kind === 'commit'
+					? { run: await readCommitRun(repo, source.spec, prepared.taken.headCommit) }
+					: undefined;
+			const written = await this.#writeUpdate(found.value, prepared, run);
 			if (!written.ok || written.value === 'stale') {
 				await this.#discard(snapshot.store, snapshot.id);
 				if (!written.ok) return written;
@@ -5750,12 +5767,44 @@ export class ReportService {
 	}
 
 	/**
+	 * Gives a report of one commit opened by an earlier diff delver, which kept
+	 * nothing to title it by, the commit its current version shows: one short
+	 * read of the repository, once, so it is titled as one opened now is. Says
+	 * nothing when it cannot be read: the report keeps the words of its source.
+	 */
+	async #keepCommitTitle(id: ReportId, repo: LocalRepository): Promise<Result<void, ReportError>> {
+		const found = this.#db.read((q) => currentOpen(q, id));
+		if (!found.ok) return found;
+		const { report, revision } = found.value;
+		const { source } = report;
+		if (source.kind !== 'git' || source.spec.kind !== 'commit' || source.run !== undefined) {
+			return ok(undefined);
+		}
+		const run = await readCommitRun(repo, source.spec, revision.headCommit);
+		if (run === undefined) return ok(undefined);
+		return this.#db.write((q) =>
+			andThen(currentOpen(q, id), (now): Result<void, ReportError> => {
+				// Only on what was read: another call may have kept one, or made a version, since.
+				const still = now.report.source;
+				if (still.kind === 'git' && still.run === undefined && now.revision.id === revision.id) {
+					insertCommitRun(q, id, run);
+				}
+				return ok(undefined);
+			})
+		);
+	}
+
+	/**
 	 * Makes the next revision from `prepared`, in one transaction: reads the
 	 * current revision's sections, state and marks, carries them over, and
 	 * stores the new revision with them. `stale` when the current revision is
 	 * no longer the one the update started from.
 	 */
-	async #writeUpdate(found: Current, prepared: Prepared): Promise<Result<Written, ReportError>> {
+	async #writeUpdate(
+		found: Current,
+		prepared: Prepared,
+		retitled: { readonly run: CommitRun | undefined } | undefined
+	): Promise<Result<Written, ReportError>> {
 		const previous = await this.#contentOf(found.report, found.revision);
 		if (!previous.ok) return previous;
 		const before = previous.value.diff;
@@ -5822,8 +5871,13 @@ export class ReportService {
 						insertUnmarkedUnitRows(q, revision.id, unitRowsOf(carried.unmarked));
 						insertRevisionUpdate(q, revision.id, carried.summary);
 						touchReport(q, id, at);
+						let source = now.report.source;
+						if (retitled !== undefined && source.kind === 'git') {
+							replaceCommitRun(q, id, retitled.run);
+							source = { ...source, run: retitled.run };
+						}
 						return ok({
-							report: summaryOf({ ...now.report, lastActivityAt: at }, revision),
+							report: summaryOf({ ...now.report, source, lastActivityAt: at }, revision),
 							revision,
 							summary: carried.summary
 						});

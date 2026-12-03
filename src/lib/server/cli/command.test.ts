@@ -192,7 +192,10 @@ describe('the diff-delver command', () => {
 			who
 		);
 		expect(commit.code).toBe(0);
-		expect(commit.stdout).toMatch(/^The last commit in [^:]+: 1 file changed, 1 line added\.\n/);
+		// Named by its short id and subject, not by "HEAD", which moves on.
+		expect(commit.stdout).toMatch(
+			/^Commit [0-9a-f]{7}: “[^”\n]+” in [^:]+: 1 file changed, 1 line added\.\n/
+		);
 
 		// A mistyped source opens the page that says what was asked for and why it failed.
 		const mistyped = await run(

@@ -100,7 +100,7 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.activate(journey.byRole('button', { name: 'Review this commit' }));
 	const title = journey.byRole('heading', {
 		level: 1,
-		name: /^1 commit: “Let a cart take a discount/
+		name: /^Commit [0-9a-f]{7}: “Let a cart take a discount/
 	});
 	// Full, the title has a line of its own under the name; drawn in, it is on the bar's one line.
 	const drawnIn = async (): Promise<void> => {

@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { reportTitle } from '../reports/describe-report.ts';
 import { parseGitSourceSpec } from '../sources/git-source-spec.ts';
+import { parseCommitId, type CommitId } from '../commit-id.tiny.ts';
 import { commitCountOf } from './commit-count.tiny.ts';
 import { describeCommitRun, type CommitRun } from './commit-run.ts';
 import { parseRunSubject, RUN_SUBJECT_LENGTH, runSubjectOf } from './run-subject.tiny.ts';
 import { subjectLineOf } from './subject-line.tiny.ts';
 
-function run(commits: number, oldest: string, newest: string): CommitRun {
+function run(commits: number, oldest: string, newest: string, newestCommit?: string): CommitRun {
 	return {
 		commits: commitCountOf(commits),
 		oldest: runSubjectOf(subjectLineOf(oldest)),
-		newest: runSubjectOf(subjectLineOf(newest))
+		newest: runSubjectOf(subjectLineOf(newest)),
+		newestCommit: newestCommit === undefined ? undefined : commitId(newestCommit)
 	};
 }
+
+function commitId(text: string): CommitId {
+	const parsed = parseCommitId(text);
+	if (!parsed.ok) throw new Error(`not a commit id: ${text}`);
+	return parsed.value;
+}
+
+const ADD_PRICES = '1123456789abcdef0123456789abcdef01234567';
 
 describe('a run of commits as a title', () => {
 	it('says how many commits it is, and the subjects of its oldest and newest', () => {
@@ -22,6 +32,10 @@ describe('a run of commits as a title', () => {
 		expect(describeCommitRun(run(2, 'Add prices', 'Show the total'), false)).toBe(
 			'2 commits: “Add prices” and “Show the total”'
 		);
+		expect(describeCommitRun(run(1, 'Add prices', 'Add prices', ADD_PRICES), false)).toBe(
+			'Commit 1123456: “Add prices”'
+		);
+		// Kept before its commit was, with no id to name it by.
 		expect(describeCommitRun(run(1, 'Add prices', 'Add prices'), false)).toBe(
 			'1 commit: “Add prices”'
 		);
@@ -35,7 +49,7 @@ describe('a run of commits as a title', () => {
 		expect(describeCommitRun(run(2, 'Start the shop', 'Add prices'), true)).toBe(
 			'The first 2 commits: “Start the shop” and “Add prices”'
 		);
-		expect(describeCommitRun(run(1, 'Start the shop', 'Start the shop'), true)).toBe(
+		expect(describeCommitRun(run(1, 'Start the shop', 'Start the shop', ADD_PRICES), true)).toBe(
 			'The first commit: “Start the shop”'
 		);
 	});
@@ -45,6 +59,15 @@ describe('a run of commits as a title', () => {
 		expect(title).toBe(`3 commits: “Fix \\u202Eevil\\u202C” to “${'x'.repeat(59)}…”`);
 		expect(describeCommitRun(run(2, '', 'Tidy'), false)).toBe(
 			'2 commits: a commit with no message and “Tidy”'
+		);
+		expect(
+			describeCommitRun(
+				run(1, 'x'.repeat(RUN_SUBJECT_LENGTH), 'x'.repeat(RUN_SUBJECT_LENGTH), ADD_PRICES),
+				false
+			)
+		).toBe(`Commit 1123456: “${'x'.repeat(59)}…”`);
+		expect(describeCommitRun(run(1, '', '', ADD_PRICES), false)).toBe(
+			'Commit 1123456: a commit with no message'
 		);
 	});
 
@@ -64,9 +87,31 @@ describe('a run of commits as a title', () => {
 		expect(reportTitle({ kind: 'git', spec: spec(`${empty}...${to}`), run: kept })).toBe(
 			'The first 3 commits: “Add a discount rate” to “Say which code was used”'
 		);
+		// One commit is named by its id: the one kept, or the one it was opened with.
 		expect(
 			reportTitle({ kind: 'git', spec: spec(to), run: run(1, 'Add prices', 'Add prices') })
-		).toBe('1 commit: “Add prices”');
+		).toBe('Commit abcdef0: “Add prices”');
+		expect(
+			reportTitle({
+				kind: 'git',
+				spec: spec('HEAD~~1'),
+				run: run(1, 'Add prices', 'Add prices', ADD_PRICES)
+			})
+		).toBe('Commit 1123456: “Add prices”');
+		expect(
+			reportTitle({
+				kind: 'git',
+				spec: spec(`${from}...${to}`),
+				run: run(1, 'Add prices', 'Add prices')
+			})
+		).toBe('Commit abcdef0: “Add prices”');
+		// A commit opened by a name before its commit was kept: the words it was opened with.
+		expect(reportTitle({ kind: 'git', spec: spec('HEAD~~1'), run: undefined })).toBe(
+			'Commit HEAD~~1'
+		);
+		expect(reportTitle({ kind: 'git', spec: spec('HEAD'), run: undefined })).toBe(
+			'The last commit'
+		);
 		// Opened before runs were kept, or two ids that are not a run.
 		expect(reportTitle({ kind: 'git', spec: spec(`${from}...${to}`), run: undefined })).toBe(
 			'Commit abcdef0 compared with commit 0123456'
