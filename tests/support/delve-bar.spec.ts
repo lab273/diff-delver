@@ -534,10 +534,12 @@ test('an agent’s sections that come while a file is kept at the top put it at 
 		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 		await expect(page.getByRole('region', { name: 'Price lists', exact: true })).toBeVisible();
 
-		// Once the lines come, the file is under the bar, where it was to be kept.
+		// Once the lines come, the file is under the bar, where it was to be kept, and the page,
+		// gone down past the bar to put it there, has drawn the bar in.
 		lines.resolve(undefined);
 		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 		await settledScroll(page);
+		await expect(compact(page)).toHaveCount(1);
 		const gap = await toggle('second.txt').evaluate((button) => {
 			const header = document.querySelector('header.delve');
 			const second = button.closest('article.part');

@@ -419,9 +419,19 @@
 		| {
 				viewer: Viewer;
 				stop: () => void;
-				place?: { readonly part: PartState; readonly top: number };
+				place?: KeptPlace;
 		  }
 		| undefined;
+	/**
+	 * Where a part is to be on the screen: `top` pixels down the window, or, kept
+	 * at the top (`keepAtTop`), `top` less what stays at the top then, worked out
+	 * again against what stays there as the bar draws in or opens out.
+	 */
+	interface KeptPlace {
+		readonly part: PartState;
+		readonly top: number;
+		readonly atTop?: boolean;
+	}
 	/**
 	 * What the page loaded of the Delve. Kept apart from `data`, which is made
 	 * anew whenever anything in it is asked for again, such as whether this
@@ -631,7 +641,7 @@
 			if (top !== undefined) {
 				// A large part's placeholder cannot hold a deep offset at all.
 				waitingForHeight = top < 0 && before.showLarge && destination.open;
-				void restorePlace(next, destination, top);
+				void restorePlace(next, destination, top, keeping?.atTop === true);
 			}
 		}
 		if (anchorAt !== undefined) next.drawUpTo(anchorAt);
@@ -712,7 +722,12 @@
 	 * laid out for it. User input and further handovers cancel the restoration
 	 * without cancelling the parts' ordinary loads.
 	 */
-	async function restorePlace(shown: Viewer, part: PartState, top: number): Promise<void> {
+	async function restorePlace(
+		shown: Viewer,
+		part: PartState,
+		top: number,
+		atTop = false
+	): Promise<void> {
 		viewportRestore?.stop();
 		part.measuring = true;
 		const attempt = { stopped: false };
@@ -723,7 +738,27 @@
 			if (viewportRestore?.stop === stop) viewportRestore = undefined;
 		};
 		const stopListening = whenReaderMoves(window, stop);
-		viewportRestore = { viewer: shown, stop, place: { part, top } };
+		viewportRestore = { viewer: shown, stop, place: { part, top, atTop } };
+		// Kept at the top, it goes as far under what stays at the top as it was, however that changes.
+		const below = top - scrollPadding().top;
+		/** Puts the part `offset` pixels down the window: kept at the top, as the move it was. */
+		const putBack = (destination: HTMLElement, offset: number): void => {
+			if (!atTop) {
+				window.scrollBy(0, destination.getBoundingClientRect().top - offset);
+				return;
+			}
+			// Carried on as the move that kept it there, so the bar draws in once it goes down past it.
+			mover.follow(() =>
+				destination.isConnected
+					? Math.max(
+							0,
+							window.scrollY +
+								destination.getBoundingClientRect().top -
+								(scrollPadding().top + below)
+						)
+					: undefined
+			);
+		};
 		let keptForNext = false;
 		try {
 			const filling = (): PartState[] =>
@@ -748,7 +783,7 @@
 				// Its lines were refused, most often because the sorting moved on
 				// again: the regroup that follows keeps this place, which the short
 				// notice in their stead cannot show.
-				window.scrollBy(0, box.top - top);
+				putBack(destination, top);
 				keptForNext = true;
 				return;
 			}
@@ -756,7 +791,7 @@
 			// large part, or one shorter now, keeps its end in reach.
 			const exact = !part.showLarge && box.height + top > 0;
 			const offset = exact ? top : Math.max(top, Math.min(0, window.innerHeight - box.height));
-			window.scrollBy(0, box.top - offset);
+			putBack(destination, offset);
 		} finally {
 			if (!keptForNext) stop();
 		}
@@ -1153,7 +1188,7 @@
 	 * the top is in no part, and a regroup may change it, so the regroup
 	 * measures where the reader is instead.
 	 */
-	function placeKeptAtTop(shown: Viewer): { part: PartState; top: number } | undefined {
+	function placeKeptAtTop(shown: Viewer): KeptPlace | undefined {
 		const kept = keptAtTop;
 		if (kept === undefined || kept.stop.signal.aborted || kept.viewer !== shown) return undefined;
 		const { element } = kept;
@@ -1161,7 +1196,7 @@
 		const part = partAtElement(shown, article);
 		if (article === null || part === undefined || !element.isConnected) return undefined;
 		const within = element.getBoundingClientRect().top - article.getBoundingClientRect().top;
-		return { part, top: placeAtTop(element) - within };
+		return { part, top: placeAtTop(element) - within, atTop: true };
 	}
 
 	/**
