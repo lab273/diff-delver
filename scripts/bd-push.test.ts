@@ -211,7 +211,12 @@ describe('describePushProblem', () => {
 	});
 
 	it.each([
-		[{ kind: 'BdNotFound' }, 'Install beads'],
+		[{ kind: 'BdNotFound' }, 'beads is not installed, or its bd command is not on your PATH'],
+		[{ kind: 'BdNotFound' }, 'Install beads 1.3.4 or newer (https://beads.gascity.com/)'],
+		[
+			{ kind: 'BdCouldNotStart', reason: 'EACCES' },
+			'Could not start bd, the beads command (EACCES)'
+		],
 		[{ kind: 'ExportFailed', code: code(2) }, 'nothing was pushed'],
 		[{ kind: 'PushFailed', code: code(1), attempts: attemptCountOf(1) }, 'run pnpm bd push again'],
 		[{ kind: 'PushTimedOut', attempts: attemptCountOf(4) }, 'timed out 4 times']

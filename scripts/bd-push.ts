@@ -96,6 +96,8 @@ export function isNetworkTimeout(output: string): boolean {
 /** Why a push did not happen. Every one has a message, in `describePushProblem`. */
 export type PushProblem =
 	| { readonly kind: 'BdNotFound' }
+	/** bd is there but could not be started, as when it may not be run; `reason` is the system's. */
+	| { readonly kind: 'BdCouldNotStart'; readonly reason: string }
 	| { readonly kind: 'ExportFailed'; readonly code: ExitCode }
 	| {
 			readonly kind: 'FoundPrivateData';
@@ -111,8 +113,15 @@ export function describePushProblem(problem: PushProblem): string {
 	switch (problem.kind) {
 		case 'BdNotFound':
 			return (
-				'Could not run bd, the beads command. Install beads (https://beads.gascity.com/) ' +
-				'so that bd is on your PATH, then try again.'
+				'beads is not installed, or its bd command is not on your PATH, so nothing was done. ' +
+				'Install beads 1.3.4 or newer (https://beads.gascity.com/) so that bd is on your PATH, ' +
+				'then try again. It is needed only to track work (docs/DEVELOPING.md, "Requirements").'
+			);
+		case 'BdCouldNotStart':
+			return (
+				`Could not start bd, the beads command (${problem.reason}), so nothing was done. ` +
+				'Check that the bd on your PATH is beads 1.3.4 or newer (https://beads.gascity.com/) ' +
+				'and that you may run it, then try again.'
 			);
 		case 'ExportFailed':
 			return (

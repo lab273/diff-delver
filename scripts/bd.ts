@@ -57,9 +57,18 @@ function exitCode(value: number): ExitCode {
 
 /** An exit status for how a child process ended, as a shell would give it. */
 function statusOf(code: number | null, signal: NodeJS.Signals | null): ExitCode {
-	if (code !== null) return exitCode(code);
+	if (code !== null) {
+		const parsed = parseExitCode(code);
+		return parsed.ok ? parsed.value : FAILED;
+	}
 	if (signal !== null) return exitCode(128 + constants.signals[signal]);
 	return FAILED;
+}
+
+/** Why bd could not be started, from the error `spawn` gave. */
+function startProblem(error: NodeJS.ErrnoException): PushProblem {
+	if (error.code === 'ENOENT') return { kind: 'BdNotFound' };
+	return { kind: 'BdCouldNotStart', reason: error.code ?? error.message };
 }
 
 type Output = 'inherit' | 'capture';
@@ -70,7 +79,7 @@ interface Ran {
 	readonly output: string;
 }
 
-/** Runs bd with the agent identity. Fails only when bd cannot be started. */
+/** Runs bd with the agent identity. Fails only when bd cannot be started, saying why. */
 function runBd(args: readonly string[], output: Output): Promise<Result<Ran, PushProblem>> {
 	return new Promise((resolve) => {
 		const child = spawn('bd', args, {
@@ -86,10 +95,15 @@ function runBd(args: readonly string[], output: Output): Promise<Result<Ran, Pus
 			process.stderr.write(chunk);
 			chunks.push(chunk.toString('utf8'));
 		});
-		child.on('error', () => {
-			resolve(err({ kind: 'BdNotFound' }));
+		// When bd cannot be started, Node gives 'error' and then 'close', with the
+		// error's negative number as its code, which is no exit status.
+		let failedToStart: PushProblem | undefined;
+		child.on('error', (error: NodeJS.ErrnoException) => {
+			failedToStart ??= startProblem(error);
+			resolve(err(failedToStart));
 		});
 		child.on('close', (code, signal) => {
+			if (failedToStart !== undefined) return;
 			resolve(ok({ code: statusOf(code, signal), output: chunks.join('') }));
 		});
 	});
@@ -164,7 +178,8 @@ async function passThrough(args: readonly string[]): Promise<ExitCode> {
 	const ran = await runBd(args, 'inherit');
 	if (ran.ok) return ran.value.code;
 	console.error(describePushProblem(ran.error));
-	return exitCode(127);
+	// As a shell says it: 127 for a command it cannot find, 126 for one it cannot run.
+	return exitCode(ran.error.kind === 'BdNotFound' ? 127 : 126);
 }
 
 async function main(given: readonly string[]): Promise<ExitCode> {
