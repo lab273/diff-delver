@@ -12,7 +12,9 @@
 	sizes are lined up at the top left, and the page says so. A side whose
 	header gave its size in pixels is given its place at that size before its
 	picture arrives, so nothing below it moves as it loads; one whose header
-	did not is measured when it loads, as the browser reads it. Busy until
+	did not is measured when it loads, as the browser reads it. So is the pixel
+	difference's picture, while the pixels are compared, when both sides'
+	headers gave their sizes and they are small enough to compare. Busy until
 	what the chosen way shows is drawn, or has failed.
 -->
 <script lang="ts">
@@ -290,6 +292,24 @@
 			return { kind: 'failed', why: 'not-drawn' };
 		}
 	}
+
+	/**
+	 * The place the comparison's picture will take, held while the pixels are
+	 * compared so nothing below moves when it is drawn: known only when both
+	 * sides' sizes are, and only when they are small enough to compare, since
+	 * images too large end in words. A comparison that fails ends in words too,
+	 * and the place goes with it.
+	 */
+	const reserved = $derived(
+		sizes.old !== undefined &&
+			sizes.new !== undefined &&
+			span !== undefined &&
+			span.width > 0 &&
+			span.height > 0 &&
+			comparable(sizes.old, sizes.new)
+			? span
+			: undefined
+	);
 
 	/** What the page says when the pixels could not be compared. */
 	function failureText(why: CompareFailure): string {
@@ -572,6 +592,15 @@
 			</p>
 		{:else if difference.kind === 'failed'}
 			<p class="about muted">{failureText(difference.why)}</p>
+		{:else if reserved !== undefined}
+			<p class="count muted">Comparing the pixels…</p>
+			<div class="frame light-ground" aria-hidden="true">
+				<div
+					class="reserved"
+					style:width={drawnWidth(reserved.width)}
+					style:aspect-ratio="{reserved.width} / {reserved.height}"
+				></div>
+			</div>
 		{:else}
 			<p class="about muted">Comparing the pixels…</p>
 		{/if}
@@ -655,8 +684,13 @@
 		height: auto;
 	}
 
-	canvas {
+	canvas,
+	.reserved {
 		display: block;
+	}
+
+	.reserved {
+		max-width: 100%;
 	}
 
 	.count {
