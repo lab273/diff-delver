@@ -169,3 +169,30 @@ test('the reader’s own scrolling while the place is coming back stops it', asy
 		await world.close();
 	}
 });
+
+test('a jump from the file reader goes to its line, not to the place the reader left', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openDelve(page, world);
+		await readDeepIn(page);
+
+		// Closing the reader is Back to the Delve's page, which must not take the
+		// reader to the place it had before the reader opened.
+		await page.keyboard.press('t');
+		const input = page.getByRole('combobox', { name: 'File name or path' });
+		await expect(input).toBeFocused();
+		await input.fill('two');
+		await expect(page.getByRole('option', { name: 'two.txt Changed', exact: true })).toBeVisible();
+		await page.keyboard.press('Enter');
+		const reader = page.getByRole('dialog', { name: 'two.txt' });
+		await expect(reader).toBeVisible();
+		await reader.getByRole('button', { name: 'Show change at line 40 in the diff' }).click();
+		await expect(reader).toBeHidden();
+		await settled(page);
+		expect((await lineAtTop(page)).file).toBe('two.txt');
+	} finally {
+		await world.close();
+	}
+});

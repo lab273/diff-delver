@@ -1056,12 +1056,13 @@ yet.
   Marking a file or section as reviewed briefly folds away its visible changes,
   with an immediate close when reduced motion is enabled.
 - **Bookmark this spot** saves one place per Delve in the current browser tab and
-  keeps it across reloads. Reloading a Delve's page opens it at its top: the
-  browser's own return to a scroll offset lands on a page whose parts are still
-  arriving, so it would put the reader somewhere arbitrary. Going Back to it from
-  another of diff delver's pages still returns to the offset, with the same
-  trouble. Keeping the reader's place in both, by the file and line they were on,
-  is owed (dd-2v8). On narrow screens the controls stay at the bottom of
+  keeps it across reloads. Reloading a Delve's page, or going Back or Forward to
+  it from another of diff delver's pages, returns quietly to the file and line
+  the reader was on, as the bookmark does, once the lines it needs have arrived,
+  never by the window's old offset, which would land on a page whose parts are
+  still arriving. The reader's own scrolling or keys meanwhile stop it. A link to
+  the Delve opens it at its top, and closing the file reader leaves the page
+  where it was or goes where the reader jumped. On narrow screens the controls stay at the bottom of
   the screen while you read. **Return to bookmark** names the file and goes back
   to the saved line, even if the agent moved it to another section in the same
   version. For a line in expanded context, it opens a small window around it.

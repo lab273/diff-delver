@@ -277,7 +277,8 @@ test.describe('J16 Reading and finding', () => {
 
 		// A fresh page in the same tab keeps the bookmark, even with a different layout. Loaded
 		// again, as by a reload, it goes back to the line the reader was on, which the outline
-		// marks; the Tab presses that reach More then scroll the page up to its top.
+		// marks. The Tab presses that reach More then scroll the page up to its top, a
+		// fault of the bar's (dd-daq.74), which leaves the outline on that line's file.
 		await journey.open(await journey.address());
 		await journey.expectInView(savedRow);
 		await journey.activate(more);
