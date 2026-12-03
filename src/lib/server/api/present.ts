@@ -43,6 +43,7 @@ import type {
 	DiffSummary,
 	Storage as StorageView,
 	FileView,
+	ImageSideView,
 	Marked,
 	PartBlockView,
 	ColoursView,
@@ -104,6 +105,7 @@ import { describeReportError } from '../reports/report-error.ts';
 import type { ReviewPostProblem } from '../sources/github/index.ts';
 import type {
 	ChangeCheck,
+	ImageSide,
 	ListedReport,
 	LoadedReport,
 	OpenOutcome,
@@ -642,13 +644,25 @@ export function partLinesView(content: PartContent): PartLines {
 			content.image === undefined
 				? null
 				: {
-						old: content.image.old ?? null,
-						new: content.image.new ?? null,
+						old: imageSideView(content.image.old),
+						new: imageSideView(content.image.new),
 						sameBytes: content.image.sameBytes,
 						change: content.image.change ?? null
 					},
 		tooLarge: content.tooLarge ?? null
 	};
+}
+
+/** One side of an image as the API gives it: its width and height null when unknown. */
+function imageSideView(side: ImageSide | undefined): ImageSideView | null {
+	if (side === undefined) return null;
+	switch (side.kind) {
+		case 'image':
+		case 'too-large':
+			return { ...side, dimensions: side.dimensions ?? null };
+		case 'other':
+			return side;
+	}
 }
 
 export function changeView(check: ChangeCheck): ChangeCheckResponse {

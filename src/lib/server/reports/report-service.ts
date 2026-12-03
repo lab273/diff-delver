@@ -59,13 +59,14 @@ import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import { fileModeKind } from '#lib/core/file-mode.tiny.ts';
 import {
-	bytesToKnowFormat,
 	imageFormatOf,
 	MAX_IMAGE_SIZE,
 	namedAsImage,
 	type ImageFormat,
 	type NotImageKind
 } from '#lib/core/image/image-format.ts';
+import { bytesToKnowDimensions, imageDimensionsOf } from '#lib/core/image/image-dimensions.ts';
+import type { Dimensions } from '#lib/core/image/image-words.ts';
 import { fileSlices, placeId, type GroupKey, type ViewKind } from '#lib/core/diff/slices.ts';
 import { lineCountOf, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -808,14 +809,25 @@ export interface PartColours {
 
 /**
  * One side of a file a part shows as an image (DESIGN 8.4): a picture, with
- * its format and size, and the same when it is larger than the page shows;
+ * its format, its size in bytes and, when its header says it, in pixels
+ * (`core/image/image-dimensions.ts`), and the same when it is larger than the page shows;
  * or what it is instead when it is no picture, such as the other side of an
  * image renamed to a name that is not an image's, or replaced by bytes that
  * are not one.
  */
 export type ImageSide =
-	| { readonly kind: 'image'; readonly format: ImageFormat; readonly size: ByteSize }
-	| { readonly kind: 'too-large'; readonly format: ImageFormat; readonly size: ByteSize }
+	| {
+			readonly kind: 'image';
+			readonly format: ImageFormat;
+			readonly size: ByteSize;
+			readonly dimensions: Dimensions | undefined;
+	  }
+	| {
+			readonly kind: 'too-large';
+			readonly format: ImageFormat;
+			readonly size: ByteSize;
+			readonly dimensions: Dimensions | undefined;
+	  }
 	| { readonly kind: 'other'; readonly what: NotImageKind; readonly size: ByteSize };
 
 /**
@@ -6243,7 +6255,8 @@ function isPlainFile(version: FileVersion): boolean {
 /**
  * A side of a file as a part shows it beside an image, read from the snapshot
  * by the path it has on that side, of which only the start is read: undefined
- * when the file does not have it; its format and size when it is an image,
+ * when the file does not have it; its format, its size and, when its start
+ * says it, its width and height when it is an image,
  * marked when it is larger than the page shows; and what it is when it is no
  * picture.
  */
@@ -6258,19 +6271,22 @@ async function imageSideOf(
 	if (entry.value.kind !== 'file') return err({ kind: 'PathNotFound', side, path: version.path });
 	const size = entry.value.size;
 	if (!isPlainFile(version)) return ok({ kind: 'other', what: 'link', size });
-	// Only its start: enough to know its format, or whether it is binary.
+	// Only its start: enough to know its format, or whether it is binary, and its size in pixels.
 	const read = await readSnapshotFileStart(
 		snapshot,
 		side,
 		version.path,
-		bytesToKnowFormat(version.path)
+		bytesToKnowDimensions(version.path)
 	);
 	if (!read.ok) return read;
 	const format = imageFormatOf(version.path, read.value.start);
 	if (format === undefined) {
 		return ok({ kind: 'other', what: looksBinary(read.value.start) ? 'binary' : 'text', size });
 	}
+	const dimensions = imageDimensionsOf(format, read.value.start);
 	return ok(
-		size > MAX_IMAGE_SIZE ? { kind: 'too-large', format, size } : { kind: 'image', format, size }
+		size > MAX_IMAGE_SIZE
+			? { kind: 'too-large', format, size, dimensions }
+			: { kind: 'image', format, size, dimensions }
 	);
 }

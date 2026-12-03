@@ -46,6 +46,7 @@ import { parseHandoverCount } from '#lib/core/handover-count.tiny.ts';
 import { parseEditCount } from '#lib/core/edit-count.tiny.ts';
 import { parseEntryCode } from '#lib/core/entry-code.tiny.ts';
 import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
+import { parsePixelCount } from '#lib/core/pixel-count.tiny.ts';
 import { parseLineCount } from '#lib/core/line-count.tiny.ts';
 import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 import { parseLineText } from '#lib/core/line-text.tiny.ts';
@@ -95,6 +96,7 @@ const lineCount = parsed(z.number(), parseLineCount);
 const unitCount = parsed(z.number(), parseUnitCount);
 const lineNumber = parsed(z.number(), parseLineNumber);
 const byteSize = parsed(z.number(), parseByteSize);
+const pixelCount = parsed(z.number(), parsePixelCount);
 /** A version of a diff, as the page numbers them: 1 for the first, 2 after the first update. */
 const version = parsed(z.number(), parseRevisionNumber);
 const escapedPath = parsed(z.string(), parseEscapedPath);
@@ -692,13 +694,28 @@ export type LinesQuery = z.output<typeof LinesQuerySchema>;
 const LineSpanSchema = z.object({ first: lineNumber, last: lineNumber });
 
 /**
- * One side of a file shown as an image: a picture, with its format and size;
- * one too large to show, with the same; or a side that is no picture (a file
+/** An image's width and height in pixels, from its header. */
+const DimensionsSchema = z.object({ width: pixelCount, height: pixelCount });
+
+/**
+ * One side of a file shown as an image: a picture, with its format, its size
+ * and, when its header says them, its width and height, so the page can give
+ * it its place before it loads; one too large to show, with the same; or a side that is no picture (a file
  * that is not an image, or a link), with its size when it has one.
  */
 const ImageSideSchema = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('image'), format: z.enum(IMAGE_FORMATS), size: byteSize }),
-	z.object({ kind: z.literal('too-large'), format: z.enum(IMAGE_FORMATS), size: byteSize }),
+	z.object({
+		kind: z.literal('image'),
+		format: z.enum(IMAGE_FORMATS),
+		size: byteSize,
+		dimensions: DimensionsSchema.nullable()
+	}),
+	z.object({
+		kind: z.literal('too-large'),
+		format: z.enum(IMAGE_FORMATS),
+		size: byteSize,
+		dimensions: DimensionsSchema.nullable()
+	}),
 	z.object({ kind: z.literal('other'), what: z.enum(NOT_IMAGE_KINDS), size: byteSize })
 ]);
 export type ImageSideView = z.output<typeof ImageSideSchema>;

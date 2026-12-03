@@ -10,6 +10,7 @@ import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { MAX_IMAGE_SIZE } from '#lib/core/image/image-format.ts';
+import { RASTER_HEADER_BYTES } from '#lib/core/image/image-dimensions.ts';
 import {
 	browserCookie,
 	clientOf,
@@ -29,15 +30,35 @@ import {
 const images = defineFixture('images', buildImages);
 
 /**
+ * The start of a JPEG whose frame header, of 100 × 50 pixels, comes after
+ * `padding` bytes of other segments, each 64 KiB at most.
+ */
+function jpegAfter(padding: number): Uint8Array {
+	const bytes = [0xff, 0xd8];
+	for (let left = padding; left > 0; left -= 0xfff0) {
+		const body = Math.min(left, 0xfff0);
+		bytes.push(0xff, 0xe2, ((body + 2) >> 8) & 0xff, (body + 2) & 0xff);
+		for (let i = 0; i < body; i += 1) bytes.push(0);
+	}
+	bytes.push(0xff, 0xc0, 0, 11, 8, 0, 50, 0, 100, 1, 1, 0x11, 0, 0xff, 0xda);
+	return Uint8Array.from(bytes);
+}
+
+/**
  * A file named as a PNG past the largest image shown, a binary file named as
- * one that is not, and an image whose name is not UTF-8.
+ * one that is not, an image whose name is not UTF-8, and JPEGs whose frame
+ * header is past the start read to know their format, and past the start read
+ * to know their size.
  */
 const odd = defineFixture('odd-images', async (repo) => {
 	await repo.write('notes.txt', 'start\n');
 	await repo.commit('Start');
 	const large = new Uint8Array(MAX_IMAGE_SIZE + 1);
-	large.set(BADGE_BEFORE.subarray(0, 8));
+	// Its signature and header, of 48 × 32 pixels, and nothing after.
+	large.set(BADGE_BEFORE.subarray(0, 33));
 	await repo.write('huge.png', large);
+	await repo.write('late-frame.jpg', jpegAfter(20_000));
+	await repo.write('very-late-frame.jpg', jpegAfter(RASTER_HEADER_BYTES));
 	await repo.write('fake.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]));
 	// A name that is not UTF-8: "caf" and the byte E9.
 	await repo.writeRaw(Buffer.from('caf\xe9.png', 'latin1'), BADGE_BEFORE);
@@ -93,31 +114,56 @@ describe('images', () => {
 		const { daemon, client, id, part } = await opened(images);
 		const badge = value(await client.readPart(id, part('assets/badge.png')));
 		expect(badge.image).toEqual({
-			old: { kind: 'image', format: 'png', size: BADGE_BEFORE.byteLength },
-			new: { kind: 'image', format: 'png', size: BADGE_AFTER.byteLength },
+			old: {
+				kind: 'image',
+				format: 'png',
+				size: BADGE_BEFORE.byteLength,
+				dimensions: { width: 48, height: 32 }
+			},
+			new: {
+				kind: 'image',
+				format: 'png',
+				size: BADGE_AFTER.byteLength,
+				dimensions: { width: 48, height: 32 }
+			},
 			sameBytes: false,
 			change: 'changed, image'
+		});
+		// Each side's size in pixels is its own, from its header, before any picture is read.
+		expect(value(await client.readPart(id, part('assets/banner.png'))).image).toMatchObject({
+			old: { dimensions: { width: 40, height: 16 } },
+			new: { dimensions: { width: 64, height: 24 } }
 		});
 		// An added image has only its new side, a deleted one only its old.
 		expect(value(await client.readPart(id, part('assets/new-icon.png'))).image).toMatchObject({
 			old: null,
-			new: { kind: 'image', format: 'png' }
+			new: { kind: 'image', format: 'png', dimensions: { width: 16, height: 16 } }
 		});
 		expect(value(await client.readPart(id, part('assets/old-icon.png'))).image).toMatchObject({
-			old: { kind: 'image', format: 'png' },
+			old: { kind: 'image', format: 'png', dimensions: { width: 16, height: 16 } },
 			new: null
 		});
 		// An SVG is a picture and keeps its lines.
 		const logo = value(await client.readPart(id, part('assets/logo.svg')));
 		expect(logo.image).toMatchObject({
-			old: { kind: 'image', format: 'svg' },
-			new: { kind: 'image', format: 'svg' }
+			old: { kind: 'image', format: 'svg', dimensions: { width: 32, height: 32 } },
+			new: { kind: 'image', format: 'svg', dimensions: { width: 32, height: 32 } }
 		});
 		expect(logo.blocks.length).toBeGreaterThan(0);
 		// A renamed image has both sides, each read by its own path, with the same bytes.
 		expect(value(await client.readPart(id, part('assets/seal.png'))).image).toEqual({
-			old: { kind: 'image', format: 'png', size: STAMP.byteLength },
-			new: { kind: 'image', format: 'png', size: STAMP.byteLength },
+			old: {
+				kind: 'image',
+				format: 'png',
+				size: STAMP.byteLength,
+				dimensions: { width: 24, height: 24 }
+			},
+			new: {
+				kind: 'image',
+				format: 'png',
+				size: STAMP.byteLength,
+				dimensions: { width: 24, height: 24 }
+			},
 			sameBytes: true,
 			// Renamed, its bytes the same: no binary change, so its header has nothing to correct.
 			change: null
@@ -159,9 +205,21 @@ describe('images', () => {
 		const huge = value(await client.readPart(id, part('huge.png')));
 		expect(huge.image).toEqual({
 			old: null,
-			new: { kind: 'too-large', format: 'png', size: MAX_IMAGE_SIZE + 1 },
+			new: {
+				kind: 'too-large',
+				format: 'png',
+				size: MAX_IMAGE_SIZE + 1,
+				dimensions: { width: 48, height: 32 }
+			},
 			sameBytes: false,
 			change: 'added, image'
+		});
+		// A JPEG's frame header is found past the start that says it is one, up to a bound.
+		expect(value(await client.readPart(id, part('late-frame.jpg'))).image).toMatchObject({
+			new: { kind: 'image', format: 'jpeg', dimensions: { width: 100, height: 50 } }
+		});
+		expect(value(await client.readPart(id, part('very-late-frame.jpg'))).image).toMatchObject({
+			new: { kind: 'image', format: 'jpeg', dimensions: null }
 		});
 		// Its name says PNG, its bytes do not: it is a binary file and no picture.
 		const fake = value(await client.readPart(id, part('fake.png')));
@@ -207,7 +265,12 @@ describe('images', () => {
 		// Renamed to a name that is not an image's: still changed, not deleted, with each side's size.
 		const renamed = value(await client.readPart(id, part('logo.bin')));
 		expect(renamed.image).toEqual({
-			old: { kind: 'image', format: 'png', size: BADGE_BEFORE.byteLength },
+			old: {
+				kind: 'image',
+				format: 'png',
+				size: BADGE_BEFORE.byteLength,
+				dimensions: { width: 48, height: 32 }
+			},
 			new: { kind: 'other', what: 'binary', size: BADGE_BEFORE.byteLength },
 			sameBytes: true,
 			change: null
@@ -218,7 +281,12 @@ describe('images', () => {
 		expect(moved.sizes).toEqual({ old: 4096, new: 4096 });
 		// Replaced by bytes that are no PNG.
 		expect(value(await client.readPart(id, part('broken.png'))).image).toEqual({
-			old: { kind: 'image', format: 'png', size: BADGE_AFTER.byteLength },
+			old: {
+				kind: 'image',
+				format: 'png',
+				size: BADGE_AFTER.byteLength,
+				dimensions: { width: 48, height: 32 }
+			},
 			new: { kind: 'other', what: 'binary', size: 10 },
 			sameBytes: false,
 			// One side is no picture: still a binary file.
