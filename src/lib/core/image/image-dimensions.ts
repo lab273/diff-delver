@@ -287,7 +287,7 @@ function viewBoxShape(
 
 /** A number written plainly, such as `32` or `12.5`. */
 function plainNumber(text: string): number | undefined {
-	if (!/^[+]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return undefined;
+	if (!/^[+]?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return undefined;
 	const value = Number(text);
 	return Number.isFinite(value) ? value : undefined;
 }

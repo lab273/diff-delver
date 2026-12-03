@@ -693,7 +693,6 @@ export type LinesQuery = z.output<typeof LinesQuerySchema>;
 
 const LineSpanSchema = z.object({ first: lineNumber, last: lineNumber });
 
-/**
 /** An image's width and height in pixels, from its header. */
 const DimensionsSchema = z.object({ width: pixelCount, height: pixelCount });
 

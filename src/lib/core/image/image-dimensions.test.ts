@@ -266,6 +266,8 @@ describe('image dimensions', () => {
 			],
 			['<svg width="100%" height="100%" viewBox="0 0 10 10">', undefined],
 			['<svg width="10em" height="10">', undefined],
+			// Chromium takes a number ending in a point for no width at all.
+			['<svg width="10." height="10">', undefined],
 			['<svg width="10%" viewBox="0 0 10 10">', undefined],
 			['<svg width="0" height="10">', undefined],
 			['<svg>', undefined],
