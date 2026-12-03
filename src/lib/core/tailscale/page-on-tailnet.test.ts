@@ -30,9 +30,12 @@ describe('the page on the tailnet', () => {
 		).toBe('https://laptop.example-tailnet.ts.net:12321/storage');
 	});
 
-	it('keeps a page’s own folder in its query as it was written', () => {
+	it('keeps a page’s other parameters, written again as URLSearchParams writes them', () => {
 		expect(
 			pageOnTailnet(address(), new URL('http://127.0.0.1:12321/choose?directory=%2Fsrc%2Fshop'))
+		).toBe('https://laptop.example-tailnet.ts.net:12321/choose?directory=%2Fsrc%2Fshop');
+		expect(
+			pageOnTailnet(address(), new URL('http://127.0.0.1:12321/choose?directory=/src/shop'))
 		).toBe('https://laptop.example-tailnet.ts.net:12321/choose?directory=%2Fsrc%2Fshop');
 	});
 });
