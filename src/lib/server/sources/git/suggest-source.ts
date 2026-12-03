@@ -273,8 +273,9 @@ async function branchCandidates(
 /** Why there is nothing obvious to review, in plain words. */
 function nothingReason(branch: string | undefined, branches: Branches): ReviewerMessage {
 	const { mains } = branches;
+	// Said mid-sentence, after "and".
 	const name =
-		branch === undefined ? 'The checked-out commit' : shortRevisionName(revision(branch));
+		branch === undefined ? 'the checked-out commit' : shortRevisionName(revision(branch));
 	if (mains.length === 0) {
 		// An example made of branches this repository has.
 		const other = branches.all.find((ref) => ref !== branch);

@@ -113,6 +113,11 @@ describe('suggestSource', () => {
 				'There is nothing new to review: there are no uncommitted changes, and you are on main, the main branch, with nothing that is not pushed. You can still open the last commit.',
 			candidates: ['The last commit (1 file)']
 		});
+		await repo.git('checkout', '--quiet', '--detach', 'main');
+		expect(shown(await suggestion(repo.dir))).toMatchObject({
+			nothing:
+				'There is nothing new to review: there are no uncommitted changes, and the checked-out commit has no commits that main does not have. You can still open the last commit.'
+		});
 	});
 
 	it('lets the person choose when both main and master could be the main branch', async () => {
