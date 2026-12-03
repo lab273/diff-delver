@@ -1128,7 +1128,8 @@ An image is one file-level unit, assigned and ticked like any slice.
 **Side by side**, **Slider** (the swipe: the two images stacked, with a slider
 that shows more of either), **Onion skin** and **Pixel difference**, which shows
 the pixels that changed in magenta over a copy of the image after faded toward
-white, with how many changed. Buttons above the image choose one and `i` steps
+white, with how many changed, its place kept at its size while it is worked
+out. Buttons above the image choose one and `i` steps
 through them; one mode holds for every image on the page. Each side says its
 format, its size in pixels and its size in bytes, the first read from its header
 so the picture keeps its place while it loads; when the sizes differ the page
