@@ -96,6 +96,7 @@
 	} from '#lib/ui/viewer/bookmark.ts';
 	import { wholeHunkHidden } from '#lib/ui/viewer/white-space-notice.ts';
 	import { whenReaderMoves } from '#lib/ui/viewer/reader-input.ts';
+	import { keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
 	import {
 		done,
 		NEXT_BATCH,
@@ -1048,78 +1049,78 @@
 	}
 
 	/** What is kept at the top of the screen while the diff settles, if anything: stopped by the next. */
-	let keptAtTop: { stopped: boolean } | undefined;
+	let keptAtTop: { readonly stop: AbortController } | undefined;
+	/** Fires when the page is left, ending at once what it keeps in place: a hidden tab never gets a frame. */
+	const pageLeft = new AbortController();
 
 	/**
 	 * Keeps what was scrolled to the top of the screen there while the diff
-	 * settles. Moved to before the page has its parts' lines and images, as soon
-	 * after it opens, it goes only as far as the page then goes, and the page
-	 * grows as they come: where it came to rest depended on how soon they came.
-	 * Scrolled to the top again whenever the diff's size changes, until a frame
-	 * passes with no change, no open part near the screen still waiting for its
-	 * lines and nothing in the diff busy, or the reader moves on: by their own
-	 * input, which the page's own scrolling never makes, the page scrolls
-	 * something else to the top, or a tick starts (`stopKeepingAtTop`). The bound
-	 * only ends the keeping if a part's lines never come.
+	 * settles (`keep-in-place.ts`). Moved to before the page has its parts' lines
+	 * and images, as soon after it opens, it goes only as far as the page then
+	 * goes, and the page grows as they come: where it came to rest depended on
+	 * how soon they came. Settled once no open part near the screen waits for its
+	 * lines, nothing in the diff is busy and the page is as long as it gets; it
+	 * also ends when the page scrolls something else to the top, a tick starts
+	 * (`stopKeepingAtTop`), or the page is left.
 	 */
 	async function keepAtTop(element: HTMLElement, move: Move): Promise<void> {
 		const shown = viewer;
 		if (shown === undefined) return;
-		if (keptAtTop !== undefined) keptAtTop.stopped = true;
-		const kept = { stopped: false };
+		keptAtTop?.stop.abort();
+		const kept = { stop: new AbortController() };
 		keptAtTop = kept;
 		const diff = element.closest('.content') ?? document.body;
-		const since = { resized: false, readerMoved: false };
-		const keeping = (): boolean =>
-			!kept.stopped && !since.readerMoved && viewer === shown && element.isConnected;
-		const again = (): boolean => {
-			// While the move eases, its frames follow the element themselves.
-			if (move.running) return true;
-			const before = window.scrollY;
-			// Carried on as the move it is, so the bar draws in once it goes down past it.
-			mover.follow(() => (element.isConnected ? topOf(element) : undefined));
-			return window.scrollY !== before;
+		/** Where the window's scroll puts it at the top, or where it is when that is under a pixel away. */
+		const there = (): number | undefined => {
+			if (!element.isConnected) return undefined;
+			const to = topOf(element);
+			return Math.abs(to - window.scrollY) >= 1 ? to : window.scrollY;
 		};
-		const observer = new ResizeObserver(() => {
-			since.resized = true;
-			if (keeping()) again();
-		});
-		const stopListening = whenReaderMoves(window, () => {
-			since.readerMoved = true;
-		});
-		observer.observe(diff);
 		try {
-			let settledFrames = 0;
-			for (let frame = 0; frame < SETTLE_FRAMES_AT_MOST; frame += 1) {
-				await nextFrame();
-				if (!keeping()) return;
-				const waiting = shown.parts.some(
-					(p) =>
-						p.open &&
-						p.near &&
-						!shown.isLarge(p) &&
-						(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-				);
-				const busy = diff.querySelector('[aria-busy="true"]') !== null;
-				const moved = again();
-				// A page too short to put it at the top may still grow while parts after it
-				// are drawn or fetch their lines; once they are, it is as long as it gets.
-				const last = shown.parts.at(-1);
-				const growing =
-					(last !== undefined && !shown.drawn(last.index)) ||
-					shown.parts.some(
-						(p) => p.open && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
+			await keepInPlace({
+				keeping: () => viewer === shown && element.isConnected,
+				place: () => {
+					// While the move eases, its frames follow the element themselves.
+					if (move.running) return true;
+					const before = window.scrollY;
+					// Carried on as the move it is, so the bar draws in once it goes down past it.
+					mover.follow(there);
+					return window.scrollY !== before;
+				},
+				waiting: () => {
+					const fetching = shown.parts.some(
+						(p) =>
+							p.open &&
+							p.near &&
+							!shown.isLarge(p) &&
+							(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
 					);
-				const short = growing && unclampedTopOf(element) > window.scrollY + 1;
-				settledFrames = since.resized || waiting || busy || moved || short ? 0 : settledFrames + 1;
-				if (settledFrames === 2) return;
-				since.resized = false;
-			}
+					const busy = diff.querySelector('[aria-busy="true"]') !== null;
+					// A page too short to put it at the top may still grow while parts after it
+					// are drawn or fetch their lines; once they are, it is as long as it gets.
+					const last = shown.parts.at(-1);
+					const growing =
+						(last !== undefined && !shown.drawn(last.index)) ||
+						shown.parts.some(
+							(p) => p.open && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
+						);
+					const short = growing && unclampedTopOf(element) > window.scrollY + 1;
+					return fetching || busy || short;
+				},
+				onResize: (resized) => {
+					const observer = new ResizeObserver(resized);
+					observer.observe(diff);
+					return () => {
+						observer.disconnect();
+					};
+				},
+				input: window,
+				nextFrame,
+				signal: AbortSignal.any([kept.stop.signal, pageLeft.signal])
+			});
 		} finally {
-			kept.stopped = true;
+			kept.stop.abort();
 			if (keptAtTop === kept) keptAtTop = undefined;
-			observer.disconnect();
-			stopListening();
 		}
 	}
 
@@ -1132,7 +1133,7 @@
 	 * tick's answer came before the diff had been still for two frames.
 	 */
 	function stopKeepingAtTop(): void {
-		if (keptAtTop !== undefined) keptAtTop.stopped = true;
+		keptAtTop?.stop.abort();
 	}
 
 	let bookmark = $state.raw<Bookmark>();
@@ -1875,9 +1876,6 @@
 		await putReaderBack();
 	}
 
-	/** How long, at most, a match moved to is kept in the middle while what is above it settles. */
-	const SETTLE_FRAMES_AT_MOST = 300;
-
 	/**
 	 * Scrolls the current match to the middle of the screen once it is drawn,
 	 * and keeps it there while what is above it settles: parts coming near the
@@ -1925,52 +1923,38 @@
 			return Math.abs(distance) >= 1 ? window.scrollY + distance : window.scrollY;
 		};
 		const move = mover.move(middleOf);
-		const centre = (): boolean => {
-			// While the move eases, its frames follow the match themselves.
-			if (move.running) return true;
-			const before = window.scrollY;
-			mover.follow(middleOf);
-			return window.scrollY !== before;
-		};
-		// Centred again whenever the diff's size changes, until a frame passes with
-		// no change and no part above still fetching its lines, or the reader moves
-		// on: by their own input (a wheel, a touch, a key, the scroll bar), which
-		// the page's own scrolling never makes, or to another part, as with j or k.
-		// The bound only ends the keeping of a match already centred, if a part's
-		// lines never come.
+		// Centred again while what is above it settles (`keep-in-place.ts`), until
+		// no part above still fetches its lines, or the reader moves on: by their
+		// own input or to another part, as with j or k.
 		const diff = element.closest('.content') ?? document.body;
-		const since = { resized: false, readerMoved: false };
-		const keeping = (): boolean =>
-			!since.readerMoved &&
-			movesAsked <= 1 &&
-			viewer === shown &&
-			shown.search.open &&
-			shown.current === match.at;
-		const observer = new ResizeObserver(() => {
-			since.resized = true;
-			if (element.isConnected && keeping()) centre();
+		await keepInPlace({
+			keeping: () =>
+				element.isConnected &&
+				movesAsked <= 1 &&
+				viewer === shown &&
+				shown.search.open &&
+				shown.current === match.at,
+			place: () => {
+				// While the move eases, its frames follow the match themselves.
+				if (move.running) return true;
+				const before = window.scrollY;
+				mover.follow(middleOf);
+				return window.scrollY !== before;
+			},
+			waiting: () => shown.parts.some((p) => p.index < match.at && p.lines.kind === 'loading'),
+			onResize: (resized) => {
+				const observer = new ResizeObserver(resized);
+				observer.observe(diff);
+				if (header != null) observer.observe(header);
+				if (searchBar !== null) observer.observe(searchBar);
+				return () => {
+					observer.disconnect();
+				};
+			},
+			input: window,
+			nextFrame,
+			signal: pageLeft.signal
 		});
-		const stopListening = whenReaderMoves(window, () => {
-			since.readerMoved = true;
-		});
-		observer.observe(diff);
-		if (header != null) observer.observe(header);
-		if (searchBar !== null) observer.observe(searchBar);
-		try {
-			let settledFrames = 0;
-			for (let frame = 0; frame < SETTLE_FRAMES_AT_MOST; frame += 1) {
-				await nextFrame();
-				if (!keeping() || !element.isConnected) return;
-				const fetching = shown.parts.some((p) => p.index < match.at && p.lines.kind === 'loading');
-				const moved = centre();
-				settledFrames = since.resized || fetching || moved ? 0 : settledFrames + 1;
-				if (settledFrames === 2) return;
-				since.resized = false;
-			}
-		} finally {
-			observer.disconnect();
-			stopListening();
-		}
 	}
 
 	/** Moves under way and asked for, one after another, so a quick Enter is never lost. */
@@ -2076,6 +2060,7 @@
 	let left = false;
 	onDestroy(() => {
 		left = true;
+		pageLeft.abort();
 	});
 	/** Asked anew after each wait, since the page may have been left meanwhile. */
 	function leftPage(): boolean {
