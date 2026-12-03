@@ -1055,19 +1055,21 @@ export class Viewer {
 		if (opening !== undefined) await opening;
 	}
 
-	/** Does `work` on a part, which `settled` then waits for, with all begun before it. */
-	async #whileOpening(at: PartIndex, work: () => Promise<void>): Promise<void> {
+	/**
+	 * Does `work` on a part, which `settled` then waits for, with all begun
+	 * before it; the work's own promise is given back, so its caller waits for
+	 * it alone.
+	 */
+	#whileOpening(at: PartIndex, work: () => Promise<void>): Promise<void> {
 		const state = this.parts[at];
-		if (state === undefined) return;
+		if (state === undefined) return Promise.resolve();
 		const done = work();
 		const all = Promise.allSettled([this.#opening.get(state), done]);
 		this.#opening.set(state, all);
-		try {
-			await done;
-		} finally {
-			await all;
+		void all.then(() => {
 			if (this.#opening.get(state) === all) this.#opening.delete(state);
-		}
+		});
+		return done;
 	}
 
 	async #openLines(at: PartIndex, block: number, direction: Direction): Promise<void> {
@@ -1084,8 +1086,13 @@ export class Viewer {
 		else hidden.top = [...hidden.top, ...lines];
 	}
 
-	/** Opens a bounded window around a saved line in the middle of unchanged context. */
-	openBookmarkContext(at: PartIndex, block: number, target: BookmarkLine): Promise<void> {
+	/**
+	 * Opens a bounded window around a saved line in the middle of unchanged
+	 * context, once what the part is opening already is done: lines being opened
+	 * may hold the line, and a block being opened opens nothing more till then.
+	 */
+	async openBookmarkContext(at: PartIndex, block: number, target: BookmarkLine): Promise<void> {
+		await this.settled(at);
 		return this.#whileOpening(at, () => this.#openBookmarkContext(at, block, target));
 	}
 
