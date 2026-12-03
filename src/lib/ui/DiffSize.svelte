@@ -46,7 +46,6 @@
 			{:else}
 				<span class="label">all tests</span>
 			{/if}
-			<span class="visually-hidden">:</span>
 			{#if testAdded > 0}
 				<span class="added">+{testAdded}<span class="visually-hidden">&#32;added</span></span>
 			{/if}
@@ -86,5 +85,13 @@
 		font-family: var(--font-body);
 		font-size: var(--size-small);
 		font-weight: var(--weight-regular);
+	}
+
+	/*
+	 * Read out and not shown, and part of the label's own text: a hidden element
+	 * of its own would be read with a space before it ("tests :").
+	 */
+	.label::after {
+		content: '' / ':';
 	}
 </style>

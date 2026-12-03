@@ -41,7 +41,7 @@ test.describe('J17 Choose commits to review', () => {
 		// A commit's test lines are counted apart from the rest.
 		await journey.expectVisible(
 			journey.byRole('checkbox', {
-				name: /^Apply discounts at checkout .*and in tests ?: \+2 added −1 removed/
+				name: /^Apply discounts at checkout .*and in tests: \+2 added −1 removed/
 			})
 		);
 		await journey.step('The branches and commits');

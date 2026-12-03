@@ -205,7 +205,7 @@ test.describe('Trial shop sorted by Codex', () => {
 		const delve = journey.nth(journey.byRole('listitem'), 1);
 		await journey.expectText(
 			delve,
-			/7 files\s+\+8 added\s+−6 removed\s+and in tests\s*:\s*\+3 added\s+−3 removed/
+			/7 files\s+\+8 added\s+−6 removed\s+and in tests\s+\+3 added\s+−3 removed/
 		);
 		await journey.step('The list counts tests apart');
 	});
