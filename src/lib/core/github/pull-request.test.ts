@@ -54,7 +54,7 @@ describe('parsePullRequestUrl', () => {
 	});
 
 	it('reads back the address it writes, for any owner, name and number', () => {
-		const owner = fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/);
+		const owner = fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/);
 		const name = fc
 			.stringMatching(/^[A-Za-z0-9._-]{1,100}$/)
 			.filter((n) => n !== '.' && n !== '..' && !n.toLowerCase().endsWith('.git'));

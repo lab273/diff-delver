@@ -203,6 +203,23 @@ describe('a GitHub pull request', () => {
 		created(await open(w));
 	});
 
+	it('lists and opens the pull requests of an Enterprise Managed User, whose login has an underscore', async () => {
+		const w = await world();
+		const owner = 'octocat_acme';
+		w.github.addRepository(owner, SHOP_NAME, w.upstream);
+		await w.github.setPull(owner, SHOP_NAME, { ...DISCOUNT_PULL, author: 'hubot_acme' });
+		await w.clone.git('remote', 'set-url', 'origin', `git@github.com:${owner}/shop.git`);
+		expect(value(await w.service.branches(w.clone.dir, '')).gitHub?.repository.owner).toBe(owner);
+		const listed = value(await w.service.pullRequests(w.clone.dir));
+		expect(listed.pulls.pulls.map((p) => [p.number, p.author])).toEqual([[7, 'hubot_acme']]);
+		const id = created(
+			await open(w, value(parseSourceSpec(`https://github.com/${owner}/shop/pull/7`)))
+		);
+		expect(value(await w.service.load(id)).summary.title).toBe(
+			'Pull request #7: “Add a discount rate”'
+		);
+	});
+
 	it('is not offered by a repository with no remote on GitHub', async () => {
 		const w = await world();
 		await w.clone.git('remote', 'set-url', 'origin', 'https://gitlab.com/acme/shop.git');

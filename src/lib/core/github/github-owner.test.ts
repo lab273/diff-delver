@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseGitHubAuthor } from './github-author.tiny.ts';
 import { parseGitHubOwner } from './github-owner.tiny.ts';
 
-const NAMES = ['octo', 'octo-org', 'a', 'A1-b2', 'x'.repeat(39)];
-const NOT_NAMES = ['', '-octo', 'octo_org', 'octo.org', 'octo/org', 'x'.repeat(40), 'octo[bot]x'];
+const NAMES = ['octo', 'octo-org', 'octo_org', 'octocat_acme', 'a', 'A1-b2', 'x'.repeat(39)];
+const NOT_NAMES = ['', '-octo', '_octo', '_', 'octo.org', 'octo/org', 'x'.repeat(40), 'octo[bot]x'];
 
 describe('a repository’s owner', () => {
 	it('is what GitHub allows in an account’s name, and never a [bot]', () => {

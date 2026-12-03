@@ -36,6 +36,20 @@ describe('gitHubRepositoryOf', () => {
 		}
 	});
 
+	it('reads an owner with an underscore, as an Enterprise Managed User has', () => {
+		for (const url of [
+			'git@github.com:octocat_acme/shop.git',
+			'https://github.com/octocat_acme/shop.git'
+		]) {
+			expect(gitHubRepositoryOf(url), url).toEqual({
+				host: 'github.com',
+				owner: 'octocat_acme',
+				name: 'shop'
+			});
+		}
+		expect(gitHubRepositoryOf('git@github.com:_acme/shop.git')).toBeUndefined();
+	});
+
 	it('keeps dots in a repository name, and only takes .git off the end', () => {
 		expect(gitHubRepositoryOf('https://github.com/acme/shop.js.git')?.name).toBe('shop.js');
 		expect(gitHubRepositoryOf('git@github.com:acme/acme.github.io.git')?.name).toBe(
