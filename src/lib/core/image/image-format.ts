@@ -32,9 +32,17 @@ export const MAX_IMAGE_SIZE: ByteSize = (() => {
 /** How far into an SVG its `<svg` element must start, past any declaration and comments: 64 KiB. */
 export const SVG_BYTES = 64 * 1024;
 
-const RASTER_EXTENSIONS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
+/** The extensions of the raster images the page shows, in lower case. */
+export const RASTER_EXTENSIONS: ReadonlySet<string> = new Set([
+	'png',
+	'jpg',
+	'jpeg',
+	'gif',
+	'webp'
+]);
 
-function extensionOf(path: RepoPath): string {
+/** A file name's extension, in lower case, or nothing when it has none. */
+export function extensionOf(path: RepoPath): string {
 	const name = path.slice(path.lastIndexOf('/') + 1);
 	const dot = name.lastIndexOf('.');
 	return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
