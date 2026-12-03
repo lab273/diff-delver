@@ -322,6 +322,64 @@ test('a move begun before the lines come draws the bar in once it goes down past
 	}
 });
 
+test('an agent’s sections that come while a file is kept at the top put it at the top, not where it had got to', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		// The lines are held, so the page is too short to put the file at the top yet.
+		const lines = Promise.withResolvers<undefined>();
+		const part = (url: URL): boolean => url.pathname.endsWith('/part');
+		await page.route(part, async (route) => {
+			await lines.promise;
+			await route.fallback();
+		});
+		await openLongDelve(page, world);
+		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+		await page.keyboard.press('j');
+		await page.keyboard.press('j');
+		await expect(toggle('second.txt')).toBeFocused();
+		const report = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+
+		// The agent sorts the diff meanwhile, which the page regroups as it is asked again.
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'lists', title: 'Price lists' },
+				{ id: 'last', title: 'The last list' }
+			]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [
+				{ file: 'first.txt', section: 'lists' },
+				{ file: 'second.txt', section: 'lists' },
+				{ file: 'third.txt', section: 'last' }
+			]
+		});
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+		await expect(page.getByRole('region', { name: 'Price lists', exact: true })).toBeVisible();
+
+		// Once the lines come, the file is under the bar, where it was to be kept.
+		lines.resolve(undefined);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		await settledScroll(page);
+		const gap = await toggle('second.txt').evaluate((button) => {
+			const header = document.querySelector('header.delve');
+			const second = button.closest('article.part');
+			if (header === null || second === null) throw new Error('No bar or second file.');
+			return second.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+		});
+		expect(gap).toBe(16);
+		await page.unroute(part);
+	} finally {
+		await world.close();
+	}
+});
+
 test('drawn in, the bar keeps the room it takes full as the window changes', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {

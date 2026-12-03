@@ -572,7 +572,8 @@
 		const focused = partAtElement(shown, active);
 		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
 		const held = frame.view === shown.view ? undefined : heldFocus(shown, active);
-		const keeping = viewportRestore?.viewer === shown ? viewportRestore.place : undefined;
+		const keeping =
+			viewportRestore?.viewer === shown ? viewportRestore.place : placeKeptAtTop(shown);
 		const atTop = keeping === undefined && window.scrollY === 0;
 		const anchor = atTop || keeping !== undefined ? undefined : viewportPart(shown);
 		const before = keeping?.part ?? partAtElement(shown, anchor);
@@ -1049,7 +1050,9 @@
 	}
 
 	/** What is kept at the top of the screen while the diff settles, if anything: stopped by the next. */
-	let keptAtTop: { readonly stop: AbortController } | undefined;
+	let keptAtTop:
+		| { readonly viewer: Viewer; readonly element: HTMLElement; readonly stop: AbortController }
+		| undefined;
 	/** Fires when the page is left, ending at once what it keeps in place: a hidden tab never gets a frame. */
 	const pageLeft = new AbortController();
 
@@ -1067,7 +1070,7 @@
 		const shown = viewer;
 		if (shown === undefined) return;
 		keptAtTop?.stop.abort();
-		const kept = { stop: new AbortController() };
+		const kept = { viewer: shown, element, stop: new AbortController() };
 		keptAtTop = kept;
 		const diff = element.closest('.content') ?? document.body;
 		/** Where the window's scroll puts it at the top, or where it is when that is under a pixel away. */
@@ -1122,6 +1125,22 @@
 			kept.stop.abort();
 			if (keptAtTop === kept) keptAtTop = undefined;
 		}
+	}
+
+	/**
+	 * Where the part kept at the top is to be, for a regroup to keep: where it
+	 * goes at the top, not where it may have slipped to meanwhile, as the parts
+	 * above it fetched their lines.
+	 */
+	function placeKeptAtTop(shown: Viewer): { part: PartState; top: number } | undefined {
+		const kept = keptAtTop;
+		if (kept === undefined || kept.stop.signal.aborted || kept.viewer !== shown) return undefined;
+		const { element } = kept;
+		const article = element.closest('article.part');
+		const part = partAtElement(shown, article);
+		if (article === null || part === undefined || !element.isConnected) return undefined;
+		const within = element.getBoundingClientRect().top - article.getBoundingClientRect().top;
+		return { part, top: placeAtTop(element) - within };
 	}
 
 	/**
@@ -1781,17 +1800,19 @@
 
 	/** Where the window's scroll would put an element at the top of the screen, were the page long enough. */
 	function unclampedTopOf(element: HTMLElement): number {
+		return Math.max(0, window.scrollY + element.getBoundingClientRect().top - placeAtTop(element));
+	}
+
+	/**
+	 * How far down the window an element is at the top of the screen: below its
+	 * margin, the bar, the search when it is open and its part's sticky header.
+	 */
+	function placeAtTop(element: HTMLElement): number {
 		const part = element.closest('article.part');
 		const header = part === element ? null : part?.querySelector('header');
 		const clearance = header?.getBoundingClientRect().height ?? 0;
 		const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-		const top =
-			window.scrollY +
-			element.getBoundingClientRect().top -
-			margin -
-			scrollPadding().top -
-			clearance;
-		return Math.max(0, top);
+		return margin + scrollPadding().top + clearance;
 	}
 
 	/**
