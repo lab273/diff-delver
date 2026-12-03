@@ -846,6 +846,12 @@ export interface PartContent {
 		{ readonly old: ByteSize | undefined; readonly new: ByteSize | undefined } | undefined;
 	/** For an image, a side of which is one the page shows as a picture; undefined for any other file. */
 	readonly image: PartImage | undefined;
+	/**
+	 * For a text file too large to read its lines (`MOST_FILE_BYTES`), its size
+	 * and that limit, so the page offers none of its unchanged lines and says
+	 * why; undefined for any other file.
+	 */
+	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
 }
 
 /** What a search of the whole repository found (`searchRepository`). */
@@ -3301,6 +3307,7 @@ export class ReportService {
 			return err({ kind: 'PartNotFound', path });
 		}
 		let headLines: LineCount | undefined;
+		let tooLarge: PartContent['tooLarge'];
 		let sizes: PartContent['sizes'];
 		const { old, new: now, content: kind } = file.file;
 		switch (kind.kind) {
@@ -3316,8 +3323,9 @@ export class ReportService {
 						MOST_FILE_BYTES
 					);
 					if (read.ok) headLines = read.value.lineCount;
-					else if (read.error.kind !== 'FileIsBinary' && read.error.kind !== 'FileTooLarge')
-						return read;
+					else if (read.error.kind === 'FileTooLarge')
+						tooLarge = { size: read.error.size, limit: read.error.limit };
+					else if (read.error.kind !== 'FileIsBinary') return read;
 				}
 				break;
 			case 'binary': {
@@ -3370,7 +3378,8 @@ export class ReportService {
 			file,
 			blocks: partBlocks(file, place, state.value, view, fresh.value, headLines, steps),
 			sizes,
-			image
+			image,
+			tooLarge
 		});
 	}
 

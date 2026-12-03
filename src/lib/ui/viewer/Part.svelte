@@ -490,7 +490,16 @@
 					{#if viewer.colouring && state.plain !== undefined}
 						<p class="about plain muted">{plainText(state.plain)}</p>
 					{/if}
+					{#if lines.tooLarge !== null}
+						<p class="about muted">
+							This file is too large for diff delver to open its unchanged lines: {describeByteSize(
+								lines.tooLarge.size
+							)}, and it reads files of up to {describeByteSize(lines.tooLarge.limit)}. Open it in
+							your editor to read them.
+						</p>
+					{/if}
 					<PartLines
+						canOpenLines={lines.tooLarge === null}
 						{bookmarkLine}
 						{comments}
 						{canComment}

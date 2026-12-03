@@ -70,6 +70,9 @@ function path(text: string) {
 	return escapedRepoPath(value(parseRepoPath(text)));
 }
 
+/** A file of whole lines, over the most the page reads of a file. */
+const HUGE_LINES = Array.from({ length: 170_000 }, (_, i) => `line ${String(i).padStart(19, '0')}`);
+
 describe('the viewer’s routes', () => {
 	it('give the frame, a part’s lines and the lines between its hunks, of the version shown', async () => {
 		const repo = await useFixture(viewed);
@@ -137,7 +140,7 @@ describe('the viewer’s routes', () => {
 			lineCount: 59
 		});
 		const logo = value(await client.readPart(id, part('logo.png')));
-		expect(logo).toEqual({ blocks: [], sizes: { old: 8, new: 10 }, image: null });
+		expect(logo).toEqual({ blocks: [], sizes: { old: 8, new: 10 }, image: null, tooLarge: null });
 
 		// A part the version does not have, and lines asked for wrongly, are refused in plain words.
 		const missing = await client.readPart(id, {
@@ -183,6 +186,7 @@ describe('the viewer’s routes', () => {
 			await repo.write('src/empty.txt', '');
 			await repo.write('src/binary.bin', Uint8Array.of(1, 0, 255));
 			await repo.write('src/huge.txt', 'x'.repeat(4_000_001));
+			await repo.write('src/huge-lines.txt', HUGE_LINES.join('\n') + '\n');
 			await repo.writeRaw(Buffer.from('src/oddÿ.txt', 'latin1'), Uint8Array.of(0x68, 0xff));
 			await repo.write(String.raw`src/odd\xFF.txt`, 'Literal backslash');
 			await repo.symlink('src/link', '../../outside.txt');
@@ -198,6 +202,11 @@ describe('the viewer’s routes', () => {
 		await repo.write('src/format-price.ts', 'export const price = 4;\n');
 		// In the diff, with no lines changed, so the page may ask for its colours.
 		await repo.setExecutable('src/huge.txt', true);
+		// A real change in the middle of a file too large to read its lines.
+		await repo.write(
+			'src/huge-lines.txt',
+			HUGE_LINES.map((line, i) => (i === 1000 ? 'changed' : line)).join('\n') + '\n'
+		);
 		const opened = value(await client.start({ directory: repo.dir }));
 		if (opened.kind !== 'opened') throw new Error(opened.kind);
 		const id = opened.diff.id;
@@ -249,6 +258,22 @@ describe('the viewer’s routes', () => {
 				'src/huge.txt in the new version is too large for diff delver to read its lines: 4,000,001 bytes, and it reads files of up to 4,000,000 bytes. Its changes are still shown; open the file in your editor to read the rest.'
 			);
 		}
+		// Its part offers none of its unchanged lines after its last change, and says why.
+		const page = value(await client.loadDiff(id, 'sections', version));
+		const lines = value(
+			await client.readPart(id, {
+				version,
+				assignments: page.assignments,
+				view: 'sections',
+				group: { kind: 'uncategorised' },
+				path: path('src/huge-lines.txt')
+			})
+		);
+		expect(lines.tooLarge).toEqual({
+			size: HUGE_LINES.length * 25 - ('line '.length + 19 - 'changed'.length),
+			limit: 4_000_000
+		});
+		expect(lines.blocks.map((b) => b.kind)).toEqual(['hidden', 'hunk']);
 		const colours = (exact: '1' | undefined) =>
 			client.readColours(id, {
 				version,

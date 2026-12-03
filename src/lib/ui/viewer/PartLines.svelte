@@ -79,7 +79,8 @@
 		comments,
 		canComment,
 		canReview,
-		showNewer
+		showNewer,
+		canOpenLines
 	}: {
 		bookmarkLine?: BookmarkLine | undefined;
 		viewer: Viewer;
@@ -108,6 +109,8 @@
 		/** Whether this browser may write comments; one let in by a link is told how, in place. */
 		canReview: boolean;
 		showNewer: () => void;
+		/** Whether unchanged lines can be opened: not in a file too large to read them. */
+		canOpenLines: boolean;
 	} = $props();
 
 	/** The current search match's place, when it is in this part. */
@@ -1476,34 +1479,36 @@
 											: `${String(folded)} of your comments are on these lines`}
 									</span>
 								{/if}
-								{#if !isTop && down !== undefined && left > EXPANSION_STEP}
-									<button type="button" class="small quiet" onclick={() => open(b, 'down')}>
-										<span aria-hidden="true">↓</span>
-										{EXPANSION_STEP} more<span class="visually-hidden">
-											unchanged lines: {down.first} to {down.last}
-										</span>
+								{#if canOpenLines}
+									{#if !isTop && down !== undefined && left > EXPANSION_STEP}
+										<button type="button" class="small quiet" onclick={() => open(b, 'down')}>
+											<span aria-hidden="true">↓</span>
+											{EXPANSION_STEP} more<span class="visually-hidden">
+												unchanged lines: {down.first} to {down.last}
+											</span>
+										</button>
+									{/if}
+									{#if !isEnd && up !== undefined && left > EXPANSION_STEP}
+										<button type="button" class="small quiet" onclick={() => open(b, 'up')}>
+											<span aria-hidden="true">↑</span>
+											{EXPANSION_STEP} more<span class="visually-hidden">
+												unchanged lines: {up.first} to {up.last}
+											</span>
+										</button>
+									{/if}
+									<button
+										type="button"
+										class="small quiet"
+										aria-label="Show all {countOf(left, 'unchanged line', 'unchanged lines')}{isTop
+											? ' above'
+											: isEnd
+												? ' below'
+												: ''}"
+										onclick={() => open(b, 'all')}
+									>
+										Show all
 									</button>
 								{/if}
-								{#if !isEnd && up !== undefined && left > EXPANSION_STEP}
-									<button type="button" class="small quiet" onclick={() => open(b, 'up')}>
-										<span aria-hidden="true">↑</span>
-										{EXPANSION_STEP} more<span class="visually-hidden">
-											unchanged lines: {up.first} to {up.last}
-										</span>
-									</button>
-								{/if}
-								<button
-									type="button"
-									class="small quiet"
-									aria-label="Show all {countOf(left, 'unchanged line', 'unchanged lines')}{isTop
-										? ' above'
-										: isEnd
-											? ' below'
-											: ''}"
-									onclick={() => open(b, 'all')}
-								>
-									Show all
-								</button>
 								{#if heading !== undefined && heading.kind === 'hunk' && heading.heading !== ''}
 									<code class="heading" use:drawLine={{ text: heading.heading, changed: false }}
 									></code>

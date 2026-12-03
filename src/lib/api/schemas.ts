@@ -781,7 +781,12 @@ export const PartLinesSchema = z.object({
 			sameBytes: z.boolean(),
 			change: message.nullable()
 		})
-		.nullable()
+		.nullable(),
+	/**
+	 * For a text file too large for diff delver to read its lines, its size and
+	 * the most it reads: its unchanged lines cannot be opened. Null otherwise.
+	 */
+	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable()
 });
 export type PartLines = z.output<typeof PartLinesSchema>;
 export type PartBlockView = PartLines['blocks'][number];

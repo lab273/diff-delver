@@ -646,7 +646,8 @@ export function partLinesView(content: PartContent): PartLines {
 						new: content.image.new ?? null,
 						sameBytes: content.image.sameBytes,
 						change: content.image.change ?? null
-					}
+					},
+		tooLarge: content.tooLarge ?? null
 	};
 }
 
