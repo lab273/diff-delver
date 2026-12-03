@@ -2,9 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { parseExitCode, type ExitCode } from '#lib/core/exit-code.tiny.ts';
 import { gitStderr } from '#lib/core/git-stderr.tiny.ts';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { absolutePath } from '../../../../tests/support/git-repo.ts';
 import { emptyRepo } from '../../../../tests/support/fixture-repos.ts';
+import { listingsAround } from '../../../../tests/support/directory-listing.ts';
 import { isAtLeast, MINIMUM_GIT_VERSION, parseGitVersion } from '#lib/core/git-version.tiny.ts';
 import {
 	describeGitError,
@@ -47,6 +48,32 @@ describe('runGit', () => {
 			env: { HOME: '/nonexistent' }
 		});
 		expect(result.ok ? result.value : 'failed').toBe('');
+	});
+
+	it('never lets git variables it inherits, as from a rebase or a hook, choose its repository', async () => {
+		const outer = await emptyRepo();
+		await outer.git('commit', '--allow-empty', '--quiet', '-m', 'Outer');
+		const inner = await emptyRepo();
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		vi.stubEnv('GIT_DIR', join(outer.dir, '.git'));
+		vi.stubEnv('GIT_WORK_TREE', outer.dir);
+		vi.stubEnv('GIT_INDEX_FILE', join(outer.dir, '.git', 'index'));
+		vi.stubEnv('GIT_CONFIG_PARAMETERS', "'diffdelver.probe'='from-outside'");
+		for (const config of ['isolated', 'reviewer'] as const) {
+			const { before, after, result } = await listingsAround([outer.dir], async () => {
+				await runGit({ cwd: inner.dir, args: ['config', 'diffdelver.written', 'yes'], config });
+				return runGitText({
+					cwd: inner.dir,
+					args: ['config', '--default', 'none', '--get', 'diffdelver.probe'],
+					config
+				});
+			});
+			expect(after).toEqual(before);
+			expect(result).toEqual({ ok: true, value: 'none' });
+		}
+		expect(await inner.git('config', 'diffdelver.written')).toBe('yes\n');
 	});
 
 	it('reports a directory that is not a repository', async () => {

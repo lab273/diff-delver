@@ -1,7 +1,7 @@
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { TEST_ENVIRONMENT } from './scripts/test-environment.ts';
+import { prepareTestEnvironment } from './scripts/test-environment.ts';
 import { TIME_LIMITS, WAIT_HANG_TIMEOUTS } from './scripts/test-time-limits.ts';
 
 /**
@@ -31,8 +31,9 @@ async function freePort(): Promise<number> {
 	});
 }
 
-// No daemon a journey starts is ever a systemd service of the machine's (DESIGN 3.3).
-Object.assign(process.env, TEST_ENVIRONMENT);
+// No daemon a journey starts is ever a systemd service of the machine's (DESIGN 3.3),
+// and no git a journey runs is pointed at the real repository by git's variables.
+prepareTestEnvironment();
 
 const port = process.env[PORT_VARIABLE] ?? String(await freePort());
 process.env[PORT_VARIABLE] = port;

@@ -1,12 +1,17 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { TEST_ENVIRONMENT } from './scripts/test-environment.ts';
+import { prepareTestEnvironment, TEST_ENVIRONMENT } from './scripts/test-environment.ts';
 import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts';
 
 // Tests are held to time guidance, which `pnpm verify` reports as warnings. The
 // timeouts here are only the hang timeouts, far above the guidance, so that a test
 // that hangs fails instead of blocking the run (scripts/test-time-limits.ts).
+
+// Under Vitest, which sets `VITEST` before it loads this file, the workers start
+// from this process's environment: none of git's variables that could point a
+// test's git at the real repository, and no systemd service (scripts/test-environment.ts).
+if (process.env['VITEST'] === 'true') prepareTestEnvironment();
 
 export default defineConfig({
 	plugins: [
