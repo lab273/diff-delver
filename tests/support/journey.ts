@@ -494,10 +494,13 @@ export interface FontCheckHooks {
 }
 
 /**
- * One reading of the page's fonts, or `changed` when an element it found was
- * gone before its font could be asked about, as when the page draws it again.
+ * One reading of the page's fonts, or `changed` when an element it asked about
+ * was gone before its font could be asked, as when the page draws it again.
  * Then nothing it found is trusted: the element's replacement is drawn too, and
  * may be the only one of its font and characters, so the whole page is read again.
+ * An element replaced that was not asked about, since another stood for its font
+ * and characters, is not noticed, nor is one replaced after the reading: the check
+ * holds for the page as it was read.
  */
 async function fontsNotBundledOnce(
 	cdp: CDPSession,
@@ -577,7 +580,10 @@ async function fontsNotBundledOnce(
 	);
 	for (const answer of answers) {
 		if (answer.status === 'rejected') {
-			if (String(answer.reason).includes('Could not find node with given id')) return 'changed';
+			const gone =
+				answer.reason instanceof Error &&
+				answer.reason.message.includes('Could not find node with given id');
+			if (gone) return 'changed';
 			throw answer.reason;
 		}
 	}
