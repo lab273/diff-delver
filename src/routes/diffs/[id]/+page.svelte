@@ -655,7 +655,13 @@
 			// A neighbouring file gives focus somewhere to go when the old one is
 			// gone. Its contents cannot stand in for the old viewport offset.
 			if (destination?.part.path === before?.part.path) {
-				window.scrollBy(0, anchorNow.getBoundingClientRect().top - top);
+				if (keeping?.atTop === true) {
+					// As the move that kept it there, so the bar draws in when this alone goes down past it.
+					const below = top - scrollPadding().top;
+					mover.follow(() => keptPlaceTop(anchorNow, below));
+				} else {
+					window.scrollBy(0, anchorNow.getBoundingClientRect().top - top);
+				}
 			}
 		}
 		if (focusLost() && (focused !== undefined || heading !== undefined || held !== undefined)) {
@@ -702,6 +708,17 @@
 		return element !== null && onScreen(element);
 	}
 
+	/**
+	 * Where the window's scroll puts a part kept at the top `below` pixels under
+	 * what stays at the top, as far as the page goes; none once it is gone.
+	 */
+	function keptPlaceTop(element: HTMLElement, below: number): number | undefined {
+		if (!element.isConnected) return undefined;
+		const bottom = document.documentElement.scrollHeight - window.innerHeight;
+		const to = window.scrollY + element.getBoundingClientRect().top - (scrollPadding().top + below);
+		return Math.max(0, Math.min(to, bottom));
+	}
+
 	/** How the page shows tests, in words, said once it does. */
 	function describeTestsShown(shown: Viewer): string {
 		if (shown.groups.some((g) => g.key.kind === 'tests')) {
@@ -741,23 +758,17 @@
 		viewportRestore = { viewer: shown, stop, place: { part, top, atTop } };
 		// Kept at the top, it goes as far under what stays at the top as it was, however that changes.
 		const below = top - scrollPadding().top;
-		/** Puts the part `offset` pixels down the window: kept at the top, as the move it was. */
+		/**
+		 * Puts the part `offset` pixels down the window, or, kept at the top, as
+		 * far under what stays at the top as it was (`below`), as the move it was.
+		 */
 		const putBack = (destination: HTMLElement, offset: number): void => {
 			if (!atTop) {
 				window.scrollBy(0, destination.getBoundingClientRect().top - offset);
 				return;
 			}
 			// Carried on as the move that kept it there, so the bar draws in once it goes down past it.
-			mover.follow(() =>
-				destination.isConnected
-					? Math.max(
-							0,
-							window.scrollY +
-								destination.getBoundingClientRect().top -
-								(scrollPadding().top + below)
-						)
-					: undefined
-			);
+			mover.follow(() => keptPlaceTop(destination, below));
 		};
 		let keptForNext = false;
 		try {
