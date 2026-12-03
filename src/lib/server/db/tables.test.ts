@@ -59,6 +59,8 @@ import { currentRevision, insertRevision } from './tables/revisions.ts';
 import { replaceSections, sectionsOf } from './tables/sections.ts';
 import { overviewOf, setOverview } from './tables/overviews.ts';
 import { referenceRowsFor, replaceReferenceRows } from './tables/section-references.ts';
+import { readSettings, writeSetting } from './tables/settings.ts';
+import { DEFAULT_SETTINGS } from '#lib/core/settings.ts';
 
 async function database(): Promise<Database> {
 	return value(await Database.open(await tempDirectory(), settableClock(at(0))));
@@ -401,5 +403,27 @@ describe('the tables', () => {
 			{ numRuns: 40 }
 		);
 		db.close();
+	});
+
+	it('give back each setting that reads, passing over one only a newer diff delver knows', async () => {
+		const db = await database();
+		value(
+			db.write((q) => {
+				writeSetting(q, { name: 'layout', value: 'side-by-side' });
+				writeSetting(q, { name: 'agent-notes', value: false });
+				writeSetting(q, { name: 'tests', value: 'apart' });
+				// A newer diff delver's setting, and one this one knows with a value it does not.
+				q.run("INSERT INTO settings (name, value) VALUES ('a-later-setting', 'on')");
+				q.run("UPDATE settings SET value = 'sideways' WHERE name = 'tests'");
+				return ok(undefined);
+			})
+		);
+		const read = value(db.read((q) => ok(readSettings(q))));
+		expect(read.settings).toEqual({
+			...DEFAULT_SETTINGS,
+			layout: 'side-by-side',
+			agentNotes: false
+		});
+		expect(read.unreadable.map((problem) => problem.table)).toEqual(['settings']);
 	});
 });

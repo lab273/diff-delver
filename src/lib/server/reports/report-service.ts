@@ -4657,14 +4657,19 @@ export class ReportService {
 
 	/**
 	 * How the person likes diffs shown. A setting that cannot be read is logged
-	 * once and has its default, so a damaged row never stands between the
-	 * person and their diffs; changing the setting stores it again.
+	 * once and has its default, the others kept, so a damaged row never stands
+	 * between the person and their diffs; changing the setting stores it again.
+	 * A setting only a newer diff delver knows is passed over.
 	 */
 	settings(): ViewSettings {
-		const read = this.#db.read((q) => readSettings(q));
-		if (read.ok) return read.value;
-		this.#logOnce(`Could not read the settings: ${JSON.stringify(read.error)}`);
-		return DEFAULT_SETTINGS;
+		const read = this.#db.read((q) => ok(readSettings(q)));
+		if (!read.ok) {
+			this.#logOnce(`Could not read the settings: ${JSON.stringify(read.error)}`);
+			return DEFAULT_SETTINGS;
+		}
+		for (const problem of read.value.unreadable)
+			this.#logOnce(`Could not read a setting: ${JSON.stringify(problem)}`);
+		return read.value.settings;
 	}
 
 	/** Changes one setting, and gives the settings as they now are. */

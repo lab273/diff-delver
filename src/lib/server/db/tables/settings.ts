@@ -10,8 +10,7 @@ import {
 	type SettingChange,
 	type ViewSettings
 } from '#lib/core/settings.ts';
-import { ok, type Result } from '#lib/core/result.ts';
-import { parseRows } from '../columns.ts';
+import { parseRow } from '../columns.ts';
 import type { Queries } from '../database.ts';
 import type { StoredRowInvalid } from '../database-error.ts';
 
@@ -48,11 +47,34 @@ const row = z.discriminatedUnion('name', [
 	})
 ]);
 
-/** The settings as stored: the defaults, with every row's change. */
-export function readSettings(q: Queries): Result<ViewSettings, StoredRowInvalid> {
-	const rows = parseRows('settings', row, q.all('SELECT name, value FROM settings ORDER BY name'));
-	if (!rows.ok) return rows;
-	return ok(rows.value.reduce(withSetting, DEFAULT_SETTINGS));
+/** The names of the settings this diff delver knows. */
+const KNOWN_NAMES: ReadonlySet<string> = new Set(
+	row.options.map((option) => option.shape.name.value)
+);
+
+/** The settings as stored, and the rows of settings it knows that could not be read. */
+export interface StoredSettings {
+	readonly settings: ViewSettings;
+	readonly unreadable: readonly StoredRowInvalid[];
+}
+
+/**
+ * The settings as stored: the defaults, with each row's change. Each row is
+ * read on its own, so one that cannot be read leaves only its own setting at
+ * its default: a row of a setting this diff delver does not know, written by a
+ * newer one, is passed over, and a row of one it knows whose value does not
+ * read is given back as unreadable.
+ */
+export function readSettings(q: Queries): StoredSettings {
+	let settings = DEFAULT_SETTINGS;
+	const unreadable: StoredRowInvalid[] = [];
+	for (const raw of q.all('SELECT name, value FROM settings ORDER BY name')) {
+		const change = parseRow('settings', row, raw);
+		if (change.ok) settings = withSetting(settings, change.value);
+		else if (typeof raw['name'] === 'string' && KNOWN_NAMES.has(raw['name']))
+			unreadable.push(change.error);
+	}
+	return { settings, unreadable };
 }
 
 /** A setting's value as its row holds it. */
