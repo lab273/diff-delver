@@ -373,12 +373,13 @@ export class DiffSearch {
 				return `Could not read the lines of ${shownPath(trouble.part.part.path)}, so its matches cannot be shown. ${lines.message} Press Enter to try again.`;
 			}
 			case 'skipped': {
+				// Why reading failed is said in the part, with its own Try again: the
+				// search has given up on these, so it says only that it went past them.
 				const still = trouble.parts.filter((p) => p.lines.kind === 'failed');
-				const [first] = still;
-				if (first?.lines.kind !== 'failed') return '';
+				if (still.length === 0) return '';
 				const names = listed(still.map((p) => shownPath(p.part.path)));
 				const whose = still.length === 1 ? 'its lines' : 'their lines';
-				return `Skipped ${names}: ${whose} could not be read again. ${first.lines.message}`;
+				return `Skipped ${names}: ${whose} could not be read again.`;
 			}
 			case 'not-shown': {
 				if (this.current !== trouble.match) return '';

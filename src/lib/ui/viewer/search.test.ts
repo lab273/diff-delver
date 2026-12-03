@@ -334,11 +334,12 @@ describe('searching within the diff on its page', () => {
 		expect(await search.step(true)).toBeUndefined();
 		expect(search.summary).toMatch(/^Could not read the lines of b\.ts/);
 		expect(await steps(viewer, [true])).toEqual(['1 a.ts findme10 = 1 6']);
-		expect(search.summary).toMatch(
-			/^1 of 5 matches in 2 files\. Skipped b\.ts: its lines could not be read again\. This did not reach diff delver \(fetch failed\), though diff delver is running\. Try again\.$/
+		// One sentence, and no Try again from the client's message for a file the search gave up on.
+		expect(search.summary).toBe(
+			'1 of 5 matches in 2 files. Skipped b.ts: its lines could not be read again.'
 		);
-		expect(search.describeCurrent()).toMatch(
-			/^1 of 5 matches in 2 files, in a\.ts, line 10\. Skipped b\.ts: its lines could not be read again\. /
+		expect(search.describeCurrent()).toBe(
+			'1 of 5 matches in 2 files, in a.ts, line 10. Skipped b.ts: its lines could not be read again.'
 		);
 		// Going backwards, from the first match round to b.ts and past it.
 		expect(await steps(viewer, [false])).toEqual(["3 a.ts findme'; 18"]);
