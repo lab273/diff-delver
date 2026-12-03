@@ -106,7 +106,8 @@
 	</p>
 	{#if tailnet.state.kind === 'serving'}
 		<p class="another-device">
-			<button type="button" class="small" onclick={() => (tailnet.dialogOpen = true)}>
+			On your tailnet:
+			<button type="button" class="quiet" onclick={() => (tailnet.dialogOpen = true)}>
 				Open on another device
 			</button>
 		</p>
@@ -148,6 +149,11 @@
 	.storage,
 	.another-device {
 		margin: var(--space-12) 0 0;
+	}
+
+	/* A control among words: as near them as a word is. */
+	.another-device button {
+		padding-inline: var(--space-4);
 	}
 
 	h2 {
