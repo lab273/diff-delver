@@ -138,7 +138,7 @@ export interface Target {
 }
 
 /** Each target's locator, kept from the journey. */
-const LOCATORS = new WeakMap<Target, Locator>();
+const LOCATORS = new WeakMap<object, Locator>();
 
 function makeTarget(locator: Locator, description: string): Target {
 	const target: Target = Object.freeze({ description });
@@ -155,6 +155,79 @@ function locatorOf(target: Target): Locator {
 		);
 	}
 	return locator;
+}
+
+/**
+ * A target that matched more than one element where the helper needs one,
+ * said in plain words. Playwright calls it a "strict mode violation".
+ */
+class SeveralMatched extends Error {
+	override name = 'SeveralMatched';
+}
+
+/** Playwright's words for a locator that matched more than one element, and how many it did. */
+const STRICT_MODE = /strict mode violation: (.*?) resolved to (\d+) elements/;
+
+/**
+ * Playwright's strict mode error, from a call given `args`, as a `SeveralMatched`
+ * that names the target as the journey found it, says how many elements it
+ * matched and how to pick one. Any other error is given back as it is. Only a
+ * failure is read, so finding one element costs nothing more.
+ */
+function plainlyAboutSeveral(error: unknown, args: readonly unknown[]): unknown {
+	if (!(error instanceof Error) || error instanceof SeveralMatched) return error;
+	const strict = STRICT_MODE.exec(error.message);
+	if (strict === null) return error;
+	const [, selector = '', count = 'several'] = strict;
+	const targets: { readonly description: string; readonly locator: Locator }[] = [];
+	for (const arg of args) {
+		if (typeof arg !== 'object' || arg === null || !('description' in arg)) continue;
+		const locator = LOCATORS.get(arg);
+		if (locator !== undefined && typeof arg.description === 'string')
+			targets.push({ description: arg.description, locator });
+	}
+	const named =
+		targets.length === 1
+			? targets
+			: targets.filter((target) => String(target.locator) === selector);
+	const which =
+		named[0] !== undefined && named.length === 1
+			? named[0].description
+			: targets.length > 0
+				? `One of ${targets.map((target) => target.description).join(', ')}`
+				: 'A target';
+	const plain = new SeveralMatched(
+		`${which} matches ${count} elements on the page, so the journey cannot tell which one ` +
+			'it means. Find it inside the part of the page it is in, with ' +
+			'journey.within(region).byRole(…), or by its place among them, with ' +
+			'journey.nth(target, position), counting from 1.\n\n' +
+			`What Playwright said: ${error.message}`,
+		{ cause: error }
+	);
+	// Where the journey made the call, from Playwright's error: this function says nothing.
+	const frames = (error.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+	plain.stack = [`${plain.name}: ${plain.message}`, ...frames].join('\n');
+	return plain;
+}
+
+/**
+ * The journey, with every call that fails because a target matched several
+ * elements failing in plain words instead (`plainlyAboutSeveral`).
+ */
+function sayingWhenSeveralMatch(journey: Journey): Journey {
+	return new Proxy(journey, {
+		get(target, property, receiver) {
+			const value: unknown = Reflect.get(target, property, receiver);
+			if (typeof value !== 'function') return value;
+			return (...args: unknown[]): unknown => {
+				const result: unknown = Reflect.apply(value, target, args);
+				if (!(result instanceof Promise)) return result;
+				return result.catch((error: unknown) => {
+					throw plainlyAboutSeveral(error, args);
+				});
+			};
+		}
+	});
 }
 
 /** Ways to find something, on the whole page or inside a region of it. */
@@ -1471,7 +1544,7 @@ export async function startJourney(
 	};
 
 	return {
-		journey,
+		journey: sayingWhenSeveralMatch(journey),
 		async finish() {
 			// What the page did after the last step counts as much as what it did before.
 			await settle(page);

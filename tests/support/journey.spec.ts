@@ -194,6 +194,47 @@ document.getElementById('tick').addEventListener('click', () => {
 	});
 });
 
+const SEVERAL = pageWith(`
+<h1>Several</h1>
+<button type="button">Same</button>
+<button type="button">Same</button>
+<section aria-label="Aside"><button type="button">Same</button></section>
+`);
+
+test.describe('the journey helper says when a target matches several elements', () => {
+	test('names the target, how many it matched and how to pick one', async ({ planted }) => {
+		const journey = await planted(SEVERAL);
+		const same = journey.byRole('button', { name: 'Same' });
+		const said = [
+			'button "Same" matches 3 elements on the page, so the journey cannot tell which one it means.',
+			'journey.within(region)',
+			'journey.nth(target, position)'
+		];
+		for (const failing of [
+			() => journey.activate(same),
+			() => journey.expectVisible(same),
+			() => journey.textOf(same)
+		]) {
+			const error: unknown = await failing().then(
+				() => undefined,
+				(thrown: unknown) => thrown
+			);
+			expect(error).toBeInstanceOf(Error);
+			const message = error instanceof Error ? error.message : '';
+			// Said first, before Playwright's own words.
+			expect(message.startsWith(said[0] ?? '')).toBe(true);
+			for (const words of said) expect(message).toContain(words);
+		}
+	});
+
+	test('names which of two targets matched several', async ({ planted }) => {
+		const journey = await planted(SEVERAL);
+		await expect(
+			journey.pickInMenu(journey.byRole('button', { name: 'Same' }), journey.byRole('heading'))
+		).rejects.toThrow(/^button "Same" matches 3 elements/);
+	});
+});
+
 // Lint keeps a journey to the keyboard (scripts/eslint-journey-rules.ts); the
 // page is the app's own, and whatever it does to itself passes a step.
 test.describe('the journey helper lets the app do what apps do', () => {
