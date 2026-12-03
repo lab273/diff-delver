@@ -11,11 +11,15 @@
  * - distinct byte strings give distinct paths;
  * - `repoPathBytes` gives the exact bytes back, to read the file from a tree.
  *
- * People and agents see the escaped form (`escaped-path.tiny.ts`): a path with
- * no backslash and no odd bytes as it is; any other with each odd byte as `\xHH`
- * and each backslash doubled, so that no two paths look the same.
- * `resolveEscapedPath` reads the form back, and `assign` accepts it.
+ * The escaped form (`escaped-path.tiny.ts`) is a path with no backslash and no
+ * odd bytes as it is; any other with each odd byte as `\xHH` and each backslash
+ * doubled, so that no two paths look the same. A person is shown it with each
+ * character that cannot be seen written as an escape too (`shown-path.tiny.ts`),
+ * and an agent as a JSON string with those characters as `\uHHHH`
+ * (`agentPath`). `resolveEscapedPath` reads the escaped form back, the shown
+ * form too, and `assign` and every other tool that takes a path accept both.
  */
+import { readCharacterEscape } from './hidden-characters.ts';
 import { decodePathBytes, encodePathText, ESCAPE_BASE, hasOddBytes } from './path-codec.ts';
 import { parseRepoPath, type InvalidRepoPath, type RepoPath } from './repo-path.tiny.ts';
 import { err, ok, type Result } from './result.ts';
@@ -39,9 +43,13 @@ export function repoPathBytes(path: RepoPath): Uint8Array {
  * stands for no valid path.
  *
  * - Text with no backslash is a plain path.
- * - Text whose every backslash starts `\\` or `\xHH` (HH from 80 to FF, either
- *   case) is an escaped form, and is read back. Odd bytes that turn out to spell
- *   valid UTF-8 are read as that text, which is the path those bytes are.
+ * - Text whose every backslash starts `\\`, `\xHH` (HH from 80 to FF, either
+ *   case) or the escape of a character that cannot be seen, as a person is
+ *   shown it (`\u200B`, `\x07`, `\r`, `\u{E0001}`: `readCharacterEscape`), is
+ *   an escaped or shown form, and is read back. Odd bytes that turn out to
+ *   spell valid UTF-8 are read as that text, which is the path those bytes are.
+ *   A path whose characters cannot be seen, sent as they are, has no backslash
+ *   to read, so it is the path itself.
  * - Any other text with a backslash, such as `src\app.ts`, is the escaped form of
  *   no path, so it is taken as the literal path, as a person would mean it.
  */
@@ -61,14 +69,17 @@ function readEscapes(text: string): string | undefined {
 			continue;
 		}
 		const next = text[i + 1];
+		const hex = text.slice(i + 2, i + 4);
+		const hidden = readCharacterEscape(text.slice(i, i + 11));
 		if (next === '\\') {
 			out += '\\';
 			i += 1;
-		} else if (next === 'x') {
-			const hex = text.slice(i + 2, i + 4);
-			if (!/^[89A-Fa-f][0-9A-Fa-f]$/.test(hex)) return undefined;
+		} else if (next === 'x' && /^[89A-Fa-f][0-9A-Fa-f]$/.test(hex)) {
 			out += String.fromCharCode(ESCAPE_BASE + Number.parseInt(hex, 16));
 			i += 3;
+		} else if (hidden !== undefined) {
+			out += hidden.character;
+			i += hidden.length - 1;
 		} else {
 			return undefined;
 		}

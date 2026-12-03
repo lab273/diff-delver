@@ -20,7 +20,9 @@ export type PathPiece = TextPiece;
  * never reads as "reportexe.txt", nor `a` U+200B `b.txt` as "ab.txt".
  *
  * No two paths are shown alike: a path written with a backslash of its own
- * has it doubled, so its text can never pass for an escape here.
+ * has it doubled, so its text can never pass for an escape here, and
+ * `resolveEscapedPath` reads what is shown back as the path, so a person or
+ * an agent can send it as it is shown.
  */
 export function pathPieces(path: EscapedPath): readonly PathPiece[] {
 	return textPieces(path);

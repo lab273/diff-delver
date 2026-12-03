@@ -89,6 +89,11 @@ describe('paths from bytes', () => {
 		expect(resolveEscapedPath('src\\app.ts')).toBe('src\\app.ts');
 		expect(resolveEscapedPath('bad\\q\\xE9')).toBe('bad\\q\\xE9');
 		expect(resolveEscapedPath('end\\')).toBe('end\\');
+		// An escape a person is shown for a character that cannot be seen is read
+		// as that character, as \xE9 is read as an odd byte: a name with such
+		// text of its own is sent with its backslash doubled, as it is shown.
+		expect(resolveEscapedPath('a\\u200Bb')).toBe('a\u200Bb');
+		expect(resolveEscapedPath('a\\\\u200Bb')).toBe('a\\u200Bb');
 	});
 
 	it('reads escaped bytes that spell valid UTF-8 as that text, and refuses what is no path', () => {

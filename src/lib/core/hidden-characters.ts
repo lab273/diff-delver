@@ -5,9 +5,12 @@
  * and code points with no character. Code and paths are shown with each of
  * them written as an escape, so neither reads differently from what it is.
  *
- * One rule for both: `\xHH` for a character below U+0080 and `\uHHHH` from
- * there up, so an escape never looks like the `\xHH` (80 to FF) a path uses
- * for a byte that is not valid UTF-8 (`escaped-path.tiny.ts`).
+ * One rule for both: `\r` for a carriage return, `\xHH` for any other
+ * character below U+0080, `\uHHHH` up to U+FFFF and `\u{HHHHH}` past it, so
+ * an escape never looks like the `\xHH` (80 to FF) a path uses for a byte that
+ * is not valid UTF-8 (`escaped-path.tiny.ts`), and where one escape ends is
+ * never in doubt: `\uE0001` could otherwise be U+E000 followed by `1`.
+ * `readCharacterEscape` reads one back.
  */
 
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}]/u;
@@ -17,12 +20,34 @@ export function isHiddenCharacter(character: string): boolean {
 	return HIDDEN.test(character);
 }
 
-/** A hidden character written as an escape: `\x07`, `\r`, `\u202E`. */
+/** A hidden character written as an escape: `\x07`, `\r`, `\u202E`, `\u{E0001}`. */
 export function escapeCharacter(character: string): string {
 	if (character === '\r') return '\\r';
 	const code = character.codePointAt(0) ?? 0;
 	const hex = code.toString(16).toUpperCase();
-	return code < 0x80 ? `\\x${hex.padStart(2, '0')}` : `\\u${hex.padStart(4, '0')}`;
+	if (code < 0x80) return `\\x${hex.padStart(2, '0')}`;
+	return code <= 0xffff ? `\\u${hex.padStart(4, '0')}` : `\\u{${hex}}`;
+}
+
+const CHARACTER_ESCAPE = /^\\(?:r|x[0-7][0-9A-Fa-f]|u[0-9A-Fa-f]{4}|u\{[0-9A-Fa-f]{5,6}\})/;
+
+/**
+ * The hidden character an escape at the start of `text` stands for, with the
+ * escape's length, or undefined when the text starts with no escape
+ * `escapeCharacter` writes (hex digits in either case). An escape of a
+ * character that is not hidden, such as `\x41`, or of a surrogate, is none.
+ */
+export function readCharacterEscape(
+	text: string
+): { readonly character: string; readonly length: number } | undefined {
+	const escape = CHARACTER_ESCAPE.exec(text)?.[0];
+	if (escape === undefined) return undefined;
+	const code = escape === '\\r' ? 0x0d : Number.parseInt(escape.slice(2).replace(/[{}]/g, ''), 16);
+	if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return undefined;
+	const character = String.fromCodePoint(code);
+	if (!isHiddenCharacter(character)) return undefined;
+	if (escapeCharacter(character).toUpperCase() !== escape.toUpperCase()) return undefined;
+	return { character, length: escape.length };
 }
 
 /** A piece of text as it is shown: as it is, or a character that cannot be seen, written as its escape. */

@@ -9,6 +9,7 @@ import { makeDiff, type Diff, type DiffFile } from './diff.ts';
 import { initialState } from './state.ts';
 import { characterCount } from '../character-count.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
+import { shownRepoPath } from '../shown-path.tiny.ts';
 
 function repoPath(text: string): RepoPath {
 	const parsed = parseRepoPath(text);
@@ -125,8 +126,57 @@ describe('renderAgentFile', () => {
 			expect(typeof parsed === 'string' ? pathsNamedBy(parsed) : []).toContain(path);
 		}
 		expect(agentPath(repoPath('a:b.txt'))).toBe('a:b.txt');
+		// What a person is shown names it too, as does the text of the JSON string copied as it is.
+		expect(pathsNamedBy('report\\u202Etxt.exe')).toEqual([repoPath('report\u202Etxt.exe')]);
 		expect(renderAgentFile(file('odd names/ünïcödé "quoted".txt')).split('\n')[1]).toBe(
 			'renamed from odd names/with space.txt (100% similar), no changed lines: assign the whole file'
+		);
+	});
+
+	it('shows every path to the agent in one form of its own, which names that path back', () => {
+		const char = fc.constantFrom(
+			'a',
+			'/',
+			'\\',
+			'"',
+			'x',
+			'u',
+			'2',
+			'0',
+			'B',
+			' ',
+			':',
+			'\u200B',
+			'\u202E',
+			'\u0007',
+			'\r',
+			'\u{E0001}',
+			'\uDCE9'
+		);
+		fc.assert(
+			fc.property(
+				fc.array(fc.array(char, { minLength: 1, maxLength: 8 }), { maxLength: 30 }),
+				(texts) => {
+					const byForm = new Map<string, RepoPath>();
+					for (const text of texts) {
+						const parsed = parseRepoPath(text.join(''));
+						if (!parsed.ok) continue;
+						const path = parsed.value;
+						const shown: string = agentPath(path);
+						expect(Array.from(shown).some((c) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(c))).toBe(
+							false
+						);
+						expect(byForm.get(shown) ?? path).toBe(path);
+						byForm.set(shown, path);
+						const value: unknown = shown.startsWith('"') ? JSON.parse(shown) : shown;
+						expect(typeof value === 'string' ? pathsNamedBy(value)[0] : undefined).toBe(path);
+						expect(pathsNamedBy(shown)).toContain(path);
+						expect(pathsNamedBy(shownRepoPath(path))[0]).toBe(path);
+						if (!path.includes('\\')) expect(pathsNamedBy(path)[0]).toBe(path);
+					}
+				}
+			),
+			{ numRuns: 300 }
 		);
 	});
 });
