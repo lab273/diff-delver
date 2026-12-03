@@ -3,7 +3,9 @@
  * failure. Prints how long each step took, the slowest tests, a warning for
  * every test over the time guidance for its type and for a run that has become
  * unreasonably long, and the notices tests recorded (tests/support/test-notices.ts),
- * such as an agent trial recorded with an older skill. Neither time nor a notice
+ * such as an agent trial recorded with an older skill, and the commits not yet
+ * on origin/main made with an identity not on the allow-list
+ * (scripts/commit-identity.ts). Neither time, a notice nor a commit's identity
  * fails the run (docs/DEVELOPING.md, "Testing"); only a test that hangs past its hang timeout
  * does, and that is the test failing.
  */
@@ -12,6 +14,7 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { millisecondsOf, type Milliseconds } from '../src/lib/core/milliseconds.tiny.ts';
+import { checkCommitIdentities, describeFlagged, HOW_TO_FIX } from './commit-identity.ts';
 import { withoutScreenshotVariables } from './journey-screenshots.ts';
 import { vitestNotices } from './test-notices.ts';
 import { TIME_LIMITS } from './test-time-limits.ts';
@@ -163,6 +166,25 @@ function gitHubEscape(text: string): string {
 	return text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
+/**
+ * The commits not yet on origin/main whose author or committer is not on the
+ * allow-list, as a warning; nothing when there are none or no origin/main.
+ */
+function printUnapprovedCommits(): void {
+	const check = checkCommitIdentities(root);
+	if (check.kind !== 'checked' || check.flagged.length === 0) return;
+	const count = check.flagged.length;
+	heading(
+		`\u001b[33m⚠ ${String(count)} ${count === 1 ? 'commit' : 'commits'} not on origin/main ` +
+			`${count === 1 ? 'has' : 'have'} an author or committer not on the allow-list. ` +
+			'This does not fail the run; fix them before pushing.\u001b[0m'
+	);
+	for (const commit of check.flagged) {
+		console.log(`\u001b[33m  ⚠ ${describeFlagged(commit)}\u001b[0m`);
+	}
+	console.log(`\u001b[33m  ${HOW_TO_FIX}\u001b[0m`);
+}
+
 // --- Main -----------------------------------------------------------------------
 
 function warnAfter(): Milliseconds {
@@ -254,6 +276,8 @@ async function main(): Promise<number> {
 			}
 		}
 	}
+
+	printUnapprovedCommits();
 
 	heading(`Total ${formatSeconds(totalMs)}`);
 	if (failedStep === undefined) {

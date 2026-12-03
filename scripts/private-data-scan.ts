@@ -89,7 +89,8 @@ const ASSIGNED = String.raw`["']?\s*[:=]\s*["']?`;
 /** `scheme://user:password@`: the password is group 1. */
 const URL_CREDENTIALS = /\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/@:]*:([^\s/@]+)@/g;
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+/** What looks like an email address; `commit-identity.ts` hides these in what it prints. */
+export const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 
 /** Words that stand for no real value in `password: none` or `secret: string`. */
 const PLACEHOLDER_VALUES = new Set([

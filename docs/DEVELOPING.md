@@ -52,7 +52,7 @@ github:` does when it fetches diff delver.
 
 | Command | What it does |
 |---|---|
-| `pnpm verify` | Everything a commit must pass, failing fast: Prettier check, ESLint, `svelte-check`, a production build, the Vitest suite (whose daemon and command tests use the build), the Playwright journeys with their committed screenshots, and the viewer's speed on a large diff (`tests/speed/`). Prints the time per step, the slowest tests, and a warning for each test over the time guidance under [Testing](#testing) and for a run over two minutes (`VERIFY_WARN_AFTER_SECONDS` changes that), and the notices tests record (`tests/support/test-notices.ts`), such as an agent trial recorded with an older skill; neither time nor a notice fails it. |
+| `pnpm verify` | Everything a commit must pass, failing fast: Prettier check, ESLint, `svelte-check`, a production build, the Vitest suite (whose daemon and command tests use the build), the Playwright journeys with their committed screenshots, and the viewer's speed on a large diff (`tests/speed/`). Prints the time per step, the slowest tests, and a warning for each test over the time guidance under [Testing](#testing) and for a run over two minutes (`VERIFY_WARN_AFTER_SECONDS` changes that), and the notices tests record (`tests/support/test-notices.ts`), such as an agent trial recorded with an older skill, and the commits not yet on `origin/main` whose author or committer is not on the allow-list (see [Committing as the agent](#committing-as-the-agent)); neither time, a notice nor a commit's identity fails it. |
 | `pnpm dev` | The app with live reload, on the data folder in `DIFF_DELVER_DATA_DIRECTORY` or this machine's default, without the daemon's checks: for working on the pages. |
 | `pnpm build` | A production build into `build/`: the app (`vite build`, the Node adapter's `build/handler.js`), then the command (`vite.cli.config.ts`, `build/cli/diff-delver.js`). `node bin/diff-delver.js` runs it. The integration tests that run the command make it themselves when it is older than its sources. Its version is the package version marked `-dev` and a hash of the code; with `DIFF_DELVER_RELEASE_VERSION` set, as the release workflow sets it, the release's version instead. It also records the commit it was built from, when that was made and whether what the hash is made of had changes not committed (`+ changes`; an edited document or a stray file is none), from git without its optional locks, or nothing where git or the repository is not there (`buildIdentity` in `src/lib/server/version.ts`); a build that is no release, made in a linked git worktree or jj workspace (`scripts/worktree-folder.ts`, which says in the build's log when it cannot tell), also records the worktree's folder name, the instance it defaults to (`buildDefaultInstance`, see [Running diff delver while developing it](#running-diff-delver-while-developing-it)). `--version` names its short commit after the version (`core/cli/version-line.ts`, which every reader of that line uses), as does the daemon's "started" line in its log. |
 | `pnpm test` | Every Vitest test, core and integration. |
@@ -64,6 +64,7 @@ github:` does when it fetches diff delver.
 | `pnpm check` | `svelte-check`: types in TypeScript and Svelte files. |
 | `pnpm format` | Rewrites files with Prettier. `pnpm format:check` only checks. |
 | `pnpm bd <arguments>` | beads' `bd`, with the agent identity set. `pnpm bd push` flags likely personal data before publishing. See [Tracking work](#tracking-work). |
+| `pnpm push:check [<revision>...]` | Before a push: lists the commits of `HEAD` and a local `main` not yet on `origin/main`, or of the revisions given (such as `origin/main..HEAD`), whose author or committer is not on the allow-list, by short id and subject, never by address, and exits 1 when there are any (2 when it cannot check, as with no `origin/main`). See [Committing as the agent](#committing-as-the-agent). |
 | `pnpm release:package [--version <release>] [--out <folder>]` | Packs the build already in `build/` into `release/diff-delver.tgz`, with its checksum and release notes: bin, the build without source maps, the licence, the README and a package.json with no scripts or dependencies, still private. With `--version`, refuses a build that reports another. Never builds and never publishes. See [Releasing](#releasing). |
 | `pnpm release:check [<tarball>] [--version <release>]` | Proves a packed package works: installs it with `npx` from a local address that redirects as GitHub's does, in a fresh folder with only Node, npm, git and a shell, no registry and nothing of the machine's, asks its version, opens a diff with `--no-open` and asks its page, asks `diff-delver mcp` for its tools over standard input, and stops it. Says how long the first run took and what it downloaded. |
 | `pnpm fixtures:capture` | Rebuilds the diff fixture repositories with real git and records git's output as the core parser's fixtures. Run it after changing a fixture or the diff command. |
@@ -120,6 +121,7 @@ github:` does when it fetches diff delver.
 | `tests/agent-trials/` | The agent trials (see [Agent trials](#agent-trials)), with their results in its README. `run.ts` is `pnpm trials:run`: it builds the fixture outside this repository, starts a daemon in the harness's own process (`trial-world.ts`: the fixtures, the trials' fixed clock and sequential ids, and every report's final sorting written out), gives the agent a home folder of its own, and runs it with our MCP server behind `proxy.ts`, which logs every message both ways; `agent-cli.ts` is what each CLI is given (its arguments, settings and login) and how it is run and stopped, tested without a session by `agent-cli.test.ts`, and `run.test.ts` runs the harness with stand-ins for the CLI and its login. `recording.ts` is a recording's schema, how temporary folders, the port, entry codes, the home folder and the user name become placeholders, and what the skill forbids that a recording can show. `replay.ts` sends a recording's calls again; `replay.test.ts` replays every recording in `recordings/` through the real shim and scans them for personal data, and `skill.test.ts` checks the skill and the plugin. The agent's own transcripts go to the ignored `transcripts/`. |
 | `plugins/claude-code/` | The Claude Code plugin, not installable yet (no marketplace, and no release for its server address to find): its manifest, an `.mcp.json` that runs `diff-delver mcp` from the newest release, and the skill, `skills/diff-delver/SKILL.md` (DESIGN 7.3), the one copy of it, which `skills/diff-delver` links to. |
 | `scripts/verify.ts` | The `pnpm verify` runner. |
+| `scripts/push-check.ts`, `commit-identity.ts`, `.githooks/pre-push` | `pnpm push:check`: which commits about to be pushed were made by an address not on the allow-list in `issue-tracker-identity.ts`, the same list the beads scan uses, with any address in a subject hidden (`commit-identity.ts`, which `pnpm verify` warns with too), and the opt-in hook that runs it before `git push`. Tested by `commit-identity.test.ts`. |
 | `src/app.css` | The design scale and the shared styles. See [Design scale](#design-scale). |
 | `scripts/design-scale.test.ts` | Holds every style to the [design scale](#design-scale). |
 | `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes. |
@@ -247,11 +249,56 @@ the terminal or agent that started it. Tests never start one: they set
 - **Releases only by hand.** A release is made only by a person starting the
   release workflow; it runs every test before it packages. Nothing releases
   automatically, and nothing else makes a release, a release tag or an asset.
+- **Commits carry the agent identity.** Every commit's author and committer is
+  on the allow-list, and `pnpm push:check` passes before a push. See
+  [Committing as the agent](#committing-as-the-agent).
 - **Work is tracked in beads.** See [Tracking work](#tracking-work).
 
 The repository is used with both git and jj, and jj does not run git hooks, so the
 check cannot rely on a pre-commit hook alone. `pnpm verify` and per-commit CI are
 the mechanism.
+
+## Committing as the agent
+
+Every commit that reaches `origin` is made as the agent identity, `Agent Plog
+<plog-agents@lab273.com>`, as author and as committer: an address in pushed
+history cannot be taken back. Plain git and jj take the identity from the
+machine's settings, which hold a person's own, so set it for each commit
+without changing any setting:
+
+- git, per command: `git -c user.name="Agent Plog" -c
+  user.email="plog-agents@lab273.com" commit …`.
+- git, for a shell or an agent's session: set `GIT_AUTHOR_NAME`,
+  `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME` and `GIT_COMMITTER_EMAIL`, which
+  every git command there, a rebase or an amend among them, then uses.
+- jj, per command: `jj --config user.name="Agent Plog" --config
+  user.email="plog-agents@lab273.com" …`, or `JJ_USER` and `JJ_EMAIL` in the
+  environment. jj keeps a change's author once it is made, even when another
+  session made the change, so before describing or committing a change you did
+  not start, run `jj metaedit --update-author` with the identity set (older jj:
+  `jj describe --reset-author`).
+
+Check after each commit with `git log --format='%an <%ae> | %cn <%ce>'`. To
+put a commit right before it is pushed, amend it with the identity set and
+`--reset-author` (`git commit --amend --no-edit --reset-author`, or the same
+in `git rebase --exec` for several; `jj metaedit --update-author -r <change>`
+for a change); its tree is unchanged.
+
+Before every push, `pnpm push:check` lists the commits not yet on
+`origin/main`, of `HEAD` and of a local `main`, whose author or committer is
+not on the allow-list in `scripts/issue-tracker-identity.ts`, the same list
+the beads scan uses. Run it as a step of its own: a push made in the same
+command, such as `jj git push` after a describe, cannot be stopped by what it
+finds. `pnpm verify` prints the same commits as a warning, which never fails
+it. It names each by short id and subject, never by its address, and is a
+flag for honest mistakes, as `pnpm bd push` is: to allow another address, add
+it to the list.
+
+`.githooks/pre-push` runs the check on what `git push` sends and stops the
+push when it finds any; `git push --no-verify` pushes regardless. It is off
+until you turn it on, for this repository alone, with `git config
+core.hooksPath .githooks`. jj runs no git hooks, so with jj run
+`pnpm push:check` before `jj git push`.
 
 ## Releasing
 
