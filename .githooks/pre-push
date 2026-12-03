@@ -4,16 +4,16 @@
 # "Committing as the agent"). Turn it on yourself, for this repository only:
 #   git config core.hooksPath .githooks
 # `git push --no-verify` pushes regardless. jj does not run git hooks: run
-# `pnpm push:check` before `jj git push`.
-remote="$1"
+# `pnpm push:check` before `jj git push`. It runs the `node` on PATH, which
+# must be Node 26.
 zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
 status=0
 while read -r local_ref local_sha remote_ref remote_sha; do
 	[ "$local_sha" = "$zero" ] && continue # a branch deleted
-	if [ "$remote_sha" = "$zero" ]; then
-		# A new branch: its commits that no branch of the remote has.
-		# shellcheck disable=SC2046
-		set -- "$local_sha" --not $(git for-each-ref --format='%(objectname)' "refs/remotes/$remote/")
+	if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+		# A new branch, or one whose commit on the remote is not here, as before
+		# a force push: its commits that no remote-tracking branch has.
+		set -- "$local_sha" --not --remotes
 	else
 		set -- "$remote_sha..$local_sha"
 	fi

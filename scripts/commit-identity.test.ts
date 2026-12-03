@@ -5,10 +5,11 @@
  * and with no origin/main there is nothing to measure from.
  */
 import { execFile, execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { emptyRepo } from '../tests/support/fixture-repos.ts';
+import { emptyRepo, tempDirectory } from '../tests/support/fixture-repos.ts';
 import type { GitRepo } from '../tests/support/git-repo.ts';
 import { checkCommitIdentities, flaggedIn, hideAddresses } from './commit-identity.ts';
 import { AGENT_EMAIL } from './issue-tracker-identity.ts';
@@ -19,7 +20,13 @@ const SOMEONE = 'someone@example.com';
 const OTHER = 'other.person@example.org';
 
 /** Commits an empty change in `repo` with the given author and committer addresses. */
-function commitAs(repo: GitRepo, subject: string, author: string, committer: string): string {
+function commitAs(
+	repo: GitRepo,
+	subject: string,
+	author: string,
+	committer: string,
+	...options: string[]
+): string {
 	const env = {
 		PATH: process.env['PATH'] ?? '',
 		GIT_CONFIG_NOSYSTEM: '1',
@@ -29,10 +36,14 @@ function commitAs(repo: GitRepo, subject: string, author: string, committer: str
 		GIT_COMMITTER_NAME: 'Committer',
 		GIT_COMMITTER_EMAIL: committer
 	};
-	execFileSync('git', ['commit', '--quiet', '--allow-empty', '--no-verify', '-m', subject], {
-		cwd: repo.dir,
-		env
-	});
+	execFileSync(
+		'git',
+		['commit', '--quiet', '--allow-empty', '--no-verify', ...options, '-m', subject],
+		{
+			cwd: repo.dir,
+			env
+		}
+	);
 	return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo.dir, env })
 		.toString()
 		.trim();
@@ -132,9 +143,33 @@ describe('commit identities before a push', () => {
 		expect(listed.output).not.toContain(SOMEONE);
 	});
 
+	it('never names a signer, whatever the repository says to show of signatures', async () => {
+		const repo = await pushedRepo();
+		const keys = await tempDirectory();
+		const key = join(keys, 'key');
+		execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', SOMEONE, '-f', key]);
+		const publicKey = execFileSync('ssh-keygen', ['-y', '-f', key]).toString().trim();
+		const signers = join(keys, 'allowed-signers');
+		writeFileSync(signers, `${SOMEONE} ${publicKey}\n`);
+		await repo.git('config', 'gpg.format', 'ssh');
+		await repo.git('config', 'user.signingKey', key);
+		await repo.git('config', 'gpg.ssh.allowedSignersFile', signers);
+		await repo.git('config', 'log.showSignature', 'true');
+		const signed = commitAs(repo, 'Signed by someone', SOMEONE, SOMEONE, '-S');
+
+		const { code, output } = await pushCheck(repo);
+		expect(code).toBe(1);
+		expect(output).toContain(`${signed} Signed by someone`);
+		expect(output).not.toContain('example.');
+	});
+
 	it('refuses an option, and says when git cannot read a revision', async () => {
 		const repo = await pushedRepo();
 		expect(checkCommitIdentities(repo.dir, ['--output=x'])).toMatchObject({ kind: 'failed' });
+		expect(checkCommitIdentities(repo.dir, ['HEAD', '--not', '--remotes'])).toEqual({
+			kind: 'checked',
+			flagged: []
+		});
 		const unknown = await pushCheck(repo, 'no-such-branch');
 		expect(unknown.code).toBe(2);
 		expect(unknown.output).toContain('Could not check the commits');
@@ -149,6 +184,15 @@ describe('reading git’s log', () => {
 				`abc1234\0${AGENT_EMAIL}\0${AGENT_EMAIL}\0Fine\0def5678\0${SOMEONE}\0${AGENT_EMAIL}\0Not\0`
 			)
 		).toEqual([{ shortId: 'def5678', subject: 'Not', who: 'author' }]);
+	});
+
+	it('takes only the id that ends a field git put more before', () => {
+		expect(
+			flaggedIn(`Good signature for ${SOMEONE}\nabc1234\0${SOMEONE}\0${SOMEONE}\0Subject\0`)
+		).toEqual([{ shortId: 'abc1234', subject: 'Subject', who: 'author and committer' }]);
+		expect(flaggedIn(`by ${SOMEONE}\0${SOMEONE}\0${SOMEONE}\0Subject\0`)).toEqual([
+			{ shortId: 'by <address>', subject: 'Subject', who: 'author and committer' }
+		]);
 	});
 
 	it('hides addresses not on the allow-list and keeps those on it', () => {

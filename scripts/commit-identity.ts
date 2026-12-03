@@ -44,6 +44,16 @@ export function hideAddresses(text: string): string {
 }
 
 /**
+ * The commit id that ends a `%h` field. Anything git put before it, such as a
+ * signature check that names its signer, is left out; a field that does not end
+ * in an id is said with its addresses hidden.
+ */
+function shortIdIn(field: string): string {
+	const trimmed = field.trim();
+	return /[0-9a-f]{4,}$/.exec(trimmed)?.[0] ?? hideAddresses(trimmed);
+}
+
+/**
  * The flagged commits in `git log -z --format=%h%x00%ae%x00%ce%x00%s` output:
  * four fields to a commit, every field ended by NUL.
  */
@@ -57,7 +67,7 @@ export function flaggedIn(log: string): readonly FlaggedCommit[] {
 		if (!badAuthor && !badCommitter) continue;
 		const who =
 			badAuthor && badCommitter ? 'author and committer' : badAuthor ? 'author' : 'committer';
-		flagged.push({ shortId: shortId.trim(), subject: hideAddresses(subject), who });
+		flagged.push({ shortId: shortIdIn(shortId), subject: hideAddresses(subject), who });
 	}
 	return flagged;
 }
@@ -94,18 +104,18 @@ export function defaultRevisions(cwd: string): readonly string[] | undefined {
 /**
  * Checks the commits `revisions` name, as `git log` reads them (a range such as
  * `origin/main..HEAD`, or commits and `--not`), or by default those of
- * `defaultRevisions`. Options other than `--not` are refused, so nothing but
- * the list of commits is passed to git.
+ * `defaultRevisions`. Options other than `--not` and `--remotes` are refused,
+ * so nothing but the list of commits is passed to git.
  */
 export function checkCommitIdentities(
 	cwd: string,
 	revisions: readonly string[] = []
 ): IdentityCheck {
-	const option = revisions.find((r) => r.startsWith('-') && r !== '--not');
+	const option = revisions.find((r) => r.startsWith('-') && r !== '--not' && r !== '--remotes');
 	if (option !== undefined) {
 		return {
 			kind: 'failed',
-			why: `${option} is not a revision. Give commits or ranges, such as origin/main..HEAD, and --not.`
+			why: `${option} is not a revision. Give commits or ranges, such as origin/main..HEAD, --not and --remotes.`
 		};
 	}
 	let chosen = revisions;
@@ -119,6 +129,8 @@ export function checkCommitIdentities(
 			'log',
 			'-z',
 			'--no-mailmap',
+			// A signature check, which log.showSignature turns on, names its signer.
+			'--no-show-signature',
 			'--format=%h%x00%ae%x00%ce%x00%s',
 			...chosen,
 			'--'

@@ -64,7 +64,7 @@ github:` does when it fetches diff delver.
 | `pnpm check` | `svelte-check`: types in TypeScript and Svelte files. |
 | `pnpm format` | Rewrites files with Prettier. `pnpm format:check` only checks. |
 | `pnpm bd <arguments>` | beads' `bd`, with the agent identity set. `pnpm bd push` flags likely personal data before publishing. See [Tracking work](#tracking-work). |
-| `pnpm push:check [<revision>...]` | Before a push: lists the commits of `HEAD` and a local `main` not yet on `origin/main`, or of the revisions given (such as `origin/main..HEAD`), whose author or committer is not on the allow-list, by short id and subject, never by address, and exits 1 when there are any (2 when it cannot check, as with no `origin/main`). See [Committing as the agent](#committing-as-the-agent). |
+| `pnpm push:check [<revision>...]` | Before a push: the commits not yet pushed, or of the revisions given, whose author or committer is not on the allow-list. Exits 1 when there are any, 2 when it cannot check. See [Committing as the agent](#committing-as-the-agent). |
 | `pnpm release:package [--version <release>] [--out <folder>]` | Packs the build already in `build/` into `release/diff-delver.tgz`, with its checksum and release notes: bin, the build without source maps, the licence, the README and a package.json with no scripts or dependencies, still private. With `--version`, refuses a build that reports another. Never builds and never publishes. See [Releasing](#releasing). |
 | `pnpm release:check [<tarball>] [--version <release>]` | Proves a packed package works: installs it with `npx` from a local address that redirects as GitHub's does, in a fresh folder with only Node, npm, git and a shell, no registry and nothing of the machine's, asks its version, opens a diff with `--no-open` and asks its page, asks `diff-delver mcp` for its tools over standard input, and stops it. Says how long the first run took and what it downloaded. |
 | `pnpm fixtures:capture` | Rebuilds the diff fixture repositories with real git and records git's output as the core parser's fixtures. Run it after changing a fixture or the diff command. |
@@ -121,7 +121,7 @@ github:` does when it fetches diff delver.
 | `tests/agent-trials/` | The agent trials (see [Agent trials](#agent-trials)), with their results in its README. `run.ts` is `pnpm trials:run`: it builds the fixture outside this repository, starts a daemon in the harness's own process (`trial-world.ts`: the fixtures, the trials' fixed clock and sequential ids, and every report's final sorting written out), gives the agent a home folder of its own, and runs it with our MCP server behind `proxy.ts`, which logs every message both ways; `agent-cli.ts` is what each CLI is given (its arguments, settings and login) and how it is run and stopped, tested without a session by `agent-cli.test.ts`, and `run.test.ts` runs the harness with stand-ins for the CLI and its login. `recording.ts` is a recording's schema, how temporary folders, the port, entry codes, the home folder and the user name become placeholders, and what the skill forbids that a recording can show. `replay.ts` sends a recording's calls again; `replay.test.ts` replays every recording in `recordings/` through the real shim and scans them for personal data, and `skill.test.ts` checks the skill and the plugin. The agent's own transcripts go to the ignored `transcripts/`. |
 | `plugins/claude-code/` | The Claude Code plugin, not installable yet (no marketplace, and no release for its server address to find): its manifest, an `.mcp.json` that runs `diff-delver mcp` from the newest release, and the skill, `skills/diff-delver/SKILL.md` (DESIGN 7.3), the one copy of it, which `skills/diff-delver` links to. |
 | `scripts/verify.ts` | The `pnpm verify` runner. |
-| `scripts/push-check.ts`, `commit-identity.ts`, `.githooks/pre-push` | `pnpm push:check`: which commits about to be pushed were made by an address not on the allow-list in `issue-tracker-identity.ts`, the same list the beads scan uses, with any address in a subject hidden (`commit-identity.ts`, which `pnpm verify` warns with too), and the opt-in hook that runs it before `git push`. Tested by `commit-identity.test.ts`. |
+| `scripts/push-check.ts`, `commit-identity.ts`, `.githooks/pre-push` | `pnpm push:check`: which commits about to be pushed were made by an address not on the allow-list in `issue-tracker-identity.ts`, the same list the beads scan uses, with any address in a subject hidden (`commit-identity.ts`), and the opt-in hook that runs it before `git push`. Tested by `commit-identity.test.ts`. |
 | `src/app.css` | The design scale and the shared styles. See [Design scale](#design-scale). |
 | `scripts/design-scale.test.ts` | Holds every style to the [design scale](#design-scale). |
 | `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes. |
@@ -297,8 +297,9 @@ it to the list.
 `.githooks/pre-push` runs the check on what `git push` sends and stops the
 push when it finds any; `git push --no-verify` pushes regardless. It is off
 until you turn it on, for this repository alone, with `git config
-core.hooksPath .githooks`. jj runs no git hooks, so with jj run
-`pnpm push:check` before `jj git push`.
+core.hooksPath .githooks`. It runs the `node` on `PATH`, which must be Node
+26, as it is in a shell where nvm has run. jj runs no git hooks, so with jj
+run `pnpm push:check` before `jj git push`.
 
 ## Releasing
 
