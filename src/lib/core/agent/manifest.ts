@@ -226,7 +226,7 @@ function fileLine(file: DiffFile, state: AssignmentState): string {
 	const role = ROLE_ORDER.filter((r) => roles.has(r)).join('+');
 	const own = file.hasFileUnit && file.hasLines ? ', and "file"' : '';
 	const buckets = [...where].map(([name, n]) => `${name} ${grouped(n)}`).join(', ');
-	return `${agentPath(f.path)}: ${describeFileChange(f)}, +${grouped(added)} -${grouped(deleted)}, ${hunks}${own}, ${role}; ${buckets}`;
+	return `${agentPath(f.path)}: ${describeFileChange(f, { writePath: agentPath })}, +${grouped(added)} -${grouped(deleted)}, ${hunks}${own}, ${role}; ${buckets}`;
 }
 
 /** How a bucket is named in a file's line. */

@@ -10,6 +10,10 @@ import { initialState } from './state.ts';
 import { characterCount } from '../character-count.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { shownRepoPath } from '../shown-path.tiny.ts';
+import { renderManifest } from '../agent/manifest.ts';
+import { parseReportId } from '../report-id.tiny.ts';
+import { reviewerMessage } from '../reviewer-message.tiny.ts';
+import { parseRevisionNumber } from '../revision-number.tiny.ts';
 
 function repoPath(text: string): RepoPath {
 	const parsed = parseRepoPath(text);
@@ -131,6 +135,41 @@ describe('renderAgentFile', () => {
 		expect(renderAgentFile(file('odd names/ünïcödé "quoted".txt')).split('\n')[1]).toBe(
 			'renamed from odd names/with space.txt (100% similar), no changed lines: assign the whole file'
 		);
+	});
+
+	it('writes the path a file was renamed from as every other path, in get_diff and the manifest', () => {
+		const renamed = file('renamed-after.txt');
+		const old = renamed.file.old;
+		if (old === undefined) throw new Error('a rename has an old side');
+		const from = repoPath('before\u200B.txt');
+		const made = makeDiff([{ ...renamed.file, old: { ...old, path: from } }]);
+		if (!made.ok) throw new Error('the diff indexes');
+		const [moved] = made.value.files;
+		if (moved === undefined) throw new Error('one file');
+		expect(agentPath(from)).toBe('"before\\u200B.txt"');
+		expect(renderAgentFile(moved).split('\n').slice(1)).toEqual([
+			'renamed from "before\\u200B.txt" (100% similar), no changed lines: assign the whole file',
+			'file renamed from "before\\u200B.txt"'
+		]);
+		const report = parseReportId('r_1');
+		const version = parseRevisionNumber(1);
+		if (!report.ok || !version.ok) throw new Error('a heading');
+		const manifest = renderManifest({
+			heading: {
+				id: report.value,
+				title: reviewerMessage('Uncommitted changes'),
+				repository: reviewerMessage('shop'),
+				version: version.value
+			},
+			diff: made.value,
+			state: initialState(made.value),
+			sections: [],
+			references: new Map(),
+			readingOrders: new Map(),
+			overview: undefined,
+			leftOut: []
+		});
+		expect(manifest).toContain('renamed-after.txt: renamed from "before\\u200B.txt"');
 	});
 
 	it('shows every path to the agent in one form of its own, which names that path back', () => {

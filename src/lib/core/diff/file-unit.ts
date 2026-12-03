@@ -97,12 +97,13 @@ function describeMode(from: FileMode, to: FileMode, modes = true): string {
 	return `became ${KIND_NAMES[is]}`;
 }
 
-function describeItself(change: FileItselfChange): string {
+function describeItself(change: FileItselfChange, options: FileChangeWords = {}): string {
+	const written = options.writePath ?? shownRepoPath;
 	switch (change.kind) {
 		case 'renamed':
-			return `renamed from ${shownRepoPath(change.from)}`;
+			return `renamed from ${written(change.from)}`;
 		case 'copied':
-			return `copied from ${shownRepoPath(change.from)}`;
+			return `copied from ${written(change.from)}`;
 		case 'mode':
 			return describeMode(change.from, change.to);
 	}
@@ -177,6 +178,11 @@ export interface FileChangeWords {
 	 * agent, are told "binary file".
 	 */
 	readonly image?: boolean;
+	/**
+	 * How the path a file was renamed or copied from is written: as a person is
+	 * shown it (`shownRepoPath`) unless given, as `agentPath` for an agent.
+	 */
+	readonly writePath?: (path: RepoPath) => string;
 }
 
 /**
@@ -208,7 +214,8 @@ export function describeFileChange(file: FileDiff, options: FileChangeWords = {}
 			break;
 	}
 	for (const change of fileItselfChanges(file)) {
-		if (change.kind !== 'mode' || options.withMode !== false) parts.push(describeItself(change));
+		if (change.kind !== 'mode' || options.withMode !== false)
+			parts.push(describeItself(change, options));
 	}
 	switch (file.content.kind) {
 		case 'binary':
@@ -238,7 +245,7 @@ export function describeFileUnit(file: FileDiff, options: FileChangeWords = {}):
 		return reviewerMessage(
 			fileItselfChanges(file)
 				.filter((change) => change.kind !== 'mode' || options.withMode !== false)
-				.map(describeItself)
+				.map((change) => describeItself(change, options))
 				.join(', ')
 		);
 	}

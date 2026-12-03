@@ -15,6 +15,7 @@ import { markReviewed } from '../review/mark-reviewed.ts';
 import { reviewProgress } from '../review/progress.ts';
 import { NO_MARKS } from '../review/reviewed-marks.ts';
 import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
+import { itemIndexAt } from '../item-index.tiny.ts';
 import { orderStepOf } from '../order-step.tiny.ts';
 import { parseRepoPath } from '../repo-path.tiny.ts';
 import { frameOf, type PartMarks } from '../viewer/parts.ts';
@@ -268,3 +269,18 @@ function checkPartition(d: Diff, state: AssignmentState, orders: ReadingOrders):
 		});
 	}
 }
+
+describe('a reading order refused', () => {
+	it('names each file as every answer to the agent does, so it can be sent back', () => {
+		const path = parseRepoPath('a​b.ts');
+		const section = parseSectionId('core');
+		if (!path.ok || !section.ok) throw new Error('a path and a section');
+		const words = describeStepProblem({
+			kind: 'StepOutsideSection',
+			step: itemIndexAt(2),
+			path: path.value,
+			section: section.value
+		});
+		expect(words).toContain('in "a\\u200Bb.ts" are in core');
+	});
+});

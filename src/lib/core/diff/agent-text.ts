@@ -85,7 +85,9 @@ export function renderAgentFile(file: DiffFile, options: AgentTextOptions = {}):
 	const out: string[] = [`## ${agentPath(file.file.path)}`, describeChange(file)];
 	const width = labelWidth(file);
 	if (file.hasFileUnit) {
-		out.push(`${FILE_UNIT_LABEL.padEnd(width)} ${describeFileUnit(file.file)}`);
+		out.push(
+			`${FILE_UNIT_LABEL.padEnd(width)} ${describeFileUnit(file.file, { writePath: agentPath })}`
+		);
 	}
 	for (const hunk of file.hunks.values()) {
 		out.push(hunkHeader(hunk));

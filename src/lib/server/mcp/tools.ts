@@ -109,7 +109,12 @@ import {
 	type OpenOutcome,
 	type ReportService
 } from '../reports/index.ts';
-import { listSnapshotPaths, readSnapshotLinesWithin, snapshotEntry } from '../store/index.ts';
+import {
+	listSnapshotPaths,
+	readSnapshotLinesWithin,
+	snapshotEntry,
+	type LinesError
+} from '../store/index.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { describeForAgent } from './agent-errors.ts';
 import { describeInputProblems } from './input-problems.ts';
@@ -802,7 +807,7 @@ const getFile = tool({
 					`${headingLine(heading)}\n${agentPath(path)} is ${bytesInWords(read.error.size)} on ${sideInWords(side)}, larger than the ${bytesInWords(read.error.limit)} get_file reads, so none of it was read. get_diff shows its changed lines with the unchanged lines around them.`
 				);
 			}
-			return err(`${headingLine(heading)}\n${describeReportError(read.error)}`);
+			return err(`${headingLine(heading)}\n${unreadable(path, read.error)}`);
 		}
 		return err(await notFound(page.value, side, primary));
 	}
@@ -1500,6 +1505,26 @@ const answerRequest = tool({
 	}
 });
 
+/**
+ * Why a file's lines could not be read, as an agent is told it, with its path
+ * written as every answer writes one (`agentPath`), never as the page shows it.
+ */
+function unreadable(path: RepoPath, error: LinesError): string {
+	if (error.kind === 'PathIsSubmodule') {
+		return `${agentPath(path)} is a submodule on ${sideInWords(error.side)}: its files belong to another repository, so it has no lines to read here.`;
+	}
+	if (error.kind === 'PathIsDirectory') {
+		return `${agentPath(path)} is a folder on ${sideInWords(error.side)}, not a file: name a file inside it.`;
+	}
+	if (error.kind === 'PathNotFound') {
+		return `${agentPath(path)} is not in the repository on ${sideInWords(error.side)}.`;
+	}
+	if (error.kind === 'FileIsBinary') {
+		return `${agentPath(path)} is a binary file on ${sideInWords(error.side)}, so it has no lines to read.`;
+	}
+	return `${agentPath(path)}: ${describeReportError(error)}`;
+}
+
 /** The lines a reference names, read from the report's snapshot, or what is wrong with it. */
 async function excerptOf(
 	page: LoadedReport,
@@ -1530,7 +1555,7 @@ async function excerptOf(
 					`${agentPath(path)} is larger than the ${bytesInWords(read.error.limit)} diff delver reads.`
 				);
 			}
-			return err(`${agentPath(path)}: ${describeReportError(read.error)}`);
+			return err(unreadable(path, read.error));
 		}
 		if (read.value.lines.length === 0) {
 			return err(

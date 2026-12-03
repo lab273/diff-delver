@@ -27,13 +27,13 @@ import {
 	type AgentMarkdown,
 	type InvalidAgentMarkdown
 } from '../agent-markdown.tiny.ts';
+import { agentPath } from '../diff/agent-text.ts';
 import { describeRejection, resolveUnits, type AssignRejection } from '../diff/assign.ts';
 import type { Diff, DiffFile } from '../diff/diff.ts';
 import { fileAssignment, type Assignment } from '../diff/state.ts';
 import type { AssignmentState } from '../diff/state.ts';
 import { fileUnitsOf, type FileUnitSet, type UnitSet } from '../diff/unit-set.ts';
 import { itemIndexAt, type ItemIndex } from '../item-index.tiny.ts';
-import { jsonQuoted } from '../json-quoted.ts';
 import { orderStepOf, type OrderStep } from '../order-step.tiny.ts';
 import { RangeSet } from '../range-set.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
@@ -41,7 +41,6 @@ import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { SectionId } from '../section-id.tiny.ts';
 import type { Side } from '../side.tiny.ts';
-import { shownRepoPath } from '../shown-path.tiny.ts';
 
 /** The most steps one section's reading order may have. */
 export const MAX_STEPS = 100;
@@ -124,8 +123,9 @@ export function describeStepProblem(problem: StepProblem): ReviewerMessage {
 	}
 }
 
+/** A path as the agent, who sets the reading order, is shown it everywhere (`agentPath`). */
 function quotedPath(path: RepoPath): string {
-	return jsonQuoted(shownRepoPath(path));
+	return agentPath(path);
 }
 
 /** The units of `file` in `section`. */

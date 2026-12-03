@@ -44,7 +44,7 @@ describe('a section’s reading order, through the MCP server', () => {
 		});
 		expect(outside.refused).toBe(true);
 		expect(outside.text).toContain(
-			'- Step 3: none of the changes it names in "docs/handbook.md" are in discounts.'
+			'- Step 3: none of the changes it names in docs/handbook.md are in discounts.'
 		);
 
 		const set = await session.call('set_reading_order', {

@@ -880,9 +880,10 @@ describe('the agent interface, through the stdio shim', () => {
 			'"docs/a.md: modified, +1 -0, assigned"'
 		]) {
 			expect(manifest).toContain(`${shown}: added`);
-			// What is shown names the file, as written or as the JSON string's value.
+			// What is shown names the file, as written, as the JSON string's value, or
+			// as the text between its quotes, which is how the page shows it.
 			const parsed: unknown = JSON.parse(shown);
-			for (const file of [shown, typeof parsed === 'string' ? parsed : '']) {
+			for (const file of [shown, typeof parsed === 'string' ? parsed : '', shown.slice(1, -1)]) {
 				const sent = await session.call('get_file', { report, path: file });
 				expect(sent.text, file).toContain(
 					`${shown}, the new side (after the change): lines 1 to 1 of 1.`
