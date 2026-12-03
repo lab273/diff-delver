@@ -3,8 +3,8 @@
  * (DESIGN 8.4), so the page can give a picture its place before it loads:
  * PNG's IHDR, GIF's logical screen, WebP's VP8, VP8L or VP8X header, a
  * JPEG's first frame header (SOFn), turned as its Exif orientation turns
- * it, as the browser draws it, and an SVG's root `width` and `height` when
- * both are plain numbers, or, when it has neither, its `viewBox`. Anything
+ * it, as the browser draws it, and an SVG's as the browser sizes it from
+ * its root's plain `width`, `height` and `viewBox`. Anything
  * else, a header that is damaged, or one past the bytes given, is unknown:
  * undefined, never an error, and the page learns the size when the picture
  * loads, as before.
@@ -231,11 +231,20 @@ function exifTurns(segment: Uint8Array): boolean {
 const svgText = new TextDecoder('utf-8', { ignoreBOM: false });
 
 /**
- * SVG: the root element's `width` and `height`, when both are plain numbers,
- * with or without `px`, as the browser takes them for the picture's size; or,
- * when it has neither, its `viewBox`'s width and height. A size in other
- * units or in percent, or only one of the two, is unknown. The root is found
- * past an XML declaration, comments and a DOCTYPE, within `SVG_BYTES`.
+ * The size a browser gives a picture that has a shape but no size of its
+ * own, such as an SVG with only a `viewBox`: the shape fitted within it.
+ */
+const DEFAULT_OBJECT = { width: 300, height: 150 } as const;
+
+/**
+ * SVG: its size as the browser gives the picture, from the root element:
+ * its `width` and `height` when both are plain numbers, with or without
+ * `px`; one of them with the shape of its `viewBox` for the other; and with
+ * neither, its `viewBox`'s shape fitted within 300 × 150 pixels, each
+ * rounded to a whole pixel, as Chromium does. A size in other units or in
+ * percent, or one of the two with no `viewBox`, is unknown, as is one
+ * with neither and no `viewBox`. The root is found past an XML
+ * declaration, comments and a DOCTYPE, within `SVG_BYTES`.
  */
 function svgDimensions(bytes: Uint8Array): Dimensions | undefined {
 	const text = svgText.decode(bytes.subarray(0, SVG_BYTES));
@@ -245,19 +254,35 @@ function svgDimensions(bytes: Uint8Array): Dimensions | undefined {
 	if (attributes === undefined) return undefined;
 	const width = attributes.get('width');
 	const height = attributes.get('height');
-	if (width !== undefined || height !== undefined) {
-		if (width === undefined || height === undefined) return undefined;
-		const w = plainLength(width);
-		const h = plainLength(height);
-		return w === undefined || h === undefined ? undefined : dimensions(w, h);
+	const w = width === undefined ? undefined : plainLength(width);
+	const h = height === undefined ? undefined : plainLength(height);
+	// A size given in a way not read here is unknown, whatever else is given.
+	if ((width !== undefined && w === undefined) || (height !== undefined && h === undefined)) {
+		return undefined;
 	}
-	const viewBox = attributes.get('viewBox');
+	if (w !== undefined && h !== undefined) return dimensions(Math.round(w), Math.round(h));
+	const shape = viewBoxShape(attributes.get('viewBox'));
+	if (shape === undefined) return undefined;
+	if (w !== undefined)
+		return dimensions(Math.round(w), Math.round((w * shape.height) / shape.width));
+	if (h !== undefined)
+		return dimensions(Math.round((h * shape.width) / shape.height), Math.round(h));
+	const fit = Math.min(DEFAULT_OBJECT.width / shape.width, DEFAULT_OBJECT.height / shape.height);
+	return dimensions(Math.round(shape.width * fit), Math.round(shape.height * fit));
+}
+
+/** The width and height of a `viewBox`, when both are plain numbers above nothing. */
+function viewBoxShape(
+	viewBox: string | undefined
+): { readonly width: number; readonly height: number } | undefined {
 	if (viewBox === undefined) return undefined;
 	const parts = viewBox.trim().split(/[\s,]+/);
 	if (parts.length !== 4) return undefined;
-	const w = plainNumber(parts[2] ?? '');
-	const h = plainNumber(parts[3] ?? '');
-	return w === undefined || h === undefined ? undefined : dimensions(Math.round(w), Math.round(h));
+	const width = plainNumber(parts[2] ?? '');
+	const height = plainNumber(parts[3] ?? '');
+	return width === undefined || height === undefined || width <= 0 || height <= 0
+		? undefined
+		: { width, height };
 }
 
 /** A number written plainly, such as `32` or `12.5`. */
@@ -267,11 +292,10 @@ function plainNumber(text: string): number | undefined {
 	return Number.isFinite(value) ? value : undefined;
 }
 
-/** A length in plain pixels, `32` or `32px`, rounded to a whole pixel. */
+/** A length in plain pixels, `32` or `32px`. */
 function plainLength(text: string): number | undefined {
 	const trimmed = text.trim();
-	const value = plainNumber(trimmed.endsWith('px') ? trimmed.slice(0, -2) : trimmed);
-	return value === undefined ? undefined : Math.round(value);
+	return plainNumber(trimmed.endsWith('px') ? trimmed.slice(0, -2) : trimmed);
 }
 
 /**

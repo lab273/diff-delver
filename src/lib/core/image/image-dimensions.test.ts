@@ -235,15 +235,26 @@ describe('image dimensions', () => {
 		);
 	});
 
-	it('of an SVG are its root’s plain width and height, or else its viewBox', () => {
+	it('of an SVG are as the browser sizes it from its root’s width, height and viewBox', () => {
 		const cases: readonly [string, { width: number; height: number } | undefined][] = [
 			[
 				'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24"/>',
 				{ width: 32, height: 24 }
 			],
 			["<svg width='32px' height='16.4px' viewBox='0 0 1 1'>", { width: 32, height: 16 }],
-			['<svg viewBox="0 0 24 12"><rect/></svg>', { width: 24, height: 12 }],
-			['<svg viewBox="-5,-5,100.4,50.6">', { width: 100, height: 51 }],
+			// Each as Chromium gives it: only a viewBox is its shape fitted within 300 × 150.
+			['<svg viewBox="0 0 24 12"><rect/></svg>', { width: 300, height: 150 }],
+			['<svg viewBox="0 0 10 20">', { width: 75, height: 150 }],
+			['<svg viewBox="0 0 24 24">', { width: 150, height: 150 }],
+			['<svg viewBox="0 0 1000 7">', { width: 300, height: 2 }],
+			['<svg viewBox="0 0 7 1000">', { width: 1, height: 150 }],
+			['<svg viewBox="-5,-5,100,49.5">', { width: 300, height: 149 }],
+			['<svg width="16.4" height="10.6">', { width: 16, height: 11 }],
+			['<svg width="10" viewBox="0 0 10 20">', { width: 10, height: 20 }],
+			['<svg height="30px" viewBox="0 0 3 2">', { width: 45, height: 30 }],
+			['<svg width=" 10 " height="5">', { width: 10, height: 5 }],
+			['<svg viewBox="0 0 0 10">', undefined],
+			['<svg width="10">', undefined],
 			[
 				'\uFEFF<?xml version="1.0"?>\n<!-- a <svg width="1" height="1"> comment -->\n' +
 					'<!DOCTYPE svg [ <!ENTITY a "b>"> ]>\n<svg\n  width="64"\n  height="48"\n>',
@@ -255,7 +266,7 @@ describe('image dimensions', () => {
 			],
 			['<svg width="100%" height="100%" viewBox="0 0 10 10">', undefined],
 			['<svg width="10em" height="10">', undefined],
-			['<svg width="10" viewBox="0 0 10 10">', undefined],
+			['<svg width="10%" viewBox="0 0 10 10">', undefined],
 			['<svg width="0" height="10">', undefined],
 			['<svg>', undefined],
 			['<svg viewBox="0 0 10">', undefined],
