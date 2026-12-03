@@ -48,6 +48,8 @@ describe('the journey lint rules', () => {
 		['a computed property by name', 'const name = "page"; const p = journey[name];'],
 		['Reflect', "const p: unknown = Reflect.get(journey, 'page');"],
 		['a click', 'await target.click();'],
+		['a key pressed on a locator', "await target.press('Enter');"],
+		['typing into a locator', "await field.type('hello');"],
 		['dispatchEvent', "await target.dispatchEvent('click');"],
 		['the mouse', 'await keyboardless.mouse.click(1, 2);'],
 		['test.extend', 'test.extend({});']
@@ -94,6 +96,20 @@ describe('the journey lint rules', () => {
 					"const to = await journey.destinationOf(journey.byRole('link', { name: 'Help' }));",
 					'const now = await journey.focused();',
 					"await journey.step('Start page');"
+				].join('\n')
+			)
+		).toEqual([]);
+	});
+
+	it('allows another device’s journey to use the keyboard as the journey does', () => {
+		expect(
+			problems(
+				[
+					'await journey.onAnotherDevice(address, async (device) => {',
+					"	await device.press('c');",
+					"	await device.type('Say where the rate comes from.');",
+					"	await device.step('On another device');",
+					'});'
 				].join('\n')
 			)
 		).toEqual([]);

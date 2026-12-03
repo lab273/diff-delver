@@ -19,6 +19,10 @@
  *   repository of each folder name is at `~/src/<name>`.
  * - git runs with a reviewer setup of the run's own, never the machine's
  *   global config.
+ * - Tailscale is a stand-in of the journey's own (`tailscale-stand-in-core.ts`),
+ *   signed in on a made-up tailnet, so a journey can serve diff delver there
+ *   with `--tailscale` and open it on another device; the machine's own
+ *   Tailscale is never run.
  *
  * The run's folder is made by the journeys' global setup and named in
  * `JOURNEY_ROOT_VARIABLE`.
@@ -26,14 +30,24 @@
 import { randomUUID } from 'node:crypto';
 import { access, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ApiClient } from '../../src/lib/api/client.ts';
+import { ApiClient, describeApiError } from '../../src/lib/api/client.ts';
 import { parseCommandLine, describeCommandLineError } from '../../src/lib/core/cli/command-line.ts';
 import { settableClock } from '../../src/lib/core/clock.ts';
 import { parseCodeVersion } from '../../src/lib/core/code-version.tiny.ts';
 import { parseCommitId } from '../../src/lib/core/commit-id.tiny.ts';
 import { sequentialIds } from '../../src/lib/core/ids.ts';
 import { parseTimestamp } from '../../src/lib/core/timestamp.tiny.ts';
-import { chooseOutcome, openOutcome, startOutcome } from '../../src/lib/server/cli/outcome.ts';
+import { parseAccountId } from '../../src/lib/core/account-id.tiny.ts';
+import {
+	describeTailnetChange,
+	describeTailnetState
+} from '../../src/lib/core/tailscale/tailnet-state.ts';
+import {
+	chooseOutcome,
+	openOutcome,
+	startOutcome,
+	tailnetOnOutcome
+} from '../../src/lib/server/cli/outcome.ts';
 import { loadAppHandler, type AppHandler } from '../../src/lib/server/daemon/app-handler.ts';
 import {
 	describeDaemonStartError,
@@ -49,6 +63,7 @@ import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
 import { startGitHubStandIn, STAND_IN_TOKEN, type StandInPull } from './github-stand-in.ts';
+import { tailscaleStandInIn } from './tailscale-stand-in-core.ts';
 import {
 	buildShopUpstream,
 	DISCOUNT_PULL,
@@ -821,6 +836,12 @@ export interface JourneyWorld {
 		args: readonly string[],
 		directory: string | undefined
 	): Promise<{ readonly output: string; readonly address: string }>;
+	/**
+	 * Where diff delver is on the journey's tailnet, while it serves there: its
+	 * address, and the address of the stand-in `tailscale serve` that passes a
+	 * device's requests on to it, as Tailscale does; undefined when it does not.
+	 */
+	onTailnet(): Promise<{ readonly address: string; readonly through: string } | undefined>;
 	/** Stops the daemon and removes the journey's folder. */
 	close(): Promise<void>;
 }
@@ -847,6 +868,13 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		const title = titles.get(number);
 		return pull === undefined || title === undefined ? pull : { ...pull, title };
 	};
+	// Tailscale is a stand-in too, so no journey runs the machine's or changes what it serves.
+	await mkdir(join(dir, 'tailscale'));
+	const stopLeftServes: (() => void)[] = [];
+	const tailscale = await tailscaleStandInIn(absolutePath(join(dir, 'tailscale')), (stop) =>
+		stopLeftServes.push(stop)
+	);
+	const account = parseAccountId(process.getuid?.() ?? -1);
 	const started = await startDaemon({
 		dataDirectory: absolutePath(join(dir, 'data')),
 		clock: settableClock(time.value),
@@ -862,6 +890,11 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		github: github.access(STAND_IN_TOKEN),
 		// Sizes on disk are not the same on every machine, nor when they come.
 		measureDiskUsage: false,
+		// The stand-in's serve runs as this process's account, as tailscaled would run as its own.
+		tailscale: {
+			command: tailscale.command,
+			...(account.ok ? { account: account.value } : {})
+		},
 		machine: {
 			home: absolutePath(dir),
 			defaultDataDirectory: absolutePath(join(dir, 'data'))
@@ -1002,30 +1035,58 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 				case 'start':
 				case 'open':
 				case 'choose': {
+					const tailnet = parsed.value.tailscale
+						? await tailnetOnOutcome(client, process.platform)
+						: { lines: [], error: undefined };
+					const before = [
+						...tailnet.lines,
+						...(tailnet.error === undefined ? [] : [tailnet.error])
+					];
 					const outcome =
 						command.kind === 'start'
 							? await startOutcome(client, where)
 							: command.kind === 'choose'
 								? await chooseOutcome(client, where)
 								: await openOutcome(client, where, command.source);
-					if (outcome.page === undefined) return { output: outcome.lines.join('\n'), address: '' };
+					if (outcome.page === undefined)
+						return { output: [...before, ...outcome.lines].join('\n'), address: '' };
 					const address = entryAddress(daemon.origin, outcome.page, daemon.entryCode());
 					return {
-						output: [...outcome.lines, `Open this in your browser: ${address}`].join('\n'),
+						output: [...before, ...outcome.lines, `Open this in your browser: ${address}`].join(
+							'\n'
+						),
 						address
 					};
+				}
+				case 'tailscale': {
+					// With a daemon running, as the journey's always is, the command asks it.
+					if (command.off) {
+						const changed = await client.changeTailnet(false);
+						if (!changed.ok) throw new Error(describeApiError(changed.error));
+						return { output: describeTailnetChange(changed.value).join('\n'), address: '' };
+					}
+					const state = await client.tailnetState();
+					if (!state.ok) throw new Error(describeApiError(state.error));
+					return { output: describeTailnetState(state.value).join('\n'), address: '' };
 				}
 				case 'stop':
 				case 'mcp':
 				case 'setup':
-				case 'tailscale':
 				case 'help':
 				case 'version':
 					throw new Error(`diff-delver ${command.kind} opens no page; journeys do not run it.`);
 			}
 		},
+		async onTailnet() {
+			const state = daemon.tailnet.state();
+			if (state.kind !== 'serving') return undefined;
+			const serve = (await tailscale.serves())[0];
+			if (serve === undefined) return undefined;
+			return { address: state.address, through: `http://127.0.0.1:${String(serve.reachedAt)}` };
+		},
 		async close() {
 			await daemon.stop();
+			for (const stop of stopLeftServes) stop();
 			await github.close();
 			await rm(dir, { recursive: true, force: true });
 		}

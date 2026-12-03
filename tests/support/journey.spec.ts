@@ -448,6 +448,44 @@ test.describe('the journey helper works in a second tab', () => {
 	});
 });
 
+test.describe('the journey helper plays another device of the tailnet', () => {
+	test('opens the tailnet address there, through the stand-in Tailscale, with nothing of this browser’s', async ({
+		onTheApp: journey
+	}) => {
+		const tailnet = 'https://laptop.example-tailnet.ts.net:12321';
+		// Not served on the tailnet yet: there is no other device to open it on.
+		await expect(journey.onAnotherDevice(`${tailnet}/`, () => Promise.resolve())).rejects.toThrow(
+			'not served on the journey’s tailnet'
+		);
+		const shop = await journey.repository('shop');
+		const on = await journey.command(['--tailscale'], shop);
+		expect(on.output).toContain(`diff delver is on your tailnet too, at ${tailnet}`);
+		expect((await journey.command(['tailscale'])).output).toContain(
+			`diff delver is on your tailnet, at ${tailnet}`
+		);
+		// Only an address on the tailnet is typed on the device.
+		await expect(
+			journey.onAnotherDevice('http://127.0.0.1:12321/', () => Promise.resolve())
+		).rejects.toThrow('is not on the journey’s tailnet');
+		await journey.onAnotherDevice(`${tailnet}/diffs/r_1`, async (device) => {
+			await device.expectVisible(
+				device.byRole('heading', { level: 1, name: 'Uncommitted changes' })
+			);
+			expect(await device.address()).toBe('/diffs/r_1');
+			// No code was entered, yet it may write: nothing offers to turn comments on.
+			await device.expectVisible(device.byRole('button', { name: 'Your review', exact: true }));
+			await device.expectHidden(device.byRole('button', { name: /^Turn on comments/ }));
+			await device.step('On another device');
+		});
+		expect((await journey.command(['tailscale', 'off'])).output).toBe(
+			'diff delver is no longer on your tailnet.'
+		);
+		await expect(journey.onAnotherDevice(`${tailnet}/`, () => Promise.resolve())).rejects.toThrow(
+			'not served on the journey’s tailnet'
+		);
+	});
+});
+
 test.describe('the journey helper plays an agent’s link and a window diff delver opens', () => {
 	test('the link lets the browser read, and the window diff delver opens lets it comment', async ({
 		beforeEntering: journey

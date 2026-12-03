@@ -58,6 +58,7 @@ import {
 	describerFor,
 	openOutcome,
 	startOutcome,
+	tailnetOnOutcome,
 	type CommandOutcome,
 	type DescribeApiError
 } from './outcome.ts';
@@ -291,17 +292,9 @@ function tailnetNotOffered(): ReviewerMessage | undefined {
  * the flag.
  */
 async function turnOnTailnet(client: ApiClient, describe: DescribeApiError): Promise<void> {
-	const notOffered = tailnetNotOffered();
-	if (notOffered !== undefined) {
-		terminal.print(`${notOffered} diff delver carries on without your tailnet.`);
-		return;
-	}
-	const changed = await client.changeTailnet(true);
-	if (!changed.ok) {
-		terminal.printError(describe(changed.error));
-		return;
-	}
-	for (const line of describeTailnetChange(changed.value)) terminal.print(line);
+	const said = await tailnetOnOutcome(client, process.platform, describe);
+	for (const line of said.lines) terminal.print(line);
+	if (said.error !== undefined) terminal.printError(said.error);
 }
 
 /** `diff-delver tailscale`, and with `off`, `diff-delver tailscale off`. */

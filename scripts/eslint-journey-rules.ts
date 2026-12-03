@@ -100,7 +100,8 @@ const names = (list: readonly string[]): string =>
 /** For `no-restricted-syntax` in journey files. */
 export const JOURNEY_RESTRICTED_SYNTAX: readonly { selector: string; message: string }[] = [
 	{
-		selector: `CallExpression[callee.property.name=/^(${names(INPUT_METHODS)})$/]:not([callee.object.name='journey'])`,
+		// The journey's own keys, and those of another device's journey (`journey.onAnotherDevice`).
+		selector: `CallExpression[callee.property.name=/^(${names(INPUT_METHODS)})$/]:not([callee.object.name=/^(journey|device)$/])`,
 		message: KEYBOARD_ONLY
 	},
 	{

@@ -9,7 +9,10 @@ import type { DiffSummary, OpenResponse, StartResponse } from '#lib/api/schemas.
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { describeTooOldForDaemon } from '#lib/core/cli/replaced-daemon.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
+import type { Platform } from '#lib/core/data-directory.ts';
 import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
+import { describeTailnetChange } from '#lib/core/tailscale/tailnet-state.ts';
+import { describeTailscaleProblem, tailscaleOfferedOn } from '#lib/core/tailscale/tailscale.ts';
 import type { FoundDaemon } from '../daemon/launcher.ts';
 import {
 	formatGitSourceSpec,
@@ -203,4 +206,35 @@ export async function chooseOutcome(
 		page: choosePage(directory),
 		exitCode: 0
 	};
+}
+
+/** What `--tailscale` says before the command carries on as it would without it. */
+export interface TailnetOnOutcome {
+	/** What to print, one plain sentence per line. */
+	readonly lines: readonly string[];
+	/** An error from the daemon, to print as one. */
+	readonly error: ReviewerMessage | undefined;
+}
+
+/**
+ * `--tailscale`: asks the daemon to serve on the person's tailnet too, on a
+ * system where that is offered (DESIGN 9.2), and says what became of it:
+ * where it is, and who can reach it, when it was turned on just now.
+ */
+export async function tailnetOnOutcome(
+	client: ApiClient,
+	platform: Platform,
+	describe: DescribeApiError = describeApiError
+): Promise<TailnetOnOutcome> {
+	if (!tailscaleOfferedOn(platform)) {
+		const notOffered = describeTailscaleProblem({ kind: 'not-offered', platform });
+		return {
+			lines: [`${notOffered} diff delver carries on without your tailnet.`],
+			error: undefined
+		};
+	}
+	const changed = await client.changeTailnet(true);
+	return changed.ok
+		? { lines: describeTailnetChange(changed.value), error: undefined }
+		: { lines: [], error: describe(changed.error) };
 }

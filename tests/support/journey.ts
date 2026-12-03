@@ -55,6 +55,7 @@ import { dirname, join } from 'node:path';
 import {
 	expect,
 	test as base,
+	type BrowserContextOptions,
 	type CDPSession,
 	type JSHandle,
 	type Locator,
@@ -410,6 +411,17 @@ export interface Journey extends Finder {
 	 * screenshots are not kept.
 	 */
 	inAnotherTab(address: string, what: (tab: Journey) => Promise<void>): Promise<void>;
+	/**
+	 * Opens an address on another device of the person's tailnet, as a person
+	 * types it there once `diff-delver --tailscale` serves diff delver on it:
+	 * another browser, with nothing of this one's, whose requests to the
+	 * tailnet address go through the journey's stand-in `tailscale serve`, as a
+	 * device's go through Tailscale. Does `what` there with that device's own
+	 * journey, then puts the device away. Its steps are this journey's next
+	 * steps, and their screenshots are kept as any step's are. Fails when diff
+	 * delver is not served on the journey's tailnet, or the address is not there.
+	 */
+	onAnotherDevice(address: string, what: (device: Journey) => Promise<void>): Promise<void>;
 }
 
 /**
@@ -889,13 +901,14 @@ export async function startJourney(
 	testInfo: TestInfo,
 	baseURL: string | undefined,
 	options: JourneyOptions = { screenshots: 'check' },
-	world?: JourneyWorld
+	world?: JourneyWorld,
+	/** The journey's steps so far, shared with another device's, whose steps go on from them. */
+	counted: { steps: number } = { steps: 0 }
 ): Promise<RunningJourney> {
 	const journeyName = journeySlug(testInfo.file);
 	const browserErrors: string[] = [];
 	/** The API's refusals since the last step, for the step to check against what it expects. */
 	const refusals: Refusal[] = [];
-	let steps = 0;
 
 	await page.clock.setFixedTime(JOURNEY_TIME);
 	const origin = new URL(baseURL ?? 'http://127.0.0.1').origin;
@@ -1138,8 +1151,8 @@ export async function startJourney(
 					`"${name}" cannot name a step: use a few plain words, such as "Start page".`
 				);
 			}
-			steps += 1;
-			const number = steps;
+			counted.steps += 1;
+			const number = counted.steps;
 			const label = `Step ${String(number)}, "${name}"`;
 			await base.step(label, async () => {
 				await ready();
@@ -1403,6 +1416,52 @@ export async function startJourney(
 			} finally {
 				await other.close();
 			}
+		},
+		async onAnotherDevice(address, what) {
+			if (world === undefined) throw new Error('This journey has no daemon to serve a tailnet.');
+			const tailnet = await world.onTailnet();
+			if (tailnet === undefined) {
+				throw new Error(
+					'diff delver is not served on the journey’s tailnet. Run the command with --tailscale first.'
+				);
+			}
+			if (new URL(address).origin !== tailnet.address) {
+				throw new Error(
+					`${address} is not on the journey’s tailnet, where diff delver is at ${tailnet.address}.`
+				);
+			}
+			const browser = page.context().browser();
+			if (browser === null) throw new Error('The journey’s browser cannot open another.');
+			// Another computer like this one, with nothing of this browser's: no cookies, no history.
+			const device = await browser.newContext(deviceOptions(testInfo));
+			try {
+				const devicePage = await device.newPage();
+				const running = await startJourney(
+					devicePage,
+					testInfo,
+					tailnet.address,
+					options,
+					world,
+					counted
+				);
+				// Every request to the tailnet address goes through Tailscale: the stand-in's serve.
+				await device.route(
+					(url) => url.origin === tailnet.address,
+					async (route) => {
+						const asked = new URL(route.request().url());
+						const response = await route.fetch({
+							url: `${tailnet.through}${asked.pathname}${asked.search}`,
+							maxRedirects: 0
+						});
+						await route.fulfill({ response });
+					}
+				);
+				await running.journey.open(address);
+				await what(running.journey);
+				await running.finish();
+			} finally {
+				await device.close();
+			}
 		}
 	};
 
@@ -1419,13 +1478,35 @@ export async function startJourney(
 				);
 			}
 			// Said only of a journey that otherwise passed, so it never hides the real failure.
-			if (steps === 0 && testInfo.status === 'passed') {
+			if (counted.steps === 0 && testInfo.status === 'passed') {
 				throw new Error(
 					'This journey has no steps. Call journey.step on every screen it reaches, so each is ' +
 						'checked and has a committed screenshot.'
 				);
 			}
 		}
+	};
+}
+
+/**
+ * What another device's browser is made with: the journey's own settings
+ * (playwright.config.ts), so its screen is drawn as deterministically as the
+ * journey's.
+ */
+function deviceOptions(testInfo: TestInfo): BrowserContextOptions {
+	const use = testInfo.project.use;
+	return {
+		...(use.viewport === undefined ? {} : { viewport: use.viewport }),
+		...(use.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: use.deviceScaleFactor }),
+		...(use.isMobile === undefined ? {} : { isMobile: use.isMobile }),
+		...(use.hasTouch === undefined ? {} : { hasTouch: use.hasTouch }),
+		...(use.userAgent === undefined ? {} : { userAgent: use.userAgent }),
+		...(use.locale === undefined ? {} : { locale: use.locale }),
+		...(use.timezoneId === undefined ? {} : { timezoneId: use.timezoneId }),
+		...(use.colorScheme === undefined ? {} : { colorScheme: use.colorScheme }),
+		...(use.reducedMotion === undefined ? {} : { reducedMotion: use.reducedMotion }),
+		...(use.forcedColors === undefined ? {} : { forcedColors: use.forcedColors }),
+		...(use.contrast === undefined ? {} : { contrast: use.contrast })
 	};
 }
 
