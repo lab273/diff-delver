@@ -239,6 +239,49 @@ test('a press that leaves focus in the bar still lets it draw in', async ({ page
 	await pressThenRead(page, false);
 });
 
+test('the keyboard moving through the drawn-in bar, and a menu of it, never scrolls the page', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 900);
+		await expect(compact(page)).toHaveCount(1);
+		const scrolled = await settledScroll(page);
+		expect(scrolled).toBeGreaterThan(300);
+
+		// From nothing focused, Tab goes through the bar: the name, the title, Search, Open file,
+		// View and More. Each is on the screen already, so none of them moves the page.
+		const more = page.getByRole('button', { name: /^More/ });
+		const reached: string[] = [];
+		for (let press = 0; press < 12; press++) {
+			await page.keyboard.press('Tab');
+			reached.push(await page.evaluate(() => document.activeElement?.textContent.trim() ?? ''));
+			expect(await settledScroll(page), `after Tab reached “${reached.join('”, “')}”`).toBe(
+				scrolled
+			);
+			if (await more.evaluate((button) => button === document.activeElement)) break;
+		}
+		await expect(more).toBeFocused();
+		// The keyboard in it holds it full.
+		await expect(compact(page)).toHaveCount(0);
+
+		// Its menu, opened and gone through with the keys, leaves the page where it was too.
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('menu')).toBeVisible();
+		for (const key of ['ArrowDown', 'ArrowDown', 'End', 'ArrowUp', 'Home']) {
+			await page.keyboard.press(key);
+			expect(await settledScroll(page), `after ${key} in the menu`).toBe(scrolled);
+		}
+		await page.keyboard.press('Escape');
+		await expect(more).toBeFocused();
+		expect(await settledScroll(page)).toBe(scrolled);
+	} finally {
+		await world.close();
+	}
+});
+
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
 

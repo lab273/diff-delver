@@ -2517,17 +2517,22 @@
 
 	// What takes the keyboard is scrolled clear of the bar, and the search, at the top, and
 	// of the draft's footer at the foot, with 16 pixels of room above it.
-	// While the keyboard is in the footer or the bar, which are always on the screen, it
-	// is left out: counted, every control in it would seem hidden behind it, and
-	// the browser would scroll the page to its end to show it. Set at once on focus, as
-	// the browser scrolls to what takes the keyboard straight after.
+	// The bars at the top are always on the screen, so what is in them is never scrolled
+	// to: a scroll margin on everything in them takes back the room kept for them
+	// (`--bars-height`), and a scroller of their own, such as a menu, gives it back.
+	// Counted, every control in them would seem hidden behind them, and the page would
+	// scroll up to show it. It is not left out on focus, as it once was: Tab scrolls to
+	// what it reaches before any focus event says where it went.
+	// While the keyboard is in the footer, it is left out at the foot, or the browser would
+	// scroll the page to its end to show it. Set at once on focus, as the browser scrolls to
+	// what takes the keyboard straight after.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
-		const inBar =
-			document.activeElement?.closest('header.delve, [data-sections-bar], [role="search"]') != null;
-		document.documentElement.style.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
-		document.documentElement.style.scrollPaddingTop = `${String(inBar ? 0 : stickyTop)}px`;
+		const root = document.documentElement.style;
+		root.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
+		root.scrollPaddingTop = `${String(stickyTop)}px`;
+		root.setProperty('--bars-height', `${String(stickyTop)}px`);
 	}
 	$effect(() => {
 		// Reads the heights, so it runs again when they change.
@@ -2543,6 +2548,7 @@
 			document.removeEventListener('focusout', afterFocusOut, true);
 			document.documentElement.style.scrollPaddingBottom = '';
 			document.documentElement.style.scrollPaddingTop = '';
+			document.documentElement.style.removeProperty('--bars-height');
 		};
 	});
 
@@ -3444,6 +3450,12 @@
 <svelte:window onkeydown={onKey} />
 
 <style>
+	/* Always on the screen, so never scrolled to: see `setScrollPadding`. */
+	:global(:is(header.delve, [data-sections-bar], [role='search']) *) {
+		scroll-margin-top: calc(-1 * var(--bars-height));
+		scroll-padding-top: var(--bars-height);
+	}
+
 	.viewer {
 		flex: 1;
 		display: grid;

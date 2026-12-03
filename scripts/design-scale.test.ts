@@ -61,7 +61,7 @@ const ALLOWED: readonly { in: RegExp; literal: RegExp; why: string }[] = [
 	{ in: SPACE, literal: /(?<![\w.])0?\.[0-4]\d*em\b/g, why: 'a nudge that follows the text' },
 	{
 		in: SPACE,
-		literal: /var\(--(?:clear-top)\b[^()]*\)/g,
+		literal: /var\(--(?:clear-top|bars-height)\b[^()]*\)/g,
 		why: 'a height of the layout'
 	},
 	{ in: SPACE, literal: /env\(safe-area-inset-[a-z]+\)/g, why: 'the device says' },
