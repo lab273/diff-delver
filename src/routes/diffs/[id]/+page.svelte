@@ -668,21 +668,26 @@
 		next.announcement = [describeTestsShown(next), notRemembered].filter((w) => w !== '').join(' ');
 		notRemembered = '';
 		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
-		if (!byFile && (held === undefined || held.kind === 'outline') && !hereOnScreen(next)) {
+		if (
+			!byFile &&
+			(held === undefined || held.kind === 'outline') &&
+			!hereOnScreen(next, anchorAt)
+		) {
 			reading.forget();
 		}
 	}
 
-	/** Whether what the page has the reader on, a part or a summary, is on the screen. */
-	function hereOnScreen(shown: Viewer): boolean {
+	/**
+	 * Whether what the page has the reader on, a part or a summary, is on the
+	 * screen once it is drawn again. A part is only when it is the one kept on
+	 * the screen (`kept`): a file whose lines a regroup splits has another part
+	 * there, and the rest of the page is still being laid out.
+	 */
+	function hereOnScreen(shown: Viewer, kept: PartIndex | undefined): boolean {
 		const here = shown.here();
 		if (here === undefined) return false;
-		const id =
-			here.kind === 'part'
-				? `part-${String(here.at)}`
-				: here.kind === 'overview'
-					? AGENT_OVERVIEW
-					: (shown.groups[here.group]?.anchor ?? '');
+		if (here.kind === 'part') return here.at === kept;
+		const id = here.kind === 'overview' ? AGENT_OVERVIEW : (shown.groups[here.group]?.anchor ?? '');
 		const element = document.getElementById(id);
 		return element !== null && onScreen(element);
 	}

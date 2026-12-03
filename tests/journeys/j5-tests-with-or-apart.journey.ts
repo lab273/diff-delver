@@ -136,12 +136,15 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectVisible(
 			journey.byText('Left to read: 16 changes, 3 summaries', { exact: true })
 		);
-		// The outline should mark what is on the screen, the code of A cart adds up its items,
-		// but once the keyboard has gone back up through it, the regroup has the outline mark
-		// its tests instead, a fault of the reading line's (dd-daq.75).
+		// The keyboard has gone back up out of the diff, so the outline marks what is on the
+		// screen, the code of A cart adds up its items, not where its tests went.
+		await journey.expectState(
+			journey.within(groups).byRole('button', { name: `Files in ${totals}`, exact: true }),
+			{ expanded: true }
+		);
 		await journey.expectState(
 			journey.within(groups).byRole('button', { name: `Files in ${totalsTests}`, exact: true }),
-			{ expanded: true }
+			{ expanded: false }
 		);
 		await journey.step('Tests apart');
 

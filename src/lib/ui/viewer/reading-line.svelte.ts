@@ -43,10 +43,11 @@ export class ReadingLine {
 		this.#placed = place;
 	}
 
-	/** Forgets where the reader was, as when another version is shown: where they scroll says it. */
+	/** Forgets where the reader was, as when another version is shown: what the line crosses now, or where they scroll, says it. */
 	forget(): void {
 		this.#placed = undefined;
 		this.#seen = undefined;
+		this.#look();
 	}
 
 	/** Watches with the line `top` pixels down the window, less a little; the function returned stops. */
