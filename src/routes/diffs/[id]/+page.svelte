@@ -3158,7 +3158,9 @@
 			shown.announcement = `${name} has no lines to comment on here.`;
 			return;
 		}
-		line.focus();
+		// Shown as a move of the page's, so the bar draws in when it goes down past it: the keys
+		// that put the keyboard here may have come long before the lines did.
+		focusAndShow(line);
 		shown.announcement = `On ${line.getAttribute('aria-label')?.replace('Comment on, flag or ask about ', '') ?? 'a line'} of ${name}. Press ${kind === 'flag' ? 'f again to flag it' : kind === 'ask' ? 'q again to ask the agent about it' : 'c again to comment on it'}; the arrow keys move between lines, and Shift with them takes several.`;
 	}
 </script>

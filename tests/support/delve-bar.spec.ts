@@ -438,6 +438,61 @@ test('a move begun before the lines come draws the bar in once it goes down past
 	}
 });
 
+test('a line the keyboard is put on before its lines come draws the bar in once it goes down to it', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		// The lines are held, so the page is too short to move anywhere when the keys are pressed;
+		// the last file's are held longest.
+		const lines = Promise.withResolvers<undefined>();
+		const last = Promise.withResolvers<undefined>();
+		const part = (url: URL): boolean => url.pathname.endsWith('/part');
+		await page.route(part, async (route) => {
+			await lines.promise;
+			if (new URL(route.request().url()).searchParams.get('path') === 'third.txt') {
+				await last.promise;
+			}
+			await route.fallback();
+		});
+		await openLongDelve(page, world);
+		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+		for (const name of ['first.txt', 'second.txt', 'third.txt']) {
+			await page.keyboard.press('j');
+			await expect(toggle(name)).toBeFocused();
+		}
+		// q waits for the file's lines, then puts the keyboard on one of them.
+		await page.keyboard.press('q');
+		const numbers = (name: string) =>
+			page
+				.getByRole('article', { name })
+				.getByRole('button', { name: /^Comment on, flag or ask about line/ });
+		lines.resolve(undefined);
+		await expect(numbers('second.txt').first()).toBeAttached();
+		await expect(numbers('first.txt').first()).toBeAttached();
+		await expect(compact(page)).toHaveCount(0);
+		last.resolve(undefined);
+		const number = numbers('third.txt').first();
+		await expect(number).toBeFocused();
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		await settledScroll(page);
+		const fullHeight = await bar(page).evaluate((header) => header.getBoundingClientRect().height);
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(fullHeight);
+		// The page went down to the line on its own, so the bar is drawn in, never over the line.
+		await expect(compact(page)).toHaveCount(1);
+		const clear = await number.evaluate((line) => {
+			const header = document.querySelector('header.delve');
+			if (header === null) throw new Error('No bar.');
+			return line.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+		});
+		expect(clear).toBeGreaterThanOrEqual(0);
+		await page.unroute(part);
+	} finally {
+		await world.close();
+	}
+});
+
 test('an agent’s sections that come while a file is kept at the top put it at the top, not where it had got to', async ({
 	page
 }) => {
