@@ -24,11 +24,27 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 			.getByRole('article', { name: 'src/new-name.ts' })
 			.getByRole('checkbox', { name: 'Reviewed: src/new-name.ts' });
 		await tick.focus();
-		// The page at its foot, by no input of the reader's: another file is under the reading line.
-		const foot = await page.evaluate(() => {
-			window.scrollTo(0, document.documentElement.scrollHeight);
-			return window.scrollY;
-		});
+		// The page at its foot, by no input of the reader's: another file is under the reading
+		// line. Its height is let settle first, so the foot is still the foot when Space is pressed.
+		const before = await page.evaluate(
+			() =>
+				new Promise<number>((resolve) => {
+					let last = -1;
+					let steady = 0;
+					const look = (): void => {
+						const height = document.documentElement.scrollHeight;
+						steady = height === last ? steady + 1 : 0;
+						last = height;
+						if (steady < 2) {
+							requestAnimationFrame(look);
+							return;
+						}
+						window.scrollTo(0, height);
+						resolve(height);
+					};
+					requestAnimationFrame(look);
+				})
+		);
 		await expect(marked).toHaveAccessibleName(/^src\/new-name\.ts,/);
 
 		await page.keyboard.press(' ');
@@ -36,7 +52,17 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		// The file put away, the page grew shorter and the browser scrolled it up; once that
 		// scroll's event has come, two frames on, the outline has said where the reader is. It
 		// is read once, not waited for: the page's own refresh, now and then, would mend it.
-		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(foot);
+		await expect
+			.poll(() =>
+				page.evaluate((heightBefore) => {
+					const height = document.documentElement.scrollHeight;
+					return {
+						shorter: height < heightBefore,
+						atFoot: window.scrollY >= height - window.innerHeight - 1
+					};
+				}, before)
+			)
+			.toEqual({ shorter: true, atFoot: true });
 		await page.evaluate(
 			() =>
 				new Promise<void>((resolve) => {
