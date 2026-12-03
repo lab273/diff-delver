@@ -42,6 +42,8 @@ import type { GitHubAccess } from '../sources/github/index.ts';
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
 import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
+import { copyFolderOf } from '#lib/core/instance-list.ts';
+import { writeCopyRecord } from './copy-record.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import {
 	copyOf,
@@ -538,6 +540,16 @@ export async function startDaemon(
 		await close(server);
 		service.close();
 		return locked;
+	}
+	// A named instance records which copy ran it, for `diff-delver instances` (DESIGN 3.3).
+	const copy =
+		options.machine?.entry === undefined ? undefined : copyFolderOf(options.machine.entry);
+	if (options.instance !== undefined && copy !== undefined) {
+		await writeCopyRecord(options.dataDirectory, copy).catch((error: unknown) => {
+			log(
+				`diff delver could not record which copy of it runs this instance: ${error instanceof Error ? error.message : String(error)}`
+			);
+		});
 	}
 
 	let stopping: Promise<void> | undefined;

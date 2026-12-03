@@ -205,6 +205,7 @@ Other commands and options:
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
 | `--tailscale` | Also serve diff delver on your [Tailscale](https://tailscale.com) network, so you can review from your tablet or another computer there, until `diff-delver tailscale off`. Anyone who can reach this computer on your tailnet can then read and review your Delves. Linux only for now. |
 | `--instance <name>` | Run a separate diff delver, with its own data, port and pages, beside your usual one, which is `--instance default`. The `DIFF_DELVER_INSTANCE` environment variable does the same. |
+| `diff-delver instances` | List the instances, whether each is running and what it takes on disk. `diff-delver instances remove <name>` stops one and deletes its data. |
 | `--data-directory <folder>` | Keep its data in this folder. The `DIFF_DELVER_DATA_DIRECTORY` environment variable does the same. |
 | `--help`, `--version` | Show the help, or which version this is. |
 

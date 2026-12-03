@@ -73,6 +73,9 @@ import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { Lock } from '../daemon/lockfile.ts';
 import { clientFor } from '../daemon/probe.ts';
 import { daemonToTurnOff, turnOffWithoutDaemon } from '../tailscale/tailnet-off.ts';
+import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
+import { describeInstances, describeRemoval, removalFailed } from '#lib/core/instance-list.ts';
+import { listInstances, removeInstance } from './instances.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -452,6 +455,34 @@ async function daemonFor(
 	};
 }
 
+/**
+ * `diff-delver instances`, or with names, `diff-delver instances remove`:
+ * about every instance of the machine's default data folder, whatever
+ * instance the build defaults to, so it names none first.
+ */
+async function instancesCommand(remove: readonly InstanceName[] | undefined): Promise<number> {
+	const machine = machineDataDirectory();
+	if (!machine.ok) {
+		terminal.printError(describeNoDataDirectory(machine.error));
+		return 1;
+	}
+	if (remove === undefined) {
+		for (const line of describeInstances(await listInstances(machine.value), homeFolder())) {
+			terminal.print(line);
+		}
+		return 0;
+	}
+	let code = 0;
+	for (const name of remove) {
+		const removal = await removeInstance(machine.value, name);
+		if (removalFailed(removal)) {
+			terminal.printError(describeRemoval(removal));
+			code = 1;
+		} else terminal.print(describeRemoval(removal));
+	}
+	return code;
+}
+
 /** What to do when the browser was asked to open the page and none appeared. */
 const NO_BROWSER =
 	'If no browser window appeared, run diff-delver again with --no-open, and open the address it prints yourself.';
@@ -500,6 +531,9 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'version':
 			terminal.print(versionLine(codeVersion(), buildIdentity().commit));
 			return 0;
+		case 'instances':
+		case 'remove-instances':
+			return instancesCommand(command.kind === 'remove-instances' ? command.names : undefined);
 		case 'serve':
 		case 'stop':
 		case 'mcp':

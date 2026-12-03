@@ -1099,6 +1099,8 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 				case 'setup':
 				case 'help':
 				case 'version':
+				case 'instances':
+				case 'remove-instances':
 					throw new Error(`diff-delver ${command.kind} opens no page; journeys do not run it.`);
 			}
 		},

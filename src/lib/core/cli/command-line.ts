@@ -4,6 +4,8 @@
  * see what the command can do.
  */
 import { INSTANCE_NAMES, INSTANCE_VARIABLE, parseInstance, type Instance } from '../instance.ts';
+import type { InstanceName } from '../instance-name.tiny.ts';
+import { INSTANCES_COMMAND, REMOVE_INSTANCES_COMMAND } from '../instance-list.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { parseGitSourceSpec } from '../sources/git-source-spec.ts';
@@ -26,6 +28,10 @@ export type Command =
 	| { readonly kind: 'setup'; readonly undo: boolean }
 	/** Says whether diff delver is on the person's tailnet, or with `off` turns that off (DESIGN 9.2). */
 	| { readonly kind: 'tailscale'; readonly off: boolean }
+	/** Lists the instances of this machine (DESIGN 3.3). */
+	| { readonly kind: 'instances' }
+	/** Stops these named instances' daemons and deletes their data folders (DESIGN 3.3). */
+	| { readonly kind: 'remove-instances'; readonly names: readonly InstanceName[] }
 	| { readonly kind: 'help' }
 	| { readonly kind: 'version' };
 
@@ -65,6 +71,12 @@ export type CommandLineError =
 	| { readonly kind: 'UndoWithoutSetup' }
 	/** `--tailscale` with a command that opens nothing. */
 	| { readonly kind: 'TailscaleNotHere'; readonly command: (typeof COMMANDS)[number] }
+	/** `instances remove` with no names after it. */
+	| { readonly kind: 'MissingInstanceName' }
+	/** `instances remove default`: the default instance is never removed. */
+	| { readonly kind: 'RemoveDefaultInstance' }
+	/** `instances` with `--instance` or `--data-directory`: it is about every instance. */
+	| { readonly kind: 'InstancesTakeNoInstance' }
 	| {
 			readonly kind: 'InvalidSource';
 			readonly message: ReviewerMessage;
@@ -78,6 +90,7 @@ const COMMANDS = [
 	'mcp',
 	'setup',
 	'tailscale',
+	'instances',
 	'help',
 	'version'
 ] as const;
@@ -187,6 +200,11 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 			if (argument !== undefined) return err({ kind: 'ExtraArgument', command: known, argument });
 			return done({ kind: 'tailscale', off: word === 'off' });
 		}
+		case 'instances':
+			if (instanceGiven !== undefined || dataDirectory !== undefined) {
+				return err({ kind: 'InstancesTakeNoInstance' });
+			}
+			return parseInstancesCommand(rest, done);
 		case 'choose':
 		case 'serve':
 		case 'stop':
@@ -201,6 +219,26 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 	}
 }
 
+/** `instances`, and `instances remove <name>...`, from the words after `instances`. */
+function parseInstancesCommand(
+	rest: readonly string[],
+	done: (command: Command) => Result<Invocation, CommandLineError>
+): Result<Invocation, CommandLineError> {
+	const [word, ...given] = rest;
+	if (word === undefined) return done({ kind: 'instances' });
+	if (word !== 'remove')
+		return err({ kind: 'ExtraArgument', command: 'instances', argument: word });
+	if (given.length === 0) return err({ kind: 'MissingInstanceName' });
+	const names: InstanceName[] = [];
+	for (const text of given) {
+		const instance = parseInstance(text);
+		if (!instance.ok) return err({ kind: 'InvalidInstance', given: text });
+		if (instance.value.kind === 'default') return err({ kind: 'RemoveDefaultInstance' });
+		if (!names.includes(instance.value.name)) names.push(instance.value.name);
+	}
+	return done({ kind: 'remove-instances', names });
+}
+
 const SEE_HELP = 'Run diff-delver --help to see what it can do.';
 
 /** What a word too many after a command means, said of that command. */
@@ -212,6 +250,8 @@ function describeExtraArgument(command: (typeof COMMANDS)[number], argument: str
 			return `diff-delver choose did not expect "${argument}" after it: it takes nothing. It shows the branches and commits of the repository whose folder you run it in, so change to that folder first. To open a commit or a range directly, use diff-delver open.`;
 		case 'tailscale':
 			return `${TAILSCALE_COMMAND} did not expect "${argument}" after it: it takes nothing, to say whether diff delver is on your tailnet, or off, to stop serving it there. To turn it on, run diff-delver --tailscale.`;
+		case 'instances':
+			return `${INSTANCES_COMMAND} did not expect "${argument}" after it: it takes nothing, to list the instances, or remove and their names, to remove them, such as ${REMOVE_INSTANCES_COMMAND} my-copy.`;
 		case 'serve':
 		case 'stop':
 		case 'mcp':
@@ -259,6 +299,18 @@ export function describeCommandLineError(error: CommandLineError): ReviewerMessa
 					? 'diff-delver mcp never takes --tailscale, since agents run beside diff delver. To serve diff delver on your tailnet, run diff-delver --tailscale in a terminal.'
 					: `--tailscale goes with diff-delver alone, or with a command that opens something, such as diff-delver open HEAD --tailscale. To see whether diff delver is on your tailnet, run ${TAILSCALE_COMMAND}.`
 			);
+		case 'MissingInstanceName':
+			return reviewerMessage(
+				`${REMOVE_INSTANCES_COMMAND} needs the names of the instances to remove, such as ${REMOVE_INSTANCES_COMMAND} my-copy. ${INSTANCES_COMMAND} lists them.`
+			);
+		case 'RemoveDefaultInstance':
+			return reviewerMessage(
+				`${REMOVE_INSTANCES_COMMAND} never removes the default instance, which holds your own Delves. Name only the instances to remove; ${INSTANCES_COMMAND} lists them.`
+			);
+		case 'InstancesTakeNoInstance':
+			return reviewerMessage(
+				`${INSTANCES_COMMAND} works on every instance of this machine, so it takes no --instance or --data-directory. To remove one, name it, such as ${REMOVE_INSTANCES_COMMAND} my-copy.`
+			);
 		case 'InvalidSource':
 			return error.message;
 	}
@@ -288,6 +340,11 @@ Usage:
   diff-delver tailscale       Say whether diff delver is served on your tailnet
                               too, and its address there. With off, stop
                               serving it there.
+  diff-delver instances       List the instances of diff delver on this
+                              machine: whether each is running, what it takes
+                              on disk and which copy of diff delver ran it.
+  diff-delver instances remove <name>...
+                              Stop those instances and delete their data.
   diff-delver mcp             For coding agents: an MCP server on standard input
                               and output, which lets an agent sort the diff into
                               sections for you. diff-delver setup adds it to your

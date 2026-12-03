@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeTailnetRefusal } from '../daemon/tailnet-gate.ts';
+import { INSTANCES_COMMAND, REMOVE_INSTANCES_COMMAND } from '../instance-list.ts';
 import {
 	describeCommandLineError,
 	HELP_TEXT,
@@ -230,6 +231,46 @@ describe('the command line', () => {
 			});
 			expect(describeTailnetRefusal('wrong-host').message).toContain(TAILSCALE_COMMAND);
 			expect(describeTailnetRefusal('not-serving').message).toContain(TAILSCALE_COMMAND);
+		});
+	});
+
+	describe('instances', () => {
+		it('lists them, and removes named ones, each once', () => {
+			expect(parseCommandLine(['instances'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'instances' } }
+			});
+			expect(parseCommandLine(['instances', 'remove', 'a-1', 'b', 'a-1'])).toMatchObject({
+				ok: true,
+				value: { command: { kind: 'remove-instances', names: ['a-1', 'b'] } }
+			});
+			for (const [program, ...args] of [
+				INSTANCES_COMMAND.split(' '),
+				`${REMOVE_INSTANCES_COMMAND} x`.split(' ')
+			]) {
+				expect(program).toBe('diff-delver');
+				expect(parseCommandLine(args).ok).toBe(true);
+			}
+			expect(HELP_TEXT).toContain(INSTANCES_COMMAND);
+			expect(HELP_TEXT).toContain(REMOVE_INSTANCES_COMMAND);
+		});
+
+		it.each([
+			[['instances', 'list'], 'ExtraArgument', /^diff-delver instances did not expect "list"/],
+			[['instances', 'remove'], 'MissingInstanceName', /needs the names of the instances/],
+			[
+				['instances', 'remove', 'x', 'default'],
+				'RemoveDefaultInstance',
+				/never removes the default/
+			],
+			[['instances', 'remove', '..'], 'InvalidInstance', /"\.\." is no instance’s name/],
+			[['instances', 'remove', 'a/b'], 'InvalidInstance', /"a\/b" is no instance’s name/],
+			[['instances', '--instance', 'x'], 'InstancesTakeNoInstance', /takes no --instance/],
+			[['instances', '--data-directory', '/x'], 'InstancesTakeNoInstance', /takes no --instance/]
+		])('says what is wrong with %j', (args, kind, message) => {
+			const parsed = parseCommandLine(args);
+			expect(parsed).toMatchObject({ ok: false, error: { kind } });
+			if (!parsed.ok) expect(describeCommandLineError(parsed.error)).toMatch(message);
 		});
 	});
 });
