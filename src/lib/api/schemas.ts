@@ -863,6 +863,49 @@ export const DiffSearchSchema = z.object({
 });
 export type DiffSearchView = z.output<typeof DiffSearchSchema>;
 
+/**
+ * GET /api/diffs/:id/search-repository?version=N&text=T&matchCase=B: a search
+ * of the whole repository as the version the page shows has it (DESIGN 8.3).
+ */
+export const RepositorySearchQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	text: searchText,
+	matchCase: flagInQuery
+});
+export type RepositorySearchQuery = z.output<typeof RepositorySearchQuerySchema>;
+
+/**
+ * What a search of the whole repository found
+ * (`core/search/repository-search.ts`): the files with matching lines, in
+ * git's order, each with the side Open file reads it from, `old` for a file
+ * the diff deletes; each line with its number, shortened around its first
+ * match when long, with where the text is in what is shown; and whether a
+ * limit stopped the search, at `MOST_MATCHING_LINES` lines or after
+ * `SEARCH_TIME_LIMIT_SECONDS`.
+ */
+export const RepositorySearchSchema = z.object({
+	files: z.array(
+		z.object({
+			path: escapedPath,
+			side: z.enum(['old', 'new']),
+			lines: z.array(
+				z.object({
+					number: lineNumber,
+					text: lineText,
+					cutBefore: z.boolean(),
+					cutAfter: z.boolean(),
+					marks: z.array(
+						z.object({ start: z.number().int().min(0), length: z.number().int().min(1) })
+					)
+				})
+			)
+		})
+	),
+	lines: z.number().int().min(0),
+	stopped: z.enum(['lines', 'time']).nullable()
+});
+export type RepositorySearchView = z.output<typeof RepositorySearchSchema>;
+
 /** GET and POST /api/settings: how the person likes diffs shown (`core/settings.ts`). */
 const LayoutSchema = z.enum(['unified', 'side-by-side']);
 const TestsSchema = z.enum(['with-section', 'apart']);

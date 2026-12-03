@@ -83,6 +83,9 @@ import {
 	PartLinesSchema,
 	ColoursSchema,
 	DiffSearchSchema,
+	RepositorySearchSchema,
+	type RepositorySearchQuery,
+	type RepositorySearchView,
 	type DiffSearchQuery,
 	type DiffSearchView,
 	SettingsSchema,
@@ -194,7 +197,8 @@ export class ApiClient {
 		method: Method,
 		path: string,
 		schema: z.ZodType<T>,
-		body?: unknown
+		body?: unknown,
+		signal?: AbortSignal
 	): Promise<Result<T, ApiError>> {
 		const headers: Record<string, string> = { accept: 'application/json' };
 		// Every change is sent as JSON, with or without a body: never as a form, which
@@ -207,9 +211,12 @@ export class ApiClient {
 			response = await this.#options.fetch(`${this.#options.base}${path}`, {
 				method,
 				headers,
-				...(body === undefined ? {} : { body: JSON.stringify(body) })
+				...(body === undefined ? {} : { body: JSON.stringify(body) }),
+				...(signal === undefined ? {} : { signal })
 			});
 		} catch (error) {
+			// Called off by the caller, which wants no answer: the daemon is not asked after it.
+			if (signal?.aborted === true) return err({ kind: 'interrupted', detail: 'called off' });
 			const detail =
 				error instanceof Error
 					? error.cause instanceof Error
@@ -383,6 +390,26 @@ export class ApiClient {
 			changedOnly: String(search.changedOnly)
 		});
 		return this.#call('GET', `/api/diffs/${id}/search?${query.toString()}`, DiffSearchSchema);
+	}
+
+	/** Searches the whole repository as the version the page shows has it. */
+	searchRepository(
+		id: ReportId,
+		search: RepositorySearchQuery,
+		signal?: AbortSignal
+	): Promise<Result<RepositorySearchView, ApiError>> {
+		const query = new URLSearchParams({
+			version: String(search.version),
+			text: search.text,
+			matchCase: String(search.matchCase)
+		});
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/search-repository?${query.toString()}`,
+			RepositorySearchSchema,
+			undefined,
+			signal
+		);
 	}
 
 	/** How the person likes diffs shown. */

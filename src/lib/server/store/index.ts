@@ -48,6 +48,8 @@ export {
 	takeSnapshot
 } from './snapshots.ts';
 export type {
+	GrepFound,
+	GrepRequest,
 	SnapshotEntry,
 	SnapshotFile,
 	SnapshotFileStart,
@@ -56,6 +58,7 @@ export type {
 } from './read-snapshot.ts';
 export {
 	generatedPaths,
+	grepSnapshot,
 	listSnapshotPaths,
 	readBlobSizes,
 	readSnapshotDiff,

@@ -22,6 +22,14 @@ import { repoPathBytes, repoPathFromBytes } from '#lib/core/path-bytes.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
+import {
+	GrepRecordCount,
+	grepPathspec,
+	readGrepOutput,
+	type GrepLine,
+	type SearchStopped
+} from '#lib/core/search/repository-search.ts';
+import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
 import { readDiffDirect } from '../git/read-diff.ts';
 import { runGit } from '../git/run-git.ts';
@@ -415,5 +423,85 @@ export function generatedPaths(
 			generated.add(path.value);
 		}
 		return ok(generated);
+	});
+}
+
+/** What to search one of a snapshot's trees for, and how far to go (`grepSnapshot`). */
+export interface GrepRequest {
+	readonly text: SearchText;
+	readonly matchCase: boolean;
+	/** Only these files, when given; otherwise every file of the tree. */
+	readonly paths?: readonly RepoPath[];
+	/** Give at most this many lines, stopping git once it has given more. */
+	readonly mostLines: number;
+	/** Stop once git has written this much. */
+	readonly mostBytes: number;
+	/** Stop once this long has passed, with what git found by then. */
+	readonly timeLimitMs: number;
+	/** Stop at once, with nothing, when the signal fires, as when the page asking has gone. */
+	readonly stopWhen?: AbortSignal;
+}
+
+/** What `grepSnapshot` found, and why it stopped early, if it did. */
+export interface GrepFound {
+	readonly lines: readonly GrepLine[];
+	readonly stopped: SearchStopped | undefined;
+}
+
+/**
+ * Searches one of a snapshot's trees for plain text with `git grep`, in the
+ * store alone: binary files skipped, the text given after `-e` so it is never
+ * read as an option, and A to Z folded unless case matters. git is stopped at
+ * the request's limits, and what it found by then is the answer.
+ */
+export function grepSnapshot(
+	snapshot: Snapshot,
+	side: Side,
+	request: GrepRequest
+): Promise<Result<GrepFound, StoreError>> {
+	return reading(snapshot, async (): Promise<Result<GrepFound, StoreError>> => {
+		if (request.paths?.length === 0) return ok({ lines: [], stopped: undefined });
+		const tree = treeOf(snapshot, side);
+		const count = new GrepRecordCount();
+		const ran = await runGit({
+			cwd: snapshot.store.dir,
+			args: [
+				'grep',
+				'-F',
+				'-I',
+				'-n',
+				'-z',
+				'--no-color',
+				...(request.matchCase ? [] : ['-i']),
+				'-e',
+				request.text,
+				tree,
+				...(request.paths === undefined ? [] : ['--', ...request.paths.map(grepPathspec)])
+			],
+			enough: (chunk) => {
+				count.take(chunk);
+				// One line past the most, so a search with exactly that many is not said to be cut short.
+				return count.count > request.mostLines || count.bytes >= request.mostBytes;
+			},
+			timeLimitMs: request.timeLimitMs,
+			...(request.stopWhen === undefined ? {} : { stopWhen: request.stopWhen })
+		});
+		if (!ran.ok) {
+			// git grep finds nothing with exit code 1 and says nothing.
+			const none =
+				ran.error.kind === 'GitFailed' &&
+				ran.error.exitCode === 1 &&
+				ran.error.stderr.trim() === '';
+			return none ? ok({ lines: [], stopped: undefined }) : ran;
+		}
+		const read = readGrepOutput(ran.value.stdout, tree);
+		if (!read.ok) return err(damaged(snapshot, read.error.detail));
+		const wanted = request.paths === undefined ? undefined : new Set(request.paths);
+		const lines = read.value
+			.filter((line) => wanted === undefined || wanted.has(line.path))
+			.slice(0, request.mostLines);
+		const stopped =
+			ran.value.stopped === 'enough' ? 'lines' : ran.value.stopped === 'time' ? 'time' : undefined;
+		return ok({ lines, stopped });
 	});
 }

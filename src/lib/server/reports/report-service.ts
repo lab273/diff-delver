@@ -30,6 +30,17 @@
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
 import { isUtf8 } from 'node:buffer';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
+import {
+	byFile,
+	MOST_MATCHING_LINES,
+	MOST_OUTPUT_BYTES,
+	SEARCH_TIME_LIMIT_SECONDS,
+	shownMatchLine,
+	type GrepLine,
+	type MatchingFile,
+	type SearchStopped,
+	type ShownMatchLine
+} from '#lib/core/search/repository-search.ts';
 import { FILE_MATCHES, MOST_FILE_BYTES, fileMatchScore } from '#lib/core/viewer/file-reader.ts';
 import { MOST_BYTES_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import type { FileMatch, FileReaderView } from '#lib/api/schemas.ts';
@@ -417,6 +428,7 @@ import {
 	describeStoreError,
 	generatedPaths,
 	GRACE_PERIOD,
+	grepSnapshot,
 	listSnapshots,
 	listSnapshotPaths,
 	snapshotEntry,
@@ -831,6 +843,14 @@ export interface PartContent {
 		{ readonly old: ByteSize | undefined; readonly new: ByteSize | undefined } | undefined;
 	/** For an image, a side of which is one the page shows as a picture; undefined for any other file. */
 	readonly image: PartImage | undefined;
+}
+
+/** What a search of the whole repository found (`searchRepository`). */
+export interface RepositoryMatches {
+	readonly files: readonly MatchingFile<{ readonly number: LineNumber } & ShownMatchLine>[];
+	/** How many lines, in all the files. */
+	readonly lines: number;
+	readonly stopped: SearchStopped | undefined;
 }
 
 /** One part's matches, for a search of the diff (`searchDiff`). */
@@ -3518,6 +3538,74 @@ export class ReportService {
 		}
 		ranked.sort((a, b) => Number(b.match.changed) - Number(a.match.changed) || a.score - b.score);
 		return ok(ranked.slice(0, FILE_MATCHES).map(({ match }) => match));
+	}
+
+	/**
+	 * Searches the whole repository as the revision numbered `version` has it
+	 * (DESIGN 8.3), from the store alone: every file of its head tree, and the
+	 * files its diff deletes from its base tree, as Open file finds them. Lines
+	 * are given in git's order, the head tree's then the deleted files', each
+	 * shortened around its match (`core/search/repository-search.ts`), at
+	 * most `MOST_MATCHING_LINES` of them and within `timeLimitMs` between both
+	 * trees; `stopped` says when a limit cut the search short. `stopWhen` stops
+	 * git at once, as when the page that asked has gone.
+	 */
+	async searchRepository(
+		id: ReportId,
+		version: RevisionNumber,
+		text: SearchText,
+		matchCase: boolean,
+		limits: { readonly timeLimitMs?: number; readonly stopWhen?: AbortSignal } = {}
+	): Promise<Result<RepositoryMatches, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
+		if (!snapshot.ok) return snapshot;
+		const diff = await this.#diffOf(snapshot.value);
+		if (!diff.ok) return diff;
+		const deleted = diff.value.files.flatMap(({ file }) =>
+			file.status === 'deleted' ? [file.path] : []
+		);
+		const timeLimitMs = limits.timeLimitMs ?? SEARCH_TIME_LIMIT_SECONDS * 1000;
+		const began = performance.now();
+		const request = {
+			text,
+			matchCase,
+			mostLines: MOST_MATCHING_LINES,
+			mostBytes: MOST_OUTPUT_BYTES,
+			timeLimitMs,
+			...(limits.stopWhen === undefined ? {} : { stopWhen: limits.stopWhen })
+		};
+		const head = await grepSnapshot(snapshot.value, 'new', request);
+		if (!head.ok) return head;
+		const found: { path: RepoPath; side: Side; line: GrepLine }[] = head.value.lines.map(
+			(line) => ({ path: line.path, side: 'new', line })
+		);
+		let stopped = head.value.stopped;
+		const left = MOST_MATCHING_LINES - found.length;
+		if (stopped === undefined && deleted.length > 0 && left > 0) {
+			const base = await grepSnapshot(snapshot.value, 'old', {
+				...request,
+				paths: deleted,
+				mostLines: left,
+				timeLimitMs: Math.max(0, timeLimitMs - (performance.now() - began))
+			});
+			if (!base.ok) return base;
+			for (const line of base.value.lines) found.push({ path: line.path, side: 'old', line });
+			stopped = base.value.stopped;
+		}
+		return ok({
+			files: byFile(found).map((file) => ({
+				path: file.path,
+				side: file.side,
+				lines: file.lines.map(({ line }) => ({
+					number: line.number,
+					...shownMatchLine(line.text, text, matchCase)
+				}))
+			})),
+			lines: found.length,
+			stopped
+		});
 	}
 
 	async readFile(

@@ -34,6 +34,7 @@ export type {
 	OpenOutcome,
 	PartColours,
 	PartMatches,
+	RepositoryMatches,
 	PartContent,
 	PartImage,
 	ImageSide,

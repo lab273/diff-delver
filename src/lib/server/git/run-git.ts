@@ -61,11 +61,27 @@ export interface GitCommand {
 	 * file is wanted.
 	 */
 	readonly readUpTo?: number;
+	/**
+	 * Shown each piece of git's output as it comes; once it answers true, git
+	 * is stopped and what came up to then, that piece too, is the output,
+	 * `stopped` saying so, as when enough results have come.
+	 */
+	readonly enough?: (chunk: Buffer) => boolean;
+	/**
+	 * Stops git once this many milliseconds have passed and gives what it had
+	 * written by then as the output, `stopped` saying so, rather than a failure.
+	 */
+	readonly timeLimitMs?: number;
 }
 
 export interface GitOutput {
 	readonly stdout: Buffer;
 	readonly stderr: GitStderr;
+	/**
+	 * Set when git was stopped before it finished, by `enough` or by
+	 * `timeLimitMs`, and the output is what it had written by then.
+	 */
+	readonly stopped?: 'enough' | 'time';
 }
 
 /** git is not installed, or not on the PATH. */
@@ -260,15 +276,28 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 		const readUpTo = command.readUpTo;
 		let read = 0;
 		let enough = false;
+		let stopped: GitOutput['stopped'];
+		const stopNow = (why: 'enough' | 'time' | undefined): void => {
+			enough = true;
+			stopped = why;
+			child.stdout.destroy();
+			child.kill('SIGKILL');
+		};
+		const limit =
+			command.timeLimitMs === undefined
+				? undefined
+				: setTimeout(() => {
+						if (child.exitCode === null && !enough) stopNow('time');
+					}, command.timeLimitMs);
+		child.on('close', () => {
+			clearTimeout(limit);
+		});
 		child.stdout.on('data', (chunk: Buffer) => {
 			if (enough) return;
 			stdout.push(chunk);
 			read += chunk.byteLength;
-			if (readUpTo !== undefined && read >= readUpTo) {
-				enough = true;
-				child.stdout.destroy();
-				child.kill('SIGKILL');
-			}
+			if (readUpTo !== undefined && read >= readUpTo) stopNow(undefined);
+			else if (command.enough?.(chunk) === true) stopNow('enough');
 		});
 		child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
 		// git may exit before reading all of its input; that is reported by its exit code.
@@ -282,7 +311,9 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 		child.on('close', (code) => {
 			const errText = gitStderr(Buffer.concat(stderr).toString('utf8'));
 			const dubious = DUBIOUS_OWNERSHIP.exec(errText);
-			if (enough && readUpTo !== undefined) {
+			if (enough && stopped !== undefined) {
+				resolve(ok({ stdout: Buffer.concat(stdout), stderr: errText, stopped }));
+			} else if (enough && readUpTo !== undefined) {
 				resolve(ok({ stdout: Buffer.concat(stdout).subarray(0, readUpTo), stderr: errText }));
 			} else if (code === 0) {
 				resolve(ok({ stdout: Buffer.concat(stdout), stderr: errText }));
