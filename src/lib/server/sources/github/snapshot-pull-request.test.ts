@@ -56,7 +56,7 @@ const details: PullRequestDetails = {
 	description: undefined,
 	state: 'open',
 	draft: false,
-	author: undefined,
+	author: { kind: 'deleted' },
 	head: { commit: COMMIT, branch: value(parseGitHubBranchName('discount')) },
 	base: { commit: COMMIT, branch: value(parseGitHubBranchName('main')) }
 };

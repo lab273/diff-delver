@@ -7,6 +7,7 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import type { ListedPullRequest } from '#lib/core/github/listed-pull-request.ts';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
 import { parseGitHubToken } from '#lib/core/github/github-token.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
@@ -28,6 +29,7 @@ import {
 	buildShopUpstream,
 	cloneShop,
 	DISCOUNT_PULL,
+	RECEIPT_PULL,
 	serveShop,
 	SHOP_NAME,
 	SHOP_OWNER,
@@ -165,6 +167,11 @@ async function everything(dir: string): Promise<string> {
 	return (await Promise.all(files.map((f) => readFile(f, 'latin1')))).join('\n');
 }
 
+/** A listed pull request's author's login, or what GitHub said instead. */
+function login(pull: ListedPullRequest): string {
+	return pull.author.kind === 'account' ? pull.author.login : pull.author.kind;
+}
+
 describe('a GitHub pull request', () => {
 	it('lists a clone’s open pull requests only when asked, and offers them from its remote offline', async () => {
 		const w = await world();
@@ -177,7 +184,7 @@ describe('a GitHub pull request', () => {
 		const listed = value(await w.service.pullRequests(w.clone.dir));
 		expect(listed.pulls.more).toBe(false);
 		expect(
-			listed.pulls.pulls.map((p) => [p.number, p.title, p.author, p.head, p.draft, p.fromFork])
+			listed.pulls.pulls.map((p) => [p.number, p.title, login(p), p.head, p.draft, p.fromFork])
 		).toEqual([
 			[7, 'Add a discount rate', 'octo', 'discount', false, false],
 			[8, 'Print a receipt', 'hubot', 'receipt', true, true]
@@ -211,13 +218,28 @@ describe('a GitHub pull request', () => {
 		await w.clone.git('remote', 'set-url', 'origin', `git@github.com:${owner}/shop.git`);
 		expect(value(await w.service.branches(w.clone.dir, '')).gitHub?.repository.owner).toBe(owner);
 		const listed = value(await w.service.pullRequests(w.clone.dir));
-		expect(listed.pulls.pulls.map((p) => [p.number, p.author])).toEqual([[7, 'hubot_acme']]);
+		expect(listed.pulls.pulls.map((p) => [p.number, login(p)])).toEqual([[7, 'hubot_acme']]);
 		const id = created(
 			await open(w, value(parseSourceSpec(`https://github.com/${owner}/shop/pull/7`)))
 		);
 		expect(value(await w.service.load(id)).summary.title).toBe(
 			'Pull request #7: “Add a discount rate”'
 		);
+	});
+
+	it('lists and opens a pull request whose author’s login is odd, or not given', async () => {
+		const w = await world();
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, { ...DISCOUNT_PULL, author: 'octo.org\u202E' });
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, {
+			...RECEIPT_PULL,
+			user: { login: '', id: 1 }
+		});
+		const listed = value(await w.service.pullRequests(w.clone.dir));
+		expect(listed.pulls.pulls.map((p) => [p.number, p.author])).toEqual([
+			[7, { kind: 'account', login: 'octo.org\u202E' }],
+			[8, { kind: 'unnamed' }]
+		]);
+		created(await open(w));
 	});
 
 	it('is not offered by a repository with no remote on GitHub', async () => {

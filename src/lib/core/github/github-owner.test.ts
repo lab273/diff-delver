@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGitHubAuthor } from './github-author.tiny.ts';
+import { GITHUB_AUTHOR_LENGTH, gitHubAuthorOf, parseGitHubAuthor } from './github-author.tiny.ts';
 import { parseGitHubOwner } from './github-owner.tiny.ts';
 
 const NAMES = ['octo', 'octo-org', 'octo_org', 'octocat_acme', 'a', 'A1-b2', 'x'.repeat(39)];
@@ -18,12 +18,31 @@ describe('a repository’s owner', () => {
 });
 
 describe('a pull request’s author', () => {
-	it('is an account’s name, or one of GitHub’s own [bot] accounts', () => {
-		for (const name of [...NAMES, 'dependabot[bot]', 'github-actions[bot]']) {
+	it('is whatever login GitHub gives, held to none of an owner’s rules', () => {
+		const odd = [
+			'octo.org',
+			'x'.repeat(40),
+			'octo\u202Egro',
+			'[bot]',
+			'octo[bot][bot]',
+			'ö',
+			'a b'
+		];
+		for (const name of [...NAMES, ...odd, 'dependabot[bot]', 'x'.repeat(GITHUB_AUTHOR_LENGTH)]) {
 			expect(parseGitHubAuthor(name).ok, name).toBe(true);
 		}
-		for (const name of [...NOT_NAMES, '[bot]', 'octo[bot][bot]']) {
+		for (const name of ['', '  ', '\uD800', 'x'.repeat(GITHUB_AUTHOR_LENGTH + 1)]) {
 			expect(parseGitHubAuthor(name).ok, name).toBe(false);
 		}
+	});
+
+	it('is made of any text, cut to its length, and is none when blank', () => {
+		expect(gitHubAuthorOf('octo.org')).toBe('octo.org');
+		expect(gitHubAuthorOf('😀'.repeat(GITHUB_AUTHOR_LENGTH + 1))).toBe(
+			'😀'.repeat(GITHUB_AUTHOR_LENGTH)
+		);
+		expect(gitHubAuthorOf('a\uD800')).toBe('a\uFFFD');
+		expect(gitHubAuthorOf('')).toBeUndefined();
+		expect(gitHubAuthorOf(' ')).toBeUndefined();
 	});
 });

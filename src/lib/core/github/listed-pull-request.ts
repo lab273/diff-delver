@@ -8,15 +8,15 @@ import { describeTimeAgo } from '../time-ago.ts';
 import type { Timestamp } from '../timestamp.tiny.ts';
 import { formatCount } from '../viewer/words.ts';
 import type { GitHubBranchName } from './github-branch-name.tiny.ts';
-import type { GitHubAuthor } from './github-author.tiny.ts';
+import type { PullRequestAuthor } from './github-author.tiny.ts';
 import type { PullRequestNumber } from './pull-request-number.tiny.ts';
 import type { PullRequestTitle } from './pull-request-title.tiny.ts';
 
 export interface ListedPullRequest {
 	readonly number: PullRequestNumber;
 	readonly title: PullRequestTitle;
-	/** Who opened it; undefined for an account that has been deleted. */
-	readonly author: GitHubAuthor | undefined;
+	/** Who opened it. */
+	readonly author: PullRequestAuthor;
 	/** The branch it would merge, by its name in the repository it is in. */
 	readonly head: GitHubBranchName;
 	/** The branch it would merge into. */
@@ -35,12 +35,28 @@ export function describeListedTitle(pull: ListedPullRequest): ReviewerMessage {
 	return reviewerMessage(`#${String(pull.number)} ${pull.title}`);
 }
 
+/** Who opened it, in words, its login as GitHub gave it with what cannot be seen written out. */
+function describeAuthor(author: PullRequestAuthor): string {
+	switch (author.kind) {
+		case 'account':
+			return `By ${visibleText(author.login)}`;
+		case 'unnamed':
+			return 'By an unknown account';
+		case 'deleted':
+			return 'By a deleted account';
+		default: {
+			const never: never = author;
+			return never;
+		}
+	}
+}
+
 /**
  * The second line of its row: `By octo, from feature-x into main, updated 3
  * hours ago`, a fork's branch as `a fork's feature-x`.
  */
 export function describeListedDetails(pull: ListedPullRequest, now: Timestamp): ReviewerMessage {
-	const by = pull.author === undefined ? 'By a deleted account' : `By ${pull.author}`;
+	const by = describeAuthor(pull.author);
 	const head = `${pull.fromFork ? 'a fork’s ' : ''}${visibleText(pull.head)}`;
 	return reviewerMessage(
 		`${by}, from ${head} into ${visibleText(pull.base)}, updated ${describeTimeAgo(pull.updatedAt, now)}`

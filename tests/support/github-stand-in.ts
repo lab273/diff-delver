@@ -32,6 +32,8 @@ export interface StandInPull {
 	readonly state: 'open' | 'closed' | 'merged';
 	readonly draft?: boolean;
 	readonly author: string | null;
+	/** The `user` GitHub gives, when it is to be other than `{ login: author }`, such as one with no login. */
+	readonly user?: unknown;
 	/** Its branch in the repository; `refs/pull/<number>/head` follows it whenever the pull is set. */
 	readonly head: string;
 	readonly base: string;
@@ -259,7 +261,7 @@ async function pullJson(repository: StandInRepository, pull: StandInPull): Promi
 		state: pull.state === 'open' ? 'open' : 'closed',
 		merged_at: pull.state === 'merged' ? new Date(pull.updatedAt * 1000).toISOString() : null,
 		draft: pull.draft ?? false,
-		user: pull.author === null ? null : { login: pull.author },
+		user: 'user' in pull ? pull.user : pull.author === null ? null : { login: pull.author },
 		updated_at: new Date(pull.updatedAt * 1000).toISOString(),
 		head: {
 			sha:

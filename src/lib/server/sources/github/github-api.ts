@@ -12,7 +12,7 @@ import {
 	parseGitHubBranchName,
 	type GitHubBranchName
 } from '#lib/core/github/github-branch-name.tiny.ts';
-import { parseGitHubAuthor, type GitHubAuthor } from '#lib/core/github/github-author.tiny.ts';
+import { gitHubAuthorOf, type PullRequestAuthor } from '#lib/core/github/github-author.tiny.ts';
 import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
 import type { GitHubToken } from '#lib/core/github/github-token.tiny.ts';
 import type { ListedPullRequest } from '#lib/core/github/listed-pull-request.ts';
@@ -43,7 +43,7 @@ export interface PullRequestDetails {
 	readonly description: PullRequestDescription | undefined;
 	readonly state: PullRequestState;
 	readonly draft: boolean;
-	readonly author: GitHubAuthor | undefined;
+	readonly author: PullRequestAuthor;
 	/** The commit its branch is at, and the branch's name. */
 	readonly head: { readonly commit: CommitId; readonly branch: GitHubBranchName };
 	/** The branch it would merge into, and the commit GitHub last saw it at. */
@@ -73,7 +73,17 @@ const number = z.number().transform((value, context) => {
 	return z.NEVER;
 });
 
-const user = z.object({ login: tiny(parseGitHubAuthor) }).nullable();
+/**
+ * Who opened it. Its login is GitHub's text, held to no rule of GitHub's, and
+ * one that cannot be read, or none, never makes the answer unreadable: the
+ * account is then unnamed. Only an account GitHub gives as null is deleted.
+ */
+const user = z.unknown().transform((value): PullRequestAuthor => {
+	if (value === null) return { kind: 'deleted' };
+	const login = z.object({ login: z.string() }).safeParse(value);
+	const author = login.success ? gitHubAuthorOf(login.data.login) : undefined;
+	return author === undefined ? { kind: 'unnamed' } : { kind: 'account', login: author };
+});
 
 const pullShape = z.object({
 	number,
@@ -289,7 +299,7 @@ async function readWith(
 		description: pullRequestDescriptionOf(pull.body),
 		state: stateOf(pull),
 		draft: pull.draft ?? false,
-		author: pull.user?.login,
+		author: pull.user,
 		head: { commit: pull.head.sha, branch: pull.head.ref },
 		base: { commit: pull.base.sha, branch: pull.base.ref }
 	};
@@ -337,7 +347,7 @@ export async function listOpenPullRequests(
 		pulls: read.data.map((pull): ListedPullRequest => ({
 			number: pull.number,
 			title: pull.title,
-			author: pull.user?.login,
+			author: pull.user,
 			head: pull.head.ref,
 			base: pull.base.ref,
 			fromFork: fromFork(pull),
