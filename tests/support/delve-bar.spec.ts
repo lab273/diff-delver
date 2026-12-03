@@ -282,6 +282,35 @@ test('the keyboard moving through the drawn-in bar, and a menu of it, never scro
 	}
 });
 
+test('Tab from nothing focused to More, with the bar opened out while scrolled down, never scrolls the page', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 900);
+		await expect(compact(page)).toHaveCount(1);
+		await page.mouse.wheel(0, -200);
+		await expect(compact(page)).toHaveCount(0);
+		const scrolled = await settledScroll(page);
+		expect(scrolled).toBeGreaterThan(300);
+		await page.evaluate(() => {
+			if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+		});
+
+		const more = page.getByRole('button', { name: /^More/ });
+		for (let press = 0; press < 12; press++) {
+			await page.keyboard.press('Tab');
+			expect(await settledScroll(page), `after Tab ${String(press + 1)}`).toBe(scrolled);
+			if (await more.evaluate((button) => button === document.activeElement)) break;
+		}
+		await expect(more).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
 // The dock along the foot is always on the screen too, and has the same margin at its end.
 test('Tab from the last line of the diff into the dock, and through it, never scrolls the page', async ({
 	page
