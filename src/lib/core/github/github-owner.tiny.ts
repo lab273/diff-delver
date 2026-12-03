@@ -6,8 +6,8 @@ import type { Tiny } from '../tiny.ts';
  * repository's owner: `octo-org`, or `octo_acme`. GitHub compares them in
  * any case. It goes into the address git fetches from (`gitHubCloneAddress`),
  * so it is never more than GitHub allows in an account's name; an underscore
- * is as safe there as a hyphen. A pull request's author, which may be one of
- * GitHub's own `[bot]` accounts, is a `GitHubAuthor`.
+ * is as safe there as a hyphen. A pull request's author, whatever login
+ * GitHub gives and never put in an address, is a `GitHubAuthor`.
  */
 export type GitHubOwner = Tiny<string, 'GitHubOwner'>;
 

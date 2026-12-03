@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GITHUB_AUTHOR_LENGTH, gitHubAuthorOf, parseGitHubAuthor } from './github-author.tiny.ts';
+import { GITHUB_AUTHOR_LENGTH, gitHubAuthorOf, pullRequestAuthorOf } from './github-author.tiny.ts';
 import { parseGitHubOwner } from './github-owner.tiny.ts';
 
 const NAMES = ['octo', 'octo-org', 'octo_org', 'octocat_acme', 'a', 'A1-b2', 'x'.repeat(39)];
@@ -29,10 +29,7 @@ describe('a pull request’s author', () => {
 			'a b'
 		];
 		for (const name of [...NAMES, ...odd, 'dependabot[bot]', 'x'.repeat(GITHUB_AUTHOR_LENGTH)]) {
-			expect(parseGitHubAuthor(name).ok, name).toBe(true);
-		}
-		for (const name of ['', '  ', '\uD800', 'x'.repeat(GITHUB_AUTHOR_LENGTH + 1)]) {
-			expect(parseGitHubAuthor(name).ok, name).toBe(false);
+			expect(gitHubAuthorOf(name), name).toBe(name);
 		}
 	});
 
@@ -44,5 +41,16 @@ describe('a pull request’s author', () => {
 		expect(gitHubAuthorOf('a\uD800')).toBe('a\uFFFD');
 		expect(gitHubAuthorOf('')).toBeUndefined();
 		expect(gitHubAuthorOf(' ')).toBeUndefined();
+	});
+
+	it('is read from whatever user GitHub gives, and only null is a deleted account', () => {
+		expect(pullRequestAuthorOf({ login: 'octo.org' })).toEqual({
+			kind: 'account',
+			login: 'octo.org'
+		});
+		expect(pullRequestAuthorOf(null)).toEqual({ kind: 'deleted' });
+		for (const user of [undefined, {}, { login: 5 }, { login: '  ' }, 'octo', 7, []]) {
+			expect(pullRequestAuthorOf(user), JSON.stringify(user)).toEqual({ kind: 'unnamed' });
+		}
 	});
 });

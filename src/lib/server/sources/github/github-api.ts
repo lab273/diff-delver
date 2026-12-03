@@ -12,7 +12,10 @@ import {
 	parseGitHubBranchName,
 	type GitHubBranchName
 } from '#lib/core/github/github-branch-name.tiny.ts';
-import { gitHubAuthorOf, type PullRequestAuthor } from '#lib/core/github/github-author.tiny.ts';
+import {
+	pullRequestAuthorOf,
+	type PullRequestAuthor
+} from '#lib/core/github/github-author.tiny.ts';
 import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
 import type { GitHubToken } from '#lib/core/github/github-token.tiny.ts';
 import type { ListedPullRequest } from '#lib/core/github/listed-pull-request.ts';
@@ -73,17 +76,8 @@ const number = z.number().transform((value, context) => {
 	return z.NEVER;
 });
 
-/**
- * Who opened it. Its login is GitHub's text, held to no rule of GitHub's, and
- * one that cannot be read, or none, never makes the answer unreadable: the
- * account is then unnamed. Only an account GitHub gives as null is deleted.
- */
-const user = z.unknown().transform((value): PullRequestAuthor => {
-	if (value === null) return { kind: 'deleted' };
-	const login = z.object({ login: z.string() }).safeParse(value);
-	const author = login.success ? gitHubAuthorOf(login.data.login) : undefined;
-	return author === undefined ? { kind: 'unnamed' } : { kind: 'account', login: author };
-});
+/** Who opened it, read whatever GitHub gives (`pullRequestAuthorOf`). */
+const user = z.unknown().transform(pullRequestAuthorOf);
 
 const pullShape = z.object({
 	number,

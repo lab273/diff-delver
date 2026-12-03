@@ -1,4 +1,3 @@
-import { err, ok, type Result } from '../result.ts';
 import type { Tiny } from '../tiny.ts';
 
 /**
@@ -16,25 +15,10 @@ export type GitHubAuthor = Tiny<string, 'GitHubAuthor'>;
 /** The most characters of a login kept: far more than any GitHub allows, enough for any sane one. */
 export const GITHUB_AUTHOR_LENGTH = 256;
 
-export interface InvalidGitHubAuthor {
-	readonly kind: 'InvalidGitHubAuthor';
-	readonly value: string;
-}
-
 /**
- * Accepts well-formed text that is not blank, of at most
- * `GITHUB_AUTHOR_LENGTH` characters, whatever else it holds.
- */
-export function parseGitHubAuthor(value: string): Result<GitHubAuthor, InvalidGitHubAuthor> {
-	const valid =
-		value.trim() !== '' && value.isWellFormed() && Array.from(value).length <= GITHUB_AUTHOR_LENGTH;
-	return valid ? ok(value as GitHubAuthor) : err({ kind: 'InvalidGitHubAuthor', value });
-}
-
-/**
- * Any text as a login: made well formed and cut to its first
- * `GITHUB_AUTHOR_LENGTH` characters; undefined when it is blank, as a login
- * GitHub left empty.
+ * Any text as a login, the only way one is made: made well formed and cut to
+ * its first `GITHUB_AUTHOR_LENGTH` characters; undefined when it is blank, as
+ * a login GitHub left empty.
  */
 export function gitHubAuthorOf(value: string): GitHubAuthor | undefined {
 	const kept = Array.from(value.toWellFormed()).slice(0, GITHUB_AUTHOR_LENGTH).join('');
@@ -50,3 +34,18 @@ export type PullRequestAuthor =
 	| { readonly kind: 'account'; readonly login: GitHubAuthor }
 	| { readonly kind: 'unnamed' }
 	| { readonly kind: 'deleted' };
+
+/**
+ * Who opened a pull request, from the `user` GitHub gives with it, whatever
+ * its shape: deleted only when it is null, an account by its login when it has
+ * one that is text and not blank, and otherwise unnamed, so no author ever
+ * makes GitHub's answer unreadable.
+ */
+export function pullRequestAuthorOf(user: unknown): PullRequestAuthor {
+	if (user === null) return { kind: 'deleted' };
+	const login =
+		typeof user === 'object' && 'login' in user && typeof user.login === 'string'
+			? gitHubAuthorOf(user.login)
+			: undefined;
+	return login === undefined ? { kind: 'unnamed' } : { kind: 'account', login };
+}

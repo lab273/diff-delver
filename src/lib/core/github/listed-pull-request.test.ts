@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseTimestamp, type Timestamp } from '../timestamp.tiny.ts';
 import { parseGitHubBranchName, type GitHubBranchName } from './github-branch-name.tiny.ts';
-import { parseGitHubAuthor } from './github-author.tiny.ts';
+import { gitHubAuthorOf } from './github-author.tiny.ts';
 import {
 	describeListedDetails,
 	describeListedTitle,
@@ -25,14 +25,14 @@ function branch(name: string): GitHubBranchName {
 
 const HOUR = 3_600_000;
 const number = parsePullRequestNumber(12);
-const author = parseGitHubAuthor('octo');
-const odd = parseGitHubAuthor('octo\u202Egro.org');
-if (!number.ok || !author.ok || !odd.ok) throw new Error('parts');
+const author = gitHubAuthorOf('octo');
+const odd = gitHubAuthorOf('octo\u202Egro.org');
+if (!number.ok || author === undefined || odd === undefined) throw new Error('parts');
 
 const pull: ListedPullRequest = {
 	number: number.value,
 	title: pullRequestTitleOf('Add a discount rate'),
-	author: { kind: 'account', login: author.value },
+	author: { kind: 'account', login: author },
 	head: branch('discount'),
 	base: branch('main'),
 	fromFork: false,
@@ -56,10 +56,7 @@ describe('a listed pull request', () => {
 
 	it('writes out what cannot be seen in its author’s login, and says when GitHub gave none', () => {
 		expect(
-			describeListedDetails(
-				{ ...pull, author: { kind: 'account', login: odd.value } },
-				at(10 * HOUR)
-			)
+			describeListedDetails({ ...pull, author: { kind: 'account', login: odd } }, at(10 * HOUR))
 		).toBe('By octo\\u202Egro.org, from discount into main, updated just now');
 		expect(describeListedDetails({ ...pull, author: { kind: 'unnamed' } }, at(10 * HOUR))).toBe(
 			'By an unknown account, from discount into main, updated just now'
