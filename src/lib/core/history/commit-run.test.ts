@@ -67,7 +67,7 @@ describe('a run of commits as a title', () => {
 			)
 		).toBe(`Commit 1123456: “${'x'.repeat(59)}…”`);
 		expect(describeCommitRun(run(1, '', '', ADD_PRICES), false)).toBe(
-			'Commit 1123456: a commit with no message'
+			'Commit 1123456, with no message'
 		);
 	});
 

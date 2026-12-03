@@ -58,7 +58,8 @@ export function quotedSubject(subject: SubjectLine | RunSubject): string {
 /**
  * A run of commits as a title: `3 commits: “Add a discount rate” to “Say which
  * code was used”`, two as `2 commits: “A” and “B”`, one as `Commit abc1234:
- * “A”`, or `1 commit: “A”` when its id was not kept. With `fromFirst`, the run
+ * “A”` (`Commit abc1234, with no message` when it has none), or `1 commit: “A”`
+ * when its id was not kept. With `fromFirst`, the run
  * starts at the repository's first commit, and says so: `The first 3 commits:
  * “Start the shop” to “Add prices”`, and `The first commit: “Start the shop”`.
  */
@@ -68,9 +69,9 @@ export function describeCommitRun(run: CommitRun, fromFirst: boolean): ReviewerM
 	if (run.commits <= 1) {
 		if (fromFirst) return reviewerMessage(`The first commit: ${newest}`);
 		const commit = run.newestCommit;
-		return reviewerMessage(
-			`${commit === undefined ? '1 commit' : `Commit ${shortCommitId(commit)}`}: ${newest}`
-		);
+		const named = commit === undefined ? '1 commit' : `Commit ${shortCommitId(commit)}`;
+		if (run.newest.trim() === '') return reviewerMessage(`${named}, with no message`);
+		return reviewerMessage(`${named}: ${newest}`);
 	}
 	const count = formatCount(run.commits);
 	const many = fromFirst ? `The first ${count} commits` : `${count} commits`;
