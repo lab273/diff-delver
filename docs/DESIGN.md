@@ -773,7 +773,12 @@ copies both sides of a hunk heading for an addition-only hunk still succeeds.
 Every answer says how many lines each item took and, when it took none, why.
 
 A path that is not valid UTF-8 is still one file with one exact identity. It is
-shown with its odd bytes escaped, and the agent addresses it in that escaped form.
+shown with its odd bytes escaped, and with characters that cannot be seen written
+as escapes, as on the page; an agent is shown it as a JSON string whenever it
+holds one. Every tool that takes a path accepts any form it is shown in, and the
+path's own characters. A path with a backslash of its own is shown with its
+backslashes doubled, and is sent back that way: written once, a backslash and
+what follows it are read as the escape they spell, if they spell one.
 
 The report is a draft until `get_coverage` shows nothing uncategorised. The UI can
 be opened at any time and shows the draft state.
