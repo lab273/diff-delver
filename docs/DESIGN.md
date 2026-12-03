@@ -1137,7 +1137,8 @@ side that is not one is described as what it is, with its size, and an image is
 read from the snapshot store, never the repository, and served so that an SVG
 can run nothing. Images over 16 MiB are not shown, and pixel difference compares
 at most 4,096 by 4,096 pixels and only the first frame of an animation; the page
-says so in each case. The chosen mode is not remembered yet (1.1, point 9).
+says so in each case. The chosen mode is the person's setting, remembered across
+Delves and restarts (1.1, point 9).
 
 ### 8.5 Words the reviewer sees
 
