@@ -2524,8 +2524,8 @@
 	// scroll up to show it. It is not left out on focus, as it once was: Tab scrolls to
 	// what it reaches before any focus event says where it went.
 	// While the keyboard is in the footer, it is left out at the foot, or the browser would
-	// scroll the page to its end to show it. Set at once on focus, as the browser scrolls to
-	// what takes the keyboard straight after.
+	// scroll the page to its end to show it. That is set on focus, so Tab into the footer
+	// from the diff still scrolls first (dd-daq.76); keys within it are put back by the footer.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
@@ -3450,7 +3450,9 @@
 <svelte:window onkeydown={onKey} />
 
 <style>
-	/* Always on the screen, so never scrolled to: see `setScrollPadding`. */
+	/* Always on the screen, so never scrolled to: see `setScrollPadding`. A scroller in the
+	   bars gives the room back only while it is taller than the bars, which it is but in a
+	   very short window with the search open. */
 	:global(:is(header.delve, [data-sections-bar], [role='search']) *) {
 		scroll-margin-top: calc(-1 * var(--bars-height));
 		scroll-padding-top: var(--bars-height);
