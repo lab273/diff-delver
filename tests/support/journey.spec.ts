@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { startJourney, whatCovers, type Journey } from './journey.ts';
+import { fontsNotBundled, startJourney, whatCovers, type Journey } from './journey.ts';
 import { makeJourneyWorld } from './journey-world.ts';
 
 const FONTS = join(import.meta.dirname, '..', '..', 'node_modules', '@fontsource');
@@ -380,6 +380,48 @@ test.describe('the journey helper finds text drawn in a font that is not bundled
 			pageWith('<h1>Fonts</h1><button type="button">Go</button>', 'button { font: revert; }')
 		);
 		await expect(journey.step('Default button')).rejects.toThrow(/<button>/);
+	});
+
+	// The page draws an element again after the check has found it and before it
+	// asks the element's font, as an app may while a step is checked.
+	const drawnAgain = (page: Page, font: string) => async (attempt: number) => {
+		if (attempt === 1) {
+			await page.evaluate((family) => {
+				const old = document.querySelector('#again');
+				const again = document.createElement('p');
+				again.id = 'again';
+				again.textContent = 'Drawn again';
+				if (family !== '') again.style.fontFamily = family;
+				old?.replaceWith(again);
+			}, font);
+		}
+	};
+
+	test('reads the page again when an element it found is drawn again', async ({
+		planted,
+		page
+	}) => {
+		await planted(pageWith('<h1>Fonts</h1><p id="again">Drawn once</p>'));
+		expect(await fontsNotBundled(page, { afterCollecting: drawnAgain(page, '') })).toEqual([]);
+	});
+
+	test('fails on an element drawn again in a font that is not bundled', async ({
+		planted,
+		page
+	}) => {
+		await planted(pageWith('<h1>Fonts</h1><p id="again">Drawn once</p>'));
+		const problems = await fontsNotBundled(page, {
+			afterCollecting: drawnAgain(page, 'Georgia, serif')
+		});
+		expect(problems.join('\n')).toMatch(/<p>.*drawn in an installed font/);
+	});
+
+	test('fails on a page that goes on drawing its elements again', async ({ planted, page }) => {
+		await planted(pageWith('<h1>Fonts</h1><p id="again">Drawn once</p>'));
+		const always = drawnAgain(page, '');
+		await expect(fontsNotBundled(page, { afterCollecting: async () => always(1) })).rejects.toThrow(
+			'went on changing'
+		);
 	});
 
 	test('fails on a character no bundled face covers, in a field', async ({ planted }) => {

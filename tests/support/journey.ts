@@ -55,6 +55,7 @@ import { dirname, join } from 'node:path';
 import {
 	expect,
 	test as base,
+	type CDPSession,
 	type JSHandle,
 	type Locator,
 	type Page,
@@ -454,104 +455,149 @@ async function settle(page: Page): Promise<void> {
  * bundled. The walk goes into shadow roots, the browser's own included (where a
  * field's value and placeholder, a text area's text and a select's choice are
  * drawn), into same-origin frames, and through SVG. What it cannot see is text
- * painted on a canvas: that is pixels, with no font to ask about.
+ * painted on a canvas: that is pixels, with no font to ask about. An element
+ * gone before its font is asked about, as when the page draws it again meanwhile,
+ * makes it read the whole page again, a few times at most.
  */
-async function fontsNotBundled(page: Page): Promise<readonly string[]> {
+export async function fontsNotBundled(
+	page: Page,
+	hooks: FontCheckHooks = {}
+): Promise<readonly string[]> {
 	const cdp = await page.context().newCDPSession(page);
 	try {
 		await cdp.send('DOM.enable');
 		await cdp.send('CSS.enable');
-		const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
-		type Node = typeof root;
-		interface WithText {
-			readonly node: Node;
-			/** The element a person sees: the <input>, not the browser's <div> inside it. */
-			readonly host: Node;
-			/** Inside a shadow root the browser made for a form control. */
-			readonly inControl: boolean;
-			readonly text: string;
-		}
-		const withText: WithText[] = [];
-		const visit = (node: Node, inHead: boolean, host: Node | undefined): void => {
-			const head = inHead || node.nodeName === 'HEAD';
-			const text = (node.children ?? [])
-				.filter((child) => child.nodeType === 3)
-				.map((child) => child.nodeValue)
-				.join('');
-			if (!head && node.nodeType === 1 && text.trim() !== '') {
-				withText.push({ node, host: host ?? node, inControl: host !== undefined, text });
-			}
-			const inner = [
-				...(node.children ?? []),
-				...(node.pseudoElements ?? []),
-				...(node.contentDocument === undefined ? [] : [node.contentDocument])
-			];
-			for (const child of inner) visit(child, head, host);
-			for (const shadow of node.shadowRoots ?? []) {
-				visit(shadow, head, shadow.shadowRootType === 'user-agent' ? (host ?? node) : host);
-			}
-		};
-		visit(root, false, undefined);
-
-		// Which font draws a character depends only on the element's font settings and
-		// the character, so one element is asked about for each pair of the two that
-		// appears, not every element: on a long page, a few dozen instead of thousands.
-		// One snapshot gives every element's font settings; it leaves out the
-		// browser's own shadow roots, so text inside a form control is always asked about.
-		const snapshot = await cdp.send('DOMSnapshot.captureSnapshot', {
-			computedStyles: ['font-family', 'font-style', 'font-weight', 'font-stretch']
-		});
-		const settings = new Map<number, string>();
-		for (const doc of snapshot.documents) {
-			const ids = doc.nodes.backendNodeId ?? [];
-			doc.layout.nodeIndex.forEach((nodeIndex, layoutIndex) => {
-				const id = ids[nodeIndex];
-				const styles = doc.layout.styles[layoutIndex] ?? [];
-				if (id !== undefined) {
-					settings.set(id, styles.map((index) => snapshot.strings[index] ?? '').join('|'));
-				}
+		for (let attempt = 1; ; attempt += 1) {
+			const problems = await fontsNotBundledOnce(cdp, async () => {
+				await hooks.afterCollecting?.(attempt);
 			});
-		}
-		const seen = new Set<string>();
-		const asked = withText.filter(({ node, inControl, text }) => {
-			const key = settings.get(node.backendNodeId);
-			if (inControl || key === undefined) return true;
-			let added = false;
-			for (const char of text) {
-				if (/\s/.test(char)) continue;
-				const pair = `${key}\u0000${char}`;
-				if (seen.has(pair)) continue;
-				seen.add(pair);
-				added = true;
-			}
-			return added;
-		});
-
-		const problems: string[] = [];
-		// Every question is sent at once and answered in one go, not one round trip each.
-		const answers = await Promise.all(
-			asked.map(({ node }) => cdp.send('CSS.getPlatformFontsForNode', { nodeId: node.nodeId }))
-		);
-		for (const [index, { fonts }] of answers.entries()) {
-			const host = asked[index]?.host;
-			if (host === undefined) continue;
-			for (const font of fonts) {
-				if (!font.isCustomFont || !BUNDLED_FACES.includes(font.familyName)) {
-					problems.push(
-						`<${host.localName}> has ${String(font.glyphCount)} character(s) drawn in an ` +
-							`installed font ("${font.familyName}"), not in one of the app's web fonts. ` +
-							`Give it a font-family of ${BUNDLED_FONTS.map((f) => `'${f}'`).join(' or ')}` +
-							(FORM_CONTROLS.includes(host.localName)
-								? `, or font: inherit, as src/app.css does for every form control.`
-								: '.')
-					);
-				}
+			if (problems !== 'changed') return problems;
+			if (attempt === FONT_CHECK_ATTEMPTS) {
+				throw new Error(
+					`The page went on changing while its fonts were checked: an element was gone ` +
+						`before its font could be asked about, ${String(FONT_CHECK_ATTEMPTS)} times. ` +
+						'Let the step wait until the page has stopped changing.'
+				);
 			}
 		}
-		return [...new Set(problems)];
 	} finally {
 		await cdp.detach();
 	}
+}
+
+/** How many times the font check reads the page again when an element it found is gone. */
+const FONT_CHECK_ATTEMPTS = 5;
+
+/** For the helper's own tests: something done between finding the elements and asking about them. */
+export interface FontCheckHooks {
+	readonly afterCollecting?: (attempt: number) => Promise<void>;
+}
+
+/**
+ * One reading of the page's fonts, or `changed` when an element it found was
+ * gone before its font could be asked about, as when the page draws it again.
+ * Then nothing it found is trusted: the element's replacement is drawn too, and
+ * may be the only one of its font and characters, so the whole page is read again.
+ */
+async function fontsNotBundledOnce(
+	cdp: CDPSession,
+	afterCollecting: () => Promise<void>
+): Promise<readonly string[] | 'changed'> {
+	const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+	type Node = typeof root;
+	interface WithText {
+		readonly node: Node;
+		/** The element a person sees: the <input>, not the browser's <div> inside it. */
+		readonly host: Node;
+		/** Inside a shadow root the browser made for a form control. */
+		readonly inControl: boolean;
+		readonly text: string;
+	}
+	const withText: WithText[] = [];
+	const visit = (node: Node, inHead: boolean, host: Node | undefined): void => {
+		const head = inHead || node.nodeName === 'HEAD';
+		const text = (node.children ?? [])
+			.filter((child) => child.nodeType === 3)
+			.map((child) => child.nodeValue)
+			.join('');
+		if (!head && node.nodeType === 1 && text.trim() !== '') {
+			withText.push({ node, host: host ?? node, inControl: host !== undefined, text });
+		}
+		const inner = [
+			...(node.children ?? []),
+			...(node.pseudoElements ?? []),
+			...(node.contentDocument === undefined ? [] : [node.contentDocument])
+		];
+		for (const child of inner) visit(child, head, host);
+		for (const shadow of node.shadowRoots ?? []) {
+			visit(shadow, head, shadow.shadowRootType === 'user-agent' ? (host ?? node) : host);
+		}
+	};
+	visit(root, false, undefined);
+
+	// Which font draws a character depends only on the element's font settings and
+	// the character, so one element is asked about for each pair of the two that
+	// appears, not every element: on a long page, a few dozen instead of thousands.
+	// One snapshot gives every element's font settings; it leaves out the
+	// browser's own shadow roots, so text inside a form control is always asked about.
+	const snapshot = await cdp.send('DOMSnapshot.captureSnapshot', {
+		computedStyles: ['font-family', 'font-style', 'font-weight', 'font-stretch']
+	});
+	const settings = new Map<number, string>();
+	for (const doc of snapshot.documents) {
+		const ids = doc.nodes.backendNodeId ?? [];
+		doc.layout.nodeIndex.forEach((nodeIndex, layoutIndex) => {
+			const id = ids[nodeIndex];
+			const styles = doc.layout.styles[layoutIndex] ?? [];
+			if (id !== undefined) {
+				settings.set(id, styles.map((index) => snapshot.strings[index] ?? '').join('|'));
+			}
+		});
+	}
+	const seen = new Set<string>();
+	const asked = withText.filter(({ node, inControl, text }) => {
+		const key = settings.get(node.backendNodeId);
+		if (inControl || key === undefined) return true;
+		let added = false;
+		for (const char of text) {
+			if (/\s/.test(char)) continue;
+			const pair = `${key}\u0000${char}`;
+			if (seen.has(pair)) continue;
+			seen.add(pair);
+			added = true;
+		}
+		return added;
+	});
+
+	await afterCollecting();
+	const problems: string[] = [];
+	// Every question is sent at once and answered in one go, not one round trip each.
+	const answers = await Promise.allSettled(
+		asked.map(({ node }) => cdp.send('CSS.getPlatformFontsForNode', { nodeId: node.nodeId }))
+	);
+	for (const answer of answers) {
+		if (answer.status === 'rejected') {
+			if (String(answer.reason).includes('Could not find node with given id')) return 'changed';
+			throw answer.reason;
+		}
+	}
+	for (const [index, answer] of answers.entries()) {
+		const host = asked[index]?.host;
+		if (host === undefined || answer.status === 'rejected') continue;
+		for (const font of answer.value.fonts) {
+			if (!font.isCustomFont || !BUNDLED_FACES.includes(font.familyName)) {
+				problems.push(
+					`<${host.localName}> has ${String(font.glyphCount)} character(s) drawn in an ` +
+						`installed font ("${font.familyName}"), not in one of the app's web fonts. ` +
+						`Give it a font-family of ${BUNDLED_FONTS.map((f) => `'${f}'`).join(' or ')}` +
+						(FORM_CONTROLS.includes(host.localName)
+							? `, or font: inherit, as src/app.css does for every form control.`
+							: '.')
+				);
+			}
+		}
+	}
+	return [...new Set(problems)];
 }
 
 /** Elements the browser draws with its own font unless told to inherit the page's. */
