@@ -40,7 +40,8 @@ import { parseTimestamp } from '../../src/lib/core/timestamp.tiny.ts';
 import { parseAccountId } from '../../src/lib/core/account-id.tiny.ts';
 import {
 	describeTailnetChange,
-	describeTailnetState
+	describeTailnetState,
+	TAILNET_RETRY_EVERY_MS
 } from '../../src/lib/core/tailscale/tailnet-state.ts';
 import {
 	chooseOutcome,
@@ -52,6 +53,7 @@ import { loadAppHandler, type AppHandler } from '../../src/lib/server/daemon/app
 import {
 	describeDaemonStartError,
 	entryAddress,
+	LOCK_CHECK_EVERY_MS,
 	startDaemon,
 	type RunningDaemon
 } from '../../src/lib/server/daemon/daemon.ts';
@@ -63,7 +65,7 @@ import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
 import { startGitHubStandIn, STAND_IN_TOKEN, type StandInPull } from './github-stand-in.ts';
-import { tailscaleStandInIn } from './tailscale-stand-in-core.ts';
+import { tailscaleStandInIn, type StandInState } from './tailscale-stand-in-core.ts';
 import {
 	buildShopUpstream,
 	DISCOUNT_PULL,
@@ -842,6 +844,18 @@ export interface JourneyWorld {
 	 * device's requests on to it, as Tailscale does; undefined when it does not.
 	 */
 	onTailnet(): Promise<{ readonly address: string; readonly through: string } | undefined>;
+	/**
+	 * Changes what the journey's stand-in `tailscale` says from now on, as when
+	 * the person signs out of Tailscale: for a test of what the page says
+	 * while diff delver cannot serve on the tailnet.
+	 */
+	setTailscale(changes: Partial<StandInState>): Promise<void>;
+	/**
+	 * Moves the daemon's clock on by a minute and runs its repeating check
+	 * now, so it looks at Tailscale again as it does every minute, and waits
+	 * until that is done: for a test, never a journey, whose clock stays put.
+	 */
+	tailnetLooksAgain(): Promise<void>;
 	/** Stops the daemon and removes the journey's folder. */
 	close(): Promise<void>;
 }
@@ -875,9 +889,20 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		stopLeftServes.push(stop)
 	);
 	const account = parseAccountId(process.getuid?.() ?? -1);
+	const clock = settableClock(time.value);
+	// The daemon's repeating check, run as a daemon runs it, and on demand by tailnetLooksAgain.
+	let check: (() => Promise<void>) | undefined;
 	const started = await startDaemon({
 		dataDirectory: absolutePath(join(dir, 'data')),
-		clock: settableClock(time.value),
+		clock,
+		repeat: (repeated) => {
+			check = repeated;
+			const timer = setInterval(() => void repeated(), LOCK_CHECK_EVERY_MS);
+			timer.unref();
+			return () => {
+				clearInterval(timer);
+			};
+		},
 		ids: sequentialIds(),
 		version: version.value,
 		build: {
@@ -1083,6 +1108,12 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 			const serve = (await tailscale.serves())[0];
 			if (serve === undefined) return undefined;
 			return { address: state.address, through: `http://127.0.0.1:${String(serve.reachedAt)}` };
+		},
+		setTailscale: (changes) => tailscale.set(changes),
+		async tailnetLooksAgain() {
+			clock.advance(TAILNET_RETRY_EVERY_MS);
+			await check?.();
+			await daemon.tailnet.settled();
 		},
 		async close() {
 			await daemon.stop();
