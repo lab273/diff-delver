@@ -9,6 +9,8 @@ import {
 	describeRepositorySearch,
 	GrepRecordCount,
 	grepPathspec,
+	MOST_PATHSPEC_CHARACTERS,
+	pathspecBatches,
 	readGrepOutput,
 	shownMatchLine,
 	SHOWN_LINE_CHARACTERS
@@ -225,6 +227,9 @@ describe('what the search box says', () => {
 		expect(describeRepositorySearch({ lines: 500, files: 12, stopped: 'lines' })).toBe(
 			'Showing the first 500 matching lines, in 12 files. Search for something longer to see fewer.'
 		);
+		expect(describeRepositorySearch({ lines: 1, files: 1, stopped: 'lines' })).toBe(
+			'Showing the first 1 matching line, in 1 file. Search for something longer to see fewer.'
+		);
 		expect(describeRepositorySearch({ lines: 37, files: 4, stopped: 'time' })).toBe(
 			'Stopped after 5 seconds: showing the 37 matching lines found by then, in 4 files.'
 		);
@@ -239,5 +244,19 @@ describe('a pathspec for one file', () => {
 		expect(grepPathspec(path('src/a.ts'))).toBe(':(glob)src/a.ts');
 		expect(grepPathspec(path('a*b?[c]\\d'))).toBe(':(glob)a\\*b\\?\\[c\\]\\\\d');
 		expect(grepPathspec(path('odd\uDCFF.txt'))).toBe(':(glob)odd?.txt');
+	});
+
+	it('splits many files into batches short enough for one command line, keeping their order', () => {
+		const paths = Array.from({ length: 5000 }, (_, i) => path(`vendor/lib/file-${String(i)}.js`));
+		const batches = pathspecBatches(paths);
+		expect(batches.length).toBeGreaterThan(1);
+		expect(batches.flat()).toEqual(paths);
+		for (const batch of batches) {
+			const length = batch.reduce((sum, p) => sum + grepPathspec(p).length, 0);
+			expect(length).toBeLessThanOrEqual(MOST_PATHSPEC_CHARACTERS);
+		}
+		expect(pathspecBatches([])).toEqual([]);
+		const huge = path('x'.repeat(MOST_PATHSPEC_CHARACTERS + 1));
+		expect(pathspecBatches([paths[0] ?? huge, huge])).toEqual([[paths[0]], [huge]]);
 	});
 });

@@ -144,6 +144,38 @@ describe('searching the whole repository', () => {
 		}
 	});
 
+	it('searches the files of a large deleted folder a batch at a time, whatever their names', async () => {
+		const repo = await emptyRepo();
+		const count = 3000;
+		const names = Array.from(
+			{ length: count },
+			(_, i) => `vendor/some-library/dist/module-${String(i).padStart(4, '0')}.js`
+		);
+		await Promise.all(names.map((name, i) => repo.write(name, `module ${String(i)}\n`)));
+		await repo.write(names[count - 1] ?? '', 'the last needle\n');
+		await repo.write('vendor/a*b[1]\\c?.txt', 'a needle in a glob\n');
+		await repo.writeRaw(
+			Buffer.from([...Buffer.from('vendor/odd'), 0xff, ...Buffer.from('.txt')]),
+			'a needle in odd bytes\n'
+		);
+		await repo.write('kept.txt', 'a needle kept\n');
+		await repo.commit('first');
+		await repo.remove('vendor');
+		const { service, id } = await opened(repo);
+		try {
+			const found = value(await service.searchRepository(id, FIRST, text('needle'), false));
+			expect(found.stopped).toBeUndefined();
+			expect(found.files.map((f) => [escapedRepoPath(f.path), f.side, f.lines.length])).toEqual([
+				['kept.txt', 'new', 1],
+				['vendor/a*b[1]\\\\c?.txt', 'old', 1],
+				['vendor/odd\\xFF.txt', 'old', 1],
+				[names[count - 1], 'old', 1]
+			]);
+		} finally {
+			service.close();
+		}
+	});
+
 	it('says the saved copy is gone when the store is', async () => {
 		const repo = await emptyRepo();
 		await repo.write('a.txt', 'one\n');

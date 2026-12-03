@@ -33,6 +33,7 @@ import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import {
 	byFile,
 	MOST_MATCHING_LINES,
+	pathspecBatches,
 	MOST_OUTPUT_BYTES,
 	SEARCH_TIME_LIMIT_SECONDS,
 	shownMatchLine,
@@ -3582,11 +3583,14 @@ export class ReportService {
 			(line) => ({ path: line.path, side: 'new', line })
 		);
 		let stopped = head.value.stopped;
-		const left = MOST_MATCHING_LINES - found.length;
-		if (stopped === undefined && deleted.length > 0 && left > 0) {
+		// A batch of deleted files at a time, so a large deleted folder never makes too long a command line.
+		for (const batch of pathspecBatches(deleted)) {
+			if (stopped !== undefined) break;
+			// With none left, git still says whether there was one more, so the search is said to be cut short.
+			const left = MOST_MATCHING_LINES - found.length;
 			const base = await grepSnapshot(snapshot.value, 'old', {
 				...request,
-				paths: deleted,
+				paths: batch,
 				mostLines: left,
 				timeLimitMs: Math.max(0, timeLimitMs - (performance.now() - began))
 			});

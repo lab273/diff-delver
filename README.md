@@ -67,7 +67,8 @@ On the page you can:
 - **Finish and copy** your comments and flags as a review: it goes on the clipboard,
   written for an agent, with the code each comment is on. Paste it to your agent, or ask your
   agent to act on your review in diff delver, and it reads the same review.
-- **Search** the whole diff (`/`), including files that are closed.
+- **Search** the whole diff (`/`), including files that are closed, or the whole repository
+  as this Delve has it, and open a line found there.
 - **Open file** (`t`) to find a filename and read it as of this Delve, before or after the changes.
 - **See every key** with `?`. Everything works from the keyboard.
 

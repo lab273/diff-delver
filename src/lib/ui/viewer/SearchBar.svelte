@@ -13,13 +13,14 @@
 	It searches the diff, or, chosen under the box, the whole repository as the
 	version shown has it. Then the matching lines are listed under it, by file,
 	each a button that opens the file at that line; Enter or the down arrow in
-	the box goes to the first, and the arrow keys, Home and End move among them.
+	the box goes to the first, once the search has its answer, and the arrow
+	keys, Home and End move among them. The list is one stop for Tab.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
-	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import { drawLine } from './draw-line.ts';
 	import type { DiffSearch, SearchScope } from './search.svelte.ts';
@@ -52,6 +53,25 @@
 	const label = $derived(inRepository ? 'Search the whole repository' : 'Search the diff');
 	const repositoryFound = $derived(search.repository.found);
 	let results: HTMLElement | undefined = $state();
+	/**
+	 * The matching line Tab stops at in the list, the one last moved to or the
+	 * first: the list is one stop for Tab, and the arrow keys move within it.
+	 */
+	let lastResult: string | undefined = $state();
+	const resultKeys = $derived(
+		repositoryFound.kind === 'found'
+			? repositoryFound.view.files.flatMap((file) =>
+					file.lines.map((line) => resultKey(file.side, file.path, line.number))
+				)
+			: []
+	);
+	const tabStop = $derived(
+		lastResult !== undefined && resultKeys.includes(lastResult) ? lastResult : resultKeys[0]
+	);
+
+	function resultKey(side: Side, path: EscapedPath, line: LineNumber): string {
+		return `${side}:${String(line)}:${path}`;
+	}
 
 	/** The buttons of the matching lines, in order. */
 	function resultButtons(): HTMLButtonElement[] {
@@ -92,7 +112,12 @@
 		if (inRepository) {
 			if (event.key === 'Enter' || event.key === 'ArrowDown') {
 				event.preventDefault();
-				resultButtons()[0]?.focus();
+				const box = event.currentTarget;
+				// Pressed before typing paused, it searches at once and goes to the first line found.
+				void search.repository.settle().then(async () => {
+					await tick();
+					if (document.activeElement === box) resultButtons()[0]?.focus();
+				});
 			}
 			return;
 		}
@@ -254,12 +279,17 @@
 									<button
 										type="button"
 										class="result"
-										aria-label="{shownPath(file.path)}, line {line.number}"
+										tabindex={resultKey(file.side, file.path, line.number) === tabStop ? 0 : -1}
+										onfocus={() => {
+											lastResult = resultKey(file.side, file.path, line.number);
+										}}
 										onclick={() => {
 											onresult(file.path, file.side, line.number);
 										}}
 									>
-										<span class="number">{line.number}</span>
+										<span class="number">
+											<span class="visually-hidden">Line </span>{line.number}
+										</span>
 										<code>
 											{#if line.cutBefore}<span class="cut" aria-hidden="true">…</span>{/if}<span
 												use:drawLine={{

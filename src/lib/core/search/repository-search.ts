@@ -17,7 +17,7 @@ import { repoPathFromBytes } from '../path-bytes.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import { err, ok, type Result } from '../result.ts';
 import type { Side } from '../side.tiny.ts';
-import { countOf, formatCount } from '../viewer/words.ts';
+import { countOf } from '../viewer/words.ts';
 import { findIn, searchedQuery, type TextMatch } from './find-text.ts';
 import type { SearchText } from './search-text.tiny.ts';
 
@@ -244,7 +244,7 @@ export function describeRepositorySearch(found: {
 				? 'No matches in the repository.'
 				: `${countOf(found.lines, 'matching line', 'matching lines')} in ${inFiles}.`;
 		case 'lines':
-			return `Showing the first ${formatCount(found.lines)} matching lines, in ${inFiles}. Search for something longer to see fewer.`;
+			return `Showing the first ${countOf(found.lines, 'matching line', 'matching lines')}, in ${inFiles}. Search for something longer to see fewer.`;
 		case 'time':
 			return found.lines === 0
 				? `Stopped after ${String(SEARCH_TIME_LIMIT_SECONDS)} seconds with no matches found yet. Search for something longer, or try again.`
@@ -273,4 +273,35 @@ export function grepPathspec(path: RepoPath): string {
 		else spec += character;
 	}
 	return spec;
+}
+
+/**
+ * The most characters of pathspecs given to one `git grep`, well under
+ * Linux's limit on a command line (and on one argument) whatever the bytes
+ * of each character, so a diff that deletes a large folder is searched a
+ * batch at a time instead of failing.
+ */
+export const MOST_PATHSPEC_CHARACTERS = 32 * 1024;
+
+/**
+ * Files split into batches whose pathspecs (`grepPathspec`) come to at most
+ * `MOST_PATHSPEC_CHARACTERS`, in their order; a file whose pathspec alone is
+ * longer is a batch of its own.
+ */
+export function pathspecBatches(paths: readonly RepoPath[]): RepoPath[][] {
+	const batches: RepoPath[][] = [];
+	let batch: RepoPath[] = [];
+	let length = 0;
+	for (const path of paths) {
+		const size = grepPathspec(path).length;
+		if (batch.length > 0 && length + size > MOST_PATHSPEC_CHARACTERS) {
+			batches.push(batch);
+			batch = [];
+			length = 0;
+		}
+		batch.push(path);
+		length += size;
+	}
+	if (batch.length > 0) batches.push(batch);
+	return batches;
 }

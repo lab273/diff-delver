@@ -721,7 +721,6 @@ export class DiffSearch {
 		this.current = undefined;
 	}
 
-	/** Closes the search: nothing found, and the page as it was. */
 	/** Searches the diff or the whole repository from now on, for what is in the box. */
 	async choose(scope: SearchScope): Promise<void> {
 		if (scope === this.scope) return;
@@ -729,6 +728,7 @@ export class DiffSearch {
 		await this.search();
 	}
 
+	/** Closes the search: nothing found, and the page as it was. */
 	close(): void {
 		clearTimeout(this.#pause);
 		this.#asked += 1;

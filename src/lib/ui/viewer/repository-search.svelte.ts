@@ -43,6 +43,10 @@ export class RepositorySearch {
 	readonly #target: RepositorySearchTarget;
 	found = $state<RepositoryFound>({ kind: 'none' });
 	#pause: ReturnType<typeof setTimeout> | undefined;
+	/** What is to be searched once typing pauses, while it has not been. */
+	#waiting: { readonly text: string; readonly matchCase: boolean } | undefined;
+	/** The search under way, if one is. */
+	#searching: Promise<void> | undefined;
 	#asking: AbortController | undefined;
 
 	/** Takes over what a search of the same version found, as when the page is drawn again. */
@@ -73,17 +77,35 @@ export class RepositorySearch {
 	/** The text in the box changed: the repository is searched once typing pauses. */
 	typed(text: string, matchCase: boolean): void {
 		this.#callOff();
+		this.#waiting = { text, matchCase };
 		this.#pause = setTimeout(() => {
 			void this.search(text, matchCase);
 		}, REPOSITORY_SEARCH_PAUSE_MS);
 	}
 
 	/**
+	 * Searches at once for what is waiting for typing to pause, if anything is,
+	 * and resolves once the search under way, if any, has its answer, as when
+	 * Enter is pressed before the pause is over.
+	 */
+	async settle(): Promise<void> {
+		const waiting = this.#waiting;
+		if (waiting !== undefined) await this.search(waiting.text, waiting.matchCase);
+		else await this.#searching;
+	}
+
+	/**
 	 * Searches the repository for `text`, at once; what was found for the same
 	 * text and case in this version is kept. Empty text finds nothing.
 	 */
-	async search(text: string, matchCase: boolean): Promise<void> {
+	search(text: string, matchCase: boolean): Promise<void> {
 		this.#callOff();
+		const searching = this.#search(text, matchCase);
+		this.#searching = searching;
+		return searching;
+	}
+
+	async #search(text: string, matchCase: boolean): Promise<void> {
 		if (text === '') {
 			this.found = { kind: 'none' };
 			return;
@@ -119,6 +141,8 @@ export class RepositorySearch {
 	/** Calls off a search under way, or about to be made, keeping what was found. */
 	#callOff(): void {
 		clearTimeout(this.#pause);
+		this.#waiting = undefined;
+		this.#searching = undefined;
 		this.#asking?.abort();
 		this.#asking = undefined;
 	}

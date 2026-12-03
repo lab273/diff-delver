@@ -1085,8 +1085,15 @@ yet.
   changed files first. Read a file before or after the changes (those words, as on
   every line), jump from a
   marked line to its change in the diff, or use Back to resume reading.
-- Search the tree (`git grep` against the snapshot). Jump from an identifier to its
-  other occurrences. Proper symbol navigation is out of v1.
+- **Search in** under the search box chooses This diff or Whole repository. The
+  whole repository is the version shown as diff delver saved it: every file of
+  its head, and the files the diff deletes. It is plain text, matching case only
+  when asked. The lines found are listed by file, each line shortened to about
+  200 characters around its match, with the match marked. Choosing one opens the
+  file at that line, as Open file does, and Back returns to the list. It shows at
+  most 500 matching lines and stops after 5 seconds, and says so when either
+  happens. Jump from an identifier to its other occurrences. Proper symbol
+  navigation is out of v1.
 - Non-diff lines can be selected, commented on and flagged like any other.
 - Drag in the gutter to select a range, then comment, flag or raise a request.
 - Keyboard: next and previous slice, tick, comment, flag, expand, toggle tests,
@@ -1550,7 +1557,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J13 | Visual changes | compare a changed image in each mode and see a snapshot image beside its test |
 | J14 | Agent notes | hide all notes, dismiss one, promote one into the review |
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
-| J16 | Reading and finding | read code coloured by language or plain, in one column or side by side, with white-space changes hidden, search the whole diff, move from match to match, and open changed and unchanged files by name; a long title cut short in the full bar, which draws in as they scroll down or move to the next file and opens out as they scroll up |
+| J16 | Reading and finding | read code coloured by language or plain, in one column or side by side, with white-space changes hidden, search the whole diff, move from match to match, search the whole repository and open a line found there, and open changed and unchanged files by name; a long title cut short in the full bar, which draws in as they scroll down or move to the next file and opens out as they scroll up |
 | J17 | Choose commits to review | open the choose page for a repository, see its branches and commits with their times and sizes, pick a run of commits or a whole branch with the keyboard, open it, and see when the repository last fetched and whether origin has moved on |
 | J18 | Draft comments | open a Delve from an agent's link and turn comments on in one press, comment on a line or a run of lines from the line itself, see each comment at its lines and in a list that goes to it, edit and delete one, and keep what was typed through a refused save and an update |
 | J19 | Move between Delves | go from a Delve to another through the panel that lists the others, open the choose page for the Delve's repository from the panel and open a branch there, and reach the list from the header, where each repository offers the same way to open something new, with no terminal |

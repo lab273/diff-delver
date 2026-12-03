@@ -283,8 +283,11 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 			child.stdout.destroy();
 			child.kill('SIGKILL');
 		};
+		// No time left at all: stopped at once, so its first output can never come before the timer.
+		const noTime = command.timeLimitMs !== undefined && command.timeLimitMs <= 0;
+		if (noTime) stopNow('time');
 		const limit =
-			command.timeLimitMs === undefined
+			command.timeLimitMs === undefined || noTime
 				? undefined
 				: setTimeout(() => {
 						if (child.exitCode === null && !enough) stopNow('time');

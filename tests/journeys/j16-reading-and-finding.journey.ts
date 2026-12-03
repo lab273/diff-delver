@@ -513,7 +513,7 @@ test.describe('J16 Reading and finding', () => {
 		await journey.expectText(foundInRepository, '44 matching lines in 4 files.');
 		const formatPrice = journey
 			.within(journey.byRole('region', { name: 'Matching lines' }))
-			.byRole('button', { name: 'src/format-price.ts, line 1' });
+			.byRole('button', { name: 'Line 1 export const formatPrice' });
 		await journey.expectVisible(formatPrice);
 		await journey.step('A search of the whole repository');
 		await journey.press('/');
