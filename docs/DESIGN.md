@@ -1506,10 +1506,15 @@ A page seen from the tailnet never offers to turn comments on, since it can
 already write them, and never offers to open a window, which would appear on
 the other machine. Links in an agent's answers stay addresses on the machine.
 
-**Where the address is shown.** While it is on, the list of Delves and a
-Delve's More menu have **Open on another device**, which shows the address of
-the page being read, to type on the other device, and copies it. The header, and
-a Delve's bar, say "On your tailnet" quietly beside the build.
+**Where the address is shown.** While it is on, the list of Delves, on a line
+of its own, and a Delve's More menu have **Open on another device**, which shows
+the address of the page being read, to type on the other device, and copies it.
+The header, and a Delve's bar, say "On your tailnet" quietly beside the build,
+or "Not on your tailnet" when it is on but cannot serve there; either opens the
+same dialog, which gives the address, or why it cannot serve and how to turn it
+off, so the reason is never only in a tooltip. On a phone the header keeps this
+and puts away the build; a Delve's bar puts both away, and its More menu says
+it instead.
 
 ## 10. User journeys
 
