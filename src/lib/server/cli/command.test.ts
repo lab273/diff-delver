@@ -74,6 +74,33 @@ function run(
 	});
 }
 
+/**
+ * Runs the command with the reader of one of its output streams closed at
+ * once, giving its status and what it wrote to the other.
+ */
+function runWithClosed(
+	closed: 'stdout' | 'stderr',
+	args: readonly string[],
+	cwd: string,
+	who: Reviewer
+): Promise<{ code: number | null; other: string }> {
+	return new Promise((resolve) => {
+		const child = spawn(process.execPath, [BUILT_COMMAND, ...args], {
+			cwd,
+			env: environment(who),
+			stdio: ['ignore', 'pipe', 'pipe']
+		});
+		const other = closed === 'stdout' ? child.stderr : child.stdout;
+		(closed === 'stdout' ? child.stdout : child.stderr).destroy();
+		let written = '';
+		other.setEncoding('utf8');
+		other.on('data', (chunk: string) => (written += chunk));
+		child.on('close', (code) => {
+			resolve({ code, other: written });
+		});
+	});
+}
+
 /** Stops the daemon of `dataDirectory` when the test finishes, as `diff-delver stop` does. */
 function stopAfterwards(dataDirectory: string, who: Reviewer): void {
 	onTestFinished(async () => {
@@ -339,6 +366,16 @@ describe('the diff-delver command', () => {
 		const extra = await run(['choose', 'main'], repo.dir, who);
 		expect(extra.code).toBe(2);
 		expect(extra.stderr).toMatch(/^diff-delver choose did not expect "main" after it/);
+	});
+
+	it('ends quietly when what reads its output stops reading, as head does', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		// Each stream's reader closed before the command writes a word to it.
+		const help = await runWithClosed('stdout', ['--help'], repo.dir, who);
+		expect(help).toEqual({ code: 0, other: '' });
+		const wrong = await runWithClosed('stderr', ['frobnicate'], repo.dir, who);
+		expect(wrong).toEqual({ code: 2, other: '' });
 	});
 
 	it('uses the instance named after its worktree when built in a linked one, and the default instance when asked', async () => {
