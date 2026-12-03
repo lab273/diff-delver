@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { actsOnRepeat, isFindKey, SHORTCUTS, shortcutOf, type KeyPress } from './keys.ts';
+import {
+	actsOnRepeat,
+	HeldShortcut,
+	isFindKey,
+	SHORTCUTS,
+	shortcutOf,
+	type KeyPress
+} from './keys.ts';
 
 function press(
 	key: string,
@@ -17,6 +24,28 @@ describe('the diff page’s shortcuts', () => {
 		expect(actsOnRepeat('mark-reviewed')).toBe(false);
 		expect(actsOnRepeat('toggle-open')).toBe(false);
 		expect(actsOnRepeat('help')).toBe(false);
+	});
+
+	it('drop the repeats of a held key in the field it opened, until it is let go', () => {
+		const field = { tagName: 'INPUT', type: 'search' };
+		const held = new HeldShortcut();
+		expect(held.drops({ key: '/', target: field, repeat: true })).toBe(false);
+		held.done('/');
+		expect(held.drops({ key: '/', target: field, repeat: true })).toBe(true);
+		expect(held.drops({ key: '/', target: field, repeat: true })).toBe(true);
+		held.released('/');
+		expect(held.drops({ key: '/', target: field, repeat: true })).toBe(false);
+
+		// Another key lets it go, and a key held to move is repeated, not dropped.
+		held.done('v');
+		expect(held.drops({ key: 'x', target: field, repeat: false })).toBe(false);
+		expect(held.drops({ key: 'v', target: field, repeat: true })).toBe(false);
+		held.done('j');
+		expect(held.drops({ key: 'j', target: { tagName: 'BUTTON' }, repeat: true })).toBe(false);
+		expect(held.drops({ key: 'j', target: field, repeat: true })).toBe(true);
+		// A fresh press of the same key, as after a let-go the page did not see, is typed.
+		expect(held.drops({ key: 'j', target: field, repeat: false })).toBe(false);
+		expect(held.drops({ key: 'j', target: field, repeat: true })).toBe(false);
 	});
 
 	it('maps the keys people know to what the page does', () => {

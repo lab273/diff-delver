@@ -79,7 +79,13 @@
 	import Part from '#lib/ui/viewer/Part.svelte';
 	import TickRefused from '#lib/ui/viewer/TickRefused.svelte';
 	import Shortcuts from '#lib/ui/viewer/Shortcuts.svelte';
-	import { actsOnRepeat, isFindKey, shortcutOf, type KeyPress } from '#lib/ui/viewer/keys.ts';
+	import {
+		actsOnRepeat,
+		HeldShortcut,
+		isFindKey,
+		shortcutOf,
+		type KeyPress
+	} from '#lib/ui/viewer/keys.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
 	import type { CurrentMatch, SearchScope } from '#lib/ui/viewer/search.svelte.ts';
 	import {
@@ -2426,7 +2432,14 @@
 		'overall-review'
 	]);
 
+	/** The shortcut whose key is held down, so its repeats are not typed into the field it opened. */
+	const heldShortcut = new HeldShortcut();
+
 	function onKey(event: KeyboardEvent): void {
+		if (heldShortcut.drops({ ...keyPress(event), repeat: event.repeat })) {
+			event.preventDefault();
+			return;
+		}
 		if (viewer === undefined || dialogOpen()) return;
 		const target = event.target instanceof HTMLElement ? event.target : null;
 		if (isFindKey(event, target?.id === SEARCH_INPUT)) {
@@ -2438,6 +2451,7 @@
 		if (action === undefined) return;
 		event.preventDefault();
 		if (event.repeat && !actsOnRepeat(action)) return;
+		if (!event.repeat) heldShortcut.done(event.key);
 		const at = action === 'toggle-open' || action === 'whole-file' ? currentPart() : undefined;
 		const state = at === undefined ? undefined : viewer.parts[at];
 		if (viewer.asOf !== undefined && CHANGES.has(action)) {
@@ -3482,7 +3496,12 @@
 	<DelveDetails bind:open={detailsOpen} {summary} now={page.now} status={checked} {build} />
 {/if}
 
-<svelte:window onkeydown={onKey} />
+<svelte:window
+	onkeydown={onKey}
+	onkeyup={(event: KeyboardEvent) => {
+		heldShortcut.released(event.key);
+	}}
+/>
 
 <style>
 	/* Always on the screen, so never scrolled to: see `setScrollPadding`. A scroller in the

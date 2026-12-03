@@ -228,7 +228,7 @@ const REPEATED: ReadonlySet<KeyAction> = new Set(['next-part', 'previous-part', 
  * moving does: no other shortcut acts on a repeat, so holding `r` marks one
  * file, not a file for each repeat, and holding `o` does not open and close a
  * file over and over. A key that puts the focus in a field, as `/`, `v` and
- * `t` do, may still type its repeats there.
+ * `t` do, does not type its repeats there either (`HeldShortcut`).
  */
 export function actsOnRepeat(action: KeyAction): boolean {
 	return REPEATED.has(action);
@@ -239,4 +239,35 @@ export function shortcutOf(press: KeyPress): KeyAction | undefined {
 	if (press.ctrlKey || press.altKey || press.metaKey) return undefined;
 	if (inField(press.target)) return undefined;
 	return BY_KEY.get(press.key);
+}
+
+/**
+ * The key of the shortcut last done, while it is held down. A shortcut that
+ * puts the focus in a field, as `/`, `v`, `t`, `c` and `q` do, would otherwise
+ * have the presses its held key repeats typed there, since in a field the key
+ * is no longer a shortcut: those are dropped, until the key is let go or
+ * another is pressed.
+ */
+export class HeldShortcut {
+	#key: string | undefined;
+
+	/** A shortcut was done on a press, not a repeat, of `key`. */
+	done(key: string): void {
+		this.#key = key;
+	}
+
+	/** Whether a key down is a repeat of the held shortcut's key in a field, to be dropped. */
+	drops(press: Pick<KeyPress, 'key' | 'target'> & { readonly repeat: boolean }): boolean {
+		if (this.#key === undefined) return false;
+		if (!press.repeat || press.key !== this.#key) {
+			this.#key = undefined;
+			return false;
+		}
+		return inField(press.target);
+	}
+
+	/** A key was let go. */
+	released(key: string): void {
+		if (key === this.#key) this.#key = undefined;
+	}
 }
