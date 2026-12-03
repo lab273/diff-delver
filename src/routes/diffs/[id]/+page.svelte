@@ -843,13 +843,23 @@
 		};
 	});
 	/**
-	 * How changed images are compared, the same on every image of the page, and
-	 * kept while the page is open, through updates and regroups.
+	 * How changed images are compared, the same on every image of the page: the
+	 * person's setting, so it lasts across Delves and restarts.
 	 */
-	let imageMode = $state<CompareMode>('side-by-side');
+	const imageMode = $derived<CompareMode>(settings.imageCompare);
+	/** Compares every image of the page in this way at once, and has diff delver remember it. */
 	function setImageMode(mode: CompareMode): void {
-		imageMode = mode;
-		if (viewer !== undefined) viewer.announcement = `Images compared: ${compareModeName(mode)}`;
+		const change: SettingChange = { name: 'image-compare', value: mode };
+		settings = withSetting(settings, change);
+		const said = `Images compared: ${compareModeName(mode)}`;
+		if (viewer !== undefined) viewer.announcement = said;
+		void pageClient()
+			.changeSetting(change)
+			.then((saved) => {
+				if (!saved.ok && settings.imageCompare === mode && viewer !== undefined) {
+					viewer.announcement = `${said}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
+				}
+			});
 	}
 
 	const layout = $derived<Layout>(wide ? settings.layout : 'unified');

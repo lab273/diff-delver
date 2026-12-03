@@ -5,7 +5,8 @@ import { test } from '../support/journey.ts';
 // moved by the arrow keys; in onion skin; and by the pixels that changed, with
 // how many. An image whose size changed, said in words; an SVG, as a picture
 // and as its text; an added and a deleted image, each with its one side.
-// Images are one change each, ticked like any file. Snapshot images beside
+// Images are one change each, ticked like any file. The way chosen is
+// remembered when the page is opened again. Snapshot images beside
 // their tests are still to come.
 test.describe('J13 Visual changes', () => {
 	test('the reviewer compares changed images and ticks them', async ({ journey }) => {
@@ -121,6 +122,16 @@ test.describe('J13 Visual changes', () => {
 		const seal = journey.byRole('article', { name: 'assets/seal.png' });
 		await journey.expectFocused(journey.byRole('button', { name: 'assets/seal.png', exact: true }));
 		for (let n = 0; n < 3; n += 1) await journey.press('i');
+		await journey.expectText(
+			seal,
+			"No pixels changed: the file's bytes are the same before and after."
+		);
+
+		// The way chosen is remembered: the page opened again compares by pixels still.
+		await journey.open(await journey.address());
+		await journey.expectState(journey.within(seal).byRole('button', { name: 'Pixel difference' }), {
+			pressed: true
+		});
 		await journey.expectText(
 			seal,
 			"No pixels changed: the file's bytes are the same before and after."

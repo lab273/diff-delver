@@ -14,6 +14,7 @@ import { parseGitHubReviewAddress } from '#lib/core/github/github-review-address
 import { parsePullRequestAddress } from '#lib/core/github/pull-request-address.tiny.ts';
 import { z } from 'zod';
 import { IMAGE_FORMATS, NOT_IMAGE_KINDS } from '#lib/core/image/image-format.ts';
+import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
 import { FILE_PAGE_LINES, FILE_QUERY_LENGTH } from '#lib/core/viewer/file-reader.ts';
 import { MAX_COMMENT_LENGTH } from '#lib/core/review/draft-comment.ts';
 import { NOTE_LABELS } from '#lib/core/review/agent-note.ts';
@@ -914,6 +915,7 @@ export type RepositorySearchView = z.output<typeof RepositorySearchSchema>;
 /** GET and POST /api/settings: how the person likes diffs shown (`core/settings.ts`). */
 const LayoutSchema = z.enum(['unified', 'side-by-side']);
 const TestsSchema = z.enum(['with-section', 'apart']);
+const CompareModeSchema = z.enum(COMPARE_MODES);
 export const SettingsSchema = z.object({
 	colours: z.boolean(),
 	layout: LayoutSchema,
@@ -923,7 +925,8 @@ export const SettingsSchema = z.object({
 	searchChangedOnly: z.boolean(),
 	searchSkipClosed: z.boolean(),
 	overallReviewOpen: z.boolean(),
-	agentNotes: z.boolean()
+	agentNotes: z.boolean(),
+	imageCompare: CompareModeSchema
 });
 export type SettingsView = z.output<typeof SettingsSchema>;
 
@@ -937,7 +940,8 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('search-changed-only'), value: z.boolean() }),
 	z.object({ name: z.literal('search-skip-closed'), value: z.boolean() }),
 	z.object({ name: z.literal('overall-review-open'), value: z.boolean() }),
-	z.object({ name: z.literal('agent-notes'), value: z.boolean() })
+	z.object({ name: z.literal('agent-notes'), value: z.boolean() }),
+	z.object({ name: z.literal('image-compare'), value: CompareModeSchema })
 ]);
 export type SettingChangeRequest = z.output<typeof SettingChangeSchema>;
 

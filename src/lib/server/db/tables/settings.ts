@@ -4,6 +4,7 @@
  * default. The only code that sees its rows.
  */
 import { z } from 'zod';
+import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
 import {
 	DEFAULT_SETTINGS,
 	withSetting,
@@ -44,7 +45,8 @@ const row = z.discriminatedUnion('name', [
 	z.object({
 		name: z.literal('agent-notes'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
-	})
+	}),
+	z.object({ name: z.literal('image-compare'), value: z.enum(COMPARE_MODES) })
 ]);
 
 /** The names of the settings this diff delver knows. */
@@ -90,6 +92,7 @@ function stored(change: SettingChange): string {
 			return change.value ? 'on' : 'off';
 		case 'layout':
 		case 'tests':
+		case 'image-compare':
 			return change.value;
 	}
 }

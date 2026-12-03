@@ -7,6 +7,7 @@
  */
 
 import type { ViewKind } from './diff/slices.ts';
+import type { CompareMode } from './image/compare-modes.ts';
 
 /** A part's lines one under another, as one column, or old and new side by side. */
 export type Layout = 'unified' | 'side-by-side';
@@ -47,6 +48,8 @@ export interface ViewSettings {
 	readonly overallReviewOpen: boolean;
 	/** The agent's notes drawn at their lines, or hidden all at once (they are still counted). */
 	readonly agentNotes: boolean;
+	/** How a changed image is compared, the same for every image (`image/compare-modes.ts`). */
+	readonly imageCompare: CompareMode;
 }
 
 export const DEFAULT_SETTINGS: ViewSettings = {
@@ -60,7 +63,8 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	// Put away, the bar still says what is written and how many comments there
 	// are, and the diff keeps the room an open box would take.
 	overallReviewOpen: false,
-	agentNotes: true
+	agentNotes: true,
+	imageCompare: 'side-by-side'
 };
 
 /** One setting changed: its name and its new value. */
@@ -73,7 +77,8 @@ export type SettingChange =
 	| { readonly name: 'search-changed-only'; readonly value: boolean }
 	| { readonly name: 'search-skip-closed'; readonly value: boolean }
 	| { readonly name: 'overall-review-open'; readonly value: boolean }
-	| { readonly name: 'agent-notes'; readonly value: boolean };
+	| { readonly name: 'agent-notes'; readonly value: boolean }
+	| { readonly name: 'image-compare'; readonly value: CompareMode };
 
 /** The settings with one changed. */
 export function withSetting(settings: ViewSettings, change: SettingChange): ViewSettings {
@@ -96,5 +101,7 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, overallReviewOpen: change.value };
 		case 'agent-notes':
 			return { ...settings, agentNotes: change.value };
+		case 'image-compare':
+			return { ...settings, imageCompare: change.value };
 	}
 }
