@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { goto, invalidate } from '$app/navigation';
+	import { goto, invalidate, snapshot } from '$app/navigation';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page as shownPage } from '$app/state';
 	import {
@@ -89,9 +89,11 @@
 		markedLine,
 		readingLines,
 		rowInView,
+		parsePlaceLeft,
 		readBookmark,
 		saveBookmark,
 		type Bookmark,
+		type PlaceLeft,
 		type BookmarkDestination,
 		type BookmarkLine
 	} from '#lib/ui/viewer/bookmark.ts';
@@ -358,8 +360,8 @@
 	$effect(() => fold.watch(window));
 	// Reloaded, the page would be put back where the window was, in pixels, before its parts are
 	// drawn: where that lands, and what the outline marks on the way, would depend on how soon they
-	// came. So a reloaded Delve's page opens at its top; a bookmark keeps a place. (Back from
-	// another of diff delver's pages still returns to the offset, after this runs: dd-2v8.)
+	// came. So a reloaded Delve's page opens at its top, and then goes back to the file and line
+	// the reader was on (the `snapshot` below), as Back to it from another page does.
 	$effect.pre(() => {
 		window.scrollTo(0, 0);
 	});
@@ -957,11 +959,15 @@
 		}
 	}
 
-	/** Moves to a part: shown, opened if asked, focused and at the top of the screen. */
+	/** Moves to a part: shown, opened if asked, focused unless not, and at the top of the screen. */
 	async function goToPart(
 		at: PartIndex,
 		open: boolean,
-		{ stillGoing, scroll = true }: { stillGoing?: () => boolean; scroll?: boolean } = {}
+		{
+			stillGoing,
+			scroll = true,
+			focus = true
+		}: { stillGoing?: () => boolean; scroll?: boolean; focus?: boolean } = {}
 	): Promise<void> {
 		if (viewer === undefined) return;
 		const state = viewer.parts[at];
@@ -978,8 +984,7 @@
 		if (state.open && !viewer.isLarge(state)) void viewer.load(at);
 		await tick();
 		if (stillGoing?.() === false) return;
-		const toggle = document.getElementById(`part-${String(at)}-toggle`);
-		toggle?.focus({ preventScroll: true });
+		if (focus) document.getElementById(`part-${String(at)}-toggle`)?.focus({ preventScroll: true });
 		const part = document.getElementById(`part-${String(at)}`);
 		if (part !== null && scroll) scrollToTop(part);
 	}
@@ -1171,9 +1176,47 @@
 		bookmarkMessage = '';
 	});
 
-	function markReadingPlace(): void {
-		const shown = viewer;
-		if (shown === undefined) return;
+	/** This page, told apart from every other, in this document or one before it in the tab: by chance, since journeys fix the clock. */
+	const thisPage = crypto.getRandomValues(new Uint32Array(4)).join('-');
+	/** Where the page was left, to go back to once the Delve is drawn. */
+	let placeToRestore = $state.raw<Bookmark>();
+	/** That place while the page is going back to it, which is still where the reader is. */
+	let placeReturning: Bookmark | undefined;
+	// Where the reader was is kept with the tab's history entry, so a reload, and Back or
+	// Forward to this page from another, go back to the same file and line: the browser's
+	// own return to a scroll offset would land on parts still arriving (`$effect.pre`
+	// above). A page given back its own place, as Back from the file reader does, was
+	// never left: it stays where it is. A new entry, as a link makes, has no place.
+	snapshot<PlaceLeft | null>({
+		id: 'delve-reading-place',
+		capture: () => {
+			const shown = viewer;
+			if (shown === undefined) return null;
+			const place =
+				placeReturning ??
+				placeToRestore ??
+				(byFile || window.scrollY < 1 ? undefined : placeOnScreen(shown));
+			return place === undefined ? null : { report: shown.id, page: thisPage, place };
+		},
+		restore: (value) => {
+			const saved = parsePlaceLeft(value);
+			if (saved === undefined || saved.page === thisPage || saved.report !== data.id) return;
+			placeToRestore = saved.place;
+		}
+	});
+	$effect(() => {
+		const place = placeToRestore;
+		if (viewer === undefined || place === undefined) return;
+		placeToRestore = undefined;
+		untrack(() => void returnTo(place, 'restoring'));
+	});
+
+	/**
+	 * The file and line at the top of what the reader sees: the first line of
+	 * code below the bar and its file's header, or a file's start when none
+	 * shows. Nothing when no file of By section is on the screen.
+	 */
+	function placeOnScreen(shown: Viewer): Bookmark | undefined {
 		const top = stickyTop;
 		const bottom = window.innerHeight - overallHeight;
 		let element: HTMLElement | undefined;
@@ -1190,11 +1233,8 @@
 			break;
 		}
 		const part = partAtElement(shown, element);
-		if (part === undefined || element === undefined) {
-			bookmarkMessage = 'Move to a file in By section to bookmark your place.';
-			return;
-		}
-		const place: Bookmark = {
+		if (part === undefined) return undefined;
+		return {
 			path: part.part.path,
 			group: part.part.group,
 			step: part.part.step,
@@ -1202,6 +1242,17 @@
 			line,
 			open: part.open
 		};
+	}
+
+	function markReadingPlace(): void {
+		const shown = viewer;
+		if (shown === undefined) return;
+		const place = placeOnScreen(shown);
+		if (place === undefined) {
+			bookmarkMessage = 'Move to a file in By section to bookmark your place.';
+			return;
+		}
+		const { line } = place;
 		bookmark = place;
 		saveBookmark(shown.id, place);
 		const name = shownPath(place.path);
@@ -1218,13 +1269,30 @@
 	}
 
 	async function returnToBookmark(): Promise<void> {
-		const shown = viewer;
-		const place = bookmark;
-		if (shown === undefined) return;
-		if (place === undefined) {
+		if (viewer === undefined) return;
+		if (bookmark === undefined) {
 			bookmarkMessage = 'Use Bookmark this spot to save your place first.';
 			return;
 		}
+		await returnTo(bookmark, 'bookmark');
+	}
+
+	/**
+	 * Goes back to a place: to the bookmark, said and with the keyboard on its
+	 * line; or, `restoring`, to where the reader was when the page was left
+	 * (the page's `snapshot`), quietly, the keyboard left where it is, and only as far
+	 * as the page still has it: no filter is changed and nothing is said when
+	 * it cannot. Either waits for the lines it needs and keeps the line at the
+	 * top while the parts around it fill (`scrollToTop`), and stops at the
+	 * reader's own input.
+	 */
+	async function returnTo(place: Bookmark, how: 'bookmark' | 'restoring'): Promise<void> {
+		const shown = viewer;
+		if (shown === undefined) return;
+		const restoring = how === 'restoring';
+		const say = (words: string): void => {
+			if (!restoring) bookmarkMessage = words;
+		};
 
 		const at = shown.partOf(place.group, place.path, place.step);
 		const same = at === undefined ? undefined : shown.parts[at];
@@ -1234,10 +1302,11 @@
 			(same !== undefined && shown.shows(same.index) ? same : undefined) ??
 			files.find((part) => shown.shows(part.index));
 		if (fallback === undefined) {
-			bookmarkMessage =
+			say(
 				files.length > 0
 					? `The filters hide ${name}. Show everything to return to it.`
-					: `${name} is no longer in this diff. Bookmark another spot to replace it.`;
+					: `${name} is no longer in this diff. Bookmark another spot to replace it.`
+			);
 			return;
 		}
 
@@ -1250,9 +1319,21 @@
 				bookmarkTarget = undefined;
 				viewportRestore = undefined;
 			}
+			if (placeReturning === place) placeReturning = undefined;
 		};
-		const stopListening = whenReaderMoves(window, stop);
+		// Stopped by the reader before it is there, a place coming back leaves the page
+		// where it has the reader, so the outline marks what is on the screen.
+		const { current, atSummary } = shown;
+		const stopListening = whenReaderMoves(window, () => {
+			if (restoring && viewportRestore?.stop === stop) {
+				shown.current = current;
+				shown.atSummary = atSummary;
+				if (shown.here() === undefined) reading.forget();
+			}
+			stop();
+		});
 		viewportRestore = { viewer: shown, stop };
+		if (restoring) placeReturning = place;
 		const stillReturning = (): boolean => viewportRestore?.stop === stop && viewer === shown;
 		try {
 			const line = shown.version === place.version ? place.line : null;
@@ -1275,7 +1356,7 @@
 			}
 			const part = destination?.part ?? fallback;
 			if (!shown.shows(part.index)) {
-				bookmarkMessage = `The filters hide the bookmarked line in ${name}. Show everything to return to it.`;
+				say(`The filters hide the bookmarked line in ${name}. Show everything to return to it.`);
 				return;
 			}
 
@@ -1283,18 +1364,21 @@
 			shown.search.close();
 			beforeSearch = undefined;
 			searchOpenedFrom = null;
-			bookmarkMessage = '';
+			say('');
 			if (shown.version !== place.version) {
-				bookmarkMessage = `This diff has a newer or different version. Showing the start of ${name}.`;
+				say(`This diff has a newer or different version. Showing the start of ${name}.`);
 			} else if (line !== null && destination === undefined) {
-				bookmarkMessage = `The bookmarked line is unavailable. Showing the start of ${name}.`;
+				say(`The bookmarked line is unavailable. Showing the start of ${name}.`);
 			}
 			if (destination !== undefined) {
 				measuring = part;
 				part.showLarge = true;
 				part.measuring = true;
 			}
-			await goToPart(part.index, destination !== undefined || place.open);
+			await goToPart(part.index, destination !== undefined || place.open, {
+				stillGoing: () => !restoring || stillReturning(),
+				focus: !restoring
+			});
 			if (line === null || destination === undefined || !stillReturning()) return;
 
 			const block = destination.block;
@@ -1312,14 +1396,16 @@
 			const element = document.getElementById(`part-${String(part.index)}`);
 			const row = element === null ? null : bookmarkedRow(element, line);
 			if (row === null) {
-				bookmarkMessage = `The bookmarked line is unavailable. Showing the start of ${name}.`;
+				say(`The bookmarked line is unavailable. Showing the start of ${name}.`);
 				if (element !== null) scrollToTop(element);
 				return;
 			}
-			row.tabIndex = -1;
-			row.focus({ preventScroll: true });
+			if (!restoring) {
+				row.tabIndex = -1;
+				row.focus({ preventScroll: true });
+			}
 			scrollToTop(row);
-			shown.announcement = `Returned to ${name}, line ${String(line.line)}.`;
+			if (!restoring) shown.announcement = `Returned to ${name}, line ${String(line.line)}.`;
 		} finally {
 			stop();
 		}

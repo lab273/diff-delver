@@ -40,6 +40,26 @@ export function saveBookmark(id: ReportId, place: Bookmark): void {
 	}
 }
 
+const placeLeftSchema = z.object({
+	report: z.string(),
+	/** Which page saved it: a page given back its own place was never left, so it is where it was. */
+	page: z.string(),
+	place: bookmarkSchema
+});
+
+/**
+ * Where the reader was on a Delve's page when it was left, by the rule a
+ * bookmark is made by, for the page that history or a reload brings back to
+ * return to (SvelteKit's `snapshot`, kept with the history entry in the tab).
+ */
+export type PlaceLeft = z.infer<typeof placeLeftSchema>;
+
+/** A reading place as SvelteKit gives it back, saved perhaps by another build: checked again. */
+export function parsePlaceLeft(value: unknown): PlaceLeft | undefined {
+	const parsed = placeLeftSchema.safeParse(value);
+	return parsed.success ? parsed.data : undefined;
+}
+
 function lineMarker(line: BookmarkLine): string {
 	return `[data-reading-line="${line.side}:${String(line.line)}"]`;
 }

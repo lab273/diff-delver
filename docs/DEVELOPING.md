@@ -552,6 +552,18 @@ part, the viewport waits for its replacement's chunk placeholders. A regroup
 that comes before that is done keeps the place still being restored. Reader
 input or another handover cancels that restoration.
 
+A Delve's page loaded again, by a reload, such as the one it offers when the
+daemon was replaced, or by Back or Forward from another page, goes back to the
+file and line the reader was on. The page records it by the bookmark's rule
+(`placeOnScreen`, `bookmark.ts`) with the tab's history entry, through
+SvelteKit's `snapshot`, which keeps it in session storage across a reload. It
+opens at its top and returns to that line as Return to bookmark does
+(`returnTo`), waiting for the lines it needs, but quietly and without taking
+the keyboard; the browser's return to the old offset would land on parts still
+arriving. The reader's input stops it. A link opens the page at its top, and a
+page given back its own place, as by Back from the file reader, stays where it
+is. `tests/support/reading-place.spec.ts` checks it.
+
 The agent trials (`tests/agent-trials/`) put real coding agents, Claude Code and
 Codex, in front of our MCP server and the skill, on fixture repositories, and record
 what they do. A trial is the test of the agent interface that no scripted test can be:
