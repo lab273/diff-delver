@@ -66,7 +66,7 @@
 	import DelveNews from '#lib/ui/viewer/DelveNews.svelte';
 	import DelveNotices from '#lib/ui/viewer/DelveNotices.svelte';
 	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
-	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
+	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
 	import { DELVE_TITLE, NOTICE_WORDS, OPEN_FILE, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
@@ -922,8 +922,8 @@
 	}
 	let helpOpen = $state(false);
 	let detailsOpen = $state(false);
-	/** Whether the dialog with this page's address on the tailnet is open. */
-	let anotherDeviceOpen = $state(false);
+	/** The tailnet's dialog, drawn by the layout, is one of the page's dialogs too. */
+	const tailnet = tailnetWatch();
 	/** Whether the section view shows any part, with the filter as it is. */
 	const anyShown = $derived(viewer?.parts.some((p) => viewer.shows(p.index)) ?? false);
 
@@ -2074,7 +2074,7 @@
 		return (
 			helpOpen ||
 			detailsOpen ||
-			anotherDeviceOpen ||
+			tailnet.dialogOpen ||
 			fileOpener ||
 			fileReaderOpen ||
 			switcher.open ||
@@ -3131,7 +3131,6 @@
 				onreturn={returnToBookmark}
 				ondetails={() => (detailsOpen = true)}
 				onshortcuts={() => (helpOpen = true)}
-				onanotherdevice={() => (anotherDeviceOpen = true)}
 			/>
 		{/snippet}
 	</DelveBar>
@@ -3354,7 +3353,6 @@
 	{/if}
 	<Shortcuts bind:open={helpOpen} />
 	<DelveDetails bind:open={detailsOpen} {summary} now={page.now} status={checked} {build} />
-	<OnAnotherDevice bind:open={anotherDeviceOpen} />
 {/if}
 
 <svelte:window onkeydown={onKey} />

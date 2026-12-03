@@ -23,6 +23,7 @@
 	import DelveSwitcherPanel from '#lib/ui/DelveSwitcherPanel.svelte';
 	import { provideDelveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import { pageReady } from '#lib/ui/early-input.ts';
+	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
 	import { provideTailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
@@ -85,3 +86,5 @@
 {#if delve !== undefined}
 	<DelveSwitcherPanel {switcher} current={delve} />
 {/if}
+
+<OnAnotherDevice />

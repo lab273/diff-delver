@@ -14,7 +14,6 @@
 	import type { DeleteTarget } from '#lib/ui/delete-target.ts';
 	import DelveEntry from '#lib/ui/DelveEntry.svelte';
 	import Notice from '#lib/ui/Notice.svelte';
-	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
@@ -26,8 +25,6 @@
 	let deleting: DeleteTarget | undefined = $state();
 	let status = $state('');
 	let problem = $state('');
-	/** Whether the dialog with this page's address on the tailnet is open. */
-	let anotherDevice = $state(false);
 	const tailnet = tailnetWatch();
 
 	function nameOf(diff: ListedDiff): string {
@@ -109,7 +106,7 @@
 	</p>
 	{#if tailnet.state.kind === 'serving'}
 		<p class="another-device">
-			<button type="button" class="small" onclick={() => (anotherDevice = true)}>
+			<button type="button" class="small" onclick={() => (tailnet.dialogOpen = true)}>
 				Open on another device
 			</button>
 		</p>
@@ -130,8 +127,6 @@
 		</p>
 	</section>
 {/if}
-
-<OnAnotherDevice bind:open={anotherDevice} />
 
 <DeleteDelve
 	bind:target={deleting}

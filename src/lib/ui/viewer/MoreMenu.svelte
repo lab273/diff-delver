@@ -26,8 +26,7 @@
 		onbookmark,
 		onreturn,
 		ondetails,
-		onshortcuts,
-		onanotherdevice
+		onshortcuts
 	}: {
 		id: ReportId;
 		bookmark: Bookmark | undefined;
@@ -39,11 +38,13 @@
 		onreturn: () => void;
 		ondetails: () => void;
 		onshortcuts: () => void;
-		/** Shows this page's address on the tailnet, or why diff delver is not there now. */
-		onanotherdevice: () => void;
 	} = $props();
 
 	const tailnet = tailnetWatch();
+	/** Shows this page's address on the tailnet, or why diff delver is not there now. */
+	const openTailnet = (): void => {
+		tailnet.dialogOpen = true;
+	};
 </script>
 
 <Menu label="More" id={MORE_MENU}>
@@ -71,9 +72,9 @@
 	</div>
 	<div role="group" aria-label="diff delver">
 		{#if tailnet.state.kind === 'serving'}
-			<MenuItem onpick={onanotherdevice}>Open on another device</MenuItem>
+			<MenuItem onpick={openTailnet}>Open on another device</MenuItem>
 		{:else if tailnet.state.kind === 'not-serving'}
-			<MenuItem onpick={onanotherdevice}>Not on your tailnet</MenuItem>
+			<MenuItem onpick={openTailnet}>Not on your tailnet</MenuItem>
 		{/if}
 		<MenuItem key="?" onpick={onshortcuts}>Keyboard shortcuts</MenuItem>
 		<a class="menu-item" role="menuitem" tabindex="-1" href={resolve('/')}>Your Delves</a>

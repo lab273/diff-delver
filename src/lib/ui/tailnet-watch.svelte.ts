@@ -1,7 +1,7 @@
 /**
  * Whether diff delver is on the person's tailnet, and where (DESIGN 9.2), as
  * every page shows it: quietly beside the build, and as the way to open the
- * page on another device. The layout's load reads it with the page, so it is
+ * page on another device, both of which open one dialog that says it in full. The layout's load reads it with the page, so it is
  * drawn from the start, and the layout takes what it reads each time it runs
  * again; the watch asks again when the person comes back to the page, as
  * after running `diff-delver --tailscale` or `tailscale off` in a terminal,
@@ -17,6 +17,11 @@ const KEY = Symbol('tailnet watch');
 export class TailnetWatch {
 	/** Where diff delver is on the tailnet, as last read. */
 	state = $state<TailnetStateView>({ kind: 'off' });
+	/**
+	 * Whether the dialog that says it in full is open (`OnAnotherDevice.svelte`,
+	 * drawn once by the layout): the page's address there, or why it is not there.
+	 */
+	dialogOpen = $state(false);
 
 	constructor(first: TailnetStateView) {
 		this.state = first;

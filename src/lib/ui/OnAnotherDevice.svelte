@@ -1,7 +1,9 @@
 <!--
 	Opening the page being read on another device of the person's tailnet
-	(DESIGN 9.2, "Where the address is shown"), from the list of Delves and a
-	Delve's More menu while diff delver is on for the tailnet: a small dialog
+	(DESIGN 9.2, "Where the address is shown"), from what the header or a
+	Delve's bar says of the tailnet, the list of Delves and a Delve's More
+	menu while diff delver is on for the tailnet, drawn once by the layout and
+	opened through its watch (`tailnetWatch().dialogOpen`): a small dialog
 	with the page's address there, written out to type on the other device,
 	and a button that copies it. The address never holds an entry code
 	(`page-on-tailnet.ts`): the tailnet needs none. While it is on but cannot
@@ -15,8 +17,6 @@
 	import CopyText from './CopyText.svelte';
 	import { tailnetWatch } from './tailnet-watch.svelte.ts';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
-
 	const tailnet = tailnetWatch();
 
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -24,14 +24,14 @@
 
 	$effect(() => {
 		if (dialog === undefined) return;
-		if (open && !dialog.open) {
+		if (tailnet.dialogOpen && !dialog.open) {
 			dialog.showModal();
 			heading?.focus();
-		} else if (!open && dialog.open) dialog.close();
+		} else if (!tailnet.dialogOpen && dialog.open) dialog.close();
 	});
 
 	const close = (): void => {
-		open = false;
+		tailnet.dialogOpen = false;
 	};
 </script>
 
