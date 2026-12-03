@@ -1,6 +1,17 @@
+import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
+
 /** The reader fetches and draws one page at a time. */
 export const FILE_PAGE_LINES = 200;
-export const MOST_FILE_BYTES = 4_000_000;
+/**
+ * The largest file whose lines the page reads, in the file reader and in the
+ * unchanged lines a part opens: a larger one is refused from the size git
+ * knows, before any of it is read.
+ */
+export const MOST_FILE_BYTES: ByteSize = (() => {
+	const size = parseByteSize(4_000_000);
+	if (!size.ok) throw new RangeError('4,000,000 is a byte size');
+	return size.value;
+})();
 export const FILE_MATCHES = 30;
 export const FILE_QUERY_LENGTH = 200;
 

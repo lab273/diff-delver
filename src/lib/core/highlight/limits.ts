@@ -4,12 +4,16 @@
  * working them out would hold up everything else. The same for every file,
  * so a file is coloured, or not, the same way every time.
  */
-import type { ByteSize } from '../byte-size.tiny.ts';
+import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
 import type { LineCount } from '../line-count.tiny.ts';
 import type { Language } from './language.ts';
 
 /** A file of more than this many bytes is shown plain. */
-export const MOST_BYTES_TO_COLOUR = 1_000_000;
+export const MOST_BYTES_TO_COLOUR: ByteSize = (() => {
+	const size = parseByteSize(1_000_000);
+	if (!size.ok) throw new RangeError('1,000,000 is a byte size');
+	return size.value;
+})();
 
 /** A file of more lines than this is shown plain. */
 export const MOST_LINES_TO_COLOUR = 30_000;

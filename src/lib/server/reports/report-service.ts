@@ -441,8 +441,10 @@ import {
 	readBlobSizes,
 	readSnapshotDiff,
 	readSnapshotFile,
+	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLines,
+	readSnapshotLinesWithin,
 	readTreeDiff,
 	type Snapshot,
 	type SnapshotLines,
@@ -3303,10 +3305,19 @@ export class ReportService {
 		const { old, new: now, content: kind } = file.file;
 		switch (kind.kind) {
 			case 'text':
+				// The lines after the last hunk are offered only in a file whose lines can be read.
 				if (old !== undefined && now !== undefined) {
-					const read = await readSnapshotLines(snapshot, 'new', path, FIRST_LINE, FIRST_LINE);
+					const read = await readSnapshotLinesWithin(
+						snapshot,
+						'new',
+						path,
+						FIRST_LINE,
+						FIRST_LINE,
+						MOST_FILE_BYTES
+					);
 					if (read.ok) headLines = read.value.lineCount;
-					else if (read.error.kind !== 'FileIsBinary') return read;
+					else if (read.error.kind !== 'FileIsBinary' && read.error.kind !== 'FileTooLarge')
+						return read;
 				}
 				break;
 			case 'binary': {
@@ -3678,7 +3689,8 @@ export class ReportService {
 	/**
 	 * Lines `first` to `last` of one side of a file of the revision numbered
 	 * `version`, as its snapshot holds them, for unchanged lines a part opens;
-	 * the repository is not read.
+	 * the repository is not read. A file larger than `MOST_FILE_BYTES` is
+	 * `FileTooLarge`, from its size alone.
 	 */
 	async readLines(
 		id: ReportId,
@@ -3692,7 +3704,7 @@ export class ReportService {
 		if (!shown.ok) return shown;
 		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
 		if (!snapshot.ok) return snapshot;
-		return readSnapshotLines(snapshot.value, side, path, first, last);
+		return readSnapshotLinesWithin(snapshot.value, side, path, first, last, MOST_FILE_BYTES);
 	}
 
 	/** Reads the one private draft, including comments anchored to earlier versions. */
@@ -4620,14 +4632,17 @@ export class ReportService {
 			const spans = wanted[which];
 			const at = exact ? path : inDiff?.file[which]?.path;
 			if (spans.length === 0 || at === undefined) return ok(undefined);
-			if (exact) {
-				const entry = await snapshotEntry(snapshot, which, at);
-				if (!entry.ok) return entry;
-				if (entry.value.kind !== 'file') return ok(undefined);
-				if (entry.value.size > MOST_BYTES_TO_COLOUR) return ok({ kind: 'plain', reason: 'large' });
+			// A file too large to colour is left plain from its size alone, before any of it is read.
+			const file = await readSnapshotFileWithin(snapshot, which, at, MOST_BYTES_TO_COLOUR);
+			if (!file.ok) {
+				const { kind } = file.error;
+				if (kind === 'FileTooLarge') return ok({ kind: 'plain', reason: 'large' });
+				if (kind === 'PathNotFound') return ok(undefined);
+				// Asked by its exact path, a folder or a submodule has nothing to colour.
+				if (exact && (kind === 'PathIsDirectory' || kind === 'PathIsSubmodule'))
+					return ok(undefined);
+				return err(file.error);
 			}
-			const file = await readSnapshotFile(snapshot, which, at);
-			if (!file.ok) return file.error.kind === 'PathNotFound' ? ok(undefined) : file;
 			if (exact && file.value.kind === 'symlink') return ok(undefined);
 			if (file.value.binary) return ok({ kind: 'plain', reason: 'binary' });
 			const lines = linesOf(file.value.bytes);

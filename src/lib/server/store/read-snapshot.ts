@@ -34,6 +34,7 @@ import type { TreeId } from '#lib/core/tree-id.tiny.ts';
 import { readDiffDirect } from '../git/read-diff.ts';
 import { runGit } from '../git/run-git.ts';
 import type {
+	FileIsBinary,
 	FileLookupError,
 	FileTooLarge,
 	LinesError,
@@ -209,7 +210,32 @@ export function readSnapshotFile(
 	side: Side,
 	path: RepoPath
 ): Promise<Result<SnapshotFile, FileLookupError>> {
-	return reading(snapshot, async (): Promise<Result<SnapshotFile, FileLookupError>> => {
+	return readFile<never>(snapshot, side, path, () => undefined);
+}
+
+/**
+ * Like `readSnapshotFile`, for a file of at most `maxBytes`: a larger one is
+ * `FileTooLarge`, from the size git already knows, before any of it is read.
+ */
+export function readSnapshotFileWithin(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath,
+	maxBytes: ByteSize
+): Promise<Result<SnapshotFile, FileLookupError | FileTooLarge>> {
+	return readFile(snapshot, side, path, (size) =>
+		size > maxBytes ? { kind: 'FileTooLarge', side, path, size, limit: maxBytes } : undefined
+	);
+}
+
+/** A file by path, read once `refuse` has said nothing against its size. */
+function readFile<E>(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath,
+	refuse: (size: ByteSize) => E | undefined
+): Promise<Result<SnapshotFile, FileLookupError | E>> {
+	return reading(snapshot, async (): Promise<Result<SnapshotFile, FileLookupError | E>> => {
 		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
 		if (!entry.ok) return entry;
 		switch (entry.value.kind) {
@@ -221,6 +247,8 @@ export function readSnapshotFile(
 				return err({ kind: 'PathIsSubmodule', side, path });
 			case 'blob': {
 				const { mode, blob, size } = entry.value;
+				const refused = refuse(size);
+				if (refused !== undefined) return err(refused);
 				const content = await runGit({ cwd: snapshot.store.dir, args: ['cat-file', 'blob', blob] });
 				if (!content.ok) return content;
 				const bytes = new Uint8Array(content.value.stdout);
@@ -287,8 +315,17 @@ export async function readSnapshotLines(
 ): Promise<Result<SnapshotLines, LinesError>> {
 	const file = await readSnapshotFile(snapshot, side, path);
 	if (!file.ok) return file;
-	if (file.value.binary) return err({ kind: 'FileIsBinary', side, path });
-	const all = linesOf(file.value.bytes);
+	return linesWithin(file.value, first, last);
+}
+
+/** Lines `first` to `last` of a file read, and how many it has; a binary file is `FileIsBinary`. */
+function linesWithin(
+	file: SnapshotFile,
+	first: LineNumber,
+	last: LineNumber
+): Result<SnapshotLines, FileIsBinary> {
+	if (file.binary) return err({ kind: 'FileIsBinary', side: file.side, path: file.path });
+	const all = linesOf(file.bytes);
 	const lines = all.slice(first - 1, Math.max(first - 1, last)).map((text, i) => {
 		const number = parseLineNumber(first + i);
 		if (!number.ok) throw new RangeError('A line number past a valid one is valid');
@@ -339,12 +376,9 @@ export async function readSnapshotLinesWithin(
 	last: LineNumber,
 	maxBytes: ByteSize
 ): Promise<Result<SnapshotLines, LinesError | FileTooLarge>> {
-	const entry = await snapshotEntry(snapshot, side, path);
-	if (!entry.ok) return entry;
-	if (entry.value.kind === 'file' && entry.value.size > maxBytes) {
-		return err({ kind: 'FileTooLarge', side, path, size: entry.value.size, limit: maxBytes });
-	}
-	return readSnapshotLines(snapshot, side, path, first, last);
+	const file = await readSnapshotFileWithin(snapshot, side, path, maxBytes);
+	if (!file.ok) return file;
+	return linesWithin(file.value, first, last);
 }
 
 /** Every file, symbolic link and submodule of one side's tree, sorted as git sorts them. */

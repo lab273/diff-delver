@@ -63,6 +63,7 @@ export {
 	readBlobSizes,
 	readSnapshotDiff,
 	readSnapshotFile,
+	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLines,
 	readSnapshotLinesWithin,

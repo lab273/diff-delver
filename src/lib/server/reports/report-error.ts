@@ -32,6 +32,7 @@ import { describeDatabaseError, type DatabaseError } from '../db/index.ts';
 import {
 	describeLinesError,
 	type FileIsBinary,
+	type FileTooLarge,
 	type PathIsDirectory,
 	type PathIsSubmodule,
 	type PathNotFound
@@ -242,6 +243,7 @@ export type ReportError =
 	| FileIsBinary
 	| NotAnImage
 	| ImageTooLarge
+	| FileTooLarge
 	| ReviewNotPosted
 	| NotAPullRequest;
 
@@ -416,6 +418,12 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 			const tooLarge = describeTooLarge(error.size, MAX_IMAGE_SIZE);
 			return reviewerMessage(
 				`${shownRepoPath(error.path)} in ${sideName(error.side)} is too large to show as a picture: ${tooLarge.size}, and diff delver shows images of up to ${tooLarge.largest}. Open it in another program to look at it.`
+			);
+		}
+		case 'FileTooLarge': {
+			const tooLarge = describeTooLarge(error.size, error.limit);
+			return reviewerMessage(
+				`${shownRepoPath(error.path)} in ${sideName(error.side)} is too large for diff delver to read its lines: ${tooLarge.size}, and it reads files of up to ${tooLarge.largest}. Its changes are still shown; open the file in your editor to read the rest.`
 			);
 		}
 		case 'FileNotInDiff':

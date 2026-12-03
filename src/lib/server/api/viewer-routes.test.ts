@@ -196,6 +196,8 @@ describe('the viewer’s routes', () => {
 		const daemon = await testDaemon();
 		const client = clientOf(daemon);
 		await repo.write('src/format-price.ts', 'export const price = 4;\n');
+		// In the diff, with no lines changed, so the page may ask for its colours.
+		await repo.setExecutable('src/huge.txt', true);
 		const opened = value(await client.start({ directory: repo.dir }));
 		if (opened.kind !== 'opened') throw new Error(opened.kind);
 		const id = opened.diff.id;
@@ -233,6 +235,31 @@ describe('the viewer’s routes', () => {
 		});
 		expect(value(await read('src/binary.bin')).kind).toBe('binary');
 		expect(value(await read('src/huge.txt')).kind).toBe('large');
+		// The page's other reads of it are refused, or left plain, from its size alone.
+		const huge = await client.readLines(id, {
+			version,
+			side: 'new',
+			path: path('src/huge.txt'),
+			first: lineNumberOf(1),
+			last: lineNumberOf(1)
+		});
+		expect(huge).toMatchObject({ ok: false, error: { status: 422, reason: 'FileTooLarge' } });
+		if (!huge.ok) {
+			expect(describeApiError(huge.error)).toBe(
+				'src/huge.txt in the new version is too large for diff delver to read its lines: 4,000,001 bytes, and it reads files of up to 4,000,000 bytes. Its changes are still shown; open the file in your editor to read the rest.'
+			);
+		}
+		const colours = (exact: '1' | undefined) =>
+			client.readColours(id, {
+				version,
+				path: path('src/huge.txt'),
+				old: [{ first: lineNumberOf(1), last: lineNumberOf(1) }],
+				new: [{ first: lineNumberOf(1), last: lineNumberOf(1) }],
+				...(exact === undefined ? {} : { exact })
+			});
+		const plain = { kind: 'plain', reason: 'large' };
+		expect(value(await colours(undefined))).toEqual({ old: plain, new: plain });
+		expect(value(await colours('1'))).toEqual({ old: plain, new: plain });
 		expect(value(await read('src/empty.txt')).lineCount).toBe(0);
 		expect(value(await read('submodule', 'old')).kind).toBe('submodule');
 		expect(value(await read('src/link'))).toMatchObject({

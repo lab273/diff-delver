@@ -779,6 +779,7 @@ export function statusOf(error: ReportError): number {
 		case 'FileIsBinary':
 		case 'NotAnImage':
 		case 'ImageTooLarge':
+		case 'FileTooLarge':
 		case 'UnresolvedConflict':
 		case 'NoWorkingTree':
 		case 'UnknownRevision':

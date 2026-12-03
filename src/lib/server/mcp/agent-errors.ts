@@ -98,6 +98,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'FileIsBinary':
 		case 'NotAnImage':
 		case 'ImageTooLarge':
+		case 'FileTooLarge':
 		case 'InvalidCommentRange':
 		case 'InvalidCommentBody':
 		case 'CommentNotFound':
