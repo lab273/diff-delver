@@ -318,6 +318,8 @@ export interface Journey extends Finder {
 	pickInMenu(button: Target, item: Target): Promise<void>;
 	/** Moves focus to the target with Tab and presses nothing more, as before arrow keys. */
 	tabTo(target: Target): Promise<void>;
+	/** Moves focus back to the target with Shift+Tab, as to something not far above. */
+	tabBackTo(target: Target): Promise<void>;
 	/**
 	 * What Tab reaches on the screen, from the top, in order, each as its role
 	 * and accessible name: `link "Start reviewing"`.
@@ -961,17 +963,19 @@ export async function startJourney(
 	const isFocused = (target: Target): Promise<boolean> =>
 		locatorOf(target).evaluate((element) => element === document.activeElement);
 
-	const tabTo = async (target: Target): Promise<void> => {
+	const tabWith = async (key: 'Tab' | 'Shift+Tab', target: Target): Promise<void> => {
 		await ready();
 		for (let n = 0; n < MAX_TABS; n += 1) {
 			if (await isFocused(target)) return;
-			await page.keyboard.press('Tab');
+			await page.keyboard.press(key);
 		}
 		throw new Error(
-			`${target.description} could not be reached with Tab in ${String(MAX_TABS)} presses. ` +
+			`${target.description} could not be reached with ${key} in ${String(MAX_TABS)} presses. ` +
 				'Everything a person can do must be reachable by keyboard.'
 		);
 	};
+	const tabTo = (target: Target): Promise<void> => tabWith('Tab', target);
+	const tabBackTo = (target: Target): Promise<void> => tabWith('Shift+Tab', target);
 
 	const activate = async (target: Target, key = 'Enter'): Promise<void> => {
 		await tabTo(target);
@@ -1222,6 +1226,7 @@ export async function startJourney(
 		activate,
 		pickInMenu,
 		tabTo,
+		tabBackTo,
 		async tabOrder() {
 			await ready();
 			await page.evaluate(() => {

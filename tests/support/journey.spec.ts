@@ -691,6 +691,9 @@ test.describe('the journey helper has what a journey needs', () => {
 		await journey.expectFocused(journey.byRole('button', { name: 'After' }));
 		await journey.press('Shift+Tab');
 		await journey.expectFocused(one);
+		await journey.tabTo(journey.byRole('button', { name: 'After' }));
+		await journey.tabBackTo(one);
+		await journey.expectFocused(one);
 		await journey.step('Second file');
 	});
 
