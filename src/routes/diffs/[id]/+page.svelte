@@ -1130,7 +1130,9 @@
 	/**
 	 * Where the part kept at the top is to be, for a regroup to keep: where it
 	 * goes at the top, not where it may have slipped to meanwhile, as the parts
-	 * above it fetched their lines.
+	 * above it fetched their lines. A group's heading or the overview kept at
+	 * the top is in no part, and a regroup may change it, so the regroup
+	 * measures where the reader is instead.
 	 */
 	function placeKeptAtTop(shown: Viewer): { part: PartState; top: number } | undefined {
 		const kept = keptAtTop;

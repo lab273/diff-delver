@@ -10,8 +10,8 @@
  * (`reader-input.ts`), which the page's own scrolling never makes; or the
  * caller stops keeping it; or the signal fires, as when the page is left.
  * The reader's input and the signal end it at once, not on the next frame,
- * which a hidden tab never gets. The bound
- * only ends the keeping if something never comes.
+ * which a hidden tab never gets. The bound only ends the keeping if something
+ * never comes.
  */
 import { whenReaderMoves } from './reader-input.ts';
 
