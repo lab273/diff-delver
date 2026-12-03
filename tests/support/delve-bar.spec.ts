@@ -279,6 +279,49 @@ test('with reduced motion, a move down the page that draws the bar in lands at o
 	}
 });
 
+test('a move begun before the lines come draws the bar in once it goes down past it', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		// Every file's lines are held, as a busy daemon holds them: the page is too short for a
+		// move to go anywhere until they come.
+		const lines = Promise.withResolvers<undefined>();
+		const part = (url: URL): boolean => url.pathname.endsWith('/part');
+		await page.route(part, async (route) => {
+			await lines.promise;
+			await route.fallback();
+		});
+		await openLongDelve(page, world);
+		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
+		await page.keyboard.press('j');
+		await expect(toggle('first.txt')).toBeFocused();
+		await page.keyboard.press('j');
+		await expect(toggle('second.txt')).toBeFocused();
+		const fullHeight = await bar(page).evaluate((header) => header.getBoundingClientRect().height);
+		expect(await page.evaluate(() => window.scrollY)).toBeLessThan(fullHeight);
+		await expect(compact(page)).toHaveCount(0);
+
+		// The lines come, the page grows, and the move carries on down to the file, past the bar.
+		lines.resolve(undefined);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		const settled = await settledScroll(page);
+		expect(settled).toBeGreaterThan(fullHeight);
+		await expect(compact(page)).toHaveCount(1);
+		const gap = await page.evaluate(() => {
+			const header = document.querySelector('header.delve');
+			const part = document.activeElement?.closest('article.part');
+			if (header === null || part == null) throw new Error('No bar or part focused.');
+			return part.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+		});
+		expect(gap).toBe(16);
+		await page.unroute(part);
+	} finally {
+		await world.close();
+	}
+});
+
 test('drawn in, the bar keeps the room it takes full as the window changes', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {

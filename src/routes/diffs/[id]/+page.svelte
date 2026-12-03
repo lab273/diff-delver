@@ -1076,7 +1076,8 @@
 			// While the move eases, its frames follow the element themselves.
 			if (move.running) return true;
 			const before = window.scrollY;
-			placeAtTop(element);
+			// Carried on as the move it is, so the bar draws in once it goes down past it.
+			mover.follow(() => (element.isConnected ? topOf(element) : undefined));
 			return window.scrollY !== before;
 		};
 		const observer = new ResizeObserver(() => {
@@ -1767,18 +1768,10 @@
 	}
 
 	/**
-	 * Scrolls an element to the top of the screen, as far as the page goes, below
-	 * the bar and the search when it is open: they stay at the top of the screen,
-	 * so whatever their height they would otherwise be drawn over the element.
-	 */
-	function placeAtTop(element: HTMLElement): void {
-		window.scrollTo(0, topOf(element));
-	}
-
-	/**
-	 * Where the window's scroll puts an element at the top of the screen, as
-	 * `placeAtTop` does: below its margin, the bar, the search when it is open, and
-	 * its part's sticky header when it is inside a part; as far as the page goes.
+	 * Where the window's scroll puts an element at the top of the screen, as far
+	 * as the page goes: below its margin, the bar and the search when it is open,
+	 * which stay at the top of the screen and would otherwise be drawn over it,
+	 * and its part's sticky header when it is inside a part.
 	 */
 	function topOf(element: HTMLElement): number {
 		const bottom = document.documentElement.scrollHeight - window.innerHeight;
@@ -1936,8 +1929,7 @@
 			// While the move eases, its frames follow the match themselves.
 			if (move.running) return true;
 			const before = window.scrollY;
-			const to = middleOf();
-			if (to !== undefined && to !== before) window.scrollTo(0, to);
+			mover.follow(middleOf);
 			return window.scrollY !== before;
 		};
 		// Centred again whenever the diff's size changes, until a frame passes with

@@ -11,6 +11,12 @@
  * place (`window.scrollBy`) never throws it off. The reader's own input (a
  * wheel, a touch, a key, a press, `reader-input.ts`) stops it where it is; the
  * frames it scrolls fire only `scroll` events, never taken for the reader's.
+ *
+ * Whoever is told of a move as it starts (the bar's fold) is told again
+ * whenever where it goes changes: while it eases, and when the page carries
+ * it on at once after it has arrived (`follow`), as the page grows under it.
+ * A move begun on a page still too short to reach its place is told where it
+ * ends up, not only where it could go at first.
  */
 import { whenReaderMoves } from './reader-input.ts';
 
@@ -74,6 +80,8 @@ export class PageMover {
 		// move goes is worked out again against that.
 		this.#starts(window.scrollY, first);
 		const to = target() ?? first;
+		/** Where the move was last said to go. */
+		let told = to;
 		if (prefersReducedMotion() || Math.abs(to - window.scrollY) < TOO_SHORT_TO_EASE) {
 			window.scrollTo(0, to);
 			return { running: false, done: Promise.resolve() };
@@ -107,10 +115,16 @@ export class PageMover {
 		});
 		const step = (now: number): void => {
 			start ??= now;
-			const there = target();
+			let there = target();
 			if (there === undefined) {
 				run.stop();
 				return;
+			}
+			// The page grew or shrank under the move: where it goes now is told, as at its start.
+			if (there !== told) {
+				this.#starts(window.scrollY, there);
+				there = target() ?? there;
+				told = there;
 			}
 			const along = easeOut((now - start) / EASE_MS);
 			if (along >= 1) {
@@ -127,6 +141,21 @@ export class PageMover {
 		frame = requestAnimationFrame(step);
 		this.#run = run;
 		return run;
+	}
+
+	/**
+	 * Carries on, at once, a move the page made and that has arrived, when where
+	 * it goes has changed since, as when the page grew above its place while
+	 * parts fetched their lines: told as a move is, so a move that only now goes
+	 * down past the bar draws it in. Keeping the reader's place is not a move
+	 * and does not come here.
+	 */
+	follow(target: ScrollTarget): void {
+		const first = target();
+		if (first === undefined || first === window.scrollY) return;
+		this.#starts(window.scrollY, first);
+		const to = target() ?? first;
+		if (to !== window.scrollY) window.scrollTo(0, to);
 	}
 
 	/**
