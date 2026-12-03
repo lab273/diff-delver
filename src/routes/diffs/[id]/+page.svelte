@@ -847,18 +847,36 @@
 	 * person's setting, so it lasts across Delves and restarts.
 	 */
 	const imageMode = $derived<CompareMode>(settings.imageCompare);
+	/** Whether the way images are compared is being saved; the images say they are busy meanwhile. */
+	let imageModeSaving = $state(false);
+	/** The way chosen while an earlier one was being saved, sent once that is answered. */
+	let imageModeToSave: CompareMode | undefined;
 	/** Compares every image of the page in this way at once, and has diff delver remember it. */
 	function setImageMode(mode: CompareMode): void {
-		const change: SettingChange = { name: 'image-compare', value: mode };
-		settings = withSetting(settings, change);
-		const said = `Images compared: ${compareModeName(mode)}`;
-		if (viewer !== undefined) viewer.announcement = said;
+		settings = withSetting(settings, { name: 'image-compare', value: mode });
+		if (viewer !== undefined) viewer.announcement = `Images compared: ${compareModeName(mode)}`;
+		imageModeToSave = mode;
+		saveImageMode();
+	}
+	/**
+	 * Saves the way chosen last, one save at a time, so pressing `i` several
+	 * times in a row leaves the last way remembered, not whichever save the
+	 * daemon happened to answer last.
+	 */
+	function saveImageMode(): void {
+		const mode = imageModeToSave;
+		if (imageModeSaving || mode === undefined) return;
+		imageModeToSave = undefined;
+		imageModeSaving = true;
 		void pageClient()
-			.changeSetting(change)
+			.changeSetting({ name: 'image-compare', value: mode })
 			.then((saved) => {
-				if (!saved.ok && settings.imageCompare === mode && viewer !== undefined) {
-					viewer.announcement = `${said}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
+				imageModeSaving = false;
+				const latest = imageModeToSave === undefined && settings.imageCompare === mode;
+				if (!saved.ok && latest && viewer !== undefined) {
+					viewer.announcement = `Images compared: ${compareModeName(mode)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
 				}
+				saveImageMode();
 			});
 	}
 
@@ -3512,6 +3530,7 @@
 										onsection={drawSectionHead}
 										onshownewer={showNewer}
 										{imageMode}
+										{imageModeSaving}
 										onimagemode={setImageMode}
 									/>
 								{/each}

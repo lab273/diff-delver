@@ -56,6 +56,7 @@
 		canReview,
 		readOnly = false,
 		imageMode,
+		imageModeSaving = false,
 		onimagemode
 	}: {
 		closing?: boolean;
@@ -84,6 +85,8 @@
 		readOnly?: boolean;
 		/** How changed images are compared, on every part of the page. */
 		imageMode: CompareMode;
+		/** Whether that way is being saved as the person's setting. */
+		imageModeSaving?: boolean;
 		onimagemode: (mode: CompareMode) => void;
 	} = $props();
 
@@ -470,6 +473,7 @@
 						image={lines.image}
 						name={shown}
 						mode={imageMode}
+						saving={imageModeSaving}
 						onmode={onimagemode}
 						address={(side: Side) =>
 							viewer.client.imageAddress(viewer.id, {

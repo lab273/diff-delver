@@ -47,6 +47,7 @@
 		address,
 		name,
 		mode,
+		saving = false,
 		onmode
 	}: {
 		image: PartImageView;
@@ -56,6 +57,8 @@
 		name: string;
 		/** How a changed image is compared: the reviewer's choice, for every image on the page. */
 		mode: CompareMode;
+		/** Whether that choice is being saved, so the images are busy until it is. */
+		saving?: boolean;
 		onmode: (mode: CompareMode) => void;
 	} = $props();
 
@@ -346,7 +349,7 @@
 	}
 </script>
 
-<div class="images" aria-busy={busy} bind:this={container}>
+<div class="images" aria-busy={busy || saving} bind:this={container}>
 	{#if comparing}
 		<div class="modes">
 			<div class="switch" role="group" aria-label="Compare the images of {name}">

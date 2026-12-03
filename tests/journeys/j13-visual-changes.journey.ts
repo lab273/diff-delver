@@ -126,6 +126,8 @@ test.describe('J13 Visual changes', () => {
 			seal,
 			"No pixels changed: the file's bytes are the same before and after."
 		);
+		// The step waits until the images are no longer busy, so the way chosen has been saved.
+		await journey.step('Renamed image compared by pixels');
 
 		// The way chosen is remembered: the page opened again compares by pixels still.
 		await journey.open(await journey.address());
