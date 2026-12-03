@@ -63,42 +63,49 @@ test('a changed image keeps its place while its pictures load', async ({ page })
 });
 
 // While the pixels are compared, the comparison's picture is given its place
-// at the size both sides' headers gave, so nothing below it moves when it is
-// drawn. The pictures' requests are held until the place has been measured.
-test('the pixel difference keeps its place while the pixels are compared', async ({ page }) => {
-	const world = await makeJourneyWorld();
-	try {
-		const repo = await world.repository('images');
-		const release = Promise.withResolvers<undefined>();
-		await page.route('**/api/diffs/*/image?*', async (route) => {
-			await release.promise;
-			await route.continue();
-		});
-		await page.goto((await world.command([], repo)).address);
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+// at the size both sides' headers gave, and the line above it the height its
+// words will take, so nothing below it moves when it is drawn, on a phone too,
+// where those words wrap. The pictures' requests are held until the place has
+// been measured.
+for (const width of [1280, 390]) {
+	test(`the pixel difference keeps its place while the pixels are compared, ${width} wide`, async ({
+		page
+	}) => {
+		const world = await makeJourneyWorld();
+		try {
+			await page.setViewportSize({ width, height: 800 });
+			const repo = await world.repository('images');
+			const release = Promise.withResolvers<undefined>();
+			await page.route('**/api/diffs/*/image?*', async (route) => {
+				await release.promise;
+				await route.continue();
+			});
+			await page.goto((await world.command([], repo)).address);
+			await expect(page.locator('html[data-ready]')).toHaveCount(1);
 
-		const badge = page.getByRole('article', { name: 'assets/badge.png' });
-		const below = page.getByRole('article', { name: 'assets/banner.png' });
-		await badge.getByRole('button', { name: 'Pixel difference' }).click();
-		await expect(badge.getByRole('button', { name: 'Pixel difference' })).toHaveAttribute(
-			'aria-pressed',
-			'true'
-		);
-		await expect(badge).toContainText('Comparing the pixels…');
-		await expect(badge.locator('[aria-busy="true"]')).toHaveCount(1);
-		const waiting = { badge: await placeOf(badge), below: await placeOf(below) };
+			const badge = page.getByRole('article', { name: 'assets/badge.png' });
+			const below = page.getByRole('article', { name: 'assets/banner.png' });
+			await badge.getByRole('button', { name: 'Pixel difference' }).click();
+			await expect(badge.getByRole('button', { name: 'Pixel difference' })).toHaveAttribute(
+				'aria-pressed',
+				'true'
+			);
+			await expect(badge).toContainText('Comparing the pixels…');
+			await expect(badge.locator('[aria-busy="true"]')).toHaveCount(1);
+			const waiting = { badge: await placeOf(badge), below: await placeOf(below) };
 
-		release.resolve(undefined);
-		const picture = badge.getByRole('img', {
-			name: 'The pixels that changed in assets/badge.png, in magenta'
-		});
-		await expect(picture).toBeVisible();
-		await expect(badge.locator('[aria-busy="true"]')).toHaveCount(0);
-		await expect(badge).not.toContainText('Comparing the pixels…');
-		// The badge is 48 × 32 pixels, drawn four times its size, inside a hairline.
-		expect(await placeOf(picture)).toMatchObject({ width: 194, height: 130 });
-		expect({ badge: await placeOf(badge), below: await placeOf(below) }).toEqual(waiting);
-	} finally {
-		await world.close();
-	}
-});
+			release.resolve(undefined);
+			const picture = badge.getByRole('img', {
+				name: 'The pixels that changed in assets/badge.png, in magenta'
+			});
+			await expect(picture).toBeVisible();
+			await expect(badge.locator('[aria-busy="true"]')).toHaveCount(0);
+			await expect(badge).not.toContainText('Comparing the pixels…');
+			// The badge is 48 × 32 pixels, drawn four times its size, inside a hairline.
+			expect(await placeOf(picture)).toMatchObject({ width: 194, height: 130 });
+			expect({ badge: await placeOf(badge), below: await placeOf(below) }).toEqual(waiting);
+		} finally {
+			await world.close();
+		}
+	});
+}

@@ -388,6 +388,26 @@
 	}
 </script>
 
+{#snippet heldCount(area: number)}
+	<!-- The longest words the count can end with, unseen, so the line has its
+	final height while the pixels are compared, however it wraps. -->
+	<span class="line held" aria-hidden="true">
+		<strong>{formatCount(area)} of {formatCount(area)} pixels changed</strong>, shown in magenta
+		over a faded copy of the image after.
+		{#if mayBeAnimated}
+			If an image is animated, only its first frame is compared.
+		{/if}
+	</span>
+	<span class="line held" aria-hidden="true">
+		No pixels changed: {image.sameBytes
+			? "the file's bytes are the same before and after."
+			: 'the two images look the same, though their files differ.'}
+		{#if mayBeAnimated}
+			If an image is animated, only its first frame is compared.
+		{/if}
+	</span>
+{/snippet}
+
 <div class="images" aria-busy={busy || saving} bind:this={container}>
 	{#if comparing}
 		<div class="modes">
@@ -563,18 +583,21 @@
 		{#if difference.kind === 'found'}
 			{@const found = difference.found}
 			<p class="count">
-				{#if found.changed === 0 && image.sameBytes}
-					No pixels changed: the file's bytes are the same before and after.
-				{:else if found.changed === 0}
-					No pixels changed: the two images look the same, though their files differ.
-				{:else}
-					<strong>
-						{formatCount(found.changed)} of {formatCount(found.compared)} pixels changed
-					</strong>, shown in magenta over a faded copy of the image after.
-				{/if}
-				{#if mayBeAnimated}
-					If an image is animated, only its first frame is compared.
-				{/if}
+				<span class="line">
+					{#if found.changed === 0 && image.sameBytes}
+						No pixels changed: the file's bytes are the same before and after.
+					{:else if found.changed === 0}
+						No pixels changed: the two images look the same, though their files differ.
+					{:else}
+						<strong>
+							{formatCount(found.changed)} of {formatCount(found.compared)} pixels changed
+						</strong>, shown in magenta over a faded copy of the image after.
+					{/if}
+					{#if mayBeAnimated}
+						If an image is animated, only its first frame is compared.
+					{/if}
+				</span>
+				{@render heldCount(found.width * found.height)}
 			</p>
 			<div
 				class="frame light-ground"
@@ -593,7 +616,10 @@
 		{:else if difference.kind === 'failed'}
 			<p class="about muted">{failureText(difference.why)}</p>
 		{:else if reserved !== undefined}
-			<p class="count muted">Comparing the pixels…</p>
+			<p class="count">
+				<span class="line muted">Comparing the pixels…</span>
+				{@render heldCount(reserved.width * reserved.height)}
+			</p>
 			<div class="frame light-ground" aria-hidden="true">
 				<div
 					class="reserved"
@@ -694,7 +720,16 @@
 	}
 
 	.count {
+		display: grid;
 		margin: 0 0 var(--space-8);
+	}
+
+	.line {
+		grid-area: 1 / 1;
+	}
+
+	.held {
+		visibility: hidden;
 	}
 
 	.enlarged {
