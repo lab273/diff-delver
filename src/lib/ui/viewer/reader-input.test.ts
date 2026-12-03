@@ -4,7 +4,7 @@
  * for the other.
  */
 import { describe, expect, it } from 'vitest';
-import { isPlainClick, READER_INPUT, whenReaderMoves } from './reader-input.ts';
+import { isPlainClick, keyMayScroll, READER_INPUT, whenReaderMoves } from './reader-input.ts';
 
 describe('telling the reader’s moving of the page from the page’s', () => {
 	it('hears each kind of the reader’s input once, and never the page’s own scrolling', () => {
@@ -74,5 +74,24 @@ describe('telling a click that says where the reader is from one that selects te
 		for (const key of ['shiftKey', 'altKey', 'ctrlKey', 'metaKey'] as const) {
 			expect(isPlainClick({ ...plain, [key]: true }, false, false), key).toBe(false);
 		}
+	});
+
+	it('takes a key as scrolling the page only when what it was pressed in leaves it to the page', () => {
+		const scrolling = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '];
+		for (const key of scrolling) {
+			expect(keyMayScroll(key, 'page'), key).toBe(true);
+			// A field keeps every key typed in it.
+			expect(keyMayScroll(key, 'field'), key).toBe(false);
+		}
+		expect(keyMayScroll('Tab', 'page')).toBe(false);
+		expect(keyMayScroll('j', 'page')).toBe(false);
+		// Space on a file's tick box ticks it: a scroll the tick brings is the page's.
+		expect(keyMayScroll(' ', 'pressed')).toBe(false);
+		expect(keyMayScroll('PageDown', 'pressed')).toBe(true);
+		expect(keyMayScroll('ArrowDown', 'pressed')).toBe(true);
+		// A choice's arrows and Space choose; the page's own keys still scroll.
+		expect(keyMayScroll('ArrowDown', 'choice')).toBe(false);
+		expect(keyMayScroll(' ', 'choice')).toBe(false);
+		expect(keyMayScroll('End', 'choice')).toBe(true);
 	});
 });

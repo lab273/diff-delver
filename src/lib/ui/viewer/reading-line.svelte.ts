@@ -11,7 +11,7 @@
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
-import { SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
+import { keyHolderOf, keyMayScroll, SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
 
 /** A section, by its group's id, or the agent's overview. */
 export interface SectionPlace {
@@ -25,8 +25,6 @@ export const OVERVIEW = 'overview';
 
 /** How far under what stays at the top the line is: in the heading, or the file's header, gone to. */
 const UNDER = 36;
-
-const SCROLLING = new Set(['PageDown', 'PageUp', 'Home', 'End', ' ', 'ArrowDown', 'ArrowUp']);
 
 export class ReadingLine {
 	#seen = $state.raw<SectionPlace>();
@@ -77,28 +75,33 @@ export class ReadingLine {
 			this.#observer?.disconnect();
 			this.#observer = line();
 		};
-		/** When the reader last gave input that scrolls, and for a key where the window was, until a scroll starts from it. */
-		let asked: { readonly at: number; readonly y?: number } | undefined;
+		/** When the reader last gave input that scrolls, and for a key the key and where the window was, until a scroll starts from it. */
+		let asked:
+			| { readonly at: number }
+			| { readonly at: number; readonly key: KeyboardEvent; readonly y: number }
+			| undefined;
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
 		const input = (event: Event): void => {
-			const key = event instanceof KeyboardEvent;
-			const scrolls = key
-				? SCROLLING.has(event.key)
-				: // A press on the page itself, not on anything in it, is on its scroll bar.
-					event.type !== 'pointerdown' || event.target === document.documentElement;
-			asked = !scrolls
-				? undefined
-				: key
-					? { at: performance.now(), y: window.scrollY }
-					: { at: performance.now() };
+			if (event instanceof KeyboardEvent) {
+				// A key typed into a field is the field's, and Space on a button or a tick box presses it.
+				asked = keyMayScroll(event.key, keyHolderOf(event.target))
+					? { at: performance.now(), key: event, y: window.scrollY }
+					: undefined;
+				return;
+			}
+			// A press on the page itself, not on anything in it, is on its scroll bar.
+			const scrolls = event.type !== 'pointerdown' || event.target === document.documentElement;
+			asked = scrolls ? { at: performance.now() } : undefined;
 		};
 		// Only a scroll that starts just after the reader's input is theirs: the page's own, as when
 		// it keeps their place through a regroup, leaves where they were put. A key's scroll follows
-		// it, so one that has not moved the window since the key is the page's, its event come after.
+		// it, so one that has not moved the window since the key is the page's, its event come after;
+		// and a key the page took for itself scrolls nothing, which is known once its listeners ran.
 		const scrolled = (): void => {
-			if (asked !== undefined && asked.y !== window.scrollY) {
-				if (performance.now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
+			if (asked !== undefined && !('key' in asked && asked.y === window.scrollY)) {
+				const taken = 'key' in asked && asked.key.defaultPrevented;
+				if (!taken && performance.now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
 				asked = undefined;
 			}
 			if (theirs) this.#placed = undefined;

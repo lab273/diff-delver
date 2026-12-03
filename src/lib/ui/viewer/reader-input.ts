@@ -15,6 +15,50 @@
  */
 export const SCROLL_STARTS_WITHIN_MS = 500;
 
+/** Keys the browser scrolls the page with, when nothing on the page takes them. */
+const SCROLLING_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
+
+/** Fields that keep every key typed in them: all but those pressed or chosen. */
+const TEXT_FIELDS =
+	'textarea, select, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"])';
+
+/**
+ * What a key was pressed in, as far as it keeps keys for itself: the page, a
+ * field typed in, a control Space presses (a button, a tick box), or a choice
+ * of one of several, whose arrows choose.
+ */
+export type KeyHolder = 'page' | 'field' | 'pressed' | 'choice';
+
+/** What a key pressed on `target` was pressed in. */
+export function keyHolderOf(target: EventTarget | null): KeyHolder {
+	if (!(target instanceof Element)) return 'page';
+	if (target.closest(TEXT_FIELDS) !== null) return 'field';
+	if (target.closest('input[type="radio"]') !== null) return 'choice';
+	if (target.closest('button, input, summary') !== null) return 'pressed';
+	return 'page';
+}
+
+/**
+ * Whether a key the reader pressed in `holder` may scroll the page: one the
+ * browser scrolls with that what it was pressed in does not keep. Space on a
+ * file's tick box ticks it, so a scroll that comes after is the page's. (The
+ * page may still take a key for itself, which the event says once its
+ * listeners have run.)
+ */
+export function keyMayScroll(key: string, holder: KeyHolder): boolean {
+	if (!SCROLLING_KEYS.has(key)) return false;
+	switch (holder) {
+		case 'page':
+			return true;
+		case 'field':
+			return false;
+		case 'pressed':
+			return key !== ' ';
+		case 'choice':
+			return key === 'PageDown' || key === 'PageUp' || key === 'Home' || key === 'End';
+	}
+}
+
 /** The events by which a reader moves the page themselves. */
 export const READER_INPUT = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 

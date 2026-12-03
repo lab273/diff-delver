@@ -13,7 +13,7 @@
  * page makes later, as when it keeps the reader's place, is the page's.
  */
 
-import { SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
+import { keyHolderOf, keyMayScroll, SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
 
 /** Who moved the page: the reader, the page on its own, or the page keeping the reader's place. */
 export type Mover = 'reader' | 'page' | 'kept';
@@ -35,12 +35,6 @@ export function compactAfter(
 	if (by === 'reader' && to < from) return false;
 	return compact;
 }
-
-/** Fields keep every key typed in them for themselves, so it scrolls nothing. */
-const FIELDS = 'input, textarea, select, [contenteditable]';
-
-/** Keys the browser scrolls the page with, when nothing on the page takes them. */
-const SCROLLING_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
 
 export class BarFold {
 	compact = $state(false);
@@ -108,11 +102,8 @@ export class BarFold {
 			held = false;
 		};
 		const keyed = (event: KeyboardEvent): void => {
-			// A key typed into a field is the field's, and Space on a button presses it.
-			const target = event.target instanceof Element ? event.target : null;
-			const own =
-				target?.closest(FIELDS) != null || (event.key === ' ' && target?.closest('button') != null);
-			if (SCROLLING_KEYS.has(event.key) && !own) asked = { at: now(), key: event, y: win.scrollY };
+			if (keyMayScroll(event.key, keyHolderOf(event.target)))
+				asked = { at: now(), key: event, y: win.scrollY };
 		};
 		const scrolled = (): void => {
 			const y = win.scrollY;
