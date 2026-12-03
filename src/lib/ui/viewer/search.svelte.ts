@@ -30,6 +30,7 @@ import { openedMatches, placesIn, type MatchPlace } from './search-places.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { BlockState, OpenLine, PartState, Viewer } from './viewer.svelte.ts';
+import { RepositorySearch, type RepositoryFound } from './repository-search.svelte.ts';
 
 /** How long typing pauses before the diff is searched, so a search is not sent for every key. */
 export const SEARCH_PAUSE_MS = 150;
@@ -41,6 +42,9 @@ export const SEARCH_PAUSE_MS = 150;
 export interface CarriedSearch {
 	readonly open: boolean;
 	readonly text: string;
+	readonly scope: SearchScope;
+	/** What a search of the whole repository found, kept for the same version. */
+	readonly repository: RepositoryFound;
 	readonly match:
 		| {
 				readonly version: RevisionNumber;
@@ -50,6 +54,13 @@ export interface CarriedSearch {
 		  }
 		| undefined;
 }
+
+/**
+ * Where the search box searches: the diff, part by part, or the whole
+ * repository as the version shown has it. The person's choice stays for the
+ * page, and a page opens on the diff.
+ */
+export type SearchScope = 'diff' | 'repository';
 
 /** What the daemon found for the text and options last searched. */
 export type Found =
@@ -227,6 +238,10 @@ export class DiffSearch {
 	open = $state(false);
 	/** What is in the box. */
 	text = $state('');
+	/** Where the box searches. */
+	scope = $state<SearchScope>('diff');
+	/** The search of the whole repository, used while `scope` is `repository`. */
+	readonly repository: RepositorySearch;
 	matchCase = $state(false);
 	changedOnly = $state(false);
 	skipClosed = $state(false);
@@ -253,9 +268,11 @@ export class DiffSearch {
 		this.matchCase = options.matchCase;
 		this.changedOnly = options.changedOnly;
 		this.skipClosed = options.skipClosed;
+		this.repository = new RepositorySearch(viewer, carried?.repository);
 		if (carried !== undefined) {
 			this.open = carried.open;
 			this.text = carried.text;
+			this.scope = carried.scope;
 			this.#carried = carried.match;
 		}
 	}
@@ -274,6 +291,8 @@ export class DiffSearch {
 		return {
 			open: this.open,
 			text: this.text,
+			scope: this.scope,
+			repository: this.repository.handOver(),
 			match:
 				current === undefined || path === undefined
 					? this.#carried
@@ -478,6 +497,10 @@ export class DiffSearch {
 	typed(text: string): void {
 		this.text = text;
 		clearTimeout(this.#pause);
+		if (this.scope === 'repository') {
+			this.repository.typed(text, this.matchCase);
+			return;
+		}
 		this.#pause = setTimeout(() => {
 			void this.search();
 		}, SEARCH_PAUSE_MS);
@@ -493,6 +516,14 @@ export class DiffSearch {
 		this.current = undefined;
 		this.#trouble = undefined;
 		this.#triedOnce.clear();
+		if (this.scope === 'repository') {
+			// The diff's matches are not marked while the repository is searched.
+			this.found = { kind: 'none' };
+			this.putBack();
+			await this.repository.search(this.text, this.matchCase);
+			return;
+		}
+		this.repository.clear();
 		if (this.text === '') {
 			this.found = { kind: 'none' };
 			this.putBack();
@@ -691,10 +722,18 @@ export class DiffSearch {
 	}
 
 	/** Closes the search: nothing found, and the page as it was. */
+	/** Searches the diff or the whole repository from now on, for what is in the box. */
+	async choose(scope: SearchScope): Promise<void> {
+		if (scope === this.scope) return;
+		this.scope = scope;
+		await this.search();
+	}
+
 	close(): void {
 		clearTimeout(this.#pause);
 		this.#asked += 1;
 		this.open = false;
+		this.repository.clear();
 		this.found = { kind: 'none' };
 		this.putBack();
 	}

@@ -28,7 +28,7 @@
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import { parseEscapedPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 	import { parseSide, type Side } from '#lib/core/side.tiny.ts';
-	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
+	import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import FileOpener from '#lib/ui/viewer/FileOpener.svelte';
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
@@ -81,7 +81,7 @@
 	import Shortcuts from '#lib/ui/viewer/Shortcuts.svelte';
 	import { actsOnRepeat, isFindKey, shortcutOf, type KeyPress } from '#lib/ui/viewer/keys.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
-	import type { CurrentMatch } from '#lib/ui/viewer/search.svelte.ts';
+	import type { CurrentMatch, SearchScope } from '#lib/ui/viewer/search.svelte.ts';
 	import {
 		bookmarkDestination,
 		bookmarkedRow,
@@ -2151,6 +2151,11 @@
 		parseRevisionNumber(Number(readerUrl.searchParams.get('version') ?? viewer?.version))
 	);
 	const fileReaderOpen = $derived(readerPath.ok && readerSide.ok && readerVersion.ok);
+	/** The line the reader opens at, when a search of the repository chose one. */
+	const readerLine = $derived.by(() => {
+		const line = parseLineNumber(Number(readerUrl.searchParams.get('line') ?? ''));
+		return line.ok ? line.value : undefined;
+	});
 
 	/**
 	 * Whether a dialog is open over the diff: the shortcuts, the file opener or
@@ -2218,7 +2223,29 @@
 		query.set('file', path);
 		query.set('side', side);
 		query.set('version', String(version));
+		query.delete('line');
 		return query;
+	}
+
+	/** Opens a matching line of a search of the repository in the reader, as Open file does. */
+	async function openSearchResult(path: EscapedPath, side: Side, line: LineNumber): Promise<void> {
+		if (viewer === undefined) return;
+		fileJump = undefined;
+		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+		const query = fileQuery(path, side, viewer.version);
+		query.set('line', String(line));
+		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
+			shallow: true,
+			state: { fileOpenedFromDelve: true },
+			persistState: true
+		});
+	}
+
+	/** Searches the diff or the whole repository, for what is in the box, and puts back what moving to matches did. */
+	async function chooseSearchScope(scope: SearchScope): Promise<void> {
+		if (viewer === undefined) return;
+		await viewer.search.choose(scope);
+		if (scope === 'repository') await putReaderBack();
 	}
 
 	async function pickFile(file: FileMatch): Promise<void> {
@@ -2247,6 +2274,7 @@
 		const query = new URL(readerUrl.href).searchParams;
 		query.delete('file');
 		query.delete('side');
+		query.delete('line');
 		return query;
 	}
 
@@ -3285,6 +3313,8 @@
 					onstep={stepSearch}
 					onclose={closeSearch}
 					onoption={setSearchOption}
+					onscope={chooseSearchScope}
+					onresult={openSearchResult}
 				/>
 			{/if}
 			{#if reviewTurnedOn}
@@ -3430,12 +3460,13 @@
 		/>
 	{/if}
 	{#if readerPath.ok && readerSide.ok && readerVersion.ok}
-		{#key `${viewer.id}:${readerVersion.value}:${readerSide.value}:${readerPath.value}`}
+		{#key `${viewer.id}:${readerVersion.value}:${readerSide.value}:${readerPath.value}:${String(readerLine)}`}
 			<FileReader
 				id={viewer.id}
 				version={readerVersion.value}
 				path={readerPath.value}
 				side={readerSide.value}
+				line={readerLine}
 				colour={settings.colours}
 				onclose={closeFile}
 				onswitch={switchFile}

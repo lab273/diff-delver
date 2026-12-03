@@ -497,5 +497,38 @@ test.describe('J16 Reading and finding', () => {
 		await journey.press('j');
 		await drawnIn();
 		await journey.step('The bar drawn in by moving to the next file');
+
+		// The search box searches the whole repository too, as this version has it,
+		// files the diff does not touch among them: the lines found are listed by
+		// file, and choosing one opens the file there. Back returns to the list.
+		await journey.press('/');
+		await journey.type('price');
+		const scopeDiff = journey.byRole('radio', { name: 'This diff' });
+		const scopeRepository = journey.byRole('radio', { name: 'Whole repository' });
+		await journey.tabTo(scopeDiff);
+		await journey.press('ArrowRight');
+		await journey.expectState(scopeRepository, { checked: true });
+		const repositorySearch = journey.byRole('search', { name: 'Search the whole repository' });
+		const foundInRepository = journey.within(repositorySearch).byRole('status');
+		await journey.expectText(foundInRepository, '44 matching lines in 4 files.');
+		const formatPrice = journey
+			.within(journey.byRole('region', { name: 'Matching lines' }))
+			.byRole('button', { name: 'src/format-price.ts, line 1' });
+		await journey.expectVisible(formatPrice);
+		await journey.step('A search of the whole repository');
+		await journey.press('/');
+		await journey.expectFocused(
+			journey.byRole('searchbox', { name: 'Search the whole repository' })
+		);
+		await journey.press('Enter');
+		await journey.expectFocused(formatPrice);
+		await journey.press('Enter');
+		const formatPriceReader = journey.byRole('dialog', { name: 'src/format-price.ts' });
+		await journey.expectVisible(formatPriceReader);
+		await journey.expectText(formatPriceReader, 'This file is unchanged in this diff.');
+		await journey.step('A line found in the repository, opened in the file reader');
+		await journey.back();
+		await journey.expectHidden(formatPriceReader);
+		await journey.expectFocused(formatPrice);
 	});
 });

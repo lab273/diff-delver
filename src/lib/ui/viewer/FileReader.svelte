@@ -12,6 +12,7 @@
 	import { FILE_PAGE_LINES } from '#lib/core/viewer/file-reader.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
+	import { tick, untrack } from 'svelte';
 	import { drawLine } from './draw-line.ts';
 
 	let {
@@ -19,6 +20,7 @@
 		version,
 		path,
 		side,
+		line,
 		colour,
 		onclose,
 		onswitch,
@@ -28,6 +30,8 @@
 		version: RevisionNumber;
 		path: EscapedPath;
 		side: Side;
+		/** The line to open the file at and mark, as a search of the repository chooses. */
+		line?: LineNumber | undefined;
 		colour: boolean;
 		onclose: () => void;
 		onswitch: (path: EscapedPath, side: Side) => void;
@@ -36,7 +40,16 @@
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let body: HTMLElement | undefined = $state();
-	let first = $state(lineNumberOf(1));
+	/** The first line of the page that holds `at`. */
+	function pageStart(at: LineNumber | undefined): LineNumber {
+		return lineNumberOf(
+			at === undefined ? 1 : 1 + Math.floor((at - 1) / FILE_PAGE_LINES) * FILE_PAGE_LINES
+		);
+	}
+	// The reader is drawn again for another line, so only the first is needed.
+	let first = $state(untrack(() => pageStart(line)));
+	/** The line marked, until the person pages away from it. */
+	const target = $derived(line !== undefined && first === pageStart(line) ? line : undefined);
 	let file = $state.raw<FileReaderView>();
 	let colours = $state.raw<ReadonlyMap<LineNumber, readonly ColourRun[]>>();
 	let problem = $state('');
@@ -71,6 +84,9 @@
 			}
 			file = read.value;
 			if (body !== undefined) body.scrollTop = 0;
+			void tick().then(() => {
+				body?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'center' });
+			});
 			if (!withColour || read.value.kind !== 'text' || read.value.lines.length === 0) return;
 			colouring = true;
 			const spans = [{ first: from, last }];
@@ -166,7 +182,12 @@
 				{#if file.lineCount === 0}<p>This file is empty.</p>{/if}
 				{#each file.lines as { number, text, changed } (number)}
 					{@const destination = file.diffPath}
-					<div class="reader-row" class:changed>
+					<div
+						class="reader-row"
+						class:changed
+						class:target={number === target}
+						aria-current={number === target ? 'location' : undefined}
+					>
 						{#if changed && destination !== null}
 							<button
 								type="button"
@@ -336,6 +357,12 @@
 
 	.changed {
 		background: var(--color-subtle);
+	}
+
+	/* The line a search of the repository opened the file at. */
+	.target {
+		background: var(--color-chosen);
+		box-shadow: inset var(--space-4) 0 0 var(--color-accent);
 	}
 
 	footer {

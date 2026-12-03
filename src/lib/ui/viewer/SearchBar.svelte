@@ -9,9 +9,20 @@
 	(the arrow keys too), and Escape closes the search; the page's other keys
 	do not fire while typing. Control+F (Command+F) pressed there is the
 	browser's own find, as GitHub does it.
+
+	It searches the diff, or, chosen under the box, the whole repository as the
+	version shown has it. Then the matching lines are listed under it, by file,
+	each a button that opens the file at that line; Enter or the down arrow in
+	the box goes to the first, and the arrow keys, Home and End move among them.
 -->
 <script lang="ts">
-	import type { DiffSearch } from './search.svelte.ts';
+	import type { EscapedPath } from '#lib/core/path-bytes.ts';
+	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
+	import { shownPath } from '#lib/core/shown-path.tiny.ts';
+	import PathText from '#lib/ui/PathText.svelte';
+	import { drawLine } from './draw-line.ts';
+	import type { DiffSearch, SearchScope } from './search.svelte.ts';
 
 	let {
 		search,
@@ -20,6 +31,8 @@
 		onstep,
 		onclose,
 		onoption,
+		onscope,
+		onresult,
 		height = $bindable(0)
 	}: {
 		search: DiffSearch;
@@ -30,7 +43,42 @@
 		onstep: (forward: boolean) => void;
 		onclose: () => void;
 		onoption: (option: 'match-case' | 'changed-only' | 'skip-closed', on: boolean) => void;
+		onscope: (scope: SearchScope) => void;
+		/** A matching line of the repository was chosen: open its file there. */
+		onresult: (path: EscapedPath, side: Side, line: LineNumber) => void;
 	} = $props();
+
+	const inRepository = $derived(search.scope === 'repository');
+	const label = $derived(inRepository ? 'Search the whole repository' : 'Search the diff');
+	const repositoryFound = $derived(search.repository.found);
+	let results: HTMLElement | undefined = $state();
+
+	/** The buttons of the matching lines, in order. */
+	function resultButtons(): HTMLButtonElement[] {
+		return results === undefined ? [] : [...results.querySelectorAll<HTMLButtonElement>('button')];
+	}
+
+	/** Moves among the matching lines with the arrow keys, Home and End; up from the first goes back to the box. */
+	function onResultKeydown(event: KeyboardEvent): void {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const buttons = resultButtons();
+		const at = buttons.findIndex((b) => b === document.activeElement);
+		if (at < 0) return;
+		const to =
+			event.key === 'ArrowDown'
+				? Math.min(buttons.length - 1, at + 1)
+				: event.key === 'ArrowUp'
+					? at - 1
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? buttons.length - 1
+							: undefined;
+		if (to === undefined) return;
+		event.preventDefault();
+		if (to < 0) document.getElementById('search-input')?.focus();
+		else buttons[to]?.focus();
+	}
 
 	/** The count, where the current match is (said only to screen readers), and why a move fell short. */
 	const status = $derived(search.status);
@@ -41,6 +89,13 @@
 
 	function onKeydown(event: KeyboardEvent): void {
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		if (inRepository) {
+			if (event.key === 'Enter' || event.key === 'ArrowDown') {
+				event.preventDefault();
+				resultButtons()[0]?.focus();
+			}
+			return;
+		}
 		switch (event.key) {
 			case 'Enter':
 				event.preventDefault();
@@ -69,14 +124,15 @@
 			event.preventDefault();
 			onclose();
 		}
+		onResultKeydown(event);
 	}}
 >
 	<div
 		class="search card"
 		bind:offsetHeight={height}
 		role="search"
-		aria-label="Search the diff"
-		aria-busy={busy || search.found.kind === 'searching'}
+		aria-label={label}
+		aria-busy={busy || search.found.kind === 'searching' || repositoryFound.kind === 'searching'}
 	>
 		<div class="row">
 			<input
@@ -84,39 +140,66 @@
 				type="search"
 				autocomplete="off"
 				spellcheck="false"
-				aria-label="Search the diff"
+				aria-label={label}
 				aria-describedby="search-status"
-				placeholder="Search the diff"
+				placeholder={label}
 				value={search.text}
 				oninput={(event) => {
 					ontext(event.currentTarget.value);
 				}}
 				onkeydown={onKeydown}
 			/>
-			<button
-				type="button"
-				class="quiet tool"
-				onclick={() => {
-					onstep(false);
-				}}
-				aria-label="Previous match"
-			>
-				<span aria-hidden="true">↑</span> Previous
-			</button>
-			<button
-				type="button"
-				onclick={() => {
-					onstep(true);
-				}}
-				aria-label="Next match"
-			>
-				<span aria-hidden="true">↓</span> Next
-			</button>
+			{#if !inRepository}
+				<button
+					type="button"
+					class="quiet tool"
+					onclick={() => {
+						onstep(false);
+					}}
+					aria-label="Previous match"
+				>
+					<span aria-hidden="true">↑</span> Previous
+				</button>
+				<button
+					type="button"
+					onclick={() => {
+						onstep(true);
+					}}
+					aria-label="Next match"
+				>
+					<span aria-hidden="true">↓</span> Next
+				</button>
+			{/if}
 			<button type="button" class="quiet tool" onclick={onclose}>
 				Close <kbd aria-hidden="true">Esc</kbd>
 			</button>
 		</div>
 		<div class="row options" role="group" aria-label="Search options">
+			<div class="scope" role="radiogroup" aria-labelledby="search-scope-label">
+				<span id="search-scope-label" class="muted">Search in</span>
+				<label class="choice">
+					<input
+						type="radio"
+						name="search-scope"
+						checked={!inRepository}
+						onchange={() => {
+							onscope('diff');
+						}}
+					/>
+					This diff
+				</label>
+				<label class="choice">
+					<input
+						type="radio"
+						name="search-scope"
+						checked={inRepository}
+						onchange={() => {
+							onscope('repository');
+						}}
+					/>
+					Whole repository
+				</label>
+			</div>
 			<button
 				type="button"
 				class="small"
@@ -127,30 +210,73 @@
 			>
 				Match case
 			</button>
-			<button
-				type="button"
-				class="small"
-				aria-pressed={search.changedOnly}
-				onclick={() => {
-					onoption('changed-only', !search.changedOnly);
-				}}
-			>
-				Changed lines only
-			</button>
-			<button
-				type="button"
-				class="small"
-				aria-pressed={search.skipClosed}
-				onclick={() => {
-					onoption('skip-closed', !search.skipClosed);
-				}}
-			>
-				Skip closed files
-			</button>
+			{#if !inRepository}
+				<button
+					type="button"
+					class="small"
+					aria-pressed={search.changedOnly}
+					onclick={() => {
+						onoption('changed-only', !search.changedOnly);
+					}}
+				>
+					Changed lines only
+				</button>
+				<button
+					type="button"
+					class="small"
+					aria-pressed={search.skipClosed}
+					onclick={() => {
+						onoption('skip-closed', !search.skipClosed);
+					}}
+				>
+					Skip closed files
+				</button>
+			{/if}
 		</div>
 		<p id="search-status" class="status muted" role="status">
-			{status.count}<span class="visually-hidden">{status.where}</span>{note}
+			{#if inRepository}
+				{search.repository.status}
+			{:else}
+				{status.count}<span class="visually-hidden">{status.where}</span>{note}
+			{/if}
 		</p>
+		{#if inRepository && repositoryFound.kind === 'found' && repositoryFound.view.files.length > 0}
+			<div class="results" role="region" aria-label="Matching lines" bind:this={results}>
+				{#each repositoryFound.view.files as file (`${file.side}:${file.path}`)}
+					<section class="file">
+						<h3 class="path">
+							<PathText path={file.path} />
+							{#if file.side === 'old'}<span class="muted">Deleted</span>{/if}
+						</h3>
+						<ul class="bare">
+							{#each file.lines as line (line.number)}
+								<li>
+									<button
+										type="button"
+										class="result"
+										aria-label="{shownPath(file.path)}, line {line.number}"
+										onclick={() => {
+											onresult(file.path, file.side, line.number);
+										}}
+									>
+										<span class="number">{line.number}</span>
+										<code>
+											{#if line.cutBefore}<span class="cut" aria-hidden="true">…</span>{/if}<span
+												use:drawLine={{
+													text: line.text,
+													changed: false,
+													marks: line.marks.map((m) => ({ ...m, current: false }))
+												}}
+											></span>{#if line.cutAfter}<span class="cut" aria-hidden="true">…</span>{/if}
+										</code>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </div>
 
@@ -176,7 +302,7 @@
 		gap: var(--space-8);
 	}
 
-	input {
+	input[type='search'] {
 		flex: 1 1 14rem;
 		min-width: 0;
 		font-family: var(--font-code);
@@ -185,5 +311,80 @@
 	.status {
 		margin: 0;
 		min-height: 1lh;
+	}
+
+	.scope {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-8);
+		margin-right: var(--space-8);
+	}
+
+	.choice {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-4);
+		white-space: nowrap;
+	}
+
+	.choice input {
+		margin: 0;
+	}
+
+	.results {
+		max-height: min(50vh, 28rem);
+		overflow: auto;
+		border-top: 1px solid var(--color-border);
+		padding-top: var(--space-8);
+	}
+
+	.file h3 {
+		margin: var(--space-8) 0 var(--space-4);
+		font-size: var(--size-body);
+		display: flex;
+		gap: var(--space-8);
+	}
+
+	.result {
+		display: grid;
+		grid-template-columns: 6ch minmax(0, 1fr);
+		align-items: baseline;
+		width: 100%;
+		text-align: left;
+		border: 0;
+		border-radius: 0;
+		background: none;
+		padding: 0;
+		font-weight: inherit;
+	}
+
+	.result:hover {
+		background: var(--color-hover);
+	}
+
+	.number {
+		padding-right: var(--space-8);
+		text-align: right;
+		color: var(--color-muted);
+		font-family: var(--font-code);
+		font-size: var(--size-code);
+	}
+
+	.result code {
+		font-family: var(--font-code);
+		font-variant-ligatures: none;
+		font-feature-settings:
+			'calt' 0,
+			'liga' 0;
+		white-space: pre;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: var(--size-code);
+		tab-size: 4;
+	}
+
+	.cut {
+		color: var(--color-muted);
 	}
 </style>
