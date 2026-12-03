@@ -1130,7 +1130,8 @@ that shows more of either), **Onion skin** and **Pixel difference**, which shows
 the pixels that changed in magenta over a copy of the image after faded toward
 white, with how many changed. Buttons above the image choose one and `i` steps
 through them; one mode holds for every image on the page. Each side says its
-format, its size in pixels and its size in bytes; when the sizes differ the page
+format, its size in pixels and its size in bytes, the first read from its header
+so the picture keeps its place while it loads; when the sizes differ the page
 says so and lines the two up at their top left. A file counts as an image only
 when its name and its bytes agree (an SVG's `<svg` within its first 64 KiB); a
 side that is not one is described as what it is, with its size, and an image is
