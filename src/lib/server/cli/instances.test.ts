@@ -6,6 +6,7 @@
  */
 import { execFile } from 'node:child_process';
 import { mkdir, readdir, stat, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -114,7 +115,10 @@ describe('diff-delver instances', () => {
 			if (folder !== undefined) await writeCopyRecord(path(join(instances, name)), path(folder));
 		}
 		const outside = await tempDirectory();
+		await writeFile(join(outside, 'keep.txt'), 'kept');
 		await symlink(outside, join(instances, 'a-link'));
+		// A link inside an instance, to a folder elsewhere, is removed as a link, never followed.
+		await symlink(outside, join(instances, 'gone', 'a-link-inside'));
 
 		const listed = await run(['instances'], repo.dir, who, dataHome);
 		expect(listed.code).toBe(0);
@@ -123,17 +127,19 @@ describe('diff-delver instances', () => {
 		const root = folderInWords(path(dirname(dirname(BUILT_COMMAND))), home);
 		const lines = listed.stdout.trimEnd().split('\n');
 		expect(lines[0]).toBe('Instances of diff delver on this machine:');
-		expect(lines[1]).toMatch(/^ {2}default: not running, about [\d.,]+ (bytes|KB|MB) on disk\.$/);
+		expect(lines[1]).toMatch(
+			/^ {2}default: not running, (about [\d.,]+ (bytes|KB|MB)|almost nothing) on disk\.$/
+		);
 		// Every one but the link, in order of name.
 		expect(lines.slice(2, 6)).toEqual([
 			expect.stringMatching(
 				new RegExp(
-					`^ {2}gone: not running, about [\\d.]+ KB on disk\\. Run by the copy in ${escape(folderInWords(path(join(copy, 'removed-since')), home))}, which is no longer there\\.$`
+					`^ {2}gone: not running, about [\\d.]+ KB on disk\\. Run by the copy in ${escapeRegExp(folderInWords(path(join(copy, 'removed-since')), home))}, which is no longer there\\.$`
 				)
 			),
 			expect.stringMatching(
 				new RegExp(
-					`^ {2}listed-running: running on port ${String(lock.lock.port)}, about [\\d.,]+ (KB|MB) on disk\\. Run by the copy in ${escape(root)}\\.$`
+					`^ {2}listed-running: running on port ${String(lock.lock.port)}, about [\\d.,]+ (KB|MB) on disk\\. Run by the copy in ${escapeRegExp(root)}\\.$`
 				)
 			),
 			expect.stringMatching(
@@ -141,7 +147,7 @@ describe('diff-delver instances', () => {
 			),
 			expect.stringMatching(
 				new RegExp(
-					`^ {2}stopped: not running, about [\\d.]+ KB on disk\\. Run by the copy in ${escape(folderInWords(path(copy), home))}\\.$`
+					`^ {2}stopped: not running, about [\\d.]+ KB on disk\\. Run by the copy in ${escapeRegExp(folderInWords(path(copy), home))}\\.$`
 				)
 			)
 		]);
@@ -167,6 +173,42 @@ describe('diff-delver instances', () => {
 		expect(said[1]).toMatch(/^Removed gone: deleted its data, about [\d.]+ KB\.$/);
 		expect(processExists(lock.lock.pid)).toBe(false);
 		expect((await readdir(instances)).sort()).toEqual(['a-link', 'no-record', 'stopped']);
+		expect(await exists(join(outside, 'keep.txt'))).toBe(true);
+	});
+
+	it('lists a daemon whose process is there but does not answer, and never removes its folder', async () => {
+		const who = await reviewer();
+		const repo = await emptyRepo();
+		const dataHome = await tempDirectory();
+		const folder = join(dataHome, 'diff-delver', 'instances', 'hangs');
+		await mkdir(folder, { recursive: true });
+		// This test's own process, which is there, at a port where nothing answers.
+		const server = createServer();
+		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+		const address = server.address();
+		await new Promise((resolve) => server.close(resolve));
+		if (address === null || typeof address === 'string') throw new Error('no port');
+		await writeFile(
+			join(folder, 'daemon.lock'),
+			JSON.stringify({
+				port: address.port,
+				pid: process.pid,
+				token: 'a'.repeat(64),
+				version: '0.0.0-dev+test',
+				startedAt: 0
+			})
+		);
+
+		const listed = await run(['instances'], repo.dir, who, dataHome);
+		expect(listed.stdout).toContain(
+			`  hangs: its process, number ${String(process.pid)}, is there but does not answer,`
+		);
+		const removed = await run(['instances', 'remove', 'hangs'], repo.dir, who, dataHome);
+		expect(removed.code).toBe(1);
+		expect(removed.stderr).toBe(
+			`hangs was not removed: its diff delver, process number ${String(process.pid)}, does not answer, so its data is left as it is. If that process is a diff delver that hangs, end it, then try again.\n`
+		);
+		expect(await exists(join(folder, 'daemon.lock'))).toBe(true);
 	});
 
 	it('refuses the default instance, a name that is no instance, and a link, touching nothing', async () => {
@@ -196,7 +238,7 @@ describe('diff-delver instances', () => {
 		const link = await run(['instances', 'remove', 'a-link'], repo.dir, who, dataHome);
 		expect(link.code).toBe(1);
 		expect(link.stderr).toBe(
-			`a-link was not removed: ${join(instances, 'a-link')} is a link or not a folder, so diff delver did not make it and leaves it alone.\n`
+			`a-link was not removed: ${join(instances, 'a-link')} is a link or not a folder, so it is left alone.\n`
 		);
 		expect(await exists(join(outside, 'keep.txt'))).toBe(true);
 		expect(await exists(join(instances, 'a-link'))).toBe(true);
@@ -215,6 +257,6 @@ describe('diff-delver instances', () => {
 });
 
 /** Text matched as itself in a regular expression. */
-function escape(text: string): string {
+function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

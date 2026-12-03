@@ -43,7 +43,7 @@ const home = path('/home/someone');
 function named(text: string, copy: CopyOfInstance, runningOn?: number): ListedInstance {
 	return {
 		name: name(text),
-		runningOn: runningOn === undefined ? undefined : port(runningOn),
+		daemon: runningOn === undefined ? { kind: 'none' } : { kind: 'running', port: port(runningOn) },
 		size: bytes(3 * 1024 * 1024),
 		copy
 	};
@@ -51,7 +51,7 @@ function named(text: string, copy: CopyOfInstance, runningOn?: number): ListedIn
 
 const usual: ListedInstance = {
 	name: undefined,
-	runningOn: port(12321),
+	daemon: { kind: 'running', port: port(12321) },
 	size: bytes(120 * 1024 * 1024),
 	copy: undefined
 };
@@ -87,8 +87,18 @@ describe('what diff-delver instances prints', () => {
 			'',
 			'There are no other instances.'
 		]);
-		expect(describeInstances([{ ...usual, runningOn: undefined, size: undefined }], home)[1]).toBe(
-			'  default: not running, nothing on disk yet.'
+		expect(
+			describeInstances([{ ...usual, daemon: { kind: 'none' }, size: undefined }], home)[1]
+		).toBe('  default: not running, nothing on disk yet.');
+		expect(describeInstances([{ ...usual, size: bytes(0) }], home)[1]).toBe(
+			'  default: running on port 12321, almost nothing on disk.'
+		);
+		const pid = parseProcessId(4242);
+		if (!pid.ok) throw new Error('pid');
+		expect(
+			describeInstances([{ ...usual, daemon: { kind: 'not-answering', pid: pid.value } }], home)[1]
+		).toBe(
+			'  default: its process, number 4242, is there but does not answer, about 120 MB on disk.'
 		);
 	});
 
@@ -152,12 +162,17 @@ describe('what diff-delver instances remove prints', () => {
 		[
 			{ kind: 'not-a-folder', name: name('a'), path: '/d/instances/a' },
 			true,
-			'a was not removed: /d/instances/a is a link or not a folder, so diff delver did not make it and leaves it alone.'
+			'a was not removed: /d/instances/a is a link or not a folder, so it is left alone.'
 		],
 		[
 			{ kind: 'would-not-stop', name: name('a'), pid: pid.value },
 			true,
 			'a was not removed: its diff delver did not stop when asked, so its data is left as it is. End its process, number 4242, then try again.'
+		],
+		[
+			{ kind: 'not-answering', name: name('a'), pid: pid.value },
+			true,
+			'a was not removed: its diff delver, process number 4242, does not answer, so its data is left as it is. If that process is a diff delver that hangs, end it, then try again.'
 		]
 	] as const)('says %j', (removal, failed, words) => {
 		expect(removalFailed(removal)).toBe(failed);

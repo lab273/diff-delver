@@ -332,9 +332,19 @@ and none ever stops, replaces or reads another.
   gives `default-copy`), so trying a change never touches the person's own diff
   delver; the main checkout's build, and every release, default to the default
   instance. `--instance default` asks for the default instance anyway. Such an
-  instance runs until stopped: `diff-delver stop` from its build stops it, and
-  its folder under `instances/` can then be deleted. Listing the instances, and
-  removing those whose copy is gone, is not built yet (dd-g2p.4).
+  instance runs until stopped: `diff-delver stop` from its build stops it.
+- **Instances are listed and removed by the command.** `diff-delver instances`
+  lists every instance, the default one first, with whether its daemon runs and
+  on which port, about what its folder takes on disk and, for a named one, the
+  copy of diff delver that last ran it, which its daemon records when it starts
+  for a build that is no release, and whether that copy's folder is still
+  there. An instance with no record says so and is never called gone, and the
+  list ends with the one command that removes those whose copy is gone.
+  `diff-delver instances remove <name>...` stops each one's daemon as
+  `diff-delver stop` does, its service with it, then deletes its folder. It
+  never removes the default instance or anything outside `instances/<name>`,
+  and leaves a folder whose daemon will not stop, or is there but does not
+  answer, as it is.
 - **Each says which it is.** The command names a named instance in what it
   prints, the header and a Delve's bar name it beside the build, and its log
   says it when the daemon starts.

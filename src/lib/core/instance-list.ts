@@ -52,11 +52,20 @@ export type CopyOfInstance =
 			readonly there: boolean | undefined;
 	  };
 
+/**
+ * Its daemon: answering at a port; its process there but not answering, as a
+ * daemon that hangs or is still starting, or a process id given since to
+ * another program; or none.
+ */
+export type InstanceDaemon =
+	| { readonly kind: 'running'; readonly port: PortNumber }
+	| { readonly kind: 'not-answering'; readonly pid: ProcessId }
+	| { readonly kind: 'none' };
+
 export interface ListedInstance {
 	/** Undefined for the default instance. */
 	readonly name: InstanceName | undefined;
-	/** The port its daemon answers at, or undefined when none is running. */
-	readonly runningOn: PortNumber | undefined;
+	readonly daemon: InstanceDaemon;
 	/** About what its data folder takes on disk, or undefined when it has none yet. */
 	readonly size: ByteSize | undefined;
 	/** Which copy ran it; only a named instance has one. */
@@ -86,15 +95,28 @@ function describeCopy(copy: CopyOfInstance | undefined, home: AbsolutePath | und
 	}
 }
 
+/** Below this, as an empty folder takes, a folder's size is said as almost nothing. */
+const ALMOST_NOTHING = 1024;
+
+function describeDaemon(daemon: InstanceDaemon): string {
+	switch (daemon.kind) {
+		case 'running':
+			return `running on port ${String(daemon.port)}`;
+		case 'not-answering':
+			return `its process, number ${String(daemon.pid)}, is there but does not answer`;
+		case 'none':
+			return 'not running';
+	}
+}
+
 function describeOne(instance: ListedInstance, home: AbsolutePath | undefined): string {
-	const running =
-		instance.runningOn === undefined
-			? 'not running'
-			: `running on port ${String(instance.runningOn)}`;
+	const running = describeDaemon(instance.daemon);
 	const size =
 		instance.size === undefined
 			? 'nothing on disk yet'
-			: `about ${describeByteSize(instance.size)} on disk`;
+			: instance.size < ALMOST_NOTHING
+				? 'almost nothing on disk'
+				: `about ${describeByteSize(instance.size)} on disk`;
 	return `  ${instance.name ?? 'default'}: ${running}, ${size}.${describeCopy(instance.copy, home)}`;
 }
 
@@ -147,6 +169,11 @@ export type Removal =
 	/** Its entry, or the folder of instances, is a link or no folder, so it is left alone. */
 	| { readonly kind: 'not-a-folder'; readonly name: InstanceName; readonly path: string }
 	| { readonly kind: 'would-not-stop'; readonly name: InstanceName; readonly pid: ProcessId }
+	/**
+	 * Its lockfile names a process that is there but does not answer, so it is
+	 * not asked to stop, nor taken for gone, and its folder is left alone.
+	 */
+	| { readonly kind: 'not-answering'; readonly name: InstanceName; readonly pid: ProcessId }
 	/** Its daemon was stopped, if one ran, but its folder could not be deleted. */
 	| {
 			readonly kind: 'not-deleted';
@@ -172,9 +199,11 @@ export function describeRemoval(removal: Removal): string {
 		case 'no-such-instance':
 			return `There is no instance named ${name}, so nothing was removed for it. ${INSTANCES_COMMAND} lists them.`;
 		case 'not-a-folder':
-			return `${name} was not removed: ${removal.path} is a link or not a folder, so diff delver did not make it and leaves it alone.`;
+			return `${name} was not removed: ${removal.path} is a link or not a folder, so it is left alone.`;
 		case 'would-not-stop':
 			return `${name} was not removed: its diff delver did not stop when asked, so its data is left as it is. End its process, number ${String(removal.pid)}, then try again.`;
+		case 'not-answering':
+			return `${name} was not removed: its diff delver, process number ${String(removal.pid)}, does not answer, so its data is left as it is. If that process is a diff delver that hangs, end it, then try again.`;
 		case 'not-deleted':
 			return `${name}’s diff delver is not running, but its data could not be deleted (${removal.reason}). Delete ${removal.path} yourself.`;
 	}

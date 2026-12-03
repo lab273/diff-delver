@@ -13,11 +13,16 @@ import { join } from 'node:path';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { INSTANCES_FOLDER, instanceDataDirectory, type Instance } from '#lib/core/instance.ts';
-import type { CopyOfInstance, ListedInstance, Removal } from '#lib/core/instance-list.ts';
+import type {
+	CopyOfInstance,
+	InstanceDaemon,
+	ListedInstance,
+	Removal
+} from '#lib/core/instance-list.ts';
 import { parseInstanceName, type InstanceName } from '#lib/core/instance-name.tiny.ts';
 import { stopDaemon } from '../daemon/launcher.ts';
 import { readLockfile } from '../daemon/lockfile.ts';
-import { probeLock } from '../daemon/probe.ts';
+import { probeLock, processExists } from '../daemon/probe.ts';
 import { readCopyRecord } from '../daemon/copy-record.ts';
 
 function errorCode(error: unknown): string | undefined {
@@ -56,7 +61,8 @@ async function sizeOnDisk(folder: string, skip?: string): Promise<ByteSize | und
 		);
 	};
 	try {
-		const found = await lstat(folder);
+		// The top folder is followed when it is a link, as a default data folder may be.
+		const found = await stat(folder);
 		if (!found.isDirectory()) return undefined;
 		total += found.blocks * 512;
 	} catch {
@@ -67,15 +73,24 @@ async function sizeOnDisk(folder: string, skip?: string): Promise<ByteSize | und
 	return size.ok ? size.value : undefined;
 }
 
-/** The port the daemon of a data folder answers at, never starting one; undefined when none answers. */
-async function runningOn(dataDirectory: AbsolutePath): Promise<ListedInstance['runningOn']> {
+/**
+ * The daemon of a data folder, never starting one: one whose process exists
+ * but does not answer is never taken for none, as `tailscale off` never takes
+ * it for gone, so its folder is not deleted under it.
+ */
+async function daemonOf(dataDirectory: AbsolutePath): Promise<InstanceDaemon> {
+	let content;
 	try {
-		const content = await readLockfile(dataDirectory);
-		if (content.kind !== 'lock') return undefined;
-		return (await probeLock(content.lock)).kind === 'answering' ? content.lock.port : undefined;
+		content = await readLockfile(dataDirectory);
 	} catch {
-		return undefined;
+		return { kind: 'none' };
 	}
+	if (content.kind !== 'lock') return { kind: 'none' };
+	if ((await probeLock(content.lock)).kind === 'answering')
+		return { kind: 'running', port: content.lock.port };
+	return processExists(content.lock.pid)
+		? { kind: 'not-answering', pid: content.lock.pid }
+		: { kind: 'none' };
 }
 
 async function copyOfInstance(dataDirectory: AbsolutePath): Promise<CopyOfInstance> {
@@ -112,18 +127,18 @@ async function namedInstances(machine: AbsolutePath): Promise<InstanceName[]> {
 export async function listInstances(machine: AbsolutePath): Promise<ListedInstance[]> {
 	const usual = (async (): Promise<ListedInstance> => ({
 		name: undefined,
-		runningOn: await runningOn(machine),
+		daemon: await daemonOf(machine),
 		size: await sizeOnDisk(machine, INSTANCES_FOLDER),
 		copy: undefined
 	}))();
 	const named = (await namedInstances(machine)).map(async (name): Promise<ListedInstance> => {
 		const folder = instanceDataDirectory({ kind: 'named', name }, machine);
-		const [port, size, copy] = await Promise.all([
-			runningOn(folder),
+		const [daemon, size, copy] = await Promise.all([
+			daemonOf(folder),
 			sizeOnDisk(folder),
 			copyOfInstance(folder)
 		]);
-		return { name, runningOn: port, size, copy };
+		return { name, daemon, size, copy };
 	});
 	return Promise.all([usual, ...named]);
 }
@@ -150,6 +165,8 @@ export async function removeInstance(machine: AbsolutePath, name: InstanceName):
 	const own = await folderKind(folder);
 	if (own === undefined) return { kind: 'no-such-instance', name };
 	if (own === 'other') return { kind: 'not-a-folder', name, path: folder };
+	const daemon = await daemonOf(folder);
+	if (daemon.kind === 'not-answering') return { kind: 'not-answering', name, pid: daemon.pid };
 	const stopped = await stopDaemon(folder);
 	if (stopped.kind === 'would-not-stop') return { kind: 'would-not-stop', name, pid: stopped.pid };
 	const size = await sizeOnDisk(folder);

@@ -541,9 +541,13 @@ export async function startDaemon(
 		service.close();
 		return locked;
 	}
-	// A named instance records which copy ran it, for `diff-delver instances` (DESIGN 3.3).
+	// A named instance records which copy ran it, for `diff-delver instances` (DESIGN 3.3):
+	// only a build that is no release, since a release's folder is npx's cache, which
+	// comes and goes, and says nothing of whether the instance is still wanted.
 	const copy =
-		options.machine?.entry === undefined ? undefined : copyFolderOf(options.machine.entry);
+		options.machine?.entry === undefined || releaseOfCodeVersion(options.version) !== undefined
+			? undefined
+			: copyFolderOf(options.machine.entry);
 	if (options.instance !== undefined && copy !== undefined) {
 		await writeCopyRecord(options.dataDirectory, copy).catch((error: unknown) => {
 			log(
