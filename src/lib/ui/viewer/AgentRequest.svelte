@@ -13,6 +13,7 @@
 	lines can be promoted into the review, as a comment of the reviewer's own.
 -->
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import type { AgentRequestView } from '#lib/api/schemas.ts';
 	import { requestStatusWords, isOpenRequest } from '#lib/core/review/agent-request.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
@@ -41,6 +42,26 @@
 
 	const connected = $derived(viewer.agentConnected);
 	const status = $derived(requestStatusWords(request.status, connected));
+	const offersCopy = $derived(!connected && request.prompt !== null);
+	const canPromote = $derived(act && request.promotable && !request.promoted);
+	const canCancel = $derived(act && isOpenRequest(request.status));
+
+	// A control the keyboard is on can go as the question changes, as Copy as prompt does once
+	// it is answered: the keyboard stays on the question, not falling to the page, where the
+	// next Tab would start again from the top.
+	let article = $state<HTMLElement>();
+	const drawn = $derived(`${String(offersCopy)} ${String(canPromote)} ${String(canCancel)}`);
+	// Runs as which controls are drawn changes, before they are, while the one with the
+	// keyboard is still there to ask.
+	$effect.pre(() => {
+		if (drawn === '') return;
+		const held = untrack(() => article)?.contains(document.activeElement) === true;
+		if (!held) return;
+		void tick().then(() => {
+			const lost = document.activeElement === null || document.activeElement === document.body;
+			if (lost) article?.focus({ preventScroll: true });
+		});
+	});
 
 	async function cancel(): Promise<string | undefined> {
 		return viewer.changeRequests({ action: 'cancel', request: request.id });
@@ -63,6 +84,7 @@
 </script>
 
 <article
+	bind:this={article}
 	class="request card reviewer-voice"
 	tabindex="-1"
 	data-agent-request={request.id}
@@ -108,7 +130,7 @@
 			{/each}
 		</section>
 	{/each}
-	{#if !connected && request.prompt !== null}
+	{#if offersCopy && request.prompt !== null}
 		<p class="alone">No agent connected. Copy this request and paste it into your agent.</p>
 		<CopyText
 			text={request.prompt}
@@ -117,9 +139,9 @@
 		/>
 	{/if}
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}
-	{#if act && (isOpenRequest(request.status) || (request.promotable && !request.promoted))}
+	{#if canPromote || canCancel}
 		<p class="actions">
-			{#if request.promotable && !request.promoted}
+			{#if canPromote}
 				<button
 					type="button"
 					class="small"
@@ -130,7 +152,7 @@
 					Promote to review
 				</button>
 			{/if}
-			{#if isOpenRequest(request.status)}
+			{#if canCancel}
 				<button
 					type="button"
 					class="small quiet"

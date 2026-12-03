@@ -99,7 +99,9 @@ test.describe('J7 Ask for more context', () => {
 		await journey.expectVisible(
 			answer.byText('return code === undefined ? sum : discount(sum, code);', { exact: false })
 		);
+		// Copy as prompt, which had the keyboard, has gone: the keyboard stays on the question.
 		await journey.expectHidden(asked.byRole('button', { name: 'Copy as prompt' }));
+		await journey.expectFocused(question);
 		await journey.step('The agent’s answer with its code');
 
 		// With the agent connected, a question about the whole file goes to it at once.
