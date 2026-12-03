@@ -31,6 +31,7 @@ async function gitUnderConfig(
 	outer: string,
 	inner: string
 ): Promise<readonly string[]> {
+	const execPath = (await run('git', ['--exec-path'])).stdout.trim();
 	const script = `
 		import { execFileSync } from 'node:child_process';
 		await import(${JSON.stringify(pathToFileURL(config).href)});
@@ -47,7 +48,7 @@ async function gitUnderConfig(
 			GIT_WORK_TREE: outer,
 			GIT_INDEX_FILE: join(outer, '.git', 'index'),
 			GIT_PREFIX: '',
-			GIT_EXEC_PATH: '/usr/lib/git-core',
+			GIT_EXEC_PATH: execPath,
 			GIT_CONFIG_PARAMETERS: "'core.bare'='true'",
 			GIT_CONFIG_COUNT: '1',
 			GIT_CONFIG_KEY_0: 'user.name',

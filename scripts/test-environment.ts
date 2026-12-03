@@ -13,9 +13,12 @@
  *   removed: git's own list of the variables that choose a repository, its
  *   object store, index and config (`git rev-parse --local-env-vars`, asked so
  *   a newer git's additions are removed too), every `GIT_CONFIG…` variable,
- *   which besides that list's carry a `-c` or a config file of the person's,
- *   and the few others that change where git looks or what it records. The
- *   identity, ssh and editor variables stay.
+ *   which besides that list's carry a `-c` or a config file, and the few
+ *   others that change where git looks or what it records. The identity, ssh
+ *   and editor variables stay, and so do `GIT_CONFIG_GLOBAL`,
+ *   `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM`: a rebase or a hook never
+ *   sets them, and a developer who sets them keeps git away from their own
+ *   settings. git is asked for its list only when a `GIT_` variable is there.
  *
  * `scripts/test-environment.test.ts` checks it holds.
  */
@@ -23,6 +26,9 @@ import { execFileSync } from 'node:child_process';
 import { NO_SERVICE_VARIABLE } from '../src/lib/core/daemon/user-service.ts';
 
 export const TEST_ENVIRONMENT: Readonly<Record<string, string>> = { [NO_SERVICE_VARIABLE]: '1' };
+
+/** Variables that keep git away from the machine's settings, kept although they start `GIT_CONFIG`. */
+const KEPT: readonly string[] = ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_NOSYSTEM'];
 
 /** Variables git does not list as local that still change where it looks or what it records. */
 const ALSO_REMOVED: readonly string[] = [
@@ -49,13 +55,14 @@ function localVariables(): readonly string[] {
 
 /** Whether a variable is one a test's git must not inherit. */
 export function isGitRepositoryVariable(name: string): boolean {
+	if (!name.startsWith('GIT_') || KEPT.includes(name)) return false;
 	return (
-		name.startsWith('GIT_CONFIG') || localVariables().includes(name) || ALSO_REMOVED.includes(name)
+		name.startsWith('GIT_CONFIG') || ALSO_REMOVED.includes(name) || localVariables().includes(name)
 	);
 }
 
 /** Removes from `env` every variable that could point a test's git at another repository. */
-export function removeGitRepositoryVariables(env: NodeJS.ProcessEnv): void {
+function removeGitRepositoryVariables(env: NodeJS.ProcessEnv): void {
 	for (const name of Object.keys(env)) {
 		if (isGitRepositoryVariable(name)) Reflect.deleteProperty(env, name);
 	}
