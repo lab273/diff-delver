@@ -282,6 +282,50 @@ test('the keyboard moving through the drawn-in bar, and a menu of it, never scro
 	}
 });
 
+// The dock along the foot is always on the screen too, and has the same margin at its end.
+test('Tab from the last line of the diff into the dock, and through it, never scrolls the page', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 20_000);
+		await settledScroll(page);
+		// A little short of the page's end, so the page could scroll down, with the last line
+		// still above the dock.
+		await page.evaluate(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - 30);
+		});
+		const toggle = page.getByRole('button', { name: 'Your review', exact: true });
+		const numbers = page.locator('button[aria-label^="Comment on, flag or ask about line"]');
+		await expect(numbers.last()).toBeInViewport();
+		await settledScroll(page);
+		// The keyboard on the last line's number, as a click on its code puts it.
+		await numbers.last().evaluate((number) => {
+			if (number instanceof HTMLElement) number.focus({ preventScroll: true });
+		});
+		const scrolled = await settledScroll(page);
+
+		await page.keyboard.press('Tab');
+		await expect(toggle).toBeFocused();
+		expect(await settledScroll(page), 'after Tab reached Your review').toBe(scrolled);
+
+		// Opened, Tab to its box and Shift+Tab back leave the page where it was too.
+		await page.keyboard.press('Enter');
+		const words = page.getByRole('textbox', { name: /^Your overall review/ });
+		await expect(words).toBeVisible();
+		await page.keyboard.press('Tab');
+		await expect(words).toBeFocused();
+		expect(await settledScroll(page), 'after Tab to the box').toBe(scrolled);
+		await page.keyboard.press('Shift+Tab');
+		await expect(toggle).toBeFocused();
+		expect(await settledScroll(page), 'after Shift+Tab back').toBe(scrolled);
+	} finally {
+		await world.close();
+	}
+});
+
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
 

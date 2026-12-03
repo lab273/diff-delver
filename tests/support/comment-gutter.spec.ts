@@ -236,6 +236,10 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 
 		// With the list open the comment is drawn twice, and changed in one box: where Edit was pressed.
 		await page.getByRole('button', { name: 'Your review', exact: true }).click();
+		// The list takes the lower part of the window, over the comment among the lines: the page
+		// is scrolled to bring it above, as a person would.
+		await page.mouse.move(600, 200);
+		await page.mouse.wheel(0, 400);
 		const listed = page
 			.getByRole('region', { name: 'Draft comments' })
 			.getByRole('article', { name: 'Your comment on src/lexer.ts, After, line 12' });

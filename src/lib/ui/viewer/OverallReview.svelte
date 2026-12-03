@@ -431,6 +431,13 @@
 		padding: var(--space-4) var(--space-24);
 	}
 
+	/* Always on the screen, so never scrolled to: a scroll margin takes back the room the page
+	   keeps for the footer at its foot (`--dock-room`, see `setScrollPadding` in the Delve's
+	   page), and Tab from the diff to the toggle leaves the page where it is. */
+	.head :global(*) {
+		scroll-margin-bottom: calc(-1 * var(--dock-room));
+	}
+
 	/* A quiet button: its words, not its edge, line up with the page's edge. */
 	.toggle {
 		margin-left: calc(-1 * var(--space-12));

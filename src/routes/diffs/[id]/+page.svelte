@@ -2551,9 +2551,11 @@
 	// Counted, every control in them would seem hidden behind them, and the page would
 	// scroll up to show it. It is not left out on focus, as it once was: Tab scrolls to
 	// what it reaches before any focus event says where it went.
-	// While the keyboard is in the footer, it is left out at the foot, or the browser would
-	// scroll the page to its end to show it. That is set on focus, so Tab into the footer
-	// from the diff still scrolls first (dd-daq.76); keys within it are put back by the footer.
+	// The footer's head, along the foot and always on the screen too, has the same margin at
+	// its end (`--dock-room`), so Tab from the diff to its toggle leaves the page where it is.
+	// While the keyboard is in the footer, the padding at the foot is left out, or the browser
+	// would scroll the page to its end to show what is in its body, which scrolls within
+	// itself: that is set on focus, and keys within the footer are put back by the footer.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
@@ -2561,6 +2563,7 @@
 		root.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
 		root.scrollPaddingTop = `${String(stickyTop)}px`;
 		root.setProperty('--bars-height', `${String(stickyTop)}px`);
+		root.setProperty('--dock-room', `${String(overallHeight + 16)}px`);
 	}
 	$effect(() => {
 		// Reads the heights, so it runs again when they change.
@@ -2577,6 +2580,7 @@
 			document.documentElement.style.scrollPaddingBottom = '';
 			document.documentElement.style.scrollPaddingTop = '';
 			document.documentElement.style.removeProperty('--bars-height');
+			document.documentElement.style.removeProperty('--dock-room');
 		};
 	});
 
