@@ -7,7 +7,7 @@
  */
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
-import type { FileDiff } from '#lib/core/diff/file-diff.ts';
+import { filesTouching, type FileDiff } from '#lib/core/diff/file-diff.ts';
 import {
 	fileModeKind,
 	parseFileMode,
@@ -114,18 +114,48 @@ export function readSnapshotDiff(
 }
 
 /**
+ * The most characters of pathspecs given to one `diff-tree` (`readTreeDiff`),
+ * well under Linux's limit on a command line. A diff limited to more paths
+ * than that is read whole and held to them after.
+ */
+export const MOST_DIFF_PATHSPEC_CHARACTERS = 256 * 1024;
+
+/**
  * git's diff between any two trees of a store, such as the heads of two
  * snapshots, with the one fixed diff command; nothing when they are the same tree.
+ * With `paths`, only the files either of whose paths is one of them
+ * (`filesTouching`), renames and copies found among them alone, as git finds
+ * them with a pathspec for each.
  */
 export function readTreeDiff(
 	store: Store,
 	from: TreeId,
-	to: TreeId
+	to: TreeId,
+	paths?: ReadonlySet<RepoPath>
 ): Promise<Result<readonly FileDiff[], SnapshotDiffError>> {
-	if (from === to) return Promise.resolve(ok([]));
-	return withStoreLock(store.dir, 'shared', () =>
-		readDiffDirect(store.dir, from, to, store.objectFormat)
+	if (from === to || paths?.size === 0) return Promise.resolve(ok([]));
+	return withStoreLock(store.dir, 'shared', () => readTreeDiffHeld(store, from, to, paths));
+}
+
+/** `readTreeDiff`, for a caller that holds the store already. */
+export async function readTreeDiffHeld(
+	store: Store,
+	from: TreeId,
+	to: TreeId,
+	paths?: ReadonlySet<RepoPath>
+): Promise<Result<readonly FileDiff[], SnapshotDiffError>> {
+	if (from === to || paths?.size === 0) return ok([]);
+	if (paths === undefined) return readDiffDirect(store.dir, from, to, store.objectFormat);
+	const pathspecs = [...paths].map(grepPathspec);
+	const length = pathspecs.reduce((sum, spec) => sum + spec.length, 0);
+	const read = await readDiffDirect(
+		store.dir,
+		from,
+		to,
+		store.objectFormat,
+		length <= MOST_DIFF_PATHSPEC_CHARACTERS ? pathspecs : undefined
 	);
+	return read.ok ? ok(filesTouching(read.value, paths)) : read;
 }
 
 type Entry =

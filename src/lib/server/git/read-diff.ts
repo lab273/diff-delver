@@ -65,11 +65,14 @@ function lineCount(value: number): LineCount {
  *   --no-abbrev`: full ids.
  * - No colour, no external diff drivers, no textconv, submodules as one line, paths
  *   from the root.
+ * - `pathspecs`, when given, limit it to those paths; renames and copies are
+ *   then found only among them.
  */
 export function diffTreeArgs(
 	base: TreeIsh,
 	head: TreeIsh,
-	format: ObjectFormat = 'sha1'
+	format: ObjectFormat = 'sha1',
+	pathspecs?: readonly string[]
 ): readonly string[] {
 	return [
 		`--attr-source=${EMPTY_TREE[format]}`,
@@ -110,7 +113,8 @@ export function diffTreeArgs(
 		'--submodule=short',
 		'--end-of-options',
 		base,
-		head
+		head,
+		...(pathspecs === undefined ? [] : ['--', ...pathspecs])
 	];
 }
 
@@ -207,9 +211,13 @@ export async function runDiffTreeDirect(
 	ownRepository: AbsolutePath,
 	base: TreeIsh,
 	head: TreeIsh,
-	format: ObjectFormat
+	format: ObjectFormat,
+	pathspecs?: readonly string[]
 ): Promise<Result<Buffer, GitError>> {
-	const output = await runGit({ cwd: ownRepository, args: diffTreeArgs(base, head, format) });
+	const output = await runGit({
+		cwd: ownRepository,
+		args: diffTreeArgs(base, head, format, pathspecs)
+	});
 	return output.ok ? ok(output.value.stdout) : output;
 }
 
@@ -218,9 +226,10 @@ export async function readDiffDirect(
 	ownRepository: AbsolutePath,
 	base: TreeIsh,
 	head: TreeIsh,
-	format: ObjectFormat
+	format: ObjectFormat,
+	pathspecs?: readonly string[]
 ): Promise<Result<readonly FileDiff[], ReadDiffError>> {
-	const output = await runDiffTreeDirect(ownRepository, base, head, format);
+	const output = await runDiffTreeDirect(ownRepository, base, head, format, pathspecs);
 	if (!output.ok) return err(output.error);
 	return parseDiffTreeOutput(output.value);
 }

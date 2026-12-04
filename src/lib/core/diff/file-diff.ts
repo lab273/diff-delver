@@ -99,3 +99,23 @@ export function hunksOf(file: FileDiff): readonly Hunk[] {
 			return [];
 	}
 }
+
+/** The file's paths: its old one and, when it differs, its new one. */
+export function filePaths(file: FileDiff): readonly RepoPath[] {
+	const paths: RepoPath[] = [];
+	if (file.old !== undefined) paths.push(file.old.path);
+	if (file.new !== undefined && file.new.path !== file.old?.path) paths.push(file.new.path);
+	return paths;
+}
+
+/**
+ * The files of a diff with either of their paths among `paths`: what a diff
+ * limited to those paths holds, as when git was asked with pathspecs that may
+ * name more (`grepPathspec`), or without them.
+ */
+export function filesTouching(
+	files: readonly FileDiff[],
+	paths: ReadonlySet<RepoPath>
+): readonly FileDiff[] {
+	return files.filter((file) => filePaths(file).some((p) => paths.has(p)));
+}

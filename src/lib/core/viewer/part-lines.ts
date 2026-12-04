@@ -76,11 +76,16 @@ export type PartBlock =
 	  };
 
 /** How many lines of a side come before a hunk (see `HunkSpan`). */
-function before(span: HunkSpan): number {
+export function linesBefore(span: HunkSpan): number {
 	return span.length === 0 ? span.start : span.start - 1;
 }
 
-function hidden(oldFirst: number, newFirst: number, count: number): PartBlock | undefined {
+/** `count` unchanged lines not shown, from `oldFirst` and `newFirst`; undefined when there are none. */
+export function hiddenLines(
+	oldFirst: number,
+	newFirst: number,
+	count: number
+): Extract<PartBlock, { kind: 'hidden' }> | undefined {
 	if (count <= 0) return undefined;
 	return {
 		kind: 'hidden',
@@ -159,11 +164,11 @@ export function partBlocks(
 	const ordered: readonly Hunk[] = [...file.hunks.values()];
 	for (const hunk of ordered) {
 		if (bothSides) {
-			const gap = hidden(oldDone + 1, newDone + 1, before(hunk.new) - newDone);
+			const gap = hiddenLines(oldDone + 1, newDone + 1, linesBefore(hunk.new) - newDone);
 			if (gap !== undefined) blocks.push(gap);
 		}
-		oldDone = before(hunk.old) + hunk.old.length;
-		newDone = before(hunk.new) + hunk.new.length;
+		oldDone = linesBefore(hunk.old) + hunk.old.length;
+		newDone = linesBefore(hunk.new) + hunk.new.length;
 		const found = hunks.get(hunk.id);
 		if (found === undefined) continue;
 		const lines = shown(found.hunk, found.place, place, file, fresh);
@@ -181,7 +186,7 @@ export function partBlocks(
 		}
 	}
 	if (bothSides && headLineCount !== undefined) {
-		const gap = hidden(oldDone + 1, newDone + 1, headLineCount - newDone);
+		const gap = hiddenLines(oldDone + 1, newDone + 1, headLineCount - newDone);
 		if (gap !== undefined) blocks.push(gap);
 	}
 	return blocks;

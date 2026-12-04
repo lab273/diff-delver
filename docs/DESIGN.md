@@ -1749,9 +1749,6 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
 
 ## 14. To verify before building
 
-- That `git merge-tree --write-tree --merge-base=<tree>` takes trees, not only
-  commits, on git 2.45, the oldest diff delver runs on (6.5); it does on 2.53.
-  Where it does not, the store can wrap each tree in a commit first.
 - Copy time and disk use of the snapshot store on a large repository.
 - How close the per-snapshot size estimates are to the space actually freed.
 - Serving over Tailscale (9.2): that a request reaching `serve` arrives with

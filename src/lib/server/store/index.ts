@@ -14,6 +14,8 @@
  */
 export { machineDataDirectory } from './data-directory.ts';
 export { diskUsageOf, storeSizeOnDisk } from './disk-usage.ts';
+export { ancestryIn, mergeTrees, mergeTreesHeld } from './merge-trees.ts';
+export { withStoreLock } from './store-lock.ts';
 export type { ShortLivedFolder } from './stale-folders.ts';
 export { GRACE_PERIOD, removeStaleFolders } from './stale-folders.ts';
 export type { Store } from './store.ts';
@@ -69,6 +71,8 @@ export {
 	readSnapshotLines,
 	readSnapshotLinesWithin,
 	readTreeDiff,
+	readTreeDiffHeld,
+	MOST_DIFF_PATHSPEC_CHARACTERS,
 	snapshotEntries,
 	snapshotLinesReach,
 	snapshotEntry

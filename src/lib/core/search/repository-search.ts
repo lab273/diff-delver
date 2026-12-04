@@ -258,7 +258,7 @@ function isOddByte(code: number): boolean {
 }
 
 /**
- * A pathspec for one file, for `git grep` on a tree: `:(glob)` with the
+ * A pathspec for one file, for `git grep` or `git diff-tree` on a tree: `:(glob)` with the
  * glob's own characters escaped, so it names that path, and each byte that
  * is not UTF-8, which an argument cannot carry, as `?`, which matches any one
  * byte. It may then match other files of names spelt with other bytes there,

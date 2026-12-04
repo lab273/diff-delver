@@ -77,6 +77,12 @@ export interface GitCommand {
 	 * written by then as the output, `stopped` saying so, rather than a failure.
 	 */
 	readonly timeLimitMs?: number;
+	/**
+	 * Exit codes besides 0 that are an answer, not a failure, as 1 is for
+	 * `merge-tree` with conflicts or `merge-base --is-ancestor` saying no: git's
+	 * output is then the result, with the code (`GitOutput.exitCode`).
+	 */
+	readonly acceptExit?: readonly number[];
 }
 
 export interface GitOutput {
@@ -87,6 +93,8 @@ export interface GitOutput {
 	 * `timeLimitMs`, and the output is what it had written by then.
 	 */
 	readonly stopped?: 'enough' | 'time';
+	/** The exit code, when it was one of `GitCommand.acceptExit` rather than 0. */
+	readonly exitCode?: ExitCode;
 }
 
 /** git is not installed, or not on the PATH. */
@@ -325,6 +333,15 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 				resolve(ok({ stdout: Buffer.concat(stdout).subarray(0, readUpTo), stderr: errText }));
 			} else if (code === 0) {
 				resolve(ok({ stdout: Buffer.concat(stdout), stderr: errText }));
+			} else if (code !== null && command.acceptExit?.includes(code) === true) {
+				const exitCode = parseExitCode(code);
+				resolve(
+					ok({
+						stdout: Buffer.concat(stdout),
+						stderr: errText,
+						...(exitCode.ok ? { exitCode: exitCode.value } : {})
+					})
+				);
 			} else if (dubious !== null) {
 				const repository = dubious[1] ?? command.cwd;
 				resolve(err({ kind: 'DubiousOwnership', repository, stderr: errText }));

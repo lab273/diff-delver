@@ -35,6 +35,8 @@ import {
 	listSnapshotPaths,
 	listSnapshots,
 	listStores,
+	mergeTrees,
+	readTreeDiff,
 	openSnapshot,
 	openSnapshotRef,
 	openStore,
@@ -585,5 +587,55 @@ describe('the snapshot store', () => {
 		const stale: Snapshot = taken.snapshot;
 		// A snapshot already open still reads until its objects are collected.
 		expect(value(await readSnapshotDiff(stale)).length).toBeGreaterThan(0);
+	});
+
+	it('limits a diff of two trees to some paths, whatever their bytes', async () => {
+		const repo = await useFixture(oddPathBytes);
+		const target = await store();
+		const { snapshot } = await snapshotOf(
+			target,
+			repo,
+			(await repo.snapshot('base')).tree,
+			(await repo.snapshot('head')).tree
+		);
+		const e9 = value(repoPathFromBytes(pathBytes('caf', 0xe9, '.txt')));
+		const odd = value(repoPathFromBytes(pathBytes('dir', 0xff, '/inner.txt')));
+		const limited = value(
+			await readTreeDiff(target, snapshot.base, snapshot.head, new Set([e9, odd]))
+		);
+		// A `?` in a pathspec matches caf\xE8.txt too, which is held back.
+		expect(limited.map((f) => escapedRepoPath(f.path))).toEqual([
+			'caf\\xE9.txt',
+			'dir\\xFF/inner.txt'
+		]);
+		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head, new Set()))).toEqual([]);
+		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head))).toHaveLength(4);
+	});
+
+	it('applies one tree’s change to another in the store, naming the files that conflict', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.txt', 'one\ntwo\nthree\n');
+		await repo.write('b.txt', 'b\n');
+		const base = (await repo.commit('base')).tree;
+		await repo.write('a.txt', 'one\nmine\nthree\n');
+		await repo.write('b.txt', 'b, mine\n');
+		const ours = (await repo.commit('ours')).tree;
+		await repo.git('checkout', '--quiet', 'HEAD~1');
+		await repo.write('a.txt', 'one\ntheirs\nthree\n');
+		await repo.write('c.txt', 'c\n');
+		const theirs = (await repo.commit('theirs')).tree;
+		const target = await store();
+		await snapshotOf(target, repo, base, ours);
+		await snapshotOf(target, repo, base, theirs);
+		const { before, after } = await listingsAround([repo.dir], async () => {
+			const merged = value(await mergeTrees(target, base, ours, theirs));
+			expect([...merged.conflicted]).toEqual(['a.txt']);
+			const changes = value(await readTreeDiff(target, ours, merged.tree));
+			expect(changes.map((f) => f.path)).toEqual(['a.txt', 'c.txt']);
+		});
+		expect(after).toEqual(before);
+		const clean = value(await mergeTrees(target, base, base, theirs));
+		expect(clean.conflicted.size).toBe(0);
+		expect(clean.tree).toBe(theirs);
 	});
 });
