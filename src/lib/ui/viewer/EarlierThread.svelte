@@ -3,7 +3,8 @@
 	lines in the version shown, or, when its lines are gone, in the list above
 	the diff with the code it was on. It says where it came from and how it
 	stands, in the words of DESIGN 8.5 ("Open", "Code changed since",
-	"Resolved"), then each message with the review it was written in. It is
+	"Resolved"), then each message with the review it was written in, and,
+	when its code changed since, the way to see how (`ThreadChange.svelte`). It is
 	drawn apart from the draft's own comments: a quieter frame, with its
 	status first.
 
@@ -23,6 +24,7 @@
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import CommentWords from './CommentWords.svelte';
 	import SavedComment from './SavedComment.svelte';
+	import ThreadChange from './ThreadChange.svelte';
 	import type { Comments } from './comments.svelte.ts';
 	import { wordsOf, type Said } from './said.ts';
 
@@ -144,6 +146,9 @@
 		{#if i > 0}<p class="from muted">Reply in review {message.review}</p>{/if}
 		{#if message.body !== ''}<CommentWords words={message.body} />{/if}
 	{/each}
+	{#if thread.status === 'changed'}
+		<div class="change"><ThreadChange {thread} {comments} {shown} {name} /></div>
+	{/if}
 	{#if reply !== undefined}
 		<SavedComment
 			{comments}
@@ -302,6 +307,7 @@
 		margin-inline: 0;
 	}
 
+	.change,
 	.problem,
 	.actions {
 		margin-top: var(--space-8);

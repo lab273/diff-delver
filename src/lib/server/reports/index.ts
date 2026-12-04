@@ -24,6 +24,7 @@ export type {
 	ChangeCheck,
 	ChangesSince,
 	SinceFileContent,
+	ThreadChangeContent,
 	SincePartContent,
 	SinceViewContent,
 	DamagedReport,

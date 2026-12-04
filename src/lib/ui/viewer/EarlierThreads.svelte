@@ -1,8 +1,9 @@
 <!--
 	The threads of earlier reviews on the version shown (DESIGN 6.3), listed
 	in the dock with how many are open and how many had their code changed
-	since: each open one with its file, its lines and its first words, and the
-	way to go to it among the lines, where it is replied to or resolved; `p`
+	since: each open one with its file, its lines and its first words, the
+	way to go to it among the lines and, when its code changed since, to see
+	how (`ThreadChange.svelte`), where it is replied to or resolved; `p`
 	goes to the next. One not drawn among the lines, because its lines are
 	gone, its file is not in this version's diff (as when the agent put it back
 	as it was), its lines are ones this version deletes while the changes since
@@ -23,6 +24,7 @@
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import EarlierThread from './EarlierThread.svelte';
+	import ThreadChange from './ThreadChange.svelte';
 	import type { Comments } from './comments.svelte.ts';
 
 	let {
@@ -114,6 +116,16 @@
 					>
 						Go to its lines
 					</button>
+					{#if thread.status === 'changed' && thread.at !== null}
+						<ThreadChange
+							{thread}
+							{comments}
+							{shown}
+							name="the {describeThreadStart(thread).toLowerCase()} on {shownPath(
+								thread.at.path
+							)}, {describeCommentLines(thread.at)}"
+						/>
+					{/if}
 					{#if teaser(thread) !== ''}<span class="teaser muted">“{teaser(thread)}”</span>{/if}
 				</li>
 			{/each}
@@ -149,5 +161,11 @@
 
 	.teaser {
 		flex-basis: 100%;
+		order: 1;
+	}
+
+	/* A thread's change, when shown, under its first words. */
+	li :global(.thread-change) {
+		order: 2;
 	}
 </style>

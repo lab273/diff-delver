@@ -99,9 +99,24 @@ export function threadStatus(
 		undefined
 	);
 	if (last?.resolved === true) return 'resolved';
-	const since = Math.max(...messages.map((m) => m.version), ...resolutions.map((r) => r.version));
+	const since = lastSpokenTo(messages, resolutions) ?? 0;
 	const changed = places.some((p) => p.edited && p.version > since && p.version <= shown);
 	return changed ? 'changed' : 'open';
+}
+
+/**
+ * The last version anything was said or done on a thread in: a message
+ * written, or the thread resolved or opened again. Its status's "code changed
+ * since" counts from there, and its change is drawn against its lines there.
+ */
+export function lastSpokenTo(
+	messages: readonly Pick<ThreadMessage, 'version'>[],
+	resolutions: readonly Pick<ThreadResolution, 'version'>[]
+): RevisionNumber | undefined {
+	return [...messages, ...resolutions].reduce<RevisionNumber | undefined>(
+		(latest, m) => (latest === undefined || m.version > latest ? m.version : latest),
+		undefined
+	);
 }
 
 /** How many of some threads have each status. */

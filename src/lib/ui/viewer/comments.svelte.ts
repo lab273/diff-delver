@@ -13,8 +13,14 @@
  * not among the lines, and the threads it resolves or opens again.
  */
 import { SvelteMap } from 'svelte/reactivity';
-import { describeApiError, type ApiClient } from '#lib/api/client.ts';
-import type { AddDraftComment, DraftCommentView, OverallReviewView } from '#lib/api/schemas.ts';
+import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';
+import type {
+	AddDraftComment,
+	DraftCommentView,
+	OverallReviewView,
+	ThreadChangeView
+} from '#lib/api/schemas.ts';
+import type { Result } from '#lib/core/result.ts';
 import type { EditCount } from '#lib/core/edit-count.tiny.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -457,6 +463,14 @@ export class Comments {
 	/** Whether a reply typed to some thread is not saved yet. */
 	get replyUnsaved(): boolean {
 		return [...this.replying.values()].some((text) => text.trim() !== '');
+	}
+
+	/** A thread's change (DESIGN 6.5): its lines as they were, against what is there in version `shown`. */
+	threadChange(
+		thread: ThreadId,
+		shown: RevisionNumber
+	): Promise<Result<ThreadChangeView, ApiError>> {
+		return this.#client.readThreadChange(this.id, shown, thread);
 	}
 
 	/**

@@ -29,6 +29,8 @@ import {
 import { agentPath } from '#lib/core/diff/agent-text.ts';
 import type {
 	AgentNoteView,
+	ThreadChangeLineView,
+	ThreadChangeView,
 	EarlierThreadView,
 	AgentRequestView,
 	ApiErrorBody,
@@ -86,6 +88,7 @@ import type { SinceFile, SinceStart } from '#lib/core/since/since-files.ts';
 import { sinceStartText } from '#lib/core/since/since-view.ts';
 import type { UnitSet } from '#lib/core/diff/unit-set.ts';
 import type { SinceLine } from '#lib/core/since/since-lines.ts';
+import type { DiffLine } from '#lib/core/diff/file-diff.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSectionTitle, type SectionTitle } from '#lib/core/section-title.tiny.ts';
@@ -117,6 +120,7 @@ import type {
 	ChangeCheck,
 	ChangesSince,
 	SinceFileContent,
+	ThreadChangeContent,
 	SinceViewContent,
 	SincePartContent,
 	ImageSide,
@@ -1096,4 +1100,35 @@ export function sinceFileLinesView(content: SinceFileContent): SinceFileLines {
 		}),
 		tooLarge: content.tooLarge ?? null
 	};
+}
+
+/** A thread's change (DESIGN 6.5) as the API gives it. */
+export function threadChangeView(content: ThreadChangeContent): ThreadChangeView {
+	const { change, earlier } = content;
+	return {
+		from: content.from,
+		earlier: { ...earlier, path: escapedRepoPath(earlier.path) },
+		change:
+			change.kind === 'changed'
+				? {
+						kind: 'changed',
+						blocks: change.blocks.map((block) =>
+							block.kind === 'hidden'
+								? { kind: 'hidden', old: block.old, new: block.new }
+								: { kind: 'lines', lines: block.lines.map(threadChangeLineView) }
+						)
+					}
+				: { kind: change.kind }
+	};
+}
+
+function threadChangeLineView(line: DiffLine): ThreadChangeLineView {
+	switch (line.kind) {
+		case 'context':
+			return { kind: 'context', old: line.old, new: line.new, text: line.text };
+		case 'deleted':
+			return { kind: 'deleted', old: line.old, text: line.text };
+		case 'added':
+			return { kind: 'added', new: line.new, text: line.text };
+	}
 }

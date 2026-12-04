@@ -12,7 +12,8 @@ const DISCOUNT_FIXED = [
 // J9 A second round: the reviewer finishes review 1 with two comments, the
 // agent rewrites one of the commented lines, and after the update the page
 // shows both comments at their lines, one open and one whose code changed
-// since. The reviewer replies to the open one and resolves the other, finishes
+// since. The reviewer replies to the open one, sees how the other's code
+// changed and resolves it, finishes
 // review 2, and the text copied lists what is still open, with the reply, and
 // what was resolved. Keyboard only.
 test.describe('J9 A second round', () => {
@@ -105,9 +106,39 @@ test.describe('J9 A second round', () => {
 				.byRole('article', { name: 'Your reply on After, line 1', exact: true })
 		);
 
-		// `p` again: the one whose code changed, which the reviewer resolves.
+		// `p` again: the one whose code changed. Show the change draws its line
+		// as it was in version 1 against what replaced it; the reviewer resolves it.
+		// The draft is put away first, so the change is not drawn under it.
+		const draftToggle = bar.byRole('button', { name: 'Your review', exact: true });
+		await journey.activate(draftToggle);
+		await journey.expectState(draftToggle, { expanded: false });
 		await journey.press('p');
 		await journey.expectFocused(unknown);
+		const showChange = journey.within(unknown).byRole('button', {
+			name: 'Show the change to the comment from review 1 on After, line 4',
+			exact: true
+		});
+		await journey.tabTo(showChange);
+		await journey.press('Enter');
+		const change = journey.within(unknown).byRole('table', {
+			name: 'Its lines as they were in version 1, against this version',
+			exact: true
+		});
+		await journey.expectVisible(change);
+		await journey.expectText(change, 'return sum * (1 - (CODES[code] ?? 0));');
+		await journey.expectText(
+			change,
+			'return code in CODES ? sum * (1 - (CODES[code] ?? 0)) : sum;'
+		);
+		const hideChange = journey.within(unknown).byRole('button', {
+			name: 'Hide the change to the comment from review 1 on After, line 4',
+			exact: true
+		});
+		await journey.expectState(hideChange, { expanded: true });
+		await journey.expectFocused(hideChange);
+		await journey.step('The change to an earlier comment');
+		await journey.press('Enter');
+		await journey.expectHidden(change);
 		await journey.activate(
 			journey.within(unknown).byRole('button', {
 				name: 'Resolve the comment from review 1 on After, line 4',

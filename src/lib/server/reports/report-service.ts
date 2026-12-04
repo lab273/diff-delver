@@ -203,7 +203,8 @@ import {
 	type ResolutionRow,
 	type StoredThread
 } from '../db/tables/threads.ts';
-import { threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
+import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
+import { threadChange, type ThreadChange } from '#lib/core/review/thread-change.ts';
 import type { ThreadId } from '#lib/core/thread-id.tiny.ts';
 import { followThread, type Reanchored, type VersionChanges } from '#lib/core/update/reanchor.ts';
 import { touchedByReview, type ExportedThread } from '#lib/core/review/review-export.ts';
@@ -1555,6 +1556,17 @@ export interface ShownComment {
 }
 
 /** A thread the draft resolves, or opens again, as a page showed it. */
+/**
+ * A thread's change (DESIGN 6.5): its lines in the version it was last
+ * spoken to, `from`, against what is at their place in the version shown.
+ */
+export interface ThreadChangeContent {
+	readonly from: RevisionNumber;
+	/** Its lines in version `from`. */
+	readonly earlier: CommentAnchor;
+	readonly change: ThreadChange;
+}
+
 export interface ShownResolution {
 	readonly thread: ThreadId;
 	readonly resolved: boolean;
@@ -1705,6 +1717,16 @@ function threadAsOf(stored: StoredThread, number: ReviewNumber): StoredThread | 
 		messages,
 		resolutions: stored.resolutions.filter((r) => r.review <= number)
 	};
+}
+
+/** What `threadChange` reads of the database: the thread's lines then and now, and the two versions. */
+interface FoundThreadChange {
+	readonly report: Report;
+	readonly shown: Revision;
+	/** The version it was last spoken to; undefined when it is gone. */
+	readonly earlier: Revision | undefined;
+	readonly anchor: CommentAnchor | undefined;
+	readonly here: CommentAnchor | undefined;
 }
 
 function threadIn(stored: StoredThread, version: Revision): EarlierThread | undefined {
@@ -4404,6 +4426,57 @@ export class ReportService {
 				}
 			)
 		);
+	}
+
+	/**
+	 * A thread's change (DESIGN 6.5), for a page that shows version
+	 * `version`: its lines as they were in the last version anything was said
+	 * or done on it in, against what is at their place now, from git's diff
+	 * between the two versions' trees of its side, limited to its file's
+	 * paths in each (`threadChange`).
+	 */
+	async threadChange(
+		id: ReportId,
+		version: RevisionNumber,
+		thread: ThreadId
+	): Promise<Result<ThreadChangeContent, ReportError>> {
+		const found = this.#db.read((q) =>
+			andThen(asOf(q, id, version), (shown) =>
+				andThen(threadsOf(q, id), (stored): Result<FoundThreadChange, ReportError> => {
+					const one = stored.find((t) => t.id === thread);
+					if (one === undefined || threadIn(one, shown.revision) === undefined) {
+						return err({ kind: 'ThreadNotFound' });
+					}
+					const from = lastSpokenTo(one.messages, one.resolutions);
+					const there = one.places.find((p) => p.version === from);
+					if (from === undefined || there?.anchor === undefined) {
+						return err({ kind: 'ThreadNotFound' });
+					}
+					const here = one.places.find((p) => p.revision === shown.revision.id)?.anchor;
+					return map(revisionAt(q, id, from), (earlier) => ({
+						report: shown.report,
+						shown: shown.revision,
+						earlier,
+						anchor: there.anchor,
+						here
+					}));
+				})
+			)
+		);
+		if (!found.ok) return found;
+		const { report, shown, earlier, anchor, here } = found.value;
+		if (anchor === undefined) return err({ kind: 'ThreadNotFound' });
+		const content = { from: earlier?.number ?? shown.number, earlier: anchor };
+		if (earlier === undefined || earlier.store !== shown.store) {
+			return ok({ ...content, change: threadChange(anchor, { kind: 'unrelated' }) });
+		}
+		const snapshot = await this.#snapshotOf(report, shown);
+		if (!snapshot.ok) return snapshot;
+		const side = anchor.side === 'new' ? 'headTree' : 'baseTree';
+		const paths = new Set([anchor.path, ...(here === undefined ? [] : [here.path])]);
+		const files = await readTreeDiff(snapshot.value.store, earlier[side], shown[side], paths);
+		if (!files.ok) return files;
+		return ok({ ...content, change: threadChange(anchor, { kind: 'diff', files: files.value }) });
 	}
 
 	/** Reads the overall review of the one private draft. */

@@ -1616,6 +1616,51 @@ export const ThreadsChangedSchema = z.strictObject({
 });
 export type ThreadsChangedView = z.infer<typeof ThreadsChangedSchema>;
 
+/**
+ * GET /api/diffs/:id/threads/change?version=N&thread=T: a thread's change
+ * (DESIGN 6.5), for a page that shows version N.
+ */
+export const ThreadChangeQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	thread: inQuery(parseThreadId)
+});
+
+/** A line of a thread's change: `old` numbers are the earlier version's, `new` the version shown's. */
+const ThreadChangeLineSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('context'), old: lineNumber, new: lineNumber, text: lineText }),
+	z.object({ kind: z.literal('deleted'), old: lineNumber, text: lineText }),
+	z.object({ kind: z.literal('added'), new: lineNumber, text: lineText })
+]);
+export type ThreadChangeLineView = z.output<typeof ThreadChangeLineSchema>;
+
+/**
+ * A thread's change: its lines in version `from`, the last anything was said
+ * or done on it in, against what is at their place in the version shown, as
+ * blocks of lines with the thread's unchanged lines between them folded
+ * away; or that git changed none of its lines (`same`), that its file is no
+ * longer text (`not-text`), or that the two versions cannot be compared
+ * (`unrelated`).
+ */
+export const ThreadChangeSchema = z.object({
+	from: version,
+	earlier: threadAnchor,
+	change: z.discriminatedUnion('kind', [
+		z.object({
+			kind: z.literal('changed'),
+			blocks: z.array(
+				z.discriminatedUnion('kind', [
+					z.object({ kind: z.literal('hidden'), old: LineSpanSchema, new: LineSpanSchema }),
+					z.object({ kind: z.literal('lines'), lines: z.array(ThreadChangeLineSchema) })
+				])
+			)
+		}),
+		z.object({ kind: z.literal('same') }),
+		z.object({ kind: z.literal('not-text') }),
+		z.object({ kind: z.literal('unrelated') })
+	])
+});
+export type ThreadChangeView = z.output<typeof ThreadChangeSchema>;
+
 /** A comment's id in an address, where it is text. */
 export const DraftCommentIdInAddressSchema = parsed(
 	z.string().regex(/^[1-9][0-9]{0,15}$/),
