@@ -115,8 +115,11 @@ export function readSnapshotDiff(
 
 /**
  * The most characters of pathspecs given to one `diff-tree` (`readTreeDiff`),
- * well under Linux's limit on a command line. A diff limited to more paths
- * than that is read whole and held to them after.
+ * well under Linux's limit on a command line. A UTF-16 unit is at most three
+ * bytes, so this is at most 768 KiB of arguments, under the usual 2 MiB for
+ * them all; each pathspec is an argument of its own, so the far lower limit
+ * on one argument bounds only a single path. A diff limited to more paths than that is read
+ * whole and held to them after.
  */
 export const MOST_DIFF_PATHSPEC_CHARACTERS = 256 * 1024;
 

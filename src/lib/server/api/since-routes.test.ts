@@ -27,7 +27,7 @@ const lines = (count: number, change: (i: number) => string | undefined = () => 
 	`${Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`).join('\n')}\n`;
 
 describe('the changes since routes', () => {
-	it('give the files changed since a version and one file’s lines, to a browser that may read', async () => {
+	it('give the files changed since a version and one file’s lines, and a review’s only to the reviewer’s browser', async () => {
 		const repo = await emptyRepo();
 		await repo.write('src/a.ts', lines(20));
 		await repo.commit('first');
@@ -110,10 +110,19 @@ describe('the changes since routes', () => {
 		expect(both.body).toContain(
 			'give either the version or the review to compare with, and not both'
 		);
-		const noReview = await client.changesSince(id, revision(2), {
-			kind: 'review',
-			review: value(parseReviewNumber(1))
-		});
+		const sinceReview: SinceStart = { kind: 'review', review: value(parseReviewNumber(1)) };
+		const noReview = await browser.changesSince(id, revision(2), sinceReview);
 		expect(noReview).toMatchObject({ ok: false, error: { status: 404, reason: 'ReviewNotFound' } });
+		// A finished review is the reviewer's own: nothing but a browser that may
+		// read reviews learns whether there is one, as with the Delve's history.
+		for (const refused of [
+			await client.changesSince(id, revision(2), sinceReview),
+			await client.readSinceFile(id, revision(2), sinceReview, path('src/a.ts'))
+		]) {
+			expect(refused).toMatchObject({
+				ok: false,
+				error: { status: 403, reason: 'BrowserSessionRequired' }
+			});
+		}
 	});
 });

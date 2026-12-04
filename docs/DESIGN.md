@@ -742,8 +742,14 @@ offers the comparison: "Since your review 1: rebased onto main, then changed. 3
 files changed; the code of 2 of your comments changed." with **Show changes since
 review 1**. How the source moved is said where it can be told: rebased onto a
 newer main when the base moved, new commits when the earlier version's head is
-in the new one's history, and otherwise only that it changed. The same is in the
-View menu, with `C`, as long as the Delve has an earlier version.
+in the new one's history, and otherwise only that it changed. The base is named
+where the Delve knows it, a pull request's base branch or the main branch a branch
+is compared with ("rebased onto main"), and is otherwise "a newer base". When the
+earlier head is in the new history and the base moved too, as when the main
+branch is merged into the branch, it says both: "main merged in, then changed".
+Uncommitted changes whose commit moved on, as when some of them were committed,
+say "on a newer commit, then changed". The same is in the View menu, with `C`, as
+long as the Delve has an earlier version.
 
 **The comparison is a view of the Delve**, as putting tests apart is, not a page
 of its own. Its sections, reading order, summaries, comments, threads and dock
@@ -755,12 +761,21 @@ stay as they are; what changes is what each part draws:
 - Each part draws the file as it was in the review's version against the file as
   it is now, unified or side by side as the reviewer reads code, coloured, with
   the unchanged lines between folded away as they are in a diff.
-- The threads of earlier reviews are drawn at their lines, so a comment and the
-  change made in answer to it read together. A thread whose code changed is
-  among the first things shown.
-- Files that changed only because the branch was rebased onto a newer main are
-  not among them. They are folded under one line, "Changed only by the rebase
-  onto main (4 files)", closed to start with, which opens them.
+- The threads of earlier reviews are drawn at their lines in the current code,
+  on the side that is now, so a comment and the change made in answer to it read
+  together. After a rebase the earlier side is the merged code (see **The
+  author's changes alone** below), whose line numbers are no version's. A thread
+  whose code changed is among the first things shown, and one on lines the
+  current code no longer has is in the dock's list, as in the whole diff.
+- Files of the change that changed only because the base moved are not among
+  them. They are folded under one line that says how, as the line under the bar does ("Changed
+  only by the rebase onto main (4 files)", "Changed only by merging main in",
+  "Changed only by the commits under the changes"), closed to start with, which
+  opens them. A file the base changed that is in neither version's diff is not
+  the author's and not the reviewer's, and is not shown.
+- A change to a file's name, mode or kind, and a binary file or an image, is
+  shown as it is in the diff, in words or as pictures, earlier against now; its
+  tick is the current version's tick for that file's change, when it has one.
 - The outline and the progress count only what changed since: "4 of 9 changes
   since review 1 reviewed".
 - **Show the whole diff** goes back to the current version's diff, keeping the
@@ -782,8 +797,11 @@ head, as git would merge it, in the store and never in the repository, and
 compares the result with the new head: what is left is what the author did,
 including how they resolved conflicts. Where that merge does not apply cleanly to
 a file, that file is compared head to head instead and says so ("Compared as it
-was and is: the rebase changed lines close to the author's"). Nothing is hidden:
-a file is either among the author's changes or under the rebase's line.
+was and is: the rebase changed lines close to the author's"). Nothing of the
+author's is hidden: a file of the change is either among the author's changes or
+under the rebase's line, except one the merge did not apply to whose code is as
+it was in the review. There is nothing in it to compare, and what the author kept
+out of the base's change to it is in the whole diff, as a change of theirs.
 
 **Ticking.** Ticking a change in the comparison marks it reviewed in the current
 version: a changed line there that is a change of the current version's diff is
