@@ -29,7 +29,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { parseReleaseVersion } from './src/lib/core/release-version.tiny.ts';
-import { CODE_FILES, codeHash, isCodeInput } from './scripts/code-hash.ts';
+import { CODE_FILES, CODE_FOLDERS, codeHash, isCodeInput } from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
 
 const root = import.meta.dirname;
@@ -76,7 +76,14 @@ function buildCommit(): { commit: string; committedAt: number | null; changes: b
 	if (commit === undefined || commit === '') return null;
 	const committedAt = Date.parse(git('log', '-1', '--format=%cI', 'HEAD')?.trim() ?? '');
 	// Changes only to what the version's hash is made of: an edited README or a stray file is not one.
-	const status = git('status', '--porcelain', '--untracked-files=all', '--', 'src', ...CODE_FILES);
+	const status = git(
+		'status',
+		'--porcelain',
+		'--untracked-files=all',
+		'--',
+		...CODE_FOLDERS,
+		...CODE_FILES
+	);
 	const changed = (status ?? '')
 		.split('\n')
 		.map((line) => line.slice(3))

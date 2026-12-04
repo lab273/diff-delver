@@ -1,6 +1,6 @@
 /**
  * The one font the journey browser's fontconfig knows (tests/support/fontconfig/
- * fonts.conf): the bundled Inter, unpacked from the app's WOFF into TrueType.
+ * fonts.conf): the bundled Inter, unpacked from Fontsource's WOFF of it into TrueType.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
