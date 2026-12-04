@@ -167,12 +167,8 @@
 				b.lines.some((l) => l.kind !== 'context' && l.home.kind === 'here' && l.home.fresh)
 		)
 	);
-	/** In the changes since a review: whether a line is one put back as it was, with nothing to tick. */
-	function isAsBefore(line: ShownLineView): boolean {
-		return isPutBackDrawn(line);
-	}
 	const hasAsBefore = $derived(
-		blocks.some((b) => b.kind === 'hunk' && b.lines.some((l) => isAsBefore(l)))
+		blocks.some((b) => b.kind === 'hunk' && b.lines.some((l) => isPutBackDrawn(l)))
 	);
 	/** Whether the badge column is drawn: for lines new since the version before, or put back as before. */
 	const hasBadge = $derived(hasFresh || hasAsBefore);
@@ -1135,7 +1131,7 @@
 			<td class="badge">
 				{#if isFresh(line)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{:else if isAsBefore(line)}<AsBefore />{/if}
+					</span>{:else if isPutBackDrawn(line)}<AsBefore />{/if}
 			</td>
 		{/if}
 		<td class="marker">
@@ -1185,7 +1181,7 @@
 			<td class="badge">
 				{#if isFresh(removed) || isFresh(added)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{:else if isAsBefore(added)}<AsBefore />{/if}
+					</span>{:else if isPutBackDrawn(added)}<AsBefore />{/if}
 			</td>
 		{/if}
 		<td class="marker"><span class="visually-hidden">White space changed</span></td>
@@ -1284,7 +1280,7 @@
 		<td class="badge {cellClass}">
 			{#if line !== undefined && isFresh(line)}<span class="new">
 					new<span class="visually-hidden"> since version {previousVersion}</span>
-				</span>{:else if line !== undefined && isAsBefore(line)}<AsBefore />{/if}
+				</span>{:else if line !== undefined && isPutBackDrawn(line)}<AsBefore />{/if}
 		</td>
 	{/if}
 	<td class="marker {cellClass}">

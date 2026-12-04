@@ -257,25 +257,6 @@ export function sincePartBlocks(
 	return { blocks: drawn, nothingToTick };
 }
 
-/**
- * How many added lines of a file's blocks the author put back as they were on
- * the main branch (`isPutBackLine`), with nothing to tick. The author's
- * earlier code, on the old side, is not counted: it is no line of this
- * version, as in every second round; nor are the main branch's lines in a
- * file compared head to head.
- */
-export function linesWithNothingToTick(since: {
-	readonly file: PutBackFacts;
-	readonly blocks: readonly SinceBlock[];
-}): number {
-	let count = 0;
-	for (const block of since.blocks) {
-		if (block.kind !== 'hunk') continue;
-		for (const line of block.lines) if (isPutBackLine(since.file, line)) count += 1;
-	}
-	return count;
-}
-
 /** What the view needs to know of a file of the comparison to show it apart. */
 export interface FileApart<Path> {
 	readonly kind: SinceFile['kind'];

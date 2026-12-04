@@ -27,7 +27,6 @@ import {
 	fileChangedSince,
 	filesApart,
 	isPutBackLine,
-	linesWithNothingToTick,
 	nothingToTickNote,
 	readSinceStartText,
 	sameSinceStart,
@@ -52,6 +51,16 @@ function section(text: string): SectionId {
 
 const numbered = (count: number): string[] =>
 	Array.from({ length: count }, (_, i) => `line ${String(i + 1)}`);
+
+/** How many added lines of a file's blocks are put back as they were, by the view's one rule. */
+function putBackLines(since: {
+	readonly file: Parameters<typeof isPutBackLine>[0];
+	readonly blocks: readonly SinceBlock[];
+}): number {
+	return since.blocks
+		.flatMap((b) => (b.kind === 'hunk' ? b.lines : []))
+		.filter((l) => isPutBackLine(since.file, l)).length;
+}
 
 describe('where the changes since start', () => {
 	it('is written in the address and read back', () => {
@@ -127,7 +136,7 @@ describe('the changes since as a view', () => {
 		]);
 		const a = lines.find((l) => l.file.change.path === 'a.ts');
 		// Line 2 put back as it was: its added line has nothing to tick; the earlier code is not counted.
-		expect(a === undefined ? -1 : linesWithNothingToTick(a)).toBe(1);
+		expect(a === undefined ? -1 : putBackLines(a)).toBe(1);
 
 		const state = assign(current, initialState(current), [
 			{ file: 'a.ts', section: 'alpha' },
@@ -358,7 +367,7 @@ describe('the changes since as a view', () => {
 		const file = current.byPath.get(path('c.ts'));
 		if (c === undefined || file === undefined) throw new Error('no c.ts');
 		expect(c.file.kind).toBe('conflicted');
-		expect(linesWithNothingToTick(c)).toBe(0);
+		expect(putBackLines(c)).toBe(0);
 		const units = sinceUnits(lines, current);
 		const state = assign(current, initialState(current), [
 			{ file: 'c.ts', section: 'alpha' }
