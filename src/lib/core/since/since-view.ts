@@ -99,6 +99,9 @@ export interface SinceFileLines {
 	readonly blocks: readonly SinceBlock[];
 }
 
+/** What deciding which lines of a file are put back needs of it (`isPutBackLine`). */
+export type PutBackFacts = Pick<SinceFile, 'kind' | 'putBack'>;
+
 /**
  * The current version's changes that the comparison shows: each changed line
  * that is one (its `unit`), and the change to a file itself when the file
@@ -145,9 +148,9 @@ export function sinceUnits(files: readonly SinceFileLines[], current: Diff): Uni
 export interface SincePart {
 	readonly blocks: readonly PartBlock[];
 	/**
-	 * How many of the part's added lines are no change of the current version:
-	 * lines the author put back as they were on the main branch, which have
-	 * nothing to tick. Counted only in the part that draws them.
+	 * How many of the part's added lines the author put back as they were on
+	 * the main branch (`isPutBackLine`), each marked "=", with nothing to
+	 * tick. Counted only in the part that draws them.
 	 */
 	readonly nothingToTick: number;
 }
@@ -160,10 +163,13 @@ export interface SincePart {
  * earlier code or a line put back as it was, is drawn as one part's, the
  * first the view shows of the file (`within`, the changes since), and as at
  * home there in every other part, so it is drawn and counted once; an added
- * one is marked as having nothing to tick.
+ * one put back as it was (`isPutBackLine`) is marked as such. In a file the
+ * rebase made git compare head to head, an added line that is no change is
+ * the main branch's, brought in by the rebase: drawn as the part's, with no
+ * mark, as the author's earlier code is.
  */
 export function sincePartBlocks(
-	blocks: readonly SinceBlock[],
+	since: { readonly file: PutBackFacts; readonly blocks: readonly SinceBlock[] },
 	file: DiffFile,
 	place: Place,
 	state: AssignmentState,
@@ -207,7 +213,7 @@ export function sincePartBlocks(
 	);
 	const unticked: LineHome =
 		first === undefined || placeId(first) === wanted
-			? { kind: 'here', fresh: false, nothingToTick: true }
+			? { kind: 'here', fresh: false }
 			: { kind: 'elsewhere', group: first.group, step: first.step };
 	const freshOld = linesInSet(fresh, path, 'old');
 	const freshNew = linesInSet(fresh, path, 'new');
@@ -215,12 +221,10 @@ export function sincePartBlocks(
 	const homeOf = (line: Exclude<SinceLine, { kind: 'context' }>): LineHome => {
 		const unit = line.unit;
 		if (unit === undefined) {
-			// The author's earlier code, on the old side, is no line of this version to tick or mark.
-			if (line.kind === 'deleted') {
-				return unticked.kind === 'here' ? { kind: 'here', fresh: false } : unticked;
-			}
-			if (unticked.kind === 'here') nothingToTick += 1;
-			return unticked;
+			// The author's earlier code, or the main branch's lines in a file compared head to head: no mark.
+			if (unticked.kind !== 'here' || !isPutBackLine(since.file, line)) return unticked;
+			nothingToTick += 1;
+			return { kind: 'here', fresh: false, nothingToTick: true };
 		}
 		const at = (unit.side === 'old' ? old : now).get(unit.line);
 		if (at === undefined || placeId(at) === wanted) {
@@ -229,7 +233,7 @@ export function sincePartBlocks(
 		}
 		return { kind: 'elsewhere', group: at.group, step: at.step };
 	};
-	const drawn = blocks.map((block): PartBlock => {
+	const drawn = since.blocks.map((block): PartBlock => {
 		if (block.kind === 'hidden') return block;
 		return {
 			kind: 'hunk',
@@ -251,17 +255,20 @@ export function sincePartBlocks(
 }
 
 /**
- * How many added lines of a file's blocks are no change of the current
- * version: lines the author put back as they were on the main branch, with
- * nothing to tick. The author's earlier code, on the old side, is not counted:
- * it is no line of this version, as in every second round.
+ * How many added lines of a file's blocks the author put back as they were on
+ * the main branch (`isPutBackLine`), with nothing to tick. The author's
+ * earlier code, on the old side, is not counted: it is no line of this
+ * version, as in every second round; nor are the main branch's lines in a
+ * file compared head to head.
  */
-export function linesWithNothingToTick(blocks: readonly SinceBlock[]): number {
+export function linesWithNothingToTick(since: {
+	readonly file: PutBackFacts;
+	readonly blocks: readonly SinceBlock[];
+}): number {
 	let count = 0;
-	for (const block of blocks) {
+	for (const block of since.blocks) {
 		if (block.kind !== 'hunk') continue;
-		for (const line of block.lines)
-			if (line.kind === 'added' && line.unit === undefined) count += 1;
+		for (const line of block.lines) if (isPutBackLine(since.file, line)) count += 1;
 	}
 	return count;
 }
@@ -325,15 +332,22 @@ export function apartNote(file: FileApart<unknown>): ReviewerMessage {
 }
 
 /**
- * Whether a line of a file shown apart is marked "=", put back as it was:
- * an added line that is no change of this version, in a file still in its
- * diff that the rebase did not compare head to head (`apartNote`).
+ * Whether a line of the changes since is marked "=", put back as it was, in
+ * a part or in a file shown apart: an added line that is no change of this
+ * version (its `unit` none, `undefined` in core and `null` from the API), in
+ * a file still in its diff that the rebase did not compare head to head,
+ * whose lines that are no change are the main branch's (`apartNote`).
  */
 export function isPutBackLine(
-	file: FileApart<unknown>,
+	file: PutBackFacts,
 	line: { readonly kind: 'added' | 'deleted' | 'context'; readonly unit?: unknown }
 ): boolean {
-	return !file.putBack && file.kind !== 'conflicted' && line.kind === 'added' && line.unit === null;
+	return (
+		!file.putBack &&
+		file.kind !== 'conflicted' &&
+		line.kind === 'added' &&
+		(line.unit === null || line.unit === undefined)
+	);
 }
 
 /**

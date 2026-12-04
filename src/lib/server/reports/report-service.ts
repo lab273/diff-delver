@@ -3738,7 +3738,7 @@ export class ReportService {
 		if (!part.ok) return part;
 		const { diffFile, state, fresh, steps, sections } = part.value;
 		const drawn = sincePartBlocks(
-			lines.value.blocks,
+			{ file, blocks: lines.value.blocks },
 			diffFile,
 			{ group, step },
 			state,
@@ -4253,10 +4253,11 @@ export class ReportService {
 					}
 					const path = part.file.file.path;
 					const file = compared.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+					if (file === undefined) return [];
 					// The hunks `readSincePart` draws; only the unchanged lines below the last differ, which are not searched.
-					const blocks = file === undefined ? [] : (compared.blocks.get(file.change.path) ?? []);
+					const blocks = compared.blocks.get(file.change.path) ?? [];
 					return sincePartBlocks(
-						blocks,
+						{ file, blocks },
 						part.file,
 						place,
 						state.value,

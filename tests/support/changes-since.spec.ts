@@ -270,6 +270,59 @@ test('marks a line put back as it was when its change since is only white space,
 	}
 });
 
+test('draws the main branch’s lines in a part compared head to head unmarked', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('nothing-new');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.git('checkout', '--quiet', '-b', 'mine');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : undefined))
+		);
+		await repo.commit('Mine');
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: main changed line 2 too; the rebase conflicted there and the author took
+		// main's side, then changed line 20.
+		await repo.git('checkout', '--quiet', 'main');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'upstream 2' : undefined))
+		);
+		await repo.commit('Upstream');
+		await repo.git('checkout', '--quiet', 'mine');
+		await expect(repo.git('rebase', '--quiet', 'main')).rejects.toThrow();
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'upstream 2' : i === 20 ? 'mine 20' : undefined))
+		);
+		await repo.git('add', 'src/long.ts');
+		await repo.git('-c', 'core.editor=true', 'rebase', '--continue');
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		const long = page.getByRole('article', { name: 'src/long.ts' });
+		await expect(long).toContainText(
+			'Compared as it was and is: the rebase changed lines close to the author’s.'
+		);
+		// Main's line, which the rebase brought in, is drawn, but never as one put back.
+		await expect(long.getByRole('row').filter({ hasText: 'upstream 2' })).toHaveCount(1);
+		await expect(long).not.toContainText('marked “=”');
+		await expect(
+			long.getByTitle('Put back as it was before these changes: nothing to tick')
+		).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
 test('lists a file whose only change since is a line put back, with that line', async ({
 	page
 }) => {
