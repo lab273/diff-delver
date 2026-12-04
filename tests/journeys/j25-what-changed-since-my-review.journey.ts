@@ -27,7 +27,8 @@ const LABELS_ON_NEWER_MAIN = [
 // the comment beside the change made in answer to it first, with the rebase's
 // own change folded away; the reviewer ticks that change, compares with
 // version 2 instead, goes back to the whole diff, which has the tick, and
-// opens the comparison again from the History page. Keyboard only.
+// opens the comparison again from the History page, and searches it. Keyboard
+// only.
 test.describe('J25 What changed since my review', () => {
 	test('the reviewer sees what changed since review 1, ticks it, compares with another version and goes back', async ({
 		journey
@@ -152,5 +153,17 @@ test.describe('J25 What changed since my review', () => {
 		);
 		await journey.expectVisible(journey.byRole('region', { name: 'Changes since review 1' }));
 		await journey.step('Changes since review 1 from the History page');
+
+		// Searching finds what the view shows: the code as it was then, and not
+		// the label added before the review, which only the whole diff shows.
+		await journey.press('/');
+		await journey.expectFocused(journey.byRole('searchbox', { name: 'Search the diff' }));
+		await journey.type('return sum');
+		await journey.expectVisible(
+			journey.byText('1 match in 1 file. Press Enter to go to the first.', { exact: true })
+		);
+		await journey.press('Control+a');
+		await journey.type('DISCOUNT =');
+		await journey.expectVisible(journey.byText('No matches', { exact: true }));
 	});
 });

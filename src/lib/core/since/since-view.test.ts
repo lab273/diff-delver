@@ -14,6 +14,9 @@ import { NO_MARKS } from '../review/reviewed-marks.ts';
 import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { frameOf, NO_PART_MARKS } from '../viewer/parts.ts';
+import { partBlocks } from '../viewer/part-lines.ts';
+import { countInPart, searchedLines } from '../search/diff-search.ts';
+import { parseSearchText } from '../search/search-text.tiny.ts';
 import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
 import { sinceBlocks } from './since-lines.ts';
 import {
@@ -226,6 +229,44 @@ describe('the changes since as a view', () => {
 			)
 		).toEqual(['elsewhere', 'elsewhere', 'elsewhere', 'elsewhere']);
 		expect(fromBeta.nothingToTick).toBe(0);
+	});
+
+	it('is searched as it is drawn: the earlier code, not the lines only the whole diff shows', () => {
+		const { current, lines } = comparison();
+		const a = lines.find((l) => l.file.change.path === 'a.ts');
+		const file = current.byPath.get(path('a.ts'));
+		if (a === undefined || file === undefined) throw new Error('no a.ts');
+		const state = assign(current, initialState(current), [
+			{ file: 'a.ts', section: 'alpha' }
+		]).state;
+		const place = {
+			group: { kind: 'section', section: section('alpha') },
+			step: undefined
+		} as const;
+		const units = sinceUnits(lines, current);
+		const since = searchedLines(
+			sincePartBlocks(a.blocks, file, place, state, 'sections', EMPTY_UNIT_SET, units, [
+				section('alpha')
+			]).blocks
+		);
+		const whole = searchedLines(
+			partBlocks(file, place, state, 'sections', EMPTY_UNIT_SET, undefined)
+		);
+		const count = (read: typeof since, text: string, changedOnly = false): number => {
+			const query = parseSearchText(text);
+			if (!query.ok) throw new Error(text);
+			return countInPart({ path: 'a.ts', lines: read }, query.value, {
+				matchCase: false,
+				changedOnly
+			});
+		};
+		// The earlier code is drawn, and so searched, in the view alone.
+		expect([count(since, 'reviewed 2'), count(whole, 'reviewed 2')]).toEqual([1, 0]);
+		// Line 10 changed before the review and not since: searched in the whole diff alone.
+		expect([count(since, 'reviewed 10'), count(whole, 'reviewed 10')]).toEqual([0, 1]);
+		// Changed lines only: the view's, "line 2" put back and "line 15" replaced, not its context.
+		expect(count(since, 'line', true)).toBe(2);
+		expect(count(since, 'line')).toBeGreaterThan(2);
 	});
 
 	it('gives the lines with nothing to tick to one part of a file split across sections', () => {

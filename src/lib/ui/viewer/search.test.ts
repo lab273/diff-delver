@@ -9,7 +9,12 @@ import { ApiClient } from '#lib/api/client.ts';
 import { DEFAULT_SETTINGS, type ViewSettings } from '#lib/core/settings.ts';
 import { partIndexOf, type PartIndex } from '#lib/core/part-index.tiny.ts';
 import { testDaemon } from '../../../../tests/support/daemons.ts';
-import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { defineFixture, emptyRepo, useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { shownPath } from '#lib/core/shown-path.tiny.ts';
+import { searchedQuery } from '#lib/core/search/find-text.ts';
+import { parseSearchText } from '#lib/core/search/search-text.tiny.ts';
+import { placesIn } from './search-places.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { Viewer } from './viewer.svelte.ts';
 import { pageNow } from './said.ts';
@@ -432,5 +437,77 @@ describe('searching within the diff on its page', () => {
 		);
 		await searchFor(viewer, 'find\nme');
 		expect(search.summary).toBe('Search for text on one line.');
+	});
+
+	it('searches the changes since as the view draws them, and agrees with the page on each part', async () => {
+		const lines = (change: (i: number) => string | undefined): string =>
+			`${Array.from({ length: 20 }, (_, i) => change(i + 1) ?? numbered(i + 1)).join('\n')}\n`;
+		const repo = await emptyRepo();
+		await repo.write(
+			'a.ts',
+			lines(() => undefined)
+		);
+		await repo.commit('base');
+		await repo.write(
+			'a.ts',
+			lines((i) => (i === 3 ? 'findme early' : undefined))
+		);
+		await repo.write('b.ts', 'findme b\n');
+		const daemon = await testDaemon();
+		const client = new ApiClient({ fetch, base: daemon.origin, token: daemon.token });
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		await repo.write(
+			'a.ts',
+			lines((i) => (i === 3 ? 'edit 3' : i === 18 ? 'findme later' : undefined))
+		);
+		value(await client.updateDiff(id));
+		const viewerOf = async (since: boolean): Promise<Viewer> => {
+			const page = value(
+				await client.loadDiff(
+					id,
+					'sections',
+					undefined,
+					undefined,
+					since ? { kind: 'version', version: value(parseRevisionNumber(1)) } : undefined
+				)
+			);
+			return new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+		};
+
+		// The whole diff: the line added before and kept, and b.ts.
+		const whole = await viewerOf(false);
+		await searchFor(whole, 'findme');
+		expect(whole.search.summary).toBe('2 matches in 2 files. Press Enter to go to the first.');
+
+		// The changes since: the earlier code, which only the view draws, and the line added since.
+		const since = await viewerOf(true);
+		expect(since.since).toBeDefined();
+		await searchFor(since, 'findme');
+		expect(since.search.summary).toBe('2 matches in 1 file. Press Enter to go to the first.');
+		expect(await steps(since, [true, true, true])).toEqual([
+			'1 a.ts findme early 0',
+			'2 a.ts findme later 0',
+			'1 a.ts findme early 0'
+		]);
+		const query = value(parseSearchText('findme'));
+		for (const state of since.parts) {
+			await since.load(state.index);
+			const loaded = partOf(since, state.index).lines;
+			if (loaded.kind !== 'loaded') throw new Error(loaded.kind);
+			const places = placesIn(
+				shownPath(state.part.path),
+				loaded.blocks,
+				searchedQuery(query, false),
+				since.search.options
+			);
+			expect(places.length).toBe(since.search.matchesIn(state.index));
+		}
+
+		// Changed lines only reads the earlier side's deleted line too.
+		since.search.changedOnly = true;
+		await since.search.search();
+		expect(since.search.summary).toBe('2 matches in 1 file. Press Enter to go to the first.');
 	});
 });

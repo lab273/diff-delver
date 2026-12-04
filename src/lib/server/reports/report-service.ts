@@ -497,7 +497,7 @@ import {
 	type SourceMovement
 } from '#lib/core/since/since-files.ts';
 import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
-import { sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
+import { sincePartBlocks, sinceStartText, sinceUnits } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -4158,6 +4158,11 @@ export class ReportService {
 	 * bounded by the size of the diff's frame; where each match is, the page
 	 * finds in the part's lines when it has them. What a revision's parts read
 	 * is worked out once and kept while its sorting stays the same.
+	 *
+	 * With `compare`, it searches the changes since (DESIGN 6.5) as the view
+	 * shows them: only the parts the view shows, each read as
+	 * `readSincePart` draws its lines (`sincePartBlocks`), from the comparison
+	 * the view keeps. The files it shows apart are not searched.
 	 */
 	async searchDiff(
 		id: ReportId,
@@ -4165,13 +4170,20 @@ export class ReportService {
 		view: ViewKind,
 		query: SearchText,
 		options: DiffSearchOptions,
-		assignments?: string
+		assignments?: string,
+		compare?: SinceStart
 	): Promise<Result<readonly PartMatches[], ReportError>> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
 		if (!content.ok) return content;
 		const { diff, revision } = content.value;
+		let compared: Comparison | undefined;
+		if (compare !== undefined) {
+			const made = await this.#compare(id, version, compare);
+			if (!made.ok) return made;
+			compared = made.value;
+		}
 		const indexed = this.#db.read((q): Result<SearchIndex, ReportError> => {
 			const elsewhere = writesElsewhere(q);
 			if (
@@ -4181,7 +4193,8 @@ export class ReportService {
 				return err({ kind: 'AssignmentsChanged' });
 			}
 			// The stamp, the cached index and its inputs belong to the same snapshot.
-			const key = `${this.#sortingOf(revision.id, elsewhere)}\u0000${view}`;
+			const since = compare === undefined ? '' : `\u0000${sinceStartText(compare)}`;
+			const key = `${this.#sortingOf(revision.id, elsewhere)}\u0000${view}${since}`;
 			const cached = this.#searchIndexes.get(key);
 			if (cached !== undefined) {
 				this.#keepSearchIndex(key, cached);
@@ -4196,31 +4209,52 @@ export class ReportService {
 			const orders = readingOrdersOf(q, revision.id, diff);
 			if (!orders.ok) return orders;
 			const steps = new StepLookup(effectiveOrders(diff, state.value, orders.value));
+			const sectionIds = sections.value.map((s) => s.id);
 			const frame = frameOf(
 				diff,
 				state.value,
 				NO_PART_MARKS,
 				view,
-				sections.value.map((s) => s.id),
-				steps
+				sectionIds,
+				steps,
+				compared?.units
 			);
 			const parts = frame.groups.flatMap((g) => g.parts);
+			const blocksOf = (part: (typeof parts)[number]): readonly PartBlock[] => {
+				const place = { group: part.group, step: part.step };
+				if (compared === undefined) {
+					return partBlocks(
+						part.file,
+						place,
+						state.value,
+						view,
+						NO_PART_MARKS.fresh,
+						undefined,
+						steps
+					);
+				}
+				const path = part.file.file.path;
+				const file = compared.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+				// The hunks `readSincePart` draws; only the unchanged lines below the last differ, which are not searched.
+				const blocks = file === undefined ? [] : (compared.blocks.get(file.change.path) ?? []);
+				return sincePartBlocks(
+					blocks,
+					part.file,
+					place,
+					state.value,
+					view,
+					NO_PART_MARKS.fresh,
+					compared.units,
+					sectionIds,
+					steps
+				).blocks;
+			};
 			const found = {
 				parts: parts.map((p) => ({ group: p.group, path: p.file.file.path, step: p.step })),
 				index: new DiffSearchIndex(
 					parts.map((p) => ({
 						path: shownRepoPath(p.file.file.path),
-						lines: searchedLines(
-							partBlocks(
-								p.file,
-								{ group: p.group, step: p.step },
-								state.value,
-								view,
-								NO_PART_MARKS.fresh,
-								undefined,
-								steps
-							)
-						)
+						lines: searchedLines(blocksOf(p))
 					}))
 				)
 			};

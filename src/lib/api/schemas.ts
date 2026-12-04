@@ -947,7 +947,9 @@ export const DiffSearchQuerySchema = z.object({
 	view: ViewSchema,
 	text: searchText,
 	matchCase: flagInQuery,
-	changedOnly: flagInQuery
+	changedOnly: flagInQuery,
+	/** In the changes since (DESIGN 6.5): the lines the view shows, not the whole diff's. */
+	compare: sinceStartText.optional()
 });
 export type DiffSearchQuery = z.output<typeof DiffSearchQuerySchema>;
 

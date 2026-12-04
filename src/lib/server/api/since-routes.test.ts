@@ -22,6 +22,7 @@ import {
 import { emptyRepo } from '../../../../tests/support/fixture-repos.ts';
 import { BADGE_AFTER, BADGE_BEFORE, STAMP } from '../../../../tests/support/image-fixtures.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
+import { parseSearchText } from '#lib/core/search/search-text.tiny.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 
 const revision = (n: number): RevisionNumber => value(parseRevisionNumber(n));
@@ -139,6 +140,15 @@ describe('the changes since routes', () => {
 				path: path('src/a.ts'),
 				old: [],
 				new: [],
+				compare: sinceReview
+			}),
+			await client.searchDiff(id, {
+				version: revision(2),
+				assignments: value(await client.loadDiff(id, 'sections', revision(2))).assignments,
+				view: 'sections',
+				text: value(parseSearchText('edit')),
+				matchCase: false,
+				changedOnly: false,
 				compare: sinceReview
 			})
 		]) {
@@ -342,5 +352,23 @@ describe('the changes since routes', () => {
 		});
 		expect(refused.status).toBe(403);
 		expect(await refused.text()).toContain('BrowserSessionRequired');
+
+		// So is a search of them: what it counts is the earlier side's too.
+		const search = (compare: string) =>
+			`${daemon.origin}/api/diffs/${id}/search?version=2&assignments=${frame.assignments}&view=sections&text=edit&matchCase=false&changedOnly=false&compare=${compare}`;
+		const searched = await fetch(search('review-1'), { headers: { cookie } });
+		expect(searched.status).toBe(200);
+		expect(searched.headers.get('cache-control')).toBe('no-store');
+		expect(await searched.json()).toEqual({ parts: [] });
+		const notSearched = await fetch(search('review-1'), {
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(notSearched.status).toBe(403);
+		expect(await notSearched.text()).toContain('BrowserSessionRequired');
+		const sinceVersion = await fetch(search('version-1'), {
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(sinceVersion.status).toBe(200);
+		expect(sinceVersion.headers.get('cache-control')).toBeNull();
 	});
 });

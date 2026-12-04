@@ -544,7 +544,8 @@ export class DiffSearch {
 			view: viewer.view,
 			text: text.value,
 			matchCase: options.matchCase,
-			changedOnly: options.changedOnly
+			changedOnly: options.changedOnly,
+			...(viewer.since === undefined ? {} : { compare: viewer.since })
 		});
 		if (asked !== this.#asked) return;
 		if (!answer.ok) {

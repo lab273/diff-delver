@@ -476,6 +476,7 @@ export class ApiClient {
 			matchCase: String(search.matchCase),
 			changedOnly: String(search.changedOnly)
 		});
+		if (search.compare !== undefined) query.set('compare', sinceStartText(search.compare));
 		return this.#call('GET', `/api/diffs/${id}/search?${query.toString()}`, DiffSearchSchema);
 	}
 
