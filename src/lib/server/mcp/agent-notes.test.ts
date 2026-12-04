@@ -229,7 +229,8 @@ describe('agent notes, through the MCP server', () => {
 		expect(two.earlierNotes).toEqual({ version: 1, waiting: 1 });
 
 		// Dismissed on version 2 and then left behind too, the pricing note is not counted:
-		// the reviewer's latest word on it was to dismiss it.
+		// the reviewer's latest word on it was to dismiss it. Nor is version 1's, which
+		// version 2 already said: it is said once, on the version its update made.
 		const [carried] = two.notes;
 		if (carried === undefined) throw new Error('missing note');
 		value(service.setNoteState(id, value(parseRevisionNumber(2)), carried.id, 'dismissed'));
@@ -237,7 +238,7 @@ describe('agent notes, through the MCP server', () => {
 		await session.call('create_report', { source: 'working-tree' });
 		const three = value(await service.load(id));
 		expect(three.notes).toEqual([]);
-		expect(three.earlierNotes).toEqual({ version: 1, waiting: 1 });
+		expect(three.earlierNotes).toBeUndefined();
 	});
 
 	it('holds at most 100 notes waiting on a version, not counting those the reviewer acted on', async () => {

@@ -514,11 +514,12 @@ this state is grouped into reviews.
     reviewer left it (waiting, dismissed or promoted), only when its lines are
     kept as a reviewed mark would be (6.2, step 3); a note on code that changed,
     or that has changes beside it, stays with its own version, since the
-    agent's reading of that code may no longer hold. A version says how many
-    notes the newest earlier version holds that the reviewer left waiting and
-    an update did not carry on, since their code changed. Promoting one makes a draft comment of the reviewer's that quotes
-    the agent's words and says they came from a note, which the reviewer can
-    then edit. Dismissed notes come back all at once.
+    agent's reading of that code may no longer hold. A version made by an
+    update says how many notes the reviewer left waiting on the version before
+    that it did not carry, since their code changed. Promoting one makes a
+    draft comment of the reviewer's that quotes the agent's words and says
+    they came from a note, which the reviewer can then edit. Dismissed notes
+    come back all at once.
   - `request`: a question or instruction for the agent (section 7).
 - **Progress** counts slices and lines reviewed, per section and overall. `Ignored`
   is excluded from the total and shown beside it.

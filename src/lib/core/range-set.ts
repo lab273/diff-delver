@@ -153,7 +153,9 @@ export class RangeSet {
 	subtract(other: RangeSet): RangeSet {
 		if (this.isEmpty || other.isEmpty) return this;
 		const result: Interval[] = [];
-		let j = 0;
+		// From the first of `other` that can reach this set, so a small set cut from a large
+		// one costs its own size and a search, not a walk over all of `other`.
+		let j = other.firstEndingAtOrAfter(this.#intervals[0]?.first ?? 0);
 		const b = other.#intervals;
 		for (const interval of this.#intervals) {
 			let first = interval.first;

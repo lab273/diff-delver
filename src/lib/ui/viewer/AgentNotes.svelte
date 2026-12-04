@@ -21,7 +21,7 @@
 		/** Notes neither dismissed nor promoted. */
 		waiting: number;
 		dismissed: number;
-		/** Promoted into the draft: comments of the reviewer's by now. */
+		/** Promoted into a review: comments of the reviewer's by now. */
 		promoted: number;
 		/** What to say of notes on an earlier version that were not carried to this one, or null. */
 		earlier: string | null;

@@ -85,10 +85,11 @@ export function agentNoteOf(
 }
 
 /**
- * The newest version of a report before `before` with notes the reviewer left
- * waiting there that an update did not carry to the next version, and how
- * many: what the agent said of code that changed since. A note carried on is
- * counted where it is now, in the state the reviewer gave it there.
+ * The notes the reviewer left waiting on the version just before `before`
+ * that the update to `before` did not carry, and how many: what the agent said
+ * of code that changed. It is said on the version that update made, when it is
+ * news, and not on every version after. A note carried on is counted where it
+ * is now, in the state the reviewer gave it there.
  */
 export function notesLeftBehind(
 	q: Queries,
@@ -98,8 +99,8 @@ export function notesLeftBehind(
 	const found = q.get(
 		`SELECT r.number AS version, count(*) AS waiting
 		 FROM revisions r JOIN agent_notes n ON r.id = n.revision_id
-		 WHERE r.report_id = ? AND r.number < ? AND n.state = 'waiting' AND n.carried = 0
-		 GROUP BY r.number ORDER BY r.number DESC LIMIT 1`,
+		 WHERE r.report_id = ? AND r.number = ? - 1 AND n.state = 'waiting' AND n.carried = 0
+		 GROUP BY r.number`,
 		report,
 		before
 	);

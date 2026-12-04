@@ -582,9 +582,9 @@ export const DiffPageSchema = z.object({
 	overviewWriting: WritingReadSchema.nullable(),
 	/** The agent's notes on this version, in the order they were added. */
 	notes: z.array(AgentNoteSchema),
-	/** How many of the agent's notes on this version were promoted into the draft: they are not in `notes`. */
+	/** How many of the agent's notes on this version were promoted into a review: they are not in `notes`. */
 	notesPromoted: z.number().int().min(0),
-	/** What to say of the notes left waiting on an earlier version that were not carried to this one; null when there are none. */
+	/** What to say of the notes left waiting on the version before that were not carried to this one; null when there are none. */
 	earlierNotes: message.nullable(),
 	/** The reviewer's questions for the agent, on every version, cancelled ones left out. */
 	requests: z.array(AgentRequestSchema),
