@@ -279,7 +279,11 @@ This buys three things:
 
 Snapshots must outlive the reviewed repository's garbage collection, and reports
 are kept indefinitely. So diff delver keeps its own bare git store per repository
-in its data directory and never writes to the repo being reviewed.
+in its data directory and never writes to the repo being reviewed. The one
+exception is the person's own filters: a snapshot of uncommitted changes runs
+`git add` with their settings, so a clean filter that keeps its own copy in the
+repository, as Git LFS does under `.git/lfs`, writes it there, as it would when
+they add the file themselves.
 
 - For a local source, the objects reachable from the two trees are copied into the
   store. History is not copied.
