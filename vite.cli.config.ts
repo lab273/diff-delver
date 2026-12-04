@@ -25,51 +25,14 @@
  * diff delver; the main checkout's build and every release record none.
  */
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { parseReleaseVersion } from './src/lib/core/release-version.tiny.ts';
+import { CODE_FILES, codeHash, isCodeInput } from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
 
 const root = import.meta.dirname;
-
-function filesUnder(dir: string): string[] {
-	return readdirSync(dir).flatMap((name) => {
-		const path = join(dir, name);
-		return statSync(path).isDirectory() ? filesUnder(path) : [path];
-	});
-}
-
-/**
- * What the version's hash is made of, besides `src` without its tests; and what
- * "+ changes" looks at. The skill is among them because the command bundles it,
- * for `diff-delver setup`.
- */
-const CODE_FILES = [
-	'package.json',
-	'pnpm-lock.yaml',
-	'vite.config.ts',
-	'vite.cli.config.ts',
-	'scripts/worktree-folder.ts',
-	'plugins/claude-code/skills/diff-delver/SKILL.md'
-];
-
-function isCodeInput(path: string): boolean {
-	return !path.endsWith('.test.ts');
-}
-
-function codeHash(): string {
-	const hash = createHash('sha256');
-	const inputs = [
-		...filesUnder(join(root, 'src')).filter(isCodeInput),
-		...CODE_FILES.map((name) => join(root, name))
-	].toSorted();
-	for (const path of inputs) {
-		hash.update(relative(root, path)).update('\0').update(readFileSync(path)).update('\0');
-	}
-	return hash.digest('hex').slice(0, 12);
-}
 
 const packageJson: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const packageVersion =
@@ -149,7 +112,7 @@ function worktreeFolder(): string | null {
 
 export default defineConfig({
 	define: {
-		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash()}`),
+		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash(root)}`),
 		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),
 		__DIFF_DELVER_WORKTREE__: JSON.stringify(worktreeFolder())
 	},

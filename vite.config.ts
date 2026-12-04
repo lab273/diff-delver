@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { codeHash } from './scripts/code-hash.ts';
 import { prepareTestEnvironment, TEST_ENVIRONMENT } from './scripts/test-environment.ts';
 import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts';
 
@@ -26,6 +27,10 @@ export default defineConfig({
 			// serves (src/lib/server/daemon/compression.ts), on the machine nothing crosses a
 			// network, and the copies would only make the release larger.
 			adapter: adapter({ envPrefix: 'DIFF_DELVER_APP_', precompress: false }),
+			// The app's version, which SvelteKit would otherwise take from the time of the
+			// build: a hash of the code, so two builds of the same code are the same, byte
+			// for byte (scripts/code-hash.ts).
+			version: { name: codeHash(import.meta.dirname) },
 			// The pages need nothing from anywhere but the daemon, and run only its own
 			// scripts: SvelteKit adds a nonce for the ones it writes into a page. Styles
 			// may be inline, as SvelteKit's own and the bundled fonts' small faces are.

@@ -7,12 +7,14 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
 import { ensureBuild } from '../tests/support/build.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
+import { codeHash } from './code-hash.ts';
 import { checkPackage, describeCheckError, unexpectedEntries } from './release-check.ts';
 import {
 	CHECKSUM_NAME,
@@ -57,6 +59,51 @@ describe('the released package', () => {
 		if (!checked.ok) throw new Error(describeCheckError(checked.error));
 		expect(checked.value.version).toBe(packaged.value.version);
 		expect(checked.value.downloaded).toBeGreaterThanOrEqual(bytes.length);
+	});
+
+	it('packs the same build into the same bytes every time, owned by nobody and dated by no clock', async () => {
+		ensureBuild();
+		const tarballs = [];
+		for (const out of [await tempDirectory(), await tempDirectory()]) {
+			const packaged = await packageRelease({ root: ROOT, out, version: undefined });
+			if (!packaged.ok) throw new Error(describePackageError(packaged.error));
+			tarballs.push(await readFile(packaged.value.tarball));
+		}
+		const [first, second] = tarballs;
+		if (first === undefined || second === undefined) throw new Error('Nothing was packed.');
+		expect(first.equals(second)).toBe(true);
+		// gzip's header: no time (bytes 4 to 7) and no file name (flag 8).
+		expect(first.readUInt32LE(4)).toBe(0);
+		expect((first[3] ?? 0) & 0x08).toBe(0);
+		// Each tar header: owner and group 0, and the same time for every entry.
+		const tar = gunzipSync(first);
+		// An octal field, which npm leaves empty for 0.
+		const field = (at: number, length: number): number =>
+			Number.parseInt(
+				tar
+					.subarray(at, at + length)
+					.toString('latin1')
+					.replace(/\0.*$/s, '')
+					.trim() || '0',
+				8
+			);
+		const times = new Set<number>();
+		let entries = 0;
+		for (let at = 0; at + 512 <= tar.length && tar[at] !== 0; entries += 1) {
+			expect([field(at + 108, 8), field(at + 116, 8)]).toEqual([0, 0]);
+			times.add(field(at + 136, 12));
+			at += 512 + Math.ceil(field(at + 124, 12) / 512) * 512;
+		}
+		expect(entries).toBeGreaterThan(100);
+		expect(times.size).toBe(1);
+	});
+
+	it('is built with a version made of its code, not the time it was built', async () => {
+		ensureBuild();
+		const version: unknown = JSON.parse(
+			await readFile(join(ROOT, 'build', 'client', '_app', 'version.json'), 'utf8')
+		);
+		expect(version).toEqual({ version: codeHash(ROOT) });
 	});
 
 	it('refuses a build of another version than the release asked for', async () => {
