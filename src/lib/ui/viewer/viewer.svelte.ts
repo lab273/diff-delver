@@ -1039,8 +1039,14 @@ export class Viewer {
 		}
 	}
 
-	/** Opens hidden lines of a part's block: a step down, a step up, or all of them. */
+	/**
+	 * Opens hidden lines of a part's block: a step down, a step up, or all of
+	 * them. A press while the block's lines are coming does nothing more.
+	 */
 	openLines(at: PartIndex, block: number, direction: Direction): Promise<void> {
+		const state = this.parts[at];
+		const hidden = state?.lines.kind === 'loaded' ? state.lines.blocks[block] : undefined;
+		if (hidden?.kind === 'hidden' && hidden.busy) return Promise.resolve();
 		return this.#whileOpening(at, () => this.#openLines(at, block, direction));
 	}
 
@@ -1056,15 +1062,18 @@ export class Viewer {
 	}
 
 	/**
-	 * Does `work` on a part, which `settled` then waits for, with all begun
-	 * before it; the work's own promise is given back, so its caller waits for
-	 * it alone.
+	 * Does `work` on a part once the work begun on it before has ended, one at
+	 * a time, so none finds a block busy with another's and opens nothing;
+	 * `settled` waits for all of it. The work's own promise is given back, so
+	 * its caller waits for it and what was before it alone.
 	 */
 	#whileOpening(at: PartIndex, work: () => Promise<void>): Promise<void> {
 		const state = this.parts[at];
 		if (state === undefined) return Promise.resolve();
-		const done = work();
-		const all = Promise.allSettled([this.#opening.get(state), done]);
+		const before = this.#opening.get(state);
+		// What is chained never rejects (`allSettled`), so the work runs whatever came before it.
+		const done = before === undefined ? work() : before.then(work);
+		const all = Promise.allSettled([before, done]);
 		this.#opening.set(state, all);
 		void all.then(() => {
 			if (this.#opening.get(state) === all) this.#opening.delete(state);
@@ -1092,7 +1101,7 @@ export class Viewer {
 	 * may hold the line, and a block being opened opens nothing more till then.
 	 */
 	async openBookmarkContext(at: PartIndex, block: number, target: BookmarkLine): Promise<void> {
-		await this.settled(at);
+		await this.load(at);
 		return this.#whileOpening(at, () => this.#openBookmarkContext(at, block, target));
 	}
 
