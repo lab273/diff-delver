@@ -112,13 +112,54 @@ function pointAt(line: Node, offset: number): Point {
 	return { node: line, offset: line.childNodes.length };
 }
 
+/** The nodes the selection's ends were last seen in. */
+interface SelectionEnds {
+	anchor: Node | null;
+	focus: Node | null;
+}
+
+let selectionEnds: SelectionEnds | undefined;
+
+function noteSelectionEnds(ends: SelectionEnds): void {
+	const selection = document.getSelection();
+	ends.anchor = selection?.anchorNode ?? null;
+	ends.focus = selection?.focusNode ?? null;
+}
+
+/**
+ * The nodes the selection's ends are in, as last noted. Reading the selection
+ * itself while nothing is selected makes Chromium lay the page out, which
+ * every line drawn after another would pay, so its ends are noted once when
+ * first asked and again whenever the selection changes, and a line is
+ * compared with them; the selection is read only for a line an end is in.
+ */
+function knownSelectionEnds(): SelectionEnds {
+	if (selectionEnds !== undefined) return selectionEnds;
+	const ends: SelectionEnds = { anchor: null, focus: null };
+	noteSelectionEnds(ends);
+	document.addEventListener('selectionchange', () => {
+		noteSelectionEnds(ends);
+	});
+	selectionEnds = ends;
+	return ends;
+}
+
 /**
  * Draws `line`'s children again with `redraw`, which keeps its text, and puts
  * an end of the selection that was in it back at the same character, where
- * the browser would otherwise move it to the start of the line. Only a line
- * the selection starts or ends in costs more than one look at the selection.
+ * the browser would otherwise move it to the start of the line. A line no end
+ * is in costs two comparisons with the ends last noted, not a look at the
+ * selection (`knownSelectionEnds`).
  */
 function keepingSelection(line: HTMLElement, redraw: () => void): void {
+	const known = knownSelectionEnds();
+	const knownHere =
+		(known.anchor !== null && line.contains(known.anchor)) ||
+		(known.focus !== null && line.contains(known.focus));
+	if (!knownHere) {
+		redraw();
+		return;
+	}
 	const selection = document.getSelection();
 	const anchor = selection?.anchorNode ?? null;
 	const focus = selection?.focusNode ?? null;
@@ -140,6 +181,9 @@ function keepingSelection(line: HTMLElement, redraw: () => void): void {
 	const from = anchorOffset === undefined ? anchorPoint : pointAt(line, anchorOffset);
 	const to = focusOffset === undefined ? focusPoint : pointAt(line, focusOffset);
 	selection.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
+	// The change is announced later; a second drawing before then must find the new nodes.
+	known.anchor = from.node;
+	known.focus = to.node;
 }
 
 export const drawLine: Action<HTMLElement, DrawnLine> = (node, line) => {
