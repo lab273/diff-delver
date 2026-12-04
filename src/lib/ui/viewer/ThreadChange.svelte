@@ -7,8 +7,10 @@
 	opened, never with the page, and brought into view clear of the bar and
 	the dock, the keyboard staying on the button; a thread on lines the change
 	removes is drawn against what this version has in their place, with what
-	became of them ("Now: 1 line kept as it was, 2 still removed."), unless
-	only the code before the change changed under them; "Hide the change" puts it
+	became of them ("In this version: 1 line no longer removed, 2 still
+	removed."), unless the code before the change changed under them and this
+	version is not seen to stop removing any, when it is drawn before the
+	change, with why where that is known; "Hide the change" puts it
 	away. What was read is for the version shown and the thread as it stood:
 	once the page shows another, or the thread moved, it is put away.
 -->
@@ -16,6 +18,7 @@
 	import type { EarlierThreadView, ThreadChangeView } from '#lib/api/schemas.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import {
+		describeBeforeTheChange,
 		describeFoldedLines,
 		describeLinesNow,
 		describeNoThreadChange,
@@ -105,17 +108,23 @@
 		<p role="alert">{read.message}</p>
 	{:else if read?.kind === 'loaded'}
 		{@const change = read.change}
-		{#if change.change.kind === 'changed' || change.change.kind === 'now'}
+		{#if change.change.kind === 'changed' || change.change.kind === 'now' || change.change.kind === 'before'}
+			{@const said =
+				change.change.kind === 'now'
+					? describeLinesNow(change.change.lines, change.from)
+					: change.change.kind === 'before'
+						? describeBeforeTheChange(change.change.why)
+						: ''}
 			<p class="muted head" id={headId}>
-				{describeThreadChangeHead(change.from, change.earlier?.side ?? 'new', change.change.kind)}
+				{describeThreadChangeHead(change.from, change.change.kind)}
 			</p>
-			{#if change.change.kind === 'now'}
-				<p class="head" id={nowId}>{describeLinesNow(change.change.lines)}</p>
+			{#if said !== ''}
+				<p class="head" id={nowId}>{said}</p>
 			{/if}
 			<table
 				class="read-only-lines card"
 				aria-labelledby={headId}
-				aria-describedby={change.change.kind === 'now' ? nowId : undefined}
+				aria-describedby={said === '' ? undefined : nowId}
 			>
 				<colgroup>
 					<col class="number-column" />

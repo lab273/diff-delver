@@ -95,7 +95,7 @@ test('a flag on a removed line is drawn against what this version has in its pla
 		});
 		await expect(change).toContainText('// Counts the items.');
 		await expect(change).toContainText('return items.length;');
-		await expect(change).toHaveAccessibleDescription('Now: 1 line kept as it was.');
+		await expect(change).toHaveAccessibleDescription('In this version: 1 line no longer removed.');
 	} finally {
 		await world.close();
 	}

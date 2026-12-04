@@ -8,15 +8,19 @@ import type { TreeChanges } from '../update/line-map.ts';
 import { NO_TREE_CHANGES } from '../update/line-map.ts';
 import type { CommentAnchor } from './draft-comment.ts';
 import {
+	describeBeforeTheChange,
 	describeLinesNow,
 	describeNoThreadChange,
 	describeThreadChangeHead,
+	drawnAgainstByBases,
 	nowThroughVersionDiff,
 	oldSideDrawnAgainst,
 	threadChange,
+	threadChangeBefore,
 	threadChangeNow,
 	type ThreadChange
 } from './thread-change.ts';
+import type { Diff } from '../diff/diff.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
 
 function path(text: string): RepoPath {
@@ -42,7 +46,9 @@ const numbered = (count: number): readonly string[] =>
 
 /** Each block as short text: `-5 line 5`, `+5 new`, ` 4:4 line 4`, or `… 2-3:2-3`. */
 function drawn(change: ThreadChange): readonly string[] {
-	if (change.kind !== 'changed' && change.kind !== 'now') return [change.kind];
+	if (change.kind !== 'changed' && change.kind !== 'now' && change.kind !== 'before') {
+		return [change.kind];
+	}
 	return change.blocks.flatMap((block) => {
 		if (block.kind === 'hidden') {
 			return [
@@ -206,22 +212,29 @@ describe("an old-side thread's change", () => {
 	const removing = [...base.slice(0, 3), ...base.slice(6)];
 	const thread = on('a.ts', 4, 6, 'old');
 	const before = diffOf(tree({ 'a.ts': base }), tree({ 'a.ts': removing }));
-	/** What is drawn, and of what, when the base is as it was and the version shown has `head`. */
-	function now(head: readonly string[]): ThreadChange {
-		const after = diffOf(tree({ 'a.ts': base }), tree({ 'a.ts': head }));
-		const bases = changes({ 'a.ts': base }, { 'a.ts': base });
-		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toBe('now');
-		const through = nowThroughVersionDiff(thread, bases, after);
+	const sameBases = changes({ 'a.ts': base }, { 'a.ts': base });
+	/** What is drawn, and of what, when the bases are `base` and the version shown has `after`. */
+	function nowWith(after: Diff, earlier: CommentAnchor = thread, was: Diff = before): ThreadChange {
+		expect(oldSideDrawnAgainst(earlier, { bases: sameBases, before: was, after })).toEqual({
+			kind: 'now'
+		});
+		const through = nowThroughVersionDiff(earlier, sameBases, after);
 		if (through === undefined) throw new Error('the bases are the same');
-		return threadChangeNow(thread, through);
+		return threadChangeNow(earlier, through);
 	}
+	/** As `nowWith`, the version shown having `head` in place of a.ts. */
+	const now = (head: readonly string[]): ThreadChange =>
+		nowWith(diffOf(tree({ 'a.ts': base }), tree({ 'a.ts': head })));
 	const linesNow = (kept: number, changed: number, removed: number) => ({
 		kept: lineCountOf(kept),
 		changed: lineCountOf(changed),
 		removed: lineCountOf(removed)
 	});
+	const one = parseRevisionNumber(1);
+	if (!one.ok) throw new Error('version 1');
+	const version1 = one.value;
 
-	it('says the version keeps its lines when the author put them back', () => {
+	it('says the version no longer removes its lines when the author put them back', () => {
 		expect(now(base)).toEqual({ kind: 'kept' });
 	});
 
@@ -278,54 +291,186 @@ describe("an old-side thread's change", () => {
 		expect(change).toMatchObject({ kind: 'now', lines: linesNow(1, 0, 2) });
 	});
 
-	it('is drawn before the change against before it when the base changed under lines still removed', () => {
+	it('counts lines git replaced with fewer as changed or removed', () => {
+		const head = [...base.slice(0, 3), 'one line for three', ...base.slice(6)];
+		expect(now(head)).toMatchObject({ kind: 'now', lines: linesNow(0, 3, 0) });
+	});
+
+	it('draws lines at the very start and end of its file', () => {
+		const edges = diffOf(tree({ 'a.ts': base }), tree({ 'a.ts': base.slice(2, 8) }));
+		// The version shown keeps line 1, rewrites line 2 and still removes lines 9 and 10.
+		const after = diffOf(
+			tree({ 'a.ts': base }),
+			tree({ 'a.ts': [base[0] ?? '', 'line 2, rewritten', ...base.slice(2, 8)] })
+		);
+		const start = nowWith(after, on('a.ts', 1, 2, 'old'), edges);
+		expect(drawn(start)).toEqual([
+			' 1:1 line 1',
+			'-2 line 2',
+			'+2 line 2, rewritten',
+			' 3:3 line 3',
+			' 4:4 line 4',
+			' 5:5 line 5'
+		]);
+		expect(start).toMatchObject({ lines: linesNow(1, 1, 0) });
+		const end = nowWith(after, on('a.ts', 9, 10, 'old'), edges);
+		expect(drawn(end)).toEqual([
+			' 6:6 line 6',
+			' 7:7 line 7',
+			' 8:8 line 8',
+			'-9 line 9',
+			'-10 line 10'
+		]);
+		expect(end).toMatchObject({ lines: linesNow(0, 0, 2) });
+	});
+
+	it('follows its file renamed in the version shown', () => {
+		const after = diffOf(
+			tree({ 'a.ts': base }),
+			tree({ 'b.ts': [...base.slice(0, 4), ...base.slice(6)] }),
+			{ renames: { 'a.ts': 'b.ts' } }
+		);
+		const change = nowWith(after);
+		expect(drawn(change)).toEqual(
+			expect.arrayContaining([' 4:4 line 4', '-5 line 5', '-6 line 6'])
+		);
+		expect(change).toMatchObject({ kind: 'now', lines: linesNow(1, 0, 2) });
+	});
+
+	it('draws its lines as still removed when the version shown deletes the file', () => {
+		const after = diffOf(tree({ 'a.ts': base }), tree({}));
+		const change = nowWith(after);
+		expect(drawn(change)).toEqual([
+			'-1 line 1',
+			'-2 line 2',
+			'-3 line 3',
+			'-4 line 4',
+			'-5 line 5',
+			'-6 line 6',
+			'-7 line 7',
+			'-8 line 8',
+			'-9 line 9'
+		]);
+		expect(change).toMatchObject({ kind: 'now', lines: linesNow(0, 0, 3) });
+	});
+
+	it('says the version no longer removes its lines when a deleted file is back', () => {
+		const deleting = diffOf(tree({ 'a.ts': base }), tree({}));
+		const after = diffOf(tree({ 'a.ts': base, 'b.ts': ['b'] }), tree({ 'a.ts': base }));
+		expect(nowWith(after, thread, deleting)).toEqual({ kind: 'kept' });
+	});
+
+	it('is drawn before the change when the base changed under lines still removed', () => {
 		const newerBase = base.map((line, i) => (i === 4 ? 'line 5, on main' : line));
 		const head = [...newerBase.slice(0, 3), ...newerBase.slice(6)];
 		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
 		const after = diffOf(tree({ 'a.ts': newerBase }), tree({ 'a.ts': head }));
-		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toBe('before');
-		expect(drawn(threadChange(thread, bases))).toContain('+5 line 5, on main');
-		// Without the earlier diff, a change under its lines is all that can be told.
-		expect(oldSideDrawnAgainst(thread, { bases, before: undefined, after })).toBe('before');
+		expect(drawnAgainstByBases(thread, bases)).toBeUndefined();
+		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toEqual({
+			kind: 'before',
+			why: 'still-removed'
+		});
+		const change = threadChangeBefore(thread, bases, 'still-removed');
+		expect(change).toMatchObject({ kind: 'before', why: 'still-removed' });
+		expect(drawn(change)).toContain('+5 line 5, on main');
+	});
+
+	it('claims nothing about removing them when the earlier diff cannot be read', () => {
+		const newerBase = base.map((line, i) => (i === 4 ? 'line 5, on main' : line));
+		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
+		const after = diffOf(tree({ 'a.ts': newerBase }), tree({ 'a.ts': newerBase }));
+		expect(oldSideDrawnAgainst(thread, { bases, before: undefined, after })).toEqual({
+			kind: 'before',
+			why: 'unconfirmed'
+		});
+	});
+
+	it('claims nothing about removing them when only unchanged lines of it changed on main', () => {
+		const newerBase = base.map((line, i) => (i === 1 ? 'line 2, on main' : line));
+		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
+		const after = diffOf(tree({ 'a.ts': newerBase }), tree({ 'a.ts': removing }));
+		expect(oldSideDrawnAgainst(on('a.ts', 2, 3, 'old'), { bases, before, after })).toEqual({
+			kind: 'before',
+			why: 'unconfirmed'
+		});
+	});
+
+	it('says the main branch removed them when it removed every one', () => {
+		const newerBase = [...base.slice(0, 3), ...base.slice(6)];
+		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
+		expect(drawnAgainstByBases(thread, bases)).toEqual({
+			kind: 'before',
+			why: 'removed-on-main'
+		});
+		const change = threadChangeBefore(thread, bases, 'removed-on-main');
+		expect(change).toMatchObject({ kind: 'before', why: 'removed-on-main' });
+		expect(drawn(change)).toContain('-5 line 5');
 	});
 
 	it('is drawn against now when the base changed under lines the version no longer removes', () => {
 		const newerBase = base.map((line, i) => (i === 4 ? 'line 5, on main' : line));
 		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
 		const after = diffOf(tree({ 'a.ts': newerBase }), tree({ 'a.ts': newerBase }));
-		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toBe('now');
+		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toEqual({ kind: 'now' });
 		// The version's own diff starts from another base: git's diff from the earlier one is read.
 		expect(nowThroughVersionDiff(thread, bases, after)).toBeUndefined();
 		const change = threadChangeNow(thread, changes({ 'a.ts': base }, { 'a.ts': newerBase }));
 		expect(change).toMatchObject({ kind: 'now', lines: linesNow(2, 1, 0) });
 	});
 
-	it('is drawn against now when the base changed only elsewhere in its file', () => {
+	it('is drawn against now, without the earlier diff, when the base changed only elsewhere in its file', () => {
 		const newerBase = [...base, 'line 11, on main'];
 		const bases = changes({ 'a.ts': base }, { 'a.ts': newerBase });
-		const after = diffOf(tree({ 'a.ts': newerBase }), tree({ 'a.ts': newerBase }));
-		expect(oldSideDrawnAgainst(thread, { bases, before, after })).toBe('now');
+		expect(drawnAgainstByBases(thread, bases)).toEqual({ kind: 'now' });
+		expect(nowThroughVersionDiff(thread, bases, before)).toBeUndefined();
+	});
+
+	it('follows its file renamed on main to the head shown', () => {
+		const bases = changes({ 'a.ts': base }, { 'c.ts': base }, { renames: { 'a.ts': 'c.ts' } });
+		expect(drawnAgainstByBases(thread, bases)).toEqual({ kind: 'now' });
+		const after = diffOf(tree({ 'c.ts': base }), tree({ 'c.ts': removing }));
+		expect(nowThroughVersionDiff(thread, bases, after)).toBeUndefined();
+		const change = threadChangeNow(
+			thread,
+			changes({ 'a.ts': base }, { 'c.ts': removing }, { renames: { 'a.ts': 'c.ts' } })
+		);
+		expect(change).toMatchObject({ kind: 'now', lines: linesNow(0, 0, 3) });
 	});
 
 	it('says what became of its lines in words', () => {
-		expect(describeLinesNow(linesNow(1, 0, 2))).toBe(
-			'Now: 1 line kept as it was, 2 still removed.'
+		expect(describeLinesNow(linesNow(1, 0, 2), version1)).toBe(
+			'In this version: 1 line no longer removed, 2 still removed.'
 		);
-		expect(describeLinesNow(linesNow(2, 1, 0))).toBe('Now: 2 lines kept as they were, 1 changed.');
-		expect(describeLinesNow(linesNow(0, 0, 3))).toBe('Now: 3 lines still removed.');
-		const one = parseRevisionNumber(1);
-		if (!one.ok) throw new Error('version 1');
-		expect(describeThreadChangeHead(one.value, 'old', 'now')).toBe(
+		expect(describeLinesNow(linesNow(2, 1, 0), version1)).toBe(
+			'In this version: 2 lines no longer removed, 1 changed or removed.'
+		);
+		expect(describeLinesNow(linesNow(0, 1, 1), version1)).toBe(
+			'In this version: 1 line changed or removed, 1 still removed.'
+		);
+		expect(describeLinesNow(linesNow(0, 0, 3), version1)).toBe(
+			'In this version: 3 lines still removed, as in version 1.'
+		);
+		expect(describeLinesNow(linesNow(0, 0, 1), version1)).toBe(
+			'In this version: 1 line still removed, as in version 1.'
+		);
+		expect(describeThreadChangeHead(version1, 'now')).toBe(
 			'As it was in version 1, against what this version has in its place'
 		);
-		expect(describeThreadChangeHead(one.value, 'old', 'changed')).toBe(
-			'Before the change, as it was in version 1 and as it is in this version, which still removes these lines'
+		expect(describeThreadChangeHead(version1, 'before')).toBe(
+			'Before the change, in version 1 and now'
 		);
-		expect(describeThreadChangeHead(one.value, 'new', 'changed')).toBe(
+		expect(describeThreadChangeHead(version1, 'changed')).toBe(
 			'As it was in version 1, against this version'
 		);
-		expect(describeNoThreadChange({ kind: 'kept' }, one.value, one.value)).toBe(
-			'This version keeps its lines as they were in version 1.'
+		expect(describeBeforeTheChange('still-removed')).toBe(
+			'This version still removes these lines.'
+		);
+		expect(describeBeforeTheChange('removed-on-main')).toBe(
+			'The main branch has since removed these lines.'
+		);
+		expect(describeBeforeTheChange('unconfirmed')).toBe('');
+		expect(describeNoThreadChange({ kind: 'kept' }, version1, version1)).toBe(
+			'This version no longer removes these lines. They read as they did before the change.'
 		);
 	});
 });

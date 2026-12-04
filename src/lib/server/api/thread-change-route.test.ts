@@ -4,6 +4,8 @@
  * rewrote, drawn as it was against what replaced it, only for a browser that
  * may read reviews, and never kept by a cache.
  */
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
@@ -18,7 +20,8 @@ import {
 	rawRequest,
 	testDaemon
 } from '../../../../tests/support/daemons.ts';
-import { emptyRepo } from '../../../../tests/support/fixture-repos.ts';
+import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
+import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 
 const revision = (n: number): RevisionNumber => value(parseRevisionNumber(n));
@@ -418,8 +421,8 @@ describe("a thread's change route", () => {
 			if (thread === undefined) throw new Error('no thread');
 			expect(thread.status).toBe('changed');
 			const before = value(await browser.readThreadChange(id, revision(2), thread.id));
-			expect(before.change.kind).toBe('changed');
-			const drawnBefore = before.change.kind === 'changed' ? before.change.blocks : [];
+			expect(before.change).toMatchObject({ kind: 'before', why: 'still-removed' });
+			const drawnBefore = before.change.kind === 'before' ? before.change.blocks : [];
 			expect(drawnBefore.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual(
 				expect.arrayContaining([
 					{ kind: 'deleted', old: 10, text: 'line 10' },
@@ -446,6 +449,304 @@ describe("a thread's change route", () => {
 					{ kind: 'added', new: 9, text: 'line 10, on main' }
 				])
 			);
+		});
+
+		/** The anchor of old lines `first` to `last` of `file`. */
+		const onOld = (first: number, last: number, file = 'src/a.ts') => ({
+			path: escapedRepoPath(value(parseRepoPath(file))),
+			side: 'old' as const,
+			first: lineNumberOf(first),
+			last: lineNumberOf(last)
+		});
+		/**
+		 * A Delve whose version 1 is opened from `repo` (its uncommitted
+		 * changes, or `source`), with review 1 finished on a comment on each of
+		 * `anchors`; its daemon, browser and threads, in the order of `anchors`.
+		 */
+		async function reviewed(
+			repo: Awaited<ReturnType<typeof emptyRepo>>,
+			anchors: readonly ReturnType<typeof onOld>[],
+			options: { readonly source?: string; readonly log?: string[] } = {}
+		) {
+			const dataDirectory = await tempDirectory();
+			const { log } = options;
+			const daemon = await testDaemon({
+				dataDirectory,
+				...(log === undefined ? {} : { log: (...parts) => log.push(parts.map(String).join(' ')) })
+			});
+			const client = clientOf(daemon);
+			const opened =
+				options.source === undefined
+					? value(await client.start({ directory: repo.dir }))
+					: value(await client.open({ directory: repo.dir, source: options.source }));
+			if (opened.kind !== 'opened') throw new Error(opened.kind);
+			const id = opened.diff.id;
+			const browser = await browserClient(daemon);
+			for (const [i, anchor] of anchors.entries()) {
+				value(
+					await browser.addDraftComment(id, {
+						kind: 'comment',
+						version: revision(1),
+						anchor,
+						body: `Why remove these? (${String(i + 1)})`
+					})
+				);
+			}
+			const draft = value(await browser.draftComments(id));
+			value(
+				await browser.finishReview(id, {
+					version: revision(1),
+					comments: draft.comments.map((c) => ({ id: c.id, edits: c.edits })),
+					overall: draft.overall.edits
+				})
+			);
+			const threads = async (at: number) => {
+				const frame = value(await browser.loadDiff(id, 'sections', revision(at)));
+				return anchors.map((_, i) => {
+					const thread = (frame.threads ?? []).find((t) =>
+						t.messages.some((m) => m.body === `Why remove these? (${String(i + 1)})`)
+					);
+					if (thread === undefined) throw new Error('no thread');
+					return thread.id;
+				});
+			};
+			const update = async (): Promise<void> => {
+				value(await client.updateDiff(id));
+			};
+			const change = async (at: number, thread: number) =>
+				value(await browser.readThreadChange(id, revision(at), value(parseThreadId(thread))));
+			/** Lets version 1's saved snapshot go, its trees' objects staying in the store. */
+			const letGoOfVersion1 = async (): Promise<void> => {
+				const stores = join(dataDirectory, 'stores');
+				const [store] = await readdir(stores);
+				if (store === undefined) throw new Error('no store');
+				const storeGit = GitRepo.open(absolutePath(join(stores, store)));
+				const refs = await storeGit.git(
+					'for-each-ref',
+					'--format=%(refname)',
+					'refs/diff-delver/snapshots/'
+				);
+				// Snapshot ids count up, so version 1's is the first.
+				const [first] = refs
+					.split('\n')
+					.filter((ref) => ref !== '')
+					.sort();
+				if (first === undefined) throw new Error('no snapshot');
+				await storeGit.git('update-ref', '-d', first);
+			};
+			return { update, threads, change, letGoOfVersion1 };
+		}
+
+		it('follows its file renamed in the version shown', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.write('src/a.ts', without(20, removing([])));
+			const delve = await reviewed(repo, [onOld(9, 11)]);
+			// Version 2 moves the file to b.ts and keeps line 10 there.
+			await repo.remove('src/a.ts');
+			await repo.write('src/b.ts', without(20, removing([10])));
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			const change = await delve.change(2, thread);
+			expect(change.change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 1, changed: 0, removed: 2 }
+			});
+		});
+
+		it('follows its file renamed and edited on main to the head shown', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.git('checkout', '--quiet', '-b', 'feature');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			const delve = await reviewed(repo, [onOld(9, 11)], { source: 'main...feature' });
+			// Main moves the file to c.ts and rewrites its first line; the branch, made
+			// again on main, then keeps line 10.
+			await repo.git('checkout', '--quiet', 'main');
+			await repo.remove('src/a.ts');
+			await repo.write(
+				'src/c.ts',
+				lines(20, (i) => (i === 1 ? 'line 1, on main' : undefined))
+			);
+			await repo.commit('Move a to c');
+			await repo.git('checkout', '--quiet', '-B', 'feature', 'main');
+			await repo.write(
+				'src/c.ts',
+				without(20, (i) => (i === 1 ? 'line 1, on main' : removing([10])(i)))
+			);
+			await repo.commit('Remove 9 and 11');
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			const change = await delve.change(2, thread);
+			expect(change.change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 1, changed: 0, removed: 2 }
+			});
+			const drawn = change.change.kind === 'now' ? change.change.blocks : [];
+			expect(drawn.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual(
+				expect.arrayContaining([
+					{ kind: 'deleted', old: 9, text: 'line 9' },
+					{ kind: 'context', old: 10, new: 9, text: 'line 10' },
+					{ kind: 'deleted', old: 11, text: 'line 11' }
+				])
+			);
+		});
+
+		it('draws them as still removed when the version shown deletes the file, without reading the earlier version', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.write('src/a.ts', without(20, removing([])));
+			const log: string[] = [];
+			const delve = await reviewed(repo, [onOld(9, 11)], { log });
+			await repo.remove('src/a.ts');
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			// The bases are the same, so version 1's diff is never needed.
+			await delve.letGoOfVersion1();
+			expect((await delve.change(2, thread)).change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 0, changed: 0, removed: 3 }
+			});
+			expect(log.filter((line) => line.includes('could not read version'))).toEqual([]);
+		});
+
+		it('says the version no longer removes them when a deleted file is back', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.write('src/b.ts', lines(2));
+			await repo.commit('first');
+			await repo.remove('src/a.ts');
+			const delve = await reviewed(repo, [onOld(9, 11)]);
+			await repo.write('src/a.ts', lines(20));
+			await repo.write('src/b.ts', lines(3));
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			expect((await delve.change(2, thread)).change).toEqual({ kind: 'kept' });
+		});
+
+		it('draws lines at the very start and end of the file', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			const edges = (keep: readonly number[]) => (i: number) =>
+				(i <= 2 || i >= 19) && !keep.includes(i) ? null : undefined;
+			await repo.write('src/a.ts', without(20, edges([])));
+			const delve = await reviewed(repo, [onOld(1, 2), onOld(19, 20)]);
+			// Version 2 keeps lines 1 and 20.
+			await repo.write('src/a.ts', without(20, edges([1, 20])));
+			await delve.update();
+			const [start, end] = await delve.threads(2);
+			if (start === undefined || end === undefined) throw new Error('no threads');
+			const first = await delve.change(2, start);
+			expect(first.change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 1, changed: 0, removed: 1 }
+			});
+			const drawnFirst = first.change.kind === 'now' ? first.change.blocks : [];
+			expect(drawnFirst.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual([
+				{ kind: 'context', old: 1, new: 1, text: 'line 1' },
+				{ kind: 'deleted', old: 2, text: 'line 2' },
+				{ kind: 'context', old: 3, new: 2, text: 'line 3' },
+				{ kind: 'context', old: 4, new: 3, text: 'line 4' },
+				{ kind: 'context', old: 5, new: 4, text: 'line 5' }
+			]);
+			const last = await delve.change(2, end);
+			expect(last.change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 1, changed: 0, removed: 1 }
+			});
+			const drawnLast = last.change.kind === 'now' ? last.change.blocks : [];
+			expect(drawnLast.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual([
+				{ kind: 'context', old: 16, new: 15, text: 'line 16' },
+				{ kind: 'context', old: 17, new: 16, text: 'line 17' },
+				{ kind: 'context', old: 18, new: 17, text: 'line 18' },
+				{ kind: 'deleted', old: 19, text: 'line 19' },
+				{ kind: 'context', old: 20, new: 18, text: 'line 20' }
+			]);
+		});
+
+		it('claims nothing about removing them when the earlier version cannot be read, and logs it', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.git('checkout', '--quiet', '-b', 'feature');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			const log: string[] = [];
+			const delve = await reviewed(repo, [onOld(9, 11)], { source: 'main...feature', log });
+			await repo.git('checkout', '--quiet', 'main');
+			await repo.write(
+				'src/a.ts',
+				lines(20, (i) => (i === 10 ? 'line 10, on main' : undefined))
+			);
+			await repo.commit('Upstream');
+			await repo.git('checkout', '--quiet', '-B', 'feature', 'main');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			await delve.letGoOfVersion1();
+			const change = await delve.change(2, thread);
+			expect(change.change).toMatchObject({ kind: 'before', why: 'unconfirmed' });
+			expect(
+				log.filter((line) => line.includes('still removes the lines of a thread'))
+			).toHaveLength(1);
+		});
+
+		it('says the main branch removed them', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.write('src/b.ts', lines(2));
+			await repo.commit('first');
+			await repo.git('checkout', '--quiet', '-b', 'feature');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			const delve = await reviewed(repo, [onOld(9, 11)], { source: 'main...feature' });
+			// Main removes them itself; the branch, made again on main, changes only b.ts.
+			await repo.git('checkout', '--quiet', 'main');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11 on main');
+			await repo.git('checkout', '--quiet', '-B', 'feature', 'main');
+			await repo.write('src/b.ts', lines(3));
+			await repo.commit('Grow b');
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			const change = await delve.change(2, thread);
+			expect(change.change).toMatchObject({ kind: 'before', why: 'removed-on-main' });
+			const drawn = change.change.kind === 'before' ? change.change.blocks : [];
+			expect(drawn.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual(
+				expect.arrayContaining([{ kind: 'deleted', old: 10, text: 'line 10' }])
+			);
+		});
+
+		it('draws them as still removed when a later version removes them again', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.write('src/a.ts', without(20, removing([])));
+			const delve = await reviewed(repo, [onOld(9, 11)]);
+			// Version 2 keeps them all; version 3 removes them again.
+			await repo.write('src/a.ts', `${lines(20)}extra\n`);
+			await delve.update();
+			const [thread] = await delve.threads(2);
+			if (thread === undefined) throw new Error('no thread');
+			expect((await delve.change(2, thread)).change).toEqual({ kind: 'kept' });
+			await repo.write('src/a.ts', without(20, removing([])));
+			await delve.update();
+			expect((await delve.change(3, thread)).change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 0, changed: 0, removed: 3 }
+			});
 		});
 	});
 });

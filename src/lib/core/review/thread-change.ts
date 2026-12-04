@@ -22,9 +22,11 @@
  * when the bases do not differ in its file (`nowThroughVersionDiff`), and
  * otherwise git's diff from that base to that head, with how many of its
  * lines the version keeps as they were, changes and still removes
- * (`LinesNow`). Only when the base itself changed under its lines and the
- * version still removes them as before is it drawn base against base, as a
- * new-side thread is drawn head against head (`oldSideDrawnAgainst`).
+ * (`LinesNow`). Only when the base itself changed under its lines, and the
+ * version is not seen to stop removing any of them, is it drawn base against
+ * base, as a new-side thread is drawn head against head, with why: the
+ * version still removes them, the main branch removed them, or neither could
+ * be told (`oldSideDrawnAgainst`, `BeforeTheChange`).
  */
 import type { Diff } from '../diff/diff.ts';
 import type { DiffLine } from '../diff/file-diff.ts';
@@ -59,9 +61,28 @@ export interface LinesNow {
 	readonly removed: LineCount;
 }
 
+/**
+ * Why an old-side thread is drawn as the code before the change, base
+ * against base: the version shown still removes at least one of its lines
+ * and stops removing none (`still-removed`), the main branch removed every
+ * one of them (`removed-on-main`), or neither could be told, as when the
+ * earlier version's diff cannot be read (`unconfirmed`).
+ */
+export type BeforeTheChange = 'still-removed' | 'removed-on-main' | 'unconfirmed';
+
+/** What an old-side thread's change is drawn against. */
+export type DrawnAgainst =
+	{ readonly kind: 'now' } | { readonly kind: 'before'; readonly why: BeforeTheChange };
+
 export type ThreadChange =
 	/** Its lines against the same side's tree of the version shown. */
 	| { readonly kind: 'changed'; readonly blocks: readonly ThreadChangeBlock[] }
+	/** An old-side thread's lines, in the earlier version's base against the shown one's. */
+	| {
+			readonly kind: 'before';
+			readonly blocks: readonly ThreadChangeBlock[];
+			readonly why: BeforeTheChange;
+	  }
 	/** An old-side thread's lines against what stands at their place in the head of the version shown. */
 	| {
 			readonly kind: 'now';
@@ -173,12 +194,51 @@ export function threadChange(earlier: CommentAnchor, changes: TreeChanges): Thre
 }
 
 /**
- * What an old-side thread's change is drawn against: the base of the version
- * shown (`before`), only when the base changed under its lines and that
- * version still removes them as the earlier one did, or, when the earlier
- * version's diff cannot be read, when the base changed under them at all;
- * otherwise what stands at their place in that version's head (`now`).
+ * What an old-side thread's change is drawn against, from git's diff between
+ * the two versions' bases alone: what stands at its place now when the bases
+ * left its lines as they were, and the code before the change when the main
+ * branch removed every one of them. Undefined when the bases changed its
+ * lines otherwise, and the two versions' diffs must tell
+ * (`drawnAgainstByDiffs`); so the earlier one is read only then.
  */
+export function drawnAgainstByBases(
+	earlier: CommentAnchor,
+	bases: TreeChanges
+): DrawnAgainst | undefined {
+	const moved = reanchor(earlier, bases);
+	if (moved.kind === 'lines' && !moved.edited) return { kind: 'now' };
+	if (moved.kind === 'gone' && bases.kind === 'diff') {
+		return { kind: 'before', why: 'removed-on-main' };
+	}
+	return undefined;
+}
+
+/**
+ * What an old-side thread's change is drawn against once the base changed
+ * under its lines: what stands at its place now when the version shown no
+ * longer removes a line the earlier one removed, and otherwise the code
+ * before the change, saying that the version still removes them only when
+ * it removes at least one, and that nothing could be told when the earlier
+ * version's diff (`before`) cannot be read or no line could be checked.
+ */
+export function drawnAgainstByDiffs(
+	earlier: CommentAnchor,
+	bases: TreeChanges,
+	before: Diff | undefined,
+	after: Diff
+): DrawnAgainst {
+	if (before === undefined) return { kind: 'before', why: 'unconfirmed' };
+	switch (stillRemoves(earlier, bases, before, after)) {
+		case 'no':
+			return { kind: 'now' };
+		case 'yes':
+			return { kind: 'before', why: 'still-removed' };
+		case 'unconfirmed':
+			return { kind: 'before', why: 'unconfirmed' };
+	}
+}
+
+/** `drawnAgainstByBases`, else `drawnAgainstByDiffs`. */
 export function oldSideDrawnAgainst(
 	earlier: CommentAnchor,
 	changes: {
@@ -189,27 +249,29 @@ export function oldSideDrawnAgainst(
 		/** The shown version's diff. */
 		readonly after: Diff;
 	}
-): 'before' | 'now' {
-	const moved = reanchor(earlier, changes.bases);
-	if (moved.kind === 'lines' && !moved.edited) return 'now';
-	if (changes.before === undefined) return 'before';
-	return stillRemoves(earlier, changes.bases, changes.before, changes.after) ? 'before' : 'now';
+): DrawnAgainst {
+	return (
+		drawnAgainstByBases(earlier, changes.bases) ??
+		drawnAgainstByDiffs(earlier, changes.bases, changes.before, changes.after)
+	);
 }
 
 /**
  * Whether the shown version's diff still removes each line of the thread the
  * earlier diff removed, as the base now has it: a line the bases' diff left
  * must still be removed, and one it replaced must have every line that
- * replaced it removed; one it removed with nothing in its place is gone from
- * both.
+ * replaced it removed. A line the bases' diff removed with nothing in its
+ * place, or one the earlier diff did not remove, tells nothing, so the
+ * answer is `yes` only when at least one line was seen still removed.
  */
 function stillRemoves(
 	earlier: CommentAnchor,
 	bases: TreeChanges,
 	before: Diff,
 	after: Diff
-): boolean {
+): 'yes' | 'no' | 'unconfirmed' {
 	const removedBefore = removedLines(before, earlier.path);
+	let seen = false;
 	for (let line = Number(earlier.first); line <= Number(earlier.last); line += 1) {
 		if (!removedBefore.has(line)) continue;
 		const one = lineNumberOf(line);
@@ -217,10 +279,25 @@ function stillRemoves(
 		if (there.kind === 'gone') continue;
 		const removedNow = removedLines(after, there.anchor.path);
 		for (let at = Number(there.anchor.first); at <= Number(there.anchor.last); at += 1) {
-			if (!removedNow.has(at)) return false;
+			if (!removedNow.has(at)) return 'no';
 		}
+		seen = true;
 	}
-	return true;
+	return seen ? 'yes' : 'unconfirmed';
+}
+
+/**
+ * An old-side thread's lines in the earlier version's base against the shown
+ * one's, given git's diff between the two (`threadChange`), drawn as the code
+ * before the change, with why.
+ */
+export function threadChangeBefore(
+	earlier: CommentAnchor,
+	bases: TreeChanges,
+	why: BeforeTheChange
+): ThreadChange {
+	const drawn = threadChange(earlier, bases);
+	return drawn.kind === 'changed' ? { kind: 'before', blocks: drawn.blocks, why } : drawn;
 }
 
 /**
@@ -260,6 +337,7 @@ export function threadChangeNow(earlier: CommentAnchor, changes: TreeChanges): T
 		case 'changed':
 			return { kind: 'now', blocks: drawn.blocks, lines: linesNow(earlier, changes) };
 		case 'now':
+		case 'before':
 		case 'kept':
 		case 'not-text':
 		case 'unrelated':
@@ -372,32 +450,54 @@ function cutReplacement(
 }
 
 /**
- * What a thread's change is headed with: "As it was in version 1, against
- * this version"; for one on the old side drawn base against base, that it
- * is the code before the change and this version still removes it; and for
- * one drawn against what stands at its place now, that.
+ * What a thread's change is headed with, short, as its table's name: "As it
+ * was in version 1, against this version"; for one on the old side drawn
+ * against what stands at its place now, that; and for one drawn as the code
+ * before the change, that, with why under it (`describeBeforeTheChange`).
  */
 export function describeThreadChangeHead(
 	from: RevisionNumber,
-	side: Side,
-	drawn: 'changed' | 'now'
+	drawn: 'changed' | 'now' | 'before'
 ): ReviewerMessage {
 	const then = `version ${String(from)}`;
-	if (drawn === 'now') {
-		return reviewerMessage(`As it was in ${then}, against what this version has in its place`);
+	switch (drawn) {
+		case 'changed':
+			return reviewerMessage(`As it was in ${then}, against this version`);
+		case 'now':
+			return reviewerMessage(`As it was in ${then}, against what this version has in its place`);
+		case 'before':
+			return reviewerMessage(`Before the change, in ${then} and now`);
 	}
-	return reviewerMessage(
-		side === 'old'
-			? `Before the change, as it was in ${then} and as it is in this version, which still removes these lines`
-			: `As it was in ${then}, against this version`
-	);
 }
 
 /**
- * What became of an old-side thread's lines, under its drawing: "Now: 1
- * line kept as it was, 2 still removed."
+ * Why an old-side thread is drawn as the code before the change, under its
+ * heading; '' when nothing could be told, so nothing is claimed.
  */
-export function describeLinesNow(lines: LinesNow): ReviewerMessage {
+export function describeBeforeTheChange(why: BeforeTheChange): ReviewerMessage {
+	switch (why) {
+		case 'still-removed':
+			return reviewerMessage('This version still removes these lines.');
+		case 'removed-on-main':
+			return reviewerMessage('The main branch has since removed these lines.');
+		case 'unconfirmed':
+			return reviewerMessage('');
+	}
+}
+
+/**
+ * What became of an old-side thread's lines in the version shown, under its
+ * drawing: "In this version: 1 line no longer removed, 2 still removed.", or,
+ * when every one is still removed, "In this version: 3 lines still removed,
+ * as in version 1." Lines git replaced are "changed or removed", since git
+ * may replace several lines with fewer.
+ */
+export function describeLinesNow(lines: LinesNow, from: RevisionNumber): ReviewerMessage {
+	if (lines.kept === 0 && lines.changed === 0) {
+		return reviewerMessage(
+			`In this version: ${countOf(lines.removed, 'line', 'lines')} still removed, as in version ${String(from)}.`
+		);
+	}
 	const parts: string[] = [];
 	const counted = (count: number, words: string): void => {
 		if (count === 0) return;
@@ -407,17 +507,17 @@ export function describeLinesNow(lines: LinesNow): ReviewerMessage {
 				: `${formatCount(count)} ${words}`
 		);
 	};
-	counted(lines.kept, lines.kept === 1 ? 'kept as it was' : 'kept as they were');
-	counted(lines.changed, 'changed');
+	counted(lines.kept, 'no longer removed');
+	counted(lines.changed, 'changed or removed');
 	counted(lines.removed, 'still removed');
-	return reviewerMessage(`Now: ${parts.join(', ')}.`);
+	return reviewerMessage(`In this version: ${parts.join(', ')}.`);
 }
 
 /** What a thread's change says when it has no lines to draw; '' when it has some. */
 export function describeNoThreadChange(
 	change:
-		| { readonly kind: 'changed' | 'now' }
-		| Exclude<ThreadChangeOutcome, { kind: 'changed' | 'now' }>,
+		| { readonly kind: 'changed' | 'now' | 'before' }
+		| Exclude<ThreadChangeOutcome, { kind: 'changed' | 'now' | 'before' }>,
 	from: RevisionNumber,
 	shown: RevisionNumber
 ): ReviewerMessage {
@@ -425,9 +525,12 @@ export function describeNoThreadChange(
 	switch (change.kind) {
 		case 'changed':
 		case 'now':
+		case 'before':
 			return reviewerMessage('');
 		case 'kept':
-			return reviewerMessage(`This version keeps its lines as they were in ${then}.`);
+			return reviewerMessage(
+				'This version no longer removes these lines. They read as they did before the change.'
+			);
 		case 'same':
 			return reviewerMessage(
 				change.side === 'old'

@@ -206,9 +206,11 @@ import {
 } from '../db/tables/threads.ts';
 import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
 import {
+	drawnAgainstByBases,
+	drawnAgainstByDiffs,
 	nowThroughVersionDiff,
-	oldSideDrawnAgainst,
 	threadChange,
+	threadChangeBefore,
 	threadChangeNow,
 	type NoEarlierLines,
 	type ThreadChangeOutcome
@@ -4712,7 +4714,10 @@ export class ReportService {
 	 * the old side is drawn instead against what stands at its place in the
 	 * head shown (`threadChangeNow`), through that version's own diff when the
 	 * bases do not differ in its file, unless the base changed under its
-	 * lines and the version still removes them (`oldSideDrawnAgainst`).
+	 * lines and the version is not seen to stop removing any of them
+	 * (`threadChangeBefore`): the earlier version's diff is read only when the
+	 * bases changed its lines (`drawnAgainstByBases`, `drawnAgainstByDiffs`),
+	 * and when it cannot be read, that is logged and nothing is claimed.
 	 */
 	async threadChange(
 		id: ReportId,
@@ -4792,17 +4797,27 @@ export class ReportService {
 		const same: TreeChanges = { kind: 'diff', files: files.value };
 		if (anchor.side === 'new') return ok({ ...content, change: threadChange(anchor, same) });
 		// On the old side, against what now stands at its place, unless only the base changed under it.
-		const [before, after] = await Promise.all([
-			this.#contentOf(report, earlier),
-			this.#contentOf(report, shown)
-		]);
+		const after = await this.#contentOf(report, shown);
 		if (!after.ok) return after;
-		const against = oldSideDrawnAgainst(anchor, {
-			bases: same,
-			before: before.ok ? before.value.diff : undefined,
-			after: after.value.diff
-		});
-		if (against === 'before') return ok({ ...content, change: threadChange(anchor, same) });
+		let against = drawnAgainstByBases(anchor, same);
+		if (against === undefined) {
+			// The bases changed its lines: the two diffs tell whether the version still removes them.
+			const before = await this.#contentOf(report, earlier);
+			if (!before.ok) {
+				this.#logOnce(
+					`diff delver could not read version ${String(earlier.number)} of ${report.id} to tell whether version ${String(shown.number)} still removes the lines of a thread, so it does not say: ${describeReportError(before.error)}`
+				);
+			}
+			against = drawnAgainstByDiffs(
+				anchor,
+				same,
+				before.ok ? before.value.diff : undefined,
+				after.value.diff
+			);
+		}
+		if (against.kind === 'before') {
+			return ok({ ...content, change: threadChangeBefore(anchor, same, against.why) });
+		}
 		const throughDiff = nowThroughVersionDiff(anchor, same, after.value.diff);
 		if (throughDiff !== undefined) {
 			return ok({ ...content, change: threadChangeNow(anchor, throughDiff) });

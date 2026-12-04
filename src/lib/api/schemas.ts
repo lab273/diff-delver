@@ -1647,8 +1647,9 @@ export type ThreadChangeLineView = z.output<typeof ThreadChangeLineSchema>;
  * or done on it in, against what is at their place in the version shown, as
  * blocks of lines with the thread's unchanged lines between them folded
  * away; for one on the old side, against what stands at their place in the
- * head shown, with what became of its lines (`now`), or that every one is
- * there as it was (`kept`); or that git changed none of its lines (`same`), that its file is no
+ * head shown, with what became of its lines (`now`), that every one is
+ * there as it was (`kept`), or as the code before the change, base against
+ * base, with why (`before`); or that git changed none of its lines (`same`), that its file is no
  * longer text (`not-text`), that the two versions cannot be compared
  * (`unrelated`), or, with no `earlier` lines, that they were gone in version
  * `from` (`gone`) or that it is later than the version shown (`later`).
@@ -1669,6 +1670,11 @@ export const ThreadChangeSchema = z.object({
 			kind: z.literal('now'),
 			blocks: threadChangeBlocks,
 			lines: z.object({ kept: lineCount, changed: lineCount, removed: lineCount })
+		}),
+		z.object({
+			kind: z.literal('before'),
+			blocks: threadChangeBlocks,
+			why: z.enum(['still-removed', 'removed-on-main', 'unconfirmed'])
 		}),
 		z.object({ kind: z.literal('kept') }),
 		z.object({ kind: z.literal('same'), side }),

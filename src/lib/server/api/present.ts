@@ -1140,6 +1140,8 @@ function threadChangeKindView(change: ThreadChangeOutcome): ThreadChangeView['ch
 			return { kind: 'changed', blocks: blocks(change.blocks) };
 		case 'now':
 			return { kind: 'now', blocks: blocks(change.blocks), lines: change.lines };
+		case 'before':
+			return { kind: 'before', blocks: blocks(change.blocks), why: change.why };
 		case 'same':
 			return { kind: 'same', side: change.side };
 		case 'kept':
