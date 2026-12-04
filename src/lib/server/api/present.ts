@@ -683,8 +683,11 @@ export function coloursView(colours: PartColours): ColoursView {
 
 /** One part's lines in the changes since a review, as the API gives them. */
 export function sincePartLinesView(content: SincePartContent): SincePartLines {
+	const { sizes, image } = sidesView(content);
 	return {
 		blocks: blocksView(content.blocks),
+		sizes,
+		image,
 		tooLarge: content.tooLarge ?? null,
 		nothingToTick: content.nothingToTick
 	};
@@ -707,9 +710,11 @@ function blocksView(blocks: readonly PartBlock[]): PartBlockView[] {
 	});
 }
 
-export function partLinesView(content: PartContent): PartLines {
+/** A binary file's sizes and an image's sides, as a part's lines give them. */
+function sidesView(
+	content: Pick<PartContent, 'sizes' | 'image'>
+): Pick<PartLines, 'sizes' | 'image'> {
 	return {
-		blocks: blocksView(content.blocks),
 		sizes:
 			content.sizes === undefined
 				? null
@@ -722,7 +727,14 @@ export function partLinesView(content: PartContent): PartLines {
 						new: imageSideView(content.image.new),
 						sameBytes: content.image.sameBytes,
 						change: content.image.change ?? null
-					},
+					}
+	};
+}
+
+export function partLinesView(content: PartContent): PartLines {
+	return {
+		blocks: blocksView(content.blocks),
+		...sidesView(content),
 		tooLarge: content.tooLarge ?? null
 	};
 }
@@ -819,6 +831,7 @@ export function statusOf(error: ReportError): number {
 		case 'SnapshotGone':
 		case 'PartNotFound':
 		case 'FileNotChangedSince':
+		case 'EarlierFileGone':
 		case 'PathNotFound':
 		case 'CommentNotFound':
 		case 'NoteNotFound':

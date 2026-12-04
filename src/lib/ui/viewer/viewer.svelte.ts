@@ -1054,7 +1054,12 @@ export class Viewer {
 					? await this.client.readPart(this.id, query)
 					: mapResult(await this.client.readSincePart(this.id, query, this.since), (since) => {
 							state.nothingToTick = since.nothingToTick;
-							return { blocks: since.blocks, sizes: null, image: null, tooLarge: since.tooLarge };
+							return {
+								blocks: since.blocks,
+								sizes: since.sizes,
+								image: since.image,
+								tooLarge: since.tooLarge
+							};
 						});
 		} finally {
 			release();

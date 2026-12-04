@@ -137,13 +137,12 @@
 	/**
 	 * How the file changed: the frame's words, or, once its bytes show that a
 	 * binary file is an image on every side, the words that call it one; in
-	 * the changes since, how it changed since (DESIGN 6.5).
+	 * the changes since, how it changed since (DESIGN 6.5), which an image's
+	 * words then say too.
 	 */
 	const change = $derived(
-		viewer.changeOf(
-			part.path,
-			(state.lines.kind === 'loaded' ? state.lines.image?.change : undefined) ?? part.change
-		)
+		(state.lines.kind === 'loaded' ? state.lines.image?.change : undefined) ??
+			viewer.changeOf(part.path, part.change)
 	);
 	/** A search's matches in it, on its path and its lines. */
 	const marks = $derived(viewer.search.marksIn(at));
@@ -499,7 +498,9 @@
 							viewer.client.imageAddress(viewer.id, {
 								version: viewer.version,
 								side,
-								path: part.path
+								path: part.path,
+								// In the changes since, the earlier side is the file as it was then.
+								...(side === 'old' && viewer.since !== undefined ? { compare: viewer.since } : {})
 							})}
 					/>
 				{/if}

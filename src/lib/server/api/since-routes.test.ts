@@ -20,6 +20,8 @@ import {
 	testDaemon
 } from '../../../../tests/support/daemons.ts';
 import { emptyRepo } from '../../../../tests/support/fixture-repos.ts';
+import { BADGE_AFTER, BADGE_BEFORE, STAMP } from '../../../../tests/support/image-fixtures.ts';
+import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 
 const revision = (n: number): RevisionNumber => value(parseRevisionNumber(n));
@@ -256,5 +258,89 @@ describe('the changes since routes', () => {
 		});
 		expect(page.status).toBe(200);
 		expect(page.body).toContain('?since=version-1');
+	});
+
+	it('serve an image’s earlier picture by its part, and since a review only to the reviewer’s browser', async () => {
+		const repo = await emptyRepo();
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('src/a.ts', lines(5));
+		await repo.commit('first');
+		await repo.write('logo.png', BADGE_AFTER);
+		await repo.write(
+			'src/a.ts',
+			lines(5, (i) => (i === 2 ? 'edit 2' : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const browser = await browserClient(daemon);
+		const comment = value(
+			await browser.addDraftComment(id, {
+				kind: 'comment',
+				version: revision(1),
+				anchor: {
+					path: path('src/a.ts'),
+					side: 'new',
+					first: lineNumberOf(2),
+					last: lineNumberOf(2)
+				},
+				body: 'Why this?'
+			})
+		);
+		value(
+			await browser.finishReview(id, {
+				version: revision(1),
+				comments: [{ id: comment.id, edits: comment.edits }],
+				overall: value(await browser.draftComments(id)).overall.edits
+			})
+		);
+		await repo.write('logo.png', STAMP);
+		value(await client.updateDiff(id));
+
+		const sinceReview: SinceStart = { kind: 'review', review: value(parseReviewNumber(1)) };
+		const frame = value(
+			await browser.loadDiff(id, 'sections', revision(2), undefined, sinceReview)
+		);
+		const logo = frame.groups.flatMap((g) => g.parts).find((p) => p.path === 'logo.png');
+		if (logo === undefined) throw new Error('no part for the logo');
+		const sinceLines = value(
+			await browser.readSincePart(
+				id,
+				{
+					version: revision(2),
+					assignments: frame.assignments,
+					view: 'sections',
+					group: logo.group,
+					path: logo.path
+				},
+				sinceReview
+			)
+		);
+		expect(sinceLines.image).toMatchObject({
+			old: { kind: 'image', size: BADGE_AFTER.byteLength },
+			new: { kind: 'image', size: STAMP.byteLength },
+			change: 'changed, image'
+		});
+
+		const address = (compare: SinceStart) =>
+			browser.imageAddress(id, { version: revision(2), side: 'old', path: logo.path, compare });
+		const cookie = await browserCookie(daemon);
+		const fromReview = await fetch(address(sinceReview), { headers: { cookie } });
+		expect(fromReview.status).toBe(200);
+		expect(fromReview.headers.get('content-type')).toBe('image/png');
+		expect(fromReview.headers.get('cache-control')).toBe('no-store');
+		expect(fromReview.headers.get('content-security-policy')).toContain('sandbox');
+		expect(new Uint8Array(await fromReview.arrayBuffer())).toEqual(BADGE_AFTER);
+		const fromVersion = await fetch(address(from(1)), { headers: { cookie } });
+		expect(new Uint8Array(await fromVersion.arrayBuffer())).toEqual(BADGE_AFTER);
+		expect(fromVersion.headers.get('cache-control')).toBe('private, max-age=3600');
+		// A finished review's earlier picture is the reviewer's own, as its lines are.
+		const refused = await fetch(address(sinceReview), {
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(refused.status).toBe(403);
+		expect(await refused.text()).toContain('BrowserSessionRequired');
 	});
 });

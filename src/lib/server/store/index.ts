@@ -50,6 +50,7 @@ export {
 	takeSnapshot
 } from './snapshots.ts';
 export type {
+	BlobStart,
 	GrepFound,
 	GrepRequest,
 	SnapshotEntry,
@@ -64,6 +65,7 @@ export {
 	grepSnapshot,
 	listSnapshotPaths,
 	readBlobSizes,
+	readBlobStart,
 	readBlobWithin,
 	readSnapshotDiff,
 	readSnapshotFile,

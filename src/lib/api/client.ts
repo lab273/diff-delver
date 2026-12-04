@@ -552,6 +552,7 @@ export class ApiClient {
 			side: image.side,
 			path: image.path
 		});
+		if (image.compare !== undefined) query.set('compare', sinceStartText(image.compare));
 		return `${this.#options.base}/api/diffs/${id}/image?${query.toString()}`;
 	}
 

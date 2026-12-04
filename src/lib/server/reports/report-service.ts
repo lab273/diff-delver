@@ -62,6 +62,7 @@ import { autoIgnore, type AutoIgnored } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
+import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import { fileModeKind } from '#lib/core/file-mode.tiny.ts';
 import {
@@ -469,6 +470,7 @@ import {
 	storesPackedSince,
 	removeStaleFolders,
 	readBlobSizes,
+	readBlobStart,
 	readSnapshotDiff,
 	readSnapshotFile,
 	readBlobWithin,
@@ -956,6 +958,10 @@ export interface SincePartContent {
 	readonly tooLarge: SinceFileContent['tooLarge'];
 	/** How many of its added lines are no change of the current version: nothing to tick. */
 	readonly nothingToTick: number;
+	/** As a part's (`PartContent.sizes`), its earlier side as it was then. */
+	readonly sizes: PartContent['sizes'];
+	/** As a part's (`PartContent.image`), its earlier side as it was then. */
+	readonly image: PartContent['image'];
 }
 
 /**
@@ -3704,8 +3710,9 @@ export class ReportService {
 	 * One part's lines in the changes since (DESIGN 6.5): the comparison's lines
 	 * of the part's file, each change at home where the current version reads
 	 * it, as `readPart` gives a part's. Its unchanged lines are opened from the
-	 * current version, as a part's are. A binary file or an image says only how
-	 * it changed; its pictures are not compared here yet.
+	 * current version, as a part's are. A binary file gives its sizes and an
+	 * image its sides, as a part's do, its earlier side as it was then
+	 * (`#sinceSides`).
 	 */
 	async readSincePart(
 		id: ReportId,
@@ -3725,6 +3732,8 @@ export class ReportService {
 		}
 		const lines = await this.#sinceLines(compared.value, file);
 		if (!lines.ok) return lines;
+		const sides = await this.#sinceSides(id, version, start, compared.value, file);
+		if (!sides.ok) return sides;
 		const part = await this.#partContext(id, version, view, group, path, assignments, step);
 		if (!part.ok) return part;
 		const { diffFile, state, fresh, steps, sections } = part.value;
@@ -3743,14 +3752,135 @@ export class ReportService {
 			file,
 			blocks: drawn.blocks,
 			tooLarge: lines.value.tooLarge,
-			nothingToTick: drawn.nothingToTick
+			nothingToTick: drawn.nothingToTick,
+			sizes: sides.value.sizes,
+			image: sides.value.image
 		});
+	}
+
+	/**
+	 * A binary file's sizes and an image's sides in the changes since, as
+	 * `readPart` gives them, each side read by its blob in the comparison: the
+	 * earlier side is the file's old tree's, the earlier head's or, after a
+	 * rebase, the merged tree's (`#earlierBlob`).
+	 */
+	async #sinceSides(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		compared: Comparison,
+		file: SinceFile
+	): Promise<
+		Result<
+			{ readonly sizes: PartContent['sizes']; readonly image: PartContent['image'] },
+			ReportError
+		>
+	> {
+		const { change } = file;
+		const { old, new: now, content: kind } = change;
+		if (kind.kind === 'submodule') return ok({ sizes: undefined, image: undefined });
+		const mayBeImage = (there: FileVersion | undefined): boolean =>
+			there !== undefined && namedAsImage(there.path) && isPlainFile(there);
+		const images = mayBeImage(old) || mayBeImage(now);
+		if (kind.kind !== 'binary' && !images) return ok({ sizes: undefined, image: undefined });
+		const read = async (
+			side: Side,
+			there: FileVersion | undefined
+		): Promise<
+			Result<{ readonly size: ByteSize; readonly start: Uint8Array } | undefined, ReportError>
+		> => {
+			if (there === undefined) return ok(undefined);
+			const length = bytesToKnowDimensions(there.path);
+			if (side === 'old') {
+				return this.#earlierBlob(id, version, start, compared, file, async (snapshot, blob) => {
+					const found = await readBlobStart(snapshot, blob, length);
+					if (!found.ok) return found;
+					return ok(found.value.kind === 'missing' ? undefined : found.value);
+				});
+			}
+			// The side that is now is the current head's, which its snapshot pins.
+			const found = await readBlobStart(compared.current, there.blob, length);
+			if (!found.ok) return found;
+			if (found.value.kind === 'missing') {
+				return err({
+					kind: 'StoreDamaged',
+					store: compared.current.store.id,
+					detail: `the store has no blob ${there.blob}`
+				});
+			}
+			return ok({ size: found.value.size, start: found.value.start });
+		};
+		const before = await read('old', old);
+		if (!before.ok) return before;
+		const after = await read('new', now);
+		if (!after.ok) return after;
+		const sizes: PartContent['sizes'] =
+			kind.kind === 'binary' ? { old: before.value?.size, new: after.value?.size } : undefined;
+		if (!images) return ok({ sizes, image: undefined });
+		const side = (
+			there: FileVersion | undefined,
+			bytes: { readonly size: ByteSize; readonly start: Uint8Array } | undefined
+		): ImageSide | undefined =>
+			there === undefined || bytes === undefined
+				? undefined
+				: imageSideFrom(there, bytes.size, bytes.start);
+		const oldSide = side(old, before.value);
+		const newSide = side(now, after.value);
+		const shown = (s: ImageSide | undefined): boolean => s !== undefined && s.kind !== 'other';
+		if (!shown(oldSide) && !shown(newSide)) return ok({ sizes, image: undefined });
+		const allImages = [oldSide, newSide].every((s) => s === undefined || s.kind !== 'other');
+		return ok({
+			sizes,
+			image: {
+				old: oldSide,
+				new: newSide,
+				sameBytes: old !== undefined && now !== undefined && old.blob === now.blob,
+				change:
+					kind.kind === 'binary' && allImages
+						? describeFileChange(change, { withMode: false, image: true })
+						: undefined
+			}
+		});
+	}
+
+	/**
+	 * Reads the earlier side of a file of the changes since by its blob. After
+	 * a rebase that blob is the merged tree's, which no ref pins: a binary file
+	 * the base did not change keeps the earlier head's blob there, and one only
+	 * the base changed the current base's, both pinned by their snapshots, but
+	 * an SVG both changed is merged into a blob of its own, which collection
+	 * may take once `GRACE_PERIOD` has passed, while the comparison is kept
+	 * longer. When the store no longer has it, the comparison is made again,
+	 * which writes the merged tree's objects again, and the blob read once
+	 * more; `EarlierFileGone` only when even that cannot have it.
+	 */
+	async #earlierBlob<T>(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		compared: Comparison,
+		file: SinceFile,
+		read: (snapshot: Snapshot, blob: BlobId) => Promise<Result<T | undefined, StoreError>>
+	): Promise<Result<T, ReportError>> {
+		const before = file.change.old;
+		const path = file.inDiff ?? file.change.path;
+		if (before === undefined) return err({ kind: 'PathNotFound', side: 'old', path });
+		const first = await read(compared.current, before.blob);
+		if (!first.ok) return first;
+		if (first.value !== undefined) return ok(first.value);
+		const again = await this.#compare(id, version, start, true);
+		if (!again.ok) return again;
+		const second = await read(again.value.current, before.blob);
+		if (!second.ok) return second;
+		if (second.value !== undefined) return ok(second.value);
+		return err({ kind: 'EarlierFileGone', path, from: again.value.since.from });
 	}
 
 	async #compare(
 		id: ReportId,
 		version: RevisionNumber,
-		start: SinceStart
+		start: SinceStart,
+		again = false
 	): Promise<Result<Comparison, ReportError>> {
 		const found = this.#db.read((q) =>
 			andThen(
@@ -3809,6 +3939,8 @@ export class ReportService {
 			});
 		}
 		const key = `${now.revision.id}\u0000${earlier.id}`;
+		// Made again when what it wrote into the store may have been collected (`#earlierBlob`).
+		if (again) this.#comparisons.delete(key);
 		let comparing = this.#comparisons.get(key);
 		if (comparing === undefined) {
 			const made = this.#compareRevisions(now.report, earlier, now.revision);
@@ -3916,13 +4048,18 @@ export class ReportService {
 	 * path it has on that side. A side the file does not have is
 	 * `PathNotFound`; one that is not an image the page shows, `NotAnImage`;
 	 * one larger than `MAX_IMAGE_SIZE`, `ImageTooLarge`, from its size alone.
+	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
+	 * earlier picture, read by its blob in the comparison (`#earlierBlob`).
 	 */
 	async readImage(
 		id: ReportId,
 		version: RevisionNumber,
 		side: Side,
-		path: RepoPath
+		path: RepoPath,
+		since?: SinceStart
 	): Promise<Result<ImageFile, ReportError>> {
+		if (since !== undefined && side === 'old')
+			return this.#readEarlierImage(id, version, since, path);
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
@@ -3946,6 +4083,49 @@ export class ReportService {
 		if (!read.ok) return read;
 		const format = imageFormatOf(there.path, read.value.bytes);
 		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
+		return ok({ format, bytes: read.value.bytes });
+	}
+
+	/** The old side of an image of the changes since, as it was in the earlier version. */
+	async #readEarlierImage(
+		id: ReportId,
+		version: RevisionNumber,
+		since: SinceStart,
+		path: RepoPath
+	): Promise<Result<ImageFile, ReportError>> {
+		const compared = await this.#compare(id, version, since);
+		if (!compared.ok) return compared;
+		const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+		if (file === undefined) {
+			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
+		}
+		const before = file.change.old;
+		if (before === undefined) return err({ kind: 'PathNotFound', side: 'old', path });
+		if (
+			file.change.content.kind === 'submodule' ||
+			!namedAsImage(before.path) ||
+			!isPlainFile(before)
+		) {
+			return err({ kind: 'NotAnImage', side: 'old', path });
+		}
+		const read = await this.#earlierBlob(
+			id,
+			version,
+			since,
+			compared.value,
+			file,
+			async (snapshot, blob) => {
+				const found = await readBlobWithin(snapshot, blob, MAX_IMAGE_SIZE);
+				if (!found.ok) return found;
+				return ok(found.value.kind === 'missing' ? undefined : found.value);
+			}
+		);
+		if (!read.ok) return read;
+		if (read.value.kind === 'large') {
+			return err({ kind: 'ImageTooLarge', side: 'old', path, size: read.value.size });
+		}
+		const format = imageFormatOf(before.path, read.value.bytes);
+		if (format === undefined) return err({ kind: 'NotAnImage', side: 'old', path });
 		return ok({ format, bytes: read.value.bytes });
 	}
 
@@ -6912,14 +7092,22 @@ async function imageSideOf(
 		bytesToKnowDimensions(version.path)
 	);
 	if (!read.ok) return read;
-	const format = imageFormatOf(version.path, read.value.start);
+	return ok(imageSideFrom(version, size, read.value.start));
+}
+
+/**
+ * A side of a plain file as a part shows it beside an image, from its size
+ * and the start of its bytes (`bytesToKnowDimensions`): an image, marked
+ * when it is larger than the page shows, or what it is when it is no picture.
+ */
+function imageSideFrom(version: FileVersion, size: ByteSize, start: Uint8Array): ImageSide {
+	if (!isPlainFile(version)) return { kind: 'other', what: 'link', size };
+	const format = imageFormatOf(version.path, start);
 	if (format === undefined) {
-		return ok({ kind: 'other', what: looksBinary(read.value.start) ? 'binary' : 'text', size });
+		return { kind: 'other', what: looksBinary(start) ? 'binary' : 'text', size };
 	}
-	const dimensions = imageDimensionsOf(format, read.value.start);
-	return ok(
-		size > MAX_IMAGE_SIZE
-			? { kind: 'too-large', format, size, dimensions }
-			: { kind: 'image', format, size, dimensions }
-	);
+	const dimensions = imageDimensionsOf(format, start);
+	return size > MAX_IMAGE_SIZE
+		? { kind: 'too-large', format, size, dimensions }
+		: { kind: 'image', format, size, dimensions };
 }

@@ -185,6 +185,16 @@ export interface FileNotChangedSince {
 	readonly from: RevisionNumber;
 }
 
+/**
+ * A file's earlier side in the changes since is no longer in the store, even
+ * after the comparison was made again (DESIGN 6.5).
+ */
+export interface EarlierFileGone {
+	readonly kind: 'EarlierFileGone';
+	readonly path: RepoPath;
+	readonly from: RevisionNumber;
+}
+
 /** `upsertSections` was refused; nothing changed. */
 export interface SectionsRefused {
 	readonly kind: 'SectionsRefused';
@@ -281,7 +291,8 @@ export type ReportError =
 	| NotAPullRequest
 	| NothingSince
 	| VersionsApart
-	| FileNotChangedSince;
+	| FileNotChangedSince
+	| EarlierFileGone;
 
 function sideName(side: Side): string {
 	switch (side) {
@@ -450,6 +461,10 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'FileNotChangedSince':
 			return reviewerMessage(
 				`${shownRepoPath(error.path)} did not change since version ${String(error.from)}, so it is not among the changes since then. Reload the page to see the files that did.`
+			);
+		case 'EarlierFileGone':
+			return reviewerMessage(
+				`${shownRepoPath(error.path)} as it was in version ${String(error.from)} is no longer in diff delver's copy of this Delve, so it cannot be compared with how it is now. Show the whole diff to see its change.`
 			);
 		case 'PartNotFound':
 			return reviewerMessage(

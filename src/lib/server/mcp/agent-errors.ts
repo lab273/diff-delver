@@ -95,6 +95,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'NothingSince':
 		case 'VersionsApart':
 		case 'FileNotChangedSince':
+		case 'EarlierFileGone':
 		case 'PathNotFound':
 		case 'PathIsDirectory':
 		case 'PathIsSubmodule':

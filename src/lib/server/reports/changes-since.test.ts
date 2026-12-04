@@ -1,9 +1,11 @@
 /**
  * The changes since a review (DESIGN 6.5) through the real service, with real
  * repositories: new commits, rebases with and without conflicts, a file put
- * back as it was, a rename, two updates since the review, and a pull request
- * pushed to and force-pushed on the stand-in GitHub.
+ * back as it was, a rename, two updates since the review, an image and a
+ * binary file, before and after a rebase, and a pull request pushed to and
+ * force-pushed on the stand-in GitHub.
  */
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -36,6 +38,8 @@ import {
 } from '../../../../tests/support/pull-request-fixture.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
+import { BADGE_AFTER, BADGE_BEFORE, STAMP } from '../../../../tests/support/image-fixtures.ts';
+import { runGit } from '../git/run-git.ts';
 import { ReportService, type ChangesSince, type OpenOutcome } from './index.ts';
 
 const version = (n: number): RevisionNumber => value(parseRevisionNumber(n));
@@ -478,6 +482,160 @@ describe('the changes since as a view of the Delve', () => {
 			path('a.ts')
 		);
 		expect(put.ok ? 'read' : put.error.kind).toBe('FileNotChangedSince');
+		service.close();
+	});
+});
+
+/** 4 KiB of bytes git calls binary, the same each run, with one byte changed to `mark`. */
+const blob = (mark: number) =>
+	Uint8Array.from({ length: 4096 }, (_, i) => (i === 9 ? mark : (i * 37) % 251));
+
+/** An SVG of many lines, its first and last shapes filled as given, so a merge can take one from each side. */
+const tallSvg = (top: string, bottom: string): string =>
+	[
+		'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="96" viewBox="0 0 24 96">',
+		`  <rect y="0" width="24" height="8" fill="${top}"/>`,
+		...Array.from(
+			{ length: 10 },
+			(_, i) => `  <rect y="${String(8 * (i + 1))}" width="24" height="8" fill="#ddd"/>`
+		),
+		`  <rect y="88" width="24" height="8" fill="${bottom}"/>`,
+		'</svg>',
+		''
+	].join('\n');
+
+describe('the changes since a review, of images and binary files', () => {
+	const part = (service: ReportService, id: ReportId, file: string) =>
+		service.readSincePart(
+			id,
+			version(2),
+			sinceVersion(1),
+			'sections',
+			{ kind: 'uncategorised' },
+			path(file)
+		);
+	const bytesOf = async (
+		service: ReportService,
+		id: ReportId,
+		side: 'old' | 'new',
+		file: string
+	): Promise<Uint8Array> =>
+		value(await service.readImage(id, version(2), side, path(file), sinceVersion(1))).bytes;
+
+	it('gives an image’s sides and a binary file’s sizes as they were and are, after new commits', async () => {
+		const repo = await emptyRepo();
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('data.bin', blob(1));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('logo.png', BADGE_AFTER);
+		await repo.commit('A new badge');
+		const service = await serviceFor(await tempDirectory());
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		await repo.write('logo.png', STAMP);
+		await repo.write('data.bin', blob(2).subarray(0, 4000));
+		await repo.commit('A stamp, and less data');
+		value(await service.update(id));
+
+		const logo = value(await part(service, id, 'logo.png'));
+		expect(logo.image).toEqual({
+			old: {
+				kind: 'image',
+				format: 'png',
+				size: BADGE_AFTER.byteLength,
+				dimensions: { width: 48, height: 32 }
+			},
+			new: {
+				kind: 'image',
+				format: 'png',
+				size: STAMP.byteLength,
+				dimensions: { width: 24, height: 24 }
+			},
+			sameBytes: false,
+			change: 'changed, image'
+		});
+		expect(logo.sizes).toEqual({ old: BADGE_AFTER.byteLength, new: STAMP.byteLength });
+		// The earlier picture is the one the review saw, not the main branch's.
+		expect(await bytesOf(service, id, 'old', 'logo.png')).toEqual(BADGE_AFTER);
+		expect(await bytesOf(service, id, 'new', 'logo.png')).toEqual(STAMP);
+		const data = value(await part(service, id, 'data.bin'));
+		expect(data.image).toBeUndefined();
+		expect(data.sizes).toEqual({ old: 4096, new: 4000 });
+		const notImage = await service.readImage(
+			id,
+			version(2),
+			'old',
+			path('data.bin'),
+			sinceVersion(1)
+		);
+		expect(notImage.ok ? 'read' : notImage.error.kind).toBe('NotAnImage');
+		// Their file-level changes are what the view ticks.
+		const view = value(await service.sinceView(id, version(2), sinceVersion(1)));
+		expect(unitsOf(view.units)).toEqual([
+			['data.bin', [], [], true],
+			['logo.png', [], [], true]
+		]);
+		service.close();
+	});
+
+	it('reads the earlier picture after a rebase, and again once a merged one was collected', async () => {
+		const repo = await emptyRepo();
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('icon.svg', tallSvg('#111', '#222'));
+		await repo.write('other.ts', lines(5));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('logo.png', BADGE_AFTER);
+		await repo.write('icon.svg', tallSvg('#111', '#a00'));
+		await repo.commit('Mine');
+		const data = await tempDirectory();
+		const service = await serviceFor(data);
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		await onMain(repo, async () => {
+			await repo.write('icon.svg', tallSvg('#0a0', '#222'));
+			await repo.write(
+				'other.ts',
+				lines(5, (i) => (i === 1 ? 'upstream' : undefined))
+			);
+		});
+		await repo.git('rebase', '--quiet', 'main');
+		await repo.write('logo.png', STAMP);
+		await repo.write('icon.svg', tallSvg('#0a0', '#00a'));
+		await repo.commit('Then this');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(since.movement).toEqual({ kind: 'rebased' });
+		expect(filesOf(since)).toEqual([
+			['icon.svg', 'author', false],
+			['logo.png', 'author', false]
+		]);
+		// A binary file the base did not change keeps the earlier head's blob in
+		// the merged tree, which the earlier version's snapshot pins.
+		expect(await bytesOf(service, id, 'old', 'logo.png')).toEqual(BADGE_AFTER);
+		// An SVG both changed is merged into a blob of its own: the base's top, the author's bottom.
+		const merged = tallSvg('#0a0', '#a00');
+		expect(new TextDecoder().decode(await bytesOf(service, id, 'old', 'icon.svg'))).toBe(merged);
+		const icon = value(await part(service, id, 'icon.svg'));
+		expect(icon.image?.old).toMatchObject({ kind: 'image', format: 'svg', size: merged.length });
+
+		// No ref pins the merged blob, so a collection past its grace period takes it.
+		const mergedBlob = since.files.find((f) => f.change.path === 'icon.svg')?.change.old?.blob;
+		if (mergedBlob === undefined) throw new Error('no earlier side');
+		const [store] = await readdir(join(data, 'stores'));
+		if (store === undefined) throw new Error('no store');
+		const storeDir = absolutePath(join(data, 'stores', store));
+		const prune = await runGit({ cwd: storeDir, args: ['prune', '--expire=now'] });
+		expect(prune.ok).toBe(true);
+		const gone = await runGit({ cwd: storeDir, args: ['cat-file', '-e', mergedBlob] });
+		expect(gone.ok).toBe(false);
+		// The comparison is made again, which writes it again.
+		expect(new TextDecoder().decode(await bytesOf(service, id, 'old', 'icon.svg'))).toBe(merged);
+		expect(value(await part(service, id, 'icon.svg')).image?.old).toMatchObject({ kind: 'image' });
 		service.close();
 	});
 });

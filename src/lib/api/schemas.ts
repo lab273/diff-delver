@@ -786,7 +786,12 @@ export type PartImageView = NonNullable<z.output<typeof PartLinesSchema>['image'
 export const ImageQuerySchema = z.object({
 	version: inQuery(parseRevisionNumber),
 	side: z.enum(['old', 'new']),
-	path: escapedPath
+	path: escapedPath,
+	/**
+	 * In the changes since a review or a version (DESIGN 6.5), the old side is
+	 * the file's earlier picture, as it was then.
+	 */
+	compare: sinceStartText.optional()
 });
 export type ImageQuery = z.output<typeof ImageQuerySchema>;
 
@@ -2097,6 +2102,9 @@ export type SincePartQuery = z.output<typeof SincePartQuerySchema>;
  */
 export const SincePartLinesSchema = z.object({
 	blocks: PartLinesSchema.shape.blocks,
+	/** As a part's: a binary file's sizes and an image's sides, its earlier side as it was then. */
+	sizes: PartLinesSchema.shape.sizes,
+	image: PartLinesSchema.shape.image,
 	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable(),
 	nothingToTick: z.number().int().min(0)
 });

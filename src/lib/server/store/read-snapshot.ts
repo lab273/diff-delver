@@ -298,6 +298,41 @@ export function readBlobWithin(
 	});
 }
 
+/** The start of a blob read by its id, with its size, or that the store does not have it. */
+export type BlobStart =
+	| { readonly kind: 'read'; readonly start: Uint8Array; readonly size: ByteSize }
+	| { readonly kind: 'missing' };
+
+/**
+ * The first `length` bytes of a blob of the snapshot's store by its id,
+ * without reading the rest, and its size; `missing` when the store no longer
+ * has it, as a merged tree's once collection took it.
+ */
+export function readBlobStart(
+	snapshot: Snapshot,
+	blob: BlobId,
+	length: number
+): Promise<Result<BlobStart, StoreError>> {
+	return reading(snapshot, async (): Promise<Result<BlobStart, StoreError>> => {
+		const checked = await runGit({
+			cwd: snapshot.store.dir,
+			args: ['cat-file', '--batch-check=%(objecttype) %(objectsize)'],
+			input: `${blob}\n`
+		});
+		if (!checked.ok) return checked;
+		const [type, sizeText] = checked.value.stdout.toString('latin1').trim().split(' ');
+		const size = parseByteSize(Number(sizeText));
+		if (type !== 'blob' || !size.ok) return ok({ kind: 'missing' });
+		const content = await runGit({
+			cwd: snapshot.store.dir,
+			args: ['cat-file', 'blob', blob],
+			...(length < size.value ? { readUpTo: length } : {})
+		});
+		if (!content.ok) return content;
+		return ok({ kind: 'read', start: new Uint8Array(content.value.stdout), size: size.value });
+	});
+}
+
 /** A file of one side of the snapshot by path, with its bytes. */
 export function readSnapshotFile(
 	snapshot: Snapshot,

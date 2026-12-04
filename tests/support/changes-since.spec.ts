@@ -3,10 +3,12 @@
  * journey browser: shown with `C` and the View menu and back, keeping the
  * reader's part and the keyboard; in the page's address, so a reload keeps
  * it; ticked there, which the whole diff agrees with; and the files only the
- * base changed folded under one line, closed to start with.
+ * base changed folded under one line, closed to start with; and an image
+ * changed since drawn as pictures, its earlier side as it was.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
+import { BADGE_AFTER, BADGE_BEFORE } from './image-fixtures.ts';
 import { makeJourneyWorld } from './journey-world.ts';
 
 const numbered = (count: number, change: (i: number) => string | undefined = () => undefined) =>
@@ -273,6 +275,74 @@ test('lists in the dock what is on lines this version deletes, and never goes to
 		await page.getByRole('button', { name: 'Show the whole diff' }).click();
 		await expect(long.getByText('Why was this removed?')).toBeVisible();
 		await expect(listed.getByRole('button', { name: /^Go to its lines/ })).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
+
+test('draws an image changed since as pictures, its earlier side as it was, and says a binary file’s sizes', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		const data = (mark: number, length: number) =>
+			Uint8Array.from({ length }, (_, i) => (i === 9 ? mark : (i * 37) % 251));
+		await repo.write('assets/badge.png', BADGE_BEFORE);
+		await repo.write('assets/data.bin', data(1, 4096));
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: the badge redrawn and the data cut short.
+		await repo.write('assets/badge.png', BADGE_AFTER);
+		await repo.write('assets/data.bin', data(2, 2048));
+		await update(page);
+		await expect(page.getByText('Updated to version 2', { exact: false }).first()).toBeVisible();
+		await ready(page);
+		await page.keyboard.press('C');
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		await ready(page);
+
+		const badge = page.getByRole('article', { name: 'assets/badge.png' });
+		const before = badge.getByRole('img', { name: 'Before: assets/badge.png' });
+		const after = badge.getByRole('img', { name: 'After: assets/badge.png' });
+		await before.scrollIntoViewIfNeeded();
+		// The earlier side is the badge as version 1 had it, read by the comparison.
+		await expect(before).toHaveAttribute('src', /compare=version-1/);
+		await expect(badge).toContainText('changed, image');
+		await expect(after).not.toHaveAttribute('src', /compare=/);
+		await expect(badge).toContainText(
+			`Before PNG, 48 × 32 pixels, ${String(BADGE_BEFORE.byteLength)} bytes`
+		);
+		await expect(badge).toContainText(
+			`After PNG, 48 × 32 pixels, ${String(BADGE_AFTER.byteLength)} bytes`
+		);
+		await expect
+			.poll(() => before.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+			.toBe(48);
+		await expect
+			.poll(() => after.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+			.toBe(48);
+		const shown = await page.request.get(await before.evaluate((img: HTMLImageElement) => img.src));
+		expect(new Uint8Array(await shown.body())).toEqual(BADGE_BEFORE);
+		// Compared in the other ways too, as in the whole diff.
+		await badge.getByRole('button', { name: 'Pixel difference', exact: true }).click();
+		await expect(
+			badge.getByRole('img', { name: 'The pixels that changed in assets/badge.png, in magenta' })
+		).toBeVisible();
+		await badge.getByRole('button', { name: 'Side by side', exact: true }).click();
+
+		const binary = page.getByRole('article', { name: 'assets/data.bin' });
+		await expect(binary).toContainText(
+			'A binary file, so it is not shown as text: 4 KB before, 2 KB after.'
+		);
+
+		// Its tick is the current version's for the file's change.
+		const tick = page.getByRole('checkbox', { name: /^Reviewed: assets\/badge\.png/ });
+		await tick.check();
+		await expect(tick).toBeChecked();
 	} finally {
 		await world.close();
 	}
