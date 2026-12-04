@@ -242,6 +242,9 @@ describe('how the source moved', () => {
 		});
 		expect(baseNameOf(range('main'))).toBe('main');
 		expect(baseNameOf(range('origin/main'))).toBe('origin/main');
+		// As the start that opens a branch compared with the main branch names them.
+		expect(baseNameOf(range('refs/heads/main'))).toBe('main');
+		expect(baseNameOf(range('refs/remotes/origin/main'))).toBe('origin/main');
 		expect(baseNameOf(range('HEAD'))).toBeUndefined();
 		expect(baseNameOf(range('HEAD~2'))).toBeUndefined();
 		expect(baseNameOf(range('0123abc'))).toBeUndefined();

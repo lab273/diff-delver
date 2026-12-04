@@ -31,7 +31,7 @@ import type { ReviewNumber } from '../review-number.tiny.ts';
 import type { RevisionNumber } from '../revision-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { ReportSource } from '../reports/report.ts';
-import type { Revision } from '../revision.tiny.ts';
+import { parseRevision, type Revision } from '../revision.tiny.ts';
 
 /** Where the changes since start: an earlier version, or a finished review's version. */
 export type SinceStart =
@@ -200,9 +200,12 @@ export function movementOf(
  */
 export function baseNameOf(source: ReportSource): Revision | undefined {
 	if (source.kind !== 'git' || source.spec.kind !== 'range') return undefined;
-	const from = source.spec.from;
+	// The start names a branch by its full name, as `refs/heads/main`: the person calls it `main`.
+	const from = source.spec.from.replace(/^refs\/(heads|remotes)\//, '');
 	if (from === 'HEAD' || /^[0-9a-f]{7,64}$/.test(from)) return undefined;
-	return /^[A-Za-z0-9._/-]+$/.test(from) ? from : undefined;
+	if (!/^[A-Za-z0-9._/-]+$/.test(from)) return undefined;
+	const name = parseRevision(from);
+	return name.ok ? name.value : undefined;
 }
 
 /** Whether a source is uncommitted changes, whose base is the commit they were made on. */
