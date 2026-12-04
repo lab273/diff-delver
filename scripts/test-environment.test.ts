@@ -2,8 +2,10 @@
  * The tests' guards: every test runs with `NO_SERVICE_VARIABLE` set, and with
  * it the launcher starts even the machine's default instance in the
  * background, never as a systemd user service, on any machine (DESIGN 3.3);
- * and without git's variables that point it at a repository, so tests run
- * from a rebase's `--exec` or a hook never write into the real one.
+ * without git's variables that point it at a repository, so tests run from a
+ * rebase's `--exec` or a hook never write into the real one; and without the
+ * variables that choose a diff delver instance or data folder, so a shell that
+ * sets them never points a test at the developer's own.
  */
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
