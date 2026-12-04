@@ -10,7 +10,6 @@ import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { mcpOverHttp } from '../../../../tests/support/mcp-client.ts';
 import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { describeStablePortTaken } from '#lib/core/daemon/stable-port.ts';
-import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import {
 	defineFixture,
@@ -22,6 +21,7 @@ import {
 	browserClient,
 	browserCookie,
 	clientOf,
+	followAgentLink,
 	rawRequest,
 	testDaemon,
 	tryStartDaemon,
@@ -451,17 +451,7 @@ describe('the daemon’s gate', () => {
 		});
 		const review = await browserCookie(daemon);
 		// A browser let in by the link an agent was given, which may only read and tick.
-		const session = await mcpOverHttp({
-			origin: daemon.origin,
-			token: daemon.mcpToken,
-			directory: repo.dir
-		});
-		onTestFinished(() => session.close());
-		const created = await session.call('create_report', {});
-		const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
-		const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
-		const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		expect(view.split('=', 1)[0]).toBe(viewCookieName(daemon.port));
+		const { view } = await followAgentLink(daemon, repo.dir);
 
 		for (const cookie of [review, view]) {
 			const refused = await rawRequest(daemon.port, {

@@ -31,6 +31,8 @@ import { tailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts'
 import type { TailscaleOptions } from '#lib/server/tailscale/tailnet-control.ts';
 import { tempDirectory } from './fixture-repos.ts';
 import { reviewer, type Reviewer } from './reviewer-git.ts';
+import { mcpOverHttp, reportIn } from './mcp-client.ts';
+import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 
 let app: Promise<AppHandler> | undefined;
 
@@ -146,6 +148,25 @@ export async function browserClient(daemon: RunningDaemon): Promise<ApiClient> {
 			return fetch(input, { ...init, headers });
 		}
 	});
+}
+
+/**
+ * An agent's new report in a repository, and the cookie of a browser that
+ * followed the link the agent was given, which may read and tick only.
+ */
+export async function followAgentLink(
+	daemon: RunningDaemon,
+	directory: string
+): Promise<{ readonly report: string; readonly view: string }> {
+	const session = await mcpOverHttp({ origin: daemon.origin, token: daemon.mcpToken, directory });
+	onTestFinished(() => session.close());
+	const created = await session.call('create_report', {});
+	const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
+	const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
+	const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
+	if (view.split('=', 1)[0] !== viewCookieName(daemon.port))
+		throw new Error(`The agent's link gave no view cookie: ${String(entered.status)}`);
+	return { report: reportIn(created), view };
 }
 
 export interface RawResponse {

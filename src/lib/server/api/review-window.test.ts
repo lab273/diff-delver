@@ -10,12 +10,13 @@ import { REVIEW_WINDOW_EVERY_MS } from '#lib/core/daemon/review-windows.ts';
 import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
 import {
 	browserCookie,
+	followAgentLink,
 	rawRequest,
 	testDaemon,
 	type RawResponse
 } from '../../../../tests/support/daemons.ts';
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
-import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
+import { mcpOverHttp } from '../../../../tests/support/mcp-client.ts';
 import { buildShop } from '../../../../tests/support/scripted-categorisation.ts';
 import type { RunningDaemon } from '../daemon/daemon.ts';
 
@@ -41,23 +42,11 @@ async function daemonWithWindows(canOpen = true): Promise<{
 	return { daemon, opened, clock };
 }
 
-/** An agent's report, and the cookie of a browser that followed the link the agent was given. */
-async function followAgentLink(
+/** An agent's report in the shop, and the cookie of a browser that followed the link the agent was given. */
+async function followShopLink(
 	daemon: RunningDaemon
 ): Promise<{ readonly report: string; readonly view: string }> {
-	const repo = await useFixture(shop);
-	const session = await mcpOverHttp({
-		origin: daemon.origin,
-		token: daemon.mcpToken,
-		directory: repo.dir
-	});
-	onTestFinished(() => session.close());
-	const created = await session.call('create_report', {});
-	const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
-	const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
-	const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-	expect(view.split('=', 1)[0]).toBe(viewCookieName(daemon.port));
-	return { report: reportIn(created), view };
+	return followAgentLink(daemon, (await useFixture(shop)).dir);
 }
 
 function ask(
@@ -76,7 +65,7 @@ function ask(
 describe('asking for a window that may write drafts', () => {
 	it('opens the Delve in the person’s browser, and tells the page only that it did', async () => {
 		const { daemon, opened, clock } = await daemonWithWindows();
-		const { report, view } = await followAgentLink(daemon);
+		const { report, view } = await followShopLink(daemon);
 		const comments = `/api/diffs/${report}/comments`;
 		expect(
 			(await rawRequest(daemon.port, { path: comments, headers: { cookie: view } })).status
@@ -124,7 +113,7 @@ describe('asking for a window that may write drafts', () => {
 
 	it('is refused from another page, with no cookie, and to every program', async () => {
 		const { daemon, opened } = await daemonWithWindows();
-		const { report, view } = await followAgentLink(daemon);
+		const { report, view } = await followShopLink(daemon);
 		const refused: readonly Readonly<Record<string, string>>[] = [
 			// Another page in the person's browser, or a request that says nothing of where it is from.
 			{ cookie: view, origin: 'http://evil.example' },
@@ -165,7 +154,7 @@ describe('asking for a window that may write drafts', () => {
 
 	it('says so when no browser can be opened, and gives nothing else', async () => {
 		const { daemon } = await daemonWithWindows(false);
-		const { report, view } = await followAgentLink(daemon);
+		const { report, view } = await followShopLink(daemon);
 		const answer = await ask(daemon, { cookie: view, origin: daemon.origin }, report);
 		expect(answer.status).toBe(200);
 		expect(JSON.parse(answer.body)).toEqual({ outcome: 'no-browser' });
@@ -173,7 +162,7 @@ describe('asking for a window that may write drafts', () => {
 
 	it('opens one window however often it is asked, until a few seconds have passed', async () => {
 		const { daemon, opened, clock } = await daemonWithWindows();
-		const { report, view } = await followAgentLink(daemon);
+		const { report, view } = await followShopLink(daemon);
 		const headers = { cookie: view, origin: daemon.origin };
 		const answers = await Promise.all(
 			Array.from({ length: 100 }, () => ask(daemon, headers, report))

@@ -19,13 +19,13 @@ import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSearchText } from '#lib/core/search/search-text.tiny.ts';
 import { ReportService } from '#lib/server/reports/index.ts';
-import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { ApiErrorBodySchema, DiffPageSchema } from '#lib/api/schemas.ts';
 import {
 	browserClient,
 	browserCookie,
 	clientOf,
+	followAgentLink,
 	rawRequest,
 	testDaemon
 } from '../../../../tests/support/daemons.ts';
@@ -35,7 +35,7 @@ import {
 	useFixture
 } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
-import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
+import { mcpOverHttp } from '../../../../tests/support/mcp-client.ts';
 
 const numbered = (from: number, to: number): string =>
 	Array.from({ length: to - from + 1 }, (_, i) => `line ${String(from + i)}\n`).join('');
@@ -1198,18 +1198,8 @@ describe('finished reviews', () => {
 		const repo = await useFixture(viewed);
 		const daemon = await testDaemon();
 		// The agent opens the report and gives the person a link, which lets a browser read and tick only.
-		const agent = await mcpOverHttp({
-			origin: daemon.origin,
-			token: daemon.mcpToken,
-			directory: repo.dir
-		});
-		onTestFinished(() => agent.close());
-		const created = await agent.call('create_report', {});
-		const id = value(parseReportId(reportIn(created)));
-		const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
-		const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
-		const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		expect(view.split('=', 1)[0]).toBe(viewCookieName(daemon.port));
+		const { report, view } = await followAgentLink(daemon, repo.dir);
+		const id = value(parseReportId(report));
 		const review = await browserCookie(daemon);
 		const client = await browserClient(daemon);
 
