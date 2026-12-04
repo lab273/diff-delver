@@ -33,8 +33,9 @@ export function isCodeInput(path: string): boolean {
 
 /**
  * The paths `git status --porcelain -z` names, read exactly: each record is
- * two status letters, a space and the path as it is, unquoted, and a rename
- * or copy is followed by a record of the path it came from.
+ * two status letters (`!!` for an ignored file), a space and the path as it
+ * is, unquoted, and a rename or copy is followed by a record of the path it
+ * came from.
  */
 export function pathsInStatus(status: string): string[] {
 	const records = status.split('\0');

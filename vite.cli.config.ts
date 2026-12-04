@@ -81,12 +81,14 @@ function buildCommit(): { commit: string; committedAt: number | null; changes: b
 	const commit = git('rev-parse', '--verify', 'HEAD')?.trim();
 	if (commit === undefined || commit === '') return null;
 	const committedAt = Date.parse(git('log', '-1', '--format=%cI', 'HEAD')?.trim() ?? '');
-	// Changes only to what the version's hash is made of: an edited README or a stray file is not one.
+	// Changes only to what the version's hash is made of: an edited README or a stray file outside
+	// it is not one. The hash reads ignored files under its folders too, so they count here as well.
 	const status = git(
 		'status',
 		'--porcelain',
 		'-z',
 		'--untracked-files=all',
+		'--ignored',
 		'--',
 		...CODE_FOLDERS,
 		...CODE_FILES

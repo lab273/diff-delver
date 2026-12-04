@@ -33,6 +33,10 @@ describe('pathsInStatus', () => {
 		]);
 	});
 
+	it('reads an ignored path', () => {
+		expect(pathsInStatus('!! src/.env\0')).toEqual(['src/.env']);
+	});
+
 	it('finds nothing in no output', () => {
 		expect(pathsInStatus('')).toEqual([]);
 	});
