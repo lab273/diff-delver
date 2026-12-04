@@ -1369,7 +1369,9 @@ words are. The verdict (6.3) is not built yet.
 - Human-only state (reviewed marks, comments, flags, the review) has no MCP write
   path. An agent cannot close or delete a report either.
 - `/mcp` requires its own bearer token. That token grants access only to MCP.
-  The command's separate bearer token can issue a link that grants draft access.
+  The command's separate bearer token alone issues entry codes, such as a link
+  that grants draft access, turns serving on the tailnet on or off and stops the
+  daemon; no browser cookie, review or view, grants any of them.
 - The daemon runs git in the repository being opened with that repository's own
   settings, as the person's own git does there, so opening it can run commands those
   settings name, such as a clean filter. For the command, that is the folder the

@@ -10,6 +10,7 @@ import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { mcpOverHttp } from '../../../../tests/support/mcp-client.ts';
 import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { describeStablePortTaken } from '#lib/core/daemon/stable-port.ts';
+import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import {
 	defineFixture,
@@ -459,7 +460,7 @@ describe('the daemon’s gate', () => {
 		const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
 		const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
 		const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		expect(view).not.toBe('');
+		expect(view.split('=', 1)[0]).toBe(viewCookieName(daemon.port));
 
 		for (const cookie of [review, view]) {
 			const refused = await rawRequest(daemon.port, {
