@@ -137,6 +137,14 @@ test.describe('J14 Agent notes', () => {
 		await journey.expectVisible(
 			summary.byText('1 note waiting, 1 dismissed, 1 promoted.', { exact: false })
 		);
+		// With the dock put away, the keyboard goes back to the question at its lines.
+		await journey.activate(toggle);
+		await journey.expectState(toggle, { expanded: false });
+		await journey.tabBackTo(
+			journey
+				.within(question)
+				.byRole('button', { name: 'Dismiss the agent note on After, line 6, question' })
+		);
 		await journey.step('The notes carried to version 2');
 
 		// The agent writing the same notes again on version 2 brings none of them back.
