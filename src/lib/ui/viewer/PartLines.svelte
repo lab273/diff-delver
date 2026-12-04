@@ -114,6 +114,12 @@
 		canOpenLines: boolean;
 	} = $props();
 
+	/**
+	 * Whether the old side is the earlier code of the changes since a review
+	 * (DESIGN 6.5), read only: comments are written on the current code.
+	 */
+	const earlierSide = $derived(viewer.since !== undefined);
+
 	/** The current search match's place, when it is in this part. */
 	const current = $derived(viewer.search.current?.at === at ? viewer.search.current : undefined);
 
@@ -492,7 +498,8 @@
 		now: LineNumber | undefined
 	): readonly Under[] | undefined {
 		if (under.size === 0) return undefined;
-		const before = old === undefined ? undefined : under.get(lineKey('old', old));
+		// In the changes since a review, the old side is the earlier code: nothing of this version is on it.
+		const before = old === undefined || earlierSide ? undefined : under.get(lineKey('old', old));
 		const after = now === undefined ? undefined : under.get(lineKey('new', now));
 		return before === undefined ? after : after === undefined ? before : [...before, ...after];
 	}
@@ -878,7 +885,7 @@
 
 {#snippet lineNumber(side: Side, line: LineNumber | undefined, main = false)}
 	{#if line !== undefined}
-		{#if canComment}
+		{#if canComment && !(earlierSide && side === 'old')}
 			{@const marked = isMarked(side, line)}
 			<button
 				type="button"

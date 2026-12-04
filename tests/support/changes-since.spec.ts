@@ -1,0 +1,163 @@
+/**
+ * The changes since a review as a view of the Delve (DESIGN 6.5), in the
+ * journey browser: shown with `C` and the View menu and back, keeping the
+ * reader's part and the keyboard; in the page's address, so a reload keeps
+ * it; ticked there, which the whole diff agrees with; and the files only the
+ * base changed folded under one line, closed to start with.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { absolutePath, GitRepo } from './git-repo.ts';
+import { makeJourneyWorld } from './journey-world.ts';
+
+const numbered = (count: number, change: (i: number) => string | undefined = () => undefined) =>
+	`${Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`).join('\n')}\n`;
+
+async function ready(page: Page): Promise<void> {
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+}
+
+async function update(page: Page): Promise<void> {
+	await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await page.getByRole('button', { name: 'Update', exact: true }).click();
+}
+
+test('shows the changes since the version before and the whole diff again, keeping the place, the keyboard and the address', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+		const files = page.getByRole('article');
+		const before = await files.count();
+
+		// Version 2: cart.ts changed again, and a new file.
+		await repo.write(
+			'src/cart.ts',
+			'export function total(items: number[]): number {\n\treturn items.reduce((sum, item) => sum + item, 1);\n}\n'
+		);
+		await repo.write('src/zoo.ts', 'export const zoo = 1;\n');
+		await update(page);
+		await expect(page.getByRole('article', { name: 'src/zoo.ts' })).toBeVisible();
+		await ready(page);
+
+		// The keyboard on cart.ts's tick: shown only what changed since, it is on the same tick.
+		const cartTick = page.getByRole('checkbox', { name: /^Reviewed: src\/cart\.ts/ });
+		await cartTick.focus();
+		await page.keyboard.press('C');
+		const head = page.getByRole('region', { name: 'Changes since version 1' });
+		await expect(head).toBeVisible();
+		await expect(head).toContainText('Show the whole diff');
+		await expect(files).toHaveCount(2);
+		await expect(files.nth(0)).toHaveAccessibleName('src/cart.ts');
+		await expect(files.nth(1)).toHaveAccessibleName('src/zoo.ts');
+		await expect(cartTick).toBeFocused();
+		expect(new URL(page.url()).searchParams.get('since')).toBe('version-1');
+		// The earlier code is read only: its numbers are not buttons.
+		const cart = page.getByRole('article', { name: 'src/cart.ts' });
+		await expect(cart.getByRole('button', { name: /line 2, before/ })).toHaveCount(0);
+		await expect(cart.getByRole('button', { name: /line 2, after/ })).toHaveCount(1);
+		await expect(page.getByText('The changes since version 1 are shown: 2 changes.')).toHaveCount(
+			1
+		);
+		// The line put back from the earlier version is no change of this one: nothing to tick.
+		await expect(cart).toContainText('1 changed line here is no change of this version');
+
+		// Ticked in the view: only what changed since, and the whole diff agrees.
+		await page.getByRole('checkbox', { name: /^Reviewed: src\/zoo\.ts/ }).check();
+		await expect(page.getByRole('checkbox', { name: /^Reviewed: src\/zoo\.ts/ })).toBeChecked();
+		await cartTick.check();
+		await expect(cartTick).toBeChecked();
+
+		// A reload keeps the view.
+		await page.reload();
+		await ready(page);
+		await expect(head).toBeVisible();
+		await expect(files).toHaveCount(2);
+
+		// Back to the whole diff from the View menu, the keyboard on zoo.ts's tick.
+		const zooTick = page.getByRole('checkbox', { name: /^Reviewed: src\/zoo\.ts/ });
+		await zooTick.focus();
+		await page.keyboard.press('C');
+		await expect(head).toHaveCount(0);
+		await expect(files).toHaveCount(before + 1);
+		await expect(zooTick).toBeFocused();
+		await expect(zooTick).toBeChecked();
+		expect(new URL(page.url()).searchParams.has('since')).toBe(false);
+		// cart.ts's changes since are reviewed; its earlier change is not.
+		await expect(
+			page.getByRole('checkbox', { name: /^Reviewed: src\/cart\.ts/ })
+		).not.toBeChecked();
+		await expect(
+			page.getByRole('article', { name: 'src/cart.ts' }).getByText('1 of 2 changes reviewed')
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await page.getByRole('menuitemcheckbox', { name: 'Changes since version 1' }).click();
+		await expect(head).toBeVisible();
+		await page.getByRole('button', { name: 'Show the whole diff' }).click();
+		await expect(head).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('folds the files only the base changed under one line, and says when there is nothing since', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Nothing to compare with yet.
+		await page.keyboard.press('C');
+		await expect(
+			page.getByText('This Delve has no earlier version to compare with yet.')
+		).toHaveCount(1);
+
+		// Line 20 committed under the changes, so only the base changed it.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 20 ? 'base 20' : undefined))
+		);
+		await repo.git('add', 'src/long.ts');
+		await repo.git('commit', '--quiet', '-m', 'Under the changes');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'base 20' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		const fold = page.getByRole('button', { name: /^Changed only by/ });
+		await expect(fold).toHaveText(/\(1 file\)$/);
+		await expect(fold).toHaveAttribute('aria-expanded', 'false');
+		await expect(page.getByRole('button', { name: /^src\/long\.ts/ })).toHaveCount(0);
+		await fold.click();
+		await expect(fold).toHaveAttribute('aria-expanded', 'true');
+		const long = page.getByRole('button', { name: /^src\/long\.ts/ });
+		await long.click();
+		await expect(page.getByRole('table', { name: /Lines of src\/long\.ts/ })).toContainText(
+			'base 20'
+		);
+	} finally {
+		await world.close();
+	}
+});

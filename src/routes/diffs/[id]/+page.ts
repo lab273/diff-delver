@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import type { ApiClient } from '#lib/api/client.ts';
+import { describeApiError, type ApiClient } from '#lib/api/client.ts';
+import { readSinceStartText } from '#lib/core/since/since-view.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
@@ -25,16 +26,39 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	// again while it is open, in the view it shows, which another tab may have changed.
 	const reading = client.readSettings();
 	const kept = keptView(id.value);
-	const view = kept ?? viewShowing(settingsOr(await reading).tests);
+	const view = kept?.view ?? viewShowing(settingsOr(await reading).tests);
+	// `?since=review-1`: the changes since a review or an earlier version (DESIGN 6.5).
+	const asked = url.searchParams.get('since');
+	const compare =
+		kept === undefined ? (asked === null ? undefined : readSinceStartText(asked)) : kept.since;
 	// When the frame was asked for, so an answer sent before a refusal says nothing of it.
-	const sentAt = pageNow();
-	const [loaded, settings] = await Promise.all([
-		client.loadDiff(id.value, view, version?.value, review?.value),
+	let sentAt = pageNow();
+	const [first, settings] = await Promise.all([
+		client.loadDiff(
+			id.value,
+			view,
+			version?.value,
+			review?.value,
+			review === undefined ? compare : undefined
+		),
 		reading
 	]);
+	let loaded = first;
+	// The changes since cannot be shown, as for a version since which nothing changed:
+	// the whole diff is, and the page says why.
+	let sinceRefused: string | undefined =
+		asked !== null && compare === undefined
+			? `“${asked}” in the address is not a review or a version to compare with, so the whole diff is shown.`
+			: undefined;
+	if (compare !== undefined && !first.ok && first.error.kind === 'refused') {
+		sinceRefused = describeApiError(first.error);
+		sentAt = pageNow();
+		loaded = await client.loadDiff(id.value, view, version?.value, review?.value);
+	}
 	return {
 		id: id.value,
 		loaded,
+		sinceRefused,
 		sentAt,
 		requestedVersion: pinned,
 		requestedReview: past,

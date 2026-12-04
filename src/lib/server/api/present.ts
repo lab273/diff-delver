@@ -523,6 +523,7 @@ export function pageView(
 				: {
 						from: since.content.since.from,
 						review: since.content.since.review ?? null,
+						movement: since.content.since.movement,
 						movementWords: since.content.since.movementWords,
 						files: since.content.files.map(sinceFileView)
 					},

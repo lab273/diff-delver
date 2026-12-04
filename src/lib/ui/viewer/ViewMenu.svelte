@@ -1,6 +1,6 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
-	file, tests with their section or apart, only what is not reviewed, unified or side by side, white-space
+	file, the changes since a review, tests with their section or apart, only what is not reviewed, unified or side by side, white-space
 	changes, colours and the agent's notes. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
@@ -10,6 +10,8 @@
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuChoice from '#lib/ui/MenuChoice.svelte';
 	import { VIEW_MENU } from './bar-ids.ts';
+	import type { SinceStart } from '#lib/core/since/since-files.ts';
+	import { describeSinceStart } from '#lib/core/since/since-view.ts';
 
 	let {
 		byFile,
@@ -18,6 +20,9 @@
 		wide,
 		hasNotes,
 		hasTests,
+		since,
+		comparing,
+		onsince,
 		onbyfile,
 		ontests,
 		ononlywaiting,
@@ -35,6 +40,12 @@
 		hasNotes: boolean;
 		/** Whether the diff has tests to show apart. */
 		hasTests: boolean;
+		/** Where the changes since start, shown or offered; undefined while there is nothing to compare with. */
+		since: SinceStart | undefined;
+		/** Whether the page shows the changes since rather than the whole diff. */
+		comparing: boolean;
+		/** Shows the changes since, or the whole diff again. */
+		onsince: () => void;
 		onbyfile: (byFile: boolean) => void;
 		ontests: (tests: TestsShown) => void;
 		ononlywaiting: (only: boolean) => void;
@@ -79,6 +90,18 @@
 			}}
 		/>
 	</div>
+	{#if since !== undefined}
+		<div role="group" aria-label="Changes since">
+			<MenuChoice
+				kind="checkbox"
+				checked={comparing}
+				words="Changes since {describeSinceStart(since)}"
+				key="C"
+				closes
+				onpick={onsince}
+			/>
+		</div>
+	{/if}
 	{#if hasTests}
 		<div role="group" aria-label="Show tests">
 			<MenuChoice

@@ -201,3 +201,23 @@ export function describeMovement(
 			return reviewerMessage('changed');
 	}
 }
+
+/**
+ * The line that folds away the files only the base changed (DESIGN 6.5),
+ * closed to start with: "Changed only by the rebase onto main (4 files)".
+ */
+export function describeBaseOnly(movement: SourceMovement, count: number): ReviewerMessage {
+	const files = count === 1 ? '1 file' : `${String(count)} files`;
+	switch (movement.kind) {
+		case 'rebased':
+			return reviewerMessage(`Changed only by the rebase onto main (${files})`);
+		case 'new-commits':
+			return reviewerMessage(
+				movement.baseMoved
+					? `Changed only by merging main in (${files})`
+					: `Changed only by the commits under the changes (${files})`
+			);
+		case 'changed':
+			return reviewerMessage(`Changed only by the commits under the changes (${files})`);
+	}
+}

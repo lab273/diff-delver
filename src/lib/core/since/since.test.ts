@@ -8,6 +8,7 @@ import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { readMergeTreeOutput } from './merge-tree-output.ts';
 import {
+	describeBaseOnly,
 	describeMovement,
 	movementOf,
 	sinceFiles,
@@ -222,6 +223,21 @@ describe('how the source moved', () => {
 		expect(describeMovement({ kind: 'rebased' }, false)).toBe('rebased onto main');
 		expect(describeMovement({ kind: 'new-commits', baseMoved: false }, true)).toBe('new commits');
 		expect(describeMovement({ kind: 'changed' }, true)).toBe('changed');
+	});
+
+	it('says what changed the files only the base changed, in the line that folds them away', () => {
+		expect(describeBaseOnly({ kind: 'rebased' }, 4)).toBe(
+			'Changed only by the rebase onto main (4 files)'
+		);
+		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: true }, 1)).toBe(
+			'Changed only by merging main in (1 file)'
+		);
+		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: false }, 2)).toBe(
+			'Changed only by the commits under the changes (2 files)'
+		);
+		expect(describeBaseOnly({ kind: 'changed' }, 1)).toBe(
+			'Changed only by the commits under the changes (1 file)'
+		);
 	});
 });
 

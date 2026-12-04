@@ -111,6 +111,7 @@
 	import {
 		done,
 		NEXT_BATCH,
+		startOf,
 		Viewer,
 		type FrameRead,
 		type GroupInfo,
@@ -125,6 +126,14 @@
 		type TestsShown
 	} from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
+	import type { SinceStart } from '#lib/core/since/since-files.ts';
+	import {
+		describeSinceStart,
+		sameSinceStart,
+		sinceStartText
+	} from '#lib/core/since/since-view.ts';
+	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
+	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
 	import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import type { PageProps } from './$types';
@@ -393,7 +402,31 @@
 	 * tab shows, so a version loaded again is loaded in it.
 	 */
 	const view = $derived(viewShowing(settings.tests));
-	$effect(() => keepView(data.id, view));
+	/**
+	 * Where the changes since a review this page shows start (DESIGN 6.5), as
+	 * its address says (`?since=review-1`); undefined for the whole diff. A
+	 * change of it draws the same version again, as tests put apart do.
+	 */
+	let compare = $state<SinceStart | undefined>(
+		untrack(() => (data.loaded.ok ? startOf(data.loaded.value.comparison) : undefined))
+	);
+	/** Why the changes since could not be shown, said in place while the whole diff is. */
+	let sinceProblem = $state(untrack(() => data.sinceRefused ?? ''));
+	$effect(() => keepView(data.id, view, compare));
+	// Loaded again, as for a new version, without the changes since they were asked for.
+	$effect(() => {
+		const refused = data.sinceRefused;
+		const loaded = data.loaded;
+		untrack(() => {
+			if (refused !== undefined) {
+				compare = undefined;
+				sinceProblem = refused;
+				remember();
+			} else if (loaded.ok && loaded.value.comparison !== null) {
+				compare = startOf(loaded.value.comparison);
+			}
+		});
+	});
 	/** The viewer made last, whose search a newer version's takes over. */
 	let lastViewer: Viewer | undefined;
 	let refreshed = $state.raw<{ initial: DiffPage; read: FrameRead }>();
@@ -506,7 +539,7 @@
 	// once no tick is under way, whose answer is for the view it was made in.
 	$effect(() => {
 		if (viewer === undefined) return;
-		if (viewer.view === view) {
+		if (viewer.view === view && sameSinceStart(viewer.since, compare)) {
 			// Nothing waits any more, also when it was asked to be shown as it is again.
 			untrack(() => {
 				if (waitingForComment?.tests === true) waitingForComment = undefined;
@@ -541,6 +574,15 @@
 				? 'Finish choosing lines to see the updated sections.'
 				: 'The sections were updated. They show here once you leave the comment you are writing.';
 		}
+		if (!sameSinceStart(waiting.viewer.since, compare)) {
+			const what =
+				compare === undefined
+					? 'the whole diff'
+					: `the changes since ${describeSinceStart(compare)}`;
+			return waiting.doing === 'choosing'
+				? `Finish choosing lines to see ${what}.`
+				: `The page shows ${what} once you leave the comment you are writing.`;
+		}
 		const where = settings.tests === 'apart' ? 'apart' : 'with their section';
 		return waiting.doing === 'choosing'
 			? `Finish choosing lines to see tests ${where}.`
@@ -552,16 +594,23 @@
 		if (shown === undefined || !data.loaded.ok) return;
 		const initial = data.loaded.value;
 		// While the reviewer is in a comment or taking lines, tests stay as they are shown.
-		const switching = shown.view !== view;
+		const switching = shown.view !== view || !sameSinceStart(shown.since, compare);
 		const putOff = switching ? inLines() : undefined;
-		const read = await shown.readRefresh(force, putOff === undefined ? view : shown.view);
+		const asked = putOff === undefined ? compare : shown.since;
+		const read = await shown.readRefresh(force, putOff === undefined ? view : shown.view, asked);
+		if (shown.sinceRefused !== undefined && viewer === shown) {
+			sinceCannot(shown, asked);
+			return;
+		}
 		if (read === undefined || viewer !== shown) return;
 		const frame = read.frame;
+		const shows = (inView: typeof view, since: SinceStart | undefined): boolean =>
+			frame.view === inView && sameSinceStart(startOf(frame.comparison), since);
 		// Asked to be shown as they are again, meanwhile.
-		if (frame.view !== shown.view && frame.view !== view) return;
+		if (!shows(shown.view, shown.since) && !shows(view, compare)) return;
 		if (shown.sameLayout(frame)) {
 			waitingForComment =
-				putOff === undefined || shown.view === view
+				putOff === undefined || (shown.view === view && sameSinceStart(shown.since, compare))
 					? undefined
 					: { viewer: shown, doing: putOff, tests: true };
 			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
@@ -594,7 +643,7 @@
 		const active = document.activeElement;
 		const focused = partAtElement(shown, active);
 		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
-		const held = frame.view === shown.view ? undefined : heldFocus(shown, active);
+		const held = shows(shown.view, shown.since) ? undefined : heldFocus(shown, active);
 		const keeping =
 			viewportRestore?.viewer === shown ? viewportRestore.place : placeKeptAtTop(shown);
 		const atTop = keeping === undefined && window.scrollY === 0;
@@ -684,9 +733,15 @@
 				document.getElementById(DELVE_TITLE);
 			target?.focus({ preventScroll: true });
 		}
-		if (next.view === shown.view) return;
-		next.announcement = [describeTestsShown(next), notRemembered].filter((w) => w !== '').join(' ');
-		notRemembered = '';
+		const compared = !sameSinceStart(next.since, shown.since);
+		if (next.view === shown.view && !compared) return;
+		if (compared) next.announcement = describeSinceShown(next);
+		else {
+			next.announcement = [describeTestsShown(next), notRemembered]
+				.filter((w) => w !== '')
+				.join(' ');
+			notRemembered = '';
+		}
 		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
 		if (
 			!byFile &&
@@ -732,6 +787,49 @@
 		return shown.sorted
 			? 'Tests are shown with their section.'
 			: 'Tests are in path order, with the other files.';
+	}
+
+	/** What the page shows once the changes since are shown, or the whole diff again, said once it does. */
+	function describeSinceShown(shown: Viewer): string {
+		if (shown.since === undefined) return 'The whole diff is shown.';
+		const units = shown.overall.units;
+		return `The changes since ${describeSinceStart(shown.since)} are shown: ${describeChanges(units)}.`;
+	}
+
+	/** The earlier version or finished review the changes since start from when asked for: the last review, else the version before. */
+	function defaultSince(shown: Viewer): SinceStart | undefined {
+		if (shown.asOf !== undefined) return undefined;
+		if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
+		const before = previousRevisionNumber(shown.version);
+		return before === null ? undefined : { kind: 'version', version: before };
+	}
+
+	/** Shows the changes since `start`, or, with none, the whole diff, keeping the reader's place. */
+	function setSince(start: SinceStart | undefined): void {
+		sinceProblem = '';
+		compare = start;
+		remember();
+	}
+
+	/**
+	 * The changes since could not be shown: the page stays on the whole diff and
+	 * says why in place. When nothing changed since the last review, the changes
+	 * since the version before are shown instead, if there is one.
+	 */
+	function sinceCannot(shown: Viewer, asked: SinceStart | undefined): void {
+		const refused = shown.sinceRefused;
+		shown.sinceRefused = undefined;
+		if (refused === undefined || !sameSinceStart(asked, compare)) return;
+		const before = previousRevisionNumber(shown.version);
+		if (refused.reason === 'NothingSince' && asked?.kind === 'review' && before !== null) {
+			setSince({ kind: 'version', version: before });
+			sinceProblem = `Nothing changed since review ${String(asked.review)}, so the changes since version ${String(before)} are shown.`;
+			return;
+		}
+		compare = undefined;
+		sinceProblem = refused.message;
+		shown.announcement = refused.message;
+		remember();
 	}
 
 	/**
@@ -1025,6 +1123,8 @@
 		else url.searchParams.delete('view');
 		if (onlyWaiting) url.searchParams.set('only', 'unreviewed');
 		else url.searchParams.delete('only');
+		if (compare !== undefined) url.searchParams.set('since', sinceStartText(compare));
+		else url.searchParams.delete('since');
 		history.replaceState(history.state, '', url);
 	}
 
@@ -2610,6 +2710,18 @@
 				}
 				setTests(settings.tests === 'apart' ? 'with-section' : 'apart');
 				return;
+			case 'changes-since': {
+				const start = compare === undefined ? defaultSince(viewer) : undefined;
+				if (compare === undefined && start === undefined) {
+					viewer.announcement =
+						viewer.asOf === undefined
+							? 'This Delve has no earlier version to compare with yet.'
+							: 'The changes since are shown only on the Delve as it is now.';
+					return;
+				}
+				setSince(start);
+				return;
+			}
 			case 'white-space':
 				setHideWhiteSpace(!settings.hideWhiteSpace);
 				return;
@@ -3383,6 +3495,11 @@
 				{wide}
 				hasNotes={viewer.notes.length > 0}
 				hasTests={viewer.hasTests}
+				since={compare ?? defaultSince(viewer)}
+				comparing={compare !== undefined}
+				onsince={() => {
+					setSince(compare === undefined ? defaultSince(viewer) : undefined);
+				}}
 				onbyfile={showByFile}
 				ontests={setTests}
 				ononlywaiting={setOnlyWaiting}
@@ -3469,6 +3586,24 @@
 			{/if}
 			{#if reviewTurnedOn}
 				<p class="visually-hidden" role="status">Comments are on in this browser now.</p>
+			{/if}
+			{#if sinceProblem !== ''}
+				<p class="since-problem card" role="status">
+					<span>{sinceProblem}</span>
+					<button type="button" class="small quiet" onclick={() => (sinceProblem = '')}>
+						Put away
+					</button>
+				</p>
+			{/if}
+			{#if viewer.comparison !== null && viewer.since !== undefined}
+				<SinceHead
+					since={viewer.since}
+					comparison={viewer.comparison}
+					overall={viewer.overall}
+					onwhole={() => {
+						setSince(undefined);
+					}}
+				/>
 			{/if}
 
 			{#if viewer.overview !== null}
@@ -3562,6 +3697,9 @@
 							</section>
 						{/if}
 					{/each}
+					{#if viewer.comparison !== null && viewer.since !== undefined}
+						<SinceApart {viewer} since={viewer.since} comparison={viewer.comparison} />
+					{/if}
 				</div>
 			{/key}
 		</main>
@@ -3704,6 +3842,15 @@
 
 	.group {
 		margin-bottom: var(--space-24);
+	}
+
+	.since-problem {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		max-width: var(--measure);
+		margin: 0 0 var(--space-12);
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.agent-overview {

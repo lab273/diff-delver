@@ -9,7 +9,8 @@
  * bookmark; `p` to go to the next open comment from a previous review; `q`
  * to ask the agent about lines; `d` to open another
  * Delve; `v`, for review, to write the overall review; `a` to hide or show
- * the agent's notes; `T` to show tests apart or with their section; `?` for
+ * the agent's notes; `T` to show tests apart or with their section; `C` to
+ * show only the changes since the last review, or the whole diff; `?` for
  * this list, as on GitHub. They never fire while the person types in a field, nor with
  * Control, Alt or Meta held, so the browser's and the system's own keys still
  * work.
@@ -30,6 +31,7 @@ export type KeyAction =
 	| 'only-unreviewed'
 	| 'side-by-side'
 	| 'tests-apart'
+	| 'changes-since'
 	| 'white-space'
 	| 'agent-notes'
 	| 'compare-images'
@@ -125,6 +127,12 @@ export const SHORTCUTS: readonly {
 		keys: ['T'],
 		does: 'Show tests apart from the sections they are in, or with them',
 		action: 'tests-apart',
+		purpose: 'view'
+	},
+	{
+		keys: ['C'],
+		does: 'Show only what changed since your last review, or since the version before, or the whole diff again',
+		action: 'changes-since',
 		purpose: 'view'
 	},
 	{

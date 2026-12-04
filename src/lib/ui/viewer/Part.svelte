@@ -143,6 +143,10 @@
 	);
 	/** A search's matches in it, on its path and its lines. */
 	const marks = $derived(viewer.search.marksIn(at));
+	/** In the changes since a review, how its file is compared, when it says something (DESIGN 6.5). */
+	const comparedHeadToHead = $derived(
+		viewer.comparison?.files.some((f) => f.inDiff === part.path && f.kind === 'conflicted') === true
+	);
 
 	// Its lines are fetched once it is open and near the screen, however it came to
 	// be open: by the person, by moving to it, or by unticking it.
@@ -397,6 +401,19 @@
 			{#each fileRequests as request (request.id)}
 				<AgentRequest {request} {viewer} {comments} act={canComment && canReview} />
 			{/each}
+			{#if comparedHeadToHead}
+				<p class="since-note">
+					Compared as it was and is: the rebase changed lines close to the author’s.
+				</p>
+			{/if}
+			{#if state.nothingToTick > 0}
+				<p class="since-note">
+					{countOf(state.nothingToTick, 'changed line here is', 'changed lines here are')} no change of
+					this version, such as a line put back as it was, so {state.nothingToTick === 1
+						? 'it has'
+						: 'they have'} nothing to tick.
+				</p>
+			{/if}
 			{#if part.tally.unmarked > 0}
 				<p class="unmarked">
 					You had marked {countOf(part.tally.unmarked, 'change', 'changes')} here as reviewed. {part
@@ -631,11 +648,17 @@
 	}
 
 	.unmarked,
+	.since-note,
 	.file-change,
 	.about,
 	.body > .problem {
 		margin: 0;
 		padding: var(--space-8) var(--space-12);
+	}
+
+	.since-note {
+		color: var(--color-muted);
+		border-bottom: 1px solid var(--color-border);
 	}
 
 	.step-note {

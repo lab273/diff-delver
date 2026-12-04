@@ -89,6 +89,17 @@ import { hiddenIn } from './white-space-notice.ts';
 import { DiffSearch, type CarriedSearch } from './search.svelte.ts';
 import { pageNow, refusalOf, type ChangeRefused } from './said.ts';
 import type { Milliseconds } from '#lib/core/milliseconds.tiny.ts';
+import type { SinceStart } from '#lib/core/since/since-files.ts';
+import { sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
+import { map as mapResult } from '#lib/core/result.ts';
+
+/** Where the changes since a frame shows start, read from it; undefined for the whole diff. */
+export function startOf(comparison: DiffPage['comparison']): SinceStart | undefined {
+	if (comparison === null) return undefined;
+	return comparison.review === null
+		? { kind: 'version', version: comparison.from }
+		: { kind: 'review', review: comparison.review };
+}
 
 /** How many parts are drawn at first, and how many more after each frame. */
 export const FIRST_BATCH = 40;
@@ -244,6 +255,12 @@ export interface PartState {
 	colouring: number;
 	/** Why it is shown plain although colours were asked for, if it is worth saying. */
 	plain: PlainBecause | undefined;
+	/**
+	 * In the changes since a review: how many of its file's changed lines are no
+	 * change of the current version, such as one put back as it was, with
+	 * nothing to tick.
+	 */
+	nothingToTick: number;
 }
 
 export interface GroupInfo {
@@ -438,6 +455,15 @@ export class Viewer {
 	/** The finished review the page shows the Delve as of, read-only; undefined for the Delve as it is. */
 	readonly asOf: ReviewNumber | undefined;
 	readonly view: ViewName;
+	/** In the changes since a review (DESIGN 6.5): where they start; undefined for the whole diff. */
+	readonly since: SinceStart | undefined;
+	/** The comparison the changes since are of, with its files; null for the whole diff. */
+	readonly comparison: DiffPage['comparison'];
+	/**
+	 * Why the changes since could not be shown when they were asked for, in
+	 * words, for the page to say in place and show the whole diff instead.
+	 */
+	sinceRefused = $state<{ readonly message: string; readonly reason: string }>();
 	#frame: string;
 	#sorting: string;
 	readonly assignments: DiffPage['assignments'];
@@ -558,6 +584,8 @@ export class Viewer {
 		this.version = page.summary.version;
 		this.asOf = page.asOf?.review;
 		this.view = page.view;
+		this.comparison = page.comparison;
+		this.since = startOf(page.comparison);
 		this.#frame = page.frame;
 		this.#sorting = page.sorting;
 		this.assignments = page.assignments;
@@ -578,7 +606,8 @@ export class Viewer {
 		const regrouped =
 			previous !== undefined &&
 			previous.view !== page.view &&
-			previous.assignments === page.assignments;
+			previous.assignments === page.assignments &&
+			sameSinceStart(previous.since, this.since);
 		const partsOfFile = new SvelteMap<EscapedPath, number>();
 		if (regrouped) for (const p of previous.parts) partsOfFile.set(p.part.path, p.part.of);
 		const listed = new SvelteSet(page.groups.map((g) => groupKeyId(g.key)));
@@ -631,7 +660,8 @@ export class Viewer {
 					behind: false,
 					colours: kept?.colours ?? { old: new SvelteMap(), new: new SvelteMap() },
 					colouring: 0,
-					plain: kept?.plain
+					plain: kept?.plain,
+					nothingToTick: kept?.nothingToTick ?? 0
 				});
 				// Colours still on their way are asked for again.
 				if (kept !== undefined && previous !== undefined && kept.colouring === 0) {
@@ -976,15 +1006,23 @@ export class Viewer {
 		state.lines = { kind: 'loading' };
 		const release = await this.#lineTurns.take();
 		let read: Awaited<ReturnType<ApiClient['readPart']>>;
+		const query = {
+			version: this.version,
+			assignments: this.assignments,
+			view: this.view,
+			group: state.part.group,
+			path: state.part.path,
+			step: state.part.step ?? undefined
+		};
 		try {
-			read = await this.client.readPart(this.id, {
-				version: this.version,
-				assignments: this.assignments,
-				view: this.view,
-				group: state.part.group,
-				path: state.part.path,
-				step: state.part.step ?? undefined
-			});
+			// In the changes since, the part draws its file as it was against as it is now.
+			read =
+				this.since === undefined
+					? await this.client.readPart(this.id, query)
+					: mapResult(await this.client.readSincePart(this.id, query, this.since), (since) => {
+							state.nothingToTick = since.nothingToTick;
+							return { blocks: since.blocks, sizes: null, image: null, tooLarge: since.tooLarge };
+						});
 		} finally {
 			release();
 		}
@@ -1027,7 +1065,12 @@ export class Viewer {
 		if (!this.colouring || state?.lines.kind !== 'loaded' || state.lines.sizes !== null) return;
 		if (!couldBeColoured(state.part.path)) return;
 		const shown = shownLineNumbers(state.lines.blocks);
-		const { old, new: now } = this.#askedColours.ask(at, shown.old, shown.new);
+		// In the changes since, the old side is the earlier code, whose colours are no version's lines.
+		const { old, new: now } = this.#askedColours.ask(
+			at,
+			this.since === undefined ? shown.old : [],
+			shown.new
+		);
 		if (old.length === 0 && now.length === 0) return;
 		state.colouring += 1;
 		try {
@@ -1270,6 +1313,7 @@ export class Viewer {
 		const sent = await this.client.markReviewed(this.id, {
 			version: this.version,
 			view: this.view,
+			...(this.since === undefined ? {} : { compare: sinceStartText(this.since) }),
 			reviewed,
 			target:
 				target.kind === 'part'
@@ -1327,14 +1371,35 @@ export class Viewer {
 	 * back, another. A tick made while the request was
 	 * in flight takes precedence over its answer.
 	 */
-	async readRefresh(force: boolean, view: ViewName = this.view): Promise<FrameRead | undefined> {
+	async readRefresh(
+		force: boolean,
+		view: ViewName,
+		/** Where the changes since start, or undefined for the whole diff: never defaulted, since undefined is a view. */
+		since: SinceStart | undefined
+	): Promise<FrameRead | undefined> {
 		if (this.parts.some((p) => p.busy)) return;
 		const ticks = this.#ticks;
 		const sentAt = pageNow();
+		const comparing = !sameSinceStart(since, this.since);
 		const loaded =
-			force || view !== this.view
-				? await this.client.loadDiff(this.id, view, this.version, this.asOf)
-				: await this.client.refreshDiff(this.id, this.view, this.version, this.#frame, this.asOf);
+			force || view !== this.view || comparing
+				? await this.client.loadDiff(this.id, view, this.version, this.asOf, since)
+				: await this.client.refreshDiff(
+						this.id,
+						this.view,
+						this.version,
+						this.#frame,
+						this.asOf,
+						this.since
+					);
+		if (!loaded.ok && comparing && since !== undefined && loaded.error.kind === 'refused') {
+			// The changes since cannot be made: the page says why and stays on the whole diff.
+			this.sinceRefused = {
+				message: describeApiError(loaded.error),
+				reason: loaded.error.reason
+			};
+			return;
+		}
 		if (!loaded.ok && view !== this.view) {
 			this.announcement = `The way tests are shown could not be changed yet, and is tried again. ${describeApiError(loaded.error)}`;
 		}
@@ -1345,6 +1410,7 @@ export class Viewer {
 	sameLayout(frame: DiffPage): boolean {
 		return (
 			this.view === frame.view &&
+			sameSinceStart(this.since, startOf(frame.comparison)) &&
 			this.assignments === frame.assignments &&
 			this.groups.length === frame.groups.length &&
 			frame.groups.every((group, index) => groupKeyId(group.key) === this.groups[index]?.id)

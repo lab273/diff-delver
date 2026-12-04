@@ -621,6 +621,7 @@ export const DiffPageSchema = z.object({
 		.object({
 			from: version,
 			review: parsed(z.number(), parseReviewNumber).nullable(),
+			movement: z.lazy(() => MovementSchema),
 			movementWords: message,
 			files: z.array(z.lazy(() => SinceFileSchema))
 		})
