@@ -2,8 +2,9 @@
 	Which build of diff delver is running, quietly, at the right end of every
 	page's bar, never on a line of its own, and before it, while it is on for
 	the person's tailnet, whether it serves there (DESIGN 9.2): "On your
-	tailnet" or "Not on your tailnet", a quiet button that opens the dialog
-	that says it in full, the page's address there or why it is not there
+	tailnet", "Starting on your tailnet…" or "Not on your tailnet"
+	(`tailnetBarWords`), a quiet button that opens the dialog that says it in
+	full, the page's address there, that it is starting or why it is not there
 	(`OnAnotherDevice.svelte`), with that in its tooltip too. As the window
 	narrows, how long ago the build was made goes first, then the whole of the
 	build. The header keeps what it says of the tailnet on a phone, where it has
@@ -12,24 +13,14 @@
 -->
 <script lang="ts">
 	import type { BuildWords } from '#lib/core/build-identity.ts';
+	import { tailnetBarWords } from '#lib/core/tailscale/tailnet-state.ts';
 	import { tailnetWatch } from './tailnet-watch.svelte.ts';
 
 	let { build, bar }: { build: BuildWords | undefined; bar: 'app' | 'delve' } = $props();
 
 	const tailnet = tailnetWatch();
-	/** What it says of the tailnet, with what its tooltip adds; nothing while it is off or starting. */
-	const onTailnet = $derived.by(() => {
-		const state = tailnet.state;
-		switch (state.kind) {
-			case 'off':
-			case 'starting':
-				return undefined;
-			case 'serving':
-				return { words: 'On your tailnet', more: `At ${state.address}` };
-			case 'not-serving':
-				return { words: 'Not on your tailnet', more: state.reason };
-		}
-	});
+	/** What it says of the tailnet, with what its tooltip adds; nothing while it is off. */
+	const onTailnet = $derived(tailnetBarWords(tailnet.state));
 </script>
 
 {#if build !== undefined || onTailnet !== undefined}

@@ -8,6 +8,7 @@
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { ListedDiff } from '#lib/api/schemas.ts';
 	import { folderToShow } from '#lib/core/reports/switch-delves.ts';
+	import { STARTING_TO_SERVE } from '#lib/core/tailscale/tailnet-state.ts';
 	import ChooseLink from '#lib/ui/ChooseLink.svelte';
 	import CopyCommand from '#lib/ui/CopyCommand.svelte';
 	import DeleteDelve from '#lib/ui/DeleteDelve.svelte';
@@ -111,6 +112,8 @@
 				Open on another device
 			</button>
 		</p>
+	{:else if tailnet.state.kind === 'starting'}
+		<p class="another-device muted">{STARTING_TO_SERVE}</p>
 	{:else if tailnet.state.kind === 'not-serving'}
 		<p class="another-device muted">
 			Not on your tailnet now. {tailnet.state.reason} diff delver tries again every minute.

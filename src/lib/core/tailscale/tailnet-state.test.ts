@@ -6,6 +6,8 @@ import {
 	describeTailnetChange,
 	describeTailnetState,
 	FIRST_PAGE_SLOWER,
+	STARTING_TO_SERVE,
+	tailnetBarWords,
 	WHO_CAN_REACH
 } from './tailnet-state.ts';
 
@@ -43,9 +45,29 @@ describe('what the command says of the tailnet', () => {
 
 	it('says where it stands', () => {
 		expect(describeTailnetState({ kind: 'off' })[0]).toContain('diff-delver --tailscale');
-		expect(describeTailnetState({ kind: 'starting' })[0]).toContain('starting');
+		expect(describeTailnetState({ kind: 'starting' })).toEqual([
+			'diff delver is starting to serve on your tailnet. Run diff-delver tailscale again in a moment for its address.'
+		]);
 		expect(describeTailnetState({ kind: 'serving', address: ADDRESS })[0]).toContain(ADDRESS);
 		expect(describeTailnetState({ kind: 'not-serving', reason: REASON })).toContain(REASON);
 		expect(describeNotServing(REASON)).toContain('tries again every minute');
+	});
+});
+
+describe('what a page says of the tailnet beside the build', () => {
+	it('says nothing while it is off, and each other state quietly, with more in its tooltip', () => {
+		expect(tailnetBarWords({ kind: 'off' })).toBeUndefined();
+		expect(tailnetBarWords({ kind: 'starting' })).toEqual({
+			words: 'Starting on your tailnet…',
+			more: STARTING_TO_SERVE
+		});
+		expect(tailnetBarWords({ kind: 'serving', address: ADDRESS })).toEqual({
+			words: 'On your tailnet',
+			more: `At ${ADDRESS}`
+		});
+		expect(tailnetBarWords({ kind: 'not-serving', reason: REASON })).toEqual({
+			words: 'Not on your tailnet',
+			more: REASON
+		});
 	});
 });

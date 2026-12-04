@@ -6,14 +6,20 @@
 	opened through its watch (`tailnetWatch().dialogOpen`): a small dialog
 	with the page's address there, written out to type on the other device,
 	and a button that copies it. The address never holds an entry code
-	(`page-on-tailnet.ts`): the tailnet needs none. While it is on but cannot
-	serve there, the dialog says so and why instead.
+	(`page-on-tailnet.ts`): the tailnet needs none. While it is starting there,
+	the dialog says so, and shows the address once the watch reads that it
+	serves; while it is on but cannot serve there, it says so and why instead.
 -->
 <script lang="ts">
 	import { page } from '$app/state';
 	import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 	import { pageOnTailnet } from '#lib/core/tailscale/page-on-tailnet.ts';
-	import { WHO_CAN_REACH } from '#lib/core/tailscale/tailnet-state.ts';
+	import {
+		ADDRESS_ONCE_SERVING,
+		NOT_ON_YOUR_TAILNET,
+		STARTING_ON_YOUR_TAILNET,
+		WHO_CAN_REACH
+	} from '#lib/core/tailscale/tailnet-state.ts';
 	import CopyText from './CopyText.svelte';
 	import { tailnetWatch } from './tailnet-watch.svelte.ts';
 
@@ -52,16 +58,19 @@
 		<p class="muted">
 			{WHO_CAN_REACH} The other device needs no code: being on your tailnet lets it in.
 		</p>
+	{:else if tailnet.state.kind === 'starting'}
+		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>
+			{STARTING_ON_YOUR_TAILNET}
+		</h2>
+		<p>{ADDRESS_ONCE_SERVING}</p>
 	{:else}
-		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>Not on your tailnet</h2>
+		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>{NOT_ON_YOUR_TAILNET}</h2>
 		{#if tailnet.state.kind === 'not-serving'}
 			<p>{tailnet.state.reason}</p>
 			<p class="muted">
 				diff delver goes on serving on this computer, and tries again every minute. To stop it
 				trying, run <code>diff-delver tailscale off</code>.
 			</p>
-		{:else if tailnet.state.kind === 'starting'}
-			<p>diff delver is starting to serve on your tailnet. Try again in a moment.</p>
 		{:else}
 			<p>
 				diff delver is no longer served on your tailnet. To serve it there again, run

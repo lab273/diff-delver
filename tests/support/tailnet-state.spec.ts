@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from './journey-world.ts';
 
 // What a page says while diff delver is on for the tailnet but cannot serve
-// there (DESIGN 9.2), which J24, always served, never shows: the header's and
-// the bar's words, the list of Delves' sentence, the More menu's item and the
-// dialog they open, with the reason and what to do, and the dialog's words
-// for starting and off. The stand-in Tailscale is signed out, as a person's
-// can be; its names are made up.
+// there (DESIGN 9.2), and while it is starting there, which J24, always
+// served, never shows: the header's and the bar's words, the list of Delves'
+// sentence, the More menu's item and the dialog they open, with the reason and
+// what to do, and the dialog's words for off. The stand-in Tailscale is signed
+// out, as a person's can be, or slow to serve; its names are made up.
 
 const SIGNED_OUT = 'This computer is not signed in to a tailnet. Sign in with tailscale up.';
 
@@ -55,12 +55,6 @@ test('a page says plainly why diff delver is not on the tailnet, and opens the s
 		await expect(dialog).toContainText(SIGNED_OUT);
 
 		// While it is open, what the page reads on coming back is what the dialog says.
-		await page.route('**/api/tailnet', (route) => route.fulfill({ json: { kind: 'starting' } }));
-		await comeBack(page);
-		await expect(dialog).toContainText(
-			'diff delver is starting to serve on your tailnet. Try again in a moment.'
-		);
-		await page.unroute('**/api/tailnet');
 		await page.route('**/api/tailnet', (route) => route.fulfill({ json: { kind: 'off' } }));
 		await comeBack(page);
 		await expect(dialog).toContainText(
@@ -93,6 +87,50 @@ test('a page says plainly why diff delver is not on the tailnet, and opens the s
 		await expect(page.getByRole('banner').locator('.named')).toBeHidden();
 		await header.click();
 		await expect(dialog).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+test('a page says diff delver is starting on the tailnet, and gives the address once it serves, without the person coming back', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const repo = await world.repository('feature-branch');
+		const opened = await world.command([], repo);
+		await page.goto(opened.address);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			'discounts compared with main'
+		);
+		const bar = page.getByRole('banner');
+		await expect(bar.getByRole('button', { name: /tailnet/ })).toHaveCount(0);
+
+		// Tailscale takes a few seconds to serve: the command waits, and the daemon says it is starting.
+		await world.setTailscale({ serveSlowMs: 3_000 });
+		const turning = world.command(['--tailscale'], repo);
+		await expect.poll(() => world.daemon.tailnet.state().kind).toBe('starting');
+		await comeBack(page);
+		const starting = bar.getByRole('button', { name: 'Starting on your tailnet…', exact: true });
+		await expect(starting).toHaveAttribute(
+			'title',
+			'diff delver is starting to serve on your tailnet.'
+		);
+		await page.getByRole('button', { name: 'More', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Starting on your tailnet…' }).click();
+		const dialog = page.getByRole('dialog', { name: 'Starting on your tailnet…' });
+		await expect(dialog).toContainText(
+			'diff delver is starting to serve on your tailnet. This page’s address there shows here once it serves.'
+		);
+		await expect(dialog.getByRole('button', { name: 'Copy the address' })).toHaveCount(0);
+
+		// Once it serves, the page has asked again on its own: the dialog gives the address.
+		const serving = page.getByRole('dialog', { name: 'Open on another device' });
+		await expect(serving).toContainText('https://', { timeout: 15_000 });
+		await expect(serving.getByRole('button', { name: 'Copy the address' })).toBeVisible();
+		expect((await turning).output).toContain('diff delver is on your tailnet too');
+		await page.keyboard.press('Escape');
+		await expect(bar.getByRole('button', { name: 'On your tailnet', exact: true })).toBeVisible();
 	} finally {
 		await world.close();
 	}

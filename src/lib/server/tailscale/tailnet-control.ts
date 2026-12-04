@@ -447,7 +447,15 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 						};
 					}
 					const wasOn = on;
-					const served = await serve(signal);
+					// Pages say it is starting while it is turned on; on but not serving, they keep why.
+					if (!wasOn) state = { kind: 'starting' };
+					let served: Result<TailnetAddress, TailscaleProblem>;
+					try {
+						served = await serve(signal);
+					} finally {
+						// A start that did not serve leaves it off, as it was.
+						if (!on && state.kind === 'starting' && serving === undefined) state = { kind: 'off' };
+					}
 					if (cutShort(signal)) {
 						// Turned off, or stopping, meanwhile: that undoes whatever this did.
 						return {

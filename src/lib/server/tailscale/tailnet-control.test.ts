@@ -434,6 +434,38 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(await remembered(data)).toEqual({ on: false });
 	});
 
+	it('says it is starting, to pages and the command, while a daemon started with it on starts to serve, and where once it serves', async () => {
+		const { data, standIn, start } = await world();
+		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
+		await standIn.set({ serveSlowMs: 1_000 });
+		const daemon = await start();
+		const client = clientOf(daemon);
+		expect(value(await client.tailnetState())).toEqual({ kind: 'starting' });
+		await expect
+			.poll(async () => value(await client.tailnetState()), { timeout: 10_000 })
+			.toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
+	});
+
+	it('says it is starting while the command turns it on, and off again when that does not serve', async () => {
+		const { standIn, start } = await world();
+		await standIn.set({ serveSlowMs: 60_000 });
+		const daemon = await start();
+		const client = clientOf(daemon);
+		const turning = client.changeTailnet(true);
+		await expect.poll(async () => value(await client.tailnetState())).toEqual({ kind: 'starting' });
+		value(await client.changeTailnet(false));
+		expect(value(await turning)).toMatchObject({ kind: 'refused', stillOn: false });
+		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
+
+		// Refused by Tailscale, it is off again, not starting.
+		await standIn.set({ serveSlowMs: 0, backendState: 'NeedsLogin' });
+		expect(value(await client.changeTailnet(true))).toMatchObject({
+			kind: 'refused',
+			stillOn: false
+		});
+		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
+	});
+
 	it('turns off at once while a start hangs, serving nothing', async () => {
 		const { data, standIn, start } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
