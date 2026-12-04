@@ -1035,7 +1035,9 @@ export const ColoursQuerySchema = z.object({
 	path: escapedPath,
 	old: spansInQuery.default([]),
 	new: spansInQuery.default([]),
-	exact: z.literal('1').optional()
+	exact: z.literal('1').optional(),
+	/** In the changes since (DESIGN 6.5): the old side is the file's earlier code, from then. */
+	compare: sinceStartText.optional()
 });
 export type ColoursQuery = z.output<typeof ColoursQuerySchema>;
 

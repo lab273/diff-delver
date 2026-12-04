@@ -496,6 +496,7 @@ export class ApiClient {
 			new: writeSpans(colours.new)
 		});
 		if (colours.exact !== undefined) query.set('exact', colours.exact);
+		if (colours.compare !== undefined) query.set('compare', sinceStartText(colours.compare));
 		return this.#call('GET', `/api/diffs/${id}/colours?${query.toString()}`, ColoursSchema);
 	}
 

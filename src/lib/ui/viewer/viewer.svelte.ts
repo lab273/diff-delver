@@ -1085,12 +1085,8 @@ export class Viewer {
 		if (!this.colouring || state?.lines.kind !== 'loaded' || state.lines.sizes !== null) return;
 		if (!couldBeColoured(state.part.path)) return;
 		const shown = shownLineNumbers(state.lines.blocks);
-		// In the changes since, the old side is the earlier code, whose colours are no version's lines.
-		const { old, new: now } = this.#askedColours.ask(
-			at,
-			this.since === undefined ? shown.old : [],
-			shown.new
-		);
+		// In the changes since, the old side is the earlier code, coloured from the comparison's file.
+		const { old, new: now } = this.#askedColours.ask(at, shown.old, shown.new);
 		if (old.length === 0 && now.length === 0) return;
 		state.colouring += 1;
 		try {
@@ -1102,7 +1098,8 @@ export class Viewer {
 					version: this.version,
 					path: state.part.path,
 					old: spansOf(old.map(lineNumberOf)),
-					new: spansOf(now.map(lineNumberOf))
+					new: spansOf(now.map(lineNumberOf)),
+					...(this.since === undefined ? {} : { compare: this.since })
 				});
 			} finally {
 				release();

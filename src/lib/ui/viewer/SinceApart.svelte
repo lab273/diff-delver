@@ -96,7 +96,10 @@
 			{#if hunks.length === 0}
 				<p class="muted note">It has no lines to show.</p>
 			{:else}
-				<table class="lines" aria-label="Lines of {shownPath(file.path)}, as it was and is now">
+				<table
+					class="lines read-only-lines"
+					aria-label="Lines of {shownPath(file.path)}, as it was and is now"
+				>
 					<colgroup>
 						<col class="number-column" />
 						<col class="number-column" />
@@ -201,71 +204,5 @@
 
 	.fold {
 		margin-bottom: var(--space-8);
-	}
-
-	.lines {
-		width: 100%;
-		border-collapse: collapse;
-		table-layout: fixed;
-		font-family: var(--font-code);
-		font-size: var(--size-code);
-		line-height: var(--line-code);
-	}
-
-	.number-column {
-		width: 3.5rem;
-	}
-
-	.marker-column {
-		width: 1.5rem;
-	}
-
-	td {
-		padding: 0;
-		vertical-align: top;
-	}
-
-	.number {
-		padding: 0 var(--space-8);
-		text-align: right;
-		color: var(--color-muted);
-		user-select: none;
-	}
-
-	.marker {
-		text-align: center;
-		user-select: none;
-	}
-
-	.code {
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		tab-size: 4;
-		padding-right: var(--space-12);
-	}
-
-	.added {
-		background: var(--color-diff-added);
-	}
-
-	.added .number,
-	.added .marker {
-		background: var(--color-diff-added-gutter);
-		color: var(--color-text);
-	}
-
-	.deleted {
-		background: var(--color-diff-removed);
-	}
-
-	.deleted .number,
-	.deleted .marker {
-		background: var(--color-diff-removed-gutter);
-		color: var(--color-text);
-	}
-
-	.gap td {
-		height: var(--space-8);
-		background: var(--color-subtle);
 	}
 </style>

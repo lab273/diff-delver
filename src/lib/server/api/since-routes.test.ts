@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeApiError } from '#lib/api/client.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
+import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -176,6 +177,18 @@ describe('the changes since routes', () => {
 		const read = value(await browser.readSincePart(id, query, from(1)));
 		expect(read.nothingToTick).toBe(0);
 		expect(read.blocks.map((b) => b.kind)).toEqual(['hidden', 'hunk', 'hidden']);
+
+		// The earlier side is coloured from the comparison's file, by its own line numbers.
+		const colours = value(
+			await browser.readColours(id, {
+				version: revision(2),
+				path: part.path,
+				old: [{ first: value(parseLineNumber(15)), last: value(parseLineNumber(15)) }],
+				new: [],
+				compare: from(1)
+			})
+		);
+		expect(colours.old).toMatchObject({ kind: 'coloured', lines: [{ number: 15 }] });
 
 		const marked = value(
 			await browser.markReviewed(id, {

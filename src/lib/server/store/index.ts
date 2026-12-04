@@ -64,6 +64,7 @@ export {
 	grepSnapshot,
 	listSnapshotPaths,
 	readBlobSizes,
+	readBlobWithin,
 	readSnapshotDiff,
 	readSnapshotFile,
 	readSnapshotFileWithin,

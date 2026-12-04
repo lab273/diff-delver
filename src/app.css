@@ -680,3 +680,70 @@ mark.match.current {
 :is(.lines .code, .reader-code) .code-parameter {
 	color: var(--color-code-parameter);
 }
+
+/* Lines drawn read only, as the changes since draws a file no part holds (SinceApart.svelte). */
+.read-only-lines {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-family: var(--font-code);
+	font-size: var(--size-code);
+	line-height: var(--line-code);
+}
+
+.read-only-lines .number-column {
+	width: 3.5rem;
+}
+
+.read-only-lines .marker-column {
+	width: 1.5rem;
+}
+
+.read-only-lines td {
+	padding: 0;
+	vertical-align: top;
+}
+
+.read-only-lines .number {
+	padding: 0 var(--space-8);
+	text-align: right;
+	color: var(--color-muted);
+	user-select: none;
+}
+
+.read-only-lines .marker {
+	text-align: center;
+	user-select: none;
+}
+
+.read-only-lines .code {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	tab-size: 4;
+	padding-right: var(--space-12);
+}
+
+.read-only-lines .added {
+	background: var(--color-diff-added);
+}
+
+.read-only-lines .added .number,
+.read-only-lines .added .marker {
+	background: var(--color-diff-added-gutter);
+	color: var(--color-text);
+}
+
+.read-only-lines .deleted {
+	background: var(--color-diff-removed);
+}
+
+.read-only-lines .deleted .number,
+.read-only-lines .deleted .marker {
+	background: var(--color-diff-removed-gutter);
+	color: var(--color-text);
+}
+
+.read-only-lines .gap td {
+	height: var(--space-8);
+	background: var(--color-subtle);
+}

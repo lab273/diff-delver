@@ -265,6 +265,39 @@ export function readBlobSizes(
 	});
 }
 
+/** A blob read by its id: its bytes, too large to read, or not in the store. */
+export type BlobWithin =
+	| { readonly kind: 'read'; readonly bytes: Uint8Array; readonly size: ByteSize }
+	| { readonly kind: 'large'; readonly size: ByteSize }
+	| { readonly kind: 'missing' };
+
+/**
+ * A blob of the snapshot's store by its id, with its bytes when it is at most
+ * `maxBytes`: a larger one is `large` from its size alone, and one the store
+ * no longer has, as a merged tree's once collection took it, `missing`.
+ */
+export function readBlobWithin(
+	snapshot: Snapshot,
+	blob: BlobId,
+	maxBytes: ByteSize
+): Promise<Result<BlobWithin, StoreError>> {
+	return reading(snapshot, async (): Promise<Result<BlobWithin, StoreError>> => {
+		const checked = await runGit({
+			cwd: snapshot.store.dir,
+			args: ['cat-file', '--batch-check=%(objecttype) %(objectsize)'],
+			input: `${blob}\n`
+		});
+		if (!checked.ok) return checked;
+		const [type, sizeText] = checked.value.stdout.toString('latin1').trim().split(' ');
+		const size = parseByteSize(Number(sizeText));
+		if (type !== 'blob' || !size.ok) return ok({ kind: 'missing' });
+		if (size.value > maxBytes) return ok({ kind: 'large', size: size.value });
+		const content = await runGit({ cwd: snapshot.store.dir, args: ['cat-file', 'blob', blob] });
+		if (!content.ok) return content;
+		return ok({ kind: 'read', bytes: new Uint8Array(content.value.stdout), size: size.value });
+	});
+}
+
 /** A file of one side of the snapshot by path, with its bytes. */
 export function readSnapshotFile(
 	snapshot: Snapshot,

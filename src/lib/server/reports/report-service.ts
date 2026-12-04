@@ -90,7 +90,11 @@ import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { languageOf } from '#lib/core/highlight/language.ts';
 import { linesOf, looksBinary } from '#lib/core/file-text.ts';
-import { ColourCache, type PlainReason } from '#lib/server/highlight/file-colours.ts';
+import {
+	ColourCache,
+	type FileColours,
+	type PlainReason
+} from '#lib/server/highlight/file-colours.ts';
 import { DEFAULT_SETTINGS, type SettingChange, type ViewSettings } from '#lib/core/settings.ts';
 import { readSettings, writeSetting } from '../db/tables/settings.ts';
 import { initialState, type AssignmentState } from '#lib/core/diff/state.ts';
@@ -454,6 +458,7 @@ import {
 	readBlobSizes,
 	readSnapshotDiff,
 	readSnapshotFile,
+	readBlobWithin,
 	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
@@ -5086,13 +5091,17 @@ export class ReportService {
 	 * its old file, in that file's language. A side the file does not have, or
 	 * that no line was asked of, is undefined; a path not in the diff is
 	 * `FileNotInDiff` unless the caller asks for the exact path on both sides.
+	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
+	 * earlier code, the comparison's old tree, coloured from its blob; it is
+	 * left plain when that tree's blob is gone, as a merged tree's may be.
 	 */
 	async readColours(
 		id: ReportId,
 		version: RevisionNumber,
 		path: RepoPath,
 		wanted: Readonly<Record<Side, readonly LineSpan[]>>,
-		exact = false
+		exact = false,
+		since?: SinceStart
 	): Promise<Result<PartColours, ReportError>> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
@@ -5101,7 +5110,41 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const inDiff = diff.byPath.get(path);
 		if (!exact && inDiff === undefined) return err({ kind: 'FileNotInDiff', path });
+		const pick = (colours: FileColours, spans: readonly LineSpan[]): SideColours => {
+			if (colours.kind === 'plain') return colours;
+			const found: { readonly number: LineNumber; readonly runs: readonly ColourRun[] }[] = [];
+			for (const span of spans) {
+				for (let n: number = span.first; n <= span.last; n += 1) {
+					const runs = colours.lines.line(lineNumberOf(n));
+					if (runs === undefined) break;
+					if (runs.length > 0) found.push({ number: lineNumberOf(n), runs });
+				}
+			}
+			return { kind: 'coloured', lines: found };
+		};
+		const earlier = async (): Promise<Result<SideColours | undefined, ReportError>> => {
+			if (since === undefined || wanted.old.length === 0) return ok(undefined);
+			const compared = await this.#compare(id, version, since);
+			if (!compared.ok) return compared;
+			const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+			const before = file?.change.old;
+			if (before === undefined) return ok(undefined);
+			const read = await readBlobWithin(snapshot, before.blob, MOST_BYTES_TO_COLOUR);
+			if (!read.ok) return read;
+			if (read.value.kind === 'missing') return ok(undefined);
+			if (read.value.kind === 'large') return ok({ kind: 'plain', reason: 'large' });
+			if (looksBinary(read.value.bytes)) return ok({ kind: 'plain', reason: 'binary' });
+			const lines = linesOf(read.value.bytes);
+			const colours = await this.#colours.colours(
+				before.blob,
+				languageOf(before.path, lines[0]),
+				read.value.size,
+				lines
+			);
+			return ok(pick(colours, wanted.old));
+		};
 		const side = async (which: Side): Promise<Result<SideColours | undefined, ReportError>> => {
+			if (which === 'old' && since !== undefined) return earlier();
 			const spans = wanted[which];
 			const at = exact ? path : inDiff?.file[which]?.path;
 			if (spans.length === 0 || at === undefined) return ok(undefined);
@@ -5125,16 +5168,7 @@ export class ReportService {
 				file.value.size,
 				lines
 			);
-			if (colours.kind === 'plain') return ok(colours);
-			const found: { readonly number: LineNumber; readonly runs: readonly ColourRun[] }[] = [];
-			for (const span of spans) {
-				for (let n: number = span.first; n <= span.last; n += 1) {
-					const runs = colours.lines.line(lineNumberOf(n));
-					if (runs === undefined) break;
-					if (runs.length > 0) found.push({ number: lineNumberOf(n), runs });
-				}
-			}
-			return ok({ kind: 'coloured', lines: found });
+			return ok(pick(colours, spans));
 		};
 		const old = await side('old');
 		if (!old.ok) return old;
