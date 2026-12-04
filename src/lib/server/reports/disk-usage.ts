@@ -8,9 +8,8 @@
  * `core/disk-usage/delve-sizes.ts`); a pull request's kept downloads, which
  * are its alone, add their packs' sizes to its own figure, and may hold some
  * of what its snapshots reach, so its figure may be a little high. The
- * figures, the store's size and the
- * database's are kept in the database, so the list and the Storage page read
- * nothing else. Nothing waits for it: until a Delve is measured, nothing is
+ * figures, the store's size and the database's are kept in the database, so
+ * the list and the Storage page read nothing else. Nothing waits for it: until a Delve is measured, nothing is
  * said of its size. The rows of the database are not counted; they are small.
  */
 import { stat } from 'node:fs/promises';

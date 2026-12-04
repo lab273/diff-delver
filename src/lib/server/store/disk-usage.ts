@@ -1,9 +1,9 @@
 /**
  * What a store's objects take on disk (DESIGN 9.1): each Delve's figures,
  * from the objects its snapshots reach and their sizes on disk, and the
- * store's whole size. Each holds the store shared, so a collection waits for
- * it, and stops git when `stop` fires; between the two the store may be
- * collected, which only makes an estimate a little off.
+ * store's whole size. Each git call holds the store shared, so a collection
+ * waits for it, and stops git when `stop` fires; between two calls the store
+ * may be collected, which only makes an estimate a little off.
  */
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import {
@@ -40,7 +40,9 @@ const zero = NO_DISK_USAGE.own;
  * against another is the delta's size. A snapshot gone meanwhile reaches
  * nothing, and an object missing from the store counts nothing, so one
  * damaged object never stops the rest being measured. The store is held
- * shared throughout, so it is not collected between the calls.
+ * shared for each call alone, not between them, so a collection, and every
+ * read queued behind it, waits for one call at most, never for the whole
+ * measurement; an object collected meanwhile only counts nothing.
  */
 export function delveDiskUsage<Delve>(
 	store: Store,
@@ -50,26 +52,29 @@ export function delveDiskUsage<Delve>(
 	const stopWhen = stop === undefined ? {} : { stopWhen: stop };
 	const tipsOf = (snapshots: readonly SnapshotId[]): string =>
 		snapshots.map((id) => `${SNAPSHOT_REFS}${id}\n`).join('');
-	return withStoreLock(store.dir, 'shared', async () => {
+	const held = <T>(work: () => Promise<T>): Promise<T> => withStoreLock(store.dir, 'shared', work);
+	return (async () => {
 		const [only, ...others] = snapshotsOf;
 		if (only === undefined) return ok(new Map());
 		if (others.length === 0) {
 			const [delve, snapshots] = only;
 			if (snapshots.length === 0) return ok(new Map([[delve, NO_DISK_USAGE]]));
-			const measured = await runGitText({
-				cwd: store.dir,
-				args: [
-					'rev-list',
-					'--objects',
-					'--no-walk',
-					'--disk-usage',
-					'--ignore-missing',
-					'--missing=allow-any',
-					'--stdin'
-				],
-				input: tipsOf(snapshots),
-				...stopWhen
-			});
+			const measured = await held(() =>
+				runGitText({
+					cwd: store.dir,
+					args: [
+						'rev-list',
+						'--objects',
+						'--no-walk',
+						'--disk-usage',
+						'--ignore-missing',
+						'--missing=allow-any',
+						'--stdin'
+					],
+					input: tipsOf(snapshots),
+					...stopWhen
+				})
+			);
 			if (!measured.ok) return measured;
 			const size = bytes(store, Number(measured.value.trim()), 'its objects');
 			return size.ok ? ok(new Map([[delve, { own: size.value, shared: zero }]])) : size;
@@ -79,62 +84,65 @@ export function delveDiskUsage<Delve>(
 			if (snapshots.length === 0) continue;
 			const lines = new LineReader();
 			let unreadable: string | undefined;
-			const listed = await runGit({
+			const listed = await held(() =>
+				runGit({
+					cwd: store.dir,
+					args: [
+						'rev-list',
+						'--objects',
+						'--no-object-names',
+						'--no-walk',
+						'--ignore-missing',
+						'--missing=allow-any',
+						'--stdin'
+					],
+					input: tipsOf(snapshots),
+					discardOutput: true,
+					enough: (chunk) => {
+						lines.read(chunk, (line) => {
+							const id = parseObjectId(line);
+							if (id.ok) reach.reaches(delve, id.value);
+							else unreadable ??= line;
+						});
+						return false;
+					},
+					...stopWhen
+				})
+			);
+			if (!listed.ok) return listed;
+			lines.end((line) => (unreadable ??= line));
+			if (unreadable !== undefined) return damaged(store, `an object listed as ${unreadable}`);
+		}
+		const ids = [...reach.objects()];
+		if (ids.length === 0) return ok(reach.figures());
+		const lines = new LineReader();
+		let unreadable: string | undefined;
+		const sized = await held(() =>
+			runGit({
 				cwd: store.dir,
-				args: [
-					'rev-list',
-					'--objects',
-					'--no-object-names',
-					'--no-walk',
-					'--ignore-missing',
-					'--missing=allow-any',
-					'--stdin'
-				],
-				input: tipsOf(snapshots),
+				args: ['cat-file', '--batch-check=%(objectname) %(objectsize:disk)', '--buffer'],
+				input: `${ids.join('\n')}\n`,
 				discardOutput: true,
 				enough: (chunk) => {
 					lines.read(chunk, (line) => {
-						const id = parseObjectId(line);
-						if (id.ok) reach.reaches(delve, id.value);
+						const [name = '', size = ''] = line.split(' ');
+						// An object missing from the store is said as `<id> missing`, and counts nothing.
+						if (size === 'missing') return;
+						const id = parseObjectId(name);
+						const onDisk = parseByteSize(Number(size));
+						if (id.ok && size !== '' && onDisk.ok) reach.count(id.value, onDisk.value);
 						else unreadable ??= line;
 					});
 					return false;
 				},
 				...stopWhen
-			});
-			if (!listed.ok) return listed;
-			lines.end((line) => (unreadable ??= line));
-			if (unreadable !== undefined) return damaged(store, `an object listed as ${unreadable}`);
-		}
-		const ids: string[] = [];
-		for (const id of reach.objects()) ids.push(`${id}\n`);
-		if (ids.length === 0) return ok(reach.figures());
-		const lines = new LineReader();
-		let unreadable: string | undefined;
-		const sized = await runGit({
-			cwd: store.dir,
-			args: ['cat-file', '--batch-check=%(objectname) %(objectsize:disk)', '--buffer'],
-			input: ids.join(''),
-			discardOutput: true,
-			enough: (chunk) => {
-				lines.read(chunk, (line) => {
-					const [name = '', size = ''] = line.split(' ');
-					// An object missing from the store is said as `<id> missing`, and counts nothing.
-					if (size === 'missing') return;
-					const id = parseObjectId(name);
-					const onDisk = parseByteSize(Number(size));
-					if (id.ok && size !== '' && onDisk.ok) reach.count(id.value, onDisk.value);
-					else unreadable ??= line;
-				});
-				return false;
-			},
-			...stopWhen
-		});
+			})
+		);
 		if (!sized.ok) return sized;
 		lines.end((line) => (unreadable ??= line));
 		if (unreadable !== undefined) return damaged(store, `a size given as ${unreadable}`);
 		return ok(reach.figures());
-	});
+	})();
 }
 
 /**
