@@ -218,10 +218,13 @@ function runsOf(tokens: readonly ThemedToken[], lineStart: number): readonly Col
  * The colours of a whole file's lines, in `language`: for each line, its runs
  * of colour in order. A carriage return at the end of a line is left out of
  * what is coloured, so a file with CRLF endings is coloured as any other.
+ * `beforeSlice` hears when each slice is about to be coloured, so the worker
+ * can say which file it is on should a slice never end.
  */
 export async function colourLines(
 	lines: readonly LineText[],
-	language: Language
+	language: Language,
+	beforeSlice?: () => void
 ): Promise<readonly (readonly ColourRun[])[]> {
 	const shiki = await highlighter();
 	// Each list ends with the language itself, after the grammars it embeds.
@@ -232,6 +235,7 @@ export async function colourLines(
 	let size = FIRST_SLICE_LINES;
 	for (let first = 0; first < lines.length;) {
 		if (first > 0) await nextTurn();
+		beforeSlice?.();
 		const started = performance.now();
 		const slice = lines
 			.slice(first, first + sliceLength(lines, first, size))

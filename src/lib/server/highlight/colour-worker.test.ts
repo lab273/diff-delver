@@ -2,7 +2,9 @@
  * Colouring off the daemon's thread (`colour-worker.ts`): the first C++ file,
  * whose grammar takes half a second to prepare, holds up no other request; a
  * worker that ends, or keeps a file past the time limit, is started again,
- * and what it had is answered, never left waiting; one that cannot start is
+ * and what it had is answered, never left waiting; a file kept past the time
+ * limit is shown plain from then on, never sent to a worker again, while one
+ * whose worker ended for another reason is tried again; one that cannot start is
  * given up on; a message the worker cannot read does not end it; and the
  * built worker colours as the sources do.
  */
@@ -11,6 +13,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
+import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { ensureBuild } from '../../../../tests/support/build.ts';
@@ -21,9 +25,12 @@ import {
 	MOST_FAILED_STARTS,
 	MOST_WAITING,
 	type ColourFailure,
+	type Colour,
 	type ColourWorkerOptions
 } from './colour-worker.ts';
+import { ColourCache } from './file-colours.ts';
 import { colourLines } from './highlighter.ts';
+import { ColourReplySchema } from './worker-messages.ts';
 import { PackedColours } from './packed-colours.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
@@ -66,6 +73,35 @@ function unavailable(result: Result<PackedColours, ColourFailure>): string {
 	if (result.ok || result.error.kind !== 'unavailable') throw new Error('not unavailable');
 	return result.error.why;
 }
+
+/** A blob id of its own for each file a test colours through the cache. */
+function blob(n: number): BlobId {
+	const parsed = parseBlobId(n.toString(16).padStart(40, '0'));
+	if (!parsed.ok) throw new Error('not a blob id');
+	return parsed.value;
+}
+
+/** The cache over a worker, as the daemon has it, counting the files it sends to the worker. */
+function cacheOver(
+	colours: ColourWorker,
+	log: (line: string) => void
+): {
+	cache: ColourCache;
+	sent: () => number;
+} {
+	let sent = 0;
+	const counted: Colour = (lines, language) => {
+		sent += 1;
+		return colours.colour(lines, language);
+	};
+	return { cache: new ColourCache(counted, log), sent: () => sent };
+}
+
+const SMALL = (() => {
+	const parsed = parseByteSize(16);
+	if (!parsed.ok) throw new Error('not a size');
+	return parsed.value;
+})();
 
 afterEach(async () => {
 	await Promise.all(workers.splice(0).map((w) => w.close()));
@@ -132,15 +168,58 @@ describe('colouring off the daemon’s thread', () => {
 		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000 }, (line) => logged.push(line));
 		const before = coloured(await colours.colour(linesOf('const a = 1;'), 'typescript'));
 		// The worker takes four at once; the hanging file is answered by nothing after it, and the fifth waits.
-		const sent = [
-			colours.colour(linesOf('hang'), 'typescript'),
-			...Array.from({ length: 3 }, () => colours.colour(linesOf('const b = 2;'), 'typescript'))
-		];
+		const hang = colours.colour(linesOf('hang'), 'typescript');
+		const others = Array.from({ length: 3 }, () =>
+			colours.colour(linesOf('const b = 2;'), 'typescript')
+		);
 		const waiting = colours.colour(linesOf('const a = 1;'), 'typescript');
-		for (const result of await Promise.all(sent)) expect(unavailable(result)).toBe('ended');
+		// The file it was on is its own failure; the others it had are not theirs.
+		expect(await hang).toEqual({ ok: false, error: { kind: 'too-long', seconds: 1 } });
+		for (const result of await Promise.all(others)) expect(unavailable(result)).toBe('ended');
 		// A new worker was started for the file still waiting.
 		expect(coloured(await waiting).line(lineNumberOf(1))).toEqual(before.line(lineNumberOf(1)));
 		expect(logged.some((line) => line.includes('longer than 1 second'))).toBe(true);
+	});
+
+	it('shows a file kept past the time limit plain from then on, sending it to no worker', async () => {
+		const logged: string[] = [];
+		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000 }, (line) => logged.push(line));
+		const { cache, sent } = cacheOver(colours, (line) => logged.push(line));
+		const hang = linesOf('hang');
+		expect(await cache.colours(blob(1), 'typescript', SMALL, hang)).toEqual({
+			kind: 'plain',
+			reason: 'failed'
+		});
+		expect(sent()).toBe(1);
+		expect(logged.filter((line) => line.startsWith(`Could not colour ${blob(1)}`))).toHaveLength(1);
+		const said = logged.length;
+		// Answered at once: no worker started, none ended, nothing more said.
+		expect(await cache.colours(blob(1), 'typescript', SMALL, hang)).toEqual({
+			kind: 'plain',
+			reason: 'failed'
+		});
+		expect(sent()).toBe(1);
+		expect(logged).toHaveLength(said);
+		// Other files are still coloured.
+		const other = await cache.colours(blob(2), 'typescript', SMALL, linesOf('const a = 1;'));
+		expect(other.kind).toBe('coloured');
+	});
+
+	it('tries a file again when its worker ended for another reason', async () => {
+		const logged: string[] = [];
+		const colours = worker({ file: MISBEHAVING }, (line) => logged.push(line));
+		const { cache, sent } = cacheOver(colours, (line) => logged.push(line));
+		const die = linesOf('die');
+		for (let tries = 1; tries <= 2; tries += 1) {
+			expect(await cache.colours(blob(3), 'typescript', SMALL, die)).toEqual({
+				kind: 'plain',
+				reason: 'failed'
+			});
+			expect(sent()).toBe(tries);
+		}
+		expect(logged.filter((line) => line.startsWith('The highlighting worker ended'))).toHaveLength(
+			2
+		);
 	});
 
 	it('gives up on a worker that cannot start, saying so once', async () => {
@@ -190,8 +269,9 @@ describe('colouring off the daemon’s thread', () => {
 			const answers: unknown[] = [];
 			const twoAnswers = new Promise<void>((resolve) => {
 				thread.on('message', (message: unknown) => {
-					// Its word that it is ready aside.
-					if (typeof message === 'object' && message !== null && 'id' in message) {
+					// Its word that it is ready, and which file it is on, aside.
+					const reply = ColourReplySchema.safeParse(message);
+					if (reply.success && reply.data.kind !== 'ready' && reply.data.kind !== 'colouring') {
 						answers.push(message);
 						if (answers.length === 2) resolve();
 					}

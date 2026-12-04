@@ -13,6 +13,12 @@
  * are kept. Besides those, what the cache holds is the files being coloured,
  * `MOST_AT_ONCE` with the worker and at most `MOST_WAITING` waiting for it,
  * each as its lines until it is done.
+ *
+ * A file the worker kept past its time limit (`too-long`) is remembered apart,
+ * as shown plain for the daemon's life, so it never costs that long again or
+ * ends the worker over the other files it has; at most `MOST_TOO_LONG_KEPT`
+ * of them, the oldest forgotten first. A file not coloured because the worker
+ * was unavailable is not remembered, and is coloured when next asked for.
  */
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
@@ -49,6 +55,9 @@ export type FileColours =
  */
 export const MOST_BYTES_KEPT = 64 * 1024 * 1024;
 
+/** How many files that took the worker too long are remembered as plain. */
+export const MOST_TOO_LONG_KEPT = 64;
+
 /** What keeping one file costs besides its colours, counted so that many small files are bounded too. */
 const BYTES_PER_FILE = 512;
 
@@ -56,6 +65,8 @@ export class ColourCache {
 	/** By blob and language, oldest first; a colouring under way is kept as its promise. */
 	readonly #kept = new Map<string, { colours: Promise<FileColours>; bytes: number }>();
 	#bytes = 0;
+	/** The files that took the worker too long, by blob and language, oldest first. */
+	readonly #tooLong = new Set<string>();
 	readonly #log: (line: string) => void;
 	readonly #colour: Colour;
 	readonly #most: number;
@@ -86,6 +97,7 @@ export class ColourCache {
 		const tooMuch = tooMuchToColour(size, lineCountOf(lines.length));
 		if (tooMuch !== undefined) return Promise.resolve({ kind: 'plain', reason: tooMuch });
 		const key = `${blob}\u0000${language}`;
+		if (this.#tooLong.has(key)) return Promise.resolve({ kind: 'plain', reason: 'failed' });
 		const found = this.#kept.get(key);
 		if (found !== undefined) {
 			// Used again: now the newest.
@@ -103,6 +115,8 @@ export class ColourCache {
 				}
 				// Not the file's fault: coloured again when next asked for.
 				if (failure.kind === 'unavailable' && kept?.colours === colours) this.#kept.delete(key);
+				// The file's own, and costly to try: plain from now on, remembered apart.
+				if (failure.kind === 'too-long') this.#rememberTooLong(key, kept?.colours === colours);
 				return { kind: 'plain', reason: 'failed' };
 			}
 			// Counted once it is done, if it is still kept.
@@ -115,6 +129,16 @@ export class ColourCache {
 		});
 		this.#kept.set(key, { colours, bytes: 0 });
 		return colours;
+	}
+
+	/** Remembers a file as too long to colour, forgetting the oldest past the most; `kept` takes it out of the colours kept. */
+	#rememberTooLong(key: string, kept: boolean): void {
+		if (kept) this.#kept.delete(key);
+		this.#tooLong.add(key);
+		for (const oldest of this.#tooLong) {
+			if (this.#tooLong.size <= MOST_TOO_LONG_KEPT) break;
+			this.#tooLong.delete(oldest);
+		}
 	}
 
 	/** Lets go of the files coloured longest ago until no more than the most is kept, `keep` aside. */

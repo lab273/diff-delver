@@ -15,7 +15,10 @@
  * when it was ready, its highlighter made, if the file came before), as
  * when a grammar's pattern backtracks without end on some line, when it is
  * ended, the files it had are answered as unavailable, never left waiting,
- * and a new worker is started for those still waiting and for the next.
+ * and a new worker is started for those still waiting and for the next. A
+ * file the worker kept past the time limit is answered as `too-long` instead:
+ * the one it last said it was colouring, or, when it said nothing of the files
+ * it has, the one file it had, if it had only one.
  * A worker that ends `MOST_FAILED_STARTS` times in a row before it says it
  * is ready, as from an incomplete install, is not started again until the
  * daemon is: colouring is off, said once in the log, and files are shown
@@ -54,10 +57,12 @@ export const HIGHLIGHT_WORKER: URL = new URL(workerFile, import.meta.url);
 
 /**
  * Why a file was not coloured. `unavailable` has nothing to do with the file:
- * the worker ended while it had it (`ended`, a time limit passed among those
- * reasons), was stopped (`closed`), had too much waiting (`busy`) or could not
- * be started (`off`), and the file is coloured when next asked for.
- * `failed` is the file's own: colouring it went wrong.
+ * the worker ended while it had it (`ended`, as when another file kept it past
+ * the time limit), was stopped (`closed`), had too much waiting (`busy`) or
+ * could not be started (`off`), and the file is coloured when next asked for.
+ * `failed` is the file's own: colouring it went wrong. `too-long` is the
+ * file's own too: the worker was ended for keeping it past the time limit, so
+ * asking again would cost as long again.
  */
 export type ColourFailure =
 	| {
@@ -65,13 +70,21 @@ export type ColourFailure =
 			readonly why: 'ended' | 'closed' | 'busy' | 'off';
 			readonly detail?: string;
 	  }
-	| { readonly kind: 'failed'; readonly why: string };
+	| { readonly kind: 'failed'; readonly why: string }
+	| { readonly kind: 'too-long'; readonly seconds: number };
+
+/** A number of seconds in words. */
+function inSeconds(seconds: number): string {
+	return `${String(seconds)} ${seconds === 1 ? 'second' : 'seconds'}`;
+}
 
 /** A colour failure in words, for the log. */
 export function describeColourFailure(failure: ColourFailure): string {
 	switch (failure.kind) {
 		case 'failed':
 			return failure.why;
+		case 'too-long':
+			return `The highlighting worker took longer than ${inSeconds(failure.seconds)} over it`;
 		case 'unavailable': {
 			const what = {
 				ended: 'The highlighting worker ended while colouring it',
@@ -124,6 +137,8 @@ export class ColourWorker {
 	#worker: Worker | undefined;
 	/** Whether the running worker has said it is ready. */
 	#ready = false;
+	/** The file the running worker last said it was colouring, by request id. */
+	#colouring: number | undefined;
 	/** Starts in a row that ended before the worker was ready. */
 	#failedStarts = 0;
 	/** Set once colouring is off, the worker never started again. */
@@ -222,6 +237,7 @@ export class ColourWorker {
 		const worker = new Worker(this.#file);
 		this.#worker = worker;
 		this.#ready = false;
+		this.#colouring = undefined;
 		worker.on('message', (message: unknown) => {
 			if (this.#worker === worker) this.#received(message, worker);
 		});
@@ -235,14 +251,34 @@ export class ColourWorker {
 		return worker;
 	}
 
-	/** The worker kept a file past the time limit: it is ended, and another started for what waits. */
+	/**
+	 * The worker kept a file past the time limit: it is ended, the file it was
+	 * on answered as too long, if it is known, and another started for what waits.
+	 */
 	#tooLong(worker: Worker): void {
 		if (this.#worker !== worker) return;
 		const limit = this.#timeLimitMs / 1000;
-		const seconds = `${String(limit)} ${limit === 1 ? 'second' : 'seconds'}`;
+		const seconds = inSeconds(limit);
 		this.#log(`The highlighting worker took longer than ${seconds} over a file; ending it.`);
 		void worker.terminate();
+		const culprit = this.#culprit();
+		if (culprit !== undefined) {
+			this.#working.delete(culprit.job.request.id);
+			clearTimeout(culprit.timer);
+			culprit.job.answer(err({ kind: 'too-long', seconds: limit }));
+		}
 		this.#ended(`it took longer than ${seconds}`);
+	}
+
+	/**
+	 * The file the worker is stuck on: the one it last said it was colouring,
+	 * or, if it said nothing of those it has, the one file it has, if only one.
+	 */
+	#culprit(): Working | undefined {
+		const said = this.#colouring === undefined ? undefined : this.#working.get(this.#colouring);
+		if (said !== undefined) return said;
+		const [only, ...others] = this.#working.values();
+		return others.length === 0 ? only : undefined;
 	}
 
 	/** The running worker has ended, or been ended: what it had is answered, and what waits is sent on. */
@@ -282,6 +318,10 @@ export class ColourWorker {
 			}
 		}
 		if (reply.data.kind === 'ready') return;
+		if (reply.data.kind === 'colouring') {
+			this.#colouring = reply.data.id;
+			return;
+		}
 		const working = this.#working.get(reply.data.id);
 		if (working === undefined) return;
 		this.#working.delete(reply.data.id);

@@ -8,7 +8,9 @@
  * `colourLines` does, a slice at a time with other work between slices, so the
  * files it colours at once take turns, and sends their colours back packed, the
  * two arrays moved rather than copied. `colour-worker.ts` starts it, sends it
- * work and starts it again should it end.
+ * work and starts it again should it end. Before each slice of a file other
+ * than the last it says which file it is on, so a slice that never ends is
+ * known to be that file's.
  *
  * In the build it is an entry of its own, `build/cli/highlight-worker.js`,
  * beside the command (`vite.cli.config.ts`); from the sources, as under Vitest
@@ -41,6 +43,17 @@ function say(line: string): void {
 	process.stderr.write(`The highlighting worker: ${line}\n`);
 }
 
+/** The file the worker last said it was colouring. */
+let colouring: number | undefined;
+
+/** Says which file the worker is about to colour a slice of, when it is another than the last. */
+function turningTo(id: number): void {
+	if (colouring === id) return;
+	colouring = id;
+	const turned: ColourReply = { id, kind: 'colouring' };
+	port.postMessage(turned);
+}
+
 /** The reply to a request: its colours, or why it could not be coloured. */
 async function replyTo(message: unknown): Promise<ColourReply | undefined> {
 	const request = ColourRequestSchema.safeParse(message);
@@ -62,7 +75,11 @@ async function replyTo(message: unknown): Promise<ColourReply | undefined> {
 	if (lines === undefined)
 		return { id, kind: 'failed', why: 'A line it was sent holds a line break' };
 	try {
-		const { runs, starts } = PackedColours.of(await colourLines(lines, language)).parts;
+		const { runs, starts } = PackedColours.of(
+			await colourLines(lines, language, () => {
+				turningTo(id);
+			})
+		).parts;
 		return { id, kind: 'coloured', runs, starts };
 	} catch (error) {
 		return { id, kind: 'failed', why: String(error) };
