@@ -41,7 +41,7 @@ import { z } from 'zod';
 import type { StopRequest } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
-import { orderOfDaemon } from '#lib/core/cli/replaced-daemon.ts';
+import { describeKeptReplaced, orderOfDaemon } from '#lib/core/cli/replaced-daemon.ts';
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
 import type { ProcessId } from '#lib/core/process-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -95,9 +95,7 @@ export function describeLaunchError(error: LaunchError): ReviewerMessage {
 				`A different version of diff delver is running (process ${String(error.lock.pid)}) and would not stop. Stop it with diff-delver stop, or end that process, then try again.`
 			);
 		case 'KeptReplaced':
-			return reviewerMessage(
-				`Another diff delver, ${error.version}, kept starting for this data folder while this copy started its own, as when two copies of different versions are run at once. Run one copy of diff delver for the data folder, or stop the other with diff-delver stop, then try again.`
-			);
+			return describeKeptReplaced(error.version);
 	}
 }
 

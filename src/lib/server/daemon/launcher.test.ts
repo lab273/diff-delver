@@ -119,13 +119,22 @@ describe('another copy that keeps starting its own daemon', () => {
 		const lockfile = lockfilePath(dataDirectory);
 		const OLDER = '0.1.0+aaaaaaaaaaaa';
 		let port = 0;
+		// A process of its own to name in the lockfile, never the test's: a stop that fell back to a signal would end it.
+		const stand = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], {
+			stdio: 'ignore'
+		});
+		onTestFinished(() => {
+			stand.kill();
+		});
+		const pid = stand.pid;
+		if (pid === undefined) throw new Error('no process for the stand-in daemon');
 		/** Each time it is asked to stop, it is back at once under a lockfile of its own. */
 		const relock = async (): Promise<void> => {
 			await writeFile(
 				lockfile,
 				JSON.stringify({
 					port,
-					pid: process.pid,
+					pid,
 					token: randomBytes(32).toString('hex'),
 					version: OLDER,
 					startedAt: Date.UTC(2026, 0, 15, 9, 30)
@@ -142,11 +151,12 @@ describe('another copy that keeps starting its own daemon', () => {
 				});
 				return;
 			}
-			response.end(JSON.stringify({ version: OLDER, pid: process.pid }));
+			response.end(JSON.stringify({ version: OLDER, pid }));
 		});
 		await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
 		onTestFinished(() => {
 			other.close();
+			other.closeAllConnections();
 		});
 		const address = other.address();
 		if (address === null || typeof address === 'string') throw new Error('no port');
@@ -159,7 +169,7 @@ describe('another copy that keeps starting its own daemon', () => {
 		expect(stops).toBe(3);
 		if (!launched.ok) {
 			expect(describeLaunchError(launched.error)).toMatch(
-				/^Another diff delver, 0\.1\.0\+aaaaaaaaaaaa, kept starting for this data folder/
+				/^Another diff delver, 0\.1\.0, kept starting for this data folder/
 			);
 		}
 	});

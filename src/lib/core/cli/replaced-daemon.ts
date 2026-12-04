@@ -57,6 +57,16 @@ function shown(version: CodeVersion): string {
 	return releaseOfCodeVersion(version) ?? version;
 }
 
+/**
+ * What the command says when another copy's daemon, of another version, kept
+ * starting for the data folder each time this copy stopped it.
+ */
+export function describeKeptReplaced(running: CodeVersion): ReviewerMessage {
+	return reviewerMessage(
+		`Another diff delver, ${shown(running)}, kept starting for this data folder while this copy started its own, as when two copies of different versions are run at once. Run one copy of diff delver for the data folder, or stop the other with diff-delver stop, then try again.`
+	);
+}
+
 /** What the command says when it uses a newer daemon that is running. */
 export function describeNewerDaemon(
 	running: CodeVersion,

@@ -269,8 +269,6 @@ test.describe('the journey helper says when a target matches several elements', 
 	});
 });
 
-// Lint keeps a journey to the keyboard (scripts/eslint-journey-rules.ts); the
-// page is the app's own, and whatever it does to itself passes a step.
 test.describe('the journey helper says when Tab cannot reach a target', () => {
 	const UNREACHABLE = pageWith(`
 <h1>Unreachable</h1>
@@ -305,6 +303,8 @@ test.describe('the journey helper says when Tab cannot reach a target', () => {
 	});
 });
 
+// Lint keeps a journey to the keyboard (scripts/eslint-journey-rules.ts); the
+// page is the app's own, and whatever it does to itself passes a step.
 test.describe('the journey helper lets the app do what apps do', () => {
 	test('passes a field the app filled in, as Svelte does', async ({ planted }) => {
 		const journey = await planted(

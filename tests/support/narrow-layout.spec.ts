@@ -23,14 +23,21 @@ test('side by side falls back to one column on a narrow window, and comes back w
 		await page.keyboard.press('s');
 		await expect(sideBySide).toBeVisible();
 		await expect(page.getByText('Changes are shown side by side', { exact: false })).toHaveCount(1);
+		const numbers = (table: typeof sideBySide, side: string) =>
+			table.getByRole('button', {
+				name: new RegExp(`^Comment on, flag or ask about line \\d+, ${side}$`)
+			});
+		const before = await numbers(sideBySide, 'before').count();
+		const after = await numbers(sideBySide, 'after').count();
+		expect(before).toBeGreaterThan(0);
+		expect(after).toBeGreaterThan(0);
 
 		await page.setViewportSize({ width: 390, height: 844 });
 		await expect(oneColumn).toBeVisible();
 		await expect(sideBySide).toHaveCount(0);
 		// Each line is still there, with its number, on its own side.
-		await expect(
-			oneColumn.getByRole('button', { name: /^Comment on, flag or ask about line \d+, before$/ })
-		).not.toHaveCount(0);
+		await expect(numbers(oneColumn, 'before')).toHaveCount(before);
+		await expect(numbers(oneColumn, 'after')).toHaveCount(after);
 
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await expect(sideBySide).toBeVisible();
