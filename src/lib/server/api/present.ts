@@ -477,6 +477,7 @@ export function pageView(
 		overview: loaded.overview ?? null,
 		overviewWriting: loaded.read.overview ?? null,
 		notes: notesView(loaded.notes),
+		notesPromoted: promotedNotes(loaded.notes),
 		earlierNotes:
 			loaded.earlierNotes === undefined ? null : describeEarlierNotes(loaded.earlierNotes),
 		requests: requestsView(loaded.requests, {
@@ -933,6 +934,11 @@ export function threadsView(threads: readonly EarlierThread[]): EarlierThreadVie
 }
 
 /** The agent's notes as a page draws them: promoted ones are comments of the draft by then. */
+/** How many of a version's notes were promoted into the draft, which `notesView` leaves out. */
+export function promotedNotes(notes: readonly AgentNote[]): number {
+	return notes.filter((note) => note.state === 'promoted').length;
+}
+
 export function notesView(notes: readonly AgentNote[]): AgentNoteView[] {
 	return notes
 		.filter((note) => note.state !== 'promoted')

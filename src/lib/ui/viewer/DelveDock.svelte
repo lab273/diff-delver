@@ -137,10 +137,11 @@
 			{/if}
 		{/snippet}
 		{#snippet notes()}
-			{#if asOf === undefined && (viewer.notes.length > 0 || viewer.earlierNotes !== null)}
+			{#if asOf === undefined && (viewer.notes.length > 0 || viewer.notesPromoted > 0 || viewer.earlierNotes !== null)}
 				<AgentNotes
 					{waiting}
 					dismissed={viewer.notes.filter((n) => n.dismissed).length}
+					promoted={viewer.notesPromoted}
 					earlier={viewer.earlierNotes}
 					act={canReview && writable}
 					onrestore={() => viewer.changeNotes({ action: 'bring-back' })}

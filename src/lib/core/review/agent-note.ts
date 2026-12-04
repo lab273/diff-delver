@@ -61,16 +61,23 @@ export interface AgentNote {
 	readonly writtenAt: Timestamp;
 }
 
-/** The notes still waiting on an earlier version than the one shown, which they were not carried to. */
+/**
+ * The notes the reviewer left waiting on an earlier version than the one
+ * shown that were not carried on from there, their code having changed: the
+ * newest such version, and how many.
+ */
 export interface EarlierNotes {
 	readonly version: RevisionNumber;
 	readonly waiting: number;
 }
 
-/** What the page says where the notes would be, on a version with none, when an earlier one has some. */
+/** What the page says of the notes an earlier version holds that were not carried to the one shown. */
 export function describeEarlierNotes(earlier: EarlierNotes): ReviewerMessage {
+	const version = String(earlier.version);
 	return reviewerMessage(
-		`The agent left ${earlier.waiting === 1 ? '1 note' : `${String(earlier.waiting)} notes`} on version ${String(earlier.version)}; a note is carried to a later version only while its lines and those beside them are unchanged.`
+		earlier.waiting === 1
+			? `A note the agent left on version ${version} is not carried here, since its lines or those beside them changed.`
+			: `${String(earlier.waiting)} notes the agent left on version ${version} are not carried here, since their lines or those beside them changed.`
 	);
 }
 

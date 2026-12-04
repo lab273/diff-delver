@@ -85,10 +85,12 @@ export function agentNoteOf(
 }
 
 /**
- * The newest version of a report before `before` with notes still waiting,
- * and how many: for a version with none, to say where the agent's notes are.
+ * The newest version of a report before `before` with notes the reviewer left
+ * waiting there that an update did not carry to the next version, and how
+ * many: what the agent said of code that changed since. A note carried on is
+ * counted where it is now, in the state the reviewer gave it there.
  */
-export function earlierWaitingNotes(
+export function notesLeftBehind(
 	q: Queries,
 	report: ReportId,
 	before: RevisionNumber
@@ -96,7 +98,7 @@ export function earlierWaitingNotes(
 	const found = q.get(
 		`SELECT r.number AS version, count(*) AS waiting
 		 FROM revisions r JOIN agent_notes n ON r.id = n.revision_id
-		 WHERE r.report_id = ? AND r.number < ? AND n.state = 'waiting'
+		 WHERE r.report_id = ? AND r.number < ? AND n.state = 'waiting' AND n.carried = 0
 		 GROUP BY r.number ORDER BY r.number DESC LIMIT 1`,
 		report,
 		before
@@ -128,13 +130,15 @@ export function insertAgentNote(
 
 /**
  * A note of an earlier version carried to a later one (`core/update/carry-notes.ts`):
- * its label, words, state and when it was written as they were, on its lines there.
+ * its label, words, state and when it was written as they were, on its lines
+ * there. The earlier note is marked carried, so it is not counted as left behind.
  */
 export function insertCarriedNote(
 	q: Queries,
 	revision: RevisionId,
-	note: Pick<AgentNote, 'label' | 'anchor' | 'text' | 'state' | 'writtenAt'>
+	note: Pick<AgentNote, 'id' | 'label' | 'anchor' | 'text' | 'state' | 'writtenAt'>
 ): void {
+	q.run('UPDATE agent_notes SET carried = 1 WHERE id = ?', note.id);
 	q.run(
 		`INSERT INTO agent_notes (revision_id, label, path, side, first_line, last_line, body, written_at, state)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

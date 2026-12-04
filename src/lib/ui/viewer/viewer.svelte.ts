@@ -450,7 +450,9 @@ export class Viewer {
 			.filter((n) => !n.dismissed && n.anchor.path === first)
 			.sort((a, b) => a.anchor.first - b.anchor.first)[0]?.id;
 	});
-	/** On a version with no notes, what to say of an earlier version's. */
+	/** How many of the agent's notes on this version were promoted into the draft, which `notes` leaves out. */
+	notesPromoted = $state(0);
+	/** What to say of notes left on an earlier version that were not carried to this one. */
 	earlierNotes = $state.raw<DiffPage['earlierNotes']>(null);
 	/** Whether the agent's notes are drawn at their lines; the person's setting. */
 	showNotes = $state(true);
@@ -548,6 +550,7 @@ export class Viewer {
 		this.hasTests = page.hasTests;
 		this.overview = page.overview;
 		this.notes = page.notes;
+		this.notesPromoted = page.notesPromoted;
 		this.earlierNotes = page.earlierNotes;
 		this.requests = page.requests;
 		this.agentConnected = page.agentConnected;
@@ -1337,6 +1340,7 @@ export class Viewer {
 		this.overview = frame.overview;
 		this.#takeRead(frame);
 		this.notes = frame.notes;
+		this.notesPromoted = frame.notesPromoted;
 		this.earlierNotes = frame.earlierNotes;
 		this.requests = frame.requests;
 		this.agentConnected = frame.agentConnected;
@@ -1377,6 +1381,7 @@ export class Viewer {
 		const changed = await this.client.changeNotes(this.id, { ...action, version: this.version });
 		if (!changed.ok) return describeApiError(changed.error);
 		this.notes = changed.value.notes;
+		this.notesPromoted = changed.value.promoted;
 		this.announcement =
 			action.action === 'dismiss'
 				? 'Agent note dismissed. “Bring back dismissed notes”, above the diff, shows it again.'

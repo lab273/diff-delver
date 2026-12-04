@@ -1,9 +1,10 @@
 <!--
 	The agent's notes on the version shown, in the dock and apart from the
-	reviewer's own comments: how many wait and how many were dismissed, and the
-	way to bring dismissed ones back. They are drawn at their lines, where View
-	(and `a`) hides or shows them all. Drawn only when the agent left notes on
-	this version; else it says what there is of an earlier version's.
+	reviewer's own comments: how many wait, how many were dismissed and how many
+	promoted, and the way to bring dismissed ones back. They are drawn at their
+	lines, where View (and `a`) hides or shows them all. It also says how many
+	notes an earlier version holds that were not carried to this one, since
+	their code changed: often the code a note was right about.
 -->
 <script lang="ts">
 	import { revealInFooter } from './footer-scroll.ts';
@@ -12,6 +13,7 @@
 	let {
 		waiting,
 		dismissed,
+		promoted,
 		earlier,
 		act,
 		onrestore
@@ -19,7 +21,9 @@
 		/** Notes neither dismissed nor promoted. */
 		waiting: number;
 		dismissed: number;
-		/** On a version with no notes, what to say of an earlier version's. */
+		/** Promoted into the draft: comments of the reviewer's by now. */
+		promoted: number;
+		/** What to say of notes on an earlier version that were not carried to this one, or null. */
 		earlier: string | null;
 		/** Whether dismissed notes can be brought back here: the Delve is open, and this browser may write. */
 		act: boolean;
@@ -34,16 +38,16 @@
 
 <section class="notes" aria-label="Agent notes">
 	<h3 tabindex="-1" bind:this={heading}>Agent notes</h3>
-	<p>
-		{#if waiting + dismissed === 0 && earlier !== null}
-			{earlier}
-		{:else}
+	{#if waiting + dismissed + promoted > 0}
+		<p>
 			{waiting === 0 ? 'None waiting' : `${countOf(waiting, 'note', 'notes')} waiting`}{dismissed >
 			0
 				? `, ${String(dismissed)} dismissed`
-				: ''}. <span class="muted">None goes in your review unless you promote it.</span>
-		{/if}
-	</p>
+				: ''}{promoted > 0 ? `, ${String(promoted)} promoted` : ''}.
+			<span class="muted">None goes in your review unless you promote it.</span>
+		</p>
+	{/if}
+	{#if earlier !== null}<p class="earlier">{earlier}</p>{/if}
 	{#if act && dismissed > 0}
 		<p class="actions">
 			<button
@@ -78,6 +82,7 @@
 		max-width: var(--measure);
 	}
 
+	p + .earlier,
 	.problem,
 	.actions {
 		margin-top: var(--space-8);

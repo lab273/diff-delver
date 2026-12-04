@@ -298,6 +298,11 @@ describe('the database', () => {
 				version: 25,
 				name: 'the newest commit of a run, so one commit is titled by its id and subject',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 26,
+				name: 'whether an update carried an agent note to the next version',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });

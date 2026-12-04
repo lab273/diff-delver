@@ -188,4 +188,55 @@ describe('agent notes, through the MCP server', () => {
 			'dismissed'
 		]);
 	});
+
+	it('says how many notes an earlier version holds that an update left behind, in their latest state', async () => {
+		const repo = await useFixture(shop);
+		const dataDirectory = await tempDirectory();
+		const daemon = await testDaemon({ dataDirectory });
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
+		const service = value(
+			await ReportService.open({
+				dataDirectory,
+				ids: sequentialIds(),
+				clock: settableClock(value(parseTimestamp(0)))
+			})
+		);
+		onTestFinished(() => {
+			service.close();
+		});
+		const id = value(parseReportId(report));
+		await session.call('add_notes', {
+			report,
+			version: 1,
+			notes: [
+				{ label: 'risk', file: 'src/pricing.ts', lines: '+2', text: 'Rounds up.' },
+				{ label: 'info', file: 'src/cart.ts', lines: '+4', text: 'Every total now rounds.' }
+			]
+		});
+
+		// cart.ts is rewritten: its note stays on version 1, and version 2, which holds the
+		// other, says so.
+		await repo.write('src/cart.ts', 'export const cart = [];\n');
+		await session.call('create_report', { source: 'working-tree' });
+		const two = value(await service.load(id));
+		expect(two.notes.map((n) => [n.anchor.path, n.state])).toEqual([['src/pricing.ts', 'waiting']]);
+		expect(two.earlierNotes).toEqual({ version: 1, waiting: 1 });
+
+		// Dismissed on version 2 and then left behind too, the pricing note is not counted:
+		// the reviewer's latest word on it was to dismiss it.
+		const [carried] = two.notes;
+		if (carried === undefined) throw new Error('missing note');
+		value(service.setNoteState(id, value(parseRevisionNumber(2)), carried.id, 'dismissed'));
+		await repo.write('src/pricing.ts', 'export const price = 1;\n');
+		await session.call('create_report', { source: 'working-tree' });
+		const three = value(await service.load(id));
+		expect(three.notes).toEqual([]);
+		expect(three.earlierNotes).toEqual({ version: 1, waiting: 1 });
+	});
 });

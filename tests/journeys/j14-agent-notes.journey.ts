@@ -134,7 +134,9 @@ test.describe('J14 Agent notes', () => {
 		await journey.expectHidden(info);
 		await journey.expectHidden(bug);
 		await journey.expectVisible(bar.byText('1 agent note waiting', { exact: true }));
-		await journey.expectVisible(summary.byText('1 note waiting, 1 dismissed', { exact: false }));
+		await journey.expectVisible(
+			summary.byText('1 note waiting, 1 dismissed, 1 promoted.', { exact: false })
+		);
 		await journey.step('The notes carried to version 2');
 
 		// The agent writing the same notes again on version 2 brings none of them back.

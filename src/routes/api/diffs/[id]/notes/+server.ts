@@ -1,6 +1,6 @@
 import { NoteActionSchema, type NotesChangedView } from '#lib/api/schemas.ts';
 import { PRIVATE, commentView, draftsRefused } from '#lib/server/api/comments.ts';
-import { notesView, serviceFailure } from '#lib/server/api/present.ts';
+import { notesView, promotedNotes, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
 
@@ -23,13 +23,21 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		case 'dismiss': {
 			const done = service.setNoteState(id.value, action.version, action.note, 'dismissed');
 			return done.ok
-				? answer({ notes: notesView(done.value), comment: null })
+				? answer({
+						notes: notesView(done.value),
+						promoted: promotedNotes(done.value),
+						comment: null
+					})
 				: serviceFailure(done.error);
 		}
 		case 'bring-back': {
 			const done = service.restoreNotes(id.value, action.version);
 			return done.ok
-				? answer({ notes: notesView(done.value), comment: null })
+				? answer({
+						notes: notesView(done.value),
+						promoted: promotedNotes(done.value),
+						comment: null
+					})
 				: serviceFailure(done.error);
 		}
 		case 'promote': {
@@ -37,6 +45,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			if (!done.ok) return serviceFailure(done.error);
 			return answer({
 				notes: notesView(done.value.notes),
+				promoted: promotedNotes(done.value.notes),
 				comment: done.value.comment === undefined ? null : commentView(done.value.comment)
 			});
 		}

@@ -200,7 +200,7 @@ import { draftSummaryOf, writeDraftSummary } from '../db/tables/draft-summaries.
 import {
 	agentNoteOf,
 	agentNotesOf,
-	earlierWaitingNotes,
+	notesLeftBehind,
 	insertAgentNote,
 	insertCarriedNote,
 	removeWaitingNotes,
@@ -727,7 +727,7 @@ export interface LoadedReport {
 	readonly read: SummariesRead;
 	/** The agent's notes on this version, in the order they were added, promoted ones too. */
 	readonly notes: readonly AgentNote[];
-	/** When this version has no notes, the newest earlier one with notes waiting; else undefined. */
+	/** The newest earlier version with notes left waiting that were not carried on, as their code changed; else undefined. */
 	readonly earlierNotes: EarlierNotes | undefined;
 	/** The reviewer's requests to the agent, on every version, in the order asked, with the answers. */
 	readonly requests: readonly AgentRequest[];
@@ -2136,29 +2136,25 @@ export class ReportService {
 														andThen(summariesReadOf(q, id), (readCheck) =>
 															andThen(agentNotesOf(q, revision.id), (notes) =>
 																andThen(agentRequestsOf(q, id), (requests) =>
-																	andThen(
-																		notes.length > 0
-																			? ok(undefined)
-																			: earlierWaitingNotes(q, id, revision.number),
-																		(earlierNotes) =>
-																			ok({
-																				sections,
-																				rows,
-																				marked,
-																				fresh,
-																				unmarked,
-																				summary,
-																				referenceRows,
-																				readingSteps,
-																				overview,
-																				readCheck,
-																				notes,
-																				earlierNotes,
-																				requests,
-																				sorting,
-																				assignments,
-																				shown: shownNow
-																			})
+																	andThen(notesLeftBehind(q, id, revision.number), (earlierNotes) =>
+																		ok({
+																			sections,
+																			rows,
+																			marked,
+																			fresh,
+																			unmarked,
+																			summary,
+																			referenceRows,
+																			readingSteps,
+																			overview,
+																			readCheck,
+																			notes,
+																			earlierNotes,
+																			requests,
+																			sorting,
+																			assignments,
+																			shown: shownNow
+																		})
 																	)
 																)
 															)

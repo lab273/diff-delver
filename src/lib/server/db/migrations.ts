@@ -958,6 +958,17 @@ ALTER TABLE sections ADD COLUMN look_for TEXT;
 -- current version shows, written again when an update finds another.
 ALTER TABLE commit_runs ADD COLUMN newest_commit TEXT;
 `
+	},
+	{
+		version: schemaVersionOf(26),
+		name: 'whether an update carried an agent note to the next version',
+		sql: `
+-- 1 once an update has copied the note to the next version, its lines being
+-- unchanged there (DESIGN 5, 6.2). A note left waiting that was not carried
+-- is what a later version says the agent left behind. Notes kept before this
+-- column were never carried: an update did not copy notes then.
+ALTER TABLE agent_notes ADD COLUMN carried INTEGER NOT NULL DEFAULT 0 CHECK (carried IN (0, 1));
+`
 	}
 ];
 

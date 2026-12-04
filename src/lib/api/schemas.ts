@@ -582,7 +582,9 @@ export const DiffPageSchema = z.object({
 	overviewWriting: WritingReadSchema.nullable(),
 	/** The agent's notes on this version, in the order they were added. */
 	notes: z.array(AgentNoteSchema),
-	/** On a version with no notes, what to say of the notes an earlier version has; null otherwise. */
+	/** How many of the agent's notes on this version were promoted into the draft: they are not in `notes`. */
+	notesPromoted: z.number().int().min(0),
+	/** What to say of the notes left waiting on an earlier version that were not carried to this one; null when there are none. */
 	earlierNotes: message.nullable(),
 	/** The reviewer's questions for the agent, on every version, cancelled ones left out. */
 	requests: z.array(AgentRequestSchema),
@@ -1465,9 +1467,10 @@ export const NoteActionSchema = z.discriminatedUnion('action', [
 ]);
 export type NoteAction = z.infer<typeof NoteActionSchema>;
 
-/** What a note action left: the version's notes, and the comment a promoted note became. */
+/** What a note action left: the version's notes, how many are promoted, and the comment a promoted note became. */
 export const NotesChangedSchema = z.strictObject({
 	notes: z.array(AgentNoteSchema),
+	promoted: z.number().int().min(0),
 	comment: DraftCommentSchema.nullable()
 });
 export type NotesChangedView = z.infer<typeof NotesChangedSchema>;
