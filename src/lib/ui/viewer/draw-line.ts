@@ -18,7 +18,14 @@ import type { Action } from 'svelte/action';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
 import { LINE_PIECE_SHAPE, linePieces, type LinePiece } from '#lib/core/viewer/line-pieces.ts';
-import { markedRuns, withMarks, type Mark, type MarkKind } from '#lib/core/search/marks.ts';
+import {
+	markedRuns,
+	markedText,
+	withMarks,
+	type Mark,
+	type MarkKind
+} from '#lib/core/search/marks.ts';
+import { visibleText } from '#lib/core/hidden-characters.ts';
 
 export interface DrawnLine {
 	readonly text: LineText;
@@ -92,6 +99,42 @@ export const drawLine: Action<HTMLElement, DrawnLine> = (node, line) => {
 		const pieces = linePieces(drawn.text, drawn.changed, drawn.runs);
 		const runs = markedRuns(withMarks(pieces, drawn.marks ?? [], LINE_PIECE_SHAPE));
 		node.replaceChildren(...runs.flatMap((run) => markedNodes(run.pieces.map(nodeOf), run.mark)));
+	};
+	draw(line);
+	return { update: draw };
+};
+
+/** A line too long to colour, drawn plain, with a search's matches on it. */
+export interface PlainLine {
+	readonly text: string;
+	/** A search's matches on it, in order, bounded (`MOST_MARKS_ON_A_LONG_LINE`). */
+	readonly marks?: readonly Mark[] | undefined;
+}
+
+/**
+ * Draws a line too long to colour as plain text, its hidden characters
+ * written as their escapes in the text itself rather than a span each, so no
+ * line, however long, makes an unbounded number of elements: one text node
+ * when nothing is marked on it, and otherwise a node for each stretch between
+ * its marks and one for each mark (`markedText`).
+ */
+export const drawPlainLine: Action<HTMLElement, PlainLine> = (node, line) => {
+	let shown: PlainLine | undefined;
+	const draw = (drawn: PlainLine): void => {
+		if (shown !== undefined && shown.text === drawn.text && sameMarks(shown.marks, drawn.marks)) {
+			return;
+		}
+		shown = drawn;
+		const marks = drawn.marks ?? [];
+		if (marks.length === 0) {
+			node.textContent = visibleText(drawn.text);
+			return;
+		}
+		node.replaceChildren(
+			...markedText(drawn.text, marks).flatMap(({ text, mark }) =>
+				markedNodes([document.createTextNode(visibleText(text))], mark)
+			)
+		);
 	};
 	draw(line);
 	return { update: draw };

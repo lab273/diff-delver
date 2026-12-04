@@ -14,17 +14,26 @@ export interface Mark extends TextMatch {
 }
 
 /**
- * Every match of a search in a line of text, by the search's case rule
- * (`find-text.ts`), each marked as the current one or not: as the file reader
- * marks what a search of the repository looked for.
+ * The most matches marked on a line too long to colour, which is drawn plain
+ * (`markedText`), so a short search on a minified line of hundreds of
+ * thousands of characters draws a bounded number of marks; the first of them,
+ * where the reader takes the person, are marked.
+ */
+export const MOST_MARKS_ON_A_LONG_LINE = 100;
+
+/**
+ * Every match of a search in a line of text, or the first `most`, by the
+ * search's case rule (`find-text.ts`), each marked as the current one or not:
+ * as the file reader marks what a search of the repository looked for.
  */
 export function marksOf(
 	text: string,
 	query: SearchText,
 	matchCase: boolean,
-	current: boolean
+	current: boolean,
+	most = Number.POSITIVE_INFINITY
 ): readonly Mark[] {
-	return findIn(text, searchedQuery(query, matchCase), matchCase).map((match) => ({
+	return findIn(text, searchedQuery(query, matchCase), matchCase, most).map((match) => ({
 		...match,
 		current
 	}));
@@ -103,4 +112,29 @@ export function markedRuns<P>(marked: readonly MarkedPiece<P>[]): readonly Marke
 		else runs.push({ pieces: [piece], mark });
 	}
 	return runs;
+}
+
+/** A stretch of plain text as drawn: outside any match, or one match. */
+export interface MarkedText {
+	readonly text: string;
+	readonly mark: MarkKind;
+}
+
+/**
+ * Plain text cut where marks start and end, each stretch with its mark: at
+ * most twice as many stretches as marks, and one more, however long the text,
+ * so a long line drawn plain costs its marks and not its length. Marks are in
+ * order and do not overlap; text with none is one stretch.
+ */
+export function markedText(text: string, marks: readonly Mark[]): readonly MarkedText[] {
+	const out: MarkedText[] = [];
+	let at = 0;
+	for (const mark of marks) {
+		if (mark.start > at) out.push({ text: text.slice(at, mark.start), mark: undefined });
+		const end = mark.start + mark.length;
+		out.push({ text: text.slice(mark.start, end), mark: mark.current ? 'current' : 'match' });
+		at = end;
+	}
+	if (at < text.length || out.length === 0) out.push({ text: text.slice(at), mark: undefined });
+	return out;
 }

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
 import { makeJourneyWorld } from './journey-world.ts';
+import { MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
 
 async function openFile(page: Page, path: string, query: string): Promise<void> {
 	await page.keyboard.press('t');
@@ -218,6 +219,53 @@ test('the reader marks what a search of the repository looked for, from its addr
 		await page.goto(address.href);
 		await expect(target).toBeVisible();
 		await expect(marks).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('the reader marks a search on a line too long to colour, and brings its match into view', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('reading');
+		const repo = GitRepo.open(absolutePath(directory));
+		const path = 'dist/app.min.js';
+		await repo.write(path, 'var a=0;\n');
+		await repo.commit('Start');
+		// A minified line with one match far to the right, and one matching so often its marks are bounded.
+		const target = 'var b=' + 'x'.repeat(4_000) + ';needle();' + 'y'.repeat(2_000) + ';\n';
+		await repo.write(path, 'var a=1;\n' + target + 'needle();'.repeat(400) + '\n');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const scrolled = (): Promise<number> => page.evaluate(() => window.scrollX);
+		const before = await scrolled();
+
+		await page.keyboard.press('/');
+		await page.keyboard.type('needle');
+		await page.getByRole('radio', { name: 'Whole repository' }).check();
+		await page
+			.getByRole('region', { name: 'Matching lines' })
+			.getByRole('button', { name: /^Line 2 / })
+			.click();
+		const reader = page.getByRole('dialog', { name: path });
+		const row = reader.locator('.reader-row[aria-current="location"]');
+		const current = row.locator('mark.match.current');
+		await expect(current).toHaveText('needle');
+		await expect(reader.locator('mark.match')).toHaveCount(1 + MOST_MARKS_ON_A_LONG_LINE);
+
+		const lines = reader.locator('.reader-body');
+		await expect
+			.poll(async () => {
+				const box = await lines.boundingBox();
+				const mark = await current.boundingBox();
+				if (box === null || mark === null) return false;
+				return mark.x >= box.x && mark.x + mark.width <= box.x + box.width;
+			})
+			.toBe(true);
+		await expect(current).toBeInViewport();
+		expect(await scrolled()).toBe(before);
 	} finally {
 		await world.close();
 	}

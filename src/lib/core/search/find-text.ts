@@ -38,15 +38,21 @@ export function searchedForm(text: string, matchCase: boolean): string {
 }
 
 /**
- * Every match of `query` in `text`, in order and not overlapping. `query` is
- * given as it is searched (`searchedForm`), so a long search folds it once.
+ * Every match of `query` in `text`, in order and not overlapping, or the
+ * first `most` of them. `query` is given as it is searched (`searchedForm`),
+ * so a long search folds it once.
  */
-export function findIn(text: string, query: string, matchCase: boolean): readonly TextMatch[] {
+export function findIn(
+	text: string,
+	query: string,
+	matchCase: boolean,
+	most = Number.POSITIVE_INFINITY
+): readonly TextMatch[] {
 	const haystack = searchedForm(text, matchCase);
 	const found: TextMatch[] = [];
 	for (
 		let at = haystack.indexOf(query);
-		at !== -1;
+		at !== -1 && found.length < most;
 		at = haystack.indexOf(query, at + query.length)
 	) {
 		found.push({ start: at, length: query.length });

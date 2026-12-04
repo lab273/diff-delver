@@ -1,8 +1,7 @@
 <script lang="ts">
 	import type { FileReaderView, ReaderSearch } from '#lib/api/schemas.ts';
-	import { marksOf } from '#lib/core/search/marks.ts';
+	import { marksOf, MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import { visibleText } from '#lib/core/hidden-characters.ts';
 	import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
@@ -14,7 +13,7 @@
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import { tick, untrack } from 'svelte';
-	import { drawLine } from './draw-line.ts';
+	import { drawLine, drawPlainLine } from './draw-line.ts';
 
 	let {
 		id,
@@ -89,7 +88,9 @@
 			file = read.value;
 			if (body !== undefined) body.scrollTop = 0;
 			void tick().then(() => {
-				body?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'center' });
+				const row = body?.querySelector('[aria-current="location"]');
+				row?.scrollIntoView({ block: 'center' });
+				if (body !== undefined) showSideways(body, row?.querySelector('mark.current'));
 			});
 			if (!withColour || read.value.kind !== 'text' || read.value.lines.length === 0) return;
 			colouring = true;
@@ -112,6 +113,20 @@
 			request.abort();
 		};
 	});
+
+	/**
+	 * Scrolls the reader's lines sideways, and nothing else, so the first match
+	 * on the line opened is in the middle of them when it is out of sight, as
+	 * on a minified line; a jump, as the reader's other moves are.
+	 */
+	function showSideways(lines: HTMLElement, mark: Element | null | undefined): void {
+		if (mark === null || mark === undefined) return;
+		const box = lines.getBoundingClientRect();
+		const found = mark.getBoundingClientRect();
+		if (found.left >= box.left && found.right <= box.left + lines.clientWidth) return;
+		const left = lines.scrollLeft + found.left - box.left;
+		lines.scrollLeft = left - Math.max(0, (lines.clientWidth - found.width) / 2);
+	}
 
 	function pageAt(line: number): void {
 		if (file === undefined || loading || line < 1 || line > file.lineCount) return;
@@ -208,8 +223,23 @@
 							<span class="gutter">{number}</span>
 						{/if}
 						{#if text.length > LONGEST_LINE_TO_COLOUR}
-							<!-- Keep controls visible without creating an unbounded number of spans for one line. -->
-							<code class="reader-code">{visibleText(text)}</code>
+							<!-- Plain, so one line never makes an unbounded number of spans; its marks are bounded. -->
+							<code
+								class="reader-code"
+								use:drawPlainLine={{
+									text,
+									marks:
+										search === undefined
+											? undefined
+											: marksOf(
+													text,
+													search.search,
+													search.matchCase,
+													number === target,
+													MOST_MARKS_ON_A_LONG_LINE
+												)
+								}}
+							></code>
 						{:else}
 							<code
 								class="reader-code"

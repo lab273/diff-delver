@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { parseSearchText, type SearchText } from './search-text.tiny.ts';
-import { markedRuns, marksOf, withMarks, type PieceShape } from './marks.ts';
+import {
+	markedRuns,
+	markedText,
+	marksOf,
+	MOST_MARKS_ON_A_LONG_LINE,
+	withMarks,
+	type PieceShape
+} from './marks.ts';
 
 function searchText(text: string): SearchText {
 	const parsed = parseSearchText(text);
@@ -85,5 +92,48 @@ describe('the marks of a search on a line', () => {
 
 	it('marks nothing on a line without the text', () => {
 		expect(marksOf('const total = 1', searchText('price'), false, true)).toEqual([]);
+	});
+
+	it('marks only the first matches when told how many', () => {
+		const line = 'a'.repeat(500_000);
+		const marks = marksOf(line, searchText('a'), true, true, MOST_MARKS_ON_A_LONG_LINE);
+		expect(marks).toHaveLength(MOST_MARKS_ON_A_LONG_LINE);
+		expect(marks.at(-1)).toEqual({
+			start: MOST_MARKS_ON_A_LONG_LINE - 1,
+			length: 1,
+			current: true
+		});
+	});
+});
+
+describe('marking matches on plain text', () => {
+	it('cuts the text where each match starts and ends', () => {
+		const text = 'x = price + Price';
+		expect(markedText(text, marksOf(text, searchText('price'), false, true))).toEqual([
+			{ text: 'x = ', mark: undefined },
+			{ text: 'price', mark: 'current' },
+			{ text: ' + ', mark: undefined },
+			{ text: 'Price', mark: 'current' }
+		]);
+		expect(markedText('price', [{ start: 0, length: 5, current: false }])).toEqual([
+			{ text: 'price', mark: 'match' }
+		]);
+	});
+
+	it('keeps text without marks whole, and the empty line as one stretch', () => {
+		expect(markedText('const total = 1', [])).toEqual([
+			{ text: 'const total = 1', mark: undefined }
+		]);
+		expect(markedText('', [])).toEqual([{ text: '', mark: undefined }]);
+	});
+
+	it('draws a long line in as many stretches as its marks, however long it is', () => {
+		const line = 'b'.repeat(400_000) + 'price' + 'b'.repeat(400_000);
+		const marked = markedText(line, marksOf(line, searchText('price'), true, true));
+		expect(marked.map(({ text, mark }) => [text.length, mark])).toEqual([
+			[400_000, undefined],
+			[5, 'current'],
+			[400_000, undefined]
+		]);
 	});
 });
