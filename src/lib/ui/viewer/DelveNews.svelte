@@ -1,7 +1,8 @@
 <!--
 	What just happened to a Delve, said once under its bar: what the last update
-	brought, which can be put away, and that everything is reviewed. One short
-	line each, whose heading the page gives the keyboard.
+	brought, with what happened since the last review when there is one, which
+	can be put away, and that everything is reviewed. One short line each, whose
+	heading the page gives the keyboard, with what it offers to do.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
@@ -10,19 +11,26 @@
 		heading,
 		headingId,
 		onputaway,
-		children
+		busy = false,
+		children,
+		actions
 	}: {
 		heading: string;
 		headingId: string;
 		/** Puts it away for good; without it, it stays while it is so. */
 		onputaway?: () => void;
+		/** Whether its words are still being worked out. */
+		busy?: boolean;
 		children: Snippet;
+		/** What it offers to do, before Put away. */
+		actions?: Snippet;
 	} = $props();
 </script>
 
-<section class="news" aria-label={heading}>
+<section class="news" aria-label={heading} aria-busy={busy}>
 	<h2 id={headingId} tabindex="-1">{heading}</h2>
 	<p class="muted">{@render children()}</p>
+	{@render actions?.()}
 	{#if onputaway !== undefined}
 		<button type="button" class="small quiet" aria-label="Put away: {heading}" onclick={onputaway}>
 			Put away
@@ -51,8 +59,11 @@
 		text-wrap: pretty;
 	}
 
-	button {
+	.news > :global(button) {
 		flex: none;
+	}
+
+	.news > :global(button:last-child) {
 		margin-right: calc(-1 * var(--space-8));
 	}
 

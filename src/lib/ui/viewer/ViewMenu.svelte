@@ -1,6 +1,6 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
-	file, the changes since a review, tests with their section or apart, only what is not reviewed, unified or side by side, white-space
+	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
 	changes, colours and the agent's notes. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
@@ -11,7 +11,14 @@
 	import MenuChoice from '#lib/ui/MenuChoice.svelte';
 	import { VIEW_MENU } from './bar-ids.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
-	import { describeSinceStart } from '#lib/core/since/since-view.ts';
+	import {
+		describeSinceStart,
+		sameSinceStart,
+		sinceStartText
+	} from '#lib/core/since/since-view.ts';
+	import { describeSinceChoice, startOfChoice } from '#lib/core/since/since-choices.ts';
+	import type { DiffPage } from '#lib/api/schemas.ts';
+	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 
 	let {
 		byFile,
@@ -22,7 +29,10 @@
 		hasTests,
 		since,
 		comparing,
+		choices,
+		now,
 		onsince,
+		oncompare,
 		onbyfile,
 		ontests,
 		ononlywaiting,
@@ -44,8 +54,14 @@
 		since: SinceStart | undefined;
 		/** Whether the page shows the changes since rather than the whole diff. */
 		comparing: boolean;
+		/** Every earlier version and finished review the changes since can start from, newest first. */
+		choices: DiffPage['sinceChoices'];
+		/** The daemon's time, for "2 days ago". */
+		now: Timestamp;
 		/** Shows the changes since, or the whole diff again. */
 		onsince: () => void;
+		/** Shows the changes since one of `choices`. */
+		oncompare: (start: SinceStart) => void;
 		onbyfile: (byFile: boolean) => void;
 		ontests: (tests: TestsShown) => void;
 		ononlywaiting: (only: boolean) => void;
@@ -101,6 +117,23 @@
 				onpick={onsince}
 			/>
 		</div>
+		{#if choices.length > 1}
+			<div role="group" aria-label="Compare with">
+				<p class="menu-heading muted" aria-hidden="true">Compare with</p>
+				{#each choices as choice (sinceStartText(startOfChoice(choice)))}
+					{@const start = startOfChoice(choice)}
+					<MenuChoice
+						kind="radio"
+						checked={comparing && sameSinceStart(start, since)}
+						words={describeSinceChoice(choice, now)}
+						closes
+						onpick={() => {
+							oncompare(start);
+						}}
+					/>
+				{/each}
+			</div>
+		{/if}
 	{/if}
 	{#if hasTests}
 		<div role="group" aria-label="Show tests">
@@ -184,3 +217,11 @@
 		{/if}
 	</div>
 </Menu>
+
+<style>
+	.menu-heading {
+		margin: 0;
+		padding: var(--space-4) var(--space-8) 0;
+		font-size: var(--size-small);
+	}
+</style>

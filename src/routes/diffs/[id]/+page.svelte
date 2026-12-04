@@ -33,7 +33,7 @@
 	import FileOpener from '#lib/ui/viewer/FileOpener.svelte';
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
-	import type { FileMatch } from '#lib/api/schemas.ts';
+	import type { ChangesSinceView, FileMatch } from '#lib/api/schemas.ts';
 	import { ReaderSearchSchema, type ReaderSearch } from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import {
@@ -129,11 +129,13 @@
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import {
+		describeSince,
 		describeSinceStart,
 		sameSinceStart,
 		sinceStartText
 	} from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
+	import { reviewUpdatedSince } from '#lib/core/since/since-choices.ts';
 	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
 	import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
@@ -840,6 +842,52 @@
 		if (before === null) return undefined;
 		if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
 		return { kind: 'version', version: before };
+	}
+
+	/**
+	 * The last finished review, when the Delve was updated since it was
+	 * finished: what the line under the bar speaks of (DESIGN 6.5). Only on the
+	 * Delve as it is, for a browser that may read reviews.
+	 */
+	const reviewBefore = $derived(
+		viewer === undefined || !data.canReview || viewer.asOf !== undefined
+			? undefined
+			: reviewUpdatedSince(viewer.sinceChoices, viewer.latestReview)
+	);
+
+	/**
+	 * What the comparison since that review says of itself, for the line under
+	 * the bar, asked once the page is drawn, and only while the line is to be
+	 * shown, so a first load never waits for a comparison; the daemon keeps the
+	 * comparison, so showing it after costs nothing more. `said` is undefined
+	 * while it is asked, null when it could not be worked out.
+	 */
+	let sinceSaid = $state<{ readonly key: string; readonly said: ChangesSinceView | null }>();
+	const sinceSaidKey = $derived(
+		viewer === undefined || reviewBefore === undefined
+			? undefined
+			: `${viewer.id}:${String(viewer.version)}:${String(reviewBefore.review)}`
+	);
+	$effect(() => {
+		const key = sinceSaidKey;
+		const shown = viewer;
+		const review = reviewBefore;
+		if (key === undefined || shown === undefined || review === undefined) return;
+		if (!sinceLineWanted(shown)) return;
+		if (untrack(() => sinceSaid?.key) === key) return;
+		sinceSaid = undefined;
+		void pageClient()
+			.changesSince(shown.id, shown.version, { kind: 'review', review: review.review })
+			.then((said) => {
+				if (sinceSaidKey === key) sinceSaid = { key, said: said.ok ? said.value : null };
+			});
+	});
+
+	/** Whether the line under the bar would show what happened since the last review now. */
+	function sinceLineWanted(shown: Viewer): boolean {
+		const overall = shown.overall;
+		const allDone = overall.units > 0 && overall.reviewed === overall.units;
+		return shown.since === undefined && !allDone && newsPutAway !== Number(shown.version);
 	}
 
 	/** Shows the changes since `start`, or, with none, the whole diff, keeping the reader's place. */
@@ -3561,9 +3609,12 @@
 				hasTests={viewer.hasTests}
 				since={compare ?? defaultSince(viewer)}
 				comparing={compare !== undefined}
+				choices={viewer.sinceChoices}
+				now={page.now}
 				onsince={() => {
 					setSince(compare === undefined ? defaultSince(viewer) : undefined);
 				}}
+				oncompare={setSince}
 				onbyfile={showByFile}
 				ontests={setTests}
 				ononlywaiting={setOnlyWaiting}
@@ -3587,7 +3638,41 @@
 	</DelveBar>
 	<div class="viewer">
 		<div class="top">
-			{#if updated !== null && !allDone && pastView === null && newsPutAway !== Number(summary.version)}
+			{#if reviewBefore !== undefined && viewer.since === undefined && !allDone && newsPutAway !== Number(summary.version)}
+				{@const review = reviewBefore.review}
+				{@const said = sinceSaid?.key === sinceSaidKey ? sinceSaid?.said : undefined}
+				<DelveNews
+					headingId={UPDATED_HEADING}
+					heading={updated === null
+						? `Since your review ${String(review)}`
+						: `Updated to version ${String(updated.version)} ${describeTimeAgo(updated.at, page.now)}`}
+					busy={said === undefined}
+					onputaway={() => {
+						putNewsAway(summary.version);
+					}}
+				>
+					{#if said === undefined}
+						Working out what changed since your review {review}…
+					{:else if said === null}
+						Since your review {review} this Delve was updated{updated === null
+							? '.'
+							: `: ${updated.text}`}
+					{:else}
+						{describeSince({ kind: 'review', review }, said, viewer.threads)}
+					{/if}
+					{#snippet actions()}
+						<button
+							type="button"
+							class="small"
+							onclick={() => {
+								setSince({ kind: 'review', review });
+							}}
+						>
+							Show changes since review {review}
+						</button>
+					{/snippet}
+				</DelveNews>
+			{:else if updated !== null && !allDone && pastView === null && newsPutAway !== Number(summary.version) && reviewBefore === undefined}
 				<DelveNews
 					headingId={UPDATED_HEADING}
 					heading="Updated to version {updated.version} {describeTimeAgo(updated.at, page.now)}"
@@ -3710,10 +3795,13 @@
 					since={viewer.since}
 					comparison={viewer.comparison}
 					threads={data.canReview ? viewer.threads : []}
+					choices={viewer.sinceChoices}
+					now={page.now}
 					onwhole={() => {
 						setSince(undefined);
 					}}
 					onthread={() => void firstChangedThread()}
+					oncompare={setSince}
 				/>
 			{/if}
 

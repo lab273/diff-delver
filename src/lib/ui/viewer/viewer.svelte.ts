@@ -498,6 +498,8 @@ export class Viewer {
 	agentConnected = $state(false);
 	/** The Delve's latest finished review, so the page offers its history; null before the first. */
 	latestReview = $state<ReviewNumber | null>(null);
+	/** Where the changes since can start, newest first, each with when (DESIGN 6.5). */
+	sinceChoices = $state.raw<DiffPage['sinceChoices']>([]);
 	/** The threads of earlier reviews on this version (DESIGN 6.3); none for a browser that may not read reviews. */
 	threads = $state.raw<NonNullable<DiffPage['threads']>>([]);
 	summary: DiffSummary;
@@ -600,6 +602,7 @@ export class Viewer {
 		this.requests = page.requests;
 		this.agentConnected = page.agentConnected;
 		this.latestReview = page.latestReview;
+		this.sinceChoices = page.sinceChoices;
 		this.threads = page.threads ?? [];
 		this.#takeRead(page);
 		// Read on the page before a regroup, whether or not it has been saved yet.
@@ -1447,6 +1450,7 @@ export class Viewer {
 		this.requests = frame.requests;
 		this.agentConnected = frame.agentConnected;
 		this.latestReview = frame.latestReview;
+		this.sinceChoices = frame.sinceChoices;
 		this.threads = frame.threads ?? [];
 		this.summary = frame.summary;
 		this.summarySentAt = read.sentAt;

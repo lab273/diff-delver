@@ -463,6 +463,18 @@ export interface Journey extends Finder {
 	 */
 	commitAll(where: JourneyRepository, message: string): Promise<void>;
 	/**
+	 * The main branch moves on and the branch checked out is rebased onto it,
+	 * as a person does after pulling main: a commit on `main` writes `path`,
+	 * then `git rebase main` on the branch, with a fixed author and date so
+	 * the commits' ids are the same on every run.
+	 */
+	rebaseOntoNewerMain(
+		where: JourneyRepository,
+		path: string,
+		text: string,
+		message: string
+	): Promise<void>;
+	/**
 	 * Someone pushes a commit to pull request `number` on GitHub, the journey's
 	 * stand-in, whose repository `where` (the `on-github` one) is a clone of:
 	 * `path` is written on the pull request's branch there, and the clone is
@@ -1480,6 +1492,20 @@ export async function startJourney(
 				throw new Error(`${where.description} was not made by journey.repository.`);
 			}
 			await GitRepo.open(absolutePath(directory)).commit(message);
+		},
+		async rebaseOntoNewerMain(where, path, text, message) {
+			const directory = REPOSITORY_PATHS.get(where);
+			if (directory === undefined) {
+				throw new Error(`${where.description} was not made by journey.repository.`);
+			}
+			const repo = GitRepo.open(absolutePath(directory));
+			const branch = (await repo.git('symbolic-ref', '--short', 'HEAD')).trim();
+			if (branch === 'main') throw new Error(`${where.description} has main checked out.`);
+			await repo.git('checkout', '--quiet', 'main');
+			await repo.write(path, text);
+			await repo.commit(message);
+			await repo.git('checkout', '--quiet', branch);
+			await repo.git('rebase', '--quiet', 'main');
 		},
 		async pushToPullRequest(where, number, path, text, message) {
 			if (world === undefined) throw new Error('This journey has no GitHub to push to.');

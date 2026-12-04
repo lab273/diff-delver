@@ -3,42 +3,51 @@
 	the page shows them: in one sentence, since when, how the source moved, how
 	many files the author changed and how many of the reviewer's comments'
 	code changed, with the way to the first of those and back to the whole
-	diff, which keeps the part the reader is in.
+	diff, which keeps the part the reader is in, and Compare with, to start
+	from another earlier version or finished review.
 -->
 <script lang="ts">
 	import type { DiffPage, EarlierThreadView } from '#lib/api/schemas.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
-	import { describeSinceHead, describeSinceStart } from '#lib/core/since/since-view.ts';
+	import { startOfChoice } from '#lib/core/since/since-choices.ts';
+	import { describeSince, describeSinceStart, sameSinceStart } from '#lib/core/since/since-view.ts';
+	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
+	import CompareWith from './CompareWith.svelte';
 
 	let {
 		since,
 		comparison,
 		threads,
+		choices,
+		now,
 		onwhole,
-		onthread
+		onthread,
+		oncompare
 	}: {
 		since: SinceStart;
 		comparison: NonNullable<DiffPage['comparison']>;
 		/** The threads of earlier reviews, whose code may have changed since. */
 		threads: readonly EarlierThreadView[];
+		/** Where else the changes since can start, newest first. */
+		choices: DiffPage['sinceChoices'];
+		/** The daemon's time, for "2 days ago". */
+		now: Timestamp;
 		/** Shows the whole diff again. */
 		onwhole: () => void;
 		/** Goes to the first thread whose code changed. */
 		onthread: () => void;
+		/** Shows the changes since another start. */
+		oncompare: (start: SinceStart) => void;
 	} = $props();
 
 	const heading = $derived(`Changes since ${describeSinceStart(since)}`);
-	const threadsChanged = $derived(threads.filter((t) => t.status === 'changed').length);
-	const sentence = $derived(
-		describeSinceHead({
-			start: since,
-			movement: comparison.movement,
-			base: comparison.base ?? undefined,
-			movementWords: comparison.movementWords,
-			authorFiles: comparison.files.filter((f) => f.kind !== 'base-only').length,
-			threadsChanged
-		})
+	// Offered only where the sentence speaks of them: not when nothing of the author's changed since.
+	const threadsChanged = $derived(
+		comparison.files.some((f) => f.kind !== 'base-only')
+			? threads.filter((t) => t.status === 'changed').length
+			: 0
 	);
+	const sentence = $derived(describeSince(since, comparison, threads));
 </script>
 
 <section class="since card" aria-labelledby="since-heading">
@@ -49,6 +58,9 @@
 			<button type="button" class="small" onclick={onthread}>
 				Go to the first comment whose code changed
 			</button>
+		{/if}
+		{#if choices.some((c) => !sameSinceStart(startOfChoice(c), since))}
+			<CompareWith id="since-compare-with" {choices} shown={since} {now} onchoose={oncompare} />
 		{/if}
 		<button type="button" class="small" onclick={onwhole}>Show the whole diff</button>
 	</div>
@@ -69,8 +81,9 @@
 		font-size: var(--size-body);
 	}
 
+	/* The sentence keeps a readable width, and the actions go under it when there is no room beside. */
 	p {
-		flex: 1;
+		flex: 1 1 24rem;
 		margin: 0;
 		text-wrap: pretty;
 	}

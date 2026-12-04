@@ -221,6 +221,17 @@ export const CHECKOUT_CHANGED = CHECKOUT.flatMap((line, i) =>
 		: [line]
 );
 
+/** The shop's labels on main, which the discount branch adds one to at the end (J25). */
+const LABELS: readonly string[] = [
+	"export const SHOP = 'Shop';",
+	"export const CART = 'Cart';",
+	"export const CHECKOUT = 'Checkout';",
+	"export const PAID = 'Paid';",
+	"export const REFUNDED = 'Refunded';",
+	"export const THANKS = 'Thank you';",
+	"export const CLOSED = 'Closed';"
+];
+
 /** How many files the large repository changes. */
 const LARGE_FILES = 2_000;
 
@@ -753,6 +764,54 @@ export const JOURNEY_REPOSITORIES = {
 		},
 		{ dates: { first: Math.floor(JOURNEY_TIME.getTime() / 1000) - 3 * 86_400, step: 3_600 } }
 	),
+
+	/**
+	 * A second round (J25): a shop on `main`, and the branch `discounts`,
+	 * checked out with nothing uncommitted, that adds discount codes in one
+	 * commit, so the Delve is the branch compared with main. The journey then
+	 * commits on the branch and rebases it onto a main that moved on.
+	 */
+	'discount-branch': defineFixture('shop', async (repo) => {
+		await repo.write('README.md', lines('# Shop', '', 'A small shop.'));
+		await repo.write(
+			'src/cart.ts',
+			lines(
+				"import { price } from './price.ts';",
+				'',
+				'export function total(items: readonly number[]): number {',
+				'\treturn items.reduce((sum, item) => sum + price(item), 0);',
+				'}'
+			)
+		);
+		await repo.write('src/price.ts', lines('export const price = (cents: number) => cents / 100;'));
+		await repo.write('src/labels.ts', lines(...LABELS));
+		await repo.commit('A small shop');
+		await repo.git('checkout', '--quiet', '-b', 'discounts');
+		await repo.write('src/labels.ts', lines(...LABELS, "export const DISCOUNT = 'Discount';"));
+		await repo.write(
+			'src/cart.ts',
+			lines(
+				"import { discount } from './discount.ts';",
+				"import { price } from './price.ts';",
+				'',
+				'export function total(items: readonly number[], code?: string): number {',
+				'\tconst sum = items.reduce((sum, item) => sum + price(item), 0);',
+				'\treturn code === undefined ? sum : discount(sum, code);',
+				'}'
+			)
+		);
+		await repo.write(
+			'src/discount.ts',
+			lines(
+				'const CODES: Record<string, number> = { SPRING: 0.1, LOYAL: 0.15 };',
+				'',
+				'export function discount(sum: number, code: string): number {',
+				'\treturn sum * (1 - (CODES[code] ?? 0));',
+				'}'
+			)
+		);
+		await repo.commit('Add discount codes');
+	}),
 
 	/** On main, with nothing uncommitted and no other branch: nothing new to review. */
 	'nothing-new': defineFixture('nothing-new', async (repo) => {

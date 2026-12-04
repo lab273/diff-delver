@@ -16,6 +16,7 @@ import { parseSourceIdentity } from '#lib/core/source-identity.tiny.ts';
 import { parseStoreId, type StoreId } from '#lib/core/store-id.tiny.ts';
 import { parseTreeId } from '#lib/core/tree-id.tiny.ts';
 import { parseUnitCount } from '#lib/core/unit-count.tiny.ts';
+import type { VersionTime } from '#lib/core/since/since-choices.ts';
 import { nullable, parseRow, parseRows, text, timestamp, whole } from '../columns.ts';
 import type { Queries, RawRow } from '../database.ts';
 import type { StoredRowInvalid } from '../database-error.ts';
@@ -209,6 +210,23 @@ export function currentRevisions(
 		if (report.ok) byReport.set(report.value.report_id, toRevision(raw));
 	}
 	return byReport;
+}
+
+const versionTime = z.object({ version: whole(parseRevisionNumber), at: timestamp });
+
+/** When each version of a report arrived, oldest first: what Compare with lists (DESIGN 6.5). */
+export function versionTimesOf(
+	q: Queries,
+	report: ReportId
+): Result<readonly VersionTime[], StoredRowInvalid> {
+	return parseRows(
+		'revisions',
+		versionTime,
+		q.all(
+			'SELECT number AS version, taken_at AS at FROM revisions WHERE report_id = ? ORDER BY number',
+			report
+		)
+	);
 }
 
 /** Every revision of a report, oldest first. */

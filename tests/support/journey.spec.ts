@@ -602,6 +602,18 @@ test.describe('the journey helper works in a repository as a person does', () =>
 		await journey.commitAll(shop, 'Everything');
 		expect((await journey.command([], shop)).output).not.toContain('Uncommitted changes');
 	});
+
+	test('rebases the branch onto a main that moved on', async ({ onTheApp: journey }) => {
+		const shop = await journey.repository('discount-branch');
+		expect((await journey.command([], shop)).output).toContain('discounts');
+		await journey.rebaseOntoNewerMain(shop, 'README.md', '# Shop\n\nA shop.\n', 'Say less');
+		// The branch still holds its own change, on top of main's.
+		const opened = await journey.command([], shop);
+		expect(opened.output).toContain('discounts');
+		await journey.open(opened.address);
+		await journey.expectVisible(journey.byRole('article', { name: 'src/discount.ts' }));
+		await journey.expectHidden(journey.byRole('article', { name: 'README.md' }));
+	});
 });
 
 test.describe("the app's own styles", () => {

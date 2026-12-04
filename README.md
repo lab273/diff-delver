@@ -247,6 +247,11 @@ To take comment access away from every browser, run `diff-delver stop`, delete
 - Comments of earlier reviews followed to their lines in later versions, as open,
   with their code changed since, or resolved; replied to and resolved in the next
   review, which lists those still open first.
+- The changes since a review: after an update, a line under the bar says what
+  happened since your last review ("rebased onto main, then changed"), and `C`
+  shows only what the author changed since, with your comments beside the changes
+  made in answer and a rebase's own changes folded away. **Compare with** starts
+  from any earlier version or review, as does **Compare with now** on the history.
 - A Delve's history, from its page once it has a second version or a finished
   review: every version with what it brought, and every review with how it was
   handed over (copied, posted to GitHub, read by an agent) and where its comments

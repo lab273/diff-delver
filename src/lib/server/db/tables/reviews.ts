@@ -15,6 +15,7 @@ import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { textForAgent, type TextForAgent } from '#lib/core/text-for-agent.tiny.ts';
 import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
+import type { ReviewTime } from '#lib/core/since/since-choices.ts';
 import type { UnitProgress } from '#lib/core/reports/report.ts';
 import { parseUnitCount } from '#lib/core/unit-count.tiny.ts';
 import { nullable, parseRow, parseRows, text, timestamp, whole } from '../columns.ts';
@@ -139,6 +140,29 @@ export function reviewOf(
 	if (found === undefined) return ok(undefined);
 	return andThen(parseRow('reviews', row, found), (review) =>
 		map(withDeliveries(q, report, [review]), (reviews) => reviews[0])
+	);
+}
+
+const reviewTime = z.object({
+	review: whole(parseReviewNumber),
+	version: whole(parseRevisionNumber),
+	at: timestamp
+});
+
+/** Each finished review of a report with its version and when, oldest first: what Compare with lists (DESIGN 6.5). */
+export function reviewTimesOf(
+	q: Queries,
+	report: ReportId
+): Result<readonly ReviewTime[], StoredRowInvalid> {
+	return parseRows(
+		'reviews',
+		reviewTime,
+		q.all(
+			`SELECT v.number AS review, r.number AS version, v.submitted_at AS at
+			 FROM reviews v JOIN revisions r ON r.id = v.revision_id
+			 WHERE v.report_id = ? ORDER BY v.number`,
+			report
+		)
 	);
 }
 

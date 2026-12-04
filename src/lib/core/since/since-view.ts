@@ -308,6 +308,35 @@ export function describeSinceHead(facts: SinceHeadFacts): ReviewerMessage {
 	return reviewerMessage(`Since ${since}: ${facts.movementWords}. ${files} changed${threads}.`);
 }
 
+/** What a comparison says of itself, as the API gives it, for its sentence. */
+export interface SinceSaid {
+	readonly movement: SourceMovement;
+	/** The base's name where the Delve knows it; null for "a newer base". */
+	readonly base: Revision | null;
+	readonly movementWords: string;
+	readonly files: readonly { readonly kind: SinceFile['kind'] }[];
+}
+
+/**
+ * The sentence the view's head and the line under the bar both say, so the
+ * two agree: the comparison's own words and its files the author changed,
+ * with how many of the reviewer's threads say their code changed since.
+ */
+export function describeSince(
+	start: SinceStart,
+	said: SinceSaid,
+	threads: readonly { readonly status: string }[]
+): ReviewerMessage {
+	return describeSinceHead({
+		start,
+		movement: said.movement,
+		base: said.base ?? undefined,
+		movementWords: said.movementWords,
+		authorFiles: said.files.filter((f) => f.kind !== 'base-only').length,
+		threadsChanged: threads.filter((t) => t.status === 'changed').length
+	});
+}
+
 /** What changed when nothing of the author's did: the base, by its name where it is known. */
 function onlyTheBase(movement: SourceMovement, base: Revision | undefined): string | undefined {
 	switch (movement.kind) {

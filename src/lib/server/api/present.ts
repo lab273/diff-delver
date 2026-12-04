@@ -502,6 +502,9 @@ export function pageView(
 				? null
 				: { review: loaded.asOf.number, submittedAt: loaded.asOf.submittedAt },
 		latestReview: reviews ? (loaded.latestReview ?? null) : null,
+		sinceChoices: reviews
+			? [...loaded.sinceChoices]
+			: loaded.sinceChoices.filter((c) => c.kind === 'version'),
 		summary: summaryView(loaded.summary),
 		overview: loaded.overview ?? null,
 		overviewWriting: loaded.read.overview ?? null,

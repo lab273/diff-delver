@@ -3,7 +3,9 @@
 	order they happened. Each version says when it arrived and what it brought;
 	each review when it was finished and on which version, what it held, how far
 	the review had got, how it was handed over and where its comments stand
-	today, with the way to read it and to see the Delve as it stood then.
+	today, with the way to read it and to see the Delve as it stood then. Each
+	earlier version, and each review finished on one, offers Compare with now:
+	the Delve as it is, showing the changes since it (DESIGN 6.5).
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -50,6 +52,16 @@
 						<span>({describeExactTime(entry.arrivedAt)})</span>
 					</p>
 					<p>{entry.text}</p>
+					{#if entry.version < history.version}
+						<p class="links">
+							<a
+								href="{resolve('/diffs/[id]', { id: data.id })}?since=version-{entry.version}"
+								aria-label="Compare with now: the changes since version {entry.version}"
+							>
+								Compare with now
+							</a>
+						</p>
+					{/if}
 				</li>
 			{:else}
 				{@const review = entry.review}
@@ -85,6 +97,14 @@
 						<a href="{resolve('/diffs/[id]', { id: data.id })}?review={review.number}">
 							See the Delve as of review {review.number}
 						</a>
+						{#if review.version < history.version}
+							<a
+								href="{resolve('/diffs/[id]', { id: data.id })}?since=review-{review.number}"
+								aria-label="Compare with now: the changes since review {review.number}"
+							>
+								Compare with now
+							</a>
+						{/if}
 					</p>
 				</li>
 			{/if}

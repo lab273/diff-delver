@@ -234,7 +234,14 @@ import {
 	type ReviewCommentRow
 } from '../db/tables/review-comments.ts';
 import { copyReviewMarks, reviewMarkRowsOf } from '../db/tables/review-marks.ts';
-import { insertReview, latestReviewNumber, reviewOf, reviewsOf } from '../db/tables/reviews.ts';
+import {
+	insertReview,
+	latestReviewNumber,
+	reviewOf,
+	reviewsOf,
+	reviewTimesOf
+} from '../db/tables/reviews.ts';
+import { sinceChoices, type SinceChoice } from '#lib/core/since/since-choices.ts';
 import { insertDelivery, noteHandover } from '../db/tables/review-deliveries.ts';
 import {
 	copyNotedReview,
@@ -398,7 +405,8 @@ import {
 	setRevisionProgress,
 	snapshotInUse,
 	snapshotsInUse,
-	snapshotsOfReport
+	snapshotsOfReport,
+	versionTimesOf
 } from '../db/tables/revisions.ts';
 import { sectionsOf } from '../db/tables/sections.ts';
 import { writesElsewhere } from '../db/data-version.ts';
@@ -735,6 +743,11 @@ export interface LoadedReport {
 	readonly asOf: { readonly number: ReviewNumber; readonly submittedAt: Timestamp } | undefined;
 	/** The Delve's latest finished review, so a page offers its history; undefined before the first. */
 	readonly latestReview: ReviewNumber | undefined;
+	/**
+	 * Where the changes since can start (DESIGN 6.5): the earlier versions and
+	 * the reviews finished on them, newest first; none as of a finished review.
+	 */
+	readonly sinceChoices: readonly SinceChoice[];
 	readonly summary: ReportSummary;
 	readonly report: Report;
 	readonly revision: Revision;
@@ -2286,8 +2299,21 @@ export class ReportService {
 		const shownSummary = summaryOf(found.value.shown.report, found.value.shown.revision);
 		const latestReview = this.#db.read((q) => latestReviewNumber(q, id));
 		if (!latestReview.ok) return latestReview;
+		// Cheap: two small reads of numbers and times, never a comparison.
+		const choices =
+			finished === undefined
+				? this.#db.read((q) =>
+						andThen(versionTimesOf(q, id), (versions) =>
+							map(reviewTimesOf(q, id), (reviews) =>
+								sinceChoices(versions, reviews, revision.number)
+							)
+						)
+					)
+				: ok([]);
+		if (!choices.ok) return choices;
 		return ok({
 			latestReview: latestReview.value,
+			sinceChoices: choices.value,
 			asOf:
 				finished === undefined
 					? undefined

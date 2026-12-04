@@ -592,6 +592,22 @@ export const DiffPageSchema = z.object({
 		.nullable(),
 	/** The Delve's latest finished review, so the page offers its history; null before the first, and for a browser that may not read reviews. */
 	latestReview: parsed(z.number(), parseReviewNumber).nullable(),
+	/**
+	 * Where the changes since can start (DESIGN 6.5), newest first: the
+	 * earlier versions and, for a browser that may read reviews, the reviews
+	 * finished on them, each with when. Empty as of a finished review.
+	 */
+	sinceChoices: z.array(
+		z.discriminatedUnion('kind', [
+			z.strictObject({ kind: z.literal('version'), version, at: timestamp }),
+			z.strictObject({
+				kind: z.literal('review'),
+				review: parsed(z.number(), parseReviewNumber),
+				version,
+				at: timestamp
+			})
+		])
+	),
 	summary: DiffSummarySchema,
 	overview: parsed(z.string(), parseAgentMarkdown).nullable(),
 	/** The overview as the reviewer has or has not read it; null when there is none. */
