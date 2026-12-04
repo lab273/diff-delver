@@ -510,8 +510,12 @@ this state is grouped into reviews.
     marked as agent-written, can be dismissed one by one or hidden all at once,
     and are left out of a submitted review unless the reviewer promotes them.
     As built, notes are kept apart from the draft and belong to the version
-    they were written on; a later version says how many an earlier one has
-    waiting. Promoting one makes a draft comment of the reviewer's that quotes
+    they were written on. An update carries a note to the new version, as the
+    reviewer left it (waiting, dismissed or promoted), only when its lines are
+    kept as a reviewed mark would be (6.2, step 3); a note on code that changed,
+    or that has changes beside it, stays with its own version, since the
+    agent's reading of that code may no longer hold. A version with none says
+    how many an earlier one has waiting. Promoting one makes a draft comment of the reviewer's that quotes
     the agent's words and says they came from a note, which the reviewer can
     then edit. Dismissed notes come back all at once.
   - `request`: a question or instruction for the agent (section 7).
@@ -596,7 +600,10 @@ Applying an update creates a new revision:
    the reviewer reads it, changed between the two versions: a line added, a line
    removed, or an edit to the unchanged lines shown around it. Familiar lines that now sit
    inside changed code, such as an unchanged error check under a replaced call,
-   are read again in their new surroundings.
+   are read again in their new surroundings. The agent's notes are carried by
+   the same rule, all of a note's lines or none, keeping the state the reviewer
+   gave them, so a note dismissed once is not brought back by an update or by
+   the agent writing it again.
 4. Unmatched new lines go to `Uncategorised`, marked "new since revision N". An
    attached agent is told there is work to sort.
 5. Threads whose lines disappeared are kept and marked outdated, with the old code
@@ -736,7 +743,7 @@ Writing:
 | `assign(report, version, items[])` | Put change lines in a section or in `ignored` (with a reason), and optionally set a role. An item names a file, a glob, hunk ids or line ranges. Returns what each item took, what it moved out of another place, what was rejected and how many lines remain. |
 | `set_reading_order(report, version, section, steps[])` | A section's reading order (4.3.1): each step a file, or line ranges of a file, already in that section, with an optional short note. Replaces the section's order; an empty list goes back to path order. All or nothing. |
 | `get_coverage(report)` | What is still uncategorised, plus warnings: empty sections, oversized sections, split change runs, tests with no section. |
-| `add_notes(report, version, notes[], replace?)` | Labelled agent notes on changed line ranges, at most 50 a call and 100 a version. A note the version already holds is passed over, so a retry adds nothing and a dismissed note stays dismissed; `replace` removes the version's notes the reviewer has not dismissed or promoted. |
+| `add_notes(report, version, notes[], replace?)` | Labelled agent notes on changed line ranges, at most 50 a call and 100 a version. A note the version already holds is passed over, so a retry adds nothing and a dismissed note stays dismissed; `replace` removes the version's notes the reviewer has not dismissed or promoted. An update carries notes to the new version, as the reviewer left them, while their lines and those beside them are unchanged (6.2). |
 
 Live loop and review:
 
@@ -1569,7 +1576,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J11 | Review a GitHub PR | open a repository's open PRs, open one, see a push as its next version, and post the finished review to it, published or as a draft |
 | J12 | Review a jj change | open a change, amend it, and continue in the same report |
 | J13 | Visual changes | compare a changed image in each mode and see a snapshot image beside its test |
-| J14 | Agent notes | hide all notes, dismiss one, promote one into the review |
+| J14 | Agent notes | hide all notes, dismiss one, promote one into the review; after an update, the notes whose lines did not change are still there as the reviewer left them |
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
 | J16 | Reading and finding | read code coloured by language or plain, in one column or side by side, with white-space changes hidden, search the whole diff, move from match to match, search the whole repository and open a line found there, and open changed and unchanged files by name; a long title cut short in the full bar, which draws in as they scroll down or move to the next file and opens out as they scroll up |
 | J17 | Choose commits to review | open the choose page for a repository, see its branches and commits with their times and sizes, pick a run of commits or a whole branch with the keyboard, open it, and see when the repository last fetched and whether origin has moved on |
