@@ -3027,19 +3027,48 @@
 	}
 
 	/** Which part has focus, so keys act on the part the person is in. */
+	/**
+	 * What had the keyboard when the window lost it, until the window has it
+	 * again: the browser gives it back to the same control, which is no move of
+	 * the reader's, so the outline stays where they scrolled.
+	 */
+	let leftWith: Element | undefined;
+	$effect(() => {
+		const left = (event: FocusEvent): void => {
+			if (event.target === window) leftWith = document.activeElement ?? undefined;
+		};
+		const back = (event: FocusEvent): void => {
+			// The control's own focus comes in the same task as the window's.
+			if (event.target === window) setTimeout(() => (leftWith = undefined));
+		};
+		window.addEventListener('blur', left);
+		window.addEventListener('focus', back);
+		return () => {
+			window.removeEventListener('blur', left);
+			window.removeEventListener('focus', back);
+		};
+	});
+
 	function onFocusIn(event: FocusEvent): void {
 		if (viewer === undefined || !(event.target instanceof Element)) return;
 		const target = event.target;
+		const returned = target === leftWith;
+		leftWith = undefined;
 		const part = partAtElement(viewer, target);
 		if (part === undefined) {
 			// In a section, but in none of its files: its tick, or how to have an agent sort it.
 			const anchor = target.closest('section.group')?.id;
 			const section = viewer.groups.find((g) => g.anchor === anchor)?.id;
-			if (section !== undefined) reading.goTo({ section });
+			if (section !== undefined && !returned) reading.goTo({ section });
 			return;
 		}
 		viewer.current = part.index;
 		viewer.atSummary = undefined;
+		// Told here as well as by the change of `current`, which a move within the
+		// file it already names is not: the outline goes back to it from wherever
+		// the reader has scrolled since.
+		const section = viewer.groupOfPart(part.index)?.id;
+		if (section !== undefined && !returned) reading.goTo({ section, part: part.index });
 		if (target.closest('.body') === null) return;
 		const header = target.closest('article.part')?.querySelector('header');
 		const pinned = header?.getBoundingClientRect();

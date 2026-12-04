@@ -104,3 +104,51 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		await world.close();
 	}
 });
+
+// The keyboard moved to another control of the file it is already in puts the
+// outline back on that file, however far the reader has scrolled from it since:
+// where the reader is has not changed, so only the move itself can say so.
+test('moving the keyboard within a file the reader scrolled away from marks it again', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('assorted');
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const marked = outline.locator('a[href^="#part-"][aria-current="location"]');
+		const file = page.getByRole('article', { name: 'notes/odd.txt' });
+		const tick = file.getByRole('checkbox', { name: 'Reviewed: notes/odd.txt' });
+
+		// The keyboard on the file, with the page at its foot, by no input of the reader's.
+		await page.evaluate(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+		});
+		await tick.focus();
+		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
+
+		// The reader scrolls to the top with the wheel: the outline follows the line, off the
+		// file, which is still on the screen below it.
+		await page.mouse.move(400, 400);
+		await page.mouse.wheel(0, -2000);
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+		await expect(outline.locator('[aria-current="location"]')).toHaveCount(1);
+		await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
+			0
+		);
+		await expect(tick).toBeInViewport();
+
+		// Tab to the file's lines, in the same file: the outline marks it again.
+		await page.keyboard.press('Tab');
+		await expect(
+			file.getByRole('button', { name: /^Comment on, flag or ask about line/ }).first()
+		).toBeFocused();
+		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
+	} finally {
+		await world.close();
+	}
+});
