@@ -275,5 +275,52 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.activate(journey.byRole('button', { name: 'Reopen', exact: true }));
 		await journey.expectHidden(closed);
 		await journey.expectFocused(nothingWords);
+
+		// Closed again in another tab while the reviewer writes their overall review
+		// here: what they type is not saved, and kept.
+		await journey.inAnotherTab(await journey.address(), async (tab) => {
+			await tab.activate(tab.byRole('button', { name: 'Nothing left to review' }));
+			await tab.activate(
+				tab
+					.within(tab.byRole('region', { name: 'Nothing is left to review here' }))
+					.byRole('button', { name: 'Close this Delve' })
+			);
+			await tab.expectFocused(tab.byRole('button', { name: 'This Delve is closed' }));
+			await tab.step('Closed in another tab');
+		});
+		await journey.press('v');
+		const words = bar.byRole('textbox', { name: /^Your overall review/ });
+		await journey.expectFocused(words);
+		await journey.type('Ready to merge once the rounding is checked.');
+		await journey.expectVisible(
+			bar.byText(
+				'This Delve is closed, so it can be read but not changed. Reopen it to carry on with it.'
+			)
+		);
+		// Back on the page, it learns it was closed: the words are kept, as text, and
+		// it says why they cannot be saved until it is reopened.
+		await journey.returnToPage();
+		await journey.expectVisible(closed);
+		await journey.expectHidden(words);
+		await journey.expectVisible(
+			bar.byText(
+				'What you typed before it was closed, not saved. It can be saved once the Delve is reopened:'
+			)
+		);
+		await journey.expectVisible(bar.byText('Ready to merge once the rounding is checked.'));
+		await journey.expectVisible(bar.byText('Not saved', { exact: true }));
+		await journey.step('Words typed as the diff was closed elsewhere', {
+			refusals: [{ route: '/api/diffs/[id]/overall', status: 409 }]
+		});
+
+		// Reopened, the words are in the box again, and saved without another word.
+		await journey.activate(closed);
+		await journey.activate(journey.byRole('button', { name: 'Reopen', exact: true }));
+		await journey.expectHidden(closed);
+		await journey.expectFocused(nothingWords);
+		await journey.expectState(words, { value: 'Ready to merge once the rounding is checked.' });
+		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectHidden(bar.byRole('alert'));
+		await journey.step('Reopened, the words are saved');
 	});
 });

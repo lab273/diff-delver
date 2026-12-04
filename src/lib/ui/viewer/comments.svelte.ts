@@ -129,6 +129,8 @@ export class OverallWriting {
 	changedElsewhere = $state(false);
 	/** Why the last save did not happen, in place. */
 	problem = $state('');
+	/** The last save was refused because the Delve was closed, so reopening it saves again. */
+	refusedClosed = $state(false);
 	saving = $state(false);
 	/** Counts each time its box is asked to take the keyboard. */
 	focusAsked = $state(0);
@@ -501,6 +503,20 @@ export class Comments {
 		writing.base = undefined;
 		writing.changedElsewhere = false;
 		writing.problem = '';
+		writing.refusedClosed = false;
+	}
+
+	/**
+	 * The Delve was reopened: words a save was refused for because it was
+	 * closed are no longer said to be refused, and are saved after the usual
+	 * pause, as though just typed.
+	 */
+	reopened(): void {
+		const writing = this.overallWriting;
+		if (!writing.refusedClosed) return;
+		writing.refusedClosed = false;
+		writing.problem = '';
+		this.#scheduleOverallSave();
 	}
 
 	/**
@@ -521,6 +537,7 @@ export class Comments {
 			return false;
 		}
 		writing.problem = '';
+		writing.refusedClosed = false;
 		writing.saving = true;
 		const saved = await this.#client.saveOverallReview(this.id, { edits: from.edits, body });
 		let alreadySaved = false;
@@ -544,6 +561,8 @@ export class Comments {
 				return true;
 			}
 			writing.problem = describeApiError(saved.error);
+			writing.refusedClosed =
+				saved.error.kind === 'refused' && saved.error.reason === 'ReportClosed';
 			return false;
 		}
 		if (this.overall === undefined || saved.value.edits >= this.overall.edits) {

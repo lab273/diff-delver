@@ -145,6 +145,16 @@
 		input.focus();
 	});
 
+	// Reopened, here or elsewhere: words a save was refused for while it was
+	// closed are saved after the usual pause, no longer said to be refused.
+	$effect(() => {
+		if (open) {
+			untrack(() => {
+				comments.reopened();
+			});
+		}
+	});
+
 	async function save(): Promise<void> {
 		if (blocked) return;
 		await comments.saveOverall();
@@ -382,7 +392,7 @@
 					<div class="actions">
 						{#if writing.saving}
 							<span class="muted">Saving…</span>
-						{:else if writing.problem !== '' && over === 0}
+						{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
 							<button type="submit" aria-disabled={blocked}>
 								{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}
 							</button>

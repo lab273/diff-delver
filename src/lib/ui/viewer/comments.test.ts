@@ -339,6 +339,26 @@ describe('the overall review a page holds', () => {
 		expect(comments.finishable).toBe(false);
 	});
 
+	it('saves words refused because the Delve was closed once it is reopened, and only those', async () => {
+		const { client, comments, id } = await opened();
+		// Reopening saves nothing when nothing was refused.
+		comments.reopened();
+		expect(comments.overallWriting.problem).toBe('');
+
+		value(await client.closeDiff(id));
+		comments.overallText = 'Ready once reopened.';
+		expect(await comments.saveOverall()).toBe(false);
+		expect(comments.overallWriting.refusedClosed).toBe(true);
+		expect(comments.overallWriting.problem).not.toBe('');
+
+		value(await client.reopenDiff(id));
+		comments.reopened();
+		expect(comments.overallWriting.problem).toBe('');
+		await expect.poll(() => comments.overall?.body).toBe('Ready once reopened.');
+		expect(comments.overallUnsaved).toBe(false);
+		expect(comments.overallWriting.refusedClosed).toBe(false);
+	});
+
 	it('keeps what is typed after this page finishes a review, as the start of the next one', async () => {
 		const { client, comments, id } = await opened();
 		comments.overallText = 'Looks right.';
