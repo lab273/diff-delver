@@ -28,6 +28,7 @@
 	import type { Comments, NotDeleted } from './comments.svelte.ts';
 	import { wordsOf } from './said.ts';
 	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
+	import { handFocusTo } from './hand-focus.ts';
 
 	let {
 		comments,
@@ -123,7 +124,7 @@
 			where={listed ? 'listed' : 'comment'}
 			{showNewer}
 			onclosed={() => {
-				article?.focus({ preventScroll: true });
+				handFocusTo(article, { preventScroll: true });
 			}}
 		/>
 	{:else}

@@ -49,6 +49,7 @@
 	import { drawnSide, sideBySideRows } from '#lib/core/viewer/side-by-side.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
+	import { focusHandedOn } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
 	import { parsePartIndex, type PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -3029,9 +3030,18 @@
 	/**
 	 * The control in the diff the keyboard last put the reader in. Focus coming
 	 * back to it, as when a dialog or the search closes or the window comes
-	 * back, is no move of the reader's, so the outline stays where they scrolled.
+	 * back, is no move of the reader's, so the outline stays where they scrolled;
+	 * nor is focus the page hands on as a box closes (`focusHandedOn`). Held
+	 * weakly, so a control an update or a regroup took away is let go.
 	 */
-	let keyboardIn: Element | undefined;
+	let keyboardIn: WeakRef<Element> | undefined;
+
+	/** Whether focus coming to `target` is the reader's move, and remembers it as where the keyboard is. */
+	function keyboardMoved(target: Element): boolean {
+		const moved = target !== keyboardIn?.deref() && !focusHandedOn();
+		keyboardIn = new WeakRef(target);
+		return moved;
+	}
 
 	/** Which part has focus, so keys act on the part the person is in. */
 	function onFocusIn(event: FocusEvent): void {
@@ -3043,8 +3053,7 @@
 			const anchor = target.closest('section.group')?.id;
 			const section = viewer.groups.find((g) => g.anchor === anchor)?.id;
 			if (section === undefined) return;
-			if (target !== keyboardIn) reading.goTo({ section });
-			keyboardIn = target;
+			if (keyboardMoved(target)) reading.goTo({ section });
 			return;
 		}
 		viewer.current = part.index;
@@ -3053,8 +3062,7 @@
 		// file it already names is not: the outline goes back to it from wherever
 		// the reader has scrolled since.
 		const section = viewer.groupOfPart(part.index)?.id;
-		if (section !== undefined && target !== keyboardIn) reading.goTo({ section, part: part.index });
-		keyboardIn = target;
+		if (keyboardMoved(target) && section !== undefined) reading.goTo({ section, part: part.index });
 		if (target.closest('.body') === null) return;
 		const header = target.closest('article.part')?.querySelector('header');
 		const pinned = header?.getBoundingClientRect();

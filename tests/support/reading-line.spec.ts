@@ -211,3 +211,71 @@ test('focus given back to a file the reader scrolled away from leaves the outlin
 		await world.close();
 	}
 });
+
+// Focus the page hands on as a box closes, to the line's number or to the
+// comment, is no move of the reader's either: the outline stays where they
+// scrolled while the box was open, though the keyboard is back in its file.
+test('focus handed on as a comment box closes leaves the outline where the reader scrolled', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('assorted');
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const current = outline.locator('[aria-current="location"]');
+		const marked = outline.locator('a[href^="#part-"][aria-current="location"]');
+		const file = page.getByRole('article', { name: 'notes/odd.txt' });
+		const number = file.locator('button.pick-line').first();
+		const box = file.getByRole('textbox');
+
+		/** The wheel to the top of the page, with the outline then on another file. */
+		const scrollAway = async (): Promise<string | null> => {
+			await page.mouse.move(400, 400);
+			await page.mouse.wheel(0, -100000);
+			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+			await expect(current).toHaveCount(1);
+			await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
+				0
+			);
+			return current.textContent();
+		};
+
+		// A comment box on the file's first line, with a word in it.
+		await page.evaluate(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+		});
+		await number.focus();
+		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
+		const line = await number.getAttribute('data-reading-line');
+		await page.keyboard.press('c');
+		await expect(box).toBeFocused();
+		await page.keyboard.type('Why?');
+
+		// The reader scrolls away, then saves: the keyboard is back on the line's number.
+		const scrolledTo = await scrollAway();
+		await page.keyboard.press('Control+Enter');
+		await expect(file.locator(`button.pick-line[data-reading-line="${line ?? ''}"]`)).toBeFocused();
+		await expect(current).toHaveCount(1);
+		await expect(current).toHaveText(scrolledTo ?? '');
+
+		// Its words edited, with the reader scrolled away meanwhile: the keyboard goes to the comment.
+		const comment = file.getByRole('article', { name: /^Your comment on/ });
+		await comment.getByRole('button', { name: 'Edit' }).focus();
+		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
+		await page.keyboard.press('Enter');
+		await expect(box).toBeFocused();
+		await page.keyboard.type(' Really?');
+		const scrolledAgain = await scrollAway();
+		await page.keyboard.press('Control+Enter');
+		await expect(comment).toBeFocused();
+		await expect(current).toHaveCount(1);
+		await expect(current).toHaveText(scrolledAgain ?? '');
+	} finally {
+		await world.close();
+	}
+});

@@ -26,6 +26,7 @@
 	import type { Comments } from './comments.svelte.ts';
 	import type { Viewer } from './viewer.svelte.ts';
 	import { wordsOf, type ChangeRefused, type Said } from './said.ts';
+	import { handFocusTo } from './hand-focus.ts';
 
 	let {
 		request,
@@ -60,7 +61,7 @@
 		if (!held) return;
 		void tick().then(() => {
 			const lost = document.activeElement === null || document.activeElement === document.body;
-			if (lost) article?.focus({ preventScroll: true });
+			if (lost) handFocusTo(article, { preventScroll: true });
 		});
 	});
 

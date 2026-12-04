@@ -66,6 +66,7 @@
 	import type { PartMarks } from './search.svelte.ts';
 
 	import { bookmarkContext, openedContext, type BookmarkLine } from './bookmark.ts';
+	import { handFocusTo } from './hand-focus.ts';
 
 	let {
 		bookmarkLine,
@@ -882,7 +883,7 @@
 				? null
 				: document.querySelector(`[data-agent-request="${String(asked)}"]`);
 		if (shown instanceof HTMLElement) {
-			shown.focus({ preventScroll: true });
+			handFocusTo(shown, { preventScroll: true });
 			shown.scrollIntoView({ block: 'nearest' });
 		} else afterBox(lines);
 		return undefined;
@@ -891,7 +892,7 @@
 	/** Where the keyboard goes when what was under a row has gone: the number it was opened from. */
 	function afterBox(lines: LineSelection): void {
 		if (document.activeElement !== null && document.activeElement !== document.body) return;
-		(buttonFor({ side: lines.side, line: lines.last }) ?? tabStop)?.focus();
+		handFocusTo(buttonFor({ side: lines.side, line: lines.last }) ?? tabStop);
 	}
 </script>
 

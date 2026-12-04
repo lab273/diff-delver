@@ -28,6 +28,7 @@
 	import ThreadChange from './ThreadChange.svelte';
 	import type { Comments } from './comments.svelte.ts';
 	import { wordsOf, type Said } from './said.ts';
+	import { handFocusTo } from './hand-focus.ts';
 
 	let {
 		thread,
@@ -104,7 +105,7 @@
 		await run(() => comments.reply(thread.id, shown));
 		if (problem === '') {
 			await tick();
-			article?.focus({ preventScroll: true });
+			handFocusTo(article, { preventScroll: true });
 		}
 	}
 
@@ -112,7 +113,7 @@
 		comments.replying.delete(thread.id);
 		refused = undefined;
 		await tick();
-		article?.focus({ preventScroll: true });
+		handFocusTo(article, { preventScroll: true });
 	}
 </script>
 
@@ -162,7 +163,7 @@
 			open={act}
 			{showNewer}
 			ongone={() => {
-				article?.focus({ preventScroll: true });
+				handFocusTo(article, { preventScroll: true });
 			}}
 		/>
 	{:else if typing !== undefined && act}
