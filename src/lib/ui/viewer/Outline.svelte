@@ -105,17 +105,19 @@
 	});
 
 	// The sections scroll within the outline so what is being read is in it, and never the
-	// page; how much is reviewed and the next step stay above them, however little room
-	// the outline has, as when the dock is open.
+	// page; how much is reviewed and the next step stay above them while the list keeps a
+	// row, as when the dock is open. What the dock covers of the list's foot, as it
+	// does while the line for what an update brought pushes the outline down, is not in it.
 	$effect(() => {
 		if (current === undefined) return;
 		const list = outline?.querySelector('nav');
 		const at = list?.querySelector('[aria-current]')?.closest('li');
 		if (list == null || at == null) return;
 		const view = list.getBoundingClientRect();
+		const viewBottom = Math.min(view.bottom, window.innerHeight - untrack(() => bottom));
 		const box = at.getBoundingClientRect();
-		if (box.bottom > view.bottom) {
-			list.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+		if (box.bottom > viewBottom) {
+			list.scrollTop += Math.min(box.bottom - viewBottom, box.top - view.top);
 		} else if (box.top < view.top) list.scrollTop -= view.top - box.top;
 	});
 
@@ -307,7 +309,7 @@
 		display: flex;
 		flex-direction: column;
 		max-height: calc(100vh - var(--outline-top) - var(--outline-bottom));
-		/* Only when even the progress does not fit. */
+		/* Only when the progress and a row of the sections do not fit. */
 		overflow-y: auto;
 	}
 
@@ -317,9 +319,16 @@
 		padding: var(--space-16) var(--space-24) var(--space-12);
 	}
 
+	/*
+	 * The containing block of the rows' hidden words too, so they are clipped with the
+	 * list and never give the outline a scroll of its own; and never shorter than a row,
+	 * so that, when the progress and a row do not fit, the whole outline scrolls instead.
+	 */
 	.outline nav {
+		position: relative;
+		box-sizing: border-box;
 		flex: 0 1 auto;
-		min-height: 0;
+		min-height: 3rem;
 		overflow-y: auto;
 		padding: var(--space-4) var(--space-16) var(--space-16);
 		scroll-padding-block: var(--space-8);

@@ -5,8 +5,9 @@ import { makeJourneyWorld, type JourneyWorld } from './journey-world.ts';
 // The outline beside a diff (DESIGN 8.2) keeps how much is reviewed, and the
 // one next step, on the screen: never under the Delve's bar or the line under
 // it for what an update brought, and never scrolled out of the outline's own
-// top as it keeps the section being read in view, however little room the
-// dock leaves it.
+// top as it keeps the section being read in view or the reader scrolls its
+// sections, while the dock leaves room for a few of them; when it does not,
+// the whole outline scrolls, so every section can still be reached.
 
 /**
  * The shop's uncommitted changes, updated once on the page, so it says what
@@ -114,6 +115,74 @@ test('the progress line stays in sight as the outline keeps the section being re
 			outline.getByRole('link', { name: /^Not sorted yet/ }),
 			'the section being read, in the outline'
 		).toBeInViewport({ ratio: 1 });
+		// The reader wheels the sections on past their end: the list stops there, and the
+		// outline itself does not scroll on.
+		await scrollTo(page, 0);
+		const list = await sections.boundingBox();
+		if (list === null) throw new Error('No list of sections.');
+		// Near its top, since the dock covers its foot.
+		await page.mouse.move(list.x + list.width / 2, list.y + 12);
+		// The first turn of the wheel takes the list to its end; the browser keeps that turn
+		// to the list it began on, so the next goes on past it.
+		const settle = (): Promise<void> =>
+			page.evaluate(
+				() =>
+					new Promise<void>((resolve) => {
+						let still = 0;
+						let last = '';
+						const look = (): void => {
+							const now = [...document.querySelectorAll('aside.outline, aside.outline nav')]
+								.map((scroller) => String(scroller.scrollTop))
+								.concat(String(window.scrollY))
+								.join(' ');
+							still = now === last ? still + 1 : 0;
+							last = now;
+							if (still >= 10) resolve();
+							else requestAnimationFrame(look);
+						};
+						requestAnimationFrame(look);
+					})
+			);
+		await page.mouse.wheel(0, 600);
+		await settle();
+		expect(
+			await sections.evaluate((nav) => nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 1),
+			'the list of sections, at its end'
+		).toBe(true);
+		await page.mouse.wheel(0, 100);
+		await settle();
+		await expectInSight('after wheeling the sections past their end');
+	} finally {
+		await world.close();
+	}
+});
+
+test('on a short window every section can still be reached in the outline', async ({ page }) => {
+	test.setTimeout(60_000);
+	const world = await makeJourneyWorld();
+	try {
+		await page.setViewportSize({ width: 1280, height: 520 });
+		await openUpdatedShop(page, world, true);
+		await scrollTo(page, 200);
+		const sections = page.getByRole('navigation', { name: 'Sections' });
+		const last = sections.getByRole('link', { name: /^Ignored/ });
+		await last.focus();
+		const place = await last.evaluate((link) => {
+			const box = link.getBoundingClientRect();
+			const list = link.closest('nav')?.getBoundingClientRect();
+			const dock = document.querySelector('[data-overall-review]')?.getBoundingClientRect();
+			if (list === undefined || dock === undefined) throw new Error('No list or dock.');
+			return { box, list, dock };
+		});
+		expect(place.box.top, 'the last section, under the top of the list').toBeGreaterThanOrEqual(
+			place.list.top - 0.5
+		);
+		expect(place.box.bottom, 'the last section, above the foot of the list').toBeLessThanOrEqual(
+			place.list.bottom + 0.5
+		);
+		expect(place.box.bottom, 'the last section, above the dock').toBeLessThanOrEqual(
+			place.dock.top + 0.5
+		);
 	} finally {
 		await world.close();
 	}
