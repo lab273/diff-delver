@@ -23,6 +23,9 @@ function firstLine(message: unknown): unknown {
 }
 
 /** The file it last said it was on. */
+/** An id the daemon never gives a request, which its colour worker ignores an answer to. */
+const NEVER_GIVEN_ID = Number.MAX_SAFE_INTEGER;
+
 let colouring: unknown;
 
 /** A turn of about 10 milliseconds on a `slow` file, then the next, until the thread is ended. */
@@ -42,7 +45,7 @@ parentPort?.on('message', (message: unknown) => {
 	if (first === 'slow' && typeof message === 'object' && message !== null && 'id' in message) {
 		const id = message.id;
 		// The real one hears the same message next: given an id the daemon never gave, its answer is not this file's.
-		message.id = Number.MAX_SAFE_INTEGER;
+		message.id = NEVER_GIVEN_ID;
 		slowTurn(id);
 		return;
 	}

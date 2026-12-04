@@ -6,8 +6,7 @@
  * limit is shown plain from then on, never sent to a worker again, while one
  * whose worker ended for another reason, or that was slow taking turns with
  * another, is tried again; the worker names each file it turns to; one that
- * cannot start is
- * given up on; a message the worker cannot read does not end it; and the
+ * cannot start is given up on; a message the worker cannot read does not end it; and the
  * built worker colours as the sources do.
  */
 import { createServer } from 'node:http';

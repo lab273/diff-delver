@@ -18,8 +18,9 @@
  * and a new worker is started for those still waiting and for the next. A
  * file the worker kept past the time limit is answered as `too-long` instead,
  * but only when the worker has said nothing for `SILENT_TO_BLAME_MS`, as when
- * it is stuck on one slice: the file it last said it was colouring, or, when it said
- * nothing of the files it has, the one file it had, if it had only one. Files
+ * it is stuck on one slice: the file it last said it was colouring, or, when
+ * it said nothing of the files it has, the one file it had, if it had only
+ * one. Files
  * taking turns are each named before their slices, so a silence that long is
  * never two slow files sharing the worker. A file waiting with the same lines
  * and language as the one answered `too-long` is answered so too, never sent.
@@ -253,7 +254,10 @@ export class ColourWorker {
 	/** Starts the time limit on a file the worker now has. */
 	#timed(working: Working, worker: Worker): void {
 		working.timer = setTimeout(() => {
-			this.#tooLong(worker);
+			// One turn later, so what the worker said while this thread was busy is heard first.
+			setImmediate(() => {
+				this.#tooLong(worker);
+			});
 		}, this.#timeLimitMs);
 		// The worker, held open while it has work, holds the process open.
 		working.timer.unref();
