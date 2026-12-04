@@ -236,7 +236,12 @@ test('the reader marks a search on a line too long to colour, and brings its mat
 		await repo.commit('Start');
 		// A minified line with one match far to the right, and one matching so often its marks are bounded.
 		const target = 'var b=' + 'x'.repeat(4_000) + ';needle();' + 'y'.repeat(2_000) + ';\n';
-		await repo.write(path, 'var a=1;\n' + target + 'needle();'.repeat(400) + '\n');
+		// And past the first page, another long line, which opens at its left.
+		const filler = 'var c=0;\n'.repeat(250);
+		await repo.write(
+			path,
+			'var a=1;\n' + target + 'needle();'.repeat(400) + '\n' + filler + 'z'.repeat(5_000) + '\n'
+		);
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const scrolled = (): Promise<number> => page.evaluate(() => window.scrollX);
@@ -266,6 +271,16 @@ test('the reader marks a search on a line too long to colour, and brings its mat
 			.toBe(true);
 		await expect(current).toBeInViewport();
 		expect(await scrolled()).toBe(before);
+		// The line's number stays at the reader's left, so it still says which line this is.
+		const number = await row.locator('.gutter').boundingBox();
+		const box = await lines.boundingBox();
+		expect(number !== null && box !== null && number.x >= box.x && number.x < box.x + 100).toBe(
+			true
+		);
+
+		await reader.getByRole('button', { name: 'Next lines' }).click();
+		await expect(reader.locator('.reader-row').first()).toContainText('201');
+		expect(await lines.evaluate((element) => element.scrollLeft)).toBe(0);
 	} finally {
 		await world.close();
 	}

@@ -1115,7 +1115,9 @@ yet.
   when asked. The lines found are listed by file, each line shortened to about
   200 characters around its match, with the match marked. Choosing one opens the
   file at that line, as Open file does, with what was searched for marked in its
-  lines, and Back returns to the list. It shows at
+  lines, on a line too long to colour its first 100 matches, and the line's first
+  match brought into view sideways, with its number kept in sight. Back returns
+  to the list. It shows at
   most 500 matching lines and stops after 5 seconds, and says so when either
   happens. Jump from an identifier to its other occurrences. Proper symbol
   navigation is out of v1.

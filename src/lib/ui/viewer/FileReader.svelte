@@ -86,7 +86,11 @@
 				return;
 			}
 			file = read.value;
-			if (body !== undefined) body.scrollTop = 0;
+			if (body !== undefined) {
+				// The reader may have scrolled sideways to a match; another page starts at its left.
+				body.scrollTop = 0;
+				body.scrollLeft = 0;
+			}
 			void tick().then(() => {
 				const row = body?.querySelector('[aria-current="location"]');
 				row?.scrollIntoView({ block: 'center' });
@@ -355,6 +359,12 @@
 		min-height: 3.25rem;
 	}
 
+	/* At the dialog's foot, its rounded corners clip the number column's background. */
+	.reader-body:last-child {
+		border-bottom-left-radius: var(--radius);
+		border-bottom-right-radius: var(--radius);
+	}
+
 	.reader-body p {
 		margin: var(--space-12) var(--space-16);
 	}
@@ -379,10 +389,14 @@
 		padding-inline: var(--space-12);
 	}
 
+	/* Kept at the left, so a line scrolled sideways, as to a search's match, still says its number. */
 	.gutter {
+		position: sticky;
+		left: 0;
 		padding: 0 var(--space-8) 0 0;
 		text-align: right;
 		color: var(--color-muted);
+		background: var(--color-background);
 		font: inherit;
 	}
 
@@ -399,13 +413,18 @@
 		text-decoration: underline;
 	}
 
-	.changed {
+	.changed,
+	.changed:not(.target) span.gutter {
 		background: var(--color-subtle);
 	}
 
-	/* The line a search of the repository opened the file at. */
-	.target {
+	/* The line a search of the repository opened the file at, marked on its number too. */
+	.target,
+	.target .gutter {
 		background: var(--color-chosen);
+	}
+
+	.target .gutter {
 		box-shadow: inset var(--space-4) 0 0 var(--color-accent);
 	}
 

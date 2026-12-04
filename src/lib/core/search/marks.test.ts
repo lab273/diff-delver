@@ -120,6 +120,14 @@ describe('marking matches on plain text', () => {
 		]);
 	});
 
+	it('cuts the raw text, so characters drawn as escapes before a match leave it in place', () => {
+		const text = '\t\r\u200Bprice';
+		expect(markedText(text, marksOf(text, searchText('price'), true, true))).toEqual([
+			{ text: '\t\r\u200B', mark: undefined },
+			{ text: 'price', mark: 'current' }
+		]);
+	});
+
 	it('keeps text without marks whole, and the empty line as one stretch', () => {
 		expect(markedText('const total = 1', [])).toEqual([
 			{ text: 'const total = 1', mark: undefined }
