@@ -9,7 +9,9 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { settableClock } from '#lib/core/clock.ts';
+import { describeComparisonTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { NO_EDITS } from '#lib/core/edit-count.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
@@ -53,14 +55,15 @@ function created(outcome: OpenOutcome): ReportId {
 	return outcome.report.id;
 }
 
-async function serviceFor(data: AbsolutePath): Promise<ReportService> {
+async function serviceFor(data: AbsolutePath, mostDiffBytes?: ByteSize): Promise<ReportService> {
 	const who = await reviewer();
 	return value(
 		await ReportService.open({
 			dataDirectory: data,
 			clock: settableClock(at(1_700_000_000_000)),
 			ids: sequentialIds(),
-			repository: { gitEnv: who.gitEnv }
+			repository: { gitEnv: who.gitEnv },
+			...(mostDiffBytes === undefined ? {} : { mostDiffBytes })
 		})
 	);
 }
@@ -90,7 +93,9 @@ function changed(blocks: readonly SinceBlock[]): readonly unknown[] {
 }
 
 /** A repository with `a.ts` of 30 lines on main, and a branch `feature` that changes line 20. */
-async function branched(): Promise<{ repo: GitRepo; service: ReportService; id: ReportId }> {
+async function branched(
+	data?: AbsolutePath
+): Promise<{ repo: GitRepo; service: ReportService; id: ReportId }> {
 	const repo = await emptyRepo();
 	await repo.write('a.ts', lines(30));
 	await repo.write('b.ts', lines(10));
@@ -102,7 +107,7 @@ async function branched(): Promise<{ repo: GitRepo; service: ReportService; id: 
 		lines(30, (i) => (i === 20 ? 'author 20' : undefined))
 	);
 	await repo.commit('My change');
-	const service = await serviceFor(await tempDirectory());
+	const service = await serviceFor(data ?? (await tempDirectory()));
 	const id = created(value(await service.open(repo.dir, value(parseSourceSpec('main...feature')))));
 	return { repo, service, id };
 }
@@ -192,6 +197,34 @@ describe('the changes since a review', () => {
 			['added', 'upstream 2', null]
 		]);
 		service.close();
+	});
+
+	it('says a comparison too large to read is too large to show, not to choose a smaller part', async () => {
+		const data = await tempDirectory();
+		const { repo, service, id } = await branched(data);
+		// The rebase rewrites the start of a.ts, which head to head is far past 2 KiB.
+		await onMain(repo, () =>
+			repo.write(
+				'a.ts',
+				lines(30, (i) => (i < 15 ? `upstream ${String(i)} ${'x'.repeat(200)}` : undefined))
+			)
+		);
+		await repo.git('rebase', '--quiet', 'main');
+		value(await service.update(id));
+		service.close();
+
+		const limit = value(parseByteSize(2048));
+		const small = await serviceFor(data, limit);
+		const since = await small.changesSince(id, version(2), sinceVersion(1));
+		expect(since.ok ? since.value : since.error).toEqual({
+			kind: 'ComparisonTooLarge',
+			comparing: 'since',
+			limit
+		});
+		expect(
+			describeComparisonTooLarge({ kind: 'ComparisonTooLarge', comparing: 'since', limit })
+		).toContain('Show the whole diff');
+		small.close();
 	});
 
 	it('compares head to head a file whose rebase conflicted, with the author’s resolution', async () => {

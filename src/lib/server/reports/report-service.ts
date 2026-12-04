@@ -61,7 +61,11 @@ import {
 import { autoIgnore, type AutoIgnored } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
-import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
+import {
+	comparisonTooLarge,
+	MOST_DIFF_BYTES,
+	type ComparedFor
+} from '#lib/core/diff/diff-too-large.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
@@ -1492,6 +1496,20 @@ interface KnownTreeChanges {
 	readonly from: RevisionId;
 	readonly heads: TreeChanges;
 	readonly bases: TreeChanges;
+}
+
+/**
+ * A diff too large read to compare two versions of a Delve, as that
+ * comparison's error, whose words fit where it was wanted; any other result
+ * as it is.
+ */
+function asComparison<T>(
+	result: Result<T, ReportError>,
+	comparing: ComparedFor
+): Result<T, ReportError> {
+	return result.ok || result.error.kind !== 'DiffTooLarge'
+		? result
+		: err(comparisonTooLarge(result.error, comparing));
 }
 
 /** What `carryOver` needs, from the current revision and the snapshot prepared for the next. */
@@ -4084,7 +4102,7 @@ export class ReportService {
 			},
 			this.#mostDiffBytes
 		);
-		if (!compared.ok) return compared;
+		if (!compared.ok) return asComparison(compared, 'since');
 		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
 		const movement = movementOf(compared.value.sameBase, ancestry, isUncommitted(report.source));
 		const base = baseNameOf(report.source, now.baseRef);
@@ -4911,7 +4929,7 @@ export class ReportService {
 		const side = anchor.side === 'new' ? 'headTree' : 'baseTree';
 		const paths = new Set([anchor.path, ...(here === undefined ? [] : [here.path])]);
 		const files = await readTreeDiff(store, earlier[side], shown[side], paths, this.#mostDiffBytes);
-		if (!files.ok) return files;
+		if (!files.ok) return asComparison(files, 'thread');
 		const same: TreeChanges = { kind: 'diff', files: files.value };
 		if (anchor.side === 'new') return ok({ ...content, change: threadChange(anchor, same) });
 		// On the old side, against what now stands at its place, unless only the base changed under it.
@@ -4954,7 +4972,7 @@ export class ReportService {
 			headPaths,
 			this.#mostDiffBytes
 		);
-		if (!now.ok) return now;
+		if (!now.ok) return asComparison(now, 'thread');
 		return ok({ ...content, change: threadChangeNow(anchor, { kind: 'diff', files: now.value }) });
 	}
 
@@ -6736,9 +6754,9 @@ export class ReportService {
 			return files.ok ? ok<TreeChanges>({ kind: 'diff', files: files.value }) : files;
 		};
 		const heads = await changes(revision.headTree, snapshot.head);
-		if (!heads.ok) return discard(heads);
+		if (!heads.ok) return discard(asComparison(heads, 'update'));
 		const bases = await changes(revision.baseTree, snapshot.base);
-		if (!bases.ok) return discard(bases);
+		if (!bases.ok) return discard(asComparison(bases, 'update'));
 		const generated = await generatedPaths(
 			snapshot,
 			diff.value.files.map((f) => f.file.path)

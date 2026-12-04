@@ -141,6 +141,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'UnknownRevision':
 		case 'NoCommitsYet':
 		case 'ShallowHistory':
+		case 'ComparisonTooLarge':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
 		case 'GitNotFound':

@@ -907,6 +907,7 @@ export function statusOf(error: ReportError): number {
 		case 'NotACloneOf':
 		case 'NotOnGitHub':
 		case 'DiffTooLarge':
+		case 'ComparisonTooLarge':
 			return 422;
 		case 'GitNotFound':
 		case 'GitTooOld':

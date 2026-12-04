@@ -33,3 +33,50 @@ export function describeDiffTooLarge(error: DiffTooLarge): ReviewerMessage {
 		`These changes are too large for diff delver to read as one diff: git's diff of them is more than ${describeByteSize(error.limit)}, the most diff delver reads. Review them in smaller parts instead, such as one commit or a few at a time, picked on the page Choose what to review, which diff-delver choose opens.`
 	);
 }
+
+/**
+ * What a comparison between two versions of a Delve was for: bringing it up
+ * to date, the changes since an earlier version or review (DESIGN 6.5), or a
+ * thread's change since it was last spoken to.
+ */
+export type ComparedFor = 'update' | 'since' | 'thread';
+
+/**
+ * git's diff between two versions of a Delve, as an update, the changes since
+ * or a thread's change compares them, was longer than diff delver reads, so
+ * the comparison was not made. The Delve's own diff is not too large: it can
+ * still be read, so its words never say to choose a smaller part.
+ */
+export interface ComparisonTooLarge {
+	readonly kind: 'ComparisonTooLarge';
+	readonly comparing: ComparedFor;
+	/** The most bytes read. */
+	readonly limit: ByteSize;
+}
+
+/** A diff too large read for a comparison, as that comparison's error. */
+export function comparisonTooLarge(
+	error: DiffTooLarge,
+	comparing: ComparedFor
+): ComparisonTooLarge {
+	return { kind: 'ComparisonTooLarge', comparing, limit: error.limit };
+}
+
+/** What happened and what to do next, for the reviewer, in the place the comparison was for. */
+export function describeComparisonTooLarge(error: ComparisonTooLarge): ReviewerMessage {
+	const most = `more than ${describeByteSize(error.limit)}, the most diff delver reads`;
+	switch (error.comparing) {
+		case 'update':
+			return reviewerMessage(
+				`diff delver could not bring this Delve up to date: git's diff between its last version and the changes as they are now is ${most}. The Delve still shows its last version, which can still be read and reviewed.`
+			);
+		case 'since':
+			return reviewerMessage(
+				`The changes since then are too large to show: git's diff between the two versions compared is ${most}. Show the whole diff to read this version's changes.`
+			);
+		case 'thread':
+			return reviewerMessage(
+				`This comment's change is too large to show: git's diff between the version it was last spoken to on and this one is ${most}. The comment, and the code it is on in this version, can still be read.`
+			);
+	}
+}
