@@ -4,7 +4,7 @@ import {
 	arbitraryAssignScenario,
 	syntheticDiff
 } from '../../../../tests/support/synthetic-diff.ts';
-import type { BlobId } from '../blob-id.tiny.ts';
+import { parseBlobId, type BlobId } from '../blob-id.tiny.ts';
 import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
 import { assign } from '../diff/assign.ts';
 import { initialState } from '../diff/state.ts';
@@ -14,6 +14,8 @@ import { parseRepoPath } from '../repo-path.tiny.ts';
 import {
 	binaryBlobsOf,
 	binaryFilesOf,
+	blobsOfChanges,
+	countBinaryChanges,
 	describeBinaryFiles,
 	describeDiffSize,
 	diffSizeOf,
@@ -152,6 +154,37 @@ describe('binary files', () => {
 		expect(binaryFilesOf(diff, sizes)).toEqual({
 			...NO_BINARY_FILES,
 			changed: { files: 1, before: 4096, after: 5120 }
+		});
+	});
+
+	it('counts blobs added, removed and changed, and none whose two sides are the same blob', () => {
+		const [a = '', b = '', c = ''] = ['a', 'b', 'c'].map((x) => x.repeat(40));
+		const blob = (id: string): BlobId => {
+			const parsed = parseBlobId(id);
+			if (!parsed.ok) throw new Error(id);
+			return parsed.value;
+		};
+		const changes = [
+			{ old: undefined, new: blob(a) },
+			{ old: blob(b), new: undefined },
+			{ old: blob(b), new: blob(c) },
+			// Only renamed, or only its mode changed.
+			{ old: blob(a), new: blob(a) }
+		];
+		expect(blobsOfChanges(changes)).toEqual([a, b, c]);
+		const sizes = new Map([
+			[blob(a), bytes(10)],
+			[blob(b), bytes(20)],
+			[blob(c), bytes(30)]
+		]);
+		expect(countBinaryChanges(changes, sizes)).toEqual({
+			ok: true,
+			value: files([1, 10], [1, 20], [1, 20, 30])
+		});
+		sizes.delete(blob(c));
+		expect(countBinaryChanges(changes, sizes)).toEqual({
+			ok: false,
+			error: { kind: 'BlobSizeMissing', blob: c }
 		});
 	});
 

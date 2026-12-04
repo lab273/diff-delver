@@ -2,7 +2,7 @@ import { expect, test } from '../support/journey.ts';
 
 // J17 Choose commits to review: `diff-delver choose` opens the choose page for a
 // repository, with its branches and the checked-out one's commits, each with
-// its size, its tests apart, and when it was made, and when the repository last fetched. A run
+// its size, its tests apart, its binary files with theirs, and when it was made, and when the repository last fetched. A run
 // of commits is ticked with the keyboard (ticking a second takes in every
 // commit between) and opened, titled by its commits; a whole branch is opened compared with the main
 // branch; the remote is asked whether it has moved on; a branch is found by
@@ -42,6 +42,12 @@ test.describe('J17 Choose commits to review', () => {
 		await journey.expectVisible(
 			journey.byRole('checkbox', {
 				name: /^Apply discounts at checkout .*and in tests: \+2 added −1 removed/
+			})
+		);
+		// A binary file is said with its size, as a Delve says it.
+		await journey.expectVisible(
+			journey.byRole('checkbox', {
+				name: /^Show the total in the basket .*1 binary file added \(\d+ bytes\)/
 			})
 		);
 		await journey.step('The branches and commits');

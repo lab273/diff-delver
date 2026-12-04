@@ -1278,8 +1278,13 @@ export const CommitsQuerySchema = z.object({
 });
 export type CommitsQuery = z.output<typeof CommitsQuerySchema>;
 
-/** A commit's or a run's size, its tests told by their paths. */
-const CommitSizeSchema = DiffSizeSchema;
+/** A commit's or a run's size, its tests told by their paths, with its binary files as a Delve's. */
+const CommitSizeSchema = DiffSizeSchema.extend({
+	/** Its binary files, or null when they could not be counted. */
+	binary: BinaryFilesSchema.nullable(),
+	/** In words, "1 binary file added (12 KB)"; null when there are none or they are not known. */
+	binaryText: message.nullable()
+});
 
 export const CommitsSchema = z.object({
 	commits: z.array(

@@ -26,7 +26,7 @@ import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { parseRevision, type Revision } from '../revision.tiny.ts';
 import type { GitSourceSpec } from '../sources/git-source-spec.ts';
-import { describeDiffSize } from '../reports/diff-size.ts';
+import { describeBinaryFiles, describeDiffSize, type BinaryFiles } from '../reports/diff-size.ts';
 import type { DiffSize } from '../reports/report.ts';
 import { formatCount } from '../viewer/words.ts';
 import { commitCountOf, type CommitCount } from './commit-count.tiny.ts';
@@ -145,13 +145,15 @@ export function selectionSource(
 
 /**
  * The chosen commits in words, with the size of the diff they make when it is
- * known: "4 commits, from “Add the cart” to “Fix the total”: 12 files changed,
- * 340 lines added and 25 removed".
+ * known, and its binary files when they are: "4 commits, from “Add the cart”
+ * to “Fix the total”: 12 files changed, 340 lines added and 25 removed; 1
+ * binary file added (12 KB)".
  */
 export function describeSelection(
 	rows: readonly ChoosableCommit[],
 	selection: CommitSelection,
-	size: DiffSize | undefined
+	size: DiffSize | undefined,
+	binary?: BinaryFiles
 ): ReviewerMessage {
 	if (selection.kind === 'none') {
 		return reviewerMessage(
@@ -166,7 +168,11 @@ export function describeSelection(
 		count === 1
 			? `1 commit, ${quotedSubject(newest.subject)}`
 			: `${formatCount(count)} commits, from ${quotedSubject(oldest.subject)} to ${quotedSubject(newest.subject)}`;
-	return reviewerMessage(size === undefined ? what : `${what}: ${describeDiffSize(size)}`);
+	if (size === undefined) return reviewerMessage(what);
+	const binaryText = binary === undefined ? undefined : describeBinaryFiles(binary);
+	return reviewerMessage(
+		`${what}: ${describeDiffSize(size)}${binaryText === undefined ? '' : `; ${binaryText}`}`
+	);
 }
 
 /** What the button that opens the chosen commits says. */

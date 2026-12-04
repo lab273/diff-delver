@@ -7,16 +7,16 @@
  * Everything here only reads the repository, through `gitIn`, and never the
  * network. Nothing reads the whole history: branches are listed by one
  * `for-each-ref`, and commits come a page at a time from one `git log` that
- * walks only as far as the page, with each commit's size from the same call.
+ * walks only as far as the page, with each commit's size from the same call,
+ * and the sizes of the page's binary files from one `cat-file` after it.
  */
 import { stat } from 'node:fs/promises';
 import { parseCommitId, type CommitId } from '#lib/core/commit-id.tiny.ts';
-import { fileCountOf, type FileCount } from '#lib/core/file-count.tiny.ts';
-import { lineCountOf, type LineCount } from '#lib/core/line-count.tiny.ts';
+import type { BlobId } from '#lib/core/blob-id.tiny.ts';
+import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { EMPTY_TREE } from '#lib/core/object-format.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
-import { isTestPath, type LineTally } from '#lib/core/reports/diff-size.ts';
+import { blobsOfChanges } from '#lib/core/reports/diff-size.ts';
 import { parseRevision } from '#lib/core/revision.tiny.ts';
 import { parseTimestamp, type Timestamp } from '#lib/core/timestamp.tiny.ts';
 import { authorNameOf, type AuthorName } from '#lib/core/history/author-name.tiny.ts';
@@ -30,6 +30,13 @@ import { branchPlace } from '#lib/core/history/branch-place.ts';
 import { branchCountOf, type BranchCount } from '#lib/core/history/branch-count.tiny.ts';
 import { commitCountOf, type CommitCount } from '#lib/core/history/commit-count.tiny.ts';
 import type { CommitParent } from '#lib/core/history/commit-selection.ts';
+import {
+	commitSizeOf,
+	readBlobSizeAnswer,
+	readMeasuredSize,
+	type CommitSize,
+	type MeasuredSize
+} from '#lib/core/history/commit-size.ts';
 import type { LastFetch } from '#lib/core/history/history-words.ts';
 import { parseRemoteName, type RemoteName } from '#lib/core/history/remote-name.tiny.ts';
 import type { TrackedBranch } from '#lib/core/history/remote-check.ts';
@@ -239,19 +246,7 @@ export interface CommitSummary {
 	readonly onMain: boolean;
 }
 
-export interface CommitSize {
-	readonly files: FileCount;
-	readonly added: LineCount;
-	readonly removed: LineCount;
-	/** Of those, the lines of files whose path says they are tests, as a first version would guess. */
-	readonly tests: LineTally;
-}
-
-/** Whether git's path names a test, by the rule a Delve's first version uses. */
-function namesTest(path: string): boolean {
-	const parsed = parseRepoPath(path);
-	return parsed.ok && isTestPath(parsed.value);
-}
+export type { CommitSize } from '#lib/core/history/commit-size.ts';
 
 /** Where a page of a branch's commits starts. */
 export interface PageStart {
@@ -273,9 +268,12 @@ export interface CommitPage {
 /**
  * The options that make sizes the same whatever the reviewer's config: the
  * diff command's algorithm and rename detection (DESIGN 3.1), no external
- * diff, no text conversion, no colour, no signatures.
+ * diff, no text conversion, no colour, no signatures. Each file's blobs come
+ * with its lines (`--raw`), for the sizes of its binary files.
  */
 const SIZE_OPTIONS = [
+	'--raw',
+	'--no-abbrev',
 	'--numstat',
 	'-z',
 	'-M',
@@ -285,53 +283,34 @@ const SIZE_OPTIONS = [
 	'--no-color'
 ] as const;
 
-const NUMSTAT = /^(?:\n)?([0-9]+|-)\t([0-9]+|-)\t/;
+const HEADER_FIELDS = 5;
+
+/** A commit as `log` lists it, its binary files' sizes not read yet. */
+type LoggedCommit = Omit<CommitSummary, 'onMain' | 'size'> & {
+	readonly size: MeasuredSize | undefined;
+};
 
 /**
- * Reads numstat entries from `tokens` starting at `at`, as `-z` writes them: one
- * token per file, `added\tremoved\tpath`, or `added\tremoved\t` and two path
- * tokens for a rename or copy. Stops at the first token that is not one.
+ * The sizes of the blobs some measured sizes' binary files are, in one
+ * `cat-file --batch-check`, or none when there are none to read. A blob the
+ * repository lacks, as a partial clone may, is never downloaded: it has no
+ * size, and the binary files it is one of are not counted.
  */
-function readSizes(
-	tokens: readonly string[],
-	at: number
-): { readonly size: CommitSize; readonly next: number } {
-	let files = 0;
-	let added = 0;
-	let removed = 0;
-	let testAdded = 0;
-	let testRemoved = 0;
-	let i = at;
-	for (;;) {
-		const token = tokens[i];
-		const match = token === undefined ? null : NUMSTAT.exec(token);
-		if (token === undefined || match === null) break;
-		files += 1;
-		const plus = match[1] === '-' ? 0 : Number(match[1]);
-		const minus = match[2] === '-' ? 0 : Number(match[2]);
-		added += plus;
-		removed += minus;
-		// A rename's two paths follow in tokens of their own; its new path is the one it is known by.
-		const own = token.slice(match[0].length);
-		const path = own === '' ? (tokens[i + 2] ?? '') : own;
-		if (namesTest(path)) {
-			testAdded += plus;
-			testRemoved += minus;
-		}
-		i += own === '' ? 3 : 1;
-	}
-	return {
-		size: {
-			files: fileCountOf(files),
-			added: lineCountOf(added),
-			removed: lineCountOf(removed),
-			tests: { added: lineCountOf(testAdded), removed: lineCountOf(testRemoved) }
-		},
-		next: i
-	};
+async function binarySizes(
+	repo: LocalRepository,
+	sizes: readonly (MeasuredSize | undefined)[]
+): Promise<Result<ReadonlyMap<BlobId, ByteSize>, GitSourceError>> {
+	const blobs = blobsOfChanges(sizes.flatMap((size) => size?.binary ?? []));
+	if (blobs.length === 0) return ok(new Map());
+	const checked = await gitIn(
+		repo,
+		gitCwd(repo),
+		['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'],
+		{ input: `${blobs.join('\n')}\n` }
+	);
+	if (!checked.ok) return checked;
+	return ok(readBlobSizeAnswer(checked.value.stdout.toString('utf8')));
 }
-
-const HEADER_FIELDS = 5;
 
 /**
  * The commits of `log`'s output, each with its size when `sized`. Every commit
@@ -342,9 +321,9 @@ function readLog(
 	stdout: Buffer,
 	sized: boolean,
 	boundary: ReadonlySet<string>
-): readonly Omit<CommitSummary, 'onMain'>[] {
+): readonly LoggedCommit[] {
 	const tokens = stdout.toString('utf8').split('\0');
-	const commits: Omit<CommitSummary, 'onMain'>[] = [];
+	const commits: LoggedCommit[] = [];
 	let i = 0;
 	while (i + HEADER_FIELDS <= tokens.length) {
 		const [id = '', parents = '', date = '', author = '', subject = ''] = tokens.slice(
@@ -354,9 +333,9 @@ function readLog(
 		const commit = parseCommitId(id.replace(/^\n/, ''));
 		if (!commit.ok) break;
 		i += HEADER_FIELDS;
-		let size: CommitSize | undefined;
+		let size: MeasuredSize | undefined;
 		if (sized) {
-			const read = readSizes(tokens, i);
+			const read = readMeasuredSize(tokens, i);
 			size = read.size;
 			i = read.next;
 		}
@@ -433,6 +412,11 @@ export async function listCommits(
 	}
 	const read = readLog(logged.value.stdout, sized, await shallowBoundary(repo));
 	const page = read.slice(0, COMMITS_PER_PAGE);
+	const sizes = await binarySizes(
+		repo,
+		page.map((c) => c.size)
+	);
+	if (!sizes.ok) return sizes;
 	// The main branch's own commits are all on it, and so is all that follows a commit it has.
 	const allOnMain = main !== undefined && (branch === main || from?.onMain === true);
 	const notOnMain = allOnMain ? ok(new Set<string>()) : await notOn(repo, start, main);
@@ -441,7 +425,11 @@ export async function listCommits(
 	const onMain = (commit: CommitId): boolean => lacking !== undefined && !lacking.has(commit);
 	const after = read[COMMITS_PER_PAGE]?.commit;
 	return ok({
-		commits: page.map((c) => ({ ...c, onMain: onMain(c.commit) })),
+		commits: page.map((c) => ({
+			...c,
+			size: c.size === undefined ? undefined : commitSizeOf(c.size, sizes.value),
+			onMain: onMain(c.commit)
+		})),
 		next: after === undefined ? undefined : { commit: after, onMain: onMain(after) }
 	});
 }
@@ -491,7 +479,10 @@ export async function rangeSize(
 		to
 	]);
 	if (!measured.ok) return measured.error.kind === 'MissingObject' ? ok(undefined) : measured;
-	return ok(readSizes(measured.value.stdout.toString('utf8').split('\0'), 0).size);
+	const { size } = readMeasuredSize(measured.value.stdout.toString('utf8').split('\0'), 0);
+	const sizes = await binarySizes(repo, [size]);
+	if (!sizes.ok) return sizes;
+	return ok(commitSizeOf(size, sizes.value));
 }
 
 /** What reflog subjects say about a ref when it was updated from its remote. */

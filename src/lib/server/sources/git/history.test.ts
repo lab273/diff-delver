@@ -7,6 +7,9 @@ import {
 	parseBranchRef,
 	type BranchRef
 } from '#lib/core/history/branch-ref.tiny.ts';
+import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
+import { fileCountOf } from '#lib/core/file-count.tiny.ts';
+import { NO_BINARY_FILES, type BinaryFiles } from '#lib/core/reports/diff-size.ts';
 import { listingsAround } from '../../../../../tests/support/directory-listing.ts';
 import { emptyRepo, tempDirectory } from '../../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../../tests/support/git-repo.ts';
@@ -27,6 +30,31 @@ import { locateRepository } from './index.ts';
 
 function ref(name: string): BranchRef {
 	return value(parseBranchRef(name));
+}
+
+/** Bytes no git takes for text: a NUL among them. */
+function bytes(length: number): Uint8Array {
+	return Uint8Array.from({ length }, (_, i) => (i === 0 ? 0 : (i * 7 + length) % 256));
+}
+
+/** Binary files counted, as [files, bytes], and [files, before, after] for those changed. */
+function binaryFiles(counts: {
+	added?: [number, number];
+	removed?: [number, number];
+	changed?: [number, number, number];
+}): BinaryFiles {
+	const [added = 0, addedBytes = 0] = counts.added ?? [];
+	const [removed = 0, removedBytes = 0] = counts.removed ?? [];
+	const [changed = 0, before = 0, after = 0] = counts.changed ?? [];
+	return {
+		added: { files: fileCountOf(added), bytes: value(parseByteSize(addedBytes)) },
+		removed: { files: fileCountOf(removed), bytes: value(parseByteSize(removedBytes)) },
+		changed: {
+			files: fileCountOf(changed),
+			before: value(parseByteSize(before)),
+			after: value(parseByteSize(after))
+		}
+	};
 }
 
 /** The time git's fixture dates give the commit made `n`-th, from 0. */
@@ -227,13 +255,21 @@ describe('a branch’s commits', () => {
 		const [newest, , , oldest] = page.commits;
 		if (newest === undefined || oldest === undefined) throw new Error('missing commits');
 		const run = value(await readOnly(repo, () => rangeSize(found, undefined, newest.commit)));
-		expect(run).toEqual({ files: 3, added: 5, removed: 0, tests: { added: 0, removed: 0 } });
+		expect(run).toEqual({
+			files: 3,
+			added: 5,
+			removed: 0,
+			tests: { added: 0, removed: 0 },
+			// logo.png, five bytes.
+			binary: binaryFiles({ added: [1, 5] })
+		});
 		const own = page.commits[2]?.commit;
 		expect(value(await rangeSize(found, own, newest.commit))).toEqual({
 			files: 1,
 			added: 2,
 			removed: 0,
-			tests: { added: 0, removed: 0 }
+			tests: { added: 0, removed: 0 },
+			binary: NO_BINARY_FILES
 		});
 	});
 
@@ -255,8 +291,80 @@ describe('a branch’s commits', () => {
 			files: 3,
 			added: 4,
 			removed: 2,
-			tests: { added: 3, removed: 1 }
+			tests: { added: 3, removed: 1 },
+			binary: NO_BINARY_FILES
 		});
+	});
+
+	it('counts binary files added, removed and changed with their sizes, as a Delve does', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.txt', 'a\n');
+		await repo.write('old.bin', bytes(7));
+		await repo.write('logo.png', bytes(10));
+		await repo.write('same.bin', bytes(3));
+		await repo.write('mode.bin', bytes(4));
+		await repo.commit('Start');
+		await repo.git('rm', '--quiet', 'old.bin');
+		await repo.write('logo.png', bytes(12));
+		await repo.write('icons/new.png', bytes(20));
+		await repo.write('icons/other.png', bytes(30));
+		await repo.commit('Change the pictures');
+		// Only renamed, or only made executable: no change to their bytes, so neither counts.
+		await repo.move('same.bin', 'moved.bin');
+		await repo.setExecutable('mode.bin', true);
+		await repo.write('a.txt', 'a\nb\n');
+		await repo.commit('Move one');
+		const found = await located(repo, (await reviewer()).gitEnv);
+		const page = value(
+			await readOnly(repo, () => listCommits(found, ref('refs/heads/main'), undefined, undefined))
+		);
+		expect(page.commits.map((c) => [c.subject, c.size?.files, c.size?.binary])).toEqual([
+			['Move one', 3, NO_BINARY_FILES],
+			[
+				'Change the pictures',
+				4,
+				binaryFiles({ added: [2, 50], removed: [1, 7], changed: [1, 10, 12] })
+			],
+			['Start', 5, binaryFiles({ added: [4, 24] })]
+		]);
+		const [newest, , oldest] = page.commits;
+		if (newest === undefined || oldest === undefined) throw new Error('missing commits');
+		expect(
+			value(await readOnly(repo, () => rangeSize(found, oldest.commit, newest.commit)))?.binary
+		).toEqual(binaryFiles({ added: [2, 50], removed: [1, 7], changed: [1, 10, 12] }));
+	});
+
+	it('reads the sizes of a partial clone’s binary files without downloading any', async () => {
+		const server = await emptyRepo();
+		await server.git('config', 'uploadpack.allowFilter', 'true');
+		await server.write('big.txt', 'x'.repeat(5_000));
+		await server.commit('Start');
+		await server.write('logo.png', bytes(10));
+		await server.commit('Add a logo');
+		await server.write('logo.png', bytes(12));
+		await server.commit('Change the logo');
+		const dir = absolutePath(join(await tempDirectory(), 'partial'));
+		// Without a checkout, which would download big.txt.
+		await server.git(
+			'clone',
+			'--quiet',
+			'--no-checkout',
+			'--filter=blob:limit=1000',
+			`file://${server.dir}`,
+			dir
+		);
+		const clone = GitRepo.open(dir);
+		const found = await located(clone, (await reviewer()).gitEnv);
+		// The first commit's diff needs big.txt, which was left behind, so the page has no sizes.
+		const page = value(
+			await readOnly(clone, () => listCommits(found, ref('refs/heads/main'), undefined, undefined))
+		);
+		expect(page.commits.map((c) => c.size)).toEqual([undefined, undefined, undefined]);
+		// A run that does not touch it is measured, its binary files with their sizes.
+		const [newest, , oldest] = page.commits;
+		if (newest === undefined || oldest === undefined) throw new Error('missing commits');
+		const run = value(await readOnly(clone, () => rangeSize(found, oldest.commit, newest.commit)));
+		expect(run?.binary).toEqual(binaryFiles({ added: [1, 12] }));
 	});
 
 	it('comes a page at a time, each page starting where the last ended', async () => {

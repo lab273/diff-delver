@@ -5,6 +5,8 @@ import { itemIndexAt } from '../item-index.tiny.ts';
 import { EMPTY_TREE } from '../object-format.ts';
 import { fileCountOf } from '../file-count.tiny.ts';
 import { lineCountOf } from '../line-count.tiny.ts';
+import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
+import { NO_BINARY_FILES } from '../reports/diff-size.ts';
 import { formatGitSourceSpec } from '../sources/git-source-spec.ts';
 import {
 	describeCut,
@@ -23,6 +25,12 @@ import {
 	type CommitSelection
 } from './commit-selection.ts';
 import { parseSubjectLine } from './subject-line.tiny.ts';
+
+function parsedByteSize(n: number): ByteSize {
+	const parsed = parseByteSize(n);
+	if (!parsed.ok) throw new Error('not a size');
+	return parsed.value;
+}
 
 function id(n: number): CommitId {
 	const parsed = parseCommitId(n.toString(16).padStart(40, '0'));
@@ -147,6 +155,15 @@ describe('what the chosen commits open', () => {
 		expect(describeSelection(list, run, size)).toBe(
 			'4 commits, from “Commit 2” to “Commit 5”: 12 files changed, 300 lines added and 25 removed, plus 40 added in tests'
 		);
+		expect(
+			describeSelection(list, run, size, {
+				...NO_BINARY_FILES,
+				added: { files: fileCountOf(1), bytes: parsedByteSize(12_288) }
+			})
+		).toBe(
+			'4 commits, from “Commit 2” to “Commit 5”: 12 files changed, 300 lines added and 25 removed, plus 40 added in tests; 1 binary file added (12 KB)'
+		);
+		expect(describeSelection(list, run, size, NO_BINARY_FILES)).not.toContain('binary');
 		expect(describeReviewButton(run)).toBe('Review these 4 commits');
 		expect(describeReviewButton(tick(NOTHING_SELECTED, at(2)))).toBe('Review this commit');
 	});

@@ -60,7 +60,7 @@ import {
 import { committedRecording, replay } from '../agent-trials/replay.ts';
 import { normaliser } from '../agent-trials/recording.ts';
 import { absolutePath, defineFixture, GitRepo, type Fixture } from './git-repo.ts';
-import { buildImages } from './image-fixtures.ts';
+import { BADGE_BEFORE, buildImages } from './image-fixtures.ts';
 import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
@@ -581,7 +581,8 @@ export const JOURNEY_REPOSITORIES = {
 	 * A history to choose from (J17), made in the week before the journey's
 	 * clock: main with a merge, `discounts` three commits ahead of it and checked
 	 * out, the first two with a test file added and changed (so tests are counted
-	 * apart), an old local branch, a branch only on the remote, and a remote
+	 * apart), main's commit before it adding a picture (a binary file, said with
+	 * its size), an old local branch, a branch only on the remote, and a remote
 	 * (a bare repository inside the clone's .git folder, so it is copied with
 	 * it) whose main has a commit this copy has not fetched, while the local
 	 * main has one the remote has not been sent. The fetch is recorded only in
@@ -629,6 +630,7 @@ export const JOURNEY_REPOSITORIES = {
 					'}'
 				)
 			);
+			await repo.write('images/basket.png', BADGE_BEFORE);
 			await repo.commit('Show the total in the basket');
 			await repo.git('checkout', '--quiet', '-b', 'discounts');
 			await repo.write('src/discount.ts', lines('export const RATES = { SPRING: 0.1 };'));

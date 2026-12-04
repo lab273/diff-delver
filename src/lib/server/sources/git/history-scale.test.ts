@@ -13,6 +13,7 @@ import { settableClock } from '#lib/core/clock.ts';
 import { parseCommitId } from '#lib/core/commit-id.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { parseBranchRef } from '#lib/core/history/branch-ref.tiny.ts';
+import { NO_BINARY_FILES } from '#lib/core/reports/diff-size.ts';
 import { measurementName } from '#lib/core/measurement-name.tiny.ts';
 import { millisecondsOf } from '#lib/core/milliseconds.tiny.ts';
 import { runGit } from '#lib/server/git/run-git.ts';
@@ -112,7 +113,8 @@ describe('choosing commits in a large repository', () => {
 			files: 1,
 			added: 1,
 			removed: 1,
-			tests: { added: 0, removed: 0 }
+			tests: { added: 0, removed: 0 },
+			binary: NO_BINARY_FILES
 		});
 		expect(top.next?.onMain).toBe(true);
 

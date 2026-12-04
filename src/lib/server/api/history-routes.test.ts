@@ -26,6 +26,7 @@ describe('the choose page’s routes', () => {
 		await repo.write('a.txt', 'one\ntwo\n');
 		await repo.commit('Second');
 		await repo.write('b.txt', 'b\n');
+		await repo.write('logo.png', new Uint8Array(2048));
 		await repo.commit('Third');
 		await repo.git('remote', 'add', 'origin', server);
 		await repo.git('push', '--quiet', 'origin', 'main');
@@ -54,6 +55,11 @@ describe('the choose page’s routes', () => {
 			['Second', 1, 'commit'],
 			['Start', 1, 'none']
 		]);
+		expect(commits.commits.map((c) => c.size?.binaryText)).toEqual([
+			'1 binary file added (2 KB)',
+			null,
+			null
+		]);
 		expect(checked.remotes).toEqual([
 			{ kind: 'compared', remote: 'origin', changed: [], added: [] }
 		]);
@@ -63,14 +69,29 @@ describe('the choose page’s routes', () => {
 		const third = commits.commits[0]?.commit;
 		if (third === undefined) throw new Error('no commits');
 		const size = value(await client.runSize({ directory: repo.dir, from: undefined, to: third }));
-		expect(size.size).toEqual({ files: 2, added: 3, removed: 0, tests: { added: 0, removed: 0 } });
+		expect(size.size).toEqual({
+			files: 3,
+			added: 3,
+			removed: 0,
+			tests: { added: 0, removed: 0 },
+			binary: {
+				added: { files: 1, bytes: 2048 },
+				removed: { files: 0, bytes: 0 },
+				changed: { files: 0, before: 0, after: 0 }
+			},
+			binaryText: '1 binary file added (2 KB)'
+		});
 		const source = value(selectionSource(commits.commits, all));
 		const opened = value(
 			await client.open({ directory: repo.dir, source: formatGitSourceSpec(source) })
 		);
-		expect(opened.kind === 'opened' && [opened.diff.title, opened.diff.sizeText]).toEqual([
+		// Its Delve says its size, and its binary files, as the choose page did.
+		expect(
+			opened.kind === 'opened' && [opened.diff.title, opened.diff.sizeText, opened.diff.binaryText]
+		).toEqual([
 			'The first 3 commits: “Start” to “Third”',
-			'2 files changed, 3 lines added'
+			'3 files changed, 3 lines added',
+			size.size?.binaryText
 		]);
 
 		// A run of two, from the first commit's child: named the same in the list of

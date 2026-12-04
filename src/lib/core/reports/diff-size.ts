@@ -17,6 +17,7 @@ import { fileCountOf, type FileCount } from '../file-count.tiny.ts';
 import { lineCountOf, type LineCount } from '../line-count.tiny.ts';
 import type { RangeMap } from '../range-map.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
+import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { Role } from '../role.tiny.ts';
 import { countOf, describeByteSize, formatCount } from '../viewer/words.ts';
@@ -170,33 +171,55 @@ export const NO_BINARY_FILES: BinaryFiles = {
 	changed: { files: fileCountOf(0), before: byteSize(0), after: byteSize(0) }
 };
 
-/** The blobs whose sizes `binaryFilesOf` needs: each side of each binary file of the diff. */
-export function binaryBlobsOf(diff: Diff): readonly BlobId[] {
+/**
+ * One binary file of a diff by the blobs of its sides: no `old` for one
+ * added, no `new` for one removed. One whose two sides are the same blob, only
+ * renamed or with only its mode changed, is no change to its bytes.
+ */
+export interface BinaryChange {
+	readonly old: BlobId | undefined;
+	readonly new: BlobId | undefined;
+}
+
+/** A diff's binary files, as changes of blobs. */
+export function binaryChangesOf(diff: Diff): readonly BinaryChange[] {
+	return diff.files
+		.filter(({ file }) => file.content.kind === 'binary')
+		.map(({ file }) => ({ old: file.old?.blob, new: file.new?.blob }));
+}
+
+/** The blobs whose sizes `countBinaryChanges` needs: each side of each change. */
+export function blobsOfChanges(changes: readonly BinaryChange[]): readonly BlobId[] {
 	const blobs = new Set<BlobId>();
-	for (const { file } of diff.files) {
-		if (file.content.kind !== 'binary') continue;
-		if (file.old !== undefined) blobs.add(file.old.blob);
-		if (file.new !== undefined) blobs.add(file.new.blob);
+	for (const change of changes) {
+		if (change.old !== undefined) blobs.add(change.old);
+		if (change.new !== undefined) blobs.add(change.new);
 	}
 	return [...blobs];
 }
 
-/** A blob `binaryFilesOf` was not given the size of; a bug in the caller. */
+/** The blobs whose sizes `binaryFilesOf` needs: each side of each binary file of the diff. */
+export function binaryBlobsOf(diff: Diff): readonly BlobId[] {
+	return blobsOfChanges(binaryChangesOf(diff));
+}
+
+/** A blob whose size was not given. */
 export interface BlobSizeMissing {
 	readonly kind: 'BlobSizeMissing';
 	readonly blob: BlobId;
 }
 
 /**
- * The diff's binary files counted, from the sizes of the blobs `binaryBlobsOf`
- * named. Throws when one is missing, which is the caller's bug.
+ * Binary files counted, from the sizes of the blobs `blobsOfChanges` named:
+ * those added with their sizes, those removed with the sizes they had, and
+ * those whose bytes changed with their sizes before and after. One whose two
+ * sides are the same blob is none of them. `BlobSizeMissing` when a size
+ * needed is not in `sizes`.
  */
-export function binaryFilesOf(diff: Diff, sizes: ReadonlyMap<BlobId, ByteSize>): BinaryFiles {
-	const sizeOf = (blob: BlobId): number => {
-		const size = sizes.get(blob);
-		if (size === undefined) throw new RangeError(`No size for blob ${blob}`);
-		return size;
-	};
+export function countBinaryChanges(
+	changes: readonly BinaryChange[],
+	sizes: ReadonlyMap<BlobId, ByteSize>
+): Result<BinaryFiles, BlobSizeMissing> {
 	let added = 0;
 	let addedBytes = 0;
 	let removed = 0;
@@ -204,25 +227,39 @@ export function binaryFilesOf(diff: Diff, sizes: ReadonlyMap<BlobId, ByteSize>):
 	let changed = 0;
 	let before = 0;
 	let after = 0;
-	for (const { file } of diff.files) {
-		if (file.content.kind !== 'binary') continue;
-		if (file.old === undefined && file.new !== undefined) {
+	for (const change of changes) {
+		for (const blob of [change.old, change.new]) {
+			if (blob !== undefined && !sizes.has(blob)) return err({ kind: 'BlobSizeMissing', blob });
+		}
+		const oldSize = change.old === undefined ? undefined : sizes.get(change.old);
+		const newSize = change.new === undefined ? undefined : sizes.get(change.new);
+		if (oldSize === undefined && newSize !== undefined) {
 			added += 1;
-			addedBytes += sizeOf(file.new.blob);
-		} else if (file.old !== undefined && file.new === undefined) {
+			addedBytes += newSize;
+		} else if (oldSize !== undefined && newSize === undefined) {
 			removed += 1;
-			removedBytes += sizeOf(file.old.blob);
-		} else if (file.old !== undefined && file.new !== undefined) {
+			removedBytes += oldSize;
+		} else if (oldSize !== undefined && newSize !== undefined && change.old !== change.new) {
 			changed += 1;
-			before += sizeOf(file.old.blob);
-			after += sizeOf(file.new.blob);
+			before += oldSize;
+			after += newSize;
 		}
 	}
-	return {
+	return ok({
 		added: { files: fileCountOf(added), bytes: byteSize(addedBytes) },
 		removed: { files: fileCountOf(removed), bytes: byteSize(removedBytes) },
 		changed: { files: fileCountOf(changed), before: byteSize(before), after: byteSize(after) }
-	};
+	});
+}
+
+/**
+ * The diff's binary files counted, from the sizes of the blobs `binaryBlobsOf`
+ * named. Throws when one is missing, which is the caller's bug.
+ */
+export function binaryFilesOf(diff: Diff, sizes: ReadonlyMap<BlobId, ByteSize>): BinaryFiles {
+	const counted = countBinaryChanges(binaryChangesOf(diff), sizes);
+	if (!counted.ok) throw new RangeError(`No size for blob ${counted.error.blob}`);
+	return counted.value;
 }
 
 /** How many binary files there are in all. */

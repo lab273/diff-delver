@@ -34,6 +34,7 @@ import type {
 	ApiErrorBody,
 	Candidate,
 	CommitsView,
+	CommitView,
 	HistoryView,
 	RemoteCheckView,
 	PullRequestsView,
@@ -346,15 +347,27 @@ export function commitsView(page: CommitPage): CommitsView {
 			subject: c.subject,
 			author: c.author,
 			committedAt: c.committedAt ?? null,
-			size: c.size ?? null,
+			size: c.size === undefined ? null : commitSizeView(c.size),
 			onMain: c.onMain
 		})),
 		next: page.next ?? null
 	};
 }
 
+/** A commit's or a run's size as the API gives it, its binary files in words as a Delve's are. */
+function commitSizeView(size: CommitSize): CommitView['size'] {
+	return {
+		files: size.files,
+		added: size.added,
+		removed: size.removed,
+		tests: size.tests,
+		binary: size.binary ?? null,
+		binaryText: (size.binary === undefined ? undefined : describeBinaryFiles(size.binary)) ?? null
+	};
+}
+
 export function runSizeView(size: CommitSize | undefined): RunSizeView {
-	return { size: size ?? null };
+	return { size: size === undefined ? null : commitSizeView(size) };
 }
 
 export function pullRequestsView(found: RepositoryPullRequests, now: Timestamp): PullRequestsView {

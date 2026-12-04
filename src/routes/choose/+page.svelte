@@ -1,7 +1,7 @@
 <!--
 	The choose page: choosing what to review in one repository (DESIGN 3.1):
-	its branches, the chosen branch's commits newest first with their sizes
-	and times, a run of them to tick, or the whole branch compared with the main branch; and when
+	its branches, the chosen branch's commits newest first with their sizes,
+	binary files with theirs, and times, a run of them to tick, or the whole branch compared with the main branch; and when
 	the repository last fetched, with a button that asks its remote whether it
 	has moved on; and, for a repository with a remote on GitHub, its open pull
 	requests, asked of GitHub only when the person asks for the list. It opens
@@ -97,7 +97,7 @@
 
 	let selection: CommitSelection = $state(NOTHING_SELECTED);
 	let cutNote = $state('');
-	let size: SizeOfDiff | undefined = $state();
+	let size: CommitView['size'] = $state(null);
 	let measuring = $state(false);
 
 	let opening = $state(false);
@@ -172,7 +172,7 @@
 		chosen = listed;
 		selection = NOTHING_SELECTED;
 		cutNote = '';
-		size = undefined;
+		size = null;
 		problem = '';
 		loadingCommits = true;
 		const asked = (commitLoads += 1);
@@ -216,7 +216,7 @@
 	/** The size of the diff the chosen commits make: one commit's own, or asked for a run. */
 	async function measure(): Promise<void> {
 		const asked = (measures += 1);
-		size = undefined;
+		size = null;
 		if (selection.kind === 'none' || directory === undefined) {
 			measuring = false;
 			return;
@@ -226,7 +226,7 @@
 		if (newest === undefined || oldest === undefined) return;
 		if (selection.newest === selection.oldest) {
 			measuring = false;
-			size = diffSizeOf(newest.size);
+			size = newest.size;
 			return;
 		}
 		if (oldest.parent.kind === 'not-downloaded') {
@@ -241,7 +241,7 @@
 		});
 		if (asked !== measures) return;
 		measuring = false;
-		size = measured.ok ? diffSizeOf(measured.value.size) : undefined;
+		size = measured.ok ? measured.value.size : null;
 	}
 
 	function press(index: number): void {
@@ -523,7 +523,12 @@
 
 				<div class="chosen-bar card" aria-label="Ticked commits" role="region">
 					<p role="status" aria-busy={measuring}>
-						{describeSelection(rows, selection, size)}{measuring ? '…' : ''}
+						{describeSelection(
+							rows,
+							selection,
+							diffSizeOf(size),
+							size?.binary ?? undefined
+						)}{measuring ? '…' : ''}
 					</p>
 					{#if cutNote !== ''}
 						<p class="note">{cutNote}</p>
@@ -589,6 +594,9 @@
 												/>
 												{describeCommitFiles(row.size.files, row.size.added, row.size.removed)}
 											</span>
+											{#if row.size.binaryText !== null}
+												<span>{row.size.binaryText}</span>
+											{/if}
 										{/if}
 									</span>
 									{#if row.parent.kind === 'not-downloaded'}
