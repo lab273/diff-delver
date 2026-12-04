@@ -1624,7 +1624,9 @@ foreground, as a process of its own, pointed at a second listener of the daemon
 on `127.0.0.1` with a free port. Tailscale ends HTTPS on the tailnet with the
 machine's certificate and passes each request on. Tailscale removes what a
 foreground `serve` set up when it stops, however it stops. It is never served
-through Funnel, which would put it on the internet.
+through Funnel, which would put it on the internet. The second listener
+compresses its answers, with brotli or gzip, for a device that takes them, since
+a large diff's page is megabytes; the machine's own listener compresses nothing.
 
 The daemon keeps the process id of its `serve` and its second listener's port in
 the data folder from the moment it starts it. A daemon that stops, or is

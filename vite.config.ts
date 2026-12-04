@@ -22,7 +22,10 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// A prefix of its own, so the reviewer's PORT, ORIGIN or BODY_SIZE_LIMIT never reach it.
-			adapter: adapter({ envPrefix: 'DIFF_DELVER_APP_' }),
+			// No compressed copies of the app's files: the tailnet listener compresses what it
+			// serves (src/lib/server/daemon/compression.ts), on the machine nothing crosses a
+			// network, and the copies would only make the release larger.
+			adapter: adapter({ envPrefix: 'DIFF_DELVER_APP_', precompress: false }),
 			// The pages need nothing from anywhere but the daemon, and run only its own
 			// scripts: SvelteKit adds a nonce for the ones it writes into a page. Styles
 			// may be inline, as SvelteKit's own and the bundled fonts' small faces are.

@@ -148,6 +148,8 @@ export interface RawResponse {
 	readonly status: number;
 	readonly headers: Readonly<Record<string, string | readonly string[] | undefined>>;
 	readonly body: string;
+	/** The body's bytes as they came, compressed or not. */
+	readonly bytes: Buffer;
 }
 
 /** One HTTP request with exactly these headers, `Host` included. */
@@ -173,10 +175,12 @@ export function rawRequest(
 				const chunks: Buffer[] = [];
 				res.on('data', (chunk: Buffer) => chunks.push(chunk));
 				res.on('end', () => {
+					const bytes = Buffer.concat(chunks);
 					resolve({
 						status: res.statusCode ?? 0,
 						headers: res.headers,
-						body: Buffer.concat(chunks).toString('utf8')
+						body: bytes.toString('utf8'),
+						bytes
 					});
 				});
 			}

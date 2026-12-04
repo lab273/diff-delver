@@ -1,4 +1,6 @@
 import { connect, type Socket } from 'node:net';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { SMALLEST_COMPRESSED_BYTES } from '#lib/core/daemon/compression.ts';
 import { describe, expect, it } from 'vitest';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
 import { parseIpAddress, type IpAddress } from '#lib/core/daemon/ip-address.tiny.ts';
@@ -15,6 +17,7 @@ import {
 	type RawResponse
 } from '../../../../tests/support/daemons.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
+import { buildImages } from '../../../../tests/support/image-fixtures.ts';
 import type { RunningDaemon } from './daemon.ts';
 import { ACCOUNT_CHECK_BLIND, daemonAccount, type TailnetOptions } from './tailnet-listener.ts';
 
@@ -490,3 +493,139 @@ function answers(socket: Socket): { next(): Promise<string> } {
 		}
 	};
 }
+
+const images = defineFixture('tailnet-images', buildImages);
+
+async function openedImages() {
+	const repo = await useFixture(images);
+	const daemon = await testDaemon({ tailnet: tailnet() });
+	const started = value(await clientOf(daemon).start({ directory: repo.dir }));
+	if (started.kind !== 'opened') throw new Error(started.kind);
+	return { daemon, id: started.diff.id };
+}
+
+describe('answers on the tailnet', () => {
+	it('are compressed in what the device takes, and vary by it, while the machine’s are not', async () => {
+		const { daemon, id } = await openedImages();
+		const path = `/api/diffs/${id}`;
+		const plain = await fromDevice(daemon, { path });
+		expect(plain.status).toBe(200);
+		expect(plain.headers['content-encoding']).toBeUndefined();
+		expect(plain.headers.vary).toBe('Accept-Encoding');
+		expect(plain.bytes.byteLength).toBeGreaterThan(SMALLEST_COMPRESSED_BYTES);
+
+		const br = await fromDevice(daemon, {
+			path,
+			headers: { 'accept-encoding': 'gzip, deflate, br, zstd' }
+		});
+		expect(br.status).toBe(200);
+		expect(br.headers['content-encoding']).toBe('br');
+		expect(br.headers.vary).toBe('Accept-Encoding');
+		expect(br.headers['content-length']).toBeUndefined();
+		expect(br.bytes.byteLength).toBeLessThan(plain.bytes.byteLength);
+		expect(JSON.parse(brotliDecompressSync(br.bytes).toString('utf8'))).toEqual(
+			JSON.parse(plain.body)
+		);
+
+		const gzip = await fromDevice(daemon, {
+			path,
+			headers: { 'accept-encoding': 'gzip' }
+		});
+		expect(gzip.headers['content-encoding']).toBe('gzip');
+		expect(JSON.parse(gunzipSync(gzip.bytes).toString('utf8'))).toEqual(JSON.parse(plain.body));
+
+		// A browser that refuses brotli gets gzip; one that refuses both gets neither.
+		const noBrotli = await fromDevice(daemon, {
+			path,
+			headers: { 'accept-encoding': 'br;q=0, gzip' }
+		});
+		expect(noBrotli.headers['content-encoding']).toBe('gzip');
+		const neither = await fromDevice(daemon, {
+			path,
+			headers: { 'accept-encoding': 'identity' }
+		});
+		expect(neither.headers['content-encoding']).toBeUndefined();
+
+		const page = await fromDevice(daemon, {
+			path: `/diffs/${id}`,
+			headers: { 'accept-encoding': 'br' }
+		});
+		expect(page.status).toBe(200);
+		expect(page.headers['content-encoding']).toBe('br');
+		expect(page.headers['content-type']).toMatch(/^text\/html/);
+		expect(brotliDecompressSync(page.bytes).toString('utf8')).toMatch(/^<!doctype html>/i);
+
+		// A HEAD request has no body to compress.
+		const head = await fromDevice(daemon, {
+			method: 'HEAD',
+			path,
+			headers: { 'accept-encoding': 'br' }
+		});
+		expect(head.status).toBe(200);
+		expect(head.headers['content-encoding']).toBeUndefined();
+
+		// On the machine, where nothing crosses a network, the same answer comes as it is.
+		const machine = await rawRequest(daemon.port, {
+			path,
+			headers: { authorization: `Bearer ${daemon.token}`, 'accept-encoding': 'br, gzip' }
+		});
+		expect(machine.status).toBe(200);
+		expect(machine.headers['content-encoding']).toBeUndefined();
+		expect(machine.headers.vary).toBeUndefined();
+		expect(machine.bytes.byteLength).toBeGreaterThan(SMALLEST_COMPRESSED_BYTES);
+	});
+
+	it('compress the app’s own files with a weak tag a device can check again', async () => {
+		const { daemon, id } = await openedImages();
+		const page = await fromDevice(daemon, { path: `/diffs/${id}` });
+		// The largest of the scripts the page names, which is well past the smallest compressed.
+		const scripts = [...new Set(page.body.match(/\/_app\/immutable\/[^"]+\.js/g))];
+		const read = await Promise.all(
+			scripts.map(async (path) => ({
+				path,
+				answer: await fromDevice(daemon, { path })
+			}))
+		);
+		const largest = read.toSorted(
+			(a, b) => b.answer.bytes.byteLength - a.answer.bytes.byteLength
+		)[0];
+		if (largest === undefined) throw new Error('The page names no script.');
+		const { path: script, answer: plain } = largest;
+		expect(plain.status).toBe(200);
+		expect(plain.headers['content-encoding']).toBeUndefined();
+		expect(plain.headers['content-length']).toBe(String(plain.bytes.byteLength));
+		const strong = plain.headers.etag;
+		expect(strong).toMatch(/^"/);
+
+		const gzip = await fromDevice(daemon, {
+			path: script,
+			headers: { 'accept-encoding': 'gzip' }
+		});
+		expect(gzip.status).toBe(200);
+		expect(gzip.headers['content-encoding']).toBe('gzip');
+		expect(gzip.headers['accept-ranges']).toBeUndefined();
+		expect(gzip.headers.etag).toBe(`W/${String(strong)}`);
+		expect(gunzipSync(gzip.bytes).equals(plain.bytes)).toBe(true);
+
+		const again = await fromDevice(daemon, {
+			path: script,
+			headers: { 'accept-encoding': 'gzip', 'if-none-match': `W/${String(strong)}` }
+		});
+		expect(again.status).toBe(304);
+		expect(again.headers['content-encoding']).toBeUndefined();
+		expect(again.headers.etag).toBe(`W/${String(strong)}`);
+	});
+
+	it('leave images as they are', async () => {
+		const { daemon, id } = await openedImages();
+		const png = await fromDevice(daemon, {
+			path: `/api/diffs/${id}/image?version=1&side=new&path=assets/badge.png`,
+			headers: { 'accept-encoding': 'br, gzip' }
+		});
+		expect(png.status).toBe(200);
+		expect(png.headers['content-type']).toBe('image/png');
+		expect(png.headers['content-encoding']).toBeUndefined();
+		expect(png.headers.vary).toBeUndefined();
+		expect(png.headers['content-length']).toBe(String(png.bytes.byteLength));
+	});
+});

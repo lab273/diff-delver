@@ -11,7 +11,9 @@
  * (`tailnetContextOf`): every browser there may write the person's drafts, no
  * request is the command, no entry code is given out and no window is opened.
  * The request's `Authorization` and `Cookie` are taken out before the app sees
- * it, so neither a token nor a cookie is ever honoured there.
+ * it, so neither a token nor a cookie is ever honoured there. The app's
+ * answers are compressed for a device that takes brotli or gzip
+ * (`compression.ts`), since they cross a network here.
  *
  * On Linux, it first checks that the connection was made by the account
  * `tailscaled` runs as, from the system's tables of connections
@@ -50,6 +52,7 @@ import type { TailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
 import { parsePortNumber } from '#lib/core/port-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { AppHandler } from './app-handler.ts';
+import { compressAnswers } from './compression.ts';
 import { appWithContext, type DaemonContext } from './context.ts';
 import type { DaemonLog } from './daemon-log.ts';
 import { answerRefusal, header, setAlwaysHeaders } from './http-server.ts';
@@ -168,6 +171,8 @@ export function tailnetServer(
 	daemon: { readonly clock: Clock; readonly log: DaemonLog }
 ): Server {
 	const tables = options.connectionTables ?? '/proc/net';
+	// Compressed here alone: on the machine nothing crosses a network (`compression.ts`).
+	const compressed = compressAnswers(app);
 	const checked = new WeakMap<Socket, Promise<TailnetRefusal | undefined>>();
 	const notes = refusalNotes(daemon.clock);
 	const settings = { name: options.name, ownAddresses: options.ownAddresses };
@@ -221,7 +226,7 @@ export function tailnetServer(
 		// Credentials are never honoured here: every request has the same access.
 		delete req.headers.authorization;
 		delete req.headers.cookie;
-		appWithContext(app, () => serving)(req, res, () => {
+		appWithContext(compressed, () => serving)(req, res, () => {
 			res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
 			res.end('Not found\n');
 		});
