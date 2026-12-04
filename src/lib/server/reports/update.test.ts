@@ -436,13 +436,14 @@ describe('updating a diff', () => {
 		expect(updated.ok ? updated.value : updated.error).toEqual({
 			kind: 'ComparisonTooLarge',
 			comparing: 'update',
-			limit
+			limit,
+			report: id
 		});
 		expect(value(await service.load(id)).revision.number).toBe(FIRST);
 		// Opening it again resumes the Delve, and is refused the same way.
 		expect(await service.open(repo.dir, spec('main...feature'))).toMatchObject({
 			ok: false,
-			error: { kind: 'ComparisonTooLarge', comparing: 'update' }
+			error: { kind: 'ComparisonTooLarge', comparing: 'update', report: id }
 		});
 		// Deleted and opened again, it reads the changes as they are now alone, as its words say.
 		value(await service.deleteReport(id));

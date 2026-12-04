@@ -1,4 +1,5 @@
 import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
+import type { ReportId } from '../report-id.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { describeByteSize } from '../viewer/words.ts';
 
@@ -52,14 +53,22 @@ export interface ComparisonTooLarge {
 	readonly comparing: ComparedFor;
 	/** The most bytes read. */
 	readonly limit: ByteSize;
+	/** For an update, the Delve that was not brought up to date and keeps its last version. */
+	readonly report?: ReportId;
 }
 
 /** A diff too large read for a comparison, as that comparison's error. */
 export function comparisonTooLarge(
 	error: DiffTooLarge,
-	comparing: ComparedFor
+	comparing: ComparedFor,
+	report?: ReportId
 ): ComparisonTooLarge {
-	return { kind: 'ComparisonTooLarge', comparing, limit: error.limit };
+	return {
+		kind: 'ComparisonTooLarge',
+		comparing,
+		limit: error.limit,
+		...(report === undefined ? {} : { report })
+	};
 }
 
 /** What happened and what to do next, for the reviewer, in the place the comparison was for. */

@@ -6,6 +6,7 @@
 import { describeStepProblem } from '#lib/core/reports/reading-order.ts';
 import { describeSectionProblem } from '#lib/core/reports/section-requests.ts';
 import { describeNoteProblem } from '#lib/core/review/agent-note.ts';
+import { describeByteSize } from '#lib/core/viewer/words.ts';
 import { textForAgent, type TextForAgent } from '#lib/core/text-for-agent.tiny.ts';
 import { describeReportError, type ReportError } from '../reports/index.ts';
 
@@ -80,6 +81,12 @@ export function describeForAgent(error: ReportError): TextForAgent {
 			return textForAgent(
 				`${describeReportError(error)} No report was made or changed. Call create_report with a smaller "source" instead, such as one commit ("abc1234") or a short range of commits ("abc1234..def5678"), or ask the person which part to review.`
 			);
+		case 'ComparisonTooLarge':
+			return error.comparing === 'update' && error.report !== undefined
+				? textForAgent(
+						`Report ${error.report} could not be brought up to date with its changes as they are now: git's diff between its last version and them is more than ${describeByteSize(error.limit)}, the most diff delver reads. Nothing was changed. The report keeps its last version, which you can still read and sort as before, with "report": "${error.report}"; what changed since is not in it. Tell the person. To review the changes as they are now, they can delete the report from Your Delves, after which create_report makes a new one; or call create_report with a smaller "source", such as one commit ("abc1234") or a short range of commits ("abc1234..def5678").`
+					)
+				: textForAgent(describeReportError(error));
 		case 'AnswerRefused':
 			return textForAgent(
 				`The answer was not saved; nothing in this call was applied:\n${error.problems
@@ -141,7 +148,6 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'UnknownRevision':
 		case 'NoCommitsYet':
 		case 'ShallowHistory':
-		case 'ComparisonTooLarge':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
 		case 'GitNotFound':

@@ -1509,16 +1509,17 @@ interface KnownTreeChanges {
 
 /**
  * A diff too large read to compare two versions of a Delve, as that
- * comparison's error, whose words fit where it was wanted; any other result
- * as it is.
+ * comparison's error, whose words fit where it was wanted, with, for an
+ * update, the Delve that keeps its last version; any other result as it is.
  */
 function asComparison<T>(
 	result: Result<T, ReportError>,
-	comparing: ComparedFor
+	comparing: ComparedFor,
+	report?: ReportId
 ): Result<T, ReportError> {
 	return result.ok || result.error.kind !== 'DiffTooLarge'
 		? result
-		: err(comparisonTooLarge(result.error, comparing));
+		: err(comparisonTooLarge(result.error, comparing, report));
 }
 
 /** What `carryOver` needs, from the current revision and the snapshot prepared for the next. */
@@ -6792,9 +6793,9 @@ export class ReportService {
 			return files.ok ? ok<TreeChanges>({ kind: 'diff', files: files.value }) : files;
 		};
 		const heads = await changes(revision.headTree, snapshot.head);
-		if (!heads.ok) return discard(asComparison(heads, 'update'));
+		if (!heads.ok) return discard(asComparison(heads, 'update', report.id));
 		const bases = await changes(revision.baseTree, snapshot.base);
-		if (!bases.ok) return discard(asComparison(bases, 'update'));
+		if (!bases.ok) return discard(asComparison(bases, 'update', report.id));
 		const generated = await generatedPaths(
 			snapshot,
 			diff.value.files.map((f) => f.file.path)
