@@ -767,7 +767,11 @@ stay as they are; what changes is what each part draws:
   too, since a reviewer who asked for a change may be looking for it.
 - Each part draws the file as it was in the review's version against the file as
   it is now, unified or side by side as the reviewer reads code, coloured, with
-  the unchanged lines between folded away as they are in a diff.
+  the unchanged lines between folded away as they are in a diff. The two sides
+  are named by where they start, "Review 1" or "Version 2", and "Now", in an
+  image's captions, a binary file's sizes and everything read out about the
+  lines; a comment's lines are still named by its version's own sides, since
+  they are in its diff.
 - The threads of earlier reviews are drawn at their lines in the current code,
   on the side that is now, so a comment and the change made in answer to it read
   together. After a rebase the earlier side is the merged code (see **The

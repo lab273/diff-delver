@@ -179,7 +179,8 @@
 
 	function sizesText(sizes: NonNullable<PartLinesView['sizes']>): string {
 		if (sizes.old !== null && sizes.new !== null) {
-			return `${describeByteSize(sizes.old)} before, ${describeByteSize(sizes.new)} after`;
+			const names = sideNames(viewer.since);
+			return `${describeByteSize(sizes.old)} ${names.old.inSentence}, ${describeByteSize(sizes.new)} ${names.new.inSentence}`;
 		}
 		if (sizes.new !== null) return describeByteSize(sizes.new);
 		if (sizes.old !== null) return describeByteSize(sizes.old);

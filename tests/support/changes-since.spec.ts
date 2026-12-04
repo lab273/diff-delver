@@ -336,7 +336,7 @@ test('draws an image changed since as pictures, its earlier side as it was, and 
 
 		const binary = page.getByRole('article', { name: 'assets/data.bin' });
 		await expect(binary).toContainText(
-			'A binary file, so it is not shown as text: 4 KB before, 2 KB after.'
+			'A binary file, so it is not shown as text: 4 KB in version 1, 2 KB now.'
 		);
 
 		// Its tick is the current version's for the file's change.

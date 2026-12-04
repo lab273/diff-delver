@@ -617,8 +617,8 @@
 					max="100"
 					step="1"
 					bind:value={slider}
-					aria-label="Slider between the image {names.old.inSentence}, on the left, and {names.new
-						.inSentence}, on the right: {name}"
+					aria-label="Slider between the image {names.old
+						.inSentence}, on the left, and the image {names.new.inSentence}, on the right: {name}"
 					aria-valuetext="{slider}% {names.old.inSentence}, {100 - slider}% {names.new.inSentence}"
 				/>
 			{:else}

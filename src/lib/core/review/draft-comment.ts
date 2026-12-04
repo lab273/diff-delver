@@ -72,7 +72,9 @@ export function storedThreadBody(kind: ThreadKind, body: string): string {
 
 /**
  * A comment's lines in words, as the page says them: "Before, line 4",
- * "After, lines 3–5". The side is named as the diff's columns are.
+ * "After, lines 3–5". The side is named as the plain diff's columns are, in
+ * the changes since too: a comment's lines are in its version's own diff,
+ * whose old side is the base, not the review or version compared with.
  */
 export function describeCommentLines(
 	anchor: Pick<CommentAnchor, 'side' | 'first' | 'last'>
