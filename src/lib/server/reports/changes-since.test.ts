@@ -776,6 +776,73 @@ describe('the changes since a review, of images and binary files', () => {
 		service.close();
 	});
 
+	it('colours the earlier code of a file put back, where the base changed it too, once its merged blob was collected', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.ts', lines(30));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : undefined))
+		);
+		await repo.commit('Mine');
+		const data = await tempDirectory();
+		const service = await serviceFor(data);
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		await onMain(repo, async () => {
+			await repo.write(
+				'a.ts',
+				lines(30, (i) => (i === 2 ? 'upstream 2' : undefined))
+			);
+		});
+		await repo.git('rebase', '--quiet', 'main');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 2 ? 'upstream 2' : undefined))
+		);
+		await repo.write('b.ts', lines(3));
+		await repo.commit('Put a.ts back');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		const file = since.files.find((f) => f.change.path === 'a.ts');
+		expect(file).toMatchObject({ kind: 'author', putBack: true, oldTree: 'merged' });
+		const twenty = [{ first: lineNumberOf(20), last: lineNumberOf(20) }];
+		const colours = async () =>
+			value(
+				await service.readColours(
+					id,
+					version(2),
+					path('a.ts'),
+					{ old: twenty, new: twenty },
+					false,
+					sinceVersion(1),
+					true
+				)
+			);
+		expect((await colours()).old).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+
+		// No ref pins the merged blob, so a collection past its grace period takes it.
+		const mergedBlob = file?.change.old?.blob;
+		if (mergedBlob === undefined) throw new Error('no earlier side');
+		const [store] = await readdir(join(data, 'stores'));
+		if (store === undefined) throw new Error('no store');
+		const storeDir = absolutePath(join(data, 'stores', store));
+		const prune = await runGit({ cwd: storeDir, args: ['prune', '--expire=now'] });
+		expect(prune.ok).toBe(true);
+		const gone = await runGit({ cwd: storeDir, args: ['cat-file', '-e', mergedBlob] });
+		expect(gone.ok).toBe(false);
+		// The comparison is made again, which writes it again, so its earlier code is still coloured.
+		const after = await colours();
+		expect(after.old).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+		expect(after.new).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+		const back = await runGit({ cwd: storeDir, args: ['cat-file', '-e', mergedBlob] });
+		expect(back.ok).toBe(true);
+		service.close();
+	});
+
 	it('gives a file shown apart its pictures, sizes and colours by its path in them, read from them', async () => {
 		const repo = await emptyRepo();
 		await repo.write('logo.png', BADGE_BEFORE);

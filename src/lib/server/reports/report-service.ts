@@ -5720,8 +5720,8 @@ export class ReportService {
 	 * that no line was asked of, is undefined; a path not in the diff is
 	 * `FileNotInDiff` unless the caller asks for the exact path on both sides.
 	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
-	 * earlier code, the comparison's old tree, coloured from its blob; it is
-	 * left plain when that tree's blob is gone, as a merged tree's may be.
+	 * earlier code, the comparison's old tree, coloured from its blob, which is
+	 * written again when collection took it (`#earlierBlob`).
 	 * With `apart`, `path` is a file's path in the changes since, as for one
 	 * they show apart that the diff may not have, and both sides are coloured
 	 * from their blobs in them.
@@ -5749,9 +5749,8 @@ export class ReportService {
 			const compared = await this.#compare(id, version, since);
 			if (!compared.ok) return compared;
 			const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
-			const before = file?.change.old;
-			if (before === undefined) return ok(undefined);
-			return this.#blobColours(snapshot, before, wanted.old);
+			if (file === undefined) return ok(undefined);
+			return this.#earlierColours(id, version, since, compared.value, file, wanted.old);
 		};
 		const side = async (which: Side): Promise<Result<SideColours | undefined, ReportError>> => {
 			if (which === 'old' && since !== undefined) return earlier();
@@ -5790,8 +5789,8 @@ export class ReportService {
 	/**
 	 * The colours of lines of both sides of a file of the changes since, by its
 	 * path in them (`readColours` with `apart`), each side coloured from its
-	 * blob in them. A side whose blob is gone, as a merged tree's may be, is
-	 * left plain.
+	 * blob in them, the earlier side's written again when collection took it,
+	 * as a merged tree's may be (`#earlierBlob`).
 	 */
 	async #sinceFileColours(
 		id: ReportId,
@@ -5811,6 +5810,8 @@ export class ReportService {
 			const spans = wanted[which];
 			if (there === undefined || spans.length === 0 || file.change.content.kind === 'submodule')
 				return ok(undefined);
+			if (which === 'old')
+				return this.#earlierColours(id, version, since, compared.value, file, spans);
 			return this.#blobColours(compared.value.current, there, spans);
 		};
 		const old = await side('old');
@@ -5834,13 +5835,56 @@ export class ReportService {
 		const read = await readBlobWithin(snapshot, there.blob, MOST_BYTES_TO_COLOUR);
 		if (!read.ok) return read;
 		if (read.value.kind === 'missing') return ok(undefined);
-		if (read.value.kind === 'large') return ok({ kind: 'plain', reason: 'large' });
-		if (looksBinary(read.value.bytes)) return ok({ kind: 'plain', reason: 'binary' });
-		const lines = linesOf(read.value.bytes);
+		return this.#colourBlob(there, read.value, spans);
+	}
+
+	/**
+	 * The colours of lines of the earlier side of a file of the changes since,
+	 * read through `#earlierBlob`, so a merged tree's blob that collection took
+	 * is written again; undefined only when even that cannot have it.
+	 */
+	async #earlierColours(
+		id: ReportId,
+		version: RevisionNumber,
+		since: SinceStart,
+		compared: Comparison,
+		file: SinceFile,
+		spans: readonly LineSpan[]
+	): Promise<Result<SideColours | undefined, ReportError>> {
+		const before = file.change.old;
+		if (before === undefined) return ok(undefined);
+		const read = await this.#earlierBlob(
+			id,
+			version,
+			since,
+			compared,
+			file,
+			async (snapshot, blob) => {
+				// A file too large to colour is left plain from its size alone, before any of it is read.
+				const found = await readBlobWithin(snapshot, blob, MOST_BYTES_TO_COLOUR);
+				if (!found.ok) return found;
+				return ok(found.value.kind === 'missing' ? undefined : found.value);
+			}
+		);
+		if (!read.ok) return read.error.kind === 'EarlierFileGone' ? ok(undefined) : read;
+		return this.#colourBlob(before, read.value, spans);
+	}
+
+	/** The colours of lines of a blob read within the most a file may be and still be coloured. */
+	async #colourBlob(
+		there: FileVersion,
+		read:
+			| { readonly kind: 'read'; readonly bytes: Uint8Array; readonly size: ByteSize }
+			| { readonly kind: 'large' },
+		spans: readonly LineSpan[]
+	): Promise<Result<SideColours, ReportError>> {
+		if (read.kind === 'large') return ok({ kind: 'plain', reason: 'large' });
+		if (looksBinary(read.bytes)) return ok({ kind: 'plain', reason: 'binary' });
+		const lines = linesOf(read.bytes);
 		const colours = await this.#colours.colours(
 			there.blob,
 			languageOf(there.path, lines[0]),
-			read.value.size,
+			read.size,
 			lines
 		);
 		return ok(pickColours(colours, spans));
