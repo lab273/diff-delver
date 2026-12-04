@@ -269,6 +269,29 @@ describe('a working-tree snapshot', () => {
 		expect(escapedRepoPath(file.path)).toBe('dir\\xFF/inner.txt');
 	});
 
+	it('names a file it cannot read whose path is not UTF-8 by its exact bytes', async () => {
+		// Two names that differ only in a byte that is not UTF-8, which decoding git's
+		// errors as text would make one, and which git lists again as differing.
+		const names = [pathBytes('caf', 0xe8, '.txt'), pathBytes('caf', 0xe9, '.txt')];
+		const repo = await emptyRepo();
+		for (const name of names) await repo.writeRaw(name, 'one\n');
+		await repo.write('ok.txt', 'one\n');
+		await repo.commit('base');
+		const full = (name: Uint8Array): Buffer => Buffer.concat([Buffer.from(`${repo.dir}/`), name]);
+		for (const name of names) {
+			await repo.writeRaw(name, 'edited, then made unreadable\n');
+			await chmod(full(name), 0o000);
+		}
+		await repo.write('ok.txt', 'two\n');
+		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
+		for (const name of names) await chmod(full(name), 0o644);
+		expect(taken.leftOut).toEqual([
+			'Not included: caf\\xE8.txt, which could not be read (permission denied). Check that you can read it, then refresh.',
+			'Not included: caf\\xE9.txt, which could not be read (permission denied). Check that you can read it, then refresh.'
+		]);
+		expect(await changesOf(taken.snapshot)).toEqual({ 'ok.txt': 'modified' });
+	});
+
 	it('holds a very large file whole', async () => {
 		const repo = await emptyRepo();
 		await repo.commit('empty');

@@ -198,7 +198,11 @@ describe('runGit', () => {
 			{ kind: 'GitNotFound' },
 			{ kind: 'NoSuchDirectory', directory: absolutePath('/x'), found: 'nothing' },
 			{ kind: 'NotARepository', directory: absolutePath('/x'), stderr: gitStderr('') },
-			{ kind: 'DubiousOwnership', repository: '/x', stderr: gitStderr('fatal: detected') },
+			{
+				kind: 'DubiousOwnership',
+				repository: absolutePath('/x'),
+				stderr: gitStderr('fatal: detected')
+			},
 			{ kind: 'BadRevision', args: ['diff-tree'], stderr: gitStderr('fatal: bad revision') },
 			{ kind: 'MissingObject', object: undefined, stderr: gitStderr('fatal: unable to read') },
 			{

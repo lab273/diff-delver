@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { decodePathBytes } from '../path-bytes.ts';
 import { describeAddRefusals, parseAddRefusals } from './git-add-refusal.ts';
+
+/** Text and single bytes, as git writes them. */
+function bytes(...parts: readonly (string | number)[]): Uint8Array {
+	return Uint8Array.from(
+		parts.flatMap((part) =>
+			typeof part === 'number' ? [part] : [...new TextEncoder().encode(part)]
+		)
+	);
+}
 
 describe('what git add refused', () => {
 	it('gives one plain sentence per file, with the most specific reason, sorted by path', () => {
@@ -20,6 +30,32 @@ describe('what git add refused', () => {
 			'Not included: the folder locked, which could not be opened (permission denied), so nothing in it is included. Check that you can open it, then refresh.',
 			'Not included: nested, a repository inside this one with no commits yet, so there is no commit to record for it. Make a commit in it, or remove it, then refresh.',
 			'Not included: other, which git could not add. Check that you can read it, then refresh.'
+		]);
+	});
+
+	it('keeps a path that is not UTF-8 as its bytes, and shows each odd byte escaped', () => {
+		// git writes the path's own bytes; they are read as every other path is.
+		const stderr = decodePathBytes(
+			bytes(
+				'error: open("caf',
+				0xe9,
+				'.txt"): Permission denied\n',
+				"error: unable to index file 'caf",
+				0xe9,
+				".txt'\n",
+				"error: unable to index file 'caf",
+				0xe8,
+				".txt'\n"
+			)
+		);
+		const found = parseAddRefusals(stderr);
+		expect(found.refusals.map((refusal) => refusal.path)).toEqual([
+			decodePathBytes(bytes('caf', 0xe8, '.txt')),
+			decodePathBytes(bytes('caf', 0xe9, '.txt'))
+		]);
+		expect(describeAddRefusals(found)).toEqual([
+			'Not included: caf\\xE8.txt, which git could not add. Check that you can read it, then refresh.',
+			'Not included: caf\\xE9.txt, which could not be read (permission denied). Check that you can read it, then refresh.'
 		]);
 	});
 

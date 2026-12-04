@@ -33,6 +33,7 @@ import {
 import { firstLineOf, gitStderr, type GitStderr } from '#lib/core/git-stderr.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { parseObjectId, type AnyObjectId } from '#lib/core/object-id.tiny.ts';
+import { decodePathBytes } from '#lib/core/path-bytes.ts';
 import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 
 export interface GitCommand {
@@ -90,6 +91,13 @@ export interface GitCommand {
 	 * output is then the result, with the code (`GitOutput.exitCode`).
 	 */
 	readonly acceptExit?: readonly number[];
+	/**
+	 * Decodes git's error output by the rule for paths (`decodePathBytes`),
+	 * each byte that is not UTF-8 kept as U+DC80 to U+DCFF, as when it names
+	 * files to be read back, such as those `git add` refused; otherwise it is
+	 * decoded as UTF-8.
+	 */
+	readonly stderrNamesPaths?: boolean;
 }
 
 export interface GitOutput {
@@ -132,8 +140,8 @@ export interface NotARepository {
  */
 export interface DubiousOwnership {
 	readonly kind: 'DubiousOwnership';
-	/** The repository git refused, as git named it. */
-	readonly repository: string;
+	/** The repository git refused, as git named it, or the folder git ran in when it named none. */
+	readonly repository: AbsolutePath;
 	readonly stderr: GitStderr;
 }
 
@@ -347,7 +355,10 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 			else resolve(err(failed(command, undefined, gitStderr(error.message))));
 		});
 		child.on('close', (code) => {
-			const errText = gitStderr(Buffer.concat(stderr).toString('utf8'));
+			const errBytes = Buffer.concat(stderr);
+			const errText = gitStderr(
+				command.stderrNamesPaths === true ? decodePathBytes(errBytes) : errBytes.toString('utf8')
+			);
 			const dubious = DUBIOUS_OWNERSHIP.exec(errText);
 			if (enough && stopped === 'too-much') {
 				resolve(ok({ stdout: Buffer.alloc(0), stderr: errText, stopped, bytesRead: read }));
@@ -367,7 +378,8 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 					})
 				);
 			} else if (dubious !== null) {
-				const repository = dubious[1] ?? command.cwd;
+				const named = parseAbsolutePath(dubious[1] ?? '');
+				const repository = named.ok ? named.value : command.cwd;
 				resolve(err({ kind: 'DubiousOwnership', repository, stderr: errText }));
 			} else if (NOT_A_REPOSITORY.test(errText)) {
 				resolve(err({ kind: 'NotARepository', directory: command.cwd, stderr: errText }));

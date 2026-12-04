@@ -22,7 +22,7 @@ import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
-import { repoPathFromBytes } from '#lib/core/path-bytes.ts';
+import { decodePathBytes, repoPathFromBytes } from '#lib/core/path-bytes.ts';
 import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { repositoryNameOf } from '#lib/core/repository-name.tiny.ts';
@@ -233,7 +233,7 @@ async function addAll(
 				':/',
 				...vanished.map((gone) => `:(top,exclude,literal)${gone}`)
 			],
-			{ env: writing(scratch, writer) }
+			{ env: writing(scratch, writer), stderrNamesPaths: true }
 		);
 		const named =
 			added.ok || added.error.kind !== 'GitFailed'
@@ -343,9 +343,9 @@ async function settle(
 			{ env: writing(scratch, writer) }
 		);
 		if (!differing.ok) return differing;
-		// Compared as text: git prints a refused path to stderr, decoded the same way.
+		// git prints a refused path to stderr as its bytes, decoded by the same rule.
 		const paths = nulSeparated(differing.value.stdout).filter(
-			(path) => !refusals.has(path.toString('utf8'))
+			(path) => !refusals.has(decodePathBytes(path))
 		);
 		const settled = (changing: readonly Buffer[]): Result<Settled, GitSourceError> =>
 			ok({
@@ -373,6 +373,7 @@ async function settle(
 			],
 			{
 				env: { ...writing(scratch, writer), GIT_LITERAL_PATHSPECS: '1' },
+				stderrNamesPaths: true,
 				input: Buffer.concat(paths.flatMap((path) => [path, Buffer.from([0])]))
 			}
 		);
