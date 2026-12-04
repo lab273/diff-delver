@@ -22,6 +22,14 @@ import {
 } from '../../../../tests/support/tailscale-stand-in.ts';
 import { findSetpriv, serveCommandLine } from './tailscale-command.ts';
 
+/**
+ * The machine's own setpriv, where it takes `--pdeathsig`, which only the real
+ * one can show it acts on. GitHub's Ubuntu runners have util-linux's, so CI
+ * runs the test that needs it; a machine without one reports it skipped
+ * instead of passing it unseen.
+ */
+const MACHINE_SETPRIV = process.platform === 'linux' ? await findSetpriv() : undefined;
+
 const PARENT = fileURLToPath(new URL('../../../../tests/support/serve-parent.ts', import.meta.url));
 
 function port(value: number): PortNumber {
@@ -112,10 +120,9 @@ describe('a tailscale serve and the daemon that started it', () => {
 		});
 	});
 
-	it.runIf(process.platform === 'linux')(
+	it.runIf(MACHINE_SETPRIV !== undefined)(
 		'ends when its daemon is killed outright, where there is setpriv',
 		async () => {
-			if ((await findSetpriv()) === undefined) return;
 			const standIn = await tailscaleStandIn();
 			const { parent, serve } = await serveParent(standIn);
 			expect(running(serve)).toBe(true);
