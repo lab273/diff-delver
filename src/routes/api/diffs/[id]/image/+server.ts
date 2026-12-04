@@ -16,14 +16,16 @@ import type { RequestHandler } from './$types';
  * The version's files never change, so the browser may keep it a while.
  * With `compare`, in the changes since a review or a version (DESIGN 6.5),
  * the old side is the file's earlier picture; since a finished review, only
- * for a browser that may read reviews, and never kept.
+ * for a browser that may read reviews, and never kept. With `apart` too, the
+ * path is a file's in the changes since, as one they show apart, and both
+ * sides are its pictures in them.
  */
 export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const query = readQuery(url, ImageQuerySchema);
 	if (!query.ok) return query.error;
-	const { version, side, path, compare } = query.value;
+	const { version, side, path, compare, apart } = query.value;
 	const reviewed = compare?.kind === 'review';
 	if (reviewed) {
 		const refused = reviewsRefused(locals.daemon, request);
@@ -31,7 +33,14 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	}
 	const repoPath = resolveEscapedPath(path);
 	if (repoPath === undefined) return unknownPath();
-	const image = await locals.daemon.service.readImage(id.value, version, side, repoPath, compare);
+	const image = await locals.daemon.service.readImage(
+		id.value,
+		version,
+		side,
+		repoPath,
+		compare,
+		apart === '1'
+	);
 	if (!image.ok) return serviceFailure(image.error);
 	return new Response(Buffer.from(image.value.bytes), {
 		headers: {

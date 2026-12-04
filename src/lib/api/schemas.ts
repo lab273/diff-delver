@@ -782,17 +782,27 @@ const ImageSideSchema = z.discriminatedUnion('kind', [
 export type ImageSideView = z.output<typeof ImageSideSchema>;
 export type PartImageView = NonNullable<z.output<typeof PartLinesSchema>['image']>;
 
+/** What a query that names a file of the changes since without saying which says. */
+const APART_NEEDS_COMPARE = 'a file shown apart is one of the changes since: give compare too';
+
 /** GET /api/diffs/:id/image: one side of an image of the version the page shows, by its path in the diff. */
-export const ImageQuerySchema = z.object({
-	version: inQuery(parseRevisionNumber),
-	side: z.enum(['old', 'new']),
-	path: escapedPath,
-	/**
-	 * In the changes since a review or a version (DESIGN 6.5), the old side is
-	 * the file's earlier picture, as it was then.
-	 */
-	compare: sinceStartText.optional()
-});
+export const ImageQuerySchema = z
+	.object({
+		version: inQuery(parseRevisionNumber),
+		side: z.enum(['old', 'new']),
+		path: escapedPath,
+		/**
+		 * In the changes since a review or a version (DESIGN 6.5), the old side is
+		 * the file's earlier picture, as it was then.
+		 */
+		compare: sinceStartText.optional(),
+		/**
+		 * With `compare`: `path` is a file's path in the changes since, as for one
+		 * they show apart that the diff may not have, and both sides are read from them.
+		 */
+		apart: z.literal('1').optional()
+	})
+	.refine((q) => q.apart === undefined || q.compare !== undefined, APART_NEEDS_COMPARE);
 export type ImageQuery = z.output<typeof ImageQuerySchema>;
 
 /** Where a changed line of a part belongs: here (and whether it is new), or in another group. */
@@ -1054,15 +1064,22 @@ const spansInQuery = parsed(z.string(), readSpans);
  * GET /api/diffs/:id/colours?version=N&path=P&old=1-20&new=1-3,9: the colours
  * of lines of each side of a file, of the version the page shows (DESIGN 8.3).
  */
-export const ColoursQuerySchema = z.object({
-	version: inQuery(parseRevisionNumber),
-	path: escapedPath,
-	old: spansInQuery.default([]),
-	new: spansInQuery.default([]),
-	exact: z.literal('1').optional(),
-	/** In the changes since (DESIGN 6.5): the old side is the file's earlier code, from then. */
-	compare: sinceStartText.optional()
-});
+export const ColoursQuerySchema = z
+	.object({
+		version: inQuery(parseRevisionNumber),
+		path: escapedPath,
+		old: spansInQuery.default([]),
+		new: spansInQuery.default([]),
+		exact: z.literal('1').optional(),
+		/** In the changes since (DESIGN 6.5): the old side is the file's earlier code, from then. */
+		compare: sinceStartText.optional(),
+		/**
+		 * With `compare`: `path` is a file's path in the changes since, as for one
+		 * they show apart that the diff may not have, and both sides are read from them.
+		 */
+		apart: z.literal('1').optional()
+	})
+	.refine((q) => q.apart === undefined || q.compare !== undefined, APART_NEEDS_COMPARE);
 export type ColoursQuery = z.output<typeof ColoursQuerySchema>;
 
 const characters = parsed(z.number(), parseCharacterCount);
@@ -2089,7 +2106,10 @@ export const SinceFileLinesSchema = z.object({
 		])
 	),
 	/** As a part's: the file is too large for its unchanged lines to be opened. */
-	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable()
+	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable(),
+	/** As a part's: a binary file's sizes and an image's sides, its earlier side as it was then. */
+	sizes: PartLinesSchema.shape.sizes,
+	image: PartLinesSchema.shape.image
 });
 export type SinceFileLines = z.output<typeof SinceFileLinesSchema>;
 

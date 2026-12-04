@@ -946,6 +946,10 @@ export interface SinceFileContent {
 	readonly blocks: readonly SinceBlock[];
 	/** As a part's (`PartContent.tooLarge`): its unchanged lines cannot be opened. */
 	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
+	/** As a part's (`PartContent.sizes`), its earlier side as it was then. */
+	readonly sizes: PartContent['sizes'];
+	/** As a part's (`PartContent.image`), its earlier side as it was then. */
+	readonly image: PartContent['image'];
 }
 
 /** The changes since as a view of the Delve (`sinceView`). */
@@ -3634,7 +3638,9 @@ export class ReportService {
 	/**
 	 * One file of the changes since an earlier version, by its path in the
 	 * comparison, as it draws: its hunks with each changed line's change of the
-	 * current version, if any (`sinceBlocks`).
+	 * current version, if any (`sinceBlocks`), and, as a part's, a binary file's
+	 * sizes and an image's sides, each read by its blob in the comparison
+	 * (`#sinceSides`).
 	 */
 	async readSinceFile(
 		id: ReportId,
@@ -3650,7 +3656,9 @@ export class ReportService {
 		}
 		const lines = await this.#sinceLines(compared.value, file);
 		if (!lines.ok) return lines;
-		return ok({ since: compared.value.since, file, ...lines.value });
+		const sides = await this.#sinceSides(id, version, start, compared.value, file);
+		if (!sides.ok) return sides;
+		return ok({ since: compared.value.since, file, ...lines.value, ...sides.value });
 	}
 
 	/** A file's blocks, with the unchanged lines below its last hunk, read from the current head. */
@@ -3803,17 +3811,11 @@ export class ReportService {
 					return ok(found.value.kind === 'missing' ? undefined : found.value);
 				});
 			}
-			// The side that is now is the current head's, which its snapshot pins.
-			const found = await readBlobStart(compared.current, there.blob, length);
-			if (!found.ok) return found;
-			if (found.value.kind === 'missing') {
-				return err({
-					kind: 'StoreDamaged',
-					store: compared.current.store.id,
-					detail: `the store has no blob ${there.blob}`
-				});
-			}
-			return ok({ size: found.value.size, start: found.value.start });
+			return this.#nowBlob(compared, there.blob, async (snapshot, blob) => {
+				const found = await readBlobStart(snapshot, blob, length);
+				if (!found.ok) return found;
+				return ok(found.value.kind === 'missing' ? undefined : found.value);
+			});
 		};
 		const before = await read('old', old);
 		if (!before.ok) return before;
@@ -3845,6 +3847,25 @@ export class ReportService {
 						? describeFileChange(change, { withMode: false, image: true })
 						: undefined
 			}
+		});
+	}
+
+	/**
+	 * Reads the side of a file of the changes since that is now by its blob: the
+	 * current head's, which its snapshot pins, so a blob gone is a damaged store.
+	 */
+	async #nowBlob<T>(
+		compared: Comparison,
+		blob: BlobId,
+		read: (snapshot: Snapshot, blob: BlobId) => Promise<Result<T | undefined, StoreError>>
+	): Promise<Result<T, ReportError>> {
+		const found = await read(compared.current, blob);
+		if (!found.ok) return found;
+		if (found.value !== undefined) return ok(found.value);
+		return err({
+			kind: 'StoreDamaged',
+			store: compared.current.store.id,
+			detail: `the store has no blob ${blob}`
 		});
 	}
 
@@ -4076,16 +4097,20 @@ export class ReportService {
 	 * one larger than `MAX_IMAGE_SIZE`, `ImageTooLarge`, from its size alone.
 	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
 	 * earlier picture, read by its blob in the comparison (`#earlierBlob`).
+	 * With `apart`, `path` is a file's path in the changes since, as for one
+	 * they show apart that the diff may not have, and both sides are read by
+	 * their blobs in them.
 	 */
 	async readImage(
 		id: ReportId,
 		version: RevisionNumber,
 		side: Side,
 		path: RepoPath,
-		since?: SinceStart
+		since?: SinceStart,
+		apart = false
 	): Promise<Result<ImageFile, ReportError>> {
-		if (since !== undefined && side === 'old')
-			return this.#readEarlierImage(id, version, since, path);
+		if (since !== undefined && (side === 'old' || apart))
+			return this.#readSinceImage(id, version, since, side, path, apart);
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
@@ -4112,46 +4137,51 @@ export class ReportService {
 		return ok({ format, bytes: read.value.bytes });
 	}
 
-	/** The old side of an image of the changes since, as it was in the earlier version. */
-	async #readEarlierImage(
+	/**
+	 * A side of an image of the changes since, read by its blob in them: the
+	 * old side as it was in the earlier version, and, for a file they show
+	 * apart (`apart`, by its path in them), the side that is now too.
+	 */
+	async #readSinceImage(
 		id: ReportId,
 		version: RevisionNumber,
 		since: SinceStart,
-		path: RepoPath
+		side: Side,
+		path: RepoPath,
+		apart: boolean
 	): Promise<Result<ImageFile, ReportError>> {
 		const compared = await this.#compare(id, version, since);
 		if (!compared.ok) return compared;
-		const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+		const file = compared.value.files.find((f) =>
+			apart ? f.change.path === path : f.inDiff === path && f.kind !== 'base-only'
+		);
 		if (file === undefined) {
 			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
 		}
-		const before = file.change.old;
-		if (before === undefined) return err({ kind: 'PathNotFound', side: 'old', path });
+		const there = file.change[side];
+		if (there === undefined) return err({ kind: 'PathNotFound', side, path });
 		if (
 			file.change.content.kind === 'submodule' ||
-			!namedAsImage(before.path) ||
-			!isPlainFile(before)
+			!namedAsImage(there.path) ||
+			!isPlainFile(there)
 		) {
-			return err({ kind: 'NotAnImage', side: 'old', path });
+			return err({ kind: 'NotAnImage', side, path });
 		}
-		const read = await this.#earlierBlob(
-			id,
-			version,
-			since,
-			compared.value,
-			file,
-			async (snapshot, blob) => {
-				const found = await readBlobWithin(snapshot, blob, MAX_IMAGE_SIZE);
-				if (!found.ok) return found;
-				return ok(found.value.kind === 'missing' ? undefined : found.value);
-			}
-		);
+		const within = async (snapshot: Snapshot, blob: BlobId) => {
+			const found = await readBlobWithin(snapshot, blob, MAX_IMAGE_SIZE);
+			if (!found.ok) return found;
+			return ok(found.value.kind === 'missing' ? undefined : found.value);
+		};
+		const read =
+			side === 'old'
+				? await this.#earlierBlob(id, version, since, compared.value, file, within)
+				: await this.#nowBlob(compared.value, there.blob, within);
 		if (!read.ok) return read;
 		if (read.value.kind === 'large') {
-			return err({ kind: 'ImageTooLarge', side: 'old', path, size: read.value.size });
+			return err({ kind: 'ImageTooLarge', side, path, size: read.value.size });
 		}
-		const format = imageFormatOf(before.path, read.value.bytes);
-		if (format === undefined) return err({ kind: 'NotAnImage', side: 'old', path });
+		const format = imageFormatOf(there.path, read.value.bytes);
+		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
 		return ok({ format, bytes: read.value.bytes });
 	}
 
@@ -5549,6 +5579,9 @@ export class ReportService {
 	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
 	 * earlier code, the comparison's old tree, coloured from its blob; it is
 	 * left plain when that tree's blob is gone, as a merged tree's may be.
+	 * With `apart`, `path` is a file's path in the changes since, as for one
+	 * they show apart that the diff may not have, and both sides are coloured
+	 * from their blobs in them.
 	 */
 	async readColours(
 		id: ReportId,
@@ -5556,8 +5589,11 @@ export class ReportService {
 		path: RepoPath,
 		wanted: Readonly<Record<Side, readonly LineSpan[]>>,
 		exact = false,
-		since?: SinceStart
+		since?: SinceStart,
+		apart = false
 	): Promise<Result<PartColours, ReportError>> {
+		if (since !== undefined && apart)
+			return this.#sinceFileColours(id, version, since, path, wanted);
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
@@ -5565,18 +5601,6 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const inDiff = diff.byPath.get(path);
 		if (!exact && inDiff === undefined) return err({ kind: 'FileNotInDiff', path });
-		const pick = (colours: FileColours, spans: readonly LineSpan[]): SideColours => {
-			if (colours.kind === 'plain') return colours;
-			const found: { readonly number: LineNumber; readonly runs: readonly ColourRun[] }[] = [];
-			for (const span of spans) {
-				for (let n: number = span.first; n <= span.last; n += 1) {
-					const runs = colours.lines.line(lineNumberOf(n));
-					if (runs === undefined) break;
-					if (runs.length > 0) found.push({ number: lineNumberOf(n), runs });
-				}
-			}
-			return { kind: 'coloured', lines: found };
-		};
 		const earlier = async (): Promise<Result<SideColours | undefined, ReportError>> => {
 			if (since === undefined || wanted.old.length === 0) return ok(undefined);
 			const compared = await this.#compare(id, version, since);
@@ -5584,19 +5608,7 @@ export class ReportService {
 			const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
 			const before = file?.change.old;
 			if (before === undefined) return ok(undefined);
-			const read = await readBlobWithin(snapshot, before.blob, MOST_BYTES_TO_COLOUR);
-			if (!read.ok) return read;
-			if (read.value.kind === 'missing') return ok(undefined);
-			if (read.value.kind === 'large') return ok({ kind: 'plain', reason: 'large' });
-			if (looksBinary(read.value.bytes)) return ok({ kind: 'plain', reason: 'binary' });
-			const lines = linesOf(read.value.bytes);
-			const colours = await this.#colours.colours(
-				before.blob,
-				languageOf(before.path, lines[0]),
-				read.value.size,
-				lines
-			);
-			return ok(pick(colours, wanted.old));
+			return this.#blobColours(snapshot, before, wanted.old);
 		};
 		const side = async (which: Side): Promise<Result<SideColours | undefined, ReportError>> => {
 			if (which === 'old' && since !== undefined) return earlier();
@@ -5623,13 +5635,72 @@ export class ReportService {
 				file.value.size,
 				lines
 			);
-			return ok(pick(colours, spans));
+			return ok(pickColours(colours, spans));
 		};
 		const old = await side('old');
 		if (!old.ok) return old;
 		const now = await side('new');
 		if (!now.ok) return now;
 		return ok({ old: old.value, new: now.value });
+	}
+
+	/**
+	 * The colours of lines of both sides of a file of the changes since, by its
+	 * path in them (`readColours` with `apart`), each side coloured from its
+	 * blob in them. A side whose blob is gone, as a merged tree's may be, is
+	 * left plain.
+	 */
+	async #sinceFileColours(
+		id: ReportId,
+		version: RevisionNumber,
+		since: SinceStart,
+		path: RepoPath,
+		wanted: Readonly<Record<Side, readonly LineSpan[]>>
+	): Promise<Result<PartColours, ReportError>> {
+		const compared = await this.#compare(id, version, since);
+		if (!compared.ok) return compared;
+		const file = compared.value.files.find((f) => f.change.path === path);
+		if (file === undefined) {
+			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
+		}
+		const side = async (which: Side): Promise<Result<SideColours | undefined, ReportError>> => {
+			const there = file.change[which];
+			const spans = wanted[which];
+			if (there === undefined || spans.length === 0 || file.change.content.kind === 'submodule')
+				return ok(undefined);
+			return this.#blobColours(compared.value.current, there, spans);
+		};
+		const old = await side('old');
+		if (!old.ok) return old;
+		const now = await side('new');
+		if (!now.ok) return now;
+		return ok({ old: old.value, new: now.value });
+	}
+
+	/**
+	 * The colours of lines of one side of a file, from its blob in `snapshot`'s
+	 * store, in the language of the path it has there; undefined when the
+	 * store no longer has the blob.
+	 */
+	async #blobColours(
+		snapshot: Snapshot,
+		there: FileVersion,
+		spans: readonly LineSpan[]
+	): Promise<Result<SideColours | undefined, ReportError>> {
+		// A file too large to colour is left plain from its size alone, before any of it is read.
+		const read = await readBlobWithin(snapshot, there.blob, MOST_BYTES_TO_COLOUR);
+		if (!read.ok) return read;
+		if (read.value.kind === 'missing') return ok(undefined);
+		if (read.value.kind === 'large') return ok({ kind: 'plain', reason: 'large' });
+		if (looksBinary(read.value.bytes)) return ok({ kind: 'plain', reason: 'binary' });
+		const lines = linesOf(read.value.bytes);
+		const colours = await this.#colours.colours(
+			there.blob,
+			languageOf(there.path, lines[0]),
+			read.value.size,
+			lines
+		);
+		return ok(pickColours(colours, spans));
 	}
 
 	/**
@@ -7193,6 +7264,20 @@ function forgetMarkedAgain(
 }
 
 /** Whether a side of a file is a file of its own, and not a link or a submodule. */
+/** The lines asked for of a file's colours, each that has any with its runs, or why it is plain. */
+function pickColours(colours: FileColours, spans: readonly LineSpan[]): SideColours {
+	if (colours.kind === 'plain') return colours;
+	const found: { readonly number: LineNumber; readonly runs: readonly ColourRun[] }[] = [];
+	for (const span of spans) {
+		for (let n: number = span.first; n <= span.last; n += 1) {
+			const runs = colours.lines.line(lineNumberOf(n));
+			if (runs === undefined) break;
+			if (runs.length > 0) found.push({ number: lineNumberOf(n), runs });
+		}
+	}
+	return { kind: 'coloured', lines: found };
+}
+
 function isPlainFile(version: FileVersion): boolean {
 	const kind = fileModeKind(version.mode);
 	return kind === 'regular' || kind === 'executable';

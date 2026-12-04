@@ -27,8 +27,8 @@ const LABELS_ON_NEWER_MAIN = [
 // the comment beside the change made in answer to it first, with the rebase's
 // own change folded away; the reviewer ticks that change, compares with
 // version 2 instead, goes back to the whole diff, which has the tick, and
-// opens the comparison again from the History page, and searches it. Keyboard
-// only.
+// opens the comparison again from the History page, opens the file only the
+// rebase changed, and searches it. Keyboard only.
 test.describe('J25 What changed since my review', () => {
 	test('the reviewer sees what changed since review 1, ticks it, compares with another version and goes back', async ({
 		journey
@@ -161,6 +161,21 @@ test.describe('J25 What changed since my review', () => {
 		);
 		await journey.expectVisible(journey.byRole('region', { name: 'Changes since review 1' }));
 		await journey.step('Changes since review 1 from the History page');
+
+		// The file only the rebase changed opens below the sections, read only and
+		// coloured as a part's code is.
+		const rebaseOnly = journey.byRole('button', {
+			name: /^Changed only by the rebase onto main \(1 file\)/
+		});
+		await journey.tabTo(rebaseOnly);
+		await journey.press('Enter');
+		await journey.expectState(rebaseOnly, { expanded: true });
+		await journey.tabTo(journey.byRole('button', { name: 'src/labels.ts, changed', exact: true }));
+		await journey.press('Enter');
+		await journey.expectVisible(
+			journey.byRole('table', { name: 'Lines of src/labels.ts, as it was and is now' })
+		);
+		await journey.step('The file only the rebase changed, coloured');
 
 		// Searching finds what the view shows: the code as it was then, and not
 		// the label added before the review, which only the whole diff shows.

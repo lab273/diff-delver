@@ -1112,7 +1112,8 @@ export function sinceFileLinesView(content: SinceFileContent): SinceFileLines {
 					return { kind: 'hunk', heading: block.heading, lines: block.lines.map(sinceLineView) };
 			}
 		}),
-		tooLarge: content.tooLarge ?? null
+		tooLarge: content.tooLarge ?? null,
+		...sidesView(content)
 	};
 }
 

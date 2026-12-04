@@ -3935,7 +3935,14 @@
 						{/if}
 					{/each}
 					{#if viewer.comparison !== null && viewer.since !== undefined}
-						<SinceApart {viewer} since={viewer.since} comparison={viewer.comparison} />
+						<SinceApart
+							{viewer}
+							since={viewer.since}
+							comparison={viewer.comparison}
+							{imageMode}
+							{imageModeSaving}
+							onimagemode={setImageMode}
+						/>
 					{/if}
 				</div>
 			{/key}

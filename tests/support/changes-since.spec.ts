@@ -4,7 +4,8 @@
  * reader's part and the keyboard; in the page's address, so a reload keeps
  * it; ticked there, which the whole diff agrees with; and the files only the
  * base changed folded under one line, closed to start with; and an image
- * changed since drawn as pictures, its earlier side as it was.
+ * changed since drawn as pictures, its earlier side as it was, in a part and
+ * among the files shown apart, whose code is coloured as a part's.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
@@ -528,6 +529,74 @@ test('draws an image changed since as pictures, its earlier side as it was, and 
 		const tick = page.getByRole('checkbox', { name: /^Reviewed: assets\/badge\.png/ });
 		await tick.check();
 		await expect(tick).toBeChecked();
+	} finally {
+		await world.close();
+	}
+});
+
+test('draws the files shown apart as a part would: an image as pictures, a binary file’s sizes and coloured code', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		const data = (mark: number) =>
+			Uint8Array.from({ length: 4096 }, (_, i) => (i === 9 ? mark : (i * 37) % 251));
+		await repo.write('assets/badge.png', BADGE_BEFORE);
+		await repo.write('assets/data.bin', data(1));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('Pictures, data and a long file');
+		await repo.write('assets/badge.png', BADGE_AFTER);
+		await repo.write('assets/data.bin', data(2));
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'const mine = 2;' : i === 20 ? 'mine 20' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: the badge and the data put back as they were, and line 2, so no part holds them.
+		await repo.write('assets/badge.png', BADGE_BEFORE);
+		await repo.write('assets/data.bin', data(1));
+		// Line 20 stays as version 1 had it, so the diff is not empty.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 20 ? 'mine 20' : undefined))
+		);
+		await update(page);
+		await expect(page.getByText('Updated to version 2', { exact: false }).first()).toBeVisible();
+		await ready(page);
+		await page.keyboard.press('C');
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		const apart = page.getByRole('region', { name: 'Changed since, with nothing to tick' });
+
+		await apart.getByRole('button', { name: /^assets\/badge\.png/ }).click();
+		const before = apart.getByRole('img', { name: 'Version 1: assets/badge.png' });
+		const after = apart.getByRole('img', { name: 'Now: assets/badge.png' });
+		// Both sides are read from the changes since, by the file's path in them.
+		await expect(before).toHaveAttribute('src', /compare=version-1&apart=1/);
+		await expect(after).toHaveAttribute('src', /compare=version-1&apart=1/);
+		await expect
+			.poll(() => after.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+			.toBe(48);
+		const shown = await page.request.get(await before.evaluate((img: HTMLImageElement) => img.src));
+		expect(new Uint8Array(await shown.body())).toEqual(BADGE_AFTER);
+		await expect(apart).not.toContainText('It has no lines to show.');
+
+		await apart.getByRole('button', { name: /^assets\/data\.bin/ }).click();
+		await expect(apart).toContainText(
+			'A binary file, so it is not shown as text: 4 KB in version 1, 4 KB now.'
+		);
+
+		await apart.getByRole('button', { name: /^src\/long\.ts/ }).click();
+		const lines = apart.getByRole('table', { name: 'Lines of src/long.ts, as it was and is now' });
+		await expect(lines).toHaveAttribute('aria-busy', 'false');
+		// The earlier side's line, coloured from the file as version 1 had it.
+		await expect(
+			lines.getByRole('row').filter({ hasText: 'const mine = 2;' }).locator('.code-keyword').first()
+		).toHaveText('const');
 	} finally {
 		await world.close();
 	}

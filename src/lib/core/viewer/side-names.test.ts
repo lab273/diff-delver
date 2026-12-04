@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { parseReviewNumber } from '../review-number.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
 import type { SinceStart } from '../since/since-files.ts';
-import { sideNames } from './side-names.ts';
+import { describeSizes, sideNames } from './side-names.ts';
+import { parseByteSize } from '../byte-size.tiny.ts';
 
 function review(n: number): SinceStart {
 	const parsed = parseReviewNumber(n);
@@ -46,5 +47,23 @@ describe('sideNames', () => {
 		expect(names.old.heading).toBe('Version 12');
 		expect(names.old.line).toBe('Line in version 12');
 		expect(names.new.heading).toBe('Now');
+	});
+});
+
+describe('describeSizes', () => {
+	const size = (n: number) => {
+		const parsed = parseByteSize(n);
+		if (!parsed.ok) throw new Error('not a size');
+		return parsed.value;
+	};
+
+	it('names each side’s size as the view names the side', () => {
+		expect(describeSizes({ old: size(4096), new: size(4000) }, sideNames(review(1)))).toBe(
+			'4 KB in review 1, 3.9 KB now'
+		);
+		expect(describeSizes({ old: null, new: size(10) }, sideNames(undefined))).toBe('10 bytes');
+		expect(describeSizes({ old: null, new: null }, sideNames(undefined))).toBe(
+			'its size is not known'
+		);
 	});
 });

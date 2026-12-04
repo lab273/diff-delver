@@ -5,9 +5,11 @@
  * review's or version's was, and the new side the code now, so they are named
  * as the view's head names its start: "Review 1" and "Now".
  */
+import type { ByteSize } from '../byte-size.tiny.ts';
 import type { Side } from '../side.tiny.ts';
 import type { SinceStart } from '../since/since-files.ts';
 import { describeSinceStart } from '../since/since-view.ts';
+import { describeByteSize } from './words.ts';
 
 /** One side's name in each place a part says it. */
 export interface SideName {
@@ -37,4 +39,20 @@ export function sideNames(since: SinceStart | undefined): SideNames {
 		old: named(`${start.charAt(0).toUpperCase()}${start.slice(1)}`, `in ${start}`),
 		new: named('Now', 'now')
 	};
+}
+
+/**
+ * A binary file's size on each side it has, for "A binary file, so it is not
+ * shown as text: …": "4 KB before, 3.9 KB after", or one size alone.
+ */
+export function describeSizes(
+	sizes: Readonly<Record<Side, ByteSize | null>>,
+	names: SideNames
+): string {
+	if (sizes.old !== null && sizes.new !== null) {
+		return `${describeByteSize(sizes.old)} ${names.old.inSentence}, ${describeByteSize(sizes.new)} ${names.new.inSentence}`;
+	}
+	if (sizes.new !== null) return describeByteSize(sizes.new);
+	if (sizes.old !== null) return describeByteSize(sizes.old);
+	return 'its size is not known';
 }

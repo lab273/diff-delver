@@ -4,11 +4,22 @@
 	nothing of this version to tick, such as one put back as it was on the main
 	branch, and, folded under one line that says how and closed to start with,
 	those only the base changed. Each opens to its lines as it was against as
-	it is now, read only.
+	it is now, read only, its code coloured as a part's is once its colours
+	come, each side from the file as it is in the changes since; an image to
+	its pictures, as a part's (`ImageDiff.svelte`), and any other binary file
+	to its sizes.
 -->
 <script lang="ts">
 	import type { DiffPage, SinceFileLines as SinceFileLinesView } from '#lib/api/schemas.ts';
 	import { describeApiError } from '#lib/api/client.ts';
+	import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
+	import { couldBeColoured } from '#lib/core/highlight/language.ts';
+	import type { CompareMode } from '#lib/core/image/compare-modes.ts';
+	import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
+	import { spansOf } from '#lib/core/viewer/line-spans.ts';
+	import ImageDiff from './ImageDiff.svelte';
+	import { notColouredText } from './not-coloured.ts';
 	import { describeBaseOnly, type SinceStart } from '#lib/core/since/since-files.ts';
 	import { apartNote, isPutBackLine } from '#lib/core/since/since-view.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -17,17 +28,24 @@
 	import AsBefore from './AsBefore.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { drawLine } from './draw-line.ts';
-	import type { Viewer } from './viewer.svelte.ts';
-	import { sideNames } from '#lib/core/viewer/side-names.ts';
+	import type { PlainBecause, Viewer } from './viewer.svelte.ts';
+	import { describeSizes, sideNames } from '#lib/core/viewer/side-names.ts';
 
 	let {
 		viewer,
 		since,
-		comparison
+		comparison,
+		imageMode,
+		imageModeSaving = false,
+		onimagemode
 	}: {
 		viewer: Viewer;
 		since: SinceStart;
 		comparison: NonNullable<DiffPage['comparison']>;
+		/** How a changed image is compared, as for every image on the page. */
+		imageMode: CompareMode;
+		imageModeSaving?: boolean;
+		onimagemode: (mode: CompareMode) => void;
 	} = $props();
 
 	type SinceFile = (typeof comparison.files)[number];
@@ -46,9 +64,84 @@
 	/** Each file opened, by its path in the comparison, with its lines once read. */
 	const opened = new SvelteMap<string, Read>();
 
+	type Colours =
+		| { readonly kind: 'colouring' }
+		| {
+				readonly kind: 'coloured';
+				readonly old: ReadonlyMap<number, readonly ColourRun[]>;
+				readonly new: ReadonlyMap<number, readonly ColourRun[]>;
+				readonly plain: PlainBecause | undefined;
+		  };
+	/** Each opened file's colours, by its path in the comparison, asked for once its lines are read. */
+	const colours = new SvelteMap<string, Colours>();
+
+	// The code of each file whose lines are read is coloured, while the person wants colours.
+	$effect(() => {
+		if (!viewer.colouring) return;
+		for (const [path, read] of opened) {
+			if (read.kind === 'loaded' && !colours.has(path)) void colour(read.lines);
+		}
+	});
+
+	/**
+	 * Asks for the colours of the lines a file shows, each side from the file
+	 * as it is in the changes since, and draws them when they come. Its lines
+	 * are plain and busy until then, and stay plain if they cannot be had.
+	 */
+	async function colour(lines: SinceFileLinesView): Promise<void> {
+		const { path } = lines.file;
+		const old: number[] = [];
+		const now: number[] = [];
+		for (const block of lines.blocks) {
+			if (block.kind !== 'hunk') continue;
+			for (const line of block.lines) {
+				if (line.kind === 'deleted') old.push(line.old);
+				else now.push(line.new);
+			}
+		}
+		const none: Colours = { kind: 'coloured', old: new Map(), new: new Map(), plain: undefined };
+		if (lines.sizes !== null || !couldBeColoured(path) || old.length + now.length === 0) {
+			colours.set(path, none);
+			return;
+		}
+		colours.set(path, { kind: 'colouring' });
+		const read = await viewer.client.readColours(viewer.id, {
+			version: viewer.version,
+			path,
+			old: spansOf(old.map(lineNumberOf)),
+			new: spansOf(now.map(lineNumberOf)),
+			compare: since,
+			apart: '1'
+		});
+		if (!opened.has(path)) {
+			colours.delete(path);
+			return;
+		}
+		if (!read.ok) {
+			colours.set(path, none);
+			return;
+		}
+		const runs = (side: (typeof read.value)['old']): Map<number, readonly ColourRun[]> =>
+			new Map(side?.kind === 'coloured' ? side.lines.map((l) => [l.number, l.runs]) : []);
+		// Said only where it is worth saying, as a part says it.
+		let plain: PlainBecause | undefined;
+		for (const side of [read.value.new, read.value.old]) {
+			if (side?.kind === 'plain' && side.reason !== 'language' && side.reason !== 'binary') {
+				plain = side.reason;
+			}
+		}
+		colours.set(path, {
+			kind: 'coloured',
+			old: runs(read.value.old),
+			new: runs(read.value.new),
+			plain
+		});
+	}
+
 	async function toggle(file: SinceFile): Promise<void> {
 		if (opened.has(file.path)) {
 			opened.delete(file.path);
+			colours.delete(file.path);
 			return;
 		}
 		opened.set(file.path, { kind: 'loading' });
@@ -88,12 +181,43 @@
 		{:else if read?.kind === 'loaded'}
 			{@const hunks = read.lines.blocks.filter((b) => b.kind === 'hunk')}
 			{@const marked = hunks.some((h) => h.lines.some((l) => isPutBackLine(file, l)))}
-			{#if hunks.length === 0}
+			{@const coloured = viewer.colouring ? colours.get(file.path) : undefined}
+			{#if read.lines.image !== null}
+				<div class="image">
+					<ImageDiff
+						image={read.lines.image}
+						name={shownPath(file.path)}
+						mode={imageMode}
+						saving={imageModeSaving}
+						onmode={onimagemode}
+						{names}
+						address={(side: Side) =>
+							viewer.client.imageAddress(viewer.id, {
+								version: viewer.version,
+								side,
+								path: file.path,
+								compare: since,
+								apart: '1'
+							})}
+					/>
+				</div>
+			{/if}
+			{#if read.lines.sizes !== null}
+				{#if read.lines.image === null}
+					<p class="muted note">
+						A binary file, so it is not shown as text: {describeSizes(read.lines.sizes, names)}.
+					</p>
+				{/if}
+			{:else if hunks.length === 0}
 				<p class="muted note">It has no lines to show.</p>
 			{:else}
+				{#if coloured?.kind === 'coloured' && coloured.plain !== undefined}
+					<p class="muted note">{notColouredText(coloured.plain)}</p>
+				{/if}
 				<table
 					class="lines read-only-lines"
 					aria-label="Lines of {shownPath(file.path)}, as it was and is now"
+					aria-busy={coloured?.kind === 'colouring'}
 				>
 					<colgroup>
 						<col class="number-column" />
@@ -136,7 +260,16 @@
 									</td>
 									<td
 										class="code"
-										use:drawLine={{ text: line.text, changed: line.kind !== 'context' }}
+										use:drawLine={{
+											text: line.text,
+											changed: line.kind !== 'context',
+											runs:
+												coloured?.kind === 'coloured'
+													? line.kind === 'deleted'
+														? coloured.old.get(line.old)
+														: coloured.new.get(line.new)
+													: undefined
+										}}
 									></td>
 								</tr>
 							{/each}
@@ -214,5 +347,9 @@
 
 	.fold {
 		margin-bottom: var(--space-8);
+	}
+
+	.image {
+		padding: 0 var(--space-12) var(--space-8);
 	}
 </style>

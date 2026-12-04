@@ -11,14 +11,16 @@ import type { RequestHandler } from './$types';
  * worked out from the whole file as diff delver saved it. The page shows the
  * lines plain until they come. With `compare`, in the changes since a review
  * or a version, the old side is the file's earlier code; since a finished
- * review, only for a browser that may read reviews.
+ * review, only for a browser that may read reviews. With `apart` too, the
+ * path is a file's in the changes since, as one they show apart, and both
+ * sides are its code in them.
  */
 export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const query = readQuery(url, ColoursQuerySchema);
 	if (!query.ok) return query.error;
-	const { version, path, old, new: now, exact, compare } = query.value;
+	const { version, path, old, new: now, exact, compare, apart } = query.value;
 	const reviewed = compare?.kind === 'review';
 	if (reviewed) {
 		const refused = reviewsRefused(locals.daemon, request);
@@ -35,7 +37,8 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 			new: now
 		},
 		exact === '1',
-		compare
+		compare,
+		apart === '1'
 	);
 	if (!read.ok) return serviceFailure(read.error);
 	const body: ColoursView = coloursView(read.value);

@@ -520,6 +520,7 @@ export class ApiClient {
 		});
 		if (colours.exact !== undefined) query.set('exact', colours.exact);
 		if (colours.compare !== undefined) query.set('compare', sinceStartText(colours.compare));
+		if (colours.apart !== undefined) query.set('apart', colours.apart);
 		return this.#call('GET', `/api/diffs/${id}/colours?${query.toString()}`, ColoursSchema);
 	}
 
@@ -554,6 +555,7 @@ export class ApiClient {
 			path: image.path
 		});
 		if (image.compare !== undefined) query.set('compare', sinceStartText(image.compare));
+		if (image.apart !== undefined) query.set('apart', image.apart);
 		return `${this.#options.base}/api/diffs/${id}/image?${query.toString()}`;
 	}
 

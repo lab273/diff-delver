@@ -692,7 +692,7 @@ mark.match.current {
 	color: var(--color-code-parameter);
 }
 
-/* Lines drawn read only, as the changes since draws a file no part holds (SinceApart.svelte). */
+/* Lines drawn read only: a file the changes since show apart (SinceApart.svelte) and a thread's change (ThreadChange.svelte). */
 .read-only-lines {
 	width: 100%;
 	border-collapse: collapse;

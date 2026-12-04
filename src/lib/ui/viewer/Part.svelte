@@ -6,7 +6,7 @@
 	pictures.
 -->
 <script lang="ts">
-	import type { GroupKeyView, PartLines as PartLinesView, PlaceView } from '#lib/api/schemas.ts';
+	import type { GroupKeyView, PlaceView } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 	import AgentMarkdown from './AgentMarkdown.svelte';
@@ -20,21 +20,15 @@
 	import type { Comments } from './comments.svelte.ts';
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
-	import { sideNames } from '#lib/core/viewer/side-names.ts';
+	import { describeSizes, sideNames } from '#lib/core/viewer/side-names.ts';
 	import { HEAD_TO_HEAD_NOTE, nothingToTickNote } from '#lib/core/since/since-view.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import type { CompareMode } from '#lib/core/image/compare-modes.ts';
 	import { whereWhiteSpaceMatters } from '#lib/core/highlight/language.ts';
 	import TickRefused from './TickRefused.svelte';
+	import { notColouredText } from './not-coloured.ts';
 	import AgentRequest from './AgentRequest.svelte';
-	import {
-		done,
-		partly,
-		showTally,
-		type PartState,
-		type PlainBecause,
-		type Viewer
-	} from './viewer.svelte.ts';
+	import { done, partly, showTally, type PartState, type Viewer } from './viewer.svelte.ts';
 
 	import type { BookmarkLine } from './bookmark.ts';
 	import type { ReadingLine } from './reading-line.svelte.ts';
@@ -166,27 +160,6 @@
 			void viewer.colour(at);
 		}
 	});
-
-	function plainText(because: PlainBecause): string {
-		switch (because) {
-			case 'large':
-				return 'Not coloured: this file is too large to colour.';
-			case 'minified':
-				return 'Not coloured: its lines are too long to colour.';
-			case 'failed':
-				return 'Not coloured: its colours could not be worked out.';
-		}
-	}
-
-	function sizesText(sizes: NonNullable<PartLinesView['sizes']>): string {
-		if (sizes.old !== null && sizes.new !== null) {
-			const names = sideNames(viewer.since);
-			return `${describeByteSize(sizes.old)} ${names.old.inSentence}, ${describeByteSize(sizes.new)} ${names.new.inSentence}`;
-		}
-		if (sizes.new !== null) return describeByteSize(sizes.new);
-		if (sizes.old !== null) return describeByteSize(sizes.old);
-		return 'its size is not known';
-	}
 
 	function capitalised(text: string): string {
 		return text.charAt(0).toUpperCase() + text.slice(1);
@@ -508,12 +481,12 @@
 					{#if lines.image === null}
 						<p class="about muted">
 							A binary file, so it is not shown as text:
-							{sizesText(lines.sizes)}.
+							{describeSizes(lines.sizes, sideNames(viewer.since))}.
 						</p>
 					{/if}
 				{:else if lines.blocks.length > 0}
 					{#if viewer.colouring && state.plain !== undefined}
-						<p class="about plain muted">{plainText(state.plain)}</p>
+						<p class="about plain muted">{notColouredText(state.plain)}</p>
 					{/if}
 					{#if lines.tooLarge !== null}
 						<p class="about muted">

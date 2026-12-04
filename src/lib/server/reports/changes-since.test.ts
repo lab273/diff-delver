@@ -2,7 +2,7 @@
  * The changes since a review (DESIGN 6.5) through the real service, with real
  * repositories: new commits, rebases with and without conflicts, a file put
  * back as it was, a rename, two updates since the review, an image and a
- * binary file, before and after a rebase, and a pull request pushed to and
+ * binary file, before and after a rebase, and shown apart, and a pull request pushed to and
  * force-pushed on the stand-in GitHub.
  */
 import { readdir } from 'node:fs/promises';
@@ -740,6 +740,117 @@ describe('the changes since a review, of images and binary files', () => {
 		// The comparison is made again, which writes it again.
 		expect(new TextDecoder().decode(await bytesOf(service, id, 'old', 'icon.svg'))).toBe(merged);
 		expect(value(await part(service, id, 'icon.svg')).image?.old).toMatchObject({ kind: 'image' });
+		service.close();
+	});
+
+	it('gives a file shown apart its pictures, sizes and colours by its path in them, read from them', async () => {
+		const repo = await emptyRepo();
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('data.bin', blob(1));
+		await repo.write('icon.svg', tallSvg('#111', '#222'));
+		await repo.write('a.ts', lines(30));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('logo.png', BADGE_AFTER);
+		await repo.write('data.bin', blob(2));
+		await repo.write('icon.svg', tallSvg('#111', '#a00'));
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : undefined))
+		);
+		await repo.commit('Mine');
+		const service = await serviceFor(await tempDirectory());
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		await onMain(repo, async () => {
+			await repo.write('icon.svg', tallSvg('#0a0', '#222'));
+			await repo.write(
+				'a.ts',
+				lines(30, (i) => (i === 2 ? 'upstream 2' : undefined))
+			);
+		});
+		await repo.git('rebase', '--quiet', 'main');
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('data.bin', blob(1));
+		await repo.commit('Put the pictures and the data back');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(filesOf(since)).toEqual([
+			['a.ts', 'base-only', false],
+			['data.bin', 'author', true],
+			['icon.svg', 'base-only', false],
+			['logo.png', 'author', true]
+		]);
+		const apartImage = async (side: 'old' | 'new', file: string): Promise<Uint8Array> =>
+			value(await service.readImage(id, version(2), side, path(file), sinceVersion(1), true)).bytes;
+
+		// Put back as it was: no part holds it, so it is read by its path in them, both sides.
+		const logo = value(
+			await service.readSinceFile(id, version(2), sinceVersion(1), path('logo.png'))
+		);
+		expect(logo.image).toMatchObject({
+			old: { kind: 'image', format: 'png', size: BADGE_AFTER.byteLength },
+			new: { kind: 'image', format: 'png', size: BADGE_BEFORE.byteLength },
+			sameBytes: false
+		});
+		expect(logo.sizes).toEqual({ old: BADGE_AFTER.byteLength, new: BADGE_BEFORE.byteLength });
+		expect(await apartImage('old', 'logo.png')).toEqual(BADGE_AFTER);
+		expect(await apartImage('new', 'logo.png')).toEqual(BADGE_BEFORE);
+		// Not as a part's, which only a file of the current diff is.
+		const asPart = await service.readImage(
+			id,
+			version(2),
+			'old',
+			path('logo.png'),
+			sinceVersion(1)
+		);
+		expect(asPart.ok ? 'read' : asPart.error.kind).toBe('FileNotChangedSince');
+		const data = value(
+			await service.readSinceFile(id, version(2), sinceVersion(1), path('data.bin'))
+		);
+		expect(data.image).toBeUndefined();
+		expect(data.sizes).toEqual({ old: 4096, new: 4096 });
+
+		// Changed only by the base: the earlier head's picture against the current head's.
+		const icon = value(
+			await service.readSinceFile(id, version(2), sinceVersion(1), path('icon.svg'))
+		);
+		expect(icon.image).toMatchObject({
+			old: { kind: 'image', format: 'svg' },
+			new: { kind: 'image', format: 'svg' }
+		});
+		const decoded = async (side: 'old' | 'new') =>
+			new TextDecoder().decode(await apartImage(side, 'icon.svg'));
+		expect(await decoded('old')).toBe(tallSvg('#111', '#a00'));
+		expect(await decoded('new')).toBe(tallSvg('#0a0', '#a00'));
+
+		// Its code is coloured on both sides, each from its file in them.
+		const two = [{ first: lineNumberOf(2), last: lineNumberOf(2) }];
+		const colours = value(
+			await service.readColours(
+				id,
+				version(2),
+				path('a.ts'),
+				{ old: two, new: two },
+				false,
+				sinceVersion(1),
+				true
+			)
+		);
+		expect(colours.old).toMatchObject({ kind: 'coloured', lines: [{ number: 2 }] });
+		expect(colours.new).toMatchObject({ kind: 'coloured', lines: [{ number: 2 }] });
+		const none = await service.readColours(
+			id,
+			version(2),
+			path('other.ts'),
+			{ old: two, new: two },
+			false,
+			sinceVersion(1),
+			true
+		);
+		expect(none.ok ? 'read' : none.error.kind).toBe('FileNotChangedSince');
 		service.close();
 	});
 });

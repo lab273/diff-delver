@@ -399,4 +399,95 @@ describe('the changes since routes', () => {
 		expect(sinceVersion.status).toBe(200);
 		expect(sinceVersion.headers.get('cache-control')).toBeNull();
 	});
+
+	it('serve a file shown apart by its path in them: its sizes and sides, its pictures and its colours', async () => {
+		const repo = await emptyRepo();
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('src/a.ts', lines(5));
+		await repo.write('src/b.ts', lines(5));
+		await repo.commit('first');
+		await repo.write('logo.png', BADGE_AFTER);
+		await repo.write(
+			'src/a.ts',
+			lines(5, (i) => (i === 2 ? 'edit 2' : undefined))
+		);
+		await repo.write(
+			'src/b.ts',
+			lines(5, (i) => (i === 3 ? 'edit 3' : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		// The picture and src/a.ts put back as they were: the diff no longer has them.
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('src/a.ts', lines(5));
+		value(await client.updateDiff(id));
+
+		const browser = await browserClient(daemon);
+		const since = value(await browser.changesSince(id, revision(2), from(1)));
+		expect(since.files.map((f) => [f.path, f.putBack, f.inDiff])).toEqual([
+			['logo.png', true, null],
+			['src/a.ts', true, null]
+		]);
+		const logo = value(await browser.readSinceFile(id, revision(2), from(1), path('logo.png')));
+		expect(logo.image).toMatchObject({
+			old: { kind: 'image', size: BADGE_AFTER.byteLength },
+			new: { kind: 'image', size: BADGE_BEFORE.byteLength }
+		});
+		expect(logo.sizes).toEqual({ old: BADGE_AFTER.byteLength, new: BADGE_BEFORE.byteLength });
+		const cookie = await browserCookie(daemon);
+		for (const [side, bytes] of [
+			['old', BADGE_AFTER],
+			['new', BADGE_BEFORE]
+		] as const) {
+			const picture = await fetch(
+				browser.imageAddress(id, {
+					version: revision(2),
+					side,
+					path: path('logo.png'),
+					compare: from(1),
+					apart: '1'
+				}),
+				{ headers: { cookie } }
+			);
+			expect(picture.status).toBe(200);
+			expect(picture.headers.get('content-type')).toBe('image/png');
+			expect(picture.headers.get('content-security-policy')).toContain('sandbox');
+			expect(new Uint8Array(await picture.arrayBuffer())).toEqual(bytes);
+		}
+
+		const one = [{ first: lineNumberOf(2), last: lineNumberOf(2) }];
+		const colours = value(
+			await browser.readColours(id, {
+				version: revision(2),
+				path: path('src/a.ts'),
+				old: one,
+				new: one,
+				compare: from(1),
+				apart: '1'
+			})
+		);
+		expect(colours.old).toMatchObject({ kind: 'coloured', lines: [{ number: 2 }] });
+		expect(colours.new).toMatchObject({ kind: 'coloured', lines: [{ number: 2 }] });
+		// Without apart, the path is the diff's, which no longer has it.
+		const notInDiff = await browser.readColours(id, {
+			version: revision(2),
+			path: path('src/a.ts'),
+			old: [],
+			new: one
+		});
+		expect(notInDiff).toMatchObject({ ok: false, error: { status: 422, reason: 'FileNotInDiff' } });
+
+		// A file shown apart is one of the changes since, so it needs to know which.
+		for (const route of ['colours', 'image']) {
+			const alone = await rawRequest(daemon.port, {
+				path: `/api/diffs/${id}/${route}?version=2&side=new&path=logo.png&apart=1`,
+				headers: { authorization: `Bearer ${daemon.token}` }
+			});
+			expect(alone.status).toBe(400);
+			expect(alone.body).toContain('give compare too');
+		}
+	});
 });
