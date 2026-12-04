@@ -6,7 +6,7 @@
  * here, long before anyone starts a release.
  */
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,7 @@ import {
 	CHECKSUM_NAME,
 	describePackageError,
 	LATEST_TARBALL_URL,
+	leftOutOfPackage,
 	NOTES_NAME,
 	packageRelease,
 	releaseNotes,
@@ -98,12 +99,15 @@ describe('the released package', () => {
 		expect(times.size).toBe(1);
 	});
 
-	it('is built with a version made of its code, not the time it was built', async () => {
+	it('is built with a version made of its code, not the time it was built, and fonts as WOFF2 alone', async () => {
 		ensureBuild();
 		const version: unknown = JSON.parse(
 			await readFile(join(ROOT, 'build', 'client', '_app', 'version.json'), 'utf8')
 		);
 		expect(version).toEqual({ version: codeHash(ROOT) });
+		const assets = await readdir(join(ROOT, 'build', 'client', '_app', 'immutable', 'assets'));
+		expect(assets.filter((name) => name.endsWith('.woff2')).length).toBeGreaterThan(0);
+		expect(assets.filter((name) => name.endsWith('.woff'))).toEqual([]);
 	});
 
 	it('refuses a build of another version than the release asked for', async () => {
@@ -191,7 +195,7 @@ describe('the released package.json', () => {
 });
 
 describe('what a released tarball may hold', () => {
-	it('is package.json, the licence, the README, bin and the build, without source maps', () => {
+	it('is package.json, the licence, the README, bin and the build, without what the build does not run', () => {
 		expect(
 			unexpectedEntries([
 				'package/package.json',
@@ -201,6 +205,8 @@ describe('what a released tarball may hold', () => {
 				'package/build/handler.js',
 				'package/build/client/_app/immutable/a.js',
 				'package/build/cli/diff-delver.js.map',
+				'package/build/server/_app/immutable/assets/a.woff2',
+				'package/build/server/.vite/manifest.json',
 				'package/src/lib/core/result.ts',
 				'package/tests/journeys/screenshots/a.png',
 				'package/.beads/config.yaml',
@@ -209,12 +215,37 @@ describe('what a released tarball may hold', () => {
 			])
 		).toEqual([
 			'package/build/cli/diff-delver.js.map',
+			'package/build/server/_app/immutable/assets/a.woff2',
+			'package/build/server/.vite/manifest.json',
 			'package/src/lib/core/result.ts',
 			'package/tests/journeys/screenshots/a.png',
 			'package/.beads/config.yaml',
 			'package/build/node_modules/zod/index.js',
 			'package/pnpm-lock.yaml'
 		]);
+	});
+});
+
+describe('what of the build is left out of the package', () => {
+	it("is its source maps, the server build's copy of the pages' assets and Vite's manifests", () => {
+		for (const path of [
+			'build/cli/diff-delver.js.map',
+			'build/server/_app',
+			'build/server/_app/immutable/assets/inter-latin-400-normal.woff2',
+			'build/server/.vite',
+			'build/client/.vite/manifest.json'
+		]) {
+			expect(leftOutOfPackage(path), path).toBe(true);
+		}
+		for (const path of [
+			'build/client/_app/immutable/assets/inter-latin-400-normal.woff2',
+			'build/client/_app/version.json',
+			'build/server/index.js',
+			'build/server/chunks/internal.js',
+			'build/cli/highlight-worker.js'
+		]) {
+			expect(leftOutOfPackage(path), path).toBe(false);
+		}
 	});
 });
 

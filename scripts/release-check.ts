@@ -54,7 +54,14 @@ const ALLOWED = [
 ];
 
 /** What may not be in the build either. */
-const FORBIDDEN = [/\.map$/, /\.test\.ts$/, /(^|\/)node_modules\//, /(^|\/)\.beads\//];
+const FORBIDDEN = [
+	/\.map$/,
+	/\.test\.ts$/,
+	/(^|\/)node_modules\//,
+	/(^|\/)\.beads\//,
+	/(^|\/)\.vite\//,
+	/^package\/build\/server\/_app\//
+];
 
 /** The entries of a tarball that a released package must not hold. */
 export function unexpectedEntries(entries: readonly string[]): readonly string[] {

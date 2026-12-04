@@ -12,7 +12,8 @@
  * tests pack it.
  *
  * The folder (`release/` by default, ignored by git) gets:
- *   diff-delver.tgz         the package: bin, the build without its source maps,
+ *   diff-delver.tgz         the package: bin, the build without its source maps
+ *                           and what else it does not run (`leftOutOfPackage`),
  *                           LICENSE, README.md and a package.json for it
  *   diff-delver.tgz.sha256  its checksum, as `sha256sum -c` reads it
  *   release-notes.md        what the release's page says
@@ -26,7 +27,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseByteSize, type ByteSize } from '../src/lib/core/byte-size.tiny.ts';
@@ -56,8 +57,26 @@ export const LATEST_TARBALL_URL = `https://github.com/${REPOSITORY}/releases/lat
 /** The command a newcomer runs. */
 export const RUN_COMMAND = `npx ${LATEST_TARBALL_URL}`;
 
-/** What the package holds, besides package.json: the build is copied without its source maps. */
+/** What the package holds, besides package.json: the build is copied without what it does not run. */
 const CONTENTS = ['bin', 'build', 'LICENSE', 'README.md'] as const;
+
+/**
+ * What of the build is left out of the package, by its path under the root:
+ * source maps; the server build's copy of the pages' assets
+ * (`build/server/_app`), which SvelteKit writes for styles it would inline, as
+ * diff delver has it inline none, while the daemon serves the pages' assets from
+ * `build/client`; and Vite's manifests (`.vite/`), which only the build reads.
+ */
+export function leftOutOfPackage(path: string): boolean {
+	const parts = path.split(/[/\\]/);
+	const normal = parts.join('/');
+	return (
+		normal.endsWith('.map') ||
+		parts.includes('.vite') ||
+		normal === 'build/server/_app' ||
+		normal.startsWith('build/server/_app/')
+	);
+}
 
 /** The build's files the command needs; their absence means there is no build. */
 const BUILT = [
@@ -242,7 +261,7 @@ export async function packageRelease(options: {
 		for (const name of CONTENTS) {
 			await cp(join(root, name), join(stage, name), {
 				recursive: true,
-				filter: (path) => !path.endsWith('.map')
+				filter: (path) => !leftOutOfPackage(relative(root, path))
 			});
 		}
 		await writeFile(join(stage, 'package.json'), `${JSON.stringify(manifest.value, null, '\t')}\n`);

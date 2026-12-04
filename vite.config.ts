@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import type { Plugin } from 'vite';
 import { codeHash } from './scripts/code-hash.ts';
 import { prepareTestEnvironment, TEST_ENVIRONMENT } from './scripts/test-environment.ts';
 import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts';
@@ -14,8 +15,28 @@ import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts'
 // test's git at the real repository, and no systemd service (scripts/test-environment.ts).
 if (process.env['VITEST'] === 'true') prepareTestEnvironment();
 
+/**
+ * The bundled fonts as WOFF2 alone. Fontsource's styles give each face as WOFF2
+ * and then as WOFF, which only a browser without WOFF2 would load; every browser
+ * the pages run in takes the first, so the second only made the release larger.
+ */
+function woff2Only(): Plugin {
+	return {
+		name: 'diff-delver:woff2-only',
+		enforce: 'pre',
+		transform(code, id) {
+			if (!/[/\\]@fontsource[/\\].+\.css$/.test(id)) return undefined;
+			return {
+				code: code.replace(/,\s*url\([^)]+\.woff\)\s*format\(['"]woff['"]\)/g, ''),
+				map: null
+			};
+		}
+	};
+}
+
 export default defineConfig({
 	plugins: [
+		woff2Only(),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.

@@ -37,7 +37,7 @@ In a git repository with changes, run:
 npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz
 ```
 
-npx asks whether to install diff delver. The release download is about 3 MB.
+npx asks whether to install diff delver. The release download is about 2 MB.
 After installation, a Delve opens in your browser. It shows your uncommitted
 changes. If you have none, it shows your branch compared with the main branch,
 and if there is more than one likely choice, it asks.
