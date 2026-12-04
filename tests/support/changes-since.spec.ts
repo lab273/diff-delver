@@ -123,11 +123,14 @@ test('folds the files only the base changed under one line, and says when there 
 		await page.goto(address);
 		await ready(page);
 
-		// Nothing to compare with yet.
+		// Nothing to compare with yet: the View menu does not offer it, and C says why, in place.
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await expect(page.getByRole('menuitemcheckbox', { name: /^Changes since/ })).toHaveCount(0);
+		await page.keyboard.press('Escape');
 		await page.keyboard.press('C');
 		await expect(
 			page.getByText('This Delve has no earlier version to compare with yet.')
-		).toHaveCount(1);
+		).toBeVisible();
 
 		// Line 20 committed under the changes, so only the base changed it.
 		await repo.write(
@@ -146,8 +149,12 @@ test('folds the files only the base changed under one line, and says when there 
 
 		await page.keyboard.press('C');
 		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		// Uncommitted changes whose commit moved on, and nothing more of the author's.
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toContainText(
+			'Since version 1 only the commit under the changes moved on: nothing of the author’s to review.'
+		);
 		const fold = page.getByRole('button', { name: /^Changed only by/ });
-		await expect(fold).toHaveText(/\(1 file\)$/);
+		await expect(fold).toHaveText('Changed only by the commits under the changes (1 file)');
 		await expect(fold).toHaveAttribute('aria-expanded', 'false');
 		await expect(page.getByRole('button', { name: /^src\/long\.ts/ })).toHaveCount(0);
 		await fold.click();
@@ -157,6 +164,18 @@ test('folds the files only the base changed under one line, and says when there 
 		await expect(page.getByRole('table', { name: /Lines of src\/long\.ts/ })).toContainText(
 			'base 20'
 		);
+
+		// An address that asks for the changes since something that is no review or version says so, without quoting it.
+		const odd = new URL(page.url());
+		odd.searchParams.set('since', `nonsense-${'x'.repeat(200)}`);
+		await page.goto(odd.href);
+		await ready(page);
+		await expect(
+			page.getByText(
+				'The address asks for the changes since something that is not a review or a version of this Delve, so the whole diff is shown.'
+			)
+		).toBeVisible();
+		await expect(page.getByText('nonsense-')).toHaveCount(0);
 	} finally {
 		await world.close();
 	}
@@ -198,6 +217,62 @@ test('marks a line put back as it was at the line, with nothing to tick', async 
 		await expect(
 			long.getByRole('row').filter({ hasText: 'line 2' }).filter({ hasText: '=' })
 		).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
+
+test('lists in the dock what is on lines this version deletes, and never goes to it there', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 25 ? 'mine 25' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		// A comment on the line this version deletes from the main branch.
+		const long = page.getByRole('article', { name: 'src/long.ts' });
+		const before = long.getByRole('button', {
+			name: 'Comment on, flag or ask about line 2, before',
+			exact: true
+		});
+		await before.focus();
+		await page.keyboard.press('c');
+		const box = page.locator('form[data-writing-comment]');
+		await box.getByRole('textbox', { name: 'Comment' }).fill('Why was this removed?');
+		await box.getByRole('button', { name: 'Save comment' }).click();
+		await expect(box).toBeHidden();
+
+		await page.keyboard.press('C');
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		// Not drawn among the lines, which show the earlier code there.
+		await expect(long.getByText('Why was this removed?')).toHaveCount(0);
+		await page.keyboard.press('v');
+		const listed = page.getByRole('region', { name: /^Draft comments/ });
+		await expect(listed).toContainText('Why was this removed?');
+		await expect(listed).toContainText('Its lines are ones this version deletes');
+		await expect(listed.getByRole('button', { name: /^Go to its lines/ })).toHaveCount(0);
+
+		// In the whole diff, it is at its lines again, and the list goes there.
+		await page.getByRole('button', { name: 'Show the whole diff' }).click();
+		await expect(long.getByText('Why was this removed?')).toBeVisible();
+		await expect(listed.getByRole('button', { name: /^Go to its lines/ })).toHaveCount(1);
 	} finally {
 		await world.close();
 	}

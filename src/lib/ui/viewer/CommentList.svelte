@@ -24,6 +24,7 @@
 		diffHidden,
 		showNewer,
 		ongo,
+		drawsAt,
 		control = $bindable()
 	}: {
 		comments: Comments;
@@ -36,6 +37,12 @@
 		showNewer: () => void;
 		/** Goes to lines of the version shown, in the diff: a saved comment's, or a box's. */
 		ongo: (place: CommentPlace, what: DraftCommentView | Writing) => void;
+		/**
+		 * Whether lines of the version shown are drawn among the lines: not, in
+		 * the changes since a review, on the side this version deletes, which
+		 * are listed here in full with no way to them.
+		 */
+		drawsAt: (anchor: CommentPlace['anchor']) => boolean;
 		/** The list's heading, which takes the keyboard when what had it is gone. */
 		control?: HTMLElement | undefined;
 	} = $props();
@@ -48,7 +55,11 @@
 	);
 	/** Questions for the agent being written whose box is not on the page: on another version, or the diff hidden. */
 	const asksAway = $derived(
-		comments.asks.filter((ask) => ask.worthKeeping && (diffHidden || ask.place.version !== version))
+		comments.asks.filter(
+			(ask) =>
+				ask.worthKeeping &&
+				(diffHidden || ask.place.version !== version || !drawsAt(ask.place.anchor))
+		)
 	);
 	/** What is being written under its lines, somewhere in the diff: a way back to each. */
 	const underLines = $derived(comments.writing.filter((w) => !diffHidden && w.inDiff > 0));
@@ -141,6 +152,7 @@
 		{:else}
 			<ul class="bare">
 				{#each saved as comment (comment.id)}
+					{@const undrawn = comment.version === version && !drawsAt(comment.anchor)}
 					<li>
 						<SavedComment
 							{comments}
@@ -150,9 +162,14 @@
 							{open}
 							listed
 							{showNewer}
-							ongo={() => {
-								ongo(comment, comment);
-							}}
+							undrawn={undrawn
+								? 'Its lines are ones this version deletes, which the changes since show as earlier code, read only: show the whole diff to see it among them.'
+								: undefined}
+							ongo={undrawn
+								? undefined
+								: () => {
+										ongo(comment, comment);
+									}}
 							ongone={() => {
 								control?.focus();
 							}}

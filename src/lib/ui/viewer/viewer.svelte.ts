@@ -37,6 +37,7 @@ import type {
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import { resolveEscapedPath, type EscapedPath } from '#lib/core/path-bytes.ts';
+import type { Side } from '#lib/core/side.tiny.ts';
 import { namedAsImage } from '#lib/core/image/image-format.ts';
 import { shownPath } from '#lib/core/shown-path.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
@@ -90,7 +91,8 @@ import { DiffSearch, type CarriedSearch } from './search.svelte.ts';
 import { pageNow, refusalOf, type ChangeRefused } from './said.ts';
 import type { Milliseconds } from '#lib/core/milliseconds.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
-import { sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
+import { describeSinceStart, sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
+import { describeProgress } from '#lib/core/viewer/outline.ts';
 import { map as mapResult } from '#lib/core/result.ts';
 
 /** Where the changes since a frame shows start, read from it; undefined for the whole diff. */
@@ -798,6 +800,24 @@ export class Viewer {
 		return sumTallies(
 			this.parts.slice(group.first, group.first + group.count).map((p) => p.part.tally)
 		);
+	}
+
+	/**
+	 * Whether lines of the version shown are drawn among the lines: their file
+	 * has a part, and, in the changes since a review, they are on the side that
+	 * is now. The old side there is the earlier code, so nothing of this
+	 * version on the lines it deletes is drawn; the dock lists it instead.
+	 */
+	readonly drawsAt = (anchor: { readonly path: EscapedPath; readonly side: Side }): boolean => {
+		if (this.since !== undefined && anchor.side === 'old') return false;
+		return this.parts.some((p) => p.part.path === anchor.path);
+	};
+
+	/** How many changes the parts under Ignored have: in the changes since, only those since. */
+	get ignoredUnits(): number {
+		return this.parts
+			.filter((p) => p.part.group.kind === 'ignored')
+			.reduce((sum, p) => sum + p.part.tally.units, 0);
 	}
 
 	/** Every part outside Ignored. */
@@ -1574,14 +1594,19 @@ export class Viewer {
 					? shownPath(target.path)
 					: target.group.name;
 		const overall = this.overall;
-		const progress = `${formatCount(overall.reviewed)} of ${describeChanges(overall.units)} reviewed.`;
+		// In the changes since, the words say what they count: only what changed since.
+		const since = this.since === undefined ? undefined : describeSinceStart(this.since);
+		const progress =
+			since === undefined
+				? `${formatCount(overall.reviewed)} of ${describeChanges(overall.units)} reviewed.`
+				: `${describeProgress(overall.reviewed, overall.units, since).full}.`;
 		const hidden = target.kind === 'part' ? this.hiddenWhiteSpace(target.at) : 0;
 		const including =
 			hidden > 0
 				? ` That includes ${countOf(hidden, 'change', 'changes')} to white space that ${hidden === 1 ? 'is' : 'are'} not shown.`
 				: '';
 		const said = `${what} ${reviewed ? 'marked as reviewed' : 'no longer marked as reviewed'}.${including} ${progress}`;
-		if (allDone) return `${said} Everything is reviewed.`;
+		if (allDone) return since === undefined ? `${said} Everything is reviewed.` : said;
 		if (finished !== undefined) return `${said} ${finished.name} is all reviewed.`;
 		return said;
 	}

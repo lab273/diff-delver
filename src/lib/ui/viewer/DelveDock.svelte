@@ -8,6 +8,7 @@
 	import type { DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
 	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
+	import AgentNote from './AgentNote.svelte';
 	import AgentNotes from './AgentNotes.svelte';
 	import AgentRequest from './AgentRequest.svelte';
 	import CommentList from './CommentList.svelte';
@@ -80,6 +81,24 @@
 	const waiting = $derived(viewer.notes.filter((n) => !n.dismissed).length);
 	const shown = $derived(canReview && viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
+	/**
+	 * In the changes since a review: the agent's notes and the questions for it
+	 * on lines this version deletes, which the view draws as earlier code, read
+	 * only, and so not at their lines (DESIGN 6.5).
+	 */
+	const undrawnNotes = $derived(
+		viewer.since === undefined || !viewer.showNotes
+			? []
+			: viewer.notes.filter((n) => !n.dismissed && !viewer.drawsAt(n.anchor))
+	);
+	const undrawnRequests = $derived(
+		viewer.since === undefined
+			? []
+			: viewer.requests.filter(
+					(r) =>
+						r.version === viewer.version && r.anchor.kind === 'lines' && !viewer.drawsAt(r.anchor)
+				)
+	);
 	const navigationOnly = $derived(asOf !== undefined && !shown && otherVersions.length === 0);
 	const drawn = $derived(!navigationOnly || next !== undefined);
 
@@ -121,6 +140,7 @@
 					diffHidden={byFile}
 					{showNewer}
 					ongo={onlisted}
+					drawsAt={viewer.drawsAt}
 					bind:control
 				/>
 			{/key}
@@ -129,7 +149,7 @@
 			{#if shown}
 				<EarlierThreads
 					threads={viewer.threads}
-					drawn={new Set(viewer.parts.map((part) => part.part.path))}
+					drawsAt={viewer.drawsAt}
 					{comments}
 					shown={viewer.version}
 					act={writable}
@@ -149,6 +169,34 @@
 			{/if}
 		{/snippet}
 		{#snippet notes()}
+			{#if undrawnNotes.length > 0 || undrawnRequests.length > 0}
+				<section class="other-requests" aria-labelledby="undrawn-heading">
+					<h3 id="undrawn-heading">On lines this version deletes</h3>
+					<p class="muted">
+						The changes since show those lines as earlier code, read only, so these are here. Show
+						the whole diff to see them at their lines.
+					</p>
+					{#each undrawnNotes as note (note.id)}
+						<AgentNote
+							{note}
+							act={canReview && writable}
+							ondismiss={async () => {
+								const refusal = await viewer.changeNotes({ action: 'dismiss', note: note.id });
+								return refusal === undefined ? undefined : comments.refused(refusal);
+							}}
+							onpromote={async () => {
+								const refusal = await viewer.changeNotes({ action: 'promote', note: note.id });
+								if (refusal !== undefined) return comments.refused(refusal);
+								await comments.load();
+								return undefined;
+							}}
+						/>
+					{/each}
+					{#each undrawnRequests as request (request.id)}
+						<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+					{/each}
+				</section>
+			{/if}
 			{#if asOf === undefined && (viewer.notes.length > 0 || viewer.notesPromoted > 0 || viewer.earlierNotes !== null)}
 				<AgentNotes
 					{waiting}

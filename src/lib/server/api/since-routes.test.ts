@@ -116,6 +116,17 @@ describe('the changes since routes', () => {
 		expect(noReview).toMatchObject({ ok: false, error: { status: 404, reason: 'ReviewNotFound' } });
 		// A finished review is the reviewer's own: nothing but a browser that may
 		// read reviews learns whether there is one, as with the Delve's history.
+		// The view of them too, with what the person can do instead.
+		const view = await client.loadDiff(id, 'sections', revision(2), undefined, sinceReview);
+		expect(view).toMatchObject({
+			ok: false,
+			error: { status: 403, reason: 'BrowserSessionRequired' }
+		});
+		if (!view.ok) {
+			expect(describeApiError(view.error)).toBe(
+				'This browser was let in by a link, which is not enough to see the changes since a finished review: they are yours, as your reviews are. Press “Turn on comments in this browser” to see them here, or look at the changes since the version before.'
+			);
+		}
 		for (const refused of [
 			await client.changesSince(id, revision(2), sinceReview),
 			await client.readSinceFile(id, revision(2), sinceReview, path('src/a.ts'))

@@ -1,44 +1,57 @@
 <!--
 	The head of the changes since a review (DESIGN 6.5), above the diff while
-	the page shows them: since when, how the source moved, how many changes
-	since there are, and the way back to the whole diff, which keeps the part
-	the reader is in.
+	the page shows them: in one sentence, since when, how the source moved, how
+	many files the author changed and how many of the reviewer's comments'
+	code changed, with the way to the first of those and back to the whole
+	diff, which keeps the part the reader is in.
 -->
 <script lang="ts">
-	import type { DiffPage, TallyView } from '#lib/api/schemas.ts';
+	import type { DiffPage, EarlierThreadView } from '#lib/api/schemas.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
-	import { describeSinceStart } from '#lib/core/since/since-view.ts';
-	import { describeChanges } from '#lib/core/viewer/words.ts';
+	import { describeSinceHead, describeSinceStart } from '#lib/core/since/since-view.ts';
 
 	let {
 		since,
 		comparison,
-		overall,
-		onwhole
+		threads,
+		onwhole,
+		onthread
 	}: {
 		since: SinceStart;
 		comparison: NonNullable<DiffPage['comparison']>;
-		/** What the view counts: the changes since. */
-		overall: TallyView;
+		/** The threads of earlier reviews, whose code may have changed since. */
+		threads: readonly EarlierThreadView[];
 		/** Shows the whole diff again. */
 		onwhole: () => void;
+		/** Goes to the first thread whose code changed. */
+		onthread: () => void;
 	} = $props();
 
 	const heading = $derived(`Changes since ${describeSinceStart(since)}`);
-	const moved = $derived(
-		comparison.movementWords.charAt(0).toUpperCase() + comparison.movementWords.slice(1)
-	);
-	const counted = $derived(
-		overall.units === 0
-			? 'Nothing here to tick.'
-			: `${describeChanges(overall.units)} of this version changed since.`
+	const threadsChanged = $derived(threads.filter((t) => t.status === 'changed').length);
+	const sentence = $derived(
+		describeSinceHead({
+			start: since,
+			movement: comparison.movement,
+			base: comparison.base ?? undefined,
+			movementWords: comparison.movementWords,
+			authorFiles: comparison.files.filter((f) => f.kind !== 'base-only').length,
+			threadsChanged
+		})
 	);
 </script>
 
 <section class="since card" aria-labelledby="since-heading">
 	<h2 id="since-heading" tabindex="-1">{heading}</h2>
-	<p class="muted">{moved}. {counted}</p>
-	<button type="button" class="small" onclick={onwhole}>Show the whole diff</button>
+	<p class="muted">{sentence}</p>
+	<div class="actions">
+		{#if threadsChanged > 0}
+			<button type="button" class="small" onclick={onthread}>
+				Go to the first comment whose code changed
+			</button>
+		{/if}
+		<button type="button" class="small" onclick={onwhole}>Show the whole diff</button>
+	</div>
 </section>
 
 <style>
@@ -62,7 +75,8 @@
 		text-wrap: pretty;
 	}
 
-	button {
+	.actions {
 		flex: none;
+		margin: 0;
 	}
 </style>

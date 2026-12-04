@@ -1,7 +1,11 @@
 import { PageQuerySchema, type DeletedResponse, type DiffPage } from '#lib/api/schemas.ts';
 import { framePrefix, pageView, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readQuery } from '#lib/server/api/request.ts';
-import { canReview, reviewSessionRequired } from '#lib/server/api/review-session.ts';
+import {
+	canReview,
+	reviewSessionRequired,
+	reviewSessionRequiredToSee
+} from '#lib/server/api/review-session.ts';
 import { PRIVATE } from '#lib/server/api/comments.ts';
 import type { RequestHandler } from './$types';
 
@@ -18,8 +22,14 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const { version, view, since, review, compare } = query.value;
 	const reviews = canReview(locals.daemon, request);
 	// The Delve as of a finished review is the reviewer's own, as the review is, and so are the changes since one.
-	if ((review !== undefined || compare?.kind === 'review') && !reviews) {
+	if (review !== undefined && !reviews) {
 		return reviewSessionRequired('see a Delve as of a finished review', 'comments');
+	}
+	if (compare?.kind === 'review' && !reviews) {
+		return reviewSessionRequiredToSee(
+			'see the changes since a finished review',
+			'look at the changes since the version before'
+		);
 	}
 	const prefix = `${review === undefined ? '' : `as-of-${String(review)}:`}${framePrefix(view, reviews, compare)}`;
 	if (version !== undefined && since?.startsWith(prefix)) {

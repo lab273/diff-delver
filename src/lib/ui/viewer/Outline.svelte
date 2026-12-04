@@ -10,6 +10,7 @@
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 	import { describeProgress, reviewState, type ReviewState } from '#lib/core/viewer/outline.ts';
+	import { describeSinceStart } from '#lib/core/since/since-view.ts';
 	import { describeLeftToRead } from '#lib/core/viewer/reading-places.ts';
 	import { countOf, describeTally, formatCount } from '#lib/core/viewer/words.ts';
 	import Mark from '#lib/ui/Mark.svelte';
@@ -57,7 +58,13 @@
 	const entries = $derived(viewer.groups.filter((g) => g.key.kind !== 'tests' || g === tests[0]));
 
 	const overall = $derived(viewer.overall);
-	const progress = $derived(describeProgress(overall.reviewed, overall.units));
+	const progress = $derived(
+		describeProgress(
+			overall.reviewed,
+			overall.units,
+			viewer.since === undefined ? undefined : describeSinceStart(viewer.since)
+		)
+	);
 	const left = $derived(describeLeftToRead(overall.units - overall.reviewed, viewer.summariesLeft));
 	const place = $derived(reading.place);
 	/** The group being read: where the reader is, or at first the first. */

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { parseRevision, type Revision } from '../revision.tiny.ts';
+import { parseReviewNumber } from '../review-number.tiny.ts';
+import { parseRevisionNumber } from '../revision-number.tiny.ts';
+import type { Result } from '../result.ts';
 import { diffOf, tree, treeDiff } from '../../../../tests/support/tree-diffs.ts';
 import { assign } from '../diff/assign.ts';
 import { initialState } from '../diff/state.ts';
@@ -10,9 +14,10 @@ import { NO_MARKS } from '../review/reviewed-marks.ts';
 import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { frameOf, NO_PART_MARKS } from '../viewer/parts.ts';
-import { sinceFiles } from './since-files.ts';
+import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
 import { sinceBlocks } from './since-lines.ts';
 import {
+	describeSinceHead,
 	describeSinceStart,
 	fileChangedSince,
 	linesWithNothingToTick,
@@ -259,3 +264,69 @@ describe('the changes since as a view', () => {
 		expect(edited === undefined ? undefined : fileChangedSince(edited)).toBe(false);
 	});
 });
+
+describe('the head of the changes since', () => {
+	const review: SinceStart = { kind: 'review', review: value(parseReviewNumber(1)) };
+	const version: SinceStart = { kind: 'version', version: value(parseRevisionNumber(1)) };
+	const main = 'main';
+
+	it('says in one sentence how the source moved, how many files changed and whose comments’ code', () => {
+		expect(
+			describeSinceHead({
+				start: review,
+				movement: { kind: 'rebased' },
+				base: revisionOf(main),
+				movementWords: 'rebased onto main, then changed',
+				authorFiles: 3,
+				threadsChanged: 2
+			})
+		).toBe(
+			'Since your review 1: rebased onto main, then changed. 3 files changed; the code of 2 of your comments changed.'
+		);
+		expect(
+			describeSinceHead({
+				start: version,
+				movement: { kind: 'new-commits', baseMoved: false },
+				base: undefined,
+				movementWords: 'new commits',
+				authorFiles: 1,
+				threadsChanged: 1
+			})
+		).toBe('Since version 1: new commits. 1 file changed; the code of 1 of your comments changed.');
+	});
+
+	it('says plainly when only the base changed', () => {
+		const only = (movement: SourceMovement, base: string | undefined) =>
+			describeSinceHead({
+				start: version,
+				movement,
+				base: base === undefined ? undefined : revisionOf(base),
+				movementWords: '',
+				authorFiles: 0,
+				threadsChanged: 0
+			});
+		expect(only({ kind: 'rebased' }, 'main')).toBe(
+			'Since version 1 only main changed: nothing of the author’s to review.'
+		);
+		expect(only({ kind: 'new-commits', baseMoved: true }, undefined)).toBe(
+			'Since version 1 only the base changed: nothing of the author’s to review.'
+		);
+		expect(only({ kind: 'newer-commit' }, undefined)).toBe(
+			'Since version 1 only the commit under the changes moved on: nothing of the author’s to review.'
+		);
+		expect(only({ kind: 'changed' }, undefined)).toBe(
+			'Since version 1 nothing of the author’s changed.'
+		);
+	});
+});
+
+function revisionOf(text: string): Revision {
+	const parsed = parseRevision(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function value<T>(result: Result<T, unknown>): T {
+	if (!result.ok) throw new Error('not a value');
+	return result.value;
+}

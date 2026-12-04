@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { goto, invalidate, snapshot } from '$app/navigation';
+	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page as shownPage } from '$app/state';
 	import {
@@ -410,9 +411,40 @@
 	let compare = $state<SinceStart | undefined>(
 		untrack(() => (data.loaded.ok ? startOf(data.loaded.value.comparison) : undefined))
 	);
-	/** Why the changes since could not be shown, said in place while the whole diff is. */
-	let sinceProblem = $state(untrack(() => data.sinceRefused ?? ''));
-	$effect(() => keepView(data.id, view, compare));
+	/**
+	 * Why the changes since could not be shown, said in place while the whole
+	 * diff is, with what the person can do about it: turn on review access,
+	 * or go to the current version.
+	 */
+	interface SinceProblem {
+		readonly text: string;
+		readonly offer: 'nothing' | 'review-access' | 'current-version';
+	}
+	let sinceProblem = $state<SinceProblem | undefined>(
+		untrack(() => (data.sinceRefused === undefined ? undefined : problemOf(data.sinceRefused)))
+	);
+	/** What the page says, and offers, when the changes since were refused for this reason. */
+	function problemOf(refused: { readonly message: string; readonly reason: string }): SinceProblem {
+		switch (refused.reason) {
+			case 'BrowserSessionRequired':
+				return { text: refused.message, offer: 'review-access' };
+			case 'VersionOutOfDate':
+				return {
+					text: 'The changes since are shown only for this Delve’s current version, and this page shows an older one.',
+					offer: 'current-version'
+				};
+			default:
+				return { text: refused.message, offer: 'nothing' };
+		}
+	}
+	/** The query of the current version's address, showing the changes since: what a page of an older one offers. */
+	function currentVersionQuery(start: SinceStart | undefined): string {
+		const url = new URL(window.location.href);
+		url.searchParams.delete('version');
+		if (start !== undefined) url.searchParams.set('since', sinceStartText(start));
+		return url.search;
+	}
+	$effect(() => keepView(data.id, view, compare, shownPage.url.href));
 	// Loaded again, as for a new version, without the changes since they were asked for.
 	$effect(() => {
 		const refused = data.sinceRefused;
@@ -420,7 +452,7 @@
 		untrack(() => {
 			if (refused !== undefined) {
 				compare = undefined;
-				sinceProblem = refused;
+				sinceProblem = problemOf(refused);
 				remember();
 			} else if (loaded.ok && loaded.value.comparison !== null) {
 				compare = startOf(loaded.value.comparison);
@@ -796,17 +828,22 @@
 		return `The changes since ${describeSinceStart(shown.since)} are shown: ${describeChanges(units)}.`;
 	}
 
-	/** The earlier version or finished review the changes since start from when asked for: the last review, else the version before. */
+	/**
+	 * The earlier version or finished review the changes since start from when
+	 * asked for: the last review, else the version before. None while the
+	 * Delve has no earlier version (DESIGN 6.5).
+	 */
 	function defaultSince(shown: Viewer): SinceStart | undefined {
 		if (shown.asOf !== undefined) return undefined;
-		if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
 		const before = previousRevisionNumber(shown.version);
-		return before === null ? undefined : { kind: 'version', version: before };
+		if (before === null) return undefined;
+		if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
+		return { kind: 'version', version: before };
 	}
 
 	/** Shows the changes since `start`, or, with none, the whole diff, keeping the reader's place. */
 	function setSince(start: SinceStart | undefined): void {
-		sinceProblem = '';
+		sinceProblem = undefined;
 		compare = start;
 		remember();
 	}
@@ -823,12 +860,15 @@
 		const before = previousRevisionNumber(shown.version);
 		if (refused.reason === 'NothingSince' && asked?.kind === 'review' && before !== null) {
 			setSince({ kind: 'version', version: before });
-			sinceProblem = `Nothing changed since review ${String(asked.review)}, so the changes since version ${String(before)} are shown.`;
+			sinceProblem = {
+				text: `Nothing changed since review ${String(asked.review)}, so the changes since version ${String(before)} are shown.`,
+				offer: 'nothing'
+			};
 			return;
 		}
 		compare = undefined;
-		sinceProblem = refused.message;
-		shown.announcement = refused.message;
+		// Said in place, in the card, which is a live region of its own.
+		sinceProblem = problemOf(refused);
 		remember();
 	}
 
@@ -2713,10 +2753,14 @@
 			case 'changes-since': {
 				const start = compare === undefined ? defaultSince(viewer) : undefined;
 				if (compare === undefined && start === undefined) {
-					viewer.announcement =
-						viewer.asOf === undefined
-							? 'This Delve has no earlier version to compare with yet.'
-							: 'The changes since are shown only on the Delve as it is now.';
+					// Said in place, as other refusals are, in the card, which is a live region of its own.
+					sinceProblem = {
+						text:
+							viewer.asOf === undefined
+								? 'This Delve has no earlier version to compare with yet. Once it is updated, C shows what changed since.'
+								: 'The changes since are shown only on the Delve as it is now.',
+						offer: 'nothing'
+					};
 					return;
 				}
 				setSince(start);
@@ -2980,14 +3024,16 @@
 		revealInFooter(card);
 	}
 
+	/** In the changes since a review: goes to the first thread whose code changed since (DESIGN 6.5). */
+	async function firstChangedThread(): Promise<void> {
+		const first = viewer?.threads.find((t) => t.status === 'changed');
+		if (first !== undefined) await goToThread(first);
+	}
+
 	/** Whether a thread is drawn among the lines of the version shown, and not only in the list. */
 	function drawnAtLines(shown: Viewer, thread: EarlierThreadView): boolean {
 		const at = thread.at;
-		return (
-			at !== null &&
-			thread.status !== 'resolved' &&
-			shown.parts.some((part) => part.part.path === at.path)
-		);
+		return at !== null && thread.status !== 'resolved' && shown.drawsAt(at);
 	}
 
 	/** Goes to a saved comment from the list of the draft's comments: a reply, to it in its thread. */
@@ -3013,7 +3059,15 @@
 	async function nextThread(): Promise<void> {
 		const shown = viewer;
 		if (shown === undefined) return;
-		const open = shown.threads.filter((t) => t.status !== 'resolved');
+		const unresolved = shown.threads.filter((t) => t.status !== 'resolved');
+		// In the changes since a review, those whose code changed come first (DESIGN 6.5).
+		const open =
+			shown.since === undefined
+				? unresolved
+				: [
+						...unresolved.filter((t) => t.status === 'changed'),
+						...unresolved.filter((t) => t.status !== 'changed')
+					];
 		if (open.length === 0) {
 			commentsFor(shown.id).said = 'No comment from an earlier review is open on this version.';
 			return;
@@ -3044,6 +3098,12 @@
 		const shown = viewer;
 		if (shown === undefined || place.version !== shown.version) return;
 		const comments = commentsFor(shown.id);
+		// In the changes since, lines this version deletes are the earlier code's, read only: not drawn.
+		if (shown.since !== undefined && place.anchor.side === 'old') {
+			comments.said =
+				'Those lines are ones this version deletes, which the changes since do not draw. Show the whole diff to go to them.';
+			return;
+		}
 		const jump = {};
 		commentJump = jump;
 		const going = (): boolean => commentJump === jump && viewer === shown;
@@ -3239,12 +3299,15 @@
 			return;
 		}
 		const flags = (comments.saved ?? []).filter((c) => c.kind === 'flag');
-		const here = flags.filter((f) => f.version === shown.version);
+		// Only flags drawn among the lines: in the changes since, not on lines this version deletes.
+		const here = flags.filter((f) => f.version === shown.version && shown.drawsAt(f.anchor));
 		if (here.length === 0) {
 			shown.announcement =
 				flags.length === 0
 					? 'No lines are flagged yet. Press f on a line to flag it.'
-					: 'Your flags are on lines of an earlier version. Open Draft comments to see them.';
+					: flags.some((f) => f.version === shown.version)
+						? 'Your flags are on lines this version deletes, which the changes since do not draw. Open Draft comments to see them.'
+						: 'Your flags are on lines of an earlier version. Open Draft comments to see them.';
 			return;
 		}
 		const jump = {};
@@ -3534,7 +3597,22 @@
 					{updated.text}
 				</DelveNews>
 			{/if}
-			{#if allDone}
+			{#if allDone && viewer.since !== undefined}
+				{@const since = describeSinceStart(viewer.since)}
+				{@const wholeLeft = summary.progress.counted - summary.progress.reviewed}
+				<DelveNews
+					headingId={EVERYTHING_REVIEWED}
+					heading="Everything changed since {since} is reviewed"
+				>
+					You have marked all {describeChanges(overall.units)} since {since} as reviewed.{viewer.ignoredUnits >
+					0
+						? ` The ${describeChanges(viewer.ignoredUnits)} since then under Ignored need no review.`
+						: ''}
+					{wholeLeft > 0
+						? ` The whole diff still has ${describeChanges(wholeLeft)} not reviewed.`
+						: ''}
+				</DelveNews>
+			{:else if allDone}
 				<DelveNews headingId={EVERYTHING_REVIEWED} heading="Everything is reviewed">
 					You have marked all {describeChanges(overall.units)} as reviewed.{ignoredUnits > 0
 						? ` The ${describeChanges(ignoredUnits)} under Ignored need no review.`
@@ -3587,22 +3665,54 @@
 			{#if reviewTurnedOn}
 				<p class="visually-hidden" role="status">Comments are on in this browser now.</p>
 			{/if}
-			{#if sinceProblem !== ''}
-				<p class="since-problem card" role="status">
-					<span>{sinceProblem}</span>
-					<button type="button" class="small quiet" onclick={() => (sinceProblem = '')}>
-						Put away
-					</button>
-				</p>
+			{#if sinceProblem !== undefined}
+				{@const before = previousRevisionNumber(viewer.version)}
+				<div class="since-problem card" role="status">
+					<p>{sinceProblem.text}</p>
+					{#if sinceProblem.offer === 'review-access'}
+						<ReviewAccess diff={viewer.id} what="comments" plain />
+					{/if}
+					<div class="actions">
+						{#if sinceProblem.offer === 'current-version'}
+							<a
+								href="{resolve('/diffs/[id]', { id: viewer.id })}{currentVersionQuery(
+									compare ?? defaultSince(viewer)
+								)}"
+							>
+								Show the current version
+							</a>
+						{:else if sinceProblem.offer === 'review-access' && before !== null}
+							<button
+								type="button"
+								class="small"
+								onclick={() => {
+									setSince({ kind: 'version', version: before });
+								}}
+							>
+								Show the changes since version {before}
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="small quiet"
+							onclick={() => {
+								sinceProblem = undefined;
+							}}
+						>
+							Put away
+						</button>
+					</div>
+				</div>
 			{/if}
 			{#if viewer.comparison !== null && viewer.since !== undefined}
 				<SinceHead
 					since={viewer.since}
 					comparison={viewer.comparison}
-					overall={viewer.overall}
+					threads={data.canReview ? viewer.threads : []}
 					onwhole={() => {
 						setSince(undefined);
 					}}
+					onthread={() => void firstChangedThread()}
 				/>
 			{/if}
 
@@ -3845,12 +3955,13 @@
 	}
 
 	.since-problem {
-		display: flex;
-		align-items: center;
-		gap: var(--space-8);
 		max-width: var(--measure);
 		margin: 0 0 var(--space-12);
 		padding: var(--space-8) var(--space-12);
+	}
+
+	.since-problem > p {
+		margin: 0;
 	}
 
 	.agent-overview {

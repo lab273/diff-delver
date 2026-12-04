@@ -14,8 +14,13 @@ export interface ProgressWords {
 	readonly full: ReviewerMessage;
 }
 
-/** How much of what is counted is reviewed. */
-export function describeProgress(reviewed: number, units: number): ProgressWords {
+/**
+ * How much of what is counted is reviewed. In the changes since a review
+ * (DESIGN 6.5), `since` says since when, "review 1", and the words count only
+ * what changed since: "4 of 9 changes since review 1 reviewed".
+ */
+export function describeProgress(reviewed: number, units: number, since?: string): ProgressWords {
+	if (since !== undefined) return describeProgressSince(reviewed, units, since);
 	if (units === 0) {
 		return {
 			short: reviewerMessage('Nothing to review'),
@@ -35,6 +40,27 @@ export function describeProgress(reviewed: number, units: number): ProgressWords
 					: `${formatCount(reviewed)} of ${describeChanges(units)} reviewed`
 		)
 	};
+}
+
+function describeProgressSince(reviewed: number, units: number, since: string): ProgressWords {
+	if (units === 0) {
+		return {
+			short: reviewerMessage(`Nothing to tick since ${since}`),
+			full: reviewerMessage(`Nothing changed since ${since} is a change of this version to tick`)
+		};
+	}
+	if (reviewed === units) {
+		return {
+			short: reviewerMessage(`Everything since ${since} reviewed`),
+			full: reviewerMessage(
+				`Everything changed since ${since} is reviewed: ${describeChanges(units)}`
+			)
+		};
+	}
+	const words = reviewerMessage(
+		`${formatCount(reviewed)} of ${describeChanges(units)} since ${since} reviewed`
+	);
+	return { short: words, full: words };
 }
 
 /** How far something has got, for its mark and the words read out with it. */

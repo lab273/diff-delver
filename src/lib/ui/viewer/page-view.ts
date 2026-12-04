@@ -15,18 +15,33 @@ export interface KeptView {
 	readonly since: SinceStart | undefined;
 }
 
-let open: ({ readonly id: ReportId } & KeptView) | undefined;
+let open: ({ readonly id: ReportId; readonly address: string } & KeptView) | undefined;
 
-/** Keeps the view an open page shows; the function returned lets it go. */
-export function keepView(id: ReportId, view: ViewName, since?: SinceStart): () => void {
-	const kept = { id, view, since };
+/**
+ * Keeps the view an open page shows, at the address the router has for it;
+ * the function returned lets it go.
+ */
+export function keepView(
+	id: ReportId,
+	view: ViewName,
+	since: SinceStart | undefined,
+	address: string
+): () => void {
+	const kept = { id, view, since, address };
 	open = kept;
 	return () => {
 		if (open === kept) open = undefined;
 	};
 }
 
-/** The view the Delve's page shows, while it is open. */
-export function keptView(id: ReportId): KeptView | undefined {
-	return open?.id === id ? { view: open.view, since: open.since } : undefined;
+/**
+ * The view the Delve's page shows, while it is open, when it is loaded again
+ * at the address the router has for it, as for a new version. A navigation
+ * to another address of the Delve, such as a link with `?since=`, is the
+ * address's to say, and gets none.
+ */
+export function keptView(id: ReportId, address: string): KeptView | undefined {
+	return open?.id === id && open.address === address
+		? { view: open.view, since: open.since }
+		: undefined;
 }

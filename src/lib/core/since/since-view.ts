@@ -32,7 +32,9 @@ import type { SectionId } from '../section-id.tiny.ts';
 import { parseReviewNumber } from '../review-number.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
 import type { LineHome, PartBlock, ShownLine } from '../viewer/part-lines.ts';
-import type { SinceFile, SinceStart } from './since-files.ts';
+import type { SinceFile, SinceStart, SourceMovement } from './since-files.ts';
+import type { Revision } from '../revision.tiny.ts';
+import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { SinceBlock, SinceLine } from './since-lines.ts';
 
 /** Where the changes since start, as the page's address writes it: `review-1`, `version-2`. */
@@ -262,4 +264,60 @@ export function linesWithNothingToTick(blocks: readonly SinceBlock[]): number {
 			if (line.kind === 'added' && line.unit === undefined) count += 1;
 	}
 	return count;
+}
+
+/** What the head of the changes since says, in one sentence (`describeSinceHead`). */
+export interface SinceHeadFacts {
+	readonly start: SinceStart;
+	readonly movement: SourceMovement;
+	/** The base's name where the Delve knows it ("main"). */
+	readonly base: Revision | undefined;
+	/** How the source moved, in words: "rebased onto main, then changed". */
+	readonly movementWords: string;
+	/** How many files the author changed since: those not changed only by the base. */
+	readonly authorFiles: number;
+	/** How many threads of earlier reviews say their code changed since. */
+	readonly threadsChanged: number;
+}
+
+/**
+ * The head of the changes since, in one sentence, in DESIGN 6.5's voice:
+ * "Since your review 1: rebased onto main, then changed. 3 files changed; the
+ * code of 2 of your comments changed." When only the base changed, it says
+ * so plainly: "Since version 1 only main changed: nothing of the author's to
+ * review."
+ */
+export function describeSinceHead(facts: SinceHeadFacts): ReviewerMessage {
+	const since =
+		facts.start.kind === 'review'
+			? `your review ${String(facts.start.review)}`
+			: `version ${String(facts.start.version)}`;
+	if (facts.authorFiles === 0) {
+		const what = onlyTheBase(facts.movement, facts.base);
+		return reviewerMessage(
+			what === undefined
+				? `Since ${since} nothing of the author’s changed.`
+				: `Since ${since} only ${what}: nothing of the author’s to review.`
+		);
+	}
+	const files = facts.authorFiles === 1 ? '1 file' : `${String(facts.authorFiles)} files`;
+	const threads =
+		facts.threadsChanged === 0
+			? ''
+			: `; the code of ${facts.threadsChanged === 1 ? '1 of your comments' : `${String(facts.threadsChanged)} of your comments`} changed`;
+	return reviewerMessage(`Since ${since}: ${facts.movementWords}. ${files} changed${threads}.`);
+}
+
+/** What changed when nothing of the author's did: the base, by its name where it is known. */
+function onlyTheBase(movement: SourceMovement, base: Revision | undefined): string | undefined {
+	switch (movement.kind) {
+		case 'rebased':
+			return `${base ?? 'the base'} changed`;
+		case 'new-commits':
+			return movement.baseMoved ? `${base ?? 'the base'} changed` : undefined;
+		case 'newer-commit':
+			return 'the commit under the changes moved on';
+		case 'changed':
+			return undefined;
+	}
 }

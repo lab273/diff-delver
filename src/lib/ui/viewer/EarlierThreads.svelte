@@ -5,7 +5,8 @@
 	way to go to it among the lines, where it is replied to or resolved; `p`
 	goes to the next. One not drawn among the lines, because its lines are
 	gone, its file is not in this version's diff (as when the agent put it back
-	as it was), or it was resolved in an earlier review, is drawn here in full,
+	as it was), its lines are ones this version deletes while the changes since
+	a review are shown, or it was resolved in an earlier review, is drawn here in full,
 	to reply to, resolve or reopen, and `p` comes here for it. Drawn only when the Delve has threads on this
 	version.
 -->
@@ -26,7 +27,7 @@
 
 	let {
 		threads,
-		drawn,
+		drawsAt,
 		comments,
 		shown,
 		act,
@@ -35,8 +36,11 @@
 		showNewer
 	}: {
 		threads: readonly EarlierThreadView[];
-		/** The paths of the files the version shown draws, among whose lines threads are drawn. */
-		drawn: ReadonlySet<string>;
+		/**
+		 * Whether lines of the version shown are drawn among the lines: not, in
+		 * the changes since a review, on the side this version deletes.
+		 */
+		drawsAt: (at: NonNullable<EarlierThreadView['at']>) => boolean;
 		comments: Comments;
 		shown: RevisionNumber;
 		/** Whether they can be replied to or resolved here. */
@@ -56,14 +60,15 @@
 					`Comments up to review ${String(asOf)}`
 				)
 	);
-	/** Whether a thread is drawn among the lines: open, with lines in a file the version shows. */
+	/** Whether a thread is drawn among the lines: open, with lines the version shown draws. */
 	const atLines = (t: EarlierThreadView): boolean =>
-		t.at !== null && t.status !== 'resolved' && drawn.has(t.at.path);
+		t.at !== null && t.status !== 'resolved' && drawsAt(t.at);
 	/** Drawn among the lines, so listed in short here. */
 	const short = $derived(threads.filter(atLines));
 	/**
 	 * Not drawn among the lines, so drawn here in full: one whose lines are
-	 * gone, whose file is not in this version's diff, or resolved earlier.
+	 * gone, whose file is not in this version's diff, on lines the changes
+	 * since a review do not draw, or resolved earlier.
 	 */
 	const here = $derived(threads.filter((t) => !atLines(t)));
 

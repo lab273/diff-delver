@@ -24,3 +24,18 @@ export function reviewSessionRequired(action: string, what: 'comments' | 'deleti
 		)
 	);
 }
+
+/**
+ * The answer to a browser that may read and tick but not see what `action`
+ * names, the reviewer's own, as their finished reviews are: it says the one
+ * button that turns review access on, and what the person can see instead.
+ */
+export function reviewSessionRequiredToSee(action: string, instead: string): Response {
+	return failure(
+		403,
+		'BrowserSessionRequired',
+		reviewerMessage(
+			`This browser was let in by a link, which is not enough to ${action}: they are yours, as your reviews are. Press “Turn on comments in this browser” to see them here, or ${instead}.`
+		)
+	);
+}

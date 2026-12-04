@@ -25,9 +25,10 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	// Opened in the view the person's settings say, so it is loaded once; loaded
 	// again while it is open, in the view it shows, which another tab may have changed.
 	const reading = client.readSettings();
-	const kept = keptView(id.value);
+	const kept = keptView(id.value, url.href);
 	const view = kept?.view ?? viewShowing(settingsOr(await reading).tests);
-	// `?since=review-1`: the changes since a review or an earlier version (DESIGN 6.5).
+	// `?since=review-1`: the changes since a review or an earlier version (DESIGN 6.5). The
+	// address wins when it is a new one; loaded again at the same one, the page's own view does.
 	const asked = url.searchParams.get('since');
 	const compare =
 		kept === undefined ? (asked === null ? undefined : readSinceStartText(asked)) : kept.since;
@@ -46,12 +47,16 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	let loaded = first;
 	// The changes since cannot be shown, as for a version since which nothing changed:
 	// the whole diff is, and the page says why.
-	let sinceRefused: string | undefined =
-		asked !== null && compare === undefined
-			? `“${asked}” in the address is not a review or a version to compare with, so the whole diff is shown.`
+	let sinceRefused: SinceRefused | undefined =
+		asked !== null && compare === undefined && kept === undefined
+			? {
+					message:
+						'The address asks for the changes since something that is not a review or a version of this Delve, so the whole diff is shown.',
+					reason: 'NotASince'
+				}
 			: undefined;
 	if (compare !== undefined && !first.ok && first.error.kind === 'refused') {
-		sinceRefused = describeApiError(first.error);
+		sinceRefused = { message: describeApiError(first.error), reason: first.error.reason };
 		sentAt = pageNow();
 		loaded = await client.loadDiff(id.value, view, version?.value, review?.value);
 	}
@@ -65,6 +70,12 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 		settings: settingsOr(settings)
 	};
 };
+
+/** Why the changes since could not be shown, with the API's reason, so the page offers what helps. */
+export interface SinceRefused {
+	readonly message: string;
+	readonly reason: string;
+}
 
 /** Settings that cannot be read are the defaults: the diff can still be read. */
 function settingsOr(read: Awaited<ReturnType<ApiClient['readSettings']>>): ViewSettings {

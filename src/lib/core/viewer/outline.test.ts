@@ -19,6 +19,18 @@ describe('the outline', () => {
 		expect(describeProgress(0, 0).short).toBe('Nothing to review');
 	});
 
+	it('says what it counts in the changes since a review, never the whole review', () => {
+		expect(describeProgress(4, 9, 'review 1')).toEqual({
+			short: '4 of 9 changes since review 1 reviewed',
+			full: '4 of 9 changes since review 1 reviewed'
+		});
+		expect(describeProgress(2, 2, 'version 1')).toEqual({
+			short: 'Everything since version 1 reviewed',
+			full: 'Everything changed since version 1 is reviewed: 2 changes'
+		});
+		expect(describeProgress(0, 0, 'review 1').short).toBe('Nothing to tick since review 1');
+	});
+
 	it('says how far something has got', () => {
 		const tally = (reviewed: number, units: number) => ({
 			units: unitCountOf(units),

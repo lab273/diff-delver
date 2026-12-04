@@ -37,6 +37,7 @@
 		open,
 		listed = false,
 		ongo,
+		undrawn,
 		showNewer,
 		ongone
 	}: {
@@ -52,6 +53,8 @@
 		listed?: boolean;
 		/** From the list: goes to its lines in the diff. Offered when they are in the version shown. */
 		ongo?: (() => void) | undefined;
+		/** From the list: why its lines are not drawn in the diff now, though they are in the version shown. */
+		undrawn?: string | undefined;
 		showNewer: () => void;
 		/** After it was deleted and has gone: the keyboard needs somewhere to be. */
 		ongone: () => void;
@@ -138,6 +141,9 @@
 			{#if when !== ''}<span>{when}</span>{/if}
 		</p>
 		{#if listed && elsewhere !== undefined}<p class="elsewhere muted">{elsewhere}</p>{/if}
+		{#if listed && elsewhere === undefined && undrawn !== undefined}
+			<p class="elsewhere muted">{undrawn}</p>
+		{/if}
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
 			<p class="elsewhere muted">
