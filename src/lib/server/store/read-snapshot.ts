@@ -8,7 +8,6 @@
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { filesTouching, type FileDiff } from '#lib/core/diff/file-diff.ts';
-import type { RawEntry } from '#lib/core/diff/raw-listing.ts';
 import {
 	fileModeKind,
 	parseFileMode,
@@ -33,7 +32,7 @@ import {
 import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
 import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
-import { readDiffDirect, readDiffListingDirect } from '../git/read-diff.ts';
+import { readDiffDirect, readDiffListingDirect, readListedFilesDirect } from '../git/read-diff.ts';
 import { runGit } from '../git/run-git.ts';
 import type {
 	FileIsBinary,
@@ -183,14 +182,13 @@ export async function readTreeDiffHeld(
  * git's diff between two trees of a store, limited to the files either of
  * whose paths is one of `paths`, each exactly as the diff of the whole trees
  * has it: a rename or copy to or from a path outside them is found too, as a
- * pathspec alone would not find it. The whole diff's listing, without its
- * patches, which is small however many lines changed, names each path's
- * partner; then the patches of those paths and partners alone are read.
- * Should git pair them otherwise among those paths alone, as it may when
- * files outside them were as alike, the whole diff is read and held to them,
- * so the answer is always the whole diff's. For an update or a thread, whose
- * own files are a few of the many a main branch that moved a long way
- * changed, this reads those few.
+ * pathspec alone would not find it, and one the whole diff does not find,
+ * as past its rename limit, is not. The whole diff's listing, without its
+ * patches, which is small however many lines changed, says how each file
+ * changed and with which partner; then the patches of those files alone are
+ * read, each from the two sides the listing names (`readListedFilesDirect`).
+ * For an update or a thread, whose own files are a few of the many a main
+ * branch that moved a long way changed, this reads those few.
  */
 export function readTreeDiffAround(
 	store: Store,
@@ -206,32 +204,8 @@ export function readTreeDiffAround(
 		const touching = listing.value.filter(
 			(entry) => paths.has(entry.old.path) || paths.has(entry.new.path)
 		);
-		const around = new Set(paths);
-		for (const entry of touching) {
-			around.add(entry.old.path);
-			around.add(entry.new.path);
-		}
-		const read = await readTreeDiffHeld(store, from, to, around, limit);
-		if (!read.ok) return read;
-		const files = filesTouching(read.value, paths);
-		const listed = new Set(touching.map(listedPair));
-		const same = files.length === listed.size && files.every((file) => listed.has(readPair(file)));
-		if (same) return ok(files);
-		const whole = await readTreeDiffHeld(store, from, to, undefined, limit);
-		return whole.ok ? ok(filesTouching(whole.value, paths)) : whole;
+		return readListedFilesDirect(store.dir, touching, store.objectFormat, limit);
 	});
-}
-
-/** A file of a listing as its status and the paths of the sides it has. */
-function listedPair(entry: RawEntry): string {
-	const old = entry.status === 'added' ? '' : entry.old.path;
-	const now = entry.status === 'deleted' ? '' : entry.new.path;
-	return JSON.stringify([entry.status, old, now]);
-}
-
-/** A file read as its status and the paths of the sides it has, as `listedPair` gives it. */
-function readPair(file: FileDiff): string {
-	return JSON.stringify([file.status, file.old?.path ?? '', file.new?.path ?? '']);
 }
 
 type Entry =

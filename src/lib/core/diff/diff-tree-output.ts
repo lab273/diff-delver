@@ -29,7 +29,8 @@ export function parseDiffTreeOutput(
 	return joinListingAndPatch(listing.value.entries, sections.value);
 }
 
-function patchesFor(entry: RawEntry): number {
+/** How many patch sections git writes for a listed file: two for a type change. */
+export function patchesFor(entry: RawEntry): number {
 	return entry.status === 'type-changed' ? 2 : 1;
 }
 

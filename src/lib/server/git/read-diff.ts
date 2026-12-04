@@ -37,7 +37,8 @@ import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { EMPTY_TREE, type ObjectFormat } from '#lib/core/object-format.ts';
-import type { TreeId } from '#lib/core/tree-id.tiny.ts';
+import { parseTreeId, type TreeId } from '#lib/core/tree-id.tiny.ts';
+import { filesOfListedPairs, listedPairTrees } from '#lib/core/diff/listed-pairs.ts';
 import { alternatesLine } from './alternates.ts';
 import { runGit, runGitText, type GitError, type GitOutput } from './run-git.ts';
 
@@ -79,13 +80,16 @@ function lineCount(value: number): LineCount {
  *   then found only among them.
  * - `listing`, the listing alone (`--raw`), with no patches and so none of
  *   their settings: the same files, paired the same way, in far fewer bytes.
+ * - `renames` off (`--no-renames`) pairs nothing, for the trees
+ *   `readListedFilesDirect` makes, whose files are paired by their names.
  */
 export function diffTreeArgs(
 	base: TreeIsh,
 	head: TreeIsh,
 	format: ObjectFormat = 'sha1',
 	pathspecs?: readonly string[],
-	output: 'patch' | 'listing' = 'patch'
+	output: 'patch' | 'listing' = 'patch',
+	renames: 'found' | 'off' = 'found'
 ): readonly string[] {
 	return [
 		`--attr-source=${EMPTY_TREE[format]}`,
@@ -113,9 +117,7 @@ export function diffTreeArgs(
 		'--histogram',
 		'--indent-heuristic',
 		'--no-relative',
-		'-M',
-		'-C',
-		'-l1000',
+		...(renames === 'found' ? ['-M', '-C', '-l1000'] : ['--no-renames']),
 		'--full-index',
 		'--no-abbrev',
 		'--src-prefix=a/',
@@ -269,6 +271,53 @@ export async function readDiffListingDirect(
 	if (past !== undefined) return err(past);
 	const listing = parseRawListing(output.value.stdout);
 	return listing.ok ? ok(listing.value.entries) : listing;
+}
+
+/**
+ * Some files of a diff's listing (`readDiffListingDirect`), each exactly as
+ * the whole diff has it, without reading the whole diff's patches: each
+ * entry's two sides are put in two trees made for the purpose, under a name
+ * of its own, and diffed with the fixed options and renames off
+ * (`core/diff/listed-pairs.ts`). The two trees are written into the
+ * repository, unreferenced, which collection takes away later.
+ */
+export async function readListedFilesDirect(
+	ownRepository: AbsolutePath,
+	entries: readonly RawEntry[],
+	format: ObjectFormat,
+	limit: ByteSize = MOST_DIFF_BYTES
+): Promise<Result<readonly FileDiff[], ReadDiffError>> {
+	if (entries.length === 0) return ok([]);
+	const input = listedPairTrees(entries);
+	const old = await makeTree(ownRepository, input.old);
+	if (!old.ok) return old;
+	const now = await makeTree(ownRepository, input.new);
+	if (!now.ok) return now;
+	const output = await runGit({
+		cwd: ownRepository,
+		args: diffTreeArgs(old.value, now.value, format, undefined, 'patch', 'off'),
+		tooMuchPast: limit
+	});
+	if (!output.ok) return output;
+	const past = pastLimit(output.value, limit);
+	if (past !== undefined) return err(past);
+	return filesOfListedPairs(entries, output.value.stdout);
+}
+
+/** A tree written from `git mktree -z` input, its objects allowed to be missing. */
+async function makeTree(
+	ownRepository: AbsolutePath,
+	input: string
+): Promise<Result<TreeId, GitError>> {
+	const made = await runGitText({
+		cwd: ownRepository,
+		args: ['mktree', '-z', '--missing'],
+		input
+	});
+	if (!made.ok) return made;
+	const tree = parseTreeId(made.value);
+	if (!tree.ok) throw new Error(`git mktree gave no tree id: ${made.value}`);
+	return ok(tree.value);
 }
 
 /** The diff between two trees of a repository diff delver owns (`runDiffTreeDirect`). */

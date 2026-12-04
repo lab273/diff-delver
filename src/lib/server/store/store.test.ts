@@ -786,6 +786,101 @@ describe('the snapshot store', () => {
 		expect(value(await readTreeDiffAround(target, base.tree, head.tree, new Set()))).toEqual([]);
 	});
 
+	it('reads files of a diff as the whole diff has them, however git would pair them alone', async () => {
+		const repo = await emptyRepo();
+		const numbered = (name: string, lines = 20) =>
+			Array.from({ length: lines }, (_, i) => `${name} line ${String(i + 1)}\n`).join('');
+		await repo.write('copied/source.txt', numbered('source'));
+		await repo.write('gone/source.txt', numbered('gone'));
+		await repo.write('swap/x.txt', numbered('x'));
+		await repo.write('swap/y.txt', numbered('y'));
+		await repo.write('outside/a.txt', numbered('outside'));
+		await repo.write('same/kept.txt', numbered('kept'));
+		await repo.write('kind/link', numbered('kind'));
+		await repo.write('mode/run.sh', numbered('run'));
+		await repo.write('mine/a.txt', numbered('mine'));
+		for (let i = 0; i < 1100; i += 1)
+			await repo.write(`old/${String(i)}.txt`, numbered(`old ${String(i)}`, 8));
+		const base = await repo.commit('first');
+		// A copy of a file also changed, and a deleted file copied twice.
+		await repo.write('copied/source.txt', numbered('source').replace('line 3\n', 'line three\n'));
+		await repo.write('copied/copy.txt', numbered('source').replace('line 9\n', 'line nine\n'));
+		await repo.remove('gone/source.txt');
+		await repo.write('gone/one.txt', numbered('gone').replace('line 4\n', 'line four\n'));
+		await repo.write('gone/two.txt', numbered('gone').replace('line 5\n', 'line five\n'));
+		// Two files swapped, a rename to a path outside the list, an exact one, a kind and a mode.
+		await repo.write('swap/x.txt', numbered('y'));
+		await repo.write('swap/y.txt', numbered('x'));
+		await repo.move('outside/a.txt', 'elsewhere/a.txt');
+		await repo.write('elsewhere/a.txt', numbered('outside').replace('line 2\n', 'line two\n'));
+		await repo.move('same/kept.txt', 'same/moved.txt');
+		await repo.remove('kind/link');
+		await repo.symlink('kind/link', 'somewhere');
+		await repo.setExecutable('mode/run.sh', true);
+		await repo.move('mine/a.txt', 'mine/b.txt');
+		await repo.write('mine/b.txt', numbered('mine').replace('line 6\n', 'line six\n'));
+		const changed = await repo.commit('second');
+		// Past git's rename limit the whole diff finds no inexact rename or copy.
+		for (let i = 0; i < 1100; i += 1) {
+			await repo.remove(`old/${String(i)}.txt`);
+			await repo.write(`new/${String(i)}.txt`, numbered(`new ${String(i)}`, 8));
+		}
+		const head = await repo.commit('third');
+		const target = await store();
+		await snapshotOf(target, repo, base.tree, changed.tree);
+		await snapshotOf(target, repo, base.tree, head.tree);
+		const lists = [
+			['mine/a.txt', 'mine/b.txt'],
+			['mine/b.txt'],
+			['copied/copy.txt'],
+			['copied/source.txt', 'gone/one.txt'],
+			['gone/source.txt'],
+			['gone/two.txt'],
+			['swap/x.txt'],
+			['outside/a.txt'],
+			['same/moved.txt', 'kind/link', 'mode/run.sh', 'old/7.txt', 'new/7.txt']
+		];
+		for (const to of [changed.tree, head.tree]) {
+			const whole = value(await readTreeDiff(target, base.tree, to));
+			// Within the limit renames and copies are found, past it only exact renames.
+			const kinds = new Set(whole.map((f) => f.status));
+			expect(kinds.has('copied')).toBe(to === changed.tree);
+			for (const list of lists) {
+				const paths = new Set(list.map(path));
+				const around = value(await readTreeDiffAround(target, base.tree, to, paths));
+				expect(around.length).toBeGreaterThan(0);
+				expect(around).toEqual(
+					whole.filter(
+						(f) =>
+							(f.old !== undefined && paths.has(f.old.path)) ||
+							(f.new !== undefined && paths.has(f.new.path))
+					)
+				);
+			}
+		}
+		const mine = new Set([path('mine/a.txt'), path('mine/b.txt')]);
+		const pairs = (files: readonly FileDiff[]) =>
+			files.map((f) => [f.status, f.old?.path ?? null, f.new?.path ?? null]);
+		// Among two paths alone git finds the rename the whole diff does not.
+		expect(pairs(value(await readTreeDiff(target, base.tree, head.tree, mine)))).toEqual([
+			['renamed', 'mine/a.txt', 'mine/b.txt']
+		]);
+		const around = value(await readTreeDiffAround(target, base.tree, head.tree, mine));
+		expect(pairs(around)).toEqual([
+			['deleted', 'mine/a.txt', null],
+			['added', null, 'mine/b.txt']
+		]);
+		// The whole diff's listing is read, never its patches.
+		const small = value(parseByteSize(600 * 1024));
+		expect(await readTreeDiff(target, base.tree, head.tree, undefined, small)).toMatchObject({
+			ok: false,
+			error: { kind: 'DiffTooLarge' }
+		});
+		expect(value(await readTreeDiffAround(target, base.tree, head.tree, mine, small))).toEqual(
+			around
+		);
+	});
+
 	it('applies one tree’s change to another in the store, naming the files that conflict', async () => {
 		const repo = await emptyRepo();
 		await repo.write('a.txt', 'one\ntwo\nthree\n');
