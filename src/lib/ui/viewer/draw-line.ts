@@ -139,9 +139,10 @@ function noteSelectionEnds(ends: SelectionEnds): void {
  * so a line drawn in between, as when its colours come just after the reader
  * pressed the button to start a drag, would be compared with ends that have
  * moved, and drawing it would lose the drag. Input that can move the
- * selection marks the ends stale, and the next line drawn notes them again
- * from the selection itself: once for each such input, since input that
- * leaves the selection where it was announces nothing.
+ * selection, and scrolling while a button is held, mark the ends stale, and
+ * the next line drawn notes them again from the selection itself: once for
+ * each such input, since input that leaves the selection where it was
+ * announces nothing.
  */
 function knownSelectionEnds(): SelectionEnds {
 	if (selectionEnds !== undefined) return selectionEnds;
@@ -151,20 +152,48 @@ function knownSelectionEnds(): SelectionEnds {
 		noteSelectionEnds(ends);
 		ends.stale = false;
 	});
+	// Marked again on the next task too: a line drawn while the input is still
+	// being handled notes the ends before the browser moves them.
 	const markStale = (): void => {
 		ends.stale = true;
+		setTimeout(() => {
+			ends.stale = true;
+		}, 0);
 	};
+	// Whether a button is held, as in a drag, when the page may scroll and move
+	// the selection without the pointer moving.
+	let buttonsHeld = false;
 	const options = { capture: true, passive: true };
-	document.addEventListener('pointerdown', markStale, options);
-	document.addEventListener('keydown', markStale, options);
-	document.addEventListener('selectstart', markStale, options);
 	document.addEventListener(
-		'pointermove',
+		'pointerdown',
 		(event) => {
-			if (event.buttons !== 0) markStale();
+			buttonsHeld = event.buttons !== 0;
+			markStale();
 		},
 		options
 	);
+	document.addEventListener(
+		'pointermove',
+		(event) => {
+			buttonsHeld = event.buttons !== 0;
+			if (buttonsHeld) markStale();
+		},
+		options
+	);
+	const letGo = (event: PointerEvent): void => {
+		buttonsHeld = event.buttons !== 0;
+	};
+	document.addEventListener('pointerup', letGo, options);
+	document.addEventListener('pointercancel', letGo, options);
+	document.addEventListener(
+		'scroll',
+		() => {
+			if (buttonsHeld) markStale();
+		},
+		options
+	);
+	document.addEventListener('keydown', markStale, options);
+	document.addEventListener('selectstart', markStale, options);
 	selectionEnds = ends;
 	return ends;
 }
@@ -174,7 +203,7 @@ function knownSelectionEnds(): SelectionEnds {
  * an end of the selection that was in it back at the same character, where
  * the browser would otherwise move it to the start of the line. A line no end
  * is in costs two comparisons with the ends last noted, not a look at the
- * selection, but for the first line drawn after the reader's input that may
+ * selection, except the first line drawn after the reader's input that may
  * have moved them (`knownSelectionEnds`).
  */
 function keepingSelection(line: HTMLElement, redraw: () => void): void {
