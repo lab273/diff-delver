@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseTreeId } from '#lib/core/tree-id.tiny.ts';
@@ -21,6 +22,12 @@ import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { readDiff, runDiffTree } from './read-diff.ts';
 import { describeGitError, runGit } from './run-git.ts';
 
+function byteSize(value: number): ByteSize {
+	const parsed = parseByteSize(value);
+	if (!parsed.ok) throw new Error(`Not a byte size: ${String(value)}`);
+	return parsed.value;
+}
+
 async function diffOf(fixture: typeof awkwardChanges): Promise<readonly FileDiff[]> {
 	const repo = await useFixture(fixture);
 	const base = await repo.snapshot('base');
@@ -31,6 +38,22 @@ async function diffOf(fixture: typeof awkwardChanges): Promise<readonly FileDiff
 }
 
 describe('readDiff', () => {
+	it('reads output up to its limit, and stops git past it with DiffTooLarge', async () => {
+		const repo = await useFixture(emptyFileAdded);
+		const base = await repo.snapshot('base');
+		const head = await repo.snapshot('head');
+		const whole = await runDiffTree(repo.dir, base.tree, head.tree);
+		if (!whole.ok) throw new Error(`runDiffTree failed: ${whole.error.kind}`);
+		const size = whole.value.byteLength;
+		const fits = await readDiff(repo.dir, base.tree, head.tree, byteSize(size));
+		expect(fits.ok).toBe(true);
+		const over = await readDiff(repo.dir, base.tree, head.tree, byteSize(size - 1));
+		expect(over).toEqual({
+			ok: false,
+			error: { kind: 'DiffTooLarge', limit: size - 1, read: size }
+		});
+	});
+
 	it('reads every awkward kind of change from a real repository', async () => {
 		const files = await diffOf(awkwardChanges);
 		const summary = Object.fromEntries(

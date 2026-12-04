@@ -38,6 +38,7 @@
  * (`ReportService.measureDiskUsage`), so the list of Delves says it a few
  * seconds after a snapshot is added or removed.
  */
+import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -123,6 +124,8 @@ export interface DaemonOptions {
 	readonly repository?: RepositoryOptions;
 	/** How GitHub is reached, for pull requests; tests and journeys give a stand-in's. */
 	readonly github?: GitHubAccess;
+	/** The most bytes of git's diff output read for one diff (`MOST_DIFF_BYTES` by default); tests give a small one. */
+	readonly mostDiffBytes?: ByteSize;
 	/**
 	 * Opens an address in the person's browser, for an agent's `create_report`
 	 * through a shim that asks for it; whether it could. The address lets that
@@ -467,7 +470,8 @@ export async function startDaemon(
 		ids: options.ids,
 		log,
 		...(options.repository === undefined ? {} : { repository: options.repository }),
-		...(options.github === undefined ? {} : { github: options.github })
+		...(options.github === undefined ? {} : { github: options.github }),
+		...(options.mostDiffBytes === undefined ? {} : { mostDiffBytes: options.mostDiffBytes })
 	});
 	if (!opened.ok) return opened;
 	const service = opened.value;

@@ -61,6 +61,7 @@ import {
 import { autoIgnore, type AutoIgnored } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
+import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
@@ -531,6 +532,12 @@ export interface ReportServiceOptions {
 	 * person's sign-in from `gh` or `GITHUB_TOKEN`. Tests give a stand-in's.
 	 */
 	readonly github?: GitHubAccess;
+	/**
+	 * The most bytes of git's diff output read for one diff, past which
+	 * opening, updating or comparing fails as `DiffTooLarge`: `MOST_DIFF_BYTES`
+	 * by default. Tests give a small one.
+	 */
+	readonly mostDiffBytes?: ByteSize;
 }
 
 /**
@@ -1992,6 +1999,7 @@ export class ReportService {
 		{ readonly version: RevisionNumber; readonly review: ReviewNumber | undefined }
 	>();
 	readonly #github: GitHubAccess;
+	readonly #mostDiffBytes: ByteSize;
 	/**
 	 * Delves whose draft is being finished or posted to GitHub now, by either
 	 * press, so it is neither posted nor finished twice.
@@ -2029,6 +2037,7 @@ export class ReportService {
 		this.#ids = options.ids;
 		this.#repository = options.repository ?? {};
 		this.#github = options.github ?? machineGitHubAccess();
+		this.#mostDiffBytes = options.mostDiffBytes ?? MOST_DIFF_BYTES;
 		this.#log =
 			options.log ??
 			((line) => {
@@ -2501,7 +2510,7 @@ export class ReportService {
 			b: Revision['headTree']
 		): Promise<Result<TreeChanges, ReportError>> => {
 			if (from.store !== to.store) return ok({ kind: 'unrelated' });
-			const files = await readTreeDiff(store, a, b);
+			const files = await readTreeDiff(store, a, b, undefined, this.#mostDiffBytes);
 			return files.ok ? ok({ kind: 'diff', files: files.value }) : files;
 		};
 		const problem = (from: Revision, error: ReportError): void => {
@@ -4066,12 +4075,15 @@ export class ReportService {
 		if (!earlierSnapshot.ok) return earlierSnapshot;
 		const earlierDiff = await this.#diffOf(earlierSnapshot.value);
 		if (!earlierDiff.ok) return earlierDiff;
-		const compared = await compareVersions({
-			earlier: earlierSnapshot.value,
-			earlierDiff: earlierDiff.value,
-			current: content.value.snapshot,
-			currentDiff: content.value.diff
-		});
+		const compared = await compareVersions(
+			{
+				earlier: earlierSnapshot.value,
+				earlierDiff: earlierDiff.value,
+				current: content.value.snapshot,
+				currentDiff: content.value.diff
+			},
+			this.#mostDiffBytes
+		);
 		if (!compared.ok) return compared;
 		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
 		const movement = movementOf(compared.value.sameBase, ancestry, isUncommitted(report.source));
@@ -4898,7 +4910,7 @@ export class ReportService {
 		const store = snapshot.value.store;
 		const side = anchor.side === 'new' ? 'headTree' : 'baseTree';
 		const paths = new Set([anchor.path, ...(here === undefined ? [] : [here.path])]);
-		const files = await readTreeDiff(store, earlier[side], shown[side], paths);
+		const files = await readTreeDiff(store, earlier[side], shown[side], paths, this.#mostDiffBytes);
 		if (!files.ok) return files;
 		const same: TreeChanges = { kind: 'diff', files: files.value };
 		if (anchor.side === 'new') return ok({ ...content, change: threadChange(anchor, same) });
@@ -4935,7 +4947,13 @@ export class ReportService {
 				headPaths.add(f.file.new.path);
 			}
 		}
-		const now = await readTreeDiff(store, earlier.baseTree, shown.headTree, headPaths);
+		const now = await readTreeDiff(
+			store,
+			earlier.baseTree,
+			shown.headTree,
+			headPaths,
+			this.#mostDiffBytes
+		);
 		if (!now.ok) return now;
 		return ok({ ...content, change: threadChangeNow(anchor, { kind: 'diff', files: now.value }) });
 	}
@@ -6714,7 +6732,7 @@ export class ReportService {
 		const related = revision.store === snapshot.store.id;
 		const changes = async (from: Revision['headTree'], to: Revision['headTree']) => {
 			if (!related) return ok<TreeChanges>({ kind: 'unrelated' });
-			const files = await readTreeDiff(snapshot.store, from, to);
+			const files = await readTreeDiff(snapshot.store, from, to, undefined, this.#mostDiffBytes);
 			return files.ok ? ok<TreeChanges>({ kind: 'diff', files: files.value }) : files;
 		};
 		const heads = await changes(revision.headTree, snapshot.head);
@@ -7144,7 +7162,7 @@ export class ReportService {
 		revision: Revision,
 		snapshot: Snapshot
 	): Promise<Result<Revision, ReportError>> {
-		const files = await readSnapshotDiff(snapshot);
+		const files = await readSnapshotDiff(snapshot, this.#mostDiffBytes);
 		const diff = files.ok ? makeDiff(files.value) : files;
 		return diff.ok ? this.#countBinary(revision, snapshot, diff.value) : diff;
 	}
@@ -7263,8 +7281,8 @@ export class ReportService {
 			this.#diffs.set(key, cached);
 			return cached;
 		}
-		const reading = readSnapshotDiff(snapshot).then((files): Result<Diff, ReportError> =>
-			files.ok ? makeDiff(files.value) : files
+		const reading = readSnapshotDiff(snapshot, this.#mostDiffBytes).then(
+			(files): Result<Diff, ReportError> => (files.ok ? makeDiff(files.value) : files)
 		);
 		this.#diffs.set(key, reading);
 		void reading.then((result) => {

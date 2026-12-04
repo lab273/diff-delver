@@ -9,6 +9,7 @@ import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { DuplicateFilePath } from '#lib/core/diff/diff.ts';
 import { describeDiffOutputError, type DiffOutputError } from '#lib/core/diff/diff-output-error.ts';
+import { describeDiffTooLarge, type DiffTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -225,6 +226,7 @@ export type ReportError =
 	| GitSourceError
 	| GitHubSourceError
 	| DiffOutputError
+	| DiffTooLarge
 	| StoredStateMismatch
 	| DuplicateFilePath
 	| MarkError
@@ -499,6 +501,8 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'PatchCountMismatch':
 		case 'PatchMismatch':
 			return describeDiffOutputError(error);
+		case 'DiffTooLarge':
+			return describeDiffTooLarge(error);
 		case 'DatabaseUnusable':
 		case 'NotADatabase':
 		case 'DatabaseCorrupt':

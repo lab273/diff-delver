@@ -137,6 +137,10 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'UnknownRevision':
 		case 'NoCommitsYet':
 		case 'ShallowHistory':
+		case 'DiffTooLarge':
+			return textForAgent(
+				`${describeReportError(error)} No report was made or changed. Call create_report with a smaller "source" instead, such as one commit ("abc1234") or a short range of commits ("abc1234..def5678"), or ask the person which part to review.`
+			);
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
 		case 'GitNotFound':

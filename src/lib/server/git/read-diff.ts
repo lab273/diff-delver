@@ -18,13 +18,19 @@
  * `extensions.partialClone`, and `url.<base>.insteadOf`. None of them changes a
  * diff. The blobs fetched land in the empty repository and go with it, so the
  * reviewed repository is never written to.
+ *
+ * Its output is read up to a limit (`MOST_DIFF_BYTES`, or a smaller one a test
+ * gives): past it git is stopped, nothing more is kept, and the answer is
+ * `DiffTooLarge`, checked on the bytes before any of them becomes text.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
+import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { DiffOutputError } from '#lib/core/diff/diff-output-error.ts';
+import { MOST_DIFF_BYTES, type DiffTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { parseDiffTreeOutput } from '#lib/core/diff/diff-tree-output.ts';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
@@ -37,7 +43,10 @@ import { runGit, runGitText, type GitError } from './run-git.ts';
 /** Anything git can diff as a tree: a tree id, or a commit id standing for its tree. */
 export type TreeIsh = TreeId | CommitId;
 
-export type ReadDiffError = GitError | DiffOutputError;
+export type ReadDiffError = GitError | DiffTooLarge | DiffOutputError;
+
+/** What running the diff command can fail with: git's errors, or output past the limit. */
+export type RunDiffError = GitError | DiffTooLarge;
 
 /** Number of unchanged lines shown around each change. */
 export const CONTEXT_LINES: LineCount = lineCount(3);
@@ -167,8 +176,9 @@ async function promisorSettings(
 export async function runDiffTree(
 	repository: AbsolutePath,
 	base: TreeIsh,
-	head: TreeIsh
-): Promise<Result<Buffer, GitError>> {
+	head: TreeIsh,
+	limit: ByteSize = MOST_DIFF_BYTES
+): Promise<Result<Buffer, RunDiffError>> {
 	const objects = await runGitText({
 		cwd: repository,
 		args: ['rev-parse', '--path-format=absolute', '--git-path', 'objects']
@@ -196,7 +206,7 @@ export async function runDiffTree(
 			const set = await runGit({ cwd: dir.value, args: ['config', '--add', key, value] });
 			if (!set.ok) return set;
 		}
-		return await runDiffTreeDirect(dir.value, base, head, objectFormat);
+		return await runDiffTreeDirect(dir.value, base, head, objectFormat, undefined, limit);
 	} finally {
 		await rm(scratch, { recursive: true, force: true });
 	}
@@ -212,13 +222,22 @@ export async function runDiffTreeDirect(
 	base: TreeIsh,
 	head: TreeIsh,
 	format: ObjectFormat,
-	pathspecs?: readonly string[]
-): Promise<Result<Buffer, GitError>> {
+	pathspecs?: readonly string[],
+	limit: ByteSize = MOST_DIFF_BYTES
+): Promise<Result<Buffer, RunDiffError>> {
+	// One byte past the limit tells output that is too large from output that just fits.
 	const output = await runGit({
 		cwd: ownRepository,
-		args: diffTreeArgs(base, head, format, pathspecs)
+		args: diffTreeArgs(base, head, format, pathspecs),
+		readUpTo: limit + 1
 	});
-	return output.ok ? ok(output.value.stdout) : output;
+	if (!output.ok) return output;
+	const bytes = output.value.stdout;
+	if (bytes.byteLength > limit) {
+		const read = parseByteSize(bytes.byteLength);
+		return err({ kind: 'DiffTooLarge', limit, read: read.ok ? read.value : limit });
+	}
+	return ok(bytes);
 }
 
 /** The diff between two trees of a repository diff delver owns (`runDiffTreeDirect`). */
@@ -227,9 +246,10 @@ export async function readDiffDirect(
 	base: TreeIsh,
 	head: TreeIsh,
 	format: ObjectFormat,
-	pathspecs?: readonly string[]
+	pathspecs?: readonly string[],
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<readonly FileDiff[], ReadDiffError>> {
-	const output = await runDiffTreeDirect(ownRepository, base, head, format, pathspecs);
+	const output = await runDiffTreeDirect(ownRepository, base, head, format, pathspecs, limit);
 	if (!output.ok) return err(output.error);
 	return parseDiffTreeOutput(output.value);
 }
@@ -238,9 +258,10 @@ export async function readDiffDirect(
 export async function readDiff(
 	repository: AbsolutePath,
 	base: TreeIsh,
-	head: TreeIsh
+	head: TreeIsh,
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<readonly FileDiff[], ReadDiffError>> {
-	const output = await runDiffTree(repository, base, head);
+	const output = await runDiffTree(repository, base, head, limit);
 	if (!output.ok) return err(output.error);
 	return parseDiffTreeOutput(output.value);
 }

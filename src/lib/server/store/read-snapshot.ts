@@ -31,6 +31,7 @@ import {
 } from '#lib/core/search/repository-search.ts';
 import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
+import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
 import { readDiffDirect } from '../git/read-diff.ts';
 import { runGit } from '../git/run-git.ts';
 import type {
@@ -104,12 +105,23 @@ function reading<T>(snapshot: Snapshot, read: () => Promise<T>): Promise<T> {
 	return withStoreLock(snapshot.store.dir, 'shared', read);
 }
 
-/** The snapshot's diff, one entry per changed file, with the one fixed diff command. */
+/**
+ * The snapshot's diff, one entry per changed file, with the one fixed diff
+ * command; `DiffTooLarge` when git's output is past `limit`.
+ */
 export function readSnapshotDiff(
-	snapshot: Snapshot
+	snapshot: Snapshot,
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<readonly FileDiff[], SnapshotDiffError>> {
 	return reading(snapshot, () =>
-		readDiffDirect(snapshot.store.dir, snapshot.base, snapshot.head, snapshot.store.objectFormat)
+		readDiffDirect(
+			snapshot.store.dir,
+			snapshot.base,
+			snapshot.head,
+			snapshot.store.objectFormat,
+			undefined,
+			limit
+		)
 	);
 }
 
@@ -134,10 +146,11 @@ export function readTreeDiff(
 	store: Store,
 	from: TreeId,
 	to: TreeId,
-	paths?: ReadonlySet<RepoPath>
+	paths?: ReadonlySet<RepoPath>,
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<readonly FileDiff[], SnapshotDiffError>> {
 	if (from === to || paths?.size === 0) return Promise.resolve(ok([]));
-	return withStoreLock(store.dir, 'shared', () => readTreeDiffHeld(store, from, to, paths));
+	return withStoreLock(store.dir, 'shared', () => readTreeDiffHeld(store, from, to, paths, limit));
 }
 
 /** `readTreeDiff`, for a caller that holds the store already. */
@@ -145,10 +158,13 @@ export async function readTreeDiffHeld(
 	store: Store,
 	from: TreeId,
 	to: TreeId,
-	paths?: ReadonlySet<RepoPath>
+	paths?: ReadonlySet<RepoPath>,
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<readonly FileDiff[], SnapshotDiffError>> {
 	if (from === to || paths?.size === 0) return ok([]);
-	if (paths === undefined) return readDiffDirect(store.dir, from, to, store.objectFormat);
+	if (paths === undefined) {
+		return readDiffDirect(store.dir, from, to, store.objectFormat, undefined, limit);
+	}
 	const pathspecs = [...paths].map(grepPathspec);
 	const length = pathspecs.reduce((sum, spec) => sum + spec.length, 0);
 	const read = await readDiffDirect(
@@ -156,7 +172,8 @@ export async function readTreeDiffHeld(
 		from,
 		to,
 		store.objectFormat,
-		length <= MOST_DIFF_PATHSPEC_CHARACTERS ? pathspecs : undefined
+		length <= MOST_DIFF_PATHSPEC_CHARACTERS ? pathspecs : undefined,
+		limit
 	);
 	return read.ok ? ok(filesTouching(read.value, paths)) : read;
 }

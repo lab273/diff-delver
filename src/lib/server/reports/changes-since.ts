@@ -14,6 +14,8 @@
  * from the merge to the last diff that reads the merged tree, so a collection
  * never removes it midway.
  */
+import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
+import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -58,7 +60,8 @@ export interface Compared {
  * every file, so a page reading its files one by one compares them once.
  */
 export function compareVersions(
-	versions: ComparedVersions
+	versions: ComparedVersions,
+	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<Compared, StoreError | SnapshotDiffError>> {
 	const { earlier, current, earlierDiff, currentDiff } = versions;
 	const store = current.store;
@@ -85,14 +88,14 @@ export function compareVersions(
 	): Promise<Result<TreeLineMap, StoreError | SnapshotDiffError>> => {
 		const paths = oldPaths(files);
 		if (paths.size === 0) return ok(TreeLineMap.of({ kind: 'diff', files: [] }));
-		const toOld = await readTreeDiffHeld(store, current.base, tree, paths);
+		const toOld = await readTreeDiffHeld(store, current.base, tree, paths, limit);
 		return andThen(toOld, (diff: readonly FileDiff[]) =>
 			ok(TreeLineMap.of({ kind: 'diff', files: diff }))
 		);
 	};
 	return withStoreLock(store.dir, 'shared', async () => {
 		if (earlier.base === current.base) {
-			const compared = await readTreeDiffHeld(store, earlier.head, current.head, touched);
+			const compared = await readTreeDiffHeld(store, earlier.head, current.head, touched, limit);
 			if (!compared.ok) return compared;
 			const files = sinceFiles({
 				compared: compared.value,
@@ -105,9 +108,9 @@ export function compareVersions(
 		}
 		const merged = await mergeTreesHeld(store, earlier.base, current.base, earlier.head);
 		if (!merged.ok) return merged;
-		const compared = await readTreeDiffHeld(store, merged.value.tree, current.head, touched);
+		const compared = await readTreeDiffHeld(store, merged.value.tree, current.head, touched, limit);
 		if (!compared.ok) return compared;
-		const headToHead = await readTreeDiffHeld(store, earlier.head, current.head, touched);
+		const headToHead = await readTreeDiffHeld(store, earlier.head, current.head, touched, limit);
 		if (!headToHead.ok) return headToHead;
 		const files = sinceFiles({
 			compared: compared.value,

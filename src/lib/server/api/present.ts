@@ -906,6 +906,7 @@ export function statusOf(error: ReportError): number {
 		case 'PullRequestNoMergeBase':
 		case 'NotACloneOf':
 		case 'NotOnGitHub':
+		case 'DiffTooLarge':
 			return 422;
 		case 'GitNotFound':
 		case 'GitTooOld':

@@ -84,6 +84,8 @@ export type {
 export { hunksOf } from './file-diff.ts';
 export type { DiffOutputError } from './diff-output-error.ts';
 export { describeDiffOutputError } from './diff-output-error.ts';
+export type { DiffTooLarge } from './diff-too-large.ts';
+export { describeDiffTooLarge, MOST_DIFF_BYTES } from './diff-too-large.ts';
 export { parseDiffTreeOutput } from './diff-tree-output.ts';
 
 // Change units.

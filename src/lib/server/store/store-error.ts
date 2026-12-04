@@ -4,6 +4,7 @@
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { describeDiffOutputError, type DiffOutputError } from '#lib/core/diff/diff-output-error.ts';
+import { describeDiffTooLarge, type DiffTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -114,7 +115,7 @@ export interface FileTooLarge {
 
 export type FileLookupError = StoreError | PathNotFound | PathIsDirectory | PathIsSubmodule;
 export type LinesError = FileLookupError | FileIsBinary;
-export type SnapshotDiffError = StoreError | DiffOutputError;
+export type SnapshotDiffError = StoreError | DiffTooLarge | DiffOutputError;
 
 function sideName(side: Side): string {
 	switch (side) {
@@ -168,6 +169,8 @@ export function describeSnapshotDiffError(error: SnapshotDiffError): ReviewerMes
 		case 'PatchCountMismatch':
 		case 'PatchMismatch':
 			return describeDiffOutputError(error);
+		case 'DiffTooLarge':
+			return describeDiffTooLarge(error);
 		case 'GitNotFound':
 		case 'GitTooOld':
 		case 'NoSuchDirectory':
