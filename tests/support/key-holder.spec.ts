@@ -1,0 +1,184 @@
+/**
+ * Which keys each kind of element keeps for itself (`keyHolderOf` and
+ * `keyMayScroll` in src/lib/ui/viewer/reader-input.ts), which the reading
+ * line and the bar's fold use to tell the reader's scrolling from the page's.
+ * Each case is one element on a planted page, scrolled to its middle with the
+ * keyboard in the element; for each key the table says whether the element
+ * keeps it, and both the browser, by scrolling or not, and `keyMayScroll`
+ * must agree.
+ */
+import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+
+const READER_INPUT = join(import.meta.dirname, '../../src/lib/ui/viewer/reader-input.ts');
+
+const KEYS = [' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'] as const;
+type Key = (typeof KEYS)[number];
+
+const ALL: readonly Key[] = KEYS;
+const LINE: readonly Key[] = [' ', 'ArrowDown', 'ArrowUp', 'Home', 'End'];
+const CHOICE: readonly Key[] = [' ', 'ArrowDown', 'ArrowUp'];
+const PRESSED: readonly Key[] = [' '];
+const SLIDER: readonly Key[] = ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'];
+const NONE: readonly Key[] = [];
+
+interface Case {
+	readonly name: string;
+	/** The element, with `data-key` on the one the keyboard is put in. */
+	readonly html: string;
+	/** The keys it keeps, which scroll nothing. */
+	readonly kept: readonly Key[];
+}
+
+/**
+ * A text area's or an editable element's caret is put on a middle line
+ * (`data-caret`), since at its very top or foot an arrow or Page Up goes on to
+ * the page, which `keyHolderOf` does not tell apart; a list keeps every key
+ * wherever its choice is.
+ */
+const CASES: readonly Case[] = [
+	...['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'no-such-type'].map(
+		(type) => ({
+			name: `an input of type ${type}`,
+			html: `<input data-key type="${type}" value="12">`,
+			kept: LINE
+		})
+	),
+	...['date', 'time', 'datetime-local', 'month', 'week'].map((type) => ({
+		name: `an input of type ${type}`,
+		html: `<input data-key type="${type}">`,
+		kept: CHOICE
+	})),
+	{
+		name: 'a radio button',
+		html: '<input data-key type="radio" name="r" checked><input type="radio" name="r">',
+		kept: CHOICE
+	},
+	{ name: 'a range', html: '<input data-key type="range">', kept: SLIDER },
+	...['checkbox', 'button', 'submit', 'reset', 'file', 'color'].map((type) => ({
+		name: `an input of type ${type}`,
+		html: `<input data-key type="${type}" value="b">`,
+		kept: PRESSED
+	})),
+	{ name: 'a button', html: '<button data-key>b</button>', kept: PRESSED },
+	{
+		name: 'something in a button',
+		html: '<button><span data-key tabindex="-1">b</span></button>',
+		kept: NONE
+	},
+	{
+		name: 'a text area',
+		html: '<textarea data-key data-caret>a\nb\nc\nd\ne</textarea>',
+		kept: ALL
+	},
+	{
+		name: 'a list to choose one from',
+		html: '<select data-key><option>a</option><option selected>b</option><option>c</option></select>',
+		kept: ALL
+	},
+	{
+		name: 'a list to choose several from',
+		html: '<select data-key multiple><option>a</option><option selected>b</option><option>c</option></select>',
+		kept: ALL
+	},
+	{
+		name: 'something editable',
+		html: '<div data-key data-caret contenteditable>a<br>b<br>c<br>d<br>e</div>',
+		kept: ALL
+	},
+	{
+		name: 'something not editable',
+		html: '<div data-key tabindex="0" contenteditable="false">a</div>',
+		kept: NONE
+	},
+	{ name: 'a link', html: '<a data-key href="#x">x</a>', kept: NONE },
+	{ name: 'a summary', html: '<details><summary data-key>s</summary>d</details>', kept: PRESSED },
+	{ name: 'anything else', html: '<div data-key tabindex="0">a</div>', kept: NONE }
+];
+
+/**
+ * The page for `html`: tall, scrolled to its middle, the element fixed where it
+ * is on the screen, the keyboard in it, and what `keyMayScroll` and
+ * `keyHolderOf`, from the module itself with its types taken out, say of each
+ * key pressed, in `data-may-scroll`; once it is ready, a scroll sets
+ * `data-scrolled`.
+ */
+function pageWith(html: string): string {
+	return `<!doctype html>
+<html lang="en"><body style="height: 10000px; margin: 0">
+<div style="position: fixed; top: 100px; left: 100px">${html}</div>
+<script type="module">
+import { keyHolderOf, keyMayScroll } from './reader-input.js';
+const root = document.documentElement;
+window.scrollTo(0, 5000);
+const target = document.querySelector('[data-key]');
+target.focus({ preventScroll: true });
+if (target.hasAttribute('data-caret')) {
+	if (target instanceof HTMLTextAreaElement) target.setSelectionRange(4, 4);
+	else getSelection().collapse(target, 4);
+}
+// As the reading line and the bar's fold read a key.
+addEventListener('keydown', (event) => {
+	root.dataset.mayScroll = String(keyMayScroll(event.key, keyHolderOf(event.target)));
+}, { capture: true });
+requestAnimationFrame(() => requestAnimationFrame(() => {
+	addEventListener('scroll', () => { root.dataset.scrolled = ''; });
+	root.dataset.ready = '';
+}));
+</script>
+</body></html>`;
+}
+
+/** What a key did: whether the page scrolled within a few frames, and whether the module says it may. */
+interface Pressed {
+	readonly scrolled: boolean;
+	readonly mayScroll: boolean;
+}
+
+test.describe('which keys an element keeps for itself', () => {
+	for (const { name, html, kept } of CASES) {
+		test(name, async ({ page }) => {
+			const module = stripTypeScriptTypes(await readFile(READER_INPUT, 'utf8'));
+			await page.route('**/key-holder/**', async (route) => {
+				if (new URL(route.request().url()).pathname.endsWith('.js')) {
+					await route.fulfill({ body: module, contentType: 'text/javascript' });
+				} else {
+					await route.fulfill({ body: pageWith(html), contentType: 'text/html' });
+				}
+			});
+			// A file input's Space opens a chooser, which is let go.
+			page.on('filechooser', () => undefined);
+			const found: Record<string, Pressed> = {};
+			const expected: Record<string, Pressed> = {};
+			for (const key of KEYS) {
+				// A page of its own for each key: a scroll the browser eases into place
+				// would otherwise carry on into the next.
+				await page.goto('/key-holder/page');
+				await expect(page.locator('html[data-ready]')).toHaveCount(1);
+				await page.keyboard.press(key);
+				found[key] = await page.evaluate(
+					() =>
+						new Promise<Pressed>((resolve) => {
+							const root = document.documentElement;
+							let frames = 0;
+							const look = (): void => {
+								frames += 1;
+								const scrolled = root.dataset['scrolled'] !== undefined;
+								if (scrolled || frames > 10) {
+									resolve({ scrolled, mayScroll: root.dataset['mayScroll'] === 'true' });
+								} else {
+									requestAnimationFrame(look);
+								}
+							};
+							requestAnimationFrame(look);
+						})
+				);
+				const scrolls = !kept.includes(key);
+				expected[key] = { scrolled: scrolls, mayScroll: scrolls };
+			}
+			expect(found).toEqual(expected);
+		});
+	}
+});

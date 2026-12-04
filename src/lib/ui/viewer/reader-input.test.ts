@@ -4,7 +4,13 @@
  * for the other.
  */
 import { describe, expect, it } from 'vitest';
-import { isPlainClick, keyMayScroll, READER_INPUT, whenReaderMoves } from './reader-input.ts';
+import {
+	isPlainClick,
+	keyMayScroll,
+	READER_INPUT,
+	whenReaderMoves,
+	type KeyHolder
+} from './reader-input.ts';
 
 describe('telling the reader’s moving of the page from the page’s', () => {
 	it('hears each kind of the reader’s input once, and never the page’s own scrolling', () => {
@@ -77,21 +83,25 @@ describe('telling a click that says where the reader is from one that selects te
 	});
 
 	it('takes a key as scrolling the page only when what it was pressed in leaves it to the page', () => {
-		const scrolling = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '];
-		for (const key of scrolling) {
-			expect(keyMayScroll(key, 'page'), key).toBe(true);
-			// A field keeps every key typed in it.
-			expect(keyMayScroll(key, 'field'), key).toBe(false);
+		const keys = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '];
+		// The keys each holder leaves to the page; tests/support/key-holder.spec.ts holds
+		// them to what the browser does.
+		const scrolling: Readonly<Record<KeyHolder, readonly string[]>> = {
+			page: keys,
+			field: [],
+			line: ['PageDown', 'PageUp'],
+			// Space on a file's tick box ticks it: a scroll the tick brings is the page's.
+			pressed: ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End'],
+			choice: ['PageDown', 'PageUp', 'Home', 'End'],
+			slider: [' ']
+		};
+		const holders: readonly KeyHolder[] = ['page', 'field', 'line', 'pressed', 'choice', 'slider'];
+		for (const holder of holders) {
+			for (const key of keys) {
+				expect(keyMayScroll(key, holder), `${holder} ${key}`).toBe(scrolling[holder].includes(key));
+			}
+			expect(keyMayScroll('Tab', holder)).toBe(false);
+			expect(keyMayScroll('j', holder)).toBe(false);
 		}
-		expect(keyMayScroll('Tab', 'page')).toBe(false);
-		expect(keyMayScroll('j', 'page')).toBe(false);
-		// Space on a file's tick box ticks it: a scroll the tick brings is the page's.
-		expect(keyMayScroll(' ', 'pressed')).toBe(false);
-		expect(keyMayScroll('PageDown', 'pressed')).toBe(true);
-		expect(keyMayScroll('ArrowDown', 'pressed')).toBe(true);
-		// A choice's arrows and Space choose; the page's own keys still scroll.
-		expect(keyMayScroll('ArrowDown', 'choice')).toBe(false);
-		expect(keyMayScroll(' ', 'choice')).toBe(false);
-		expect(keyMayScroll('End', 'choice')).toBe(true);
 	});
 });

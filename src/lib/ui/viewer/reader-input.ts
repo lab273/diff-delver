@@ -18,23 +18,63 @@ export const SCROLL_STARTS_WITHIN_MS = 500;
 /** Keys the browser scrolls the page with, when nothing on the page takes them. */
 const SCROLLING_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);
 
-/** Fields that keep every key typed in them: all but those pressed or chosen. */
-const TEXT_FIELDS =
-	'textarea, select, [contenteditable], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"])';
+/**
+ * What a key was pressed in, as far as it keeps keys for itself, as Chromium
+ * keeps them (tests/support/key-holder.spec.ts):
+ * - `page`: nothing that keeps a key, such as a link;
+ * - `field`: a field that keeps every key, a text area, a list to choose from
+ *   or anything editable (at a text area's or an editable element's very top
+ *   or foot, a key with nowhere further to go there goes on to the page, which
+ *   is not told apart);
+ * - `line`: a field typed in on one line, which passes Page Up and Page Down on;
+ * - `pressed`: a control Space presses, a button, a tick box, or a file's or
+ *   colour's, which opens its chooser;
+ * - `choice`: a choice of one of several, a radio button, or a date's or a
+ *   time's, whose arrows choose and whose Space is its own;
+ * - `slider`: a range, whose arrows, Page Up and Down, Home and End move it,
+ *   while Space goes on to the page.
+ */
+export type KeyHolder = 'page' | 'field' | 'line' | 'pressed' | 'choice' | 'slider';
+
+/** The keys of `SCROLLING_KEYS` each holder keeps for itself. */
+const KEPT: Readonly<Record<KeyHolder, ReadonlySet<string>>> = {
+	page: new Set(),
+	field: SCROLLING_KEYS,
+	line: new Set(['ArrowDown', 'ArrowUp', 'Home', 'End', ' ']),
+	pressed: new Set([' ']),
+	choice: new Set(['ArrowDown', 'ArrowUp', ' ']),
+	slider: new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End'])
+};
+
+/** What each type of input is, by its `type` as the browser reads it; any other is typed in on one line. */
+const INPUT_HOLDERS: ReadonlyMap<string, KeyHolder> = new Map<string, KeyHolder>([
+	['checkbox', 'pressed'],
+	['button', 'pressed'],
+	['submit', 'pressed'],
+	['reset', 'pressed'],
+	['image', 'pressed'],
+	['file', 'pressed'],
+	['color', 'pressed'],
+	['radio', 'choice'],
+	['date', 'choice'],
+	['time', 'choice'],
+	['datetime-local', 'choice'],
+	['month', 'choice'],
+	['week', 'choice'],
+	['range', 'slider']
+]);
 
 /**
- * What a key was pressed in, as far as it keeps keys for itself: the page, a
- * field typed in, a control Space presses (a button, a tick box), or a choice
- * of one of several, whose arrows choose.
+ * What a key pressed on `target`, the element the keyboard is in, was pressed
+ * in. Only that element keeps the key, never one it is in: Space on something
+ * focusable inside a button presses nothing and scrolls the page.
  */
-export type KeyHolder = 'page' | 'field' | 'pressed' | 'choice';
-
-/** What a key pressed on `target` was pressed in. */
 export function keyHolderOf(target: EventTarget | null): KeyHolder {
-	if (!(target instanceof Element)) return 'page';
-	if (target.closest(TEXT_FIELDS) !== null) return 'field';
-	if (target.closest('input[type="radio"]') !== null) return 'choice';
-	if (target.closest('button, input, summary') !== null) return 'pressed';
+	if (!(target instanceof HTMLElement)) return 'page';
+	if (target.isContentEditable) return 'field';
+	if (target instanceof HTMLInputElement) return INPUT_HOLDERS.get(target.type) ?? 'line';
+	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return 'field';
+	if (target instanceof HTMLButtonElement || target.localName === 'summary') return 'pressed';
 	return 'page';
 }
 
@@ -46,17 +86,7 @@ export function keyHolderOf(target: EventTarget | null): KeyHolder {
  * listeners have run.)
  */
 export function keyMayScroll(key: string, holder: KeyHolder): boolean {
-	if (!SCROLLING_KEYS.has(key)) return false;
-	switch (holder) {
-		case 'page':
-			return true;
-		case 'field':
-			return false;
-		case 'pressed':
-			return key !== ' ';
-		case 'choice':
-			return key === 'PageDown' || key === 'PageUp' || key === 'Home' || key === 'End';
-	}
+	return SCROLLING_KEYS.has(key) && !KEPT[holder].has(key);
 }
 
 /** The events by which a reader moves the page themselves. */
