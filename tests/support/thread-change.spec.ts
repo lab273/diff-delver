@@ -1,7 +1,9 @@
 /**
  * A thread's change (DESIGN 6.5) in the dock, in the journey browser: the
  * dock is kept across versions, so a change read for one version is put
- * away once the page shows the next, and read again for it when asked.
+ * away once the page shows the next, and read again for it when asked; and
+ * one on a line the change removes is drawn against what the next version
+ * has in its place, with what became of it.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
@@ -57,6 +59,43 @@ test('a change read for one version is put away once the page shows the next', a
 		// Asked again, it is read for version 3.
 		await show.click();
 		await expect(change).toContainText('return items.reduce((sum, item) => sum + item, 2);');
+	} finally {
+		await world.close();
+	}
+});
+
+test('a flag on a removed line is drawn against what this version has in its place', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+
+		// Review 1 flags the line cart.ts's change removes; version 2 keeps it after all.
+		await page
+			.getByRole('article', { name: 'src/cart.ts' })
+			.getByRole('button', { name: /line 2, before/ })
+			.focus();
+		await page.keyboard.press('f');
+		await page.getByRole('button', { name: 'Finish review' }).first().click();
+		await page.getByRole('button', { name: 'Finish and copy' }).click();
+		await expect(page.getByText(/Review 1/).first()).toBeVisible();
+		await repo.write('src/cart.ts', cart('\t// Counts the items.\n\treturn items.length;'));
+		await update(page);
+
+		const dock = page.getByRole('region', { name: 'Your review' });
+		await dock.getByRole('button', { name: /^Show the change to / }).click();
+		const change = dock.getByRole('table', {
+			name: 'As it was in version 1, against what this version has in its place'
+		});
+		await expect(change).toContainText('// Counts the items.');
+		await expect(change).toContainText('return items.length;');
+		await expect(change).toHaveAccessibleDescription('Now: 1 line kept as it was.');
 	} finally {
 		await world.close();
 	}

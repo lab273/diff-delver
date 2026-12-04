@@ -45,7 +45,7 @@ export type Reanchored =
  * for an insertion, which then sits before old line `oldStart`), and
  * `newCount` lines from `newStart` put in their place.
  */
-interface Edit {
+export interface Edit {
 	readonly oldStart: number;
 	readonly oldCount: number;
 	readonly newStart: number;
@@ -121,7 +121,7 @@ export function reanchor(anchor: CommentAnchor, changes: TreeChanges): Reanchore
 }
 
 /** git's edits to a file, in order: each run of removed and added lines between unchanged ones. */
-function editsOf(file: FileDiff): readonly Edit[] {
+export function editsOf(file: FileDiff): readonly Edit[] {
 	if (file.content.kind !== 'text') return [];
 	const edits: Edit[] = [];
 	for (const hunk of file.content.hunks) {
@@ -193,7 +193,7 @@ export function followThread(anchor: CommentAnchor, changes: VersionChanges): Re
 }
 
 /** The lines a diff removes from the file whose old path is `path`; a copy removes none of its source's. */
-function removedLines(diff: Diff, path: RepoPath): { has(line: number): boolean } {
+export function removedLines(diff: Diff, path: RepoPath): { has(line: number): boolean } {
 	const file = diff.files.find((f) => f.file.old?.path === path && f.file.status !== 'copied');
 	return file === undefined ? { has: () => false } : file.changed.old;
 }

@@ -5,7 +5,10 @@
 	at their place in the version shown, with a few lines around them, the
 	thread's unchanged lines between folded away. Asked of the daemon when
 	opened, never with the page, and brought into view clear of the bar and
-	the dock, the keyboard staying on the button; "Hide the change" puts it
+	the dock, the keyboard staying on the button; a thread on lines the change
+	removes is drawn against what this version has in their place, with what
+	became of them ("Now: 1 line kept as it was, 2 still removed."), unless
+	only the code before the change changed under them; "Hide the change" puts it
 	away. What was read is for the version shown and the thread as it stood:
 	once the page shows another, or the thread moved, it is put away.
 -->
@@ -14,6 +17,7 @@
 	import { describeApiError } from '#lib/api/client.ts';
 	import {
 		describeFoldedLines,
+		describeLinesNow,
 		describeNoThreadChange,
 		describeThreadChangeHead
 	} from '#lib/core/review/thread-change.ts';
@@ -61,6 +65,7 @@
 	const id = $props.id();
 	const panelId = `${id}-panel`;
 	const headId = `${id}-head`;
+	const nowId = `${id}-now`;
 	let panel = $state<HTMLElement>();
 
 	async function toggle(): Promise<void> {
@@ -100,9 +105,18 @@
 		<p role="alert">{read.message}</p>
 	{:else if read?.kind === 'loaded'}
 		{@const change = read.change}
-		{#if change.change.kind === 'changed'}
-			<p class="muted head" id={headId}>{describeThreadChangeHead(change.from)}</p>
-			<table class="read-only-lines card" aria-labelledby={headId}>
+		{#if change.change.kind === 'changed' || change.change.kind === 'now'}
+			<p class="muted head" id={headId}>
+				{describeThreadChangeHead(change.from, change.earlier?.side ?? 'new', change.change.kind)}
+			</p>
+			{#if change.change.kind === 'now'}
+				<p class="head" id={nowId}>{describeLinesNow(change.change.lines)}</p>
+			{/if}
+			<table
+				class="read-only-lines card"
+				aria-labelledby={headId}
+				aria-describedby={change.change.kind === 'now' ? nowId : undefined}
+			>
 				<colgroup>
 					<col class="number-column" />
 					<col class="number-column" />

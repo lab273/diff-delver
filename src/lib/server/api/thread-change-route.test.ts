@@ -273,4 +273,179 @@ describe("a thread's change route", () => {
 			change: { kind: 'gone' }
 		});
 	});
+
+	describe('on lines the change removes', () => {
+		const removing = (keep: readonly number[]) => (i: number) =>
+			i >= 9 && i <= 11 && !keep.includes(i) ? null : undefined;
+		/** `count` lines, each `line N`, or what `change` gives it, or left out where it gives null. */
+		const without = (count: number, change: (i: number) => string | null | undefined) =>
+			`${Array.from({ length: count }, (_, at) => {
+				const replaced = change(at + 1);
+				return replaced === null ? [] : [replaced ?? `line ${String(at + 1)}`];
+			})
+				.flat()
+				.join('\n')}\n`;
+		const onBefore = {
+			path: escapedRepoPath(value(parseRepoPath('src/a.ts'))),
+			side: 'old' as const,
+			first: lineNumberOf(9),
+			last: lineNumberOf(11)
+		};
+
+		it('draws them against what this version has in their place, as of a review too', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.write('src/a.ts', without(20, removing([])));
+			const daemon = await testDaemon();
+			const client = clientOf(daemon);
+			const started = value(await client.start({ directory: repo.dir }));
+			if (started.kind !== 'opened') throw new Error(started.kind);
+			const id = started.diff.id;
+			const browser = await browserClient(daemon);
+			const finish = async (
+				at: number,
+				body: string,
+				anchor: typeof onBefore | ReturnType<typeof onA> = onBefore
+			): Promise<void> => {
+				value(
+					await browser.addDraftComment(id, {
+						kind: 'comment',
+						version: revision(at),
+						anchor,
+						body
+					})
+				);
+				const draft = value(await browser.draftComments(id));
+				value(
+					await browser.finishReview(id, {
+						version: revision(at),
+						comments: draft.comments.map((c) => ({ id: c.id, edits: c.edits })),
+						overall: draft.overall.edits
+					})
+				);
+			};
+			await finish(1, 'Why remove these?');
+			// Version 2 keeps line 10 and still removes lines 9 and 11.
+			await repo.write('src/a.ts', without(20, removing([10])));
+			value(await client.updateDiff(id));
+			const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
+			const thread = (frame.threads ?? []).find((t) => t.at?.side === 'old');
+			if (thread === undefined) throw new Error('no thread');
+			expect(thread.status).toBe('changed');
+			const partly = {
+				from: 1,
+				earlier: { path: 'src/a.ts', side: 'old', first: 9, last: 11 },
+				change: {
+					kind: 'now',
+					lines: { kept: 1, changed: 0, removed: 2 },
+					blocks: [
+						{
+							kind: 'lines',
+							lines: [
+								{ kind: 'context', old: 6, new: 6, text: 'line 6' },
+								{ kind: 'context', old: 7, new: 7, text: 'line 7' },
+								{ kind: 'context', old: 8, new: 8, text: 'line 8' },
+								{ kind: 'deleted', old: 9, text: 'line 9' },
+								{ kind: 'context', old: 10, new: 9, text: 'line 10' },
+								{ kind: 'deleted', old: 11, text: 'line 11' },
+								{ kind: 'context', old: 12, new: 10, text: 'line 12' },
+								{ kind: 'context', old: 13, new: 11, text: 'line 13' },
+								{ kind: 'context', old: 14, new: 12, text: 'line 14' }
+							]
+						}
+					]
+				}
+			};
+			expect(value(await browser.readThreadChange(id, revision(2), thread.id))).toEqual(partly);
+			await finish(2, 'Another thing.', onA(1));
+			// Version 3 puts every line back.
+			await repo.write('src/a.ts', `${lines(20)}extra\n`);
+			value(await client.updateDiff(id));
+			expect(value(await browser.readThreadChange(id, revision(3), thread.id))).toEqual({
+				from: 1,
+				earlier: { path: 'src/a.ts', side: 'old', first: 9, last: 11 },
+				change: { kind: 'kept' }
+			});
+			// As of review 2, as version 2 had it.
+			expect(
+				value(await browser.readThreadChange(id, revision(2), thread.id, reviewNumber(2)))
+			).toEqual(partly);
+		});
+
+		it('draws them before the change when main changed under lines still removed, else against now', async () => {
+			const repo = await emptyRepo();
+			await repo.write('src/a.ts', lines(20));
+			await repo.commit('first');
+			await repo.git('checkout', '--quiet', '-b', 'feature');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			const daemon = await testDaemon();
+			const client = clientOf(daemon);
+			const opened = value(await client.open({ directory: repo.dir, source: 'main...feature' }));
+			if (opened.kind !== 'opened') throw new Error(opened.kind);
+			const id = opened.diff.id;
+			const browser = await browserClient(daemon);
+			const comment = value(
+				await browser.addDraftComment(id, {
+					kind: 'comment',
+					version: revision(1),
+					anchor: onBefore,
+					body: 'Why remove these?'
+				})
+			);
+			value(
+				await browser.finishReview(id, {
+					version: revision(1),
+					comments: [{ id: comment.id, edits: comment.edits }],
+					overall: value(await browser.draftComments(id)).overall.edits
+				})
+			);
+			// Main rewrites line 10, and the branch, made again on it, still removes 9 to 11.
+			await repo.git('checkout', '--quiet', 'main');
+			await repo.write(
+				'src/a.ts',
+				lines(20, (i) => (i === 10 ? 'line 10, on main' : undefined))
+			);
+			await repo.commit('Upstream');
+			// Rebased as a person resolving the conflict would: the branch made again on main.
+			await repo.git('checkout', '--quiet', '-B', 'feature', 'main');
+			await repo.write('src/a.ts', without(20, removing([])));
+			await repo.commit('Remove 9 to 11');
+			value(await client.updateDiff(id));
+			const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
+			const thread = (frame.threads ?? []).find((t) => t.at?.side === 'old');
+			if (thread === undefined) throw new Error('no thread');
+			expect(thread.status).toBe('changed');
+			const before = value(await browser.readThreadChange(id, revision(2), thread.id));
+			expect(before.change.kind).toBe('changed');
+			const drawnBefore = before.change.kind === 'changed' ? before.change.blocks : [];
+			expect(drawnBefore.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual(
+				expect.arrayContaining([
+					{ kind: 'deleted', old: 10, text: 'line 10' },
+					{ kind: 'added', new: 10, text: 'line 10, on main' }
+				])
+			);
+			// The branch then keeps main's line 10: against what stands there now, which git
+			// draws as the three earlier lines replaced by main's one.
+			await repo.write(
+				'src/a.ts',
+				without(20, (i) => (i === 10 ? 'line 10, on main' : removing([])(i)))
+			);
+			await repo.commit('Keep 10');
+			value(await client.updateDiff(id));
+			const now = value(await browser.readThreadChange(id, revision(3), thread.id));
+			expect(now.change).toMatchObject({
+				kind: 'now',
+				lines: { kept: 0, changed: 3, removed: 0 }
+			});
+			const drawnNow = now.change.kind === 'now' ? now.change.blocks : [];
+			expect(drawnNow.flatMap((b) => (b.kind === 'lines' ? b.lines : []))).toEqual(
+				expect.arrayContaining([
+					{ kind: 'deleted', old: 10, text: 'line 10' },
+					{ kind: 'added', new: 9, text: 'line 10, on main' }
+				])
+			);
+		});
+	});
 });

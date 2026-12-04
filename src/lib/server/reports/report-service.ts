@@ -206,7 +206,10 @@ import {
 } from '../db/tables/threads.ts';
 import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
 import {
+	nowThroughVersionDiff,
+	oldSideDrawnAgainst,
 	threadChange,
+	threadChangeNow,
 	type NoEarlierLines,
 	type ThreadChangeOutcome
 } from '#lib/core/review/thread-change.ts';
@@ -4705,7 +4708,11 @@ export class ReportService {
 	 * version, the thread as it stood then: its lines as they were in the
 	 * last version anything was said or done on it in, against what is at
 	 * their place now, from git's diff between the two versions' trees of its
-	 * side, limited to its file's paths in each (`threadChange`).
+	 * side, limited to its file's paths in each (`threadChange`). A thread on
+	 * the old side is drawn instead against what stands at its place in the
+	 * head shown (`threadChangeNow`), through that version's own diff when the
+	 * bases do not differ in its file, unless the base changed under its
+	 * lines and the version still removes them (`oldSideDrawnAgainst`).
 	 */
 	async threadChange(
 		id: ReportId,
@@ -4777,11 +4784,39 @@ export class ReportService {
 		}
 		const snapshot = await this.#snapshotOf(report, shown);
 		if (!snapshot.ok) return snapshot;
+		const store = snapshot.value.store;
 		const side = anchor.side === 'new' ? 'headTree' : 'baseTree';
 		const paths = new Set([anchor.path, ...(here === undefined ? [] : [here.path])]);
-		const files = await readTreeDiff(snapshot.value.store, earlier[side], shown[side], paths);
+		const files = await readTreeDiff(store, earlier[side], shown[side], paths);
 		if (!files.ok) return files;
-		return ok({ ...content, change: threadChange(anchor, { kind: 'diff', files: files.value }) });
+		const same: TreeChanges = { kind: 'diff', files: files.value };
+		if (anchor.side === 'new') return ok({ ...content, change: threadChange(anchor, same) });
+		// On the old side, against what now stands at its place, unless only the base changed under it.
+		const [before, after] = await Promise.all([
+			this.#contentOf(report, earlier),
+			this.#contentOf(report, shown)
+		]);
+		if (!after.ok) return after;
+		const against = oldSideDrawnAgainst(anchor, {
+			bases: same,
+			before: before.ok ? before.value.diff : undefined,
+			after: after.value.diff
+		});
+		if (against === 'before') return ok({ ...content, change: threadChange(anchor, same) });
+		const throughDiff = nowThroughVersionDiff(anchor, same, after.value.diff);
+		if (throughDiff !== undefined) {
+			return ok({ ...content, change: threadChangeNow(anchor, throughDiff) });
+		}
+		// The bases differ in its file: git's diff from the earlier base to the head shown.
+		const headPaths = new Set(paths);
+		for (const f of after.value.diff.files) {
+			if (f.file.old !== undefined && paths.has(f.file.old.path) && f.file.new !== undefined) {
+				headPaths.add(f.file.new.path);
+			}
+		}
+		const now = await readTreeDiff(store, earlier.baseTree, shown.headTree, headPaths);
+		if (!now.ok) return now;
+		return ok({ ...content, change: threadChangeNow(anchor, { kind: 'diff', files: now.value }) });
 	}
 
 	/** Reads the overall review of the one private draft. */

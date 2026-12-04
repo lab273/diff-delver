@@ -19,6 +19,7 @@ import {
 } from '#lib/core/github/listed-pull-request.ts';
 import { describeEarlierNotes, type AgentNote } from '#lib/core/review/agent-note.ts';
 import type { EarlierThread } from '#lib/core/review/threads.ts';
+import type { ThreadChangeBlock, ThreadChangeOutcome } from '#lib/core/review/thread-change.ts';
 import {
 	describeRequestAnchor,
 	isOpenRequest,
@@ -1121,20 +1122,33 @@ export function threadChangeView(content: ThreadChangeContent): ThreadChangeView
 	return {
 		from: content.from,
 		earlier: earlier === undefined ? null : { ...earlier, path: escapedRepoPath(earlier.path) },
-		change:
-			change.kind === 'changed'
-				? {
-						kind: 'changed',
-						blocks: change.blocks.map((block) =>
-							block.kind === 'hidden'
-								? { kind: 'hidden', old: block.old, new: block.new }
-								: { kind: 'lines', lines: block.lines.map(threadChangeLineView) }
-						)
-					}
-				: change.kind === 'same'
-					? { kind: 'same', side: change.side }
-					: { kind: change.kind }
+		change: threadChangeKindView(change)
 	};
+}
+
+function threadChangeKindView(change: ThreadChangeOutcome): ThreadChangeView['change'] {
+	const blocks = (
+		drawn: readonly ThreadChangeBlock[]
+	): Extract<ThreadChangeView['change'], { kind: 'changed' }>['blocks'] =>
+		drawn.map((block) =>
+			block.kind === 'hidden'
+				? { kind: 'hidden', old: block.old, new: block.new }
+				: { kind: 'lines', lines: block.lines.map(threadChangeLineView) }
+		);
+	switch (change.kind) {
+		case 'changed':
+			return { kind: 'changed', blocks: blocks(change.blocks) };
+		case 'now':
+			return { kind: 'now', blocks: blocks(change.blocks), lines: change.lines };
+		case 'same':
+			return { kind: 'same', side: change.side };
+		case 'kept':
+		case 'not-text':
+		case 'unrelated':
+		case 'gone':
+		case 'later':
+			return { kind: change.kind };
+	}
 }
 
 function threadChangeLineView(line: DiffLine): ThreadChangeLineView {

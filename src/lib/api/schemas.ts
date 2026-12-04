@@ -1646,24 +1646,31 @@ export type ThreadChangeLineView = z.output<typeof ThreadChangeLineSchema>;
  * A thread's change: its lines in version `from`, the last anything was said
  * or done on it in, against what is at their place in the version shown, as
  * blocks of lines with the thread's unchanged lines between them folded
- * away; or that git changed none of its lines (`same`), that its file is no
+ * away; for one on the old side, against what stands at their place in the
+ * head shown, with what became of its lines (`now`), or that every one is
+ * there as it was (`kept`); or that git changed none of its lines (`same`), that its file is no
  * longer text (`not-text`), that the two versions cannot be compared
  * (`unrelated`), or, with no `earlier` lines, that they were gone in version
  * `from` (`gone`) or that it is later than the version shown (`later`).
  */
+const threadChangeBlocks = z.array(
+	z.discriminatedUnion('kind', [
+		z.object({ kind: z.literal('hidden'), old: LineSpanSchema, new: LineSpanSchema }),
+		z.object({ kind: z.literal('lines'), lines: z.array(ThreadChangeLineSchema) })
+	])
+);
+
 export const ThreadChangeSchema = z.object({
 	from: version,
 	earlier: threadAnchor.nullable(),
 	change: z.discriminatedUnion('kind', [
+		z.object({ kind: z.literal('changed'), blocks: threadChangeBlocks }),
 		z.object({
-			kind: z.literal('changed'),
-			blocks: z.array(
-				z.discriminatedUnion('kind', [
-					z.object({ kind: z.literal('hidden'), old: LineSpanSchema, new: LineSpanSchema }),
-					z.object({ kind: z.literal('lines'), lines: z.array(ThreadChangeLineSchema) })
-				])
-			)
+			kind: z.literal('now'),
+			blocks: threadChangeBlocks,
+			lines: z.object({ kept: lineCount, changed: lineCount, removed: lineCount })
 		}),
+		z.object({ kind: z.literal('kept') }),
 		z.object({ kind: z.literal('same'), side }),
 		z.object({ kind: z.literal('not-text') }),
 		z.object({ kind: z.literal('unrelated') }),
