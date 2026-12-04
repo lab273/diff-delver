@@ -334,6 +334,23 @@ describe('a branch’s commits', () => {
 		).toEqual(binaryFiles({ added: [2, 50], removed: [1, 7], changed: [1, 10, 12] }));
 	});
 
+	it('counts a file the repository marks -diff by its lines, as a Delve does, not as binary', async () => {
+		const repo = await emptyRepo();
+		await repo.write('.gitattributes', '*.lock -diff\n');
+		await repo.commit('Mark lockfiles');
+		await repo.write('deps.lock', 'one\ntwo\nthree\n');
+		await repo.commit('Add a lockfile');
+		const found = await located(repo, (await reviewer()).gitEnv);
+		const page = value(
+			await readOnly(repo, () => listCommits(found, ref('refs/heads/main'), undefined, undefined))
+		);
+		const [newest] = page.commits;
+		expect([newest?.size?.added, newest?.size?.binary]).toEqual([3, NO_BINARY_FILES]);
+		if (newest === undefined) throw new Error('missing commit');
+		const run = value(await readOnly(repo, () => rangeSize(found, undefined, newest.commit)));
+		expect([run?.added, run?.binary]).toEqual([4, NO_BINARY_FILES]);
+	});
+
 	it('reads the sizes of a partial clone’s binary files without downloading any', async () => {
 		const server = await emptyRepo();
 		await server.git('config', 'uploadpack.allowFilter', 'true');

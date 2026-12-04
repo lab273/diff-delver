@@ -269,7 +269,9 @@ export interface CommitPage {
  * The options that make sizes the same whatever the reviewer's config: the
  * diff command's algorithm and rename detection (DESIGN 3.1), no external
  * diff, no text conversion, no colour, no signatures. Each file's blobs come
- * with its lines (`--raw`), for the sizes of its binary files.
+ * with its lines (`--raw`), for the sizes of its binary files. Given after
+ * `ignoringAttributes`, so a file the repository's `.gitattributes` marks
+ * `-diff` is counted by its lines, as a Delve's diff counts it.
  */
 const SIZE_OPTIONS = [
 	'--raw',
@@ -283,6 +285,15 @@ const SIZE_OPTIONS = [
 	'--no-color'
 ] as const;
 
+/**
+ * git's options, before the command, that read no `.gitattributes` from the
+ * repository's trees or the reviewer's own attributes file, so whether a file
+ * is binary is decided by its bytes alone, as in a Delve's diff.
+ */
+function ignoringAttributes(repo: LocalRepository): readonly string[] {
+	return [`--attr-source=${EMPTY_TREE[repo.objectFormat]}`, '-c', 'core.attributesFile='];
+}
+
 const HEADER_FIELDS = 5;
 
 /** A commit as `log` lists it, its binary files' sizes not read yet. */
@@ -294,22 +305,23 @@ type LoggedCommit = Omit<CommitSummary, 'onMain' | 'size'> & {
  * The sizes of the blobs some measured sizes' binary files are, in one
  * `cat-file --batch-check`, or none when there are none to read. A blob the
  * repository lacks, as a partial clone may, is never downloaded: it has no
- * size, and the binary files it is one of are not counted.
+ * size, and the binary files it is one of are not counted; nor are any when
+ * `cat-file` fails, which leaves the lines counted as they are.
  */
 async function binarySizes(
 	repo: LocalRepository,
 	sizes: readonly (MeasuredSize | undefined)[]
-): Promise<Result<ReadonlyMap<BlobId, ByteSize>, GitSourceError>> {
+): Promise<ReadonlyMap<BlobId, ByteSize>> {
 	const blobs = blobsOfChanges(sizes.flatMap((size) => size?.binary ?? []));
-	if (blobs.length === 0) return ok(new Map());
+	if (blobs.length === 0) return new Map();
 	const checked = await gitIn(
 		repo,
 		gitCwd(repo),
 		['cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)'],
 		{ input: `${blobs.join('\n')}\n` }
 	);
-	if (!checked.ok) return checked;
-	return ok(readBlobSizeAnswer(checked.value.stdout.toString('utf8')));
+	if (!checked.ok) return new Map();
+	return readBlobSizeAnswer(checked.value.stdout.toString('utf8'));
 }
 
 /**
@@ -385,6 +397,7 @@ export async function listCommits(
 		header
 	];
 	let logged = await gitIn(repo, gitCwd(repo), [
+		...ignoringAttributes(repo),
 		...walk,
 		...SIZE_OPTIONS,
 		'--end-of-options',
@@ -416,7 +429,6 @@ export async function listCommits(
 		repo,
 		page.map((c) => c.size)
 	);
-	if (!sizes.ok) return sizes;
 	// The main branch's own commits are all on it, and so is all that follows a commit it has.
 	const allOnMain = main !== undefined && (branch === main || from?.onMain === true);
 	const notOnMain = allOnMain ? ok(new Set<string>()) : await notOn(repo, start, main);
@@ -427,7 +439,7 @@ export async function listCommits(
 	return ok({
 		commits: page.map((c) => ({
 			...c,
-			size: c.size === undefined ? undefined : commitSizeOf(c.size, sizes.value),
+			size: c.size === undefined ? undefined : commitSizeOf(c.size, sizes),
 			onMain: onMain(c.commit)
 		})),
 		next: after === undefined ? undefined : { commit: after, onMain: onMain(after) }
@@ -471,6 +483,7 @@ export async function rangeSize(
 	to: CommitId
 ): Promise<Result<CommitSize | undefined, GitSourceError>> {
 	const measured = await gitIn(repo, gitCwd(repo), [
+		...ignoringAttributes(repo),
 		'diff-tree',
 		'-r',
 		...SIZE_OPTIONS,
@@ -480,9 +493,7 @@ export async function rangeSize(
 	]);
 	if (!measured.ok) return measured.error.kind === 'MissingObject' ? ok(undefined) : measured;
 	const { size } = readMeasuredSize(measured.value.stdout.toString('utf8').split('\0'), 0);
-	const sizes = await binarySizes(repo, [size]);
-	if (!sizes.ok) return sizes;
-	return ok(commitSizeOf(size, sizes.value));
+	return ok(commitSizeOf(size, await binarySizes(repo, [size])));
 }
 
 /** What reflog subjects say about a ref when it was updated from its remote. */

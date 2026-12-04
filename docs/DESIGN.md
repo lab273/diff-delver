@@ -488,8 +488,11 @@ On a Delve the stored role counts, so an agent's correction changes it; before
 there is a Delve, as on the choose page, the same path rule the first version
 uses decides. Binary files have no lines, so the size also says how many binary
 files are added, removed and changed, with their sizes in bytes, on a Delve's
-page, in the list of Delves and from the command; the choose page leaves them
-out, because git's per-commit counts do not give their sizes.
+page, in the list of Delves, from the command and for each commit and run on the
+choose page. A file counts as binary by its bytes alone, never by the
+repository's attributes, so the choose page and the Delve opened from it agree;
+where a size could only be had by downloading, the choose page leaves the binary
+files unsaid.
 
 ## 5. Review state
 
