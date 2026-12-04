@@ -7263,7 +7263,6 @@ function forgetMarkedAgain(
 	return ok(undefined);
 }
 
-/** Whether a side of a file is a file of its own, and not a link or a submodule. */
 /** The lines asked for of a file's colours, each that has any with its runs, or why it is plain. */
 function pickColours(colours: FileColours, spans: readonly LineSpan[]): SideColours {
 	if (colours.kind === 'plain') return colours;
@@ -7278,6 +7277,7 @@ function pickColours(colours: FileColours, spans: readonly LineSpan[]): SideColo
 	return { kind: 'coloured', lines: found };
 }
 
+/** Whether a side of a file is a file of its own, and not a link or a submodule. */
 function isPlainFile(version: FileVersion): boolean {
 	const kind = fileModeKind(version.mode);
 	return kind === 'regular' || kind === 'executable';

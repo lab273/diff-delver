@@ -439,6 +439,8 @@ describe('the changes since as a view', () => {
 		const added = { kind: 'added', unit: null } as const;
 		expect(isPutBackLine(file, added)).toBe(true);
 		expect(isPutBackLine({ ...file, kind: 'conflicted' }, added)).toBe(false);
+		// Only the base changed it: its added lines are the main branch's.
+		expect(isPutBackLine({ ...file, kind: 'base-only' }, added)).toBe(false);
 		expect(isPutBackLine({ ...file, putBack: true }, added)).toBe(false);
 		expect(isPutBackLine(file, { kind: 'added', unit: { side: 'new' } })).toBe(false);
 		expect(isPutBackLine(file, { kind: 'deleted', unit: null })).toBe(false);

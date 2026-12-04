@@ -328,7 +328,7 @@ export function isPutBackLine(
 ): boolean {
 	return (
 		!file.putBack &&
-		file.kind !== 'conflicted' &&
+		file.kind === 'author' &&
 		line.kind === 'added' &&
 		(line.unit === null || line.unit === undefined)
 	);

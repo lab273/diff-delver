@@ -782,7 +782,10 @@ stay as they are; what changes is what each part draws:
   them. They are folded under one line that says how, as the line under the bar does ("Changed
   only by the rebase onto main (4 files)", "Changed only by merging main in",
   "Changed only by the commits under the changes"), closed to start with, which
-  opens them. A file the base changed that is in neither version's diff is not
+  opens them. These, and a file the author put back as it was, listed after
+  the sections, are drawn as a part is but read only: coloured, an image as
+  pictures and a binary file by its sizes. A file the base changed that is in
+  neither version's diff is not
   the author's and not the reviewer's, and is not shown.
 - A change to a file's name, mode or kind, and a binary file or an image, is
   shown as it is in the diff, in words or as pictures, earlier against now; its
