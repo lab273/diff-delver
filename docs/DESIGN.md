@@ -824,7 +824,15 @@ anywhere else; the earlier code is read only.
 
 **A thread's change.** Wherever a thread of an earlier review says "Code changed
 since", in the comparison or in the whole diff, **Show the change** draws its
-lines as they were when it was written against what replaced them.
+lines as they were when it was written against what replaced them. A thread on
+lines the change removes is about whether the change still removes them, so it is
+drawn against what now stands there: its lines as they were before the change,
+against the code of the version shown at their place, with what became of them
+("In this version: 1 line no longer removed, 2 still removed."), or, when none is
+removed any more and nothing near them changed, only that. Only when the main
+branch changed those lines is it drawn as the code before the change, then and
+now, saying whether this version still removes them or the main branch has
+removed them itself.
 
 Not in this round: comparing commit by commit, as `git range-diff` does, since only
 a pull request's commits are kept in the store; keeping a mark when the only edit
