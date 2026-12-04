@@ -36,6 +36,14 @@
 		} else if (!tailnet.dialogOpen && dialog.open) dialog.close();
 	});
 
+	const headingWords = $derived(
+		tailnet.state.kind === 'serving'
+			? 'Open on another device'
+			: tailnet.state.kind === 'starting'
+				? STARTING_ON_YOUR_TAILNET
+				: NOT_ON_YOUR_TAILNET
+	);
+
 	const close = (): void => {
 		tailnet.dialogOpen = false;
 	};
@@ -47,25 +55,24 @@
 	oncancel={close}
 	onclose={close}
 >
-	{#if tailnet.state.kind === 'serving'}
-		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>Open on another device</h2>
-		<p>On another device of your tailnet, open this address in a browser:</p>
-		<CopyText
-			text={textToCopy(pageOnTailnet(tailnet.state.address, page.url))}
-			label="Copy the address"
-			copied="Copied. Paste it into a browser on the other device, or type it there."
-		/>
-		<p class="muted">
-			{WHO_CAN_REACH} The other device needs no code: being on your tailnet lets it in.
-		</p>
-	{:else if tailnet.state.kind === 'starting'}
-		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>
-			{STARTING_ON_YOUR_TAILNET}
-		</h2>
-		<p>{ADDRESS_ONCE_SERVING}</p>
-	{:else}
-		<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>{NOT_ON_YOUR_TAILNET}</h2>
-		{#if tailnet.state.kind === 'not-serving'}
+	<!-- One heading, whose words follow the state, so the keyboard stays on it
+	     as a start turns into serving or fails, and what is said under it is
+	     read out when it changes. -->
+	<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>{headingWords}</h2>
+	<div aria-live="polite">
+		{#if tailnet.state.kind === 'serving'}
+			<p>On another device of your tailnet, open this address in a browser:</p>
+			<CopyText
+				text={textToCopy(pageOnTailnet(tailnet.state.address, page.url))}
+				label="Copy the address"
+				copied="Copied. Paste it into a browser on the other device, or type it there."
+			/>
+			<p class="muted">
+				{WHO_CAN_REACH} The other device needs no code: being on your tailnet lets it in.
+			</p>
+		{:else if tailnet.state.kind === 'starting'}
+			<p>{ADDRESS_ONCE_SERVING}</p>
+		{:else if tailnet.state.kind === 'not-serving'}
 			<p>{tailnet.state.reason}</p>
 			<p class="muted">
 				diff delver goes on serving on this computer, and tries again every minute. To stop it
@@ -73,11 +80,11 @@
 			</p>
 		{:else}
 			<p>
-				diff delver is no longer served on your tailnet. To serve it there again, run
+				diff delver is not served on your tailnet. To serve it there, run
 				<code>diff-delver --tailscale</code>.
 			</p>
 		{/if}
-	{/if}
+	</div>
 	<div class="actions">
 		<button type="button" onclick={close}>Close</button>
 	</div>

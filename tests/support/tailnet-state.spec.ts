@@ -58,7 +58,7 @@ test('a page says plainly why diff delver is not on the tailnet, and opens the s
 		await page.route('**/api/tailnet', (route) => route.fulfill({ json: { kind: 'off' } }));
 		await comeBack(page);
 		await expect(dialog).toContainText(
-			'diff delver is no longer served on your tailnet. To serve it there again, run diff-delver --tailscale.'
+			'diff delver is not served on your tailnet. To serve it there, run diff-delver --tailscale.'
 		);
 		// Off, the bar says nothing of the tailnet.
 		await expect(words).toBeHidden();
@@ -123,11 +123,15 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 			'diff delver is starting to serve on your tailnet. This page’s address there shows here once it serves.'
 		);
 		await expect(dialog.getByRole('button', { name: 'Copy the address' })).toHaveCount(0);
+		await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused();
 
 		// Once it serves, the page has asked again on its own: the dialog gives the address.
 		const serving = page.getByRole('dialog', { name: 'Open on another device' });
 		await expect(serving).toContainText('https://', { timeout: 15_000 });
 		await expect(serving.getByRole('button', { name: 'Copy the address' })).toBeVisible();
+		// The keyboard stays on the heading, whose words changed, and what is under it is read out.
+		await expect(serving.getByRole('heading', { name: 'Open on another device' })).toBeFocused();
+		await expect(serving.locator('[aria-live="polite"]')).toContainText('https://');
 		expect((await turning).output).toContain('diff delver is on your tailnet too');
 		await page.keyboard.press('Escape');
 		await expect(bar.getByRole('button', { name: 'On your tailnet', exact: true })).toBeVisible();

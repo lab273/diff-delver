@@ -479,7 +479,8 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 			),
 		turnOff: () => {
 			// At once: a start under way is cut short, and nothing serves once this has its turn.
-			const wasOn = on;
+			// A start the pages and the command already called starting counts as on.
+			const wasOn = on || state.kind === 'starting';
 			on = false;
 			starting?.abort();
 			return inTurn(async (): Promise<TailnetChange> => {

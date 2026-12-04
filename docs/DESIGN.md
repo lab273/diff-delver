@@ -1574,6 +1574,13 @@ off, so the reason is never only in a tooltip. On a phone the header keeps this
 and puts away the build; a Delve's bar puts both away, and its More menu says
 it instead.
 
+While it is starting to serve there, as just after `diff-delver --tailscale`
+or a restart, the same places say "Starting on your tailnet…", and the dialog
+says it is starting instead of giving an address that does not answer yet. The
+page asks again every few seconds while it is starting, for a minute at most,
+so the address appears without a reload; otherwise it asks only when the person
+comes back to the page. Turning it off while it starts counts as turning it off.
+
 ## 10. User journeys
 
 Each journey is a named scenario, written from the reviewer's side. The developer

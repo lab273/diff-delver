@@ -453,7 +453,8 @@ describe('serving on the tailnet through Tailscale', () => {
 		const client = clientOf(daemon);
 		const turning = client.changeTailnet(true);
 		await expect.poll(async () => value(await client.tailnetState())).toEqual({ kind: 'starting' });
-		value(await client.changeTailnet(false));
+		// What was said to be starting is said to have been turned off, not that it was never on.
+		expect(value(await client.changeTailnet(false))).toEqual({ kind: 'off', wasOn: true });
 		expect(value(await turning)).toMatchObject({ kind: 'refused', stillOn: false });
 		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
 
