@@ -42,7 +42,8 @@ describe('withFolders', () => {
 		};
 		const first = await withFolders(known(hung, gone), { check, waitMs: 10 });
 		expect(first.map((r) => r.there)).toEqual([true, false]);
-		const second = await withFolders(known(hung), { check, waitMs: 10 });
+		// A list that waited the whole time already: the next does not wait again.
+		const second = await withFolders(known(hung), { check, waitMs: 60_000 });
 		expect(second.map((r) => r.there)).toEqual([true]);
 		expect(asked).toEqual([hung, gone]);
 

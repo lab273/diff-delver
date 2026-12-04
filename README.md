@@ -166,8 +166,7 @@ offers the same for each repository you have opened a Delve in.
 | `diff-delver open https://github.com/owner/repo/pull/123` | A pull request on GitHub, run in a clone of its repository |
 | `diff-delver choose` | A page to choose from your branches, your commits and, for a repository on GitHub, its open pull requests |
 
-The chooser landed after v0.0.1. To try it, run `npx github:lab273/diff-delver choose`
-in your repository. Pick a branch, then tick two commits to review them and every
+Run `diff-delver choose` in your repository. Pick a branch, then tick two commits to review them and every
 commit between, or review the whole branch at once. Each commit shows its size and
 when it was made. You can see when your copy last fetched and check whether the
 remote has new commits.
