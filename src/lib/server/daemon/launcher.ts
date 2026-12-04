@@ -83,7 +83,8 @@ export type ReadySignal = z.output<typeof ReadySignalSchema>;
 
 export type LaunchError =
 	| { readonly kind: 'StartFailed'; readonly message: ReviewerMessage }
-	| { readonly kind: 'OldDaemonWouldNotStop'; readonly lock: Lock };
+	| { readonly kind: 'OldDaemonWouldNotStop'; readonly lock: Lock }
+	| { readonly kind: 'KeptReplaced'; readonly version: CodeVersion };
 
 export function describeLaunchError(error: LaunchError): ReviewerMessage {
 	switch (error.kind) {
@@ -92,6 +93,10 @@ export function describeLaunchError(error: LaunchError): ReviewerMessage {
 		case 'OldDaemonWouldNotStop':
 			return reviewerMessage(
 				`A different version of diff delver is running (process ${String(error.lock.pid)}) and would not stop. Stop it with diff-delver stop, or end that process, then try again.`
+			);
+		case 'KeptReplaced':
+			return reviewerMessage(
+				`Another diff delver, ${error.version}, kept starting for this data folder while this copy started its own, as when two copies of different versions are run at once. Run one copy of diff delver for the data folder, or stop the other with diff-delver stop, then try again.`
 			);
 	}
 }
@@ -392,7 +397,16 @@ export function describeServiceNotStarted(error: ServiceNotStarted): string {
 	}
 }
 
-/** The daemon of `dataDirectory` that runs `version`, started if need be. */
+/** How many daemons one call starts, or replaces, before it gives up. */
+const MOST_STARTS = 3;
+
+/**
+ * The daemon of `dataDirectory` that runs `version`, started if need be. A
+ * daemon is only ever said to be this call's own, or one it replaced, when it
+ * is: one of another version still running after it has started or replaced
+ * `MOST_STARTS`, as when another copy keeps starting its own, is
+ * `KeptReplaced`.
+ */
 export async function ensureDaemon(
 	dataDirectory: AbsolutePath,
 	version: CodeVersion,
@@ -408,9 +422,16 @@ export async function ensureDaemon(
 	/** The daemon this call started, if it started one. */
 	let spawned: number | undefined;
 	let notice: ReviewerMessage | undefined;
-	for (let attempt = 0; attempt < 3; attempt += 1) {
+	// Up to MOST_STARTS daemons started or replaced, then one more look at what runs.
+	for (let attempt = 0; ; attempt += 1) {
+		const last = attempt === MOST_STARTS;
 		const content = await readLockfile(dataDirectory);
 		if (content.kind === 'lock') {
+			// The daemon this call started said it was ready: it is used, even should it
+			// be slow to answer now.
+			if (last && spawned !== undefined && content.lock.pid === spawned) {
+				return ok({ connection: connectionOf(content.lock), found, notice });
+			}
 			const probe = await probeLock(content.lock);
 			if (probe.kind === 'answering') {
 				if (spawned !== undefined && content.lock.pid === spawned) {
@@ -434,6 +455,9 @@ export async function ensureDaemon(
 						}
 						break;
 				}
+				// Another copy started it after this one replaced or started its own, and
+				// would again: neither is taken for the other.
+				if (last) return err({ kind: 'KeptReplaced', version: probe.version });
 				const why: StopRequest = { by: { kind: 'replacement', version } };
 				if (!(await stopDaemonOf(dataDirectory, content.lock, content.text, why))) {
 					return err({ kind: 'OldDaemonWouldNotStop', lock: content.lock });
@@ -441,6 +465,14 @@ export async function ensureDaemon(
 				found = { kind: 'replaced', version: probe.version, port: content.lock.port };
 				continue;
 			}
+		}
+		if (last) {
+			return err({
+				kind: 'StartFailed',
+				message: reviewerMessage(
+					`diff delver started, but then could not be found in its data folder ${dataDirectory}. Try again; if it keeps happening, look in ${join(dataDirectory, LOG_NAME)} for why.`
+				)
+			});
 		}
 		// None, stale or unreadable: a new daemon replaces it. If another command
 		// started one meanwhile, the new one finds it and stops; it is used instead.
@@ -453,14 +485,6 @@ export async function ensureDaemon(
 		spawned = started.value.pid;
 		notice = started.value.notice;
 	}
-	const content = await readLockfile(dataDirectory);
-	if (content.kind === 'lock') return ok({ connection: connectionOf(content.lock), found, notice });
-	return err({
-		kind: 'StartFailed',
-		message: reviewerMessage(
-			`diff delver started, but then could not be found in its data folder ${dataDirectory}. Try again; if it keeps happening, look in ${join(dataDirectory, LOG_NAME)} for why.`
-		)
-	});
 }
 
 /**

@@ -3,11 +3,14 @@
  * process only when a daemon answers for it, never one a lockfile merely names;
  * finding a daemon of another release uses a newer one as it is and
  * replaces an older one, but never one serving a database this copy is too old
- * for; a daemon the call started itself is used, whatever its version; and a
- * daemon started as a systemd user service, with a stand-in systemd, says when
- * it is ready, or is seen to have ended.
+ * for, nor one another copy keeps starting; a daemon the call started itself
+ * is used, whatever its version; and a daemon started as a systemd user
+ * service, with a stand-in systemd, says when it is ready, or is seen to have
+ * ended.
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { DatabaseSync } from 'node:sqlite';
@@ -107,6 +110,58 @@ describe('finding a daemon of another release', () => {
 		await daemon.stopped;
 		// The test's command cannot start: what matters is that the older daemon was stopped for it.
 		expect(launched.ok ? undefined : launched.error.kind).toBe('StartFailed');
+	});
+});
+
+describe('another copy that keeps starting its own daemon', () => {
+	it('is said so, once this call has replaced it as often as it will, and never taken for this call’s own', async () => {
+		const dataDirectory = await tempDirectory();
+		const lockfile = lockfilePath(dataDirectory);
+		const OLDER = '0.1.0+aaaaaaaaaaaa';
+		let port = 0;
+		/** Each time it is asked to stop, it is back at once under a lockfile of its own. */
+		const relock = async (): Promise<void> => {
+			await writeFile(
+				lockfile,
+				JSON.stringify({
+					port,
+					pid: process.pid,
+					token: randomBytes(32).toString('hex'),
+					version: OLDER,
+					startedAt: Date.UTC(2026, 0, 15, 9, 30)
+				})
+			);
+		};
+		let stops = 0;
+		const other = createServer((request, response) => {
+			response.setHeader('content-type', 'application/json');
+			if (request.method === 'POST' && request.url === '/api/daemon/stop') {
+				stops += 1;
+				void relock().then(() => {
+					response.end(JSON.stringify({ stopping: true }));
+				});
+				return;
+			}
+			response.end(JSON.stringify({ version: OLDER, pid: process.pid }));
+		});
+		await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
+		onTestFinished(() => {
+			other.close();
+		});
+		const address = other.address();
+		if (address === null || typeof address === 'string') throw new Error('no port');
+		port = address.port;
+		await relock();
+		// Were it to start a daemon of its own, this command could not.
+		const nowhere = join(await tempDirectory(), 'no-such-command.js');
+		const launched = await ensureDaemon(dataDirectory, version('0.2.0+bbbbbbbbbbbb'), nowhere);
+		expect(launched).toEqual({ ok: false, error: { kind: 'KeptReplaced', version: OLDER } });
+		expect(stops).toBe(3);
+		if (!launched.ok) {
+			expect(describeLaunchError(launched.error)).toMatch(
+				/^Another diff delver, 0\.1\.0\+aaaaaaaaaaaa, kept starting for this data folder/
+			);
+		}
 	});
 });
 
