@@ -23,7 +23,7 @@
 	import type { BlockState, LineColours, OpenLine, Viewer } from './viewer.svelte.ts';
 	import { hiddenCount, nextStep } from './viewer.svelte.ts';
 	import { drawLine } from './draw-line.ts';
-	import { wholeHunkHidden } from './white-space-notice.ts';
+	import { isPutBackDrawn, wholeHunkHidden } from './white-space-notice.ts';
 	import { tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { chunksOf } from '#lib/core/viewer/chunks.ts';
@@ -169,7 +169,7 @@
 	);
 	/** In the changes since a review: whether a line is one put back as it was, with nothing to tick. */
 	function isAsBefore(line: ShownLineView): boolean {
-		return line.kind === 'added' && line.home.kind === 'here' && line.home.nothingToTick === true;
+		return isPutBackDrawn(line);
 	}
 	const hasAsBefore = $derived(
 		blocks.some((b) => b.kind === 'hunk' && b.lines.some((l) => isAsBefore(l)))

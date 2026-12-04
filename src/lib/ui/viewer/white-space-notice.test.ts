@@ -20,7 +20,20 @@ function text(value: string): LineText {
 
 const IGNORED: GroupKeyView = { kind: 'ignored' };
 
-type Home = 'here' | 'elsewhere';
+/** Where a line is at home: the part's change, another group's, or, in the changes since, no change of this version. */
+type Home = 'here' | 'elsewhere' | 'put-back' | 'other';
+
+function homeOf(home: Home): Extract<ShownLineView, { kind: 'added' }>['home'] {
+	switch (home) {
+		case 'here':
+			return { kind: 'here', fresh: false };
+		case 'elsewhere':
+			return { kind: 'elsewhere', group: IGNORED, step: null };
+		case 'put-back':
+		case 'other':
+			return { kind: 'here', fresh: false, nothingToTick: home };
+	}
+}
 
 function removed(n: number, value: string, home: Home = 'here'): ShownLineView {
 	return {
@@ -28,10 +41,7 @@ function removed(n: number, value: string, home: Home = 'here'): ShownLineView {
 		old: lineNumberOf(n),
 		text: text(value),
 		noNewlineAtEnd: false,
-		home:
-			home === 'here'
-				? { kind: 'here', fresh: false }
-				: { kind: 'elsewhere', group: IGNORED, step: null }
+		home: homeOf(home)
 	};
 }
 
@@ -41,10 +51,7 @@ function added(n: number, value: string, home: Home = 'here'): ShownLineView {
 		new: lineNumberOf(n),
 		text: text(value),
 		noNewlineAtEnd: false,
-		home:
-			home === 'here'
-				? { kind: 'here', fresh: false }
-				: { kind: 'elsewhere', group: IGNORED, step: null }
+		home: homeOf(home)
 	};
 }
 
@@ -91,5 +98,21 @@ describe('counting the white-space changes a part hides', () => {
 		const hunk = drawn([removed(2, 'b'), added(2, '  b'), added(3, 'new')]);
 		expect(hiddenIn(hunk)).toBe(2);
 		expect(wholeHunkHidden(hunk)).toBeUndefined();
+	});
+
+	it('never counts a line that is no change of this version, nor folds away a line marked “=”', () => {
+		// In the changes since: the author's earlier code and the line put back, differing only in white space.
+		const putBack = [removed(2, '\tb', 'other'), added(2, 'b', 'put-back')];
+		const alone = drawn(putBack);
+		expect(hiddenIn(alone)).toBe(0);
+		expect(wholeHunkHidden(alone)).toBeUndefined();
+		// Beside one of this version's own white-space changes, the hunk is drawn, so the "=" is seen.
+		const beside = drawn([...putBack, removed(3, '\tc', 'other'), added(3, '  c')]);
+		expect(beside.every((d) => d.kind === 'quiet')).toBe(true);
+		expect(hiddenIn(beside)).toBe(1);
+		expect(wholeHunkHidden(beside)).toBeUndefined();
+		// The author's earlier code paired with a change of this version folds as before, counting that change.
+		const own = drawn([removed(3, '\tc', 'other'), added(3, '  c')]);
+		expect(wholeHunkHidden(own)).toBe(1);
 	});
 });

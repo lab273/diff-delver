@@ -800,8 +800,8 @@ const LineHomeSchema = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('here'),
 		fresh: z.boolean(),
-		/** In the changes since a review: a line put back as it was, with nothing to tick. */
-		nothingToTick: z.literal(true).optional()
+		/** In the changes since a review: a line that is no change of this version, put back as it was or other. */
+		nothingToTick: z.enum(['put-back', 'other']).optional()
 	}),
 	z.object({ kind: z.literal('elsewhere'), group: GroupKeySchema, step: orderStep.nullable() })
 ]);

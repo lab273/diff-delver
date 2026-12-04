@@ -221,10 +221,13 @@ export function sincePartBlocks(
 	const homeOf = (line: Exclude<SinceLine, { kind: 'context' }>): LineHome => {
 		const unit = line.unit;
 		if (unit === undefined) {
+			if (unticked.kind !== 'here') return unticked;
 			// The author's earlier code, or the main branch's lines in a file compared head to head: no mark.
-			if (unticked.kind !== 'here' || !isPutBackLine(since.file, line)) return unticked;
+			if (!isPutBackLine(since.file, line)) {
+				return { kind: 'here', fresh: false, nothingToTick: 'other' };
+			}
 			nothingToTick += 1;
-			return { kind: 'here', fresh: false, nothingToTick: true };
+			return { kind: 'here', fresh: false, nothingToTick: 'put-back' };
 		}
 		const at = (unit.side === 'old' ? old : now).get(unit.line);
 		if (at === undefined || placeId(at) === wanted) {

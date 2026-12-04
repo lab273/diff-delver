@@ -270,6 +270,48 @@ test('marks a line put back as it was when its change since is only white space,
 	}
 });
 
+test('never folds away a line put back when the rest of its hunk is white space only, hidden', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? '\tline 2' : i === 3 ? '\tline 3' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: line 2 put back as it was and line 3 indented otherwise, each differing
+		// from version 1 only in white space, so the hunk is white space alone.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 3 ? '  line 3' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		await page.keyboard.press('w');
+		const long = page.getByRole('article', { name: 'src/long.ts' });
+		await expect(long).toContainText('The line marked “=” is put back as it was');
+		// The hunk is drawn, so the line the part speaks of is seen, and only line 3 counts as hidden.
+		await expect(long).not.toContainText('Only white space changed here');
+		await expect(
+			long.getByTitle('Put back as it was before these changes: nothing to tick')
+		).toHaveCount(1);
+		await expect(long).toContainText('1 change here only changes white space');
+	} finally {
+		await world.close();
+	}
+});
+
 test('draws the main branch’s lines in a part compared head to head unmarked', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {

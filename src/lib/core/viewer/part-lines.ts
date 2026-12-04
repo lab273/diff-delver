@@ -44,14 +44,19 @@ export interface LineSpan {
 	readonly last: LineNumber;
 }
 
+/** Why a line drawn as a part's own has nothing to tick (`LineHome`). */
+export type NothingToTick = 'put-back' | 'other';
+
 /** Where a changed line of the part belongs. */
 export type LineHome =
 	/**
 	 * One of this part's own changes. In the changes since a review (DESIGN
-	 * 6.5), `nothingToTick` marks an added line that is no change of the
-	 * current version, as one the author put back as it was on the main branch.
+	 * 6.5), `nothingToTick` marks a line drawn as the part's that is no change
+	 * of the current version: `put-back`, an added line the author put back as
+	 * it was on the main branch, marked "="; `other`, the author's earlier
+	 * code, or the main branch's lines in a file compared head to head.
 	 */
-	| { readonly kind: 'here'; readonly fresh: boolean; readonly nothingToTick?: true }
+	| { readonly kind: 'here'; readonly fresh: boolean; readonly nothingToTick?: NothingToTick }
 	/** A change read in another place, another group or another step of this one, shown muted. */
 	| { readonly kind: 'elsewhere'; readonly group: GroupKey; readonly step: OrderStep | undefined };
 

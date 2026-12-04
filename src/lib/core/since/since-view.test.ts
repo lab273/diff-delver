@@ -380,7 +380,7 @@ describe('the changes since as a view', () => {
 										[
 											l.line.text,
 											l.home.kind,
-											l.home.kind === 'here' && l.home.nothingToTick === true
+											l.home.kind === 'here' && l.home.nothingToTick === 'put-back'
 										]
 									]
 						)
@@ -470,7 +470,7 @@ describe('the changes since as a view', () => {
 									[
 										l.line.text,
 										l.home.kind,
-										l.home.kind === 'here' && l.home.nothingToTick === true
+										l.home.kind === 'here' && l.home.nothingToTick === 'put-back'
 									]
 								]
 					)
