@@ -10,7 +10,8 @@
  * while the page still shows the diff and version it was asked for, so a slow
  * answer never puts an out-of-date notice over a newer version. A check whose
  * answer has not come after `CHECK_GIVES_UP_AFTER` is no longer under way, so a
- * request that never returns cannot stop the checks that follow.
+ * request that never returns cannot stop the checks that follow; when no later
+ * check has begun, the page is told, so it stops saying it is checking.
  */
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -56,8 +57,12 @@ export class ChangeChecks {
 		this.#timer = timer;
 	}
 
-	/** Starts a check of what is shown; in the background, only when none is under way. */
-	start(shown: Shown, background: boolean): CheckTicket | undefined {
+	/**
+	 * Starts a check of what is shown; in the background, only when none is
+	 * under way. `gaveUp` runs if its answer has not come in time and no later
+	 * check has begun; the answer, should it come after all, is still taken.
+	 */
+	start(shown: Shown, background: boolean, gaveUp?: () => void): CheckTicket | undefined {
 		if (background && this.#underWay.size > 0) return undefined;
 		const ticket: CheckTicket = { shown };
 		this.#latest = ticket;
@@ -65,6 +70,7 @@ export class ChangeChecks {
 			ticket,
 			this.#timer.after(CHECK_GIVES_UP_AFTER, () => {
 				this.#underWay.delete(ticket);
+				if (ticket === this.#latest) gaveUp?.();
 			})
 		);
 		return ticket;

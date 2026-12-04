@@ -71,4 +71,31 @@ describe('the checks a diff page makes', () => {
 		// A check that answers in time leaves no timer set.
 		expect(timer.set).toBe(0);
 	});
+
+	it('says when a check it started gave up, unless a later one has begun', () => {
+		const timer = new HandTimer();
+		const checks = new ChangeChecks(timer);
+		const gaveUp: string[] = [];
+		const lost = checks.start(first, false, () => gaveUp.push('first'));
+		if (lost === undefined) throw new Error('not started');
+		timer.fire();
+		expect(gaveUp).toEqual(['first']);
+		// Its answer, should it come at last, is still the latest.
+		expect(checks.finish(lost, first)).toBe(true);
+
+		// One that a later check has overtaken gives up without a word.
+		checks.start(first, false, () => gaveUp.push('overtaken'));
+		const later = checks.start(second, false);
+		if (later === undefined) throw new Error('not started');
+		timer.fire();
+		expect(gaveUp).toEqual(['first']);
+		expect(checks.finish(later, second)).toBe(true);
+
+		// One answered in time never gives up.
+		const answered = checks.start(second, false, () => gaveUp.push('answered'));
+		if (answered === undefined) throw new Error('not started');
+		expect(checks.finish(answered, second)).toBe(true);
+		timer.fire();
+		expect(gaveUp).toEqual(['first']);
+	});
 });

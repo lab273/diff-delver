@@ -161,6 +161,9 @@
 	const UPDATED_HEADING = 'updated-heading';
 
 	const checks = new ChangeChecks();
+	/** Why a check the page waits on ended without an answer. */
+	const NO_ANSWER =
+		'diff delver did not answer within a minute. It looks again by itself, and when you come back to this page.';
 
 	function shown(): Shown {
 		return { id: data.id, version: data.loaded.ok ? data.loaded.value.summary.version : undefined };
@@ -176,7 +179,19 @@
 	async function checkForChanges(quietly = false): Promise<void> {
 		// As of a finished review the page shows the past: nothing is checked, GitHub included.
 		if (data.requestedReview !== null) return;
-		const ticket = checks.start(shown(), quietly);
+		const asked = shown();
+		// One the page waits on says so when no answer comes; one in the background keeps what is shown.
+		const ticket = checks.start(
+			asked,
+			quietly,
+			quietly
+				? undefined
+				: () => {
+						if (asked.id === shown().id && asked.version === shown().version) {
+							check = { kind: 'failed', message: NO_ANSWER };
+						}
+					}
+		);
 		if (ticket === undefined) return;
 		const checked = await pageClient().checkForChanges(ticket.shown.id, ticket.shown.version);
 		if (!checks.finish(ticket, shown())) return;
