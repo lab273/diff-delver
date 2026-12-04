@@ -1,6 +1,7 @@
 /**
  * The production build, for the integration tests that run the real command
- * and its daemon (`build/cli/diff-delver.js` and `build/handler.js`). It is made
+ * and its daemon (`build/cli/diff-delver.js`, its highlighting worker beside it,
+ * and `build/handler.js`). It is made
  * again only when something it is built from is newer than it: `pnpm verify`
  * builds before the tests, so there it is never made twice.
  */
@@ -26,7 +27,11 @@ const INPUTS = [
 
 /** The files the tests need from the build. */
 export const BUILT_COMMAND = join(ROOT, 'bin', 'diff-delver.js');
-const OUTPUTS = [join(ROOT, 'build', 'cli', 'diff-delver.js'), join(ROOT, 'build', 'handler.js')];
+const OUTPUTS = [
+	join(ROOT, 'build', 'cli', 'diff-delver.js'),
+	join(ROOT, 'build', 'cli', 'highlight-worker.js'),
+	join(ROOT, 'build', 'handler.js')
+];
 
 function newest(path: string): number {
 	const stat = statSync(path, { throwIfNoEntry: false });

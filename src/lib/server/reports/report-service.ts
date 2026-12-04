@@ -96,6 +96,7 @@ import {
 	type FileColours,
 	type PlainReason
 } from '#lib/server/highlight/file-colours.ts';
+import { ColourWorker } from '#lib/server/highlight/colour-worker.ts';
 import { DEFAULT_SETTINGS, type SettingChange, type ViewSettings } from '#lib/core/settings.ts';
 import { readSettings, writeSetting } from '../db/tables/settings.ts';
 import { initialState, type AssignmentState } from '#lib/core/diff/state.ts';
@@ -1962,6 +1963,8 @@ export class ReportService {
 	readonly #logged = new Set<string>();
 	/** Files' colours, kept by blob and language for the daemon's life. */
 	readonly #colours: ColourCache;
+	/** The thread that colours them, off the daemon's own (`colour-worker.ts`). */
+	readonly #colourWorker: ColourWorker;
 	/** What each Delve takes on disk, measured in the background (`measureDiskUsage`). */
 	readonly #disk: DiskUsage;
 	/**
@@ -2031,7 +2034,8 @@ export class ReportService {
 			((line) => {
 				console.error(line);
 			});
-		this.#colours = new ColourCache(this.#log);
+		this.#colourWorker = new ColourWorker(this.#log);
+		this.#colours = new ColourCache(this.#colourWorker.colour, this.#log);
 		this.#disk = new DiskUsage(db, options.dataDirectory, options.clock, this.#log);
 	}
 
@@ -2049,6 +2053,8 @@ export class ReportService {
 		// Every wait ends first, and none touches the database again.
 		this.#closing = true;
 		for (const id of [...this.#waiters.keys()]) this.#wake(id);
+		// What it is colouring is answered as not coloured, and the thread ends.
+		void this.#colourWorker.close();
 		this.#db.close();
 	}
 

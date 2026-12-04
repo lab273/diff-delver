@@ -8,7 +8,10 @@
  * comment or a template string is coloured as such even when the lines that
  * open it are not shown. The work is done a slice of lines at a time, with the
  * grammar's state carried from one slice to the next (which gives exactly the
- * colours of one pass), and the daemon answers other requests between slices.
+ * colours of one pass), and other files are coloured between slices. It runs
+ * in the daemon's highlighting worker (`highlight-worker.ts`), off the
+ * daemon's own thread, since preparing a grammar the first time is one
+ * synchronous step that slicing cannot split; the tests run it in their own.
  *
  * Colours never depend on time or on what was coloured before (docs/DEVELOPING.md,
  * "Journeys are deterministic"): Shiki's limit on how long a line may take is

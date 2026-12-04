@@ -60,7 +60,11 @@ export const RUN_COMMAND = `npx ${LATEST_TARBALL_URL}`;
 const CONTENTS = ['bin', 'build', 'LICENSE', 'README.md'] as const;
 
 /** The build's files the command needs; their absence means there is no build. */
-const BUILT = [join('build', 'cli', 'diff-delver.js'), join('build', 'handler.js')];
+const BUILT = [
+	join('build', 'cli', 'diff-delver.js'),
+	join('build', 'cli', 'highlight-worker.js'),
+	join('build', 'handler.js')
+];
 
 export type PackageError =
 	| { readonly kind: 'NoBuild'; readonly missing: string }

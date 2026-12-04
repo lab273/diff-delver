@@ -1,5 +1,6 @@
 /**
- * The build of the `diff-delver` command (`build/cli/diff-delver.js`), made
+ * The build of the `diff-delver` command (`build/cli/diff-delver.js`), and of
+ * its daemon's highlighting worker beside it (`build/cli/highlight-worker.js`), made
  * after the app's (`vite build`, which empties `build/` first). Everything the
  * command runs is bundled, so it needs no TypeScript at run time: Node does not
  * strip types from files under node_modules, which is where `npx` or `pnpm
@@ -153,15 +154,23 @@ export default defineConfig({
 		__DIFF_DELVER_WORKTREE__: JSON.stringify(worktreeFolder())
 	},
 	build: {
-		ssr: 'src/lib/server/cli/run.ts',
+		ssr: true,
 		outDir: 'build/cli',
 		emptyOutDir: true,
 		target: 'node26',
 		minify: false,
 		sourcemap: true,
 		rolldownOptions: {
+			// The command, and the daemon's highlighting worker, which runs in a thread
+			// of its own and alone holds Shiki and its grammars (`highlight-worker.ts`).
+			// The daemon finds it beside itself (`HIGHLIGHT_WORKER`), so what the two
+			// share goes in chunks beside them too, never in a folder of their own.
+			input: {
+				'diff-delver': 'src/lib/server/cli/run.ts',
+				'highlight-worker': 'src/lib/server/highlight/highlight-worker.ts'
+			},
 			external: ['#build/handler.js'],
-			output: { entryFileNames: 'diff-delver.js', format: 'es' }
+			output: { entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js', format: 'es' }
 		}
 	},
 	ssr: { noExternal: true, target: 'node' }

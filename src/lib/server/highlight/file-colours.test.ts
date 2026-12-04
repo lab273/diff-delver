@@ -12,7 +12,10 @@ import { TOKEN_KINDS, type ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { ColourCache, PackedColours } from './file-colours.ts';
+import type { Language } from '#lib/core/highlight/language.ts';
+import { ColourCache } from './file-colours.ts';
+import { colourLines } from './highlighter.ts';
+import { PackedColours } from './packed-colours.ts';
 
 function unwrap<T>(result: { ok: true; value: T } | { ok: false }): T {
 	if (!result.ok) throw new Error('not valid');
@@ -22,6 +25,9 @@ function unwrap<T>(result: { ok: true; value: T } | { ok: false }): T {
 const blob = (n: number): BlobId => unwrap(parseBlobId(n.toString(16).padStart(40, '0')));
 const bytes = (n: number): ByteSize => unwrap(parseByteSize(n));
 const line = (text: string): LineText => unwrap(parseLineText(text));
+/** Colouring in this thread, as the worker does in its own. */
+const colour = async (lines: readonly LineText[], language: Language): Promise<PackedColours> =>
+	PackedColours.of(await colourLines(lines, language));
 
 const run = fc.record({
 	start: fc.integer({ min: 0, max: LONGEST_LINE_TO_COLOUR }).map(characterCount),
@@ -33,7 +39,7 @@ describe('packed colours', () => {
 	it('give back every line’s runs as they were, in four bytes a run and four a line', () => {
 		fc.assert(
 			fc.property(fc.array(fc.array(run, { maxLength: 8 }), { maxLength: 40 }), (lines) => {
-				const packed = new PackedColours(lines);
+				const packed = PackedColours.of(lines);
 				expect(packed.lineCount).toBe(lines.length);
 				for (const [i, runs] of lines.entries()) {
 					expect(packed.line(lineNumberOf(i + 1))).toEqual(runs);
@@ -51,7 +57,7 @@ describe('packed colours', () => {
 			length: characterCount(1),
 			kind: 'string'
 		};
-		expect(() => new PackedColours([[far]])).toThrow(RangeError);
+		expect(() => PackedColours.of([[far]])).toThrow(RangeError);
 	});
 });
 
@@ -61,14 +67,14 @@ describe('the colour cache', () => {
 
 	it('keeps no more than its ceiling, letting the files coloured longest ago go first', async () => {
 		const sizes: number[] = [];
-		const probe = new ColourCache(() => undefined);
+		const probe = new ColourCache(colour, () => undefined);
 		const first = await probe.colours(blob(1), 'typescript', bytes(2_000), file(1));
 		if (first.kind !== 'coloured') throw new Error('not coloured');
 		const one = probe.bytesKept;
 		// Its colours, and a little for keeping the file at all.
 		expect(one).toBeGreaterThan(first.lines.bytes);
 		// Room for three files of this size.
-		const cache = new ColourCache(() => undefined, one * 3 + one / 2);
+		const cache = new ColourCache(colour, () => undefined, one * 3 + one / 2);
 		const kept = [];
 		for (let n = 1; n <= 6; n += 1) {
 			kept.push(cache.colours(blob(n), 'typescript', bytes(2_000), file(n)));
@@ -83,7 +89,7 @@ describe('the colour cache', () => {
 	});
 
 	it('keeps a file larger than its ceiling only until the next one is done', async () => {
-		const cache = new ColourCache(() => undefined, 1);
+		const cache = new ColourCache(colour, () => undefined, 1);
 		await cache.colours(blob(1), 'typescript', bytes(2_000), file(1));
 		const single = cache.bytesKept;
 		expect(single).toBeGreaterThan(1);
