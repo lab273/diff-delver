@@ -12,7 +12,10 @@
  * The line is built with `textContent` rather than a template, so no white
  * space of the template's own can slip into code drawn with its white space kept.
  * It is drawn again only when what it shows changed, so marking a search's
- * matches costs a comparison on every line that has none.
+ * matches costs a comparison on every line that has none. Drawing it again
+ * keeps its text, so an end of the reader's selection in it is put back at
+ * the same character (`keepingSelection`): colours that come while they are
+ * selecting code, or a search marked meanwhile, leave the selection as it was.
  */
 import type { Action } from 'svelte/action';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
@@ -83,6 +86,62 @@ function sameMarks(a: readonly Mark[] | undefined, b: readonly Mark[] | undefine
 	});
 }
 
+/** A point in the page, as a selection's ends are given. */
+interface Point {
+	readonly node: Node;
+	readonly offset: number;
+}
+
+/** The number of characters of `line`'s text before a point in it. */
+function offsetIn(line: Node, point: Point): number {
+	const range = document.createRange();
+	range.setStart(line, 0);
+	range.setEnd(point.node, point.offset);
+	return range.toString().length;
+}
+
+/** The point `offset` characters into `line`'s text. */
+function pointAt(line: Node, offset: number): Point {
+	const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+	let left = offset;
+	for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+		const length = text.textContent?.length ?? 0;
+		if (left <= length) return { node: text, offset: left };
+		left -= length;
+	}
+	return { node: line, offset: line.childNodes.length };
+}
+
+/**
+ * Draws `line`'s children again with `redraw`, which keeps its text, and puts
+ * an end of the selection that was in it back at the same character, where
+ * the browser would otherwise move it to the start of the line. Only a line
+ * the selection starts or ends in costs more than one look at the selection.
+ */
+function keepingSelection(line: HTMLElement, redraw: () => void): void {
+	const selection = document.getSelection();
+	const anchor = selection?.anchorNode ?? null;
+	const focus = selection?.focusNode ?? null;
+	if (selection === null || anchor === null || focus === null) {
+		redraw();
+		return;
+	}
+	const anchorHere = line.contains(anchor);
+	const focusHere = line.contains(focus);
+	if (!anchorHere && !focusHere) {
+		redraw();
+		return;
+	}
+	const anchorPoint: Point = { node: anchor, offset: selection.anchorOffset };
+	const focusPoint: Point = { node: focus, offset: selection.focusOffset };
+	const anchorOffset = anchorHere ? offsetIn(line, anchorPoint) : undefined;
+	const focusOffset = focusHere ? offsetIn(line, focusPoint) : undefined;
+	redraw();
+	const from = anchorOffset === undefined ? anchorPoint : pointAt(line, anchorOffset);
+	const to = focusOffset === undefined ? focusPoint : pointAt(line, focusOffset);
+	selection.setBaseAndExtent(from.node, from.offset, to.node, to.offset);
+}
+
 export const drawLine: Action<HTMLElement, DrawnLine> = (node, line) => {
 	let shown: DrawnLine | undefined;
 	const draw = (drawn: DrawnLine): void => {
@@ -98,7 +157,9 @@ export const drawLine: Action<HTMLElement, DrawnLine> = (node, line) => {
 		shown = drawn;
 		const pieces = linePieces(drawn.text, drawn.changed, drawn.runs);
 		const runs = markedRuns(withMarks(pieces, drawn.marks ?? [], LINE_PIECE_SHAPE));
-		node.replaceChildren(...runs.flatMap((run) => markedNodes(run.pieces.map(nodeOf), run.mark)));
+		keepingSelection(node, () => {
+			node.replaceChildren(...runs.flatMap((run) => markedNodes(run.pieces.map(nodeOf), run.mark)));
+		});
 	};
 	draw(line);
 	return { update: draw };
@@ -126,15 +187,17 @@ export const drawPlainLine: Action<HTMLElement, PlainLine> = (node, line) => {
 		}
 		shown = drawn;
 		const marks = drawn.marks ?? [];
-		if (marks.length === 0) {
-			node.textContent = visibleText(drawn.text);
-			return;
-		}
-		node.replaceChildren(
-			...markedText(drawn.text, marks).flatMap(({ text, mark }) =>
-				markedNodes([document.createTextNode(visibleText(text))], mark)
-			)
-		);
+		keepingSelection(node, () => {
+			if (marks.length === 0) {
+				node.textContent = visibleText(drawn.text);
+				return;
+			}
+			node.replaceChildren(
+				...markedText(drawn.text, marks).flatMap(({ text, mark }) =>
+					markedNodes([document.createTextNode(visibleText(text))], mark)
+				)
+			);
+		});
 	};
 	draw(line);
 	return { update: draw };

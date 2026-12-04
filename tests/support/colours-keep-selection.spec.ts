@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test';
+import { makeJourneyWorld } from './journey-world.ts';
+
+// A part's colours may come while the reader is selecting its code. Drawing the
+// lines again in colour must leave what they selected selected.
+test('colours that come while code is being selected leave the selection as it was', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const release = Promise.withResolvers<undefined>();
+		let held = 0;
+		await page.route('**/api/diffs/*/colours?*', async (route) => {
+			held += 1;
+			await release.promise;
+			await route.continue();
+		});
+		const repo = await world.repository('reading');
+		await page.goto((await world.command([], repo)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const lexer = page.getByRole('article', { name: 'src/lexer.ts' });
+		const code = (line: number) =>
+			lexer
+				.locator('tr', {
+					has: page.getByRole('button', {
+						name: `Comment on, flag or ask about line ${String(line)}, after`,
+						exact: true
+					})
+				})
+				.locator('td.code');
+		await expect(code(11)).toBeVisible();
+		await expect.poll(() => held).toBeGreaterThan(0);
+		await expect(lexer.locator('td.code [class^="code-"]')).toHaveCount(0);
+
+		// The reader drags over three lines, and is still holding the button when the colours come.
+		const start = await code(9).boundingBox();
+		const end = await code(11).boundingBox();
+		if (start === null || end === null) throw new Error('The lines must be drawn');
+		await page.mouse.move(start.x + 40, start.y + start.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(end.x + 120, end.y + end.height / 2, { steps: 5 });
+		const selected = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+		const before = await selected();
+		expect(before).toContain('Words are split on white space.');
+
+		release.resolve(undefined);
+		await expect(lexer.locator('td.code [class^="code-"]').first()).toBeAttached();
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		expect(await selected()).toBe(before);
+		// The drag goes on from where it started.
+		const middle = await code(10).boundingBox();
+		if (middle === null) throw new Error('The line must be drawn');
+		await page.mouse.move(middle.x + 120, middle.y + middle.height / 2, { steps: 5 });
+		const shorter = await selected();
+		expect(shorter.length).toBeLessThan(before.length);
+		expect(before.startsWith(shorter.slice(0, 20))).toBe(true);
+		await page.mouse.up();
+		expect(await selected()).toBe(shorter);
+	} finally {
+		await world.close();
+	}
+});

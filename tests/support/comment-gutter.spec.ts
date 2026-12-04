@@ -438,8 +438,6 @@ test('a click on a line puts the keyboard there, and leaves text being selected 
 		await expect(number(lexer, 12, 'before')).toBeFocused();
 
 		// A drag that selects text keeps its selection, and the keyboard stays where it was.
-		// Once the lines' colours have come, which draw them again and would put a selection away.
-		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 		const start = await code(lexer, 9, 'after').boundingBox();
 		const end = await code(lexer, 11, 'after').boundingBox();
 		if (start === null || end === null) throw new Error('The lines must be drawn');
