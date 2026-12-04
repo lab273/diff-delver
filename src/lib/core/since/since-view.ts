@@ -300,32 +300,51 @@ export function filesApart<F extends FileApart<unknown>>(
 	};
 }
 
+/** What a part, or a file shown apart, compared head to head says of itself. */
+export const HEAD_TO_HEAD_NOTE: ReviewerMessage = reviewerMessage(
+	'Compared as it was and is: the rebase changed lines close to the author’s.'
+);
+
 /**
  * What a file shown apart with nothing to tick says of itself: put back as it
- * was; or, for a file still in the current version's diff, that the lines it
- * adds since are put back as they were, each marked "=" where its lines are
- * drawn; or, when it adds none, that nothing of it is a change of this version.
+ * was; for a file compared head to head because the rebase changed lines
+ * close to the author's, that, as a part says it, since its lines changed
+ * since are the rebase's and none is put back; for a file still in the
+ * current version's diff, that the lines it adds since are put back as they
+ * were, each marked "=" where its lines are drawn, in a part's words
+ * (`nothingToTickNote`); or, when it adds none, that nothing of it is a
+ * change of this version.
  */
 export function apartNote(file: FileApart<unknown>): ReviewerMessage {
 	if (file.putBack)
 		return reviewerMessage('Put back as it was before these changes: nothing to tick.');
+	if (file.kind === 'conflicted')
+		return reviewerMessage(`${HEAD_TO_HEAD_NOTE} None of it is a change of this version to tick.`);
 	if (file.added === 0) return reviewerMessage('No change of this version to tick.');
-	return reviewerMessage(
-		file.added === 1
-			? 'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
-			: `Its ${String(file.added)} lines changed since, marked “=”, are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`
-	);
+	return nothingToTickNote(file.added);
+}
+
+/**
+ * Whether a line of a file shown apart is marked "=", put back as it was:
+ * an added line that is no change of this version, in a file still in its
+ * diff that the rebase did not compare head to head (`apartNote`).
+ */
+export function isPutBackLine(
+	file: FileApart<unknown>,
+	line: { readonly kind: 'added' | 'deleted' | 'context'; readonly unit?: unknown }
+): boolean {
+	return !file.putBack && file.kind !== 'conflicted' && line.kind === 'added' && line.unit === null;
 }
 
 /**
  * What a part says of the lines it draws that are put back as they were, with
- * nothing to tick (`SincePart.nothingToTick`).
+ * nothing to tick (`SincePart.nothingToTick`), and a file shown apart of its own.
  */
 export function nothingToTickNote(count: number): ReviewerMessage {
 	return reviewerMessage(
 		count === 1
-			? 'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
-			: `The ${String(count)} lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`
+			? 'The line marked “=” is put back as it was before these changes, so there is nothing to tick.'
+			: `The ${String(count)} lines marked “=” are put back as they were before these changes, so there is nothing to tick.`
 	);
 }
 

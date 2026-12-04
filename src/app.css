@@ -501,6 +501,17 @@ a.chip:hover {
 	color: var(--color-attention);
 }
 
+/* The "=" mark on a line put back as it was before these changes, in the changes since (`AsBefore.svelte`). */
+.as-before {
+	font-family: var(--font-body);
+	font-size: var(--size-small);
+	padding: 0 var(--space-4);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-round);
+	color: var(--color-muted);
+	line-height: 1rem;
+}
+
 kbd {
 	padding: 0 var(--space-4);
 	border: 1px solid var(--color-border);

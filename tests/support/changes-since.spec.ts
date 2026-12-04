@@ -210,7 +210,7 @@ test('marks a line put back as it was at the line, with nothing to tick', async 
 		await page.keyboard.press('C');
 		const long = page.getByRole('article', { name: 'src/long.ts' });
 		await expect(long).toContainText(
-			'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			'The line marked “=” is put back as it was before these changes, so there is nothing to tick.'
 		);
 		// Marked at the line, and only there: the earlier code it replaced is not.
 		await expect(
@@ -301,7 +301,7 @@ test('lists a file whose only change since is a line put back, with that line', 
 		await expect(page.getByRole('article', { name: 'src/long.ts' })).toHaveCount(0);
 		const apart = page.getByRole('region', { name: 'Changed since, with nothing to tick' });
 		await expect(apart).toContainText(
-			'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			'The line marked “=” is put back as it was before these changes, so there is nothing to tick.'
 		);
 		await apart.getByRole('button', { name: /^src\/long\.ts/ }).click();
 		const lines = apart.getByRole('table', { name: 'Lines of src/long.ts, as it was and is now' });

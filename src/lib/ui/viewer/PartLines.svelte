@@ -58,6 +58,7 @@
 	import EarlierThread from './EarlierThread.svelte';
 	import AgentRequest from './AgentRequest.svelte';
 	import AskBox from './AskBox.svelte';
+	import AsBefore from './AsBefore.svelte';
 	import type { Said } from './said.ts';
 	import type { AskDraft, Comments, Writing } from './comments.svelte.ts';
 	import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -1119,14 +1120,6 @@
 	{/if}
 {/snippet}
 
-{#snippet asBefore()}
-	<span class="as-before" title="Put back as it was before these changes: nothing to tick">
-		<span aria-hidden="true">=</span><span class="visually-hidden">
-			As before: put back as it was before these changes, nothing to tick
-		</span>
-	</span>
-{/snippet}
-
 {#snippet row(line: ShownLineView)}
 	<tr
 		class={line.kind}
@@ -1142,7 +1135,7 @@
 			<td class="badge">
 				{#if isFresh(line)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{:else if isAsBefore(line)}{@render asBefore()}{/if}
+					</span>{:else if isAsBefore(line)}<AsBefore />{/if}
 			</td>
 		{/if}
 		<td class="marker">
@@ -1192,7 +1185,7 @@
 			<td class="badge">
 				{#if isFresh(removed) || isFresh(added)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{:else if isAsBefore(added)}{@render asBefore()}{/if}
+					</span>{:else if isAsBefore(added)}<AsBefore />{/if}
 			</td>
 		{/if}
 		<td class="marker"><span class="visually-hidden">White space changed</span></td>
@@ -1291,7 +1284,7 @@
 		<td class="badge {cellClass}">
 			{#if line !== undefined && isFresh(line)}<span class="new">
 					new<span class="visually-hidden"> since version {previousVersion}</span>
-				</span>{:else if line !== undefined && isAsBefore(line)}{@render asBefore()}{/if}
+				</span>{:else if line !== undefined && isAsBefore(line)}<AsBefore />{/if}
 		</td>
 	{/if}
 	<td class="marker {cellClass}">
@@ -1804,16 +1797,6 @@
 		border-radius: var(--radius-round);
 		background: var(--color-attention-background);
 		color: var(--color-attention);
-		line-height: 1rem;
-	}
-
-	.as-before {
-		font-family: var(--font-body);
-		font-size: var(--size-small);
-		padding: 0 var(--space-4);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius-round);
-		color: var(--color-muted);
 		line-height: 1rem;
 	}
 

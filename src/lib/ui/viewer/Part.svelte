@@ -21,7 +21,7 @@
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
-	import { nothingToTickNote } from '#lib/core/since/since-view.ts';
+	import { HEAD_TO_HEAD_NOTE, nothingToTickNote } from '#lib/core/since/since-view.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import type { CompareMode } from '#lib/core/image/compare-modes.ts';
 	import { whereWhiteSpaceMatters } from '#lib/core/highlight/language.ts';
@@ -408,9 +408,7 @@
 				<AgentRequest {request} {viewer} {comments} act={canComment && canReview} />
 			{/each}
 			{#if comparedHeadToHead}
-				<p class="since-note">
-					Compared as it was and is: the rebase changed lines close to the author’s.
-				</p>
+				<p class="since-note">{HEAD_TO_HEAD_NOTE}</p>
 			{/if}
 			{#if state.nothingToTick > 0}
 				<p class="since-note">

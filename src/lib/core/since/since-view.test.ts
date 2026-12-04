@@ -18,7 +18,7 @@ import { partBlocks } from '../viewer/part-lines.ts';
 import { countInPart, searchedLines } from '../search/diff-search.ts';
 import { parseSearchText } from '../search/search-text.tiny.ts';
 import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
-import { sinceBlocks } from './since-lines.ts';
+import { sinceBlocks, type SinceBlock } from './since-lines.ts';
 import {
 	apartNote,
 	describeSince,
@@ -26,6 +26,7 @@ import {
 	describeSinceStart,
 	fileChangedSince,
 	filesApart,
+	isPutBackLine,
 	linesWithNothingToTick,
 	nothingToTickNote,
 	readSinceStartText,
@@ -211,7 +212,7 @@ describe('the changes since as a view', () => {
 		const [a] = apart.untickable;
 		if (a === undefined) throw new Error('no a.ts');
 		expect(apartNote(a)).toBe(
-			'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			'The line marked “=” is put back as it was before these changes, so there is nothing to tick.'
 		);
 		// Its lines, drawn apart: the line put back, which has no change of the current version.
 		expect(
@@ -228,22 +229,130 @@ describe('the changes since as a view', () => {
 		]);
 	});
 
+	/** The lines a file shown apart marks "=", from its blocks as the `since/file` route gives them. */
+	function marksOf(
+		file: Parameters<typeof isPutBackLine>[0],
+		blocks: readonly SinceBlock[]
+	): number {
+		return blocks.reduce(
+			(count, b) =>
+				b.kind === 'hunk'
+					? count +
+						b.lines.filter((l) =>
+							isPutBackLine(file, {
+								kind: l.kind,
+								unit: l.kind === 'context' ? undefined : (l.unit ?? null)
+							})
+						).length
+					: count,
+			0
+		);
+	}
+
+	it('shows apart once a renamed file that puts back two lines, marking as many as it says', () => {
+		// Reviewed: old.ts renamed to new.ts, lines 2, 5 and 12 replaced. Now: lines 2 and 5 put back.
+		const renames = { renames: { 'old.ts': 'new.ts' } };
+		const base = tree({ 'old.ts': numbered(20) });
+		const reviewed = tree({
+			'new.ts': numbered(20).with(1, 'mine 2').with(4, 'mine 5').with(11, 'mine 12')
+		});
+		const now = tree({ 'new.ts': numbered(20).with(11, 'mine 12') });
+		const current = diffOf(base, now, renames);
+		const files = sinceFiles({
+			compared: treeDiff(reviewed, now),
+			headToHead: undefined,
+			conflicted: new Set(),
+			current
+		});
+		const map = TreeLineMap.of({ kind: 'diff', files: treeDiff(base, reviewed, renames) });
+		const lines = files.map((file) => ({
+			file,
+			blocks: sinceBlocks(file.change, current.byPath.get(path('new.ts')), map, lineCountOf(20))
+		}));
+		const units = sinceUnits(lines, current);
+		expect(units.files.size).toBe(0);
+		const since = frameOf(
+			current,
+			initialState(current),
+			NO_PART_MARKS,
+			'sections',
+			[],
+			undefined,
+			units
+		);
+		const shown = new Set(since.files.map((f) => f.file.file.path));
+		const apart = filesApart(files, (p) => shown.has(p));
+		expect(apart.untickable.map((f) => [f.change.path, f.inDiff, f.putBack, f.added])).toEqual([
+			['new.ts', 'new.ts', false, 2]
+		]);
+		const [file] = apart.untickable;
+		const blocks = lines[0]?.blocks;
+		if (file === undefined || blocks === undefined) throw new Error('no new.ts');
+		expect(marksOf(file, blocks)).toBe(file.added);
+		expect(apartNote(file)).toBe(nothingToTickNote(2));
+	});
+
+	it('never calls the lines of a file compared head to head put back', () => {
+		// The rebase conflicted on line 1; the author took the main branch's side.
+		const headM = tree({ 'c.ts': numbered(10).with(0, 'author').with(7, 'mine 8') });
+		const baseN = tree({ 'c.ts': numbered(10).with(0, 'upstream') });
+		const headN = tree({ 'c.ts': numbered(10).with(0, 'upstream').with(7, 'mine 8') });
+		const merged = tree({
+			'c.ts': [
+				...['<<<<<<<', 'author', '=======', 'upstream', '>>>>>>>'],
+				...numbered(10).with(7, 'mine 8').slice(1)
+			]
+		});
+		const current = diffOf(baseN, headN);
+		const files = sinceFiles({
+			compared: treeDiff(merged, headN),
+			headToHead: treeDiff(headM, headN),
+			conflicted: new Set([path('c.ts')]),
+			current
+		});
+		const map = TreeLineMap.of({ kind: 'diff', files: treeDiff(baseN, headM) });
+		const lines = files.map((file) => ({
+			file,
+			blocks: sinceBlocks(file.change, current.byPath.get(path('c.ts')), map, lineCountOf(10))
+		}));
+		expect(sinceUnits(lines, current).files.size).toBe(0);
+		const apart = filesApart(files, () => false);
+		expect(apart.untickable.map((f) => [f.change.path, f.kind, f.putBack, f.added])).toEqual([
+			['c.ts', 'conflicted', false, 1]
+		]);
+		const [file] = apart.untickable;
+		const blocks = lines[0]?.blocks;
+		if (file === undefined || blocks === undefined) throw new Error('no c.ts');
+		expect(marksOf(file, blocks)).toBe(0);
+		expect(apartNote(file)).toBe(
+			'Compared as it was and is: the rebase changed lines close to the author’s. None of it is a change of this version to tick.'
+		);
+	});
+
 	it('says why a file shown apart has nothing to tick', () => {
 		const file = { kind: 'author', inDiff: 'a.ts', putBack: false, added: 2 } as const;
 		expect(apartNote({ ...file, putBack: true, inDiff: null })).toBe(
 			'Put back as it was before these changes: nothing to tick.'
 		);
-		expect(apartNote(file)).toBe(
-			'Its 2 lines changed since, marked “=”, are put back as they were before these changes: they are no change of this version, so they have nothing to tick.'
-		);
+		expect(apartNote(file)).toBe(nothingToTickNote(2));
 		// Only the author's own earlier code taken out.
 		expect(apartNote({ ...file, added: 0 })).toBe('No change of this version to tick.');
 		expect(nothingToTickNote(1)).toBe(
-			'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			'The line marked “=” is put back as it was before these changes, so there is nothing to tick.'
 		);
 		expect(nothingToTickNote(3)).toBe(
-			'The 3 lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.'
+			'The 3 lines marked “=” are put back as they were before these changes, so there is nothing to tick.'
 		);
+		// Compared head to head: its lines changed since are the rebase's, none put back.
+		expect(apartNote({ ...file, kind: 'conflicted' })).toBe(
+			'Compared as it was and is: the rebase changed lines close to the author’s. None of it is a change of this version to tick.'
+		);
+		const added = { kind: 'added', unit: null } as const;
+		expect(isPutBackLine(file, added)).toBe(true);
+		expect(isPutBackLine({ ...file, kind: 'conflicted' }, added)).toBe(false);
+		expect(isPutBackLine({ ...file, putBack: true }, added)).toBe(false);
+		expect(isPutBackLine(file, { kind: 'added', unit: { side: 'new' } })).toBe(false);
+		expect(isPutBackLine(file, { kind: 'deleted', unit: null })).toBe(false);
 		// A file only the base changed is apart too, never as the author's.
 		expect(
 			filesApart(

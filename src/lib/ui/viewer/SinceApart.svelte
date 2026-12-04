@@ -10,10 +10,11 @@
 	import type { DiffPage, SinceFileLines as SinceFileLinesView } from '#lib/api/schemas.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import { describeBaseOnly, type SinceStart } from '#lib/core/since/since-files.ts';
-	import { apartNote } from '#lib/core/since/since-view.ts';
+	import { apartNote, isPutBackLine } from '#lib/core/since/since-view.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import DiffSize from '#lib/ui/DiffSize.svelte';
+	import AsBefore from './AsBefore.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { drawLine } from './draw-line.ts';
 	import type { Viewer } from './viewer.svelte.ts';
@@ -60,17 +61,6 @@
 				: { kind: 'failed', message: describeApiError(read.error) }
 		);
 	}
-
-	type SinceLine = Extract<SinceFileLinesView['blocks'][number], { kind: 'hunk' }>['lines'][number];
-
-	/**
-	 * Whether a line is one put back as it was before these changes, marked
-	 * "=": an added line that is no change of this version, in a file still in
-	 * its diff. A file put back as a whole says so once, above its lines.
-	 */
-	function isAsBefore(file: SinceFile, line: SinceLine): boolean {
-		return !file.putBack && line.kind === 'added' && line.unit === null;
-	}
 </script>
 
 {#snippet fileEntry(file: SinceFile, note: string)}
@@ -97,7 +87,7 @@
 			<p class="note" role="alert">{read.message}</p>
 		{:else if read?.kind === 'loaded'}
 			{@const hunks = read.lines.blocks.filter((b) => b.kind === 'hunk')}
-			{@const marked = hunks.some((h) => h.lines.some((l) => isAsBefore(file, l)))}
+			{@const marked = hunks.some((h) => h.lines.some((l) => isPutBackLine(file, l)))}
 			{#if hunks.length === 0}
 				<p class="muted note">It has no lines to show.</p>
 			{:else}
@@ -132,13 +122,7 @@
 									<td class="number">{line.kind === 'deleted' ? '' : line.new}</td>
 									{#if marked}
 										<td class="marker">
-											{#if isAsBefore(file, line)}<span
-													title="Put back as it was before these changes: nothing to tick"
-												>
-													<span aria-hidden="true">=</span><span class="visually-hidden">
-														As before: put back as it was before these changes, nothing to tick
-													</span>
-												</span>{/if}
+											{#if isPutBackLine(file, line)}<AsBefore />{/if}
 										</td>
 									{/if}
 									<td class="marker">
