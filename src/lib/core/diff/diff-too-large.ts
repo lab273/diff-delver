@@ -68,7 +68,7 @@ export function describeComparisonTooLarge(error: ComparisonTooLarge): ReviewerM
 	switch (error.comparing) {
 		case 'update':
 			return reviewerMessage(
-				`diff delver could not bring this Delve up to date: git's diff between its last version and the changes as they are now is ${most}. The Delve still shows its last version, which can still be read and reviewed.`
+				`diff delver could not bring this Delve up to date: git's diff between its last version and the changes as they are now is ${most}. The Delve still shows its last version, which can still be read and reviewed. To review the changes as they are now, delete this Delve from Your Delves and open them again: they open as a new Delve, without this one's ticks and comments, so finish and copy your review first if you mean to keep it.`
 			);
 		case 'since':
 			return reviewerMessage(
