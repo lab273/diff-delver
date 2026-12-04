@@ -616,7 +616,8 @@ Applying an update creates a new revision:
    quoted.
 
 A slice with a mix of reviewed and new lines shows as partly reviewed, with a
-filter for "only what changed since I reviewed".
+filter for "only what changed since I reviewed". What changed since a review, as
+code before and after, is the comparison in 6.5.
 
 ### 6.3 Reviews
 
@@ -725,6 +726,81 @@ removed until the reviewer deletes a report.
 Because a review stores its quoted code and export text, it would stay readable
 even without its snapshot. That leaves room for a retention rule later (drop the
 snapshots of old closed reports, keep every review) without changing the model.
+
+### 6.5 Changes since a review
+
+A second round of review asks one question first: what did the author change
+since I last looked, and in answer to what I said? A version's own diff cannot
+answer it. It shows the whole change against the main branch again, marks lines
+new only since the version before, and never shows what a line was. So a Delve
+can be read as **the changes since a review**: the code as it was in that
+review's version against the code as it is now, the author's changes alone.
+
+**What the reviewer sees.** When a Delve has a finished review and has been
+updated since, a line under the bar says what happened since it, in words, and
+offers the comparison: "Since your review 1: rebased onto main, then changed. 3
+files changed; the code of 2 of your comments changed." with **Show changes since
+review 1**. How the source moved is said where it can be told: rebased onto a
+newer main when the base moved, new commits when the earlier version's head is
+in the new one's history, and otherwise only that it changed. The same is in the
+View menu, with `C`, as long as the Delve has an earlier version.
+
+**The comparison is a view of the Delve**, as putting tests apart is, not a page
+of its own. Its sections, reading order, summaries, comments, threads and dock
+stay as they are; what changes is what each part draws:
+
+- Only files the author changed since the review, in the sections and order of
+  the current version. A file the author changed back to what it was is listed
+  too, since a reviewer who asked for a change may be looking for it.
+- Each part draws the file as it was in the review's version against the file as
+  it is now, unified or side by side as the reviewer reads code, coloured, with
+  the unchanged lines between folded away as they are in a diff.
+- The threads of earlier reviews are drawn at their lines, so a comment and the
+  change made in answer to it read together. A thread whose code changed is
+  among the first things shown.
+- Files that changed only because the branch was rebased onto a newer main are
+  not among them. They are folded under one line, "Changed only by the rebase
+  onto main (4 files)", closed to start with, which opens them.
+- The outline and the progress count only what changed since: "4 of 9 changes
+  since review 1 reviewed".
+- **Show the whole diff** goes back to the current version's diff, keeping the
+  part the reader is in, as putting tests back does.
+
+**Since when.** The comparison starts from the last finished review, since that
+is what the author was answering. **Compare with** in the view's line and in the
+View menu offers every earlier version and finished review, newest first, each
+with when, and the History page gives each earlier version and review **Compare
+with now**. Before any review is finished, the comparison is offered from the
+View menu only, from the version before. Where the view is, and since when, is in
+the page's address, so a reload, Back and a copied link keep it.
+
+**The author's changes alone.** When the branch was not rebased, the two
+versions' bases are the same tree and the comparison is the diff between their
+heads. When it was, that diff also holds everything the main branch gained in
+between. So the daemon first applies the base's change to the earlier version's
+head, as git would merge it, in the store and never in the repository, and
+compares the result with the new head: what is left is what the author did,
+including how they resolved conflicts. Where that merge does not apply cleanly to
+a file, that file is compared head to head instead and says so ("Compared as it
+was and is: the rebase changed lines close to the author's"). Nothing is hidden:
+a file is either among the author's changes or under the rebase's line.
+
+**Ticking.** Ticking a change in the comparison marks it reviewed in the current
+version: a changed line there that is a change of the current version's diff is
+that change, and its tick is the same tick, so a second round can be finished in
+the comparison alone and the whole diff agrees with it. A line the author put
+back as it was on the main branch is no change of the current version and has
+nothing to tick; it says so. Comments are written on the current code, as
+anywhere else; the earlier code is read only.
+
+**A thread's change.** Wherever a thread of an earlier review says "Code changed
+since", in the comparison or in the whole diff, **Show the change** draws its
+lines as they were when it was written against what replaced them.
+
+Not in this round: comparing commit by commit, as `git range-diff` does, since only
+a pull request's commits are kept in the store; keeping a mark when the only edit
+near it came from the rebase; and telling the agent what changed since the review
+it acted on.
 
 ## 7. The agent interface
 
@@ -1613,6 +1689,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J22 | Read a section in the agent's order | open a section the agent ordered, read its steps in order with the agent's note on each, a file split over two steps among them, tick each step and move on with `r`, and see lines no step names come last |
 | J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock; a long title on two lines in the full bar, one short line once they scroll down |
 | J24 | Review from another device | turn on serving over Tailscale with one command, see the tailnet address and be told who can reach it, type it on another device, open a Delve there and tick and comment with no code to enter, see it on the machine's own page, and turn it off |
+| J25 | What changed since my review | come back to a Delve after the author answered review 1 with new commits and then a rebase onto a newer main, see what happened since in one line, show the changes since review 1, read each comment beside the change made in answer to it with the rebase's own changes folded away, tick what changed, compare with an earlier version instead, and go back to the whole diff |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the
@@ -1672,6 +1749,9 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
 
 ## 14. To verify before building
 
+- That `git merge-tree --write-tree --merge-base=<tree>` takes trees, not only
+  commits, on git 2.45, the oldest diff delver runs on (6.5); it does on 2.53.
+  Where it does not, the store can wrap each tree in a commit first.
 - Copy time and disk use of the snapshot store on a large repository.
 - How close the per-snapshot size estimates are to the space actually freed.
 - Serving over Tailscale (9.2): that a request reaching `serve` arrives with
