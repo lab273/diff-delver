@@ -748,8 +748,15 @@ is compared with ("rebased onto main"), and is otherwise "a newer base". When th
 earlier head is in the new history and the base moved too, as when the main
 branch is merged into the branch, it says both: "main merged in, then changed".
 Uncommitted changes whose commit moved on, as when some of them were committed,
-say "on a newer commit, then changed". The same is in the View menu, with `C`, as
-long as the Delve has an earlier version.
+say "on a newer commit, then changed". When the review was finished before the
+last update, the line takes the update's place: it keeps saying, after its own
+sentence, what that update brought and what became of the reviewer's ticks
+("In this update: 1 change new to review. All 5 changes you had marked as
+reviewed are still marked."). How many of the reviewer's comments' code changed,
+and the way to the first of them, are said only from the latest review, from
+which a thread's status is measured. The line, and **Compare with**, are offered
+only on the current version, where the changes since can be shown. The same is
+in the View menu, with `C`, as long as the Delve has an earlier version.
 
 **The comparison is a view of the Delve**, as putting tests apart is, not a page
 of its own. Its sections, reading order, summaries, comments, threads and dock
@@ -784,7 +791,7 @@ stay as they are; what changes is what each part draws:
 **Since when.** The comparison starts from the last finished review, since that
 is what the author was answering. **Compare with** in the view's line and in the
 View menu offers every earlier version and finished review, newest first, each
-with when, and the History page gives each earlier version and review **Compare
+with when, but a review finished on the current version, which has nothing since, and the History page gives each earlier version and review **Compare
 with now**. Before any review is finished, the comparison is offered from the
 View menu only, from the version before. Where the view is, and since when, is in
 the page's address, so a reload, Back and a copied link keep it.

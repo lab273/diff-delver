@@ -34,14 +34,8 @@ function plural(count: number, one: string, many: string): string {
 	return `${formatCount(count)} ${count === 1 ? one : many}`;
 }
 
-/** What the files' changes became, as the first sentence of the update's message. */
-export function describeChangedFiles(summary: UpdateSummary): ReviewerMessage {
-	// No change of the diff is new or gone: the files changed only in lines it shows as they were.
-	if (summary.filesChanged === 0) {
-		return reviewerMessage(
-			'Nothing new to review: the files changed, but none of the changes this diff shows did.'
-		);
-	}
+/** What is new to review, gone and newly ignored, joined into one phrase. */
+function listChanges(summary: UpdateSummary): string {
 	const parts = [
 		summary.newToReview === 0
 			? 'nothing new to review'
@@ -54,8 +48,20 @@ export function describeChangedFiles(summary: UpdateSummary): ReviewerMessage {
 		parts.push(`${plural(summary.newIgnored, 'new change', 'new changes')} ignored`);
 	}
 	const last = parts.pop() ?? '';
-	const listed = parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
-	return reviewerMessage(`${plural(summary.filesChanged, 'file', 'files')} changed: ${listed}.`);
+	return parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
+}
+
+/** What the files' changes became, as the first sentence of the update's message. */
+export function describeChangedFiles(summary: UpdateSummary): ReviewerMessage {
+	// No change of the diff is new or gone: the files changed only in lines it shows as they were.
+	if (summary.filesChanged === 0) {
+		return reviewerMessage(
+			'Nothing new to review: the files changed, but none of the changes this diff shows did.'
+		);
+	}
+	return reviewerMessage(
+		`${plural(summary.filesChanged, 'file', 'files')} changed: ${listChanges(summary)}.`
+	);
 }
 
 /** What became of the reviewer's marks, as a sentence; undefined when there were none. */
@@ -93,4 +99,15 @@ export function describeUpdate(summary: UpdateSummary): ReviewerMessage {
 	const marks = describeKeptMarks(summary);
 	const changed = describeChangedFiles(summary);
 	return marks === undefined ? changed : reviewerMessage(`${changed} ${marks}`);
+}
+
+/**
+ * The update's message after a sentence that has already said which files
+ * changed since a review: what this update brought, without counting files
+ * again, then what became of the marks.
+ */
+export function describeUpdateAfterSince(summary: UpdateSummary): ReviewerMessage {
+	const marks = describeKeptMarks(summary);
+	const changed = `In this update: ${summary.filesChanged === 0 ? 'nothing new to review' : listChanges(summary)}.`;
+	return reviewerMessage(marks === undefined ? changed : `${changed} ${marks}`);
 }

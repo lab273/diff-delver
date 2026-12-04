@@ -5,6 +5,7 @@ import {
 	describeChangedFiles,
 	describeKeptMarks,
 	describeUpdate,
+	describeUpdateAfterSince,
 	type UpdateSummary
 } from './update-summary.ts';
 
@@ -84,6 +85,19 @@ describe('an update in words', () => {
 		);
 		expect(describeUpdate(summary({ filesChanged: 1, newToReview: 1 }))).toBe(
 			'1 file changed: 1 change new to review.'
+		);
+	});
+
+	it('says what the update brought without counting files again after the changes since', () => {
+		expect(
+			describeUpdateAfterSince(
+				summary({ filesChanged: 1, newToReview: 1, gone: 1, reviewedBefore: 2, reviewedKept: 2 })
+			)
+		).toBe(
+			'In this update: 1 change new to review and 1 change no longer in the diff. All 2 changes you had marked as reviewed are still marked.'
+		);
+		expect(describeUpdateAfterSince(summary({ filesChanged: 0 }))).toBe(
+			'In this update: nothing new to review.'
 		);
 	});
 });

@@ -136,6 +136,7 @@
 	} from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
 	import { reviewUpdatedSince } from '#lib/core/since/since-choices.ts';
+	import { describeUpdateAfterSince } from '#lib/core/update/update-summary.ts';
 	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
 	import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
@@ -3683,7 +3684,7 @@
 						putNewsAway(summary.version);
 					}}
 				>
-					{@const news = updated === null ? '' : ` ${updated.text}`}
+					{@const news = updated === null ? '' : ` ${describeUpdateAfterSince(updated)}`}
 					{#if said === undefined}
 						Working out what changed since your review {review}…{news}
 					{:else if said === null}
