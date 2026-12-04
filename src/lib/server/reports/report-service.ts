@@ -202,6 +202,7 @@ import {
 	agentNotesOf,
 	earlierWaitingNotes,
 	insertAgentNote,
+	insertCarriedNote,
 	removeWaitingNotes,
 	restoreDismissedNotes,
 	setNoteState
@@ -341,6 +342,7 @@ import {
 	type UnitRow
 } from '#lib/core/storage/stored-units.ts';
 import { withoutUnits, type UnitSet } from '#lib/core/diff/unit-set.ts';
+import { carryNotes } from '#lib/core/update/carry-notes.ts';
 import { carryOver, carryUnitSets } from '#lib/core/update/carry-over.ts';
 import { coverage } from '#lib/core/diff/coverage.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
@@ -5833,6 +5835,8 @@ export class ReportService {
 						if (!orders.ok) return orders;
 						const overview = overviewOf(q, now.revision.id);
 						if (!overview.ok) return overview;
+						const notes = agentNotesOf(q, now.revision.id);
+						if (!notes.ok) return notes;
 						const input = carryOverInput(before, state, marks, prepared);
 						const carried = carryOver(input);
 						const at = this.#clock.now();
@@ -5872,6 +5876,9 @@ export class ReportService {
 							this.#sorting.replaceReadingSteps(q, revision.id, stepsToStore(carriedOrders));
 						}
 						if (overview.value !== undefined) storeOverview(q, revision.id, overview.value);
+						for (const { note, anchor } of carryNotes(input, notes.value)) {
+							insertCarriedNote(q, revision.id, { ...note, anchor });
+						}
 						this.#sorting.replaceAssignmentRows(
 							q,
 							revision.id,

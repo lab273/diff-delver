@@ -88,7 +88,7 @@ describe('checking agent notes against the diff', () => {
 describe('notes on an earlier version', () => {
 	it('are named with their version, since notes are not carried over', () => {
 		expect(describeEarlierNotes({ version: parseRevisionNumberOrThrow(1), waiting: 3 })).toBe(
-			'The agent left 3 notes on version 1; notes stay with the version they were written on.'
+			'The agent left 3 notes on version 1; a note is carried to a later version only while its lines and those beside them are unchanged.'
 		);
 	});
 });

@@ -126,6 +126,30 @@ export function insertAgentNote(
 	);
 }
 
+/**
+ * A note of an earlier version carried to a later one (`core/update/carry-notes.ts`):
+ * its label, words, state and when it was written as they were, on its lines there.
+ */
+export function insertCarriedNote(
+	q: Queries,
+	revision: RevisionId,
+	note: Pick<AgentNote, 'label' | 'anchor' | 'text' | 'state' | 'writtenAt'>
+): void {
+	q.run(
+		`INSERT INTO agent_notes (revision_id, label, path, side, first_line, last_line, body, written_at, state)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		revision,
+		note.label,
+		repoPathBytes(note.anchor.path),
+		note.anchor.side,
+		note.anchor.first,
+		note.anchor.last,
+		note.text,
+		note.writtenAt,
+		note.state
+	);
+}
+
 /** Removes a revision's notes the reviewer has not acted on: the agent's own, to replace them. */
 export function removeWaitingNotes(q: Queries, revision: RevisionId): number {
 	return q.run("DELETE FROM agent_notes WHERE revision_id = ? AND state = 'waiting'", revision);

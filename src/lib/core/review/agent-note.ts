@@ -7,9 +7,11 @@
  * came from. Pure: the labels, the bounds, checking what `add_notes` sent
  * against the diff, and the words of a promoted note.
  *
- * A note belongs to the version it was written on, as a comment does, and is
- * drawn at its lines only on that version: it is the agent's reading of that
- * code, which a later version may have changed.
+ * A note belongs to the version it was written on, as a comment does: it is
+ * the agent's reading of that code. An update carries it, in its state, to
+ * the new version only when its lines and those beside them are unchanged
+ * there, by the rule a reviewed mark keeps by (`core/update/carry-notes.ts`);
+ * otherwise it stays with its own version and is not drawn on the new one.
  */
 import type { Timestamp } from '../timestamp.tiny.ts';
 import { parseAgentMarkdown, type AgentMarkdown } from '../agent-markdown.tiny.ts';
@@ -59,7 +61,7 @@ export interface AgentNote {
 	readonly writtenAt: Timestamp;
 }
 
-/** The notes still waiting on an earlier version than the one shown, which notes are not carried to. */
+/** The notes still waiting on an earlier version than the one shown, which they were not carried to. */
 export interface EarlierNotes {
 	readonly version: RevisionNumber;
 	readonly waiting: number;
@@ -68,7 +70,7 @@ export interface EarlierNotes {
 /** What the page says where the notes would be, on a version with none, when an earlier one has some. */
 export function describeEarlierNotes(earlier: EarlierNotes): ReviewerMessage {
 	return reviewerMessage(
-		`The agent left ${earlier.waiting === 1 ? '1 note' : `${String(earlier.waiting)} notes`} on version ${String(earlier.version)}; notes stay with the version they were written on.`
+		`The agent left ${earlier.waiting === 1 ? '1 note' : `${String(earlier.waiting)} notes`} on version ${String(earlier.version)}; a note is carried to a later version only while its lines and those beside them are unchanged.`
 	);
 }
 

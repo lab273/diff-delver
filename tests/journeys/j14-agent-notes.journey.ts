@@ -4,7 +4,8 @@ import { expect, test } from '../support/journey.ts';
 // at its lines as an agent note, after the reviewer's own; `a` hides them all
 // and shows them again; one is dismissed with a press and brought back; one is
 // promoted into the review as a comment of the reviewer's own, and only that
-// one is in the review finished. Keyboard only.
+// one is in the review finished. After an update the notes whose lines did not
+// change are still there, as the reviewer left them. Keyboard only.
 test.describe('J14 Agent notes', () => {
 	test('the reviewer hides the notes, dismisses one and promotes one into the review', async ({
 		journey
@@ -12,30 +13,27 @@ test.describe('J14 Agent notes', () => {
 		const shop = await journey.repository('shop');
 		const opened = await journey.command([], shop);
 		const report = new URL(opened.address).pathname.split('/').at(-1);
-		await journey.agentCall('add_notes', {
-			report,
-			version: 1,
-			notes: [
-				{
-					label: 'possible bug',
-					file: 'src/discount.ts',
-					lines: '+4',
-					text: 'A code that is not in `CODES` gives no discount and says nothing: should it be refused?'
-				},
-				{
-					label: 'info',
-					file: 'src/discount.ts',
-					lines: '+1',
-					text: 'Codes are fixed here; nothing reads them from settings.'
-				},
-				{
-					label: 'question',
-					file: 'src/cart.ts',
-					lines: '+6',
-					text: 'Is the discount meant to apply before rounding?'
-				}
-			]
-		});
+		const notes = [
+			{
+				label: 'possible bug',
+				file: 'src/discount.ts',
+				lines: '+4',
+				text: 'A code that is not in `CODES` gives no discount and says nothing: should it be refused?'
+			},
+			{
+				label: 'info',
+				file: 'src/discount.ts',
+				lines: '+1',
+				text: 'Codes are fixed here; nothing reads them from settings.'
+			},
+			{
+				label: 'question',
+				file: 'src/cart.ts',
+				lines: '+6',
+				text: 'Is the discount meant to apply before rounding?'
+			}
+		];
+		await journey.agentCall('add_notes', { report, version: 1, notes });
 		await journey.open(opened.address);
 
 		const discount = journey.within(journey.byRole('article', { name: 'src/discount.ts' }));
@@ -122,5 +120,25 @@ test.describe('J14 Agent notes', () => {
 		expect(copied).not.toContain('apply before rounding');
 		expect(copied).not.toContain('nothing reads them from settings');
 		await journey.step('The review finished with the promoted note');
+
+		// The author changes another file and the reviewer updates. The notes whose lines did
+		// not change come to version 2 as the reviewer left them: the question still waits at
+		// its lines, the dismissed note stays dismissed, the promoted one is not drawn again.
+		await journey.editFile(shop, 'README.md', '# Shop\n\nA small shop, with discount codes.\n');
+		await journey.returnToPage();
+		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
+		await journey.expectFocused(
+			journey.byRole('heading', { name: 'Updated to version 2 just now' })
+		);
+		await journey.expectVisible(question);
+		await journey.expectHidden(info);
+		await journey.expectHidden(bug);
+		await journey.expectVisible(bar.byText('1 agent note waiting', { exact: true }));
+		await journey.expectVisible(summary.byText('1 note waiting, 1 dismissed', { exact: false }));
+		await journey.step('The notes carried to version 2');
+
+		// The agent writing the same notes again on version 2 brings none of them back.
+		const resent = await journey.agentCall('add_notes', { report, version: 2, notes });
+		expect(resent).toContain('Added no notes. 3 notes were on version 2 already');
 	});
 });

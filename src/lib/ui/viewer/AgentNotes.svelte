@@ -35,7 +35,7 @@
 <section class="notes" aria-label="Agent notes">
 	<h3 tabindex="-1" bind:this={heading}>Agent notes</h3>
 	<p>
-		{#if waiting + dismissed === 0}
+		{#if waiting + dismissed === 0 && earlier !== null}
 			{earlier}
 		{:else}
 			{waiting === 0 ? 'None waiting' : `${countOf(waiting, 'note', 'notes')} waiting`}{dismissed >

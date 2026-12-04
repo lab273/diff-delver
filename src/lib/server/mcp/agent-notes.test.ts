@@ -3,7 +3,8 @@
  * with what was stored read back through a report service of its own on the
  * same data folder: notes are added and checked, refused on a version that
  * has moved on, replaced on a sort sent again, and, promoted, become one of
- * the reviewer's comments, while one not promoted never reaches the review.
+ * the reviewer's comments, while one not promoted never reaches the review;
+ * an update carries those whose lines did not change, as the reviewer left them.
  */
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
@@ -129,10 +130,62 @@ describe('agent notes, through the MCP server', () => {
 		const late = await session.call('add_notes', { report, version: 1, notes });
 		expect(late.refused).toBe(true);
 		expect(late.text).toMatch(/^The diff changed since you read it: you sent "version": 1/);
-		// A note belongs to the version it was written on: the new version starts with none.
+		// The new version has the notes whose lines did not change, as the reviewer left them,
+		// and not the one on cart.ts, which was rewritten: that one stays with version 1.
 		const updated = value(await service.load(id));
-		expect(updated.notes).toEqual([]);
-		// The page says where they are: the one still waiting on version 1.
-		expect(updated.earlierNotes).toEqual({ version: 1, waiting: 1 });
+		const placed = (n: (typeof updated.notes)[number]) => [
+			n.label,
+			n.state,
+			n.anchor.path,
+			n.anchor.side,
+			n.anchor.first,
+			n.anchor.last,
+			n.version
+		];
+		expect(updated.notes.map(placed)).toEqual([
+			['possible bug', 'promoted', 'src/pricing.ts', 'new', 2, 2, 2],
+			['question', 'waiting', 'src/pricing.ts', 'new', 14, 15, 2]
+		]);
+		expect(updated.earlierNotes).toBeUndefined();
+		expect(value(await service.load(id, one)).notes.map((n) => n.state)).toEqual([
+			'promoted',
+			'dismissed',
+			'waiting'
+		]);
+
+		// Dismissed on version 2, a note is carried dismissed to version 3, and stays so when the
+		// agent writes it again or replaces its notes.
+		const question = updated.notes[1];
+		if (question === undefined) throw new Error('missing note');
+		const two = value(parseRevisionNumber(2));
+		value(service.setNoteState(id, two, question.id, 'dismissed'));
+		await repo.write('src/extra.ts', 'export const extra = 1;\n');
+		await session.call('create_report', { source: 'working-tree' });
+		const third = value(await service.load(id));
+		expect(third.notes.map(placed)).toEqual([
+			['possible bug', 'promoted', 'src/pricing.ts', 'new', 2, 2, 3],
+			['question', 'dismissed', 'src/pricing.ts', 'new', 14, 15, 3]
+		]);
+		const resent = await session.call('add_notes', {
+			report,
+			version: 3,
+			notes: [
+				{ label: 'question', file: 'src/pricing.ts', lines: '+14..+15', text: 'Is 0 allowed?' }
+			]
+		});
+		expect(resent.text).toContain('Added no notes. 1 note was on version 3 already');
+		const emptied = await session.call('add_notes', {
+			report,
+			version: 3,
+			replace: true,
+			notes: []
+		});
+		expect(emptied.text).toContain(
+			'Version 3 holds 2 notes now; the person has dismissed or promoted 2 of them.'
+		);
+		expect(value(await service.load(id)).notes.map((n) => n.state)).toEqual([
+			'promoted',
+			'dismissed'
+		]);
 	});
 });
