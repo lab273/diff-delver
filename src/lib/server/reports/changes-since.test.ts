@@ -843,6 +843,65 @@ describe('the changes since a review, of images and binary files', () => {
 		service.close();
 	});
 
+	it('colours the earlier code of a part of the changes since once its merged blob was collected', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.ts', lines(30));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : undefined))
+		);
+		await repo.commit('Mine');
+		const data = await tempDirectory();
+		const service = await serviceFor(data);
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		await onMain(repo, async () => {
+			await repo.write(
+				'a.ts',
+				lines(30, (i) => (i === 2 ? 'upstream 2' : undefined))
+			);
+		});
+		await repo.git('rebase', '--quiet', 'main');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 2 ? 'upstream 2' : i === 20 ? 'author 20 again' : undefined))
+		);
+		await repo.commit('Again');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		const file = since.files.find((f) => f.change.path === 'a.ts');
+		expect(file).toMatchObject({ kind: 'author', putBack: false, oldTree: 'merged' });
+		const twenty = [{ first: lineNumberOf(20), last: lineNumberOf(20) }];
+		const colours = async () =>
+			value(
+				await service.readColours(
+					id,
+					version(2),
+					path('a.ts'),
+					{ old: twenty, new: twenty },
+					false,
+					sinceVersion(1)
+				)
+			);
+		expect((await colours()).old).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+
+		const mergedBlob = file?.change.old?.blob;
+		if (mergedBlob === undefined) throw new Error('no earlier side');
+		const [store] = await readdir(join(data, 'stores'));
+		if (store === undefined) throw new Error('no store');
+		const storeDir = absolutePath(join(data, 'stores', store));
+		expect((await runGit({ cwd: storeDir, args: ['prune', '--expire=now'] })).ok).toBe(true);
+		expect((await runGit({ cwd: storeDir, args: ['cat-file', '-e', mergedBlob] })).ok).toBe(false);
+		const after = await colours();
+		expect(after.old).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+		expect(after.new).toMatchObject({ kind: 'coloured', lines: [{ number: 20 }] });
+		service.close();
+	});
+
 	it('gives a file shown apart its pictures, sizes and colours by its path in them, read from them', async () => {
 		const repo = await emptyRepo();
 		await repo.write('logo.png', BADGE_BEFORE);

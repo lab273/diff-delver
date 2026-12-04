@@ -5852,7 +5852,8 @@ export class ReportService {
 		spans: readonly LineSpan[]
 	): Promise<Result<SideColours | undefined, ReportError>> {
 		const before = file.change.old;
-		if (before === undefined) return ok(undefined);
+		// A submodule's blob is a commit the store never has, and nothing to colour.
+		if (before === undefined || file.change.content.kind === 'submodule') return ok(undefined);
 		const read = await this.#earlierBlob(
 			id,
 			version,
