@@ -1570,11 +1570,13 @@ the report's history are not built: a snapshot is not deleted on its own.
 
 How it is measured:
 
-- Git adds the sizes up itself (`git rev-list --disk-usage`), over the objects
-  reachable from what each report holds: what all of a store's reports reach, what
-  each reaches, and what the others reach without it, the difference being its own.
-  Git compresses objects against each other, and a delta counts by its own size,
-  so these are estimates and are labelled "about".
+- Git lists the objects reachable from what each report holds, one report at a
+  time, and gives each object's size on disk (`git cat-file --batch-check`): a
+  report's own figure is the objects only it reaches, and its shared figure those
+  another report of the store reaches too. A report alone in its store has git add
+  up its reach itself (`git rev-list --disk-usage`). Git compresses objects against
+  each other, and a delta counts by its own size, so these are estimates and are
+  labelled "about".
 - A store's size comes from git's count of its objects, and the database's from
   its file, at the same time.
 - A store is measured in the background a minute after it last changed (a report
