@@ -88,23 +88,66 @@ describe("a thread's change", () => {
 		]);
 	});
 
-	it('cuts a long hunk to the lines near the thread', () => {
+	it('cuts a long hunk to the lines near the thread, with what replaced them', () => {
 		const before = numbered(30);
 		const after = before.map((line, i) => (i >= 4 && i < 26 ? `${line}, rewritten` : line));
-		const change = drawn(
-			threadChange(on('a.ts', 15, 15), changes({ 'a.ts': before }, { 'a.ts': after }))
-		);
-		expect(change.filter((l) => l.startsWith('-'))).toEqual([
+		// git lists all 22 removed lines before the 22 that replace them.
+		expect(
+			drawn(threadChange(on('a.ts', 15, 15), changes({ 'a.ts': before }, { 'a.ts': after })))
+		).toEqual([
 			'-12 line 12',
 			'-13 line 13',
 			'-14 line 14',
 			'-15 line 15',
 			'-16 line 16',
 			'-17 line 17',
-			'-18 line 18'
+			'-18 line 18',
+			'+12 line 12, rewritten',
+			'+13 line 13, rewritten',
+			'+14 line 14, rewritten',
+			'+15 line 15, rewritten',
+			'+16 line 16, rewritten',
+			'+17 line 17, rewritten',
+			'+18 line 18, rewritten'
 		]);
-		// git puts the added lines after all the removed ones: those sit after old line 26.
-		expect(change.some((l) => l.startsWith('+'))).toBe(false);
+	});
+
+	it('draws what replaced a thread early in a rewritten block', () => {
+		const before = numbered(120);
+		const after = before.map((line, i) => (i >= 99 && i < 109 ? `${line}, rewritten` : line));
+		const change = drawn(
+			threadChange(on('a.ts', 102, 102), changes({ 'a.ts': before }, { 'a.ts': after }))
+		);
+		expect(change).toEqual([
+			' 99:99 line 99',
+			'-100 line 100',
+			'-101 line 101',
+			'-102 line 102',
+			'-103 line 103',
+			'-104 line 104',
+			'-105 line 105',
+			'+100 line 100, rewritten',
+			'+101 line 101, rewritten',
+			'+102 line 102, rewritten',
+			'+103 line 103, rewritten',
+			'+104 line 104, rewritten',
+			'+105 line 105, rewritten'
+		]);
+	});
+
+	it('draws what replaced a thread when fewer lines replaced more', () => {
+		const before = numbered(30);
+		const after = [...before.slice(0, 9), 'one', 'two', ...before.slice(19)];
+		const change = drawn(
+			threadChange(on('a.ts', 19, 19), changes({ 'a.ts': before }, { 'a.ts': after }))
+		);
+		expect(change.filter((l) => l.startsWith('-'))).toEqual([
+			'-16 line 16',
+			'-17 line 17',
+			'-18 line 18',
+			'-19 line 19'
+		]);
+		expect(change.filter((l) => l.startsWith('+'))).toEqual(['+11 two']);
 	});
 
 	it('draws a deleted file as removed', () => {
@@ -132,9 +175,13 @@ describe("a thread's change", () => {
 		const before = numbered(20);
 		const after = [...before.slice(0, 17), 'changed far below', ...before.slice(18)];
 		expect(threadChange(on('a.ts', 2, 4), changes({ 'a.ts': before }, { 'a.ts': after }))).toEqual({
-			kind: 'same'
+			kind: 'same',
+			side: 'new'
 		});
-		expect(threadChange(on('a.ts', 2, 4, 'old'), NO_TREE_CHANGES)).toEqual({ kind: 'same' });
+		expect(threadChange(on('a.ts', 2, 4, 'old'), NO_TREE_CHANGES)).toEqual({
+			kind: 'same',
+			side: 'old'
+		});
 	});
 
 	it('says when the trees cannot be compared', () => {

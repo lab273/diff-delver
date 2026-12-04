@@ -121,6 +121,7 @@
 							{thread}
 							{comments}
 							{shown}
+							{asOf}
 							name="the {describeThreadStart(thread).toLowerCase()} on {shownPath(
 								thread.at.path
 							)}, {describeCommentLines(thread.at)}"
@@ -132,7 +133,7 @@
 		</ul>
 	{/if}
 	{#each here as thread (thread.id)}
-		<EarlierThread {thread} {comments} {shown} {act} listed {showNewer} />
+		<EarlierThread {thread} {comments} {shown} {asOf} {act} listed {showNewer} />
 	{/each}
 </section>
 

@@ -17,6 +17,7 @@
 	import type { EarlierThreadView } from '#lib/api/schemas.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
 	import { describeThreadStart, threadStatusWords } from '#lib/core/review/threads.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { tick } from 'svelte';
@@ -32,6 +33,7 @@
 		thread,
 		comments,
 		shown,
+		asOf,
 		act,
 		listed = false,
 		ongo,
@@ -41,6 +43,8 @@
 		comments: Comments;
 		/** The version the page shows. */
 		shown: RevisionNumber;
+		/** The finished review the page shows the Delve as of, if any. */
+		asOf: ReviewNumber | undefined;
 		/** Whether it can be replied to or resolved here: the Delve is open, and this browser may write the draft. */
 		act: boolean;
 		/** In the list above the diff, where it names its file. */
@@ -147,7 +151,7 @@
 		{#if message.body !== ''}<CommentWords words={message.body} />{/if}
 	{/each}
 	{#if thread.status === 'changed'}
-		<div class="change"><ThreadChange {thread} {comments} {shown} {name} /></div>
+		<div class="change"><ThreadChange {thread} {comments} {shown} {asOf} {name} /></div>
 	{/if}
 	{#if reply !== undefined}
 		<SavedComment

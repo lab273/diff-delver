@@ -970,6 +970,7 @@
 							thread={item.thread}
 							{comments}
 							shown={viewer.version}
+							asOf={viewer.asOf}
 							act={canComment && canReview}
 							{showNewer}
 						/>

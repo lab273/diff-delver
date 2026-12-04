@@ -1107,7 +1107,7 @@ export function threadChangeView(content: ThreadChangeContent): ThreadChangeView
 	const { change, earlier } = content;
 	return {
 		from: content.from,
-		earlier: { ...earlier, path: escapedRepoPath(earlier.path) },
+		earlier: earlier === undefined ? null : { ...earlier, path: escapedRepoPath(earlier.path) },
 		change:
 			change.kind === 'changed'
 				? {
@@ -1118,7 +1118,9 @@ export function threadChangeView(content: ThreadChangeContent): ThreadChangeView
 								: { kind: 'lines', lines: block.lines.map(threadChangeLineView) }
 						)
 					}
-				: { kind: change.kind }
+				: change.kind === 'same'
+					? { kind: 'same', side: change.side }
+					: { kind: change.kind }
 	};
 }
 

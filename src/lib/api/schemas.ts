@@ -1618,11 +1618,13 @@ export type ThreadsChangedView = z.infer<typeof ThreadsChangedSchema>;
 
 /**
  * GET /api/diffs/:id/threads/change?version=N&thread=T: a thread's change
- * (DESIGN 6.5), for a page that shows version N.
+ * (DESIGN 6.5), for a page that shows version N, or with `review=R` the
+ * Delve as of that finished review, with the thread as it stood then.
  */
 export const ThreadChangeQuerySchema = z.object({
 	version: inQuery(parseRevisionNumber),
-	thread: inQuery(parseThreadId)
+	thread: inQuery(parseThreadId),
+	review: inQuery(parseReviewNumber).optional()
 });
 
 /** A line of a thread's change: `old` numbers are the earlier version's, `new` the version shown's. */
@@ -1638,12 +1640,13 @@ export type ThreadChangeLineView = z.output<typeof ThreadChangeLineSchema>;
  * or done on it in, against what is at their place in the version shown, as
  * blocks of lines with the thread's unchanged lines between them folded
  * away; or that git changed none of its lines (`same`), that its file is no
- * longer text (`not-text`), or that the two versions cannot be compared
- * (`unrelated`).
+ * longer text (`not-text`), that the two versions cannot be compared
+ * (`unrelated`), or, with no `earlier` lines, that they were gone in version
+ * `from` (`gone`) or that it is later than the version shown (`later`).
  */
 export const ThreadChangeSchema = z.object({
 	from: version,
-	earlier: threadAnchor,
+	earlier: threadAnchor.nullable(),
 	change: z.discriminatedUnion('kind', [
 		z.object({
 			kind: z.literal('changed'),
@@ -1654,9 +1657,11 @@ export const ThreadChangeSchema = z.object({
 				])
 			)
 		}),
-		z.object({ kind: z.literal('same') }),
+		z.object({ kind: z.literal('same'), side }),
 		z.object({ kind: z.literal('not-text') }),
-		z.object({ kind: z.literal('unrelated') })
+		z.object({ kind: z.literal('unrelated') }),
+		z.object({ kind: z.literal('gone') }),
+		z.object({ kind: z.literal('later') })
 	])
 });
 export type ThreadChangeView = z.output<typeof ThreadChangeSchema>;

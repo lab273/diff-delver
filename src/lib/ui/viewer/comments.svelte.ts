@@ -24,6 +24,7 @@ import type { Result } from '#lib/core/result.ts';
 import type { EditCount } from '#lib/core/edit-count.tiny.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
+import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { isThreadBody, MAX_COMMENT_LENGTH } from '#lib/core/review/draft-comment.ts';
 import {
 	isOverallReviewBody,
@@ -465,12 +466,16 @@ export class Comments {
 		return [...this.replying.values()].some((text) => text.trim() !== '');
 	}
 
-	/** A thread's change (DESIGN 6.5): its lines as they were, against what is there in version `shown`. */
+	/**
+	 * A thread's change (DESIGN 6.5): its lines as they were, against what is
+	 * there in version `shown`, or as of finished review `asOf`.
+	 */
 	threadChange(
 		thread: ThreadId,
-		shown: RevisionNumber
+		shown: RevisionNumber,
+		asOf: ReviewNumber | undefined
 	): Promise<Result<ThreadChangeView, ApiError>> {
-		return this.#client.readThreadChange(this.id, shown, thread);
+		return this.#client.readThreadChange(this.id, shown, thread, asOf);
 	}
 
 	/**

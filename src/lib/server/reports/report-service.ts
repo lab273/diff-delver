@@ -204,7 +204,11 @@ import {
 	type StoredThread
 } from '../db/tables/threads.ts';
 import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
-import { threadChange, type ThreadChange } from '#lib/core/review/thread-change.ts';
+import {
+	threadChange,
+	type NoEarlierLines,
+	type ThreadChangeOutcome
+} from '#lib/core/review/thread-change.ts';
 import type { ThreadId } from '#lib/core/thread-id.tiny.ts';
 import { followThread, type Reanchored, type VersionChanges } from '#lib/core/update/reanchor.ts';
 import { touchedByReview, type ExportedThread } from '#lib/core/review/review-export.ts';
@@ -1556,20 +1560,20 @@ export interface ShownComment {
 }
 
 /** A thread the draft resolves, or opens again, as a page showed it. */
+export interface ShownResolution {
+	readonly thread: ThreadId;
+	readonly resolved: boolean;
+}
+
 /**
  * A thread's change (DESIGN 6.5): its lines in the version it was last
  * spoken to, `from`, against what is at their place in the version shown.
  */
 export interface ThreadChangeContent {
 	readonly from: RevisionNumber;
-	/** Its lines in version `from`. */
-	readonly earlier: CommentAnchor;
-	readonly change: ThreadChange;
-}
-
-export interface ShownResolution {
-	readonly thread: ThreadId;
-	readonly resolved: boolean;
+	/** Its lines in version `from`; undefined when it has none to draw (`NoEarlierLines`). */
+	readonly earlier: CommentAnchor | undefined;
+	readonly change: ThreadChangeOutcome;
 }
 
 /**
@@ -1719,15 +1723,21 @@ function threadAsOf(stored: StoredThread, number: ReviewNumber): StoredThread | 
 	};
 }
 
-/** What `threadChange` reads of the database: the thread's lines then and now, and the two versions. */
-interface FoundThreadChange {
-	readonly report: Report;
-	readonly shown: Revision;
-	/** The version it was last spoken to; undefined when it is gone. */
-	readonly earlier: Revision | undefined;
-	readonly anchor: CommentAnchor | undefined;
-	readonly here: CommentAnchor | undefined;
-}
+/**
+ * What `threadChange` reads of the database: the thread's lines then and
+ * now, and the two versions; or, with no earlier lines to draw, why.
+ */
+type FoundThreadChange =
+	| {
+			readonly kind: 'found';
+			readonly report: Report;
+			readonly shown: Revision;
+			/** The version it was last spoken to. */
+			readonly earlier: Revision;
+			readonly anchor: CommentAnchor;
+			readonly here: CommentAnchor | undefined;
+	  }
+	| { readonly kind: 'none'; readonly from: RevisionNumber; readonly why: NoEarlierLines };
 
 function threadIn(stored: StoredThread, version: Revision): EarlierThread | undefined {
 	const here = stored.places.find((p) => p.revision === version.id);
@@ -4430,44 +4440,78 @@ export class ReportService {
 
 	/**
 	 * A thread's change (DESIGN 6.5), for a page that shows version
-	 * `version`: its lines as they were in the last version anything was said
-	 * or done on it in, against what is at their place now, from git's diff
-	 * between the two versions' trees of its side, limited to its file's
-	 * paths in each (`threadChange`).
+	 * `version`, or with `review` the Delve as of that finished review, its
+	 * version, the thread as it stood then: its lines as they were in the
+	 * last version anything was said or done on it in, against what is at
+	 * their place now, from git's diff between the two versions' trees of its
+	 * side, limited to its file's paths in each (`threadChange`).
 	 */
 	async threadChange(
 		id: ReportId,
 		version: RevisionNumber,
-		thread: ThreadId
+		thread: ThreadId,
+		review?: ReviewNumber
 	): Promise<Result<ThreadChangeContent, ReportError>> {
 		const found = this.#db.read((q) =>
-			andThen(asOf(q, id, version), (shown) =>
-				andThen(threadsOf(q, id), (stored): Result<FoundThreadChange, ReportError> => {
-					const one = stored.find((t) => t.id === thread);
-					if (one === undefined || threadIn(one, shown.revision) === undefined) {
-						return err({ kind: 'ThreadNotFound' });
-					}
-					const from = lastSpokenTo(one.messages, one.resolutions);
-					const there = one.places.find((p) => p.version === from);
-					if (from === undefined || there?.anchor === undefined) {
-						return err({ kind: 'ThreadNotFound' });
-					}
-					const here = one.places.find((p) => p.revision === shown.revision.id)?.anchor;
-					return map(revisionAt(q, id, from), (earlier) => ({
-						report: shown.report,
-						shown: shown.revision,
-						earlier,
-						anchor: there.anchor,
-						here
-					}));
-				})
+			andThen(
+				review === undefined
+					? ok(undefined)
+					: andThen(reviewOf(q, id, review), (finished): Result<FinishedReview, ReportError> =>
+							finished === undefined
+								? err({ kind: 'ReviewNotFound', number: review })
+								: ok(finished)
+						),
+				(finished) =>
+					andThen(asOf(q, id, finished?.version ?? version), (shown) =>
+						andThen(threadsOf(q, id), (stored): Result<FoundThreadChange, ReportError> => {
+							const stands = stored.find((t) => t.id === thread);
+							// As of a finished review, only what was said by then, as the page shows it.
+							const one =
+								stands === undefined || finished === undefined
+									? stands
+									: threadAsOf(stands, finished.number);
+							if (one === undefined || threadIn(one, shown.revision) === undefined) {
+								return err({ kind: 'ThreadNotFound' });
+							}
+							const from = lastSpokenTo(one.messages, one.resolutions);
+							if (from === undefined) return err({ kind: 'ThreadNotFound' });
+							if (from > shown.revision.number) {
+								return ok({ kind: 'none', from, why: { kind: 'later' } });
+							}
+							const anchor = one.places.find((p) => p.version === from)?.anchor;
+							if (anchor === undefined) return ok({ kind: 'none', from, why: { kind: 'gone' } });
+							const here = one.places.find((p) => p.revision === shown.revision.id)?.anchor;
+							return andThen(
+								revisionAt(q, id, from),
+								(earlier): Result<FoundThreadChange, ReportError> =>
+									earlier === undefined
+										? err({
+												kind: 'VersionNotFound',
+												report: id,
+												seen: from,
+												current: shown.revision.number
+											})
+										: ok({
+												kind: 'found',
+												report: shown.report,
+												shown: shown.revision,
+												earlier,
+												anchor,
+												here
+											})
+							);
+						})
+					)
 			)
 		);
 		if (!found.ok) return found;
+		if (found.value.kind === 'none') {
+			const { from, why } = found.value;
+			return ok({ from, earlier: undefined, change: why });
+		}
 		const { report, shown, earlier, anchor, here } = found.value;
-		if (anchor === undefined) return err({ kind: 'ThreadNotFound' });
-		const content = { from: earlier?.number ?? shown.number, earlier: anchor };
-		if (earlier === undefined || earlier.store !== shown.store) {
+		const content = { from: earlier.number, earlier: anchor };
+		if (earlier.store !== shown.store) {
 			return ok({ ...content, change: threadChange(anchor, { kind: 'unrelated' }) });
 		}
 		const snapshot = await this.#snapshotOf(report, shown);

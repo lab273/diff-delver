@@ -447,13 +447,18 @@ export class ApiClient {
 		);
 	}
 
-	/** A thread's change (DESIGN 6.5), for the version the page shows. */
+	/**
+	 * A thread's change (DESIGN 6.5), for the version the page shows, or,
+	 * with `review`, the Delve as of that finished review.
+	 */
 	readThreadChange(
 		id: ReportId,
 		version: RevisionNumber,
-		thread: ThreadId
+		thread: ThreadId,
+		review?: ReviewNumber
 	): Promise<Result<ThreadChangeView, ApiError>> {
 		const query = new URLSearchParams({ version: String(version), thread: String(thread) });
+		if (review !== undefined) query.set('review', String(review));
 		return this.#call(
 			'GET',
 			`/api/diffs/${id}/threads/change?${query.toString()}`,

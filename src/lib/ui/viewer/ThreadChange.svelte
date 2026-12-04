@@ -4,7 +4,10 @@
 	lines as they were in the version it was last spoken to against what is
 	at their place in the version shown, with a few lines around them, the
 	thread's unchanged lines between folded away. Asked of the daemon when
-	opened, never with the page; "Hide the change" puts it away.
+	opened, never with the page, and brought into view clear of the bar and
+	the dock, the keyboard staying on the button; "Hide the change" puts it
+	away. What was read is for the version shown and the thread as it stood:
+	once the page shows another, or the thread moved, it is put away.
 -->
 <script lang="ts">
 	import type { EarlierThreadView, ThreadChangeView } from '#lib/api/schemas.ts';
@@ -14,20 +17,26 @@
 		describeNoThreadChange,
 		describeThreadChangeHead
 	} from '#lib/core/review/thread-change.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
+	import { tick } from 'svelte';
 	import { drawLine } from './draw-line.ts';
 	import type { Comments } from './comments.svelte.ts';
+	import { revealInFooter } from './footer-scroll.ts';
 
 	let {
 		thread,
 		comments,
 		shown,
+		asOf,
 		name
 	}: {
 		thread: EarlierThreadView;
 		comments: Comments;
 		/** The version the page shows. */
 		shown: RevisionNumber;
+		/** The finished review the page shows the Delve as of, if any. */
+		asOf: ReviewNumber | undefined;
 		/** The thread in words, for the button's name: "the comment from review 1 on After, line 10". */
 		name: string;
 	} = $props();
@@ -36,21 +45,41 @@
 		| { readonly kind: 'loading' }
 		| { readonly kind: 'failed'; readonly message: string }
 		| { readonly kind: 'loaded'; readonly change: ThreadChangeView };
-	let read = $state.raw<Read>();
-	const panelId = $props.id();
+	/** What the change is read for: the version shown, and the thread's status and lines there. */
+	const readFor = $derived(
+		JSON.stringify([
+			shown,
+			asOf ?? null,
+			thread.id,
+			thread.status,
+			thread.at === null ? null : [thread.at.path, thread.at.side, thread.at.first, thread.at.last]
+		])
+	);
+	let asked = $state.raw<{ readonly for: string; readonly read: Read }>();
+	/** What was read, while it is still for what the page shows. */
+	const read = $derived(asked?.for === readFor ? asked.read : undefined);
+	const id = $props.id();
+	const panelId = `${id}-panel`;
+	const headId = `${id}-head`;
+	let panel = $state<HTMLElement>();
 
 	async function toggle(): Promise<void> {
 		if (read !== undefined) {
-			read = undefined;
+			asked = undefined;
 			return;
 		}
-		const asked: Read = { kind: 'loading' };
-		read = asked;
-		const answer = await comments.threadChange(thread.id, shown);
-		if (read !== asked) return;
-		read = answer.ok
-			? { kind: 'loaded', change: answer.value }
-			: { kind: 'failed', message: describeApiError(answer.error) };
+		const now = { for: readFor, read: { kind: 'loading' } satisfies Read };
+		asked = now;
+		const answer = await comments.threadChange(thread.id, shown, asOf);
+		if (asked !== now) return;
+		asked = {
+			for: now.for,
+			read: answer.ok
+				? { kind: 'loaded', change: answer.value }
+				: { kind: 'failed', message: describeApiError(answer.error) }
+		};
+		await tick();
+		if (panel !== undefined && !panel.hidden) revealInFooter(panel);
 	}
 </script>
 
@@ -64,19 +93,16 @@
 >
 	{read === undefined ? 'Show the change' : 'Hide the change'}
 </button>
-<div class="thread-change" id={panelId} hidden={read === undefined}>
+<div class="thread-change" id={panelId} hidden={read === undefined} bind:this={panel}>
 	{#if read?.kind === 'loading'}
 		<p class="muted" aria-busy="true">Reading its lines…</p>
 	{:else if read?.kind === 'failed'}
 		<p role="alert">{read.message}</p>
 	{:else if read?.kind === 'loaded'}
 		{@const change = read.change}
-		<p class="muted head">{describeThreadChangeHead(change.from)}</p>
 		{#if change.change.kind === 'changed'}
-			<table
-				class="read-only-lines card"
-				aria-label="Its lines as they were in version {change.from}, against this version"
-			>
+			<p class="muted head" id={headId}>{describeThreadChangeHead(change.from)}</p>
+			<table class="read-only-lines card" aria-labelledby={headId}>
 				<colgroup>
 					<col class="number-column" />
 					<col class="number-column" />
@@ -115,7 +141,7 @@
 			</table>
 		{:else}
 			<p class="muted">
-				{describeNoThreadChange(change.change.kind, change.earlier.side, change.from)}
+				{describeNoThreadChange(change.change, change.from, shown)}
 			</p>
 		{/if}
 	{/if}

@@ -107,11 +107,8 @@ test.describe('J9 A second round', () => {
 		);
 
 		// `p` again: the one whose code changed. Show the change draws its line
-		// as it was in version 1 against what replaced it; the reviewer resolves it.
-		// The draft is put away first, so the change is not drawn under it.
-		const draftToggle = bar.byRole('button', { name: 'Your review', exact: true });
-		await journey.activate(draftToggle);
-		await journey.expectState(draftToggle, { expanded: false });
+		// as it was in version 1 against what replaced it, brought into view
+		// above the draft; the reviewer resolves it.
 		await journey.press('p');
 		await journey.expectFocused(unknown);
 		const showChange = journey.within(unknown).byRole('button', {
@@ -121,7 +118,7 @@ test.describe('J9 A second round', () => {
 		await journey.tabTo(showChange);
 		await journey.press('Enter');
 		const change = journey.within(unknown).byRole('table', {
-			name: 'Its lines as they were in version 1, against this version',
+			name: 'As it was in version 1, against this version',
 			exact: true
 		});
 		await journey.expectVisible(change);
