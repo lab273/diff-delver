@@ -2662,7 +2662,9 @@ export class ReportService {
 	 * adds nothing and a note the reviewer dismissed is not brought back by
 	 * sending it again. With `replace`, the agent's earlier notes on this
 	 * version that the reviewer has not acted on are removed first, so sorting
-	 * again does not pile up notes. `seen` as for `upsertSections`.
+	 * again does not pile up notes. At most `MAX_NOTES_PER_VERSION` may wait
+	 * on a version; those the reviewer acted on do not count. `seen` as for
+	 * `upsertSections`.
 	 */
 	async addNotes(
 		id: ReportId,
@@ -2690,10 +2692,12 @@ export class ReportService {
 						return !kept.some((k) => sameNote(k, note)) && !earlier.some((e) => sameNote(e, note));
 					});
 					const total = held.length + fresh.length;
-					if (total > MAX_NOTES_PER_VERSION) {
+					// Only notes still waiting count: those acted on no longer ask for attention.
+					const waiting = held.filter((n) => n.state === 'waiting').length + fresh.length;
+					if (waiting > MAX_NOTES_PER_VERSION) {
 						return err({
 							kind: 'NotesRefused',
-							problems: [{ kind: 'TooManyNotes', count: total }]
+							problems: [{ kind: 'TooManyNotes', count: waiting }]
 						});
 					}
 					const at = this.#clock.now();

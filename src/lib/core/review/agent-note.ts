@@ -40,8 +40,11 @@ export type NoteState = 'waiting' | 'dismissed' | 'promoted';
 export const MAX_NOTES_PER_CALL = 50;
 
 /**
- * The most notes one version may hold. Notes point at something specific;
- * more than this would bury the reviewer's own reading under the agent's.
+ * The most notes one version may hold waiting for the reviewer. Notes point
+ * at something specific; more than this would bury the reviewer's own reading
+ * under the agent's. Notes the reviewer has dismissed or promoted no longer
+ * ask for their attention, so they do not count, and an update that carries
+ * them on does not fill a version up.
  */
 export const MAX_NOTES_PER_VERSION = 100;
 
@@ -123,7 +126,7 @@ export function describeNoteProblem(problem: NoteProblem): ReviewerMessage {
 			);
 		case 'TooManyNotes':
 			return reviewerMessage(
-				`This would leave ${String(problem.count)} notes on this version, and a version holds at most ${String(MAX_NOTES_PER_VERSION)}. Notes are for something specific worth the reviewer's attention; keep the ones that matter most, or send "replace": true to put these in place of your earlier ones.`
+				`This would leave ${String(problem.count)} notes waiting on this version, and a version holds at most ${String(MAX_NOTES_PER_VERSION)} waiting; those the person dismissed or promoted do not count. Notes are for something specific worth the reviewer's attention; keep the ones that matter most, or send "replace": true to put these in place of your earlier ones still waiting.`
 			);
 	}
 }

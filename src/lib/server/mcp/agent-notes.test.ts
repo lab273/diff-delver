@@ -239,4 +239,52 @@ describe('agent notes, through the MCP server', () => {
 		expect(three.notes).toEqual([]);
 		expect(three.earlierNotes).toEqual({ version: 1, waiting: 1 });
 	});
+
+	it('holds at most 100 notes waiting on a version, not counting those the reviewer acted on', async () => {
+		const repo = await useFixture(shop);
+		const dataDirectory = await tempDirectory();
+		const daemon = await testDaemon({ dataDirectory });
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
+		const service = value(
+			await ReportService.open({
+				dataDirectory,
+				ids: sequentialIds(),
+				clock: settableClock(value(parseTimestamp(0)))
+			})
+		);
+		onTestFinished(() => {
+			service.close();
+		});
+		const id = value(parseReportId(report));
+		const notes = (from: number, count: number) =>
+			Array.from({ length: count }, (_, i) => ({
+				label: 'info',
+				file: 'src/pricing.ts',
+				lines: '+2',
+				text: `Point ${String(from + i)}.`
+			}));
+		for (const from of [0, 50]) {
+			const added = await session.call('add_notes', { report, version: 1, notes: notes(from, 50) });
+			expect(added.refused).toBe(false);
+		}
+		const full = await session.call('add_notes', { report, version: 1, notes: notes(100, 1) });
+		expect(full.refused).toBe(true);
+		expect(full.text).toContain(
+			'This would leave 101 notes waiting on this version, and a version holds at most 100 waiting'
+		);
+
+		// One dismissed no longer counts, so one more fits.
+		const [first] = value(await service.load(id)).notes;
+		if (first === undefined) throw new Error('missing note');
+		value(service.setNoteState(id, value(parseRevisionNumber(1)), first.id, 'dismissed'));
+		const more = await session.call('add_notes', { report, version: 1, notes: notes(100, 1) });
+		expect(more.refused).toBe(false);
+		expect(more.text).toContain('Version 1 holds 101 notes now');
+	});
 });
