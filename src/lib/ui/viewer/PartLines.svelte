@@ -1192,7 +1192,7 @@
 			<td class="badge">
 				{#if isFresh(removed) || isFresh(added)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{/if}
+					</span>{:else if isAsBefore(added)}{@render asBefore()}{/if}
 			</td>
 		{/if}
 		<td class="marker"><span class="visually-hidden">White space changed</span></td>
@@ -1291,7 +1291,7 @@
 		<td class="badge {cellClass}">
 			{#if line !== undefined && isFresh(line)}<span class="new">
 					new<span class="visually-hidden"> since version {previousVersion}</span>
-				</span>{:else if line !== undefined && !quiet && isAsBefore(line)}{@render asBefore()}{/if}
+				</span>{:else if line !== undefined && isAsBefore(line)}{@render asBefore()}{/if}
 		</td>
 	{/if}
 	<td class="marker {cellClass}">

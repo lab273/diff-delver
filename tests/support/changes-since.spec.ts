@@ -224,6 +224,52 @@ test('marks a line put back as it was at the line, with nothing to tick', async 
 	}
 });
 
+test('marks a line put back as it was when its change since is only white space, hidden', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? '\tline 2' : i === 3 ? 'mine 3' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: line 2 put back as it was, which differs from the reviewed one only in
+		// white space, beside line 3 changed again, so the hunk is not white space alone.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 3 ? 'now 3' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		await page.keyboard.press('w');
+		const long = page.getByRole('article', { name: 'src/long.ts' });
+		await expect(long).toContainText('The line marked “=” is put back as it was');
+		const asBefore = long.getByTitle('Put back as it was before these changes: nothing to tick');
+		const row = long.getByRole('row').filter({ hasText: 'line 2' }).filter({ hasText: '=' });
+		// Drawn as one unchanged line, still marked, in one column and side by side.
+		await expect(asBefore).toHaveCount(1);
+		await expect(row).toHaveCount(1);
+		await expect(row).toContainText('White space changed');
+		await page.keyboard.press('s');
+		await expect(page.locator('table.split')).not.toHaveCount(0);
+		await expect(asBefore).toHaveCount(1);
+		await expect(row).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
+
 test('lists in the dock what is on lines this version deletes, and never goes to it there', async ({
 	page
 }) => {
