@@ -22,7 +22,7 @@ import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
-import { decodePathBytes, repoPathFromBytes } from '#lib/core/path-bytes.ts';
+import { decodePathBytes, repoPathBytes, repoPathFromBytes } from '#lib/core/path-bytes.ts';
 import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { repositoryNameOf } from '#lib/core/repository-name.tiny.ts';
@@ -206,6 +206,20 @@ const MAX_VANISHED = 50;
 const VANISHED = /^fatal: unable to stat '(.*)': No such file or directory$/m;
 
 /**
+ * The whole working tree, less the paths given, as `git add` reads pathspecs on
+ * its standard input: each by its exact bytes, which an argument, written as
+ * UTF-8, would not keep for a path that is not UTF-8.
+ */
+function addAllPathspecs(leftOut: readonly RepoPath[]): Buffer {
+	const nul = Buffer.from([0]);
+	return Buffer.concat([
+		Buffer.from(':/'),
+		nul,
+		...leftOut.flatMap((gone) => [Buffer.from(':(top,exclude,literal)'), repoPathBytes(gone), nul])
+	]);
+}
+
+/**
  * `git add --all` into the private index. A file deleted while git runs, such as
  * an editor's or a build's temporary file, makes git stop; it is tried again
  * with that path left out, and the paths left out are returned.
@@ -229,11 +243,14 @@ async function addAll(
 				'add',
 				'--all',
 				'--ignore-errors',
-				'--',
-				':/',
-				...vanished.map((gone) => `:(top,exclude,literal)${gone}`)
+				'--pathspec-from-file=-',
+				'--pathspec-file-nul'
 			],
-			{ env: writing(scratch, writer), stderrNamesPaths: true }
+			{
+				env: writing(scratch, writer),
+				stderrNamesPaths: true,
+				input: addAllPathspecs(vanished)
+			}
 		);
 		const named =
 			added.ok || added.error.kind !== 'GitFailed'

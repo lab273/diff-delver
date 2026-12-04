@@ -292,6 +292,47 @@ describe('a working-tree snapshot', () => {
 		expect(await changesOf(taken.snapshot)).toEqual({ 'ok.txt': 'modified' });
 	});
 
+	it('keeps leaving out a file whose path is not UTF-8 that is deleted while git adds, comes back and is deleted again', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.txt', 'one\n');
+		await repo.commit('base');
+		await repo.write('a.txt', 'two\n');
+		await repo.write('y.txt', 'gone in the second try\n');
+		await repo.writeRaw(pathBytes('z', 0xe9, '.txt'), 'gone, back, gone again\n');
+		// Cleaning a.txt into the private index, which each try of `git add` does after
+		// it lists the new files and before it reads them, changes them: the first try
+		// deletes z\xE9.txt, the second puts it back and deletes y.txt, the third deletes
+		// it again. Only leaving it out by its exact bytes keeps the third try from it.
+		const filter = join(await tempDirectory(), 'vanish.sh');
+		await writeFile(
+			filter,
+			[
+				'case "$GIT_INDEX_FILE" in *diff-delver-index-*) ;; *) exec cat ;; esac',
+				'n=$(($(cat "$0.count" 2>/dev/null || echo 0) + 1)); echo "$n" > "$0.count"',
+				"z=$(printf 'z\\351.txt')",
+				'case "$n" in 1 | 3) rm -f "$z" ;; 2) rm -f y.txt; echo back > "$z" ;; esac',
+				'exec cat'
+			].join('\n')
+		);
+		await repo.write('.git/info/attributes', 'a.txt filter=vanish\n');
+		const who = await reviewer(`[filter "vanish"]\n\tclean = sh ${filter}\n`);
+		// Not `take`, which checks that the repository did not change: the filter changes it.
+		const found = value(await locateRepository(repo.dir, { gitEnv: who.gitEnv }));
+		const taken = value(
+			await snapshotGitSource(
+				await tempDirectory(),
+				found,
+				{ kind: 'working-tree' },
+				randomIds.snapshotId()
+			)
+		);
+		expect(taken.leftOut).toEqual([
+			'Not included: z\\xE9.txt, which was deleted while the snapshot was being taken. Refresh to include its change.',
+			'Not included: y.txt, which was deleted while the snapshot was being taken. Refresh to include its change.'
+		]);
+		expect(await changesOf(taken.snapshot)).toEqual({ 'a.txt': 'modified' });
+	});
+
 	it('holds a very large file whole', async () => {
 		const repo = await emptyRepo();
 		await repo.commit('empty');
