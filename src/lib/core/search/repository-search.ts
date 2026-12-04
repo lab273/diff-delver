@@ -180,7 +180,14 @@ export function shownMatchLine(
 			: first.start - Math.floor((SHOWN_LINE_CHARACTERS - first.length) / 2);
 	let start = Math.max(0, Math.min(around, text.length - SHOWN_LINE_CHARACTERS));
 	let end = start + SHOWN_LINE_CHARACTERS;
-	if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start += 1;
+	if (
+		start > 0 &&
+		isLowSurrogate(text.charCodeAt(start)) &&
+		isHighSurrogate(text.charCodeAt(start - 1))
+	) {
+		// The second half of a pair; an odd byte of a line that is not UTF-8 stands alone.
+		start += 1;
+	}
 	if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) end -= 1;
 	const shown = parseLineText(text.slice(start, end));
 	if (!shown.ok) throw new Error('Part of a line holds a newline');

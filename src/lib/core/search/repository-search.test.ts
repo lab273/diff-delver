@@ -169,6 +169,15 @@ describe('a matching line as it is shown', () => {
 		expect(shown.text.isWellFormed()).toBe(true);
 	});
 
+	it('keeps an odd byte of a line that is not UTF-8 where the line is cut', () => {
+		const odd = '\udce9';
+		const line = text(`${odd.repeat(1000)}needle${odd.repeat(1000)}`);
+		const shown = shownMatchLine(line, query('needle'), true);
+		expect(shown.text.length).toBe(SHOWN_LINE_CHARACTERS);
+		expect(shown.text.startsWith(odd)).toBe(true);
+		expect(shown.marks).toEqual([{ start: 97, length: 6 }]);
+	});
+
 	it('always holds its first match when it fits, its marks matching what is shown', () => {
 		fc.assert(
 			fc.property(

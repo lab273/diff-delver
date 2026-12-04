@@ -918,6 +918,11 @@ for reading a file, anything on the side asked for. When more than one reading
 does, it refuses, names each, and says to send the path exactly as shown, so it
 never acts on a different file than the one meant.
 
+A file's lines are read by the same rule: a line that is not valid UTF-8 keeps
+its bytes, so two lines that differ only in such a byte are two lines, and each
+such byte is shown as `\xHH`, as in a path, on the page, to an agent and in a
+review.
+
 The report is a draft until `get_coverage` shows nothing uncategorised. The UI can
 be opened at any time and shows the draft state.
 
