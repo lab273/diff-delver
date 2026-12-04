@@ -77,7 +77,10 @@ describe('colouring off the daemon’s thread', () => {
 
 	it('colours exactly as the highlighter does in this thread', async () => {
 		const file = linesOf('/*', 'still a comment', '*/', 'let b = "x";\r');
-		const coloured = await worker().colour(file, 'typescript');
+		const colours = worker();
+		// Started before it is asked, as for a page about to ask.
+		colours.prepare();
+		const coloured = await colours.colour(file, 'typescript');
 		expect(coloured.bytes).toBe(PackedColours.of(await colourLines(file, 'typescript')).bytes);
 		const expected = await colourLines(file, 'typescript');
 		for (const [i, runs] of expected.entries()) {

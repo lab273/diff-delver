@@ -37,6 +37,8 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 		if (!unchanged.ok) return serviceFailure(unchanged.error);
 		if (unchanged.value) return Response.json(null);
 	}
+	// The page asks for its code's colours next.
+	service.prepareColouring();
 	const loaded = await service.load(id.value, version, review);
 	if (!loaded.ok) return serviceFailure(loaded.error);
 	// The changes since a review: of the version loaded, which must be the current one.

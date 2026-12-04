@@ -181,6 +181,11 @@ function highlighter(): Promise<HighlighterCore> {
 	return shared;
 }
 
+/** Makes the highlighter now, so the first file asked for need not wait for it. */
+export async function prepareHighlighter(): Promise<void> {
+	await highlighter();
+}
+
 function nextTurn(): Promise<void> {
 	return new Promise((resolve) => setImmediate(resolve));
 }

@@ -2048,6 +2048,15 @@ export class ReportService {
 		return ok(service);
 	}
 
+	/**
+	 * Gets colouring ready for a page about to ask for colours: starts the
+	 * highlighting worker if it is not running, so the first screen's colours
+	 * do not wait for it to start.
+	 */
+	prepareColouring(): void {
+		this.#colourWorker.prepare();
+	}
+
 	/** Closes the database. The service cannot be used afterwards. */
 	close(): void {
 		// Every wait ends first, and none touches the database again.

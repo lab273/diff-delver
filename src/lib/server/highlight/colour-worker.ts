@@ -4,7 +4,8 @@
  * prepared the first time its language is used (half a second for C++) holds
  * up no other request.
  *
- * The worker is started when first needed and ended with `close`, which the
+ * The worker is started when first needed, or before, when a page is about
+ * to ask for colours (`prepare`), and ended with `close`, which the
  * report service calls when it closes. It holds the process open only while
  * it has work, so it never keeps a test's process alive. At most
  * `MOST_AT_ONCE` files are with it at a time, taking turns slice by slice;
@@ -93,6 +94,17 @@ export class ColourWorker {
 			this.#send();
 		});
 	};
+
+	/**
+	 * Starts the worker, if it is not running, so that it is ready by the time
+	 * colours are first asked for: loading it and making its highlighter take
+	 * a fifth of a second. It holds the process open no more than before.
+	 */
+	prepare(): void {
+		if (this.#closed) return;
+		this.#started();
+		this.#send();
+	}
 
 	/** Ends the worker, answering every file not yet coloured. Nothing is coloured afterwards. */
 	async close(): Promise<void> {

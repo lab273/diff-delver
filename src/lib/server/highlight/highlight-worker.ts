@@ -16,7 +16,7 @@
  */
 import { parentPort, type MessagePort } from 'node:worker_threads';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { colourLines } from './highlighter.ts';
+import { colourLines, prepareHighlighter } from './highlighter.ts';
 import { PackedColours } from './packed-colours.ts';
 import { ColourRequestSchema, type ColourReply } from './worker-messages.ts';
 
@@ -65,3 +65,6 @@ async function answer(message: unknown): Promise<void> {
 port.on('message', (message: unknown) => {
 	void answer(message);
 });
+
+// Made at once: the worker is started only when colours are about to be wanted.
+void prepareHighlighter();
