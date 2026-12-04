@@ -19,11 +19,23 @@
  *   `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM`: a rebase or a hook never
  *   sets them, and a developer who sets them keeps git away from their own
  *   settings. git is asked for its list only when a `GIT_` variable is there.
+ * - None of diff delver's own variables that choose which daemon or data
+ *   folder a command uses, or that a service's daemon is given
+ *   (`DIFF_DELVER_INSTANCE`, `DIFF_DELVER_DATA_DIRECTORY`,
+ *   `DIFF_DELVER_READY_FILE`, `DIFF_DELVER_SERVICE_UNIT`): a developer who
+ *   has one set in their shell would otherwise run the tests against another
+ *   instance than CI does, or their own. A test that wants one sets it.
  *
  * `scripts/test-environment.test.ts` checks it holds.
  */
 import { execFileSync } from 'node:child_process';
-import { NO_SERVICE_VARIABLE } from '../src/lib/core/daemon/user-service.ts';
+import { DATA_DIRECTORY_VARIABLE } from '../src/lib/core/cli/command-line.ts';
+import {
+	NO_SERVICE_VARIABLE,
+	READY_FILE_VARIABLE,
+	SERVICE_UNIT_VARIABLE
+} from '../src/lib/core/daemon/user-service.ts';
+import { INSTANCE_VARIABLE } from '../src/lib/core/instance.ts';
 
 export const TEST_ENVIRONMENT: Readonly<Record<string, string>> = { [NO_SERVICE_VARIABLE]: '1' };
 
@@ -38,6 +50,14 @@ const ALSO_REMOVED: readonly string[] = [
 	'GIT_REFLOG_ACTION',
 	'GIT_EXEC_PATH',
 	'GIT_QUARANTINE_PATH'
+];
+
+/** diff delver's own variables that choose a daemon or data folder, or are a service's. */
+export const SELECTION_VARIABLES: readonly string[] = [
+	INSTANCE_VARIABLE,
+	DATA_DIRECTORY_VARIABLE,
+	READY_FILE_VARIABLE,
+	SERVICE_UNIT_VARIABLE
 ];
 
 let gitLocalVariables: readonly string[] | undefined;
@@ -71,5 +91,6 @@ function removeGitRepositoryVariables(env: NodeJS.ProcessEnv): void {
 /** Makes `env`, the process's own by default, the environment every test runs in. */
 export function prepareTestEnvironment(env: NodeJS.ProcessEnv = process.env): void {
 	removeGitRepositoryVariables(env);
+	for (const name of SELECTION_VARIABLES) Reflect.deleteProperty(env, name);
 	Object.assign(env, TEST_ENVIRONMENT);
 }

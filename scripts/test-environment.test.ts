@@ -16,7 +16,7 @@ import { daemonStartFor } from '../src/lib/server/daemon/user-service.ts';
 import { machineDataDirectory } from '../src/lib/server/store/index.ts';
 import { emptyRepo, tempDirectory } from '../tests/support/fixture-repos.ts';
 import { listingsAround } from '../tests/support/directory-listing.ts';
-import { isGitRepositoryVariable } from './test-environment.ts';
+import { isGitRepositoryVariable, SELECTION_VARIABLES } from './test-environment.ts';
 
 const run = promisify(execFile);
 
@@ -73,6 +73,33 @@ describe('the tests’ environment', () => {
 		expect((await daemonStartFor(machine.value, named.value)).way).toBe('background');
 		expect((await daemonStartFor(await tempDirectory(), undefined)).way).toBe('background');
 	});
+
+	it('leaves none of diff delver’s variables that choose a daemon or data folder to a test', () => {
+		expect(SELECTION_VARIABLES).toEqual([
+			'DIFF_DELVER_INSTANCE',
+			'DIFF_DELVER_DATA_DIRECTORY',
+			'DIFF_DELVER_READY_FILE',
+			'DIFF_DELVER_SERVICE_UNIT'
+		]);
+		expect(SELECTION_VARIABLES.filter((name) => name in process.env)).toEqual([]);
+	});
+
+	it.each(['vite.config.ts', 'playwright.config.ts'])(
+		'removes them under %s when the developer’s shell has them set',
+		async (config) => {
+			const script = `
+				await import(${JSON.stringify(pathToFileURL(join(process.cwd(), config)).href)});
+				const names = ${JSON.stringify(SELECTION_VARIABLES)};
+				console.log(JSON.stringify(names.filter((name) => name in process.env)));
+			`;
+			const set = Object.fromEntries(SELECTION_VARIABLES.map((name) => [name, 'from-the-shell']));
+			const { stdout } = await run(process.execPath, ['--input-type=module', '-e', script], {
+				cwd: process.cwd(),
+				env: { ...process.env, VITEST: 'true', ...set }
+			});
+			expect(JSON.parse(stdout)).toEqual([]);
+		}
+	);
 
 	it('leaves none of git’s variables that point it at a repository to a test', () => {
 		expect(Object.keys(process.env).filter(isGitRepositoryVariable)).toEqual([]);
