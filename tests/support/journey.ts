@@ -977,6 +977,12 @@ export interface JourneyOptions {
 	 * them, but neither compared nor kept.
 	 */
 	readonly screenshots: 'check' | 'take';
+	/**
+	 * How long `tabTo`, `tabBackTo` and `activate` wait for their target to be
+	 * on the page before saying it is not: by default as long as any wait of a
+	 * journey's (`expect`'s). The helper's own tests give a short one.
+	 */
+	readonly targetWaitMs?: number;
 }
 
 /** A journey on a page, and what must hold once it has finished. */
@@ -1058,6 +1064,13 @@ export async function startJourney(
 
 	const tabWith = async (key: 'Tab' | 'Shift+Tab', target: Target): Promise<void> => {
 		await ready();
+		// A target that is not on the page fails here, naming it, instead of
+		// waiting in the first look at whether it has the focus until the test
+		// times out. It is waited for first, since a page may still be drawing it.
+		await expect(
+			locatorOf(target),
+			`${target.description} should be on the page, for ${key} to reach it`
+		).toBeAttached(options.targetWaitMs === undefined ? {} : { timeout: options.targetWaitMs });
 		for (let n = 0; n < MAX_TABS; n += 1) {
 			if (await isFocused(target)) return;
 			await page.keyboard.press(key);

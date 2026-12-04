@@ -271,6 +271,40 @@ test.describe('the journey helper says when a target matches several elements', 
 
 // Lint keeps a journey to the keyboard (scripts/eslint-journey-rules.ts); the
 // page is the app's own, and whatever it does to itself passes a step.
+test.describe('the journey helper says when Tab cannot reach a target', () => {
+	const UNREACHABLE = pageWith(`
+<h1>Unreachable</h1>
+<button type="button">First</button>
+<button type="button" tabindex="-1">Out of the way</button>
+`);
+
+	test('names a target that is not on the page, without waiting for the hang timeout', async ({
+		page,
+		baseURL
+	}, testInfo) => {
+		const running = await startJourney(page, testInfo, baseURL, {
+			screenshots: 'take',
+			targetWaitMs: 500
+		});
+		const journey = running.journey;
+		await journey.open(await serve(page, UNREACHABLE));
+		for (const failing of [
+			() => journey.activate(journey.byRole('button', { name: 'Missing' })),
+			() => journey.tabTo(journey.byRole('button', { name: 'Missing' })),
+			() => journey.tabBackTo(journey.byRole('button', { name: 'Missing' }))
+		]) {
+			await expect(failing()).rejects.toThrow(/button "Missing" should be on the page/);
+		}
+	});
+
+	test('names a target on the page that Tab never reaches', async ({ planted }) => {
+		const journey = await planted(UNREACHABLE);
+		await expect(
+			journey.activate(journey.byRole('button', { name: 'Out of the way' }))
+		).rejects.toThrow(/^button "Out of the way" could not be reached with Tab/);
+	});
+});
+
 test.describe('the journey helper lets the app do what apps do', () => {
 	test('passes a field the app filled in, as Svelte does', async ({ planted }) => {
 		const journey = await planted(
