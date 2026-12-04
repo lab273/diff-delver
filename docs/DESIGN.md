@@ -1129,7 +1129,11 @@ An image is one file-level unit, assigned and ticked like any slice.
 that shows more of either), **Onion skin** and **Pixel difference**, which shows
 the pixels that changed in magenta over a copy of the image after faded toward
 white, with how many changed, its place kept at its size while it is worked
-out. Buttons above the image choose one and `i` steps
+out. A raster image's pixels are compared at its own size and drawn larger; when
+either side is an SVG, which has no pixels of its own, both are compared as the
+page draws them, at the screen's resolution, so the picture is as crisp as in
+the other modes, and the count says how many times their size that was
+("compared at 6 times their size"). Buttons above the image choose one and `i` steps
 through them; one mode holds for every image on the page. Each side says its
 format, its size in pixels and its size in bytes, the first read from its header
 so the picture keeps its place while it loads; when the sizes differ the page
@@ -1139,7 +1143,8 @@ side that is not one is described as what it is, with its size, and an image is
 read from the snapshot store, never the repository, and served so that an SVG
 can run nothing. Images over 16 MiB are not shown, and pixel difference compares
 at most 4,096 by 4,096 pixels and only the first frame of an animation; the page
-says so in each case. The chosen mode is the person's setting, remembered across
+says so in each case. An SVG that would be larger than that as drawn is compared
+at its own size instead. The chosen mode is the person's setting, remembered across
 Delves and restarts (1.1, point 9).
 
 ### 8.5 Words the reviewer sees
