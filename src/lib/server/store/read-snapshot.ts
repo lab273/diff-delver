@@ -14,7 +14,7 @@ import {
 	type FileMode,
 	type FileModeKind
 } from '#lib/core/file-mode.tiny.ts';
-import { BINARY_PROBE_BYTES, linesOf, looksBinary } from '#lib/core/file-text.ts';
+import { LineTally, linesOf, looksBinary } from '#lib/core/file-text.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
@@ -381,41 +381,20 @@ export function snapshotLinesReach(
 				break;
 		}
 		const { blob, size } = entry.value;
-		const probeBytes = Math.min(size, BINARY_PROBE_BYTES);
-		// What came so far, in an object since `enough` changes it.
-		const seen: { newlines: number; read: number; binary: boolean; lastByte: number | undefined } =
-			{
-				newlines: 0,
-				read: 0,
-				binary: false,
-				lastByte: undefined
-			};
-		const endsLine = (): boolean => seen.lastByte === undefined || seen.lastByte === 0x0a;
-		// Line `last` has begun once a byte follows the newline that ends the line before it.
-		const lineBegun = (): boolean =>
-			seen.newlines >= last || (seen.newlines === last - 1 && !endsLine());
+		const tally = new LineTally();
 		const counted = await runGit({
 			cwd: snapshot.store.dir,
 			args: ['cat-file', 'blob', blob],
 			discardOutput: true,
 			enough: (chunk) => {
-				const probe = chunk.subarray(0, Math.max(0, BINARY_PROBE_BYTES - seen.read));
-				if (probe.includes(0)) seen.binary = true;
-				seen.read += chunk.byteLength;
-				seen.lastByte = chunk.at(-1);
-				for (let at = chunk.indexOf(0x0a); at !== -1; at = chunk.indexOf(0x0a, at + 1))
-					seen.newlines += 1;
-				return seen.binary || (lineBegun() && seen.read >= probeBytes);
+				tally.add(chunk);
+				return tally.binary || (tally.reaches(last) && tally.probed(size));
 			}
 		});
 		if (!counted.ok) return counted;
-		if (seen.binary) return err({ kind: 'FileIsBinary', side, path });
-		const readSize = parseByteSize(seen.read);
-		if (!readSize.ok) throw new RangeError('A count of bytes read is a byte size');
-		if (lineBegun()) return ok({ lineCount: undefined, read: readSize.value });
-		const lineCount = parseLineCount(seen.newlines + (endsLine() ? 0 : 1));
-		if (!lineCount.ok) throw new RangeError('A count of lines is a line count');
-		return ok({ lineCount: lineCount.value, read: readSize.value });
+		if (tally.binary) return err({ kind: 'FileIsBinary', side, path });
+		const lineCount = tally.reaches(last) ? undefined : tally.lineCount;
+		return ok({ lineCount, read: tally.read });
 	});
 }
 

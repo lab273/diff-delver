@@ -1,5 +1,7 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { linesOf, looksBinary } from './file-text.ts';
+import { BINARY_PROBE_BYTES, LineTally, linesOf, looksBinary } from './file-text.ts';
+import { lineNumberOf } from './line-number.tiny.ts';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -26,5 +28,74 @@ describe('linesOf', () => {
 
 	it('decodes bytes that are not UTF-8 as the replacement character', () => {
 		expect(linesOf(Uint8Array.of(0x61, 0xff, 0x0a))).toEqual(['a\ufffd']);
+	});
+});
+
+/** Bytes that make files of every awkward kind: newlines, carriage returns, NULs, broken UTF-8. */
+const fileBytes = (length: number) =>
+	fc
+		.uint8Array({ minLength: 0, maxLength: length })
+		.map((raw) => raw.map((byte) => [0x0a, 0x0d, 0x00, 0xff, 0xe2, 0x61][byte % 6] ?? 0x61));
+
+/** The bytes cut into chunks at the given places, as a pipe might deliver them. */
+function chunked(bytes: Uint8Array, cuts: readonly number[]): Uint8Array[] {
+	const places = [...new Set(cuts.map((cut) => cut % (bytes.length + 1)))].sort((a, b) => a - b);
+	const chunks: Uint8Array[] = [];
+	let from = 0;
+	for (const place of [...places, bytes.length]) {
+		chunks.push(bytes.subarray(from, place));
+		from = place;
+	}
+	return chunks;
+}
+
+describe('LineTally', () => {
+	it('counts lines as linesOf and tells binary as looksBinary, however the bytes are chunked', () => {
+		fc.assert(
+			fc.property(fileBytes(40), fc.array(fc.nat(), { maxLength: 6 }), (bytes, cuts) => {
+				const tally = new LineTally();
+				for (const chunk of chunked(bytes, cuts)) tally.add(chunk);
+				expect(tally.binary).toBe(looksBinary(bytes));
+				expect(tally.lineCount).toBe(linesOf(bytes).length);
+				expect(tally.read).toBe(bytes.length);
+				for (let line = 1; line <= linesOf(bytes).length + 1; line += 1)
+					expect(tally.reaches(lineNumberOf(line))).toBe(line <= linesOf(bytes).length);
+			})
+		);
+	});
+
+	it('says a line has begun at the first byte after the newline before it', () => {
+		fc.assert(
+			fc.property(fileBytes(40), fc.array(fc.nat(), { maxLength: 6 }), (bytes, cuts) => {
+				const tally = new LineTally();
+				let read = 0;
+				for (const chunk of chunked(bytes, cuts)) {
+					tally.add(chunk);
+					read += chunk.length;
+					const lines = linesOf(bytes.subarray(0, read)).length;
+					expect(tally.reaches(lineNumberOf(lines + 1))).toBe(false);
+					if (lines > 0) expect(tally.reaches(lineNumberOf(lines))).toBe(true);
+				}
+			})
+		);
+	});
+
+	it('looks for a NUL only in the first 8000 bytes, across chunks', () => {
+		const late = new Uint8Array(BINARY_PROBE_BYTES + 10).fill(0x61);
+		late[BINARY_PROBE_BYTES] = 0;
+		const text = new LineTally();
+		text.add(late.subarray(0, BINARY_PROBE_BYTES - 1));
+		expect(text.probed(late.length)).toBe(false);
+		text.add(late.subarray(BINARY_PROBE_BYTES - 1));
+		expect(text.probed(late.length)).toBe(true);
+		expect(text.binary).toBe(false);
+		late[BINARY_PROBE_BYTES - 1] = 0;
+		const binary = new LineTally();
+		binary.add(late.subarray(0, BINARY_PROBE_BYTES - 1));
+		binary.add(late.subarray(BINARY_PROBE_BYTES - 1));
+		expect(binary.binary).toBe(true);
+		const short = new LineTally();
+		short.add(Uint8Array.of(0x61, 0x0a));
+		expect(short.probed(2)).toBe(true);
 	});
 });

@@ -1,8 +1,8 @@
 /**
- * Comments, flags and questions on a file larger than the page reads whole
- * (`MOST_FILE_BYTES`): checking where they are placed counts the file's lines
- * only as far as the last one asked about, so they are taken however large the
- * file is, and lines past its end are still refused with their message.
+ * Comments, flags and questions are checked against the lines of their side,
+ * counted only as far as the last one asked about (`snapshotLinesReach`): they
+ * are taken up to a file's last line, on either side, and lines past its end
+ * are refused with their message.
  */
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
@@ -11,14 +11,13 @@ import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
-import { MOST_FILE_BYTES } from '#lib/core/viewer/file-reader.ts';
 import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
 import { describeReportError, ReportService } from './index.ts';
 
-const LINES = 400_000;
+const LINES = 6;
 
 function text(changed: boolean): string {
 	const lines = Array.from({ length: LINES }, (_, i) => `line ${String(i + 1)}\n`);
@@ -29,11 +28,10 @@ function text(changed: boolean): string {
 	return lines.join('');
 }
 
-describe('placing comments and questions on a very large file', () => {
-	it('takes them on any of its lines, and refuses lines past its end as before', async () => {
+describe('placing comments and questions on a file', () => {
+	it('takes them on any of its lines, and refuses lines past its end', async () => {
 		const repo = await emptyRepo();
 		const before = text(false);
-		expect(before.length).toBeGreaterThan(MOST_FILE_BYTES);
 		await repo.write('data.txt', before);
 		await repo.commit('first');
 		await repo.write('data.txt', text(true));
