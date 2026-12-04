@@ -24,7 +24,7 @@
 #
 # Output: on stdout, a JSON list of batches, oldest commits first:
 #   [{"name": "...", "first": "<id>", "size": 2, "commits": "<id> <id>",
-#     "timeout": 30, "depth": 0}, ...]
+#     "timeout": 60, "depth": 0}, ...]
 # With no more commits than MAX_JOBS each batch holds one commit. With more, the
 # commits are split into MAX_JOBS batches of nearly equal size, in order.
 # `timeout` is the batch's job timeout in minutes: MINUTES_PER_COMMIT for each
@@ -39,7 +39,9 @@ set -euo pipefail
 : "${EVENT:?}" "${AFTER:?}" "${BRANCH:?}" "${REMOTE:?}"
 BEFORE="${BEFORE:-}"
 MAX_JOBS="${MAX_JOBS:-256}"
-MINUTES_PER_COMMIT=15
+# A commit took 10 to 14 minutes on a hosted runner in December 2026; the limit
+# is only so that a run that hangs fails, so it leaves room for the suite to grow.
+MINUTES_PER_COMMIT=30
 # GitHub cancels a job on a hosted runner after 6 hours whatever its timeout says.
 MAX_TIMEOUT=360
 

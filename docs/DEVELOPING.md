@@ -135,7 +135,7 @@ github:` does when it fetches diff delver.
 | `scripts/eslint-core-purity.ts` | The lint rule `core/purity`, for what core may not touch that the built-in rules cannot see: `Date` other than `Date.UTC` and `new Date(value)`, `Temporal.Now`, `Intl`, `Reflect.construct`, `import.meta` and locale- or timezone-dependent methods. Tested by `scripts/core-purity-rule.test.ts`. |
 | `scripts/capture-diff-fixtures.ts` | The `pnpm fixtures:capture` script. `capture-old-database.ts` is `pnpm fixtures:old-database`'s, and `mcp-surface.ts` `pnpm mcp:surface`'s. |
 | `scripts/bd.ts` | The `pnpm bd` wrapper. `bd-push.ts` decides which commands are checked first, when a push is tried again and what a finding says; `private-data-scan.ts` finds personal and sensitive data in the issue data; `issue-tracker-identity.ts` holds the agent identity and the email allow-list. |
-| `scripts/ci-commits.sh`, `ci-install-jj.sh` | Lists the commits a push must verify, for CI, and splits them into jobs. Tested by `scripts/ci-commits.test.ts`, in the `integration` project. `ci-install-jj.sh` installs one release of jj, checked by its SHA-256, before every CI job that runs `pnpm verify`, since GitHub's runners have none and the tests of the jj source need it; `scripts/release-workflow.test.ts` holds both workflows to that. |
+| `scripts/ci-commits.sh`, `ci-install-jj.sh` | `ci-commits.sh` lists the commits a push must verify, for CI, and splits them into jobs, each with a time limit of 30 minutes a commit, there only so that a run that hangs fails. Tested by `scripts/ci-commits.test.ts`, in the `integration` project. `ci-install-jj.sh` installs one release of jj, checked by its SHA-256, before every CI job that runs `pnpm verify`, since GitHub's runners have none and the tests of the jj source need it; `scripts/release-workflow.test.ts` holds both workflows to that. |
 | `.github/workflows/verify.yml` | CI: `pnpm verify` on every commit of every push to `main`, including every rewritten commit of a force push. |
 | `.github/workflows/release.yml` | The release, started only by hand: checks, `pnpm verify`, packing and trying the package, then the GitHub release. See [Releasing](#releasing). |
 | `.beads/` | The beads issue tracker's settings. The issue database itself is not in git; it syncs through `pnpm bd push` and `pnpm bd dolt pull`. After cloning, `pnpm bd bootstrap` fetches it. `private-terms.txt`, if you make one, is ignored by git. |
@@ -325,7 +325,7 @@ and only when a person starts it.
    meanwhile; and only then makes the release `v<version>` on that commit, with the
    tarball, its checksum and notes that say how to run it. A refusal, or a failure
    before the step **Create the release**, says what is wrong, and nothing is
-   released. It takes around ten minutes, most of it the tests; the run's page shows
+   released. It takes around twenty minutes, most of it the tests; the run's page shows
    each job as it goes.
    If the last job fails once it has begun creating the release, the release or its
    tag may already exist, and the run says so: open the release's page, keep the

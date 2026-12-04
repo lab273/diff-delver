@@ -117,7 +117,7 @@ describe('ci-commits.sh', () => {
 		const result = await batches(repo, { before, after });
 		expect(result.map((b) => b.commits)).toEqual(pushed);
 		expect(result.map((b) => [b.name, b.first, b.size, b.timeout, b.depth])).toEqual(
-			pushed.map((c) => [c, c, 1, 15, 1])
+			pushed.map((c) => [c, c, 1, 30, 1])
 		);
 	});
 
@@ -183,7 +183,7 @@ describe('ci-commits.sh', () => {
 		await remoteRef(repo, 'main', after);
 		const result = await batches(repo, { before, after, maxJobs: 3 });
 		expect(result.map((b) => b.size)).toEqual([2, 2, 3]);
-		expect(result.map((b) => b.timeout)).toEqual([30, 30, 45]);
+		expect(result.map((b) => b.timeout)).toEqual([60, 60, 90]);
 		expect(result.map((b) => b.depth)).toEqual([0, 0, 0]);
 		expect(result.flatMap((b) => b.commits.split(' '))).toEqual(pushed);
 		expect(result.map((b) => b.first)).toEqual([pushed[0], pushed[2], pushed[4]]);
