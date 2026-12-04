@@ -112,6 +112,11 @@ test.describe('J25 What changed since my review', () => {
 			name: 'Comment from review 1, Code changed since, on After, line 4'
 		});
 		await journey.expectFocused(answered);
+		// The earlier side is the code as review 1 had it, and is named so.
+		await journey.expectVisible(
+			discount.byRole('columnheader', { name: 'Line in review 1', exact: true })
+		);
+		await journey.expectVisible(discount.byRole('columnheader', { name: 'Line now', exact: true }));
 		await journey.step('The changes since review 1, the comment beside its answer');
 
 		// Ticking the change since: the whole diff will have it.
@@ -139,6 +144,9 @@ test.describe('J25 What changed since my review', () => {
 		await journey.expectHidden(journey.byRole('region', { name: 'Changes since version 2' }));
 		await journey.expectVisible(journey.byRole('article', { name: 'src/cart.ts' }));
 		await journey.expectVisible(discount.byText('1 of 5 changes reviewed', { exact: false }));
+		await journey.expectVisible(
+			discount.byRole('columnheader', { name: 'Line before', exact: true })
+		);
 		await journey.step('The whole diff again, with the tick');
 
 		// The History page compares any earlier version or review with now.

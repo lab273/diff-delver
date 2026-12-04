@@ -8,7 +8,9 @@
 	Unified, the lines are one column, as git writes them. Side by side, the old
 	side is on the left and the new on the right, paired as GitHub pairs them
 	(`core/viewer/side-by-side.ts`); each row is read left to right, and the
-	table's column headers, "Before" and "After", say which side a cell is on.
+	table's column headers, "Before" and "After", say which side a cell is on;
+	in the changes since, the earlier side is named by its start, "Review 1",
+	and the other "Now" (`core/viewer/side-names.ts`).
 -->
 <script lang="ts">
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
@@ -28,6 +30,7 @@
 	import { EXPANSION_STEP, type Direction } from '#lib/core/viewer/expansion.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
 	import { drawnSide, sideBySide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
+	import { sideNames } from '#lib/core/viewer/side-names.ts';
 	import type { Quieted } from '#lib/core/viewer/white-space.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import type { Mark } from '#lib/core/search/marks.ts';
@@ -119,6 +122,8 @@
 	 * (DESIGN 6.5), read only: comments are written on the current code.
 	 */
 	const earlierSide = $derived(viewer.since !== undefined);
+	/** What each side is called: before and after, or in the changes since its start and now. */
+	const names = $derived(sideNames(viewer.since));
 
 	/** The current search match's place, when it is in this part. */
 	const current = $derived(viewer.search.current?.at === at ? viewer.search.current : undefined);
@@ -904,9 +909,7 @@
 				class:marked
 				tabindex="-1"
 				data-reading-line={`${side}:${line}`}
-				aria-label="Comment on, flag or ask about line {line}, {side === 'old'
-					? 'before'
-					: 'after'}"
+				aria-label="Comment on, flag or ask about line {line}, {names[side].inSentence}"
 				aria-pressed={marked ? 'true' : undefined}
 			>
 				{line}
@@ -1418,14 +1421,14 @@
 		</colgroup>
 		<thead class="visually-hidden">
 			<tr>
-				<th scope="col">Line before</th>
+				<th scope="col">{names.old.line}</th>
 				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
-				<th scope="col">Change before</th>
-				<th scope="col">Before</th>
-				<th scope="col">Line after</th>
+				<th scope="col">{names.old.change}</th>
+				<th scope="col">{names.old.heading}</th>
+				<th scope="col">{names.new.line}</th>
 				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
-				<th scope="col">Change after</th>
-				<th scope="col">After</th>
+				<th scope="col">{names.new.change}</th>
+				<th scope="col">{names.new.heading}</th>
 			</tr>
 		</thead>
 	{:else}
@@ -1441,8 +1444,8 @@
 				{#if compactGutter}
 					<th scope="col">Line</th>
 				{:else}
-					<th scope="col">Line before</th>
-					<th scope="col">Line after</th>
+					<th scope="col">{names.old.line}</th>
+					<th scope="col">{names.new.line}</th>
 				{/if}
 				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
 				<th scope="col">Change</th>

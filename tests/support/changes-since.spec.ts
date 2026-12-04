@@ -61,8 +61,8 @@ test('shows the changes since the version before and the whole diff again, keepi
 		expect(new URL(page.url()).searchParams.get('since')).toBe('version-1');
 		// The earlier code is read only: its numbers are not buttons.
 		const cart = page.getByRole('article', { name: 'src/cart.ts' });
-		await expect(cart.getByRole('button', { name: /line 2, before/ })).toHaveCount(0);
-		await expect(cart.getByRole('button', { name: /line 2, after/ })).toHaveCount(1);
+		await expect(cart.getByRole('button', { name: /line 2, in version 1/ })).toHaveCount(0);
+		await expect(cart.getByRole('button', { name: /line 2, now/ })).toHaveCount(1);
 		await expect(page.getByText('The changes since version 1 are shown: 2 changes.')).toHaveCount(
 			1
 		);
@@ -306,18 +306,18 @@ test('draws an image changed since as pictures, its earlier side as it was, and 
 		await ready(page);
 
 		const badge = page.getByRole('article', { name: 'assets/badge.png' });
-		const before = badge.getByRole('img', { name: 'Before: assets/badge.png' });
-		const after = badge.getByRole('img', { name: 'After: assets/badge.png' });
+		const before = badge.getByRole('img', { name: 'Version 1: assets/badge.png' });
+		const after = badge.getByRole('img', { name: 'Now: assets/badge.png' });
 		await before.scrollIntoViewIfNeeded();
-		// The earlier side is the badge as version 1 had it, read by the comparison.
+		// The earlier side is the badge as version 1 had it, read by the comparison, and named so.
 		await expect(before).toHaveAttribute('src', /compare=version-1/);
 		await expect(badge).toContainText('changed, image');
 		await expect(after).not.toHaveAttribute('src', /compare=/);
 		await expect(badge).toContainText(
-			`Before PNG, 48 × 32 pixels, ${String(BADGE_BEFORE.byteLength)} bytes`
+			`Version 1 PNG, 48 × 32 pixels, ${String(BADGE_BEFORE.byteLength)} bytes`
 		);
 		await expect(badge).toContainText(
-			`After PNG, 48 × 32 pixels, ${String(BADGE_AFTER.byteLength)} bytes`
+			`Now PNG, 48 × 32 pixels, ${String(BADGE_AFTER.byteLength)} bytes`
 		);
 		await expect
 			.poll(() => before.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))

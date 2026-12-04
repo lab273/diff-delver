@@ -20,6 +20,7 @@
 	import type { Comments } from './comments.svelte.ts';
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
+	import { sideNames } from '#lib/core/viewer/side-names.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import type { CompareMode } from '#lib/core/image/compare-modes.ts';
 	import { whereWhiteSpaceMatters } from '#lib/core/highlight/language.ts';
@@ -494,6 +495,7 @@
 						mode={imageMode}
 						saving={imageModeSaving}
 						onmode={onimagemode}
+						names={sideNames(viewer.since)}
 						address={(side: Side) =>
 							viewer.client.imageAddress(viewer.id, {
 								version: viewer.version,

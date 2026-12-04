@@ -16,6 +16,7 @@
 	import { SvelteMap } from 'svelte/reactivity';
 	import { drawLine } from './draw-line.ts';
 	import type { Viewer } from './viewer.svelte.ts';
+	import { sideNames } from '#lib/core/viewer/side-names.ts';
 
 	let {
 		viewer,
@@ -28,6 +29,9 @@
 	} = $props();
 
 	type SinceFile = (typeof comparison.files)[number];
+
+	/** What each side is called: "Review 1" and "Now". */
+	const names = $derived(sideNames(since));
 
 	/** The author's files that no part holds, with nothing of this version to tick, and the base's. */
 	const { untickable, baseOnly } = $derived(viewer.filesApart);
@@ -99,6 +103,14 @@
 						<col class="marker-column" />
 						<col />
 					</colgroup>
+					<thead class="visually-hidden">
+						<tr>
+							<th scope="col">{names.old.line}</th>
+							<th scope="col">{names.new.line}</th>
+							<th scope="col">Change</th>
+							<th scope="col">Code</th>
+						</tr>
+					</thead>
 					<tbody>
 						{#each hunks as hunk, h (h)}
 							{#if h > 0}

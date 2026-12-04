@@ -19,7 +19,9 @@
 	did not is measured when it loads, as the browser reads it. So is the pixel
 	difference's picture, while the pixels are compared, when both sides'
 	headers gave their sizes and they are small enough to compare. Busy until
-	what the chosen way shows is drawn, or has failed.
+	what the chosen way shows is drawn, or has failed. In the changes since,
+	its sides are named as the lines' are, "Review 1" and "Now"
+	(`core/viewer/side-names.ts`).
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -52,6 +54,7 @@
 	} from '#lib/core/image/pixel-difference.ts';
 	import { pixelCountOf } from '#lib/core/pixel-count.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
+	import { sideNames, type SideNames } from '#lib/core/viewer/side-names.ts';
 	import { describeByteSize, formatCount } from '#lib/core/viewer/words.ts';
 
 	let {
@@ -60,6 +63,7 @@
 		name,
 		mode,
 		saving = false,
+		names = sideNames(undefined),
 		onmode
 	}: {
 		image: PartImageView;
@@ -71,6 +75,8 @@
 		mode: CompareMode;
 		/** Whether that choice is being saved, so the images are busy until it is. */
 		saving?: boolean;
+		/** What each side is called: before and after, or in the changes since its start and now. */
+		names?: SideNames;
 		onmode: (mode: CompareMode) => void;
 	} = $props();
 
@@ -110,13 +116,7 @@
 		(['old', 'new'] as const).flatMap((side) => {
 			const shown = image[side];
 			if (shown === null) return [];
-			const label = both
-				? side === 'old'
-					? 'Before'
-					: 'After'
-				: side === 'old'
-					? 'Deleted'
-					: 'Added';
+			const label = both ? names[side].heading : side === 'old' ? 'Deleted' : 'Added';
 			return [{ side, shown, label }];
 		})
 	);
@@ -452,14 +452,14 @@
 	final height while the pixels are compared, however it wraps. -->
 	<span class="line held" aria-hidden="true">
 		<strong>{formatCount(area)} of {formatCount(area)} pixels changed</strong>{comparedAt(factor)},
-		shown in magenta over a faded copy of the image after.
+		shown in magenta over a faded copy of the image {names.new.inSentence}.
 		{#if mayBeAnimated}
 			If an image is animated, only its first frame is compared.
 		{/if}
 	</span>
 	<span class="line held" aria-hidden="true">
 		No pixels changed: {image.sameBytes
-			? "the file's bytes are the same before and after."
+			? `the file's bytes are the same ${names.old.inSentence} and ${names.new.inSentence}.`
 			: 'the two images look the same, though their files differ.'}
 		{#if mayBeAnimated}
 			If an image is animated, only its first frame is compared.
@@ -568,7 +568,7 @@
 				<div class="layer">
 					<img
 						src={address('old')}
-						alt="Before: {name}"
+						alt="{names.old.heading}: {name}"
 						width={sizes.old?.width}
 						height={sizes.old?.height}
 						class:enlarged={scale > 1}
@@ -589,7 +589,7 @@
 				>
 					<img
 						src={address('new')}
-						alt="After: {name}"
+						alt="{names.new.heading}: {name}"
 						width={sizes.new?.width}
 						height={sizes.new?.height}
 						class:enlarged={scale > 1}
@@ -609,7 +609,7 @@
 			</div>
 		</div>
 		<div class="control">
-			<span aria-hidden="true">Before</span>
+			<span aria-hidden="true">{names.old.heading}</span>
 			{#if overlay === 'slider'}
 				<input
 					type="range"
@@ -617,8 +617,9 @@
 					max="100"
 					step="1"
 					bind:value={slider}
-					aria-label="Slider between the image before, on the left, and after, on the right: {name}"
-					aria-valuetext="{slider}% before, {100 - slider}% after"
+					aria-label="Slider between the image {names.old.inSentence}, on the left, and {names.new
+						.inSentence}, on the right: {name}"
+					aria-valuetext="{slider}% {names.old.inSentence}, {100 - slider}% {names.new.inSentence}"
 				/>
 			{:else}
 				<input
@@ -627,11 +628,12 @@
 					max="100"
 					step="1"
 					bind:value={opacity}
-					aria-label="How much the image after shows over the one before: {name}"
-					aria-valuetext="After shown at {opacity}%"
+					aria-label="How much the image {names.new.inSentence} shows over the one {names.old
+						.inSentence}: {name}"
+					aria-valuetext="{names.new.heading} shown at {opacity}%"
 				/>
 			{/if}
-			<span aria-hidden="true">After</span>
+			<span aria-hidden="true">{names.new.heading}</span>
 		</div>
 	{:else}
 		<p class="captions">
@@ -644,14 +646,15 @@
 			<p class="count">
 				<span class="line">
 					{#if found.changed === 0 && image.sameBytes}
-						No pixels changed: the file's bytes are the same before and after.
+						No pixels changed: the file's bytes are the same {names.old.inSentence} and {names.new
+							.inSentence}.
 					{:else if found.changed === 0}
 						No pixels changed: the two images look the same, though their files differ.
 					{:else}
 						<strong>
 							{formatCount(found.changed)} of {formatCount(found.compared)} pixels changed
 						</strong>{comparedAt(difference.factor)}, shown in magenta over a faded copy of the
-						image after.
+						image {names.new.inSentence}.
 					{/if}
 					{#if mayBeAnimated}
 						If an image is animated, only its first frame is compared.
