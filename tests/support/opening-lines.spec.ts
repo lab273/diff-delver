@@ -134,7 +134,8 @@ test('two returns to lines waiting on the same opening each open their window', 
 			.click();
 		await more.click();
 		await page.getByRole('menuitem', { name: `Return to bookmark ${path}` }).click();
-		// Both have gone to the file, and had frames enough to begin waiting for its lines.
+		// Both have gone to the file and, given two frames, begun waiting for its lines; were
+		// either slower, the held lines would come first and this test would not catch the race.
 		await expect(file.first()).toBeInViewport();
 		await page.evaluate(
 			() =>

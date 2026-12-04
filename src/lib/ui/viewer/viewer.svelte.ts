@@ -1222,11 +1222,16 @@ export class Viewer {
 			}
 			return;
 		}
-		await Promise.all(
-			state.lines.blocks.map((block, i) =>
-				block.kind === 'hidden' ? this.openLines(at, i, 'all') : Promise.resolve()
-			)
-		);
+		// Every block at once, as one piece of the part's opening, so their lines are asked for
+		// together, and a block busy with an opening before is opened once that has ended.
+		const blocks = state.lines.blocks;
+		await this.#whileOpening(at, async () => {
+			await Promise.all(
+				blocks.map((block, i) =>
+					block.kind === 'hidden' ? this.#openLines(at, i, 'all') : Promise.resolve()
+				)
+			);
+		});
 	}
 
 	/** Marks a part, a file or a group reviewed, or not, on the version the page shows. */
