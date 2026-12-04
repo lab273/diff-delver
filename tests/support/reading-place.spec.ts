@@ -162,21 +162,19 @@ test('the reader’s own scrolling while the place is coming back stops it', asy
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		// The wheel reaches the page some time after it is sent: the lines are let go only
 		// once it has, so it comes while the place is still coming back however fast they come.
-		const heard = page.evaluate(
-			() =>
-				new Promise<void>((resolve) => {
-					window.addEventListener(
-						'wheel',
-						() => {
-							resolve();
-						},
-						{ capture: true, once: true }
-					);
-				})
-		);
+		await page.evaluate(() => {
+			document.documentElement.dataset['wheelHeard'] = 'no';
+			window.addEventListener(
+				'wheel',
+				() => {
+					document.documentElement.dataset['wheelHeard'] = 'yes';
+				},
+				{ capture: true, once: true }
+			);
+		});
 		await page.mouse.move(500, 300);
 		await page.mouse.wheel(0, 100);
-		await heard;
+		await expect(page.locator('html[data-wheel-heard="yes"]')).toHaveCount(1);
 		await letGo();
 		await settled(page);
 		expect(await page.evaluate(() => window.scrollY)).toBeLessThan(deep / 2);

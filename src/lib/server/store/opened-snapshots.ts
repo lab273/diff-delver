@@ -1,12 +1,13 @@
 /**
  * The trees of each snapshot opened, kept by its store, so opening it again
  * runs no git: a snapshot's id names the same two trees for as long as its ref
- * exists. Kept by the `Store` object, which `openStore` gives again only while
- * the store is unchanged, so a store made again in its place starts with none.
- * `deleteSnapshot` forgets the snapshot it deletes, and `collectGarbage` every
- * snapshot of its store, so one whose ref was deleted another way is looked up
- * again once its objects may be gone. Each forgetting is counted, so a lookup
- * that one overtook keeps nothing.
+ * exists. `deleteSnapshot` forgets the snapshot it deletes, and
+ * `collectGarbage` every snapshot of its store, so one whose ref was deleted
+ * another way is looked up again once its objects may be gone. Kept by the
+ * store's folder, not its `Store` object, so forgetting through any `Store` of
+ * a folder forgets for all of them; and `openStore` forgets a store's
+ * snapshots whenever it reads the store again. Each forgetting is counted, so
+ * a lookup that one overtook keeps nothing.
  */
 import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
@@ -23,19 +24,19 @@ interface Opened {
 	readonly trees: Map<SnapshotId, SnapshotTrees>;
 }
 
-const opened = new WeakMap<Store, Opened>();
+const opened = new Map<string, Opened>();
 
 function openedIn(store: Store): Opened {
-	const known = opened.get(store);
+	const known = opened.get(store.dir);
 	if (known !== undefined) return known;
 	const made: Opened = { forgettings: 0, trees: new Map() };
-	opened.set(store, made);
+	opened.set(store.dir, made);
 	return made;
 }
 
 /** The trees of a snapshot of the store opened before, if it is kept. */
 export function keptTrees(store: Store, id: SnapshotId): SnapshotTrees | undefined {
-	return opened.get(store)?.trees.get(id);
+	return opened.get(store.dir)?.trees.get(id);
 }
 
 /** A mark to take before looking a snapshot up, for `keepTrees`. */

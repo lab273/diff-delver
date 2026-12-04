@@ -346,6 +346,18 @@ describe('the snapshot store', () => {
 		const collected = await openSnapshot(target, byHand.id);
 		expect(collected.ok ? 'opened' : collected.error.kind).toBe('SnapshotNotFound');
 
+		// Collected through another `Store` of the same folder, as one held from before
+		// `openStore` read it again, it is forgotten for every holder.
+		const heldElsewhere = (await snapshotOf(target, repo, snapshot.base, snapshot.head)).snapshot;
+		value(await openSnapshot(target, heldElsewhere.id));
+		await runGitText({
+			cwd: target.dir,
+			args: ['update-ref', '-d', `refs/diff-delver/snapshots/${heldElsewhere.id}`]
+		});
+		value(await collectGarbage({ ...target }));
+		const forgotten = await openSnapshot(target, heldElsewhere.id);
+		expect(forgotten.ok ? 'opened' : forgotten.error.kind).toBe('SnapshotNotFound');
+
 		// A store made again in its place is read again, with none of the old one's snapshots.
 		const kept = (await snapshotOf(target, repo, snapshot.base, snapshot.head)).snapshot;
 		value(await openSnapshot(target, kept.id));

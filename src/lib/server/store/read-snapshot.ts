@@ -268,6 +268,8 @@ async function catFile<H>(
 	const kept: Uint8Array[] = [];
 	let keptLength = 0;
 	let seen = 0;
+	// An object, since TypeScript does not see the closure below set it.
+	const watcher = { sawEnough: false };
 	/** Takes the next content bytes, and answers whether nothing more is wanted. */
 	const take = (chunk: Uint8Array): boolean => {
 		if (want === undefined) return true;
@@ -278,8 +280,8 @@ async function catFile<H>(
 			kept.push(piece);
 			keptLength += piece.byteLength;
 		}
-		const watched = want.watch?.(content) === true;
-		if (watched || seen >= want.size) return true;
+		watcher.sawEnough = want.watch?.(content) === true;
+		if (watcher.sawEnough || seen >= want.size) return true;
 		return want.watch === undefined && keptLength >= want.keep;
 	};
 	const ran = await runGit({
@@ -306,8 +308,12 @@ async function catFile<H>(
 	if (header === undefined) return err(damaged(snapshot, 'cat-file answered nothing'));
 	if (header.read === undefined)
 		return err(damaged(snapshot, `cat-file answered "${header.text}"`));
-	if (want !== undefined && seen < Math.min(want.size, want.keep) && want.watch === undefined) {
-		return err(damaged(snapshot, `cat-file gave ${String(seen)} of ${String(want.size)} bytes`));
+	// What was wanted came whole, unless its watcher had seen enough before the end.
+	if (want !== undefined) {
+		const due = want.watch === undefined ? Math.min(want.size, want.keep) : want.size;
+		if (seen < due && !watcher.sawEnough) {
+			return err(damaged(snapshot, `cat-file gave ${String(seen)} of ${String(want.size)} bytes`));
+		}
 	}
 	const content = kept.length === 1 && kept[0] !== undefined ? kept[0] : Buffer.concat(kept);
 	return ok({ header: header.read, content: new Uint8Array(content) });

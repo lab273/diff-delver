@@ -188,9 +188,16 @@ export async function openStore(
 	const info = await stat(join(dir, 'config'), { bigint: true }).catch(() => undefined);
 	const stamp = info === undefined ? undefined : configStamp(info);
 	const known = opened.get(dir);
-	if (known !== undefined && known.config === stamp) return ok(known.store);
+	opened.delete(dir);
+	if (known !== undefined && known.config === stamp) {
+		// Kept again as the one opened last, so the stores in use are the ones kept.
+		opened.set(dir, known);
+		return ok(known.store);
+	}
 	const read = await readStore(dir, id);
 	opened.delete(dir);
+	// Read again, its snapshots are looked up again too.
+	if (read.ok) forgetTrees(read.value);
 	if (read.ok && stamp !== undefined) {
 		opened.set(dir, { config: stamp, store: read.value });
 		const oldest = opened.keys().next().value;
