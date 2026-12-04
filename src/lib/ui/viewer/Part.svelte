@@ -409,8 +409,8 @@
 			{#if state.nothingToTick > 0}
 				<p class="since-note">
 					{state.nothingToTick === 1
-						? 'The line marked “=” is put back as it was on the main branch: it is no change of this version, so it has nothing to tick.'
-						: `The ${String(state.nothingToTick)} lines marked “=” are put back as they were on the main branch: they are no change of this version, so they have nothing to tick.`}
+						? 'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+						: `The ${String(state.nothingToTick)} lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`}
 				</p>
 			{/if}
 			{#if part.tally.unmarked > 0}

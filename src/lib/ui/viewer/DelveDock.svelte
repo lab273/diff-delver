@@ -83,8 +83,9 @@
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
 	/**
 	 * In the changes since a review: the agent's notes and the questions for it
-	 * on lines this version deletes, which the view draws as earlier code, read
-	 * only, and so not at their lines (DESIGN 6.5).
+	 * on lines the view does not draw, in a file that did not change since or on
+	 * lines this version deletes, which it draws as earlier code, read only
+	 * (DESIGN 6.5).
 	 */
 	const undrawnNotes = $derived(
 		viewer.since === undefined || !viewer.showNotes
@@ -171,10 +172,11 @@
 		{#snippet notes()}
 			{#if undrawnNotes.length > 0 || undrawnRequests.length > 0}
 				<section class="other-requests" aria-labelledby="undrawn-heading">
-					<h3 id="undrawn-heading">On lines this version deletes</h3>
+					<h3 id="undrawn-heading">Not drawn in the changes since</h3>
 					<p class="muted">
-						The changes since show those lines as earlier code, read only, so these are here. Show
-						the whole diff to see them at their lines.
+						Their lines are in a file that did not change since, or are lines this version deletes,
+						which the changes since show as earlier code, read only. Show the whole diff to see them
+						at their lines.
 					</p>
 					{#each undrawnNotes as note (note.id)}
 						<AgentNote

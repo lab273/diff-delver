@@ -208,11 +208,11 @@ test('marks a line put back as it was at the line, with nothing to tick', async 
 		await page.keyboard.press('C');
 		const long = page.getByRole('article', { name: 'src/long.ts' });
 		await expect(long).toContainText(
-			'The line marked “=” is put back as it was on the main branch: it is no change of this version, so it has nothing to tick.'
+			'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
 		);
 		// Marked at the line, and only there: the earlier code it replaced is not.
 		await expect(
-			long.getByTitle('Put back as it was on the main branch: nothing to tick')
+			long.getByTitle('Put back as it was before these changes: nothing to tick')
 		).toHaveCount(1);
 		await expect(
 			long.getByRole('row').filter({ hasText: 'line 2' }).filter({ hasText: '=' })
@@ -266,7 +266,7 @@ test('lists in the dock what is on lines this version deletes, and never goes to
 		await page.keyboard.press('v');
 		const listed = page.getByRole('region', { name: /^Draft comments/ });
 		await expect(listed).toContainText('Why was this removed?');
-		await expect(listed).toContainText('Its lines are ones this version deletes');
+		await expect(listed).toContainText('The changes since do not draw its lines');
 		await expect(listed.getByRole('button', { name: /^Go to its lines/ })).toHaveCount(0);
 
 		// In the whole diff, it is at its lines again, and the list goes there.

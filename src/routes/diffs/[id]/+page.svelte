@@ -439,7 +439,8 @@
 	}
 	/** The query of the current version's address, showing the changes since: what a page of an older one offers. */
 	function currentVersionQuery(start: SinceStart | undefined): string {
-		const url = new URL(window.location.href);
+		// The page's own address, which the server has too, as it draws this card.
+		const url = new URL(shownPage.url.href);
 		url.searchParams.delete('version');
 		if (start !== undefined) url.searchParams.set('since', sinceStartText(start));
 		return url.search;
@@ -3299,14 +3300,14 @@
 			return;
 		}
 		const flags = (comments.saved ?? []).filter((c) => c.kind === 'flag');
-		// Only flags drawn among the lines: in the changes since, not on lines this version deletes.
+		// Only flags drawn among the lines: in the changes since, not in a file not shown or on lines this version deletes.
 		const here = flags.filter((f) => f.version === shown.version && shown.drawsAt(f.anchor));
 		if (here.length === 0) {
 			shown.announcement =
 				flags.length === 0
 					? 'No lines are flagged yet. Press f on a line to flag it.'
 					: flags.some((f) => f.version === shown.version)
-						? 'Your flags are on lines this version deletes, which the changes since do not draw. Open Draft comments to see them.'
+						? 'Your flags are on lines the changes since do not draw. Open Draft comments to see them.'
 						: 'Your flags are on lines of an earlier version. Open Draft comments to see them.';
 			return;
 		}

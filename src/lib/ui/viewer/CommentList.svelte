@@ -163,7 +163,7 @@
 							listed
 							{showNewer}
 							undrawn={undrawn
-								? 'Its lines are ones this version deletes, which the changes since show as earlier code, read only: show the whole diff to see it among them.'
+								? 'The changes since do not draw its lines: they are in a file that did not change since, or are lines this version deletes. Show the whole diff to see it among them.'
 								: undefined}
 							ongo={undrawn
 								? undefined

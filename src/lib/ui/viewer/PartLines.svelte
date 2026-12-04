@@ -1116,9 +1116,9 @@
 {/snippet}
 
 {#snippet asBefore()}
-	<span class="as-before" title="Put back as it was on the main branch: nothing to tick">
+	<span class="as-before" title="Put back as it was before these changes: nothing to tick">
 		<span aria-hidden="true">=</span><span class="visually-hidden">
-			As before: put back as it was on the main branch, nothing to tick
+			As before: put back as it was before these changes, nothing to tick
 		</span>
 	</span>
 {/snippet}

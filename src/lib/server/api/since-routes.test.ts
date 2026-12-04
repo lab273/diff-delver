@@ -14,6 +14,7 @@ import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-num
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import {
 	browserClient,
+	browserCookie,
 	clientOf,
 	rawRequest,
 	testDaemon
@@ -130,7 +131,14 @@ describe('the changes since routes', () => {
 		}
 		for (const refused of [
 			await client.changesSince(id, revision(2), sinceReview),
-			await client.readSinceFile(id, revision(2), sinceReview, path('src/a.ts'))
+			await client.readSinceFile(id, revision(2), sinceReview, path('src/a.ts')),
+			await client.readColours(id, {
+				version: revision(2),
+				path: path('src/a.ts'),
+				old: [],
+				new: [],
+				compare: sinceReview
+			})
 		]) {
 			expect(refused).toMatchObject({
 				ok: false,
@@ -218,5 +226,35 @@ describe('the changes since routes', () => {
 		});
 		const nothing = await browser.loadDiff(id, 'sections', revision(2), undefined, from(2));
 		expect(nothing).toMatchObject({ ok: false, error: { status: 422, reason: 'NothingSince' } });
+	});
+
+	it('draw a page of an older version asked for the changes since, on the server too', async () => {
+		const repo = await emptyRepo();
+		await repo.write('src/a.ts', lines(20));
+		await repo.commit('first');
+		await repo.write(
+			'src/a.ts',
+			lines(20, (i) => (i === 3 ? 'edit 3' : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		for (const edit of ['edit 15', 'edit 16']) {
+			await repo.write(
+				'src/a.ts',
+				lines(20, (i) => (i === 3 ? 'edit 3' : i === 15 ? edit : undefined))
+			);
+			value(await client.updateDiff(id));
+		}
+		// Version 2 is no longer the current one, so the page offers the current
+		// version's changes since, an address it works out as the server draws it.
+		const page = await rawRequest(daemon.port, {
+			path: `/diffs/${id}?version=2&since=version-1`,
+			headers: { cookie: await browserCookie(daemon) }
+		});
+		expect(page.status).toBe(200);
+		expect(page.body).toContain('?since=version-1');
 	});
 });

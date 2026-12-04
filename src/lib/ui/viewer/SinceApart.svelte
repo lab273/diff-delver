@@ -64,7 +64,7 @@
 	}
 
 	function why(file: SinceFile): string {
-		if (file.putBack) return 'Put back as it was on the main branch: nothing to tick.';
+		if (file.putBack) return 'Put back as it was before these changes: nothing to tick.';
 		return 'No change of this version to tick.';
 	}
 </script>
