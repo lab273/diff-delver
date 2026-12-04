@@ -41,6 +41,7 @@ import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
 import { BROWSER_ACCESS_FILE } from './browser-access.ts';
 import { lockfilePath, readLockfile } from './lockfile.ts';
+import { probeLock } from './probe.ts';
 
 /** A port nothing listens on now, for a daemon to prefer: never the command's own. */
 async function freePort(): Promise<PortNumber> {
@@ -590,6 +591,26 @@ describe('the daemon’s lock', () => {
 		const text = await readFile(lockfilePath(other), 'utf8');
 		await writeFile(lockfilePath(other), text.replace(/"port":\d+/, '"port":9'));
 		expect(await checked(replaced)).toBe(true);
+	});
+
+	// Every copy of diff delver, older ones included, asks a running daemon this
+	// before it uses or replaces it (`probeLock`), and reads these two fields: a
+	// daemon whose answer lacked one, or named it otherwise, would be taken by an
+	// older copy for a stale lockfile's, and replaced while it runs. Fields may be
+	// added; these two stay as they are.
+	it('says which version and which process it is, in the answer every copy of diff delver reads', async () => {
+		const dataDirectory = await tempDirectory();
+		const daemon = await testDaemon({ dataDirectory });
+		const answer = await rawRequest(daemon.port, {
+			path: '/api/daemon',
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(answer.status).toBe(200);
+		expect(answer.headers['content-type']).toMatch(/^application\/json/);
+		expect(JSON.parse(answer.body)).toMatchObject({ version: 'test', pid: process.pid });
+		const lock = await readLockfile(dataDirectory);
+		if (lock.kind !== 'lock') throw new Error('The daemon recorded no lock.');
+		expect(await probeLock(lock.lock)).toEqual({ kind: 'answering', version: 'test' });
 	});
 
 	it('listens at its preferred port every time, so a page left open reaches the next daemon there', async () => {
