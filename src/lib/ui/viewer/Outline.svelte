@@ -104,16 +104,19 @@
 		});
 	});
 
-	// The outline scrolls within itself so what is being read is in it, and never the page.
+	// The sections scroll within the outline so what is being read is in it, and never the
+	// page; how much is reviewed and the next step stay above them, however little room
+	// the outline has, as when the dock is open.
 	$effect(() => {
 		if (current === undefined) return;
-		const at = outline?.querySelector('[aria-current]')?.closest('li');
-		if (outline === undefined || at == null) return;
-		const view = outline.getBoundingClientRect();
+		const list = outline?.querySelector('nav');
+		const at = list?.querySelector('[aria-current]')?.closest('li');
+		if (list == null || at == null) return;
+		const view = list.getBoundingClientRect();
 		const box = at.getBoundingClientRect();
 		if (box.bottom > view.bottom) {
-			outline.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
-		} else if (box.top < view.top) outline.scrollTop -= view.top - box.top;
+			list.scrollTop += Math.min(box.bottom - view.bottom, box.top - view.top);
+		} else if (box.top < view.top) list.scrollTop -= view.top - box.top;
 	});
 
 	function shapeOf(state: ReviewState): 'tick' | 'half' | 'ring' {
@@ -301,13 +304,29 @@
 		top: var(--outline-top);
 		align-self: start;
 		box-sizing: border-box;
+		display: flex;
+		flex-direction: column;
 		max-height: calc(100vh - var(--outline-top) - var(--outline-bottom));
+		/* Only when even the progress does not fit. */
 		overflow-y: auto;
-		padding: var(--space-16);
 	}
 
+	/* Stays at the outline's top: only the sections under it scroll, and stop short of it. */
 	.progress {
-		padding: 0 var(--space-8);
+		flex: none;
+		padding: var(--space-16) var(--space-24) var(--space-12);
+	}
+
+	.outline nav {
+		flex: 0 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		padding: var(--space-4) var(--space-16) var(--space-16);
+		scroll-padding-block: var(--space-8);
+	}
+
+	.outline nav > ol {
+		margin-top: 0;
 	}
 
 	.short {
