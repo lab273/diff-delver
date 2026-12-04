@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { settableClock } from '#lib/core/clock.ts';
 import { fileAssignment, sideMap } from '#lib/core/diff/state.ts';
 import { fileUnitInSet, linesInSet } from '#lib/core/diff/unit-set.ts';
@@ -53,14 +54,15 @@ function created(outcome: OpenOutcome): ReportId {
 	return outcome.report.id;
 }
 
-async function serviceFor(data: AbsolutePath): Promise<ReportService> {
+async function serviceFor(data: AbsolutePath, mostDiffBytes?: ByteSize): Promise<ReportService> {
 	const who = await reviewer();
 	return value(
 		await ReportService.open({
 			dataDirectory: data,
 			clock: settableClock(at(1_700_000_000_000)),
 			ids: sequentialIds(),
-			repository: { gitEnv: who.gitEnv }
+			repository: { gitEnv: who.gitEnv },
+			...(mostDiffBytes === undefined ? {} : { mostDiffBytes })
 		})
 	);
 }
@@ -377,6 +379,66 @@ describe('updating a diff', () => {
 		const page = value(await service.load(id));
 		expect(marked(page, 'src/app.ts', 'new')).toEqual([8, 13]);
 		expect(marked(page, 'src/app.ts', 'old')).toEqual([12]);
+		service.close();
+	});
+
+	it('keeps ticks through a rebase onto a main branch that moved far past the most read, elsewhere', async () => {
+		const repo = await emptyRepo();
+		await repo.write('src/app.ts', lines(...numbered(30)));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('src/app.ts', lines(...edited(numbered(30))));
+		await repo.commit('My change');
+		// A few KiB: the Delve's own diff fits, the main branch's change does not.
+		const service = await serviceFor(await tempDirectory(), value(parseByteSize(4096)));
+		const id = created(value(await service.open(repo.dir, spec('main...feature'))));
+		value(await service.markReviewed(id, FIRST, { kind: 'file', path: path('src/app.ts') }, true));
+
+		// main vendors a large file and moves app.ts down, and the branch is rebased onto it.
+		await repo.git('checkout', '--quiet', 'main');
+		await repo.write('vendor/big.js', lines(...numbered(2000)));
+		await repo.write('src/app.ts', lines('upstream 1', 'upstream 2', ...numbered(30)));
+		await repo.commit('Upstream');
+		await repo.git('checkout', '--quiet', 'feature');
+		await repo.git('rebase', '--quiet', 'main');
+
+		const updated = value(await service.update(id));
+		expect(updated).toMatchObject({
+			kind: 'updated',
+			summary: { filesChanged: 0, newToReview: 0, gone: 0, reviewedBefore: 3, reviewedKept: 3 }
+		});
+		const page = value(await service.load(id));
+		expect(marked(page, 'src/app.ts', 'new')).toEqual([8, 13]);
+		expect(marked(page, 'src/app.ts', 'old')).toEqual([12]);
+		service.close();
+	});
+
+	it('says, when comparing the Delve’s own files is past the most read, that it still shows its last version', async () => {
+		const repo = await emptyRepo();
+		await repo.write('src/app.ts', lines(...numbered(30)));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('src/app.ts', lines(...edited(numbered(30))));
+		await repo.commit('My change');
+		const limit = value(parseByteSize(4096));
+		const service = await serviceFor(await tempDirectory(), limit);
+		const id = created(value(await service.open(repo.dir, spec('main...feature'))));
+
+		// main puts many long lines at the top of app.ts, which the branch's diff leaves out.
+		await repo.git('checkout', '--quiet', 'main');
+		const long = numbered(100).map((line) => `upstream ${line} ${'x'.repeat(60)}`);
+		await repo.write('src/app.ts', lines(...long, ...numbered(30)));
+		await repo.commit('Upstream');
+		await repo.git('checkout', '--quiet', 'feature');
+		await repo.git('rebase', '--quiet', 'main');
+
+		const updated = await service.update(id);
+		expect(updated.ok ? updated.value : updated.error).toEqual({
+			kind: 'ComparisonTooLarge',
+			comparing: 'update',
+			limit
+		});
+		expect(value(await service.load(id)).revision.number).toBe(FIRST);
 		service.close();
 	});
 

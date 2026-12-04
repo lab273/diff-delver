@@ -66,7 +66,7 @@ import {
 	MOST_DIFF_BYTES,
 	type ComparedFor
 } from '#lib/core/diff/diff-too-large.ts';
-import type { FileVersion } from '#lib/core/diff/file-diff.ts';
+import { filePaths, type FileVersion } from '#lib/core/diff/file-diff.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import { fileModeKind } from '#lib/core/file-mode.tiny.ts';
@@ -490,6 +490,7 @@ import {
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
 	readTreeDiff,
+	readTreeDiffAround,
 	ancestryIn,
 	type Snapshot,
 	type SnapshotLines,
@@ -1133,6 +1134,12 @@ interface StoredFrame extends Stored {
 interface Prepared {
 	readonly taken: GitSnapshot;
 	readonly diff: Diff;
+	/**
+	 * The paths of the files of the current version's diff and of this one,
+	 * which `heads` and `bases` are limited to (`readTreeDiffAround`): all the
+	 * carry-over looks up.
+	 */
+	readonly paths: ReadonlySet<RepoPath>;
 	readonly heads: TreeChanges;
 	readonly bases: TreeChanges;
 	readonly generated: ReadonlySet<RepoPath>;
@@ -1494,6 +1501,8 @@ type Written =
 /** git's diffs between an earlier version's trees and a later one's, read already. */
 interface KnownTreeChanges {
 	readonly from: RevisionId;
+	/** The paths `heads` and `bases` are limited to, each file as the whole trees' diff has it. */
+	readonly paths: ReadonlySet<RepoPath>;
 	readonly heads: TreeChanges;
 	readonly bases: TreeChanges;
 }
@@ -2522,15 +2531,30 @@ export class ReportService {
 		if (!target.ok) return target;
 		const store = target.value.snapshot.store;
 		const read = new Map<RevisionId, VersionChanges | undefined>();
+		/** Where each thread behind was last followed to, by the revision it was followed to there. */
+		const lastPlaces = behind.map((thread) => ({
+			thread,
+			from: thread.places.filter((p) => p.version < to.number).at(-1)
+		}));
+		/** The paths of the threads last followed to `from` on one side, all their trees' diffs are read for. */
+		const pathsOn = (from: Revision, side: Side): ReadonlySet<RepoPath> =>
+			new Set(
+				lastPlaces.flatMap(({ from: place }) =>
+					place?.revision === from.id && place.anchor?.side === side ? [place.anchor.path] : []
+				)
+			);
 		const trees = async (
 			from: Revision,
 			a: Revision['headTree'],
-			b: Revision['headTree']
+			b: Revision['headTree'],
+			paths: ReadonlySet<RepoPath>
 		): Promise<Result<TreeChanges, ReportError>> => {
 			if (from.store !== to.store) return ok({ kind: 'unrelated' });
-			const files = await readTreeDiff(store, a, b, undefined, this.#mostDiffBytes);
+			const files = await readTreeDiffAround(store, a, b, paths, this.#mostDiffBytes);
 			return files.ok ? ok({ kind: 'diff', files: files.value }) : files;
 		};
+		const covers = (paths: ReadonlySet<RepoPath>): boolean =>
+			known !== undefined && [...paths].every((path) => known.paths.has(path));
 		const problem = (from: Revision, error: ReportError): void => {
 			this.#logOnce(
 				`diff delver could not compare version ${String(from.number)} of ${report.id} with version ${String(to.number)} to follow the comments of earlier reviews, so their lines are taken as gone: ${describeReportError(error)}`
@@ -2539,10 +2563,17 @@ export class ReportService {
 		/** The two versions' changes, or undefined when their trees cannot be compared. */
 		const changesFrom = async (from: Revision): Promise<VersionChanges | undefined> => {
 			if (read.has(from.id)) return read.get(from.id);
+			// The update's own reads serve when they hold every thread's file.
+			const headPaths = pathsOn(from, 'new');
+			const basePaths = pathsOn(from, 'old');
 			const heads =
-				known?.from === from.id ? ok(known.heads) : await trees(from, from.headTree, to.headTree);
+				known?.from === from.id && covers(headPaths)
+					? ok(known.heads)
+					: await trees(from, from.headTree, to.headTree, headPaths);
 			const bases =
-				known?.from === from.id ? ok(known.bases) : await trees(from, from.baseTree, to.baseTree);
+				known?.from === from.id && covers(basePaths)
+					? ok(known.bases)
+					: await trees(from, from.baseTree, to.baseTree, basePaths);
 			let changes: VersionChanges | undefined;
 			if (!heads.ok) problem(from, heads.error);
 			else if (!bases.ok) problem(from, bases.error);
@@ -2560,9 +2591,8 @@ export class ReportService {
 			return changes;
 		};
 		const places: { thread: ThreadId; anchor: CommentAnchor | undefined; edited: boolean }[] = [];
-		for (const thread of behind) {
+		for (const { thread, from } of lastPlaces) {
 			if (stop?.aborted === true) break;
-			const from = thread.places.filter((p) => p.version < to.number).at(-1);
 			const earlier = from === undefined ? undefined : byId.get(from.revision);
 			if (from?.anchor === undefined || earlier === undefined) {
 				places.push({ thread: thread.id, anchor: undefined, edited: false });
@@ -6747,10 +6777,18 @@ export class ReportService {
 				: { kind: 'unknown' };
 			return discard(ok({ kind: 'nothing-left', ...nothingLeft(spec, since) }));
 		}
+		// The carry-over looks up only the files of the two versions' diffs, so
+		// only theirs are read, however far the main branch moved elsewhere.
+		const previous = await this.#contentOf(report, revision);
+		if (!previous.ok) return discard(previous);
+		const paths = new Set<RepoPath>();
+		for (const version of [previous.value.diff, diff.value]) {
+			for (const file of version.files) for (const path of filePaths(file.file)) paths.add(path);
+		}
 		const related = revision.store === snapshot.store.id;
 		const changes = async (from: Revision['headTree'], to: Revision['headTree']) => {
 			if (!related) return ok<TreeChanges>({ kind: 'unrelated' });
-			const files = await readTreeDiff(snapshot.store, from, to, undefined, this.#mostDiffBytes);
+			const files = await readTreeDiffAround(snapshot.store, from, to, paths, this.#mostDiffBytes);
 			return files.ok ? ok<TreeChanges>({ kind: 'diff', files: files.value }) : files;
 		};
 		const heads = await changes(revision.headTree, snapshot.head);
@@ -6769,6 +6807,7 @@ export class ReportService {
 			prepared: {
 				taken: taken.value,
 				diff: diff.value,
+				paths,
 				heads: heads.value,
 				bases: bases.value,
 				generated: generated.value,
@@ -6886,6 +6925,7 @@ export class ReportService {
 			const made = written.value;
 			await this.#followThreadsOrLog(found.value.report, made.revision, {
 				from: revision.id,
+				paths: prepared.paths,
 				heads: prepared.heads,
 				bases: prepared.bases
 			});

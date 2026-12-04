@@ -32,13 +32,14 @@ import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { DiffOutputError } from '#lib/core/diff/diff-output-error.ts';
 import { MOST_DIFF_BYTES, type DiffTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { parseDiffTreeOutput } from '#lib/core/diff/diff-tree-output.ts';
+import { parseRawListing, type RawEntry } from '#lib/core/diff/raw-listing.ts';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { EMPTY_TREE, type ObjectFormat } from '#lib/core/object-format.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
 import { alternatesLine } from './alternates.ts';
-import { runGit, runGitText, type GitError } from './run-git.ts';
+import { runGit, runGitText, type GitError, type GitOutput } from './run-git.ts';
 
 /** Anything git can diff as a tree: a tree id, or a commit id standing for its tree. */
 export type TreeIsh = TreeId | CommitId;
@@ -76,12 +77,15 @@ function lineCount(value: number): LineCount {
  *   from the root.
  * - `pathspecs`, when given, limit it to those paths; renames and copies are
  *   then found only among them.
+ * - `listing`, the listing alone (`--raw`), with no patches and so none of
+ *   their settings: the same files, paired the same way, in far fewer bytes.
  */
 export function diffTreeArgs(
 	base: TreeIsh,
 	head: TreeIsh,
 	format: ObjectFormat = 'sha1',
-	pathspecs?: readonly string[]
+	pathspecs?: readonly string[],
+	output: 'patch' | 'listing' = 'patch'
 ): readonly string[] {
 	return [
 		`--attr-source=${EMPTY_TREE[format]}`,
@@ -102,7 +106,7 @@ export function diffTreeArgs(
 		'diff-tree',
 		'-r',
 		'-z',
-		'--patch-with-raw',
+		output === 'patch' ? '--patch-with-raw' : '--raw',
 		'--no-color',
 		'--no-ext-diff',
 		'--no-textconv',
@@ -116,8 +120,8 @@ export function diffTreeArgs(
 		'--no-abbrev',
 		'--src-prefix=a/',
 		'--dst-prefix=b/',
-		`--unified=${CONTEXT_LINES}`,
-		'--inter-hunk-context=0',
+		// The patches' shape; `--unified` alone would ask for patches.
+		...(output === 'patch' ? [`--unified=${CONTEXT_LINES}`, '--inter-hunk-context=0'] : []),
 		'--ignore-submodules=none',
 		'--submodule=short',
 		'--end-of-options',
@@ -231,11 +235,40 @@ export async function runDiffTreeDirect(
 		tooMuchPast: limit
 	});
 	if (!output.ok) return output;
-	if (output.value.stopped === 'too-much') {
-		const read = parseByteSize(output.value.bytesRead ?? limit + 1);
-		return err({ kind: 'DiffTooLarge', limit, read: read.ok ? read.value : limit });
-	}
+	const past = pastLimit(output.value, limit);
+	if (past !== undefined) return err(past);
 	return ok(output.value.stdout);
+}
+
+/** That git was stopped once its output passed `limit`, if it was. */
+function pastLimit(output: GitOutput, limit: ByteSize): DiffTooLarge | undefined {
+	if (output.stopped !== 'too-much') return undefined;
+	const read = parseByteSize(output.bytesRead ?? limit + 1);
+	return { kind: 'DiffTooLarge', limit, read: read.ok ? read.value : limit };
+}
+
+/**
+ * The listing alone of the whole diff between two trees of a repository diff
+ * delver owns, with no patches: which files changed and how, renames and
+ * copies paired as the whole diff pairs them, read up to `limit` as a diff is.
+ */
+export async function readDiffListingDirect(
+	ownRepository: AbsolutePath,
+	base: TreeIsh,
+	head: TreeIsh,
+	format: ObjectFormat,
+	limit: ByteSize = MOST_DIFF_BYTES
+): Promise<Result<readonly RawEntry[], ReadDiffError>> {
+	const output = await runGit({
+		cwd: ownRepository,
+		args: diffTreeArgs(base, head, format, undefined, 'listing'),
+		tooMuchPast: limit
+	});
+	if (!output.ok) return output;
+	const past = pastLimit(output.value, limit);
+	if (past !== undefined) return err(past);
+	const listing = parseRawListing(output.value.stdout);
+	return listing.ok ? ok(listing.value.entries) : listing;
 }
 
 /** The diff between two trees of a repository diff delver owns (`runDiffTreeDirect`). */

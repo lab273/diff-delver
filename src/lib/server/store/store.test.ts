@@ -3,6 +3,7 @@ import { mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseBlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
 import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -41,6 +42,7 @@ import {
 	readBlobStart,
 	readBlobWithin,
 	readTreeDiff,
+	readTreeDiffAround,
 	openSnapshot,
 	openSnapshotRef,
 	openStore,
@@ -754,6 +756,34 @@ describe('the snapshot store', () => {
 		]);
 		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head, new Set()))).toEqual([]);
 		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head))).toHaveLength(4);
+	});
+
+	it('limits a diff of two trees to some paths, each file paired as the whole diff pairs it', async () => {
+		const repo = await emptyRepo();
+		const numbered = (name: string) =>
+			Array.from({ length: 20 }, (_, i) => `${name} ${String(i + 1)}\n`).join('');
+		await repo.write('a.txt', numbered('a'));
+		await repo.write('b.txt', numbered('b'));
+		const base = await repo.commit('first');
+		await repo.move('a.txt', 'moved/a.txt');
+		await repo.write('moved/a.txt', numbered('a').replace('a 3\n', 'a three\n'));
+		await repo.write('b.txt', numbered('b').replace('b 3\n', 'b three\n'));
+		await repo.write('elsewhere.txt', numbered('elsewhere'));
+		const head = await repo.commit('second');
+		const target = await store();
+		await snapshotOf(target, repo, base.tree, head.tree);
+		const a = path('a.txt');
+		const pairs = (files: readonly FileDiff[]) =>
+			files.map((f) => [f.status, f.old?.path ?? null, f.new?.path ?? null]);
+		// A pathspec alone sees a.txt deleted, its new path being outside it.
+		expect(pairs(value(await readTreeDiff(target, base.tree, head.tree, new Set([a]))))).toEqual([
+			['deleted', 'a.txt', null]
+		]);
+		const around = value(await readTreeDiffAround(target, base.tree, head.tree, new Set([a])));
+		expect(pairs(around)).toEqual([['renamed', 'a.txt', 'moved/a.txt']]);
+		const whole = value(await readTreeDiff(target, base.tree, head.tree));
+		expect(around).toEqual(whole.filter((f) => f.old?.path === a));
+		expect(value(await readTreeDiffAround(target, base.tree, head.tree, new Set()))).toEqual([]);
 	});
 
 	it('applies one tree’s change to another in the store, naming the files that conflict', async () => {

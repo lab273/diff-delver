@@ -74,6 +74,7 @@ export {
 	readSnapshotLines,
 	readSnapshotLinesWithin,
 	readTreeDiff,
+	readTreeDiffAround,
 	readTreeDiffHeld,
 	MOST_DIFF_PATHSPEC_CHARACTERS,
 	snapshotEntries,
