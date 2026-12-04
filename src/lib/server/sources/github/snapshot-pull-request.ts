@@ -41,6 +41,7 @@ import { delimiter, join } from 'node:path';
 import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import type { StoreId } from '#lib/core/store-id.tiny.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseBaseRef, type BaseRef } from '#lib/core/base-ref.tiny.ts';
 import { parseCommitId, type CommitId } from '#lib/core/commit-id.tiny.ts';
 import { objectCountOf } from '#lib/core/object-count.tiny.ts';
 import { repositoryNameOf } from '#lib/core/repository-name.tiny.ts';
@@ -350,6 +351,12 @@ async function fetchSides(
 	return ok({ base: base.value, head, trees: { base: baseTree, head: headTree } });
 }
 
+/** The pull request's base branch on GitHub as a full ref name, `refs/heads/main`, kept with its version. */
+function baseRefOf(details: PullRequestDetails): BaseRef | undefined {
+	const ref = parseBaseRef(`refs/heads/${details.base.branch}`);
+	return ref.ok ? ref.value : undefined;
+}
+
 /**
  * Takes a snapshot of the pull request as `details` describe it, in the store
  * `storeId`, borrowing the local clone `repo`, making the store if this is its
@@ -411,6 +418,7 @@ export async function snapshotPullRequest(
 				identity: pullRequestFingerprint(details, sides?.head),
 				baseCommit: sides?.base,
 				headCommit: sides?.head,
+				baseRef: baseRefOf(details),
 				copied: objectCountOf(taken.value.copied),
 				leftOut: []
 			})

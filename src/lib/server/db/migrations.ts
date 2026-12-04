@@ -969,6 +969,19 @@ ALTER TABLE commit_runs ADD COLUMN newest_commit TEXT;
 -- column were never carried: an update did not copy notes then.
 ALTER TABLE agent_notes ADD COLUMN carried INTEGER NOT NULL DEFAULT 0 CHECK (carried IN (0, 1));
 `
+	},
+	{
+		version: schemaVersionOf(27),
+		name: 'the full name of the ref each version was compared with',
+		sql: `
+-- The full name of the ref a version's base was named by when it was taken,
+-- as git resolved it: a range's 'from', such as refs/heads/main, or a pull
+-- request's base branch on GitHub as refs/heads/<branch>, so the changes since
+-- a review can say what the source was rebased onto (DESIGN 6.5). NULL for a
+-- base named by a commit id or an expression, for other sources, and for
+-- versions taken before this column, whose words guess from the source.
+ALTER TABLE revisions ADD COLUMN base_ref TEXT CHECK (base_ref IS NULL OR substr(base_ref, 1, 5) = 'refs/');
+`
 	}
 ];
 

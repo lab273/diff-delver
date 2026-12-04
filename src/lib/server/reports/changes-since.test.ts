@@ -373,6 +373,67 @@ describe('the changes since a review', () => {
 		service.close();
 	});
 
+	it('names a base typed bare that reads like a commit id as the branch git took it for', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.ts', lines(30));
+		await repo.write('other.ts', lines(5));
+		await repo.commit('first');
+		await repo.git('branch', 'cafe123');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : undefined))
+		);
+		await repo.commit('My change');
+		const service = await serviceFor(await tempDirectory());
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('cafe123...feature'))))
+		);
+		await repo.git('checkout', '--quiet', 'cafe123');
+		await repo.write(
+			'other.ts',
+			lines(5, (i) => (i === 1 ? 'upstream' : undefined))
+		);
+		await repo.commit('Upstream');
+		await repo.git('checkout', '--quiet', 'feature');
+		await repo.git('rebase', '--quiet', 'cafe123');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(since.movement).toEqual({ kind: 'rebased' });
+		expect(since.base).toBe('cafe123');
+		expect(since.movementWords).toBe('rebased onto cafe123');
+		service.close();
+	});
+
+	it('names no base when the range starts at a commit given by its id', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.ts', lines(30));
+		await repo.commit('first');
+		const first = (await repo.git('rev-parse', 'HEAD')).trim();
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : undefined))
+		);
+		await repo.commit('My change');
+		const service = await serviceFor(await tempDirectory());
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec(`${first.slice(0, 7)}...feature`))))
+		);
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : i === 25 ? 'author 25' : undefined))
+		);
+		await repo.commit('More');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(since.movement).toEqual({ kind: 'new-commits', baseMoved: false });
+		expect(since.base).toBeUndefined();
+		service.close();
+	});
+
 	it('says main was merged in when the branch took it in and then changed', async () => {
 		const { repo, service, id } = await branched();
 		await onMain(repo, () =>
@@ -734,11 +795,12 @@ describe('the changes since a review of a pull request', () => {
 		value(await service.update(id));
 		const forced = value(await service.changesSince(id, version(3), sinceVersion(2)));
 		expect(forced.movement).toEqual({ kind: 'rebased' });
+		expect(forced.movementWords).toBe('rebased onto main');
 		expect(forced.files).toEqual([]);
 		const sinceFirst = value(await service.changesSince(id, version(3), sinceVersion(1)));
-		// A pull request's base branch is not kept, so it is not named.
-		expect(sinceFirst.movementWords).toBe('rebased onto a newer base, then changed');
-		expect(sinceFirst.base).toBeUndefined();
+		// The base branch GitHub gave is kept with each version, and named.
+		expect(sinceFirst.movementWords).toBe('rebased onto main, then changed');
+		expect(sinceFirst.base).toBe('main');
 		expect(filesOf(sinceFirst)).toEqual([['src/discount.ts', 'author', false]]);
 		service.close();
 	});

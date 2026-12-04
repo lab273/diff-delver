@@ -8,6 +8,7 @@ import type { AgentMarkdown } from '../agent-markdown.tiny.ts';
 import type { CommitId } from '../commit-id.tiny.ts';
 import type { CommitRun } from '../history/commit-run.ts';
 import type { LookFor } from '../look-for.tiny.ts';
+import type { BaseRef } from '../base-ref.tiny.ts';
 import type { ReportId } from '../report-id.tiny.ts';
 import type { ReportIdentity } from '../report-identity.tiny.ts';
 import type { RepositoryName } from '../repository-name.tiny.ts';
@@ -114,6 +115,15 @@ export interface Revision {
 	readonly baseCommit: CommitId | undefined;
 	/** The commit the new side is, when it is one (not for the working tree or the index). */
 	readonly headCommit: CommitId | undefined;
+	/**
+	 * The full name of the branch, or other ref, the base was named by when the
+	 * version was taken, as git resolved it (DESIGN 6.5): a range's `from`,
+	 * `refs/heads/main` or `refs/remotes/origin/main`, or a pull request's base
+	 * branch on GitHub, `refs/heads/<branch>`. Undefined when the base is a
+	 * commit named by its id or an expression, for every other source, and for
+	 * a version an earlier diff delver took, which kept none.
+	 */
+	readonly baseRef: BaseRef | undefined;
 	/** What could not be included, one sentence each, which the reviewer must be shown. */
 	readonly leftOut: readonly ReviewerMessage[];
 	readonly takenAt: Timestamp;

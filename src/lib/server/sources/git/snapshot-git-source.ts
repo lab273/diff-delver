@@ -35,6 +35,7 @@ import {
 	parseAddRefusals,
 	type AddRefusal
 } from '#lib/core/sources/git-add-refusal.ts';
+import type { BaseRef } from '#lib/core/base-ref.tiny.ts';
 import type { GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import type { SourceIdentity } from '#lib/core/source-identity.tiny.ts';
 import { parseTreeId, type TreeId } from '#lib/core/tree-id.tiny.ts';
@@ -50,7 +51,7 @@ import {
 } from '../../store/index.ts';
 import type { GitSourceError } from './git-source-error.ts';
 import { gitIn, type LocalRepository } from './local-repository.ts';
-import { firstParent, headCommit, rangeEnds, resolveCommit, treeOf } from './resolve.ts';
+import { firstParent, headCommit, rangeEnds, refNamed, resolveCommit, treeOf } from './resolve.ts';
 import {
 	removeStaleScratchIndexes,
 	scratchSettings,
@@ -70,6 +71,8 @@ export interface GitSnapshot {
 	readonly baseCommit: CommitId | undefined;
 	/** The commit the new side is, or undefined for the working tree or the index. */
 	readonly headCommit: CommitId | undefined;
+	/** The full name of the ref the base was named by, as `Revision.baseRef` keeps it. */
+	readonly baseRef: BaseRef | undefined;
 	/** How many objects were copied into the store. */
 	readonly copied: ObjectCount;
 	/** Files of the working tree that could not be included, one sentence each, such as an unreadable file. */
@@ -80,6 +83,7 @@ interface Sides {
 	readonly trees: PreparedTrees;
 	readonly baseCommit: CommitId | undefined;
 	readonly headCommit: CommitId | undefined;
+	readonly baseRef: BaseRef | undefined;
 	readonly leftOut: readonly ReviewerMessage[];
 	/** Objects copied into the store while the trees were worked out. */
 	readonly copied: ObjectCount;
@@ -95,7 +99,8 @@ async function treeOrEmpty(
 async function commitSides(
 	repo: LocalRepository,
 	base: CommitId | undefined,
-	head: CommitId
+	head: CommitId,
+	baseRef: BaseRef | undefined
 ): Promise<Result<Sides, GitSourceError>> {
 	const baseTree = await treeOrEmpty(repo, base);
 	if (!baseTree.ok) return baseTree;
@@ -105,6 +110,7 @@ async function commitSides(
 		trees: { base: baseTree.value, head: headTree.value, copyFrom: repo.objects },
 		baseCommit: base,
 		headCommit: head,
+		baseRef,
 		leftOut: [],
 		copied: objectCountOf(0)
 	});
@@ -389,12 +395,14 @@ async function prepareSides(
 			if (!commit.ok) return commit;
 			const parent = await firstParent(repo, commit.value);
 			if (!parent.ok) return parent;
-			return commitSides(repo, parent.value, commit.value);
+			return commitSides(repo, parent.value, commit.value, undefined);
 		}
 		case 'range': {
 			const ends = await rangeEnds(repo, spec);
 			if (!ends.ok) return ends;
-			return commitSides(repo, ends.value.base, ends.value.to);
+			// Only words depend on it, so the cheap check for changes never asks.
+			const baseRef = ends.value.from === undefined ? undefined : await refNamed(repo, spec.from);
+			return commitSides(repo, ends.value.base, ends.value.to, baseRef);
 		}
 		case 'staged':
 		case 'working-tree': {
@@ -424,6 +432,7 @@ async function prepareSides(
 						trees: { base: base.value, head: written.value.tree, copyFrom: repo.objects },
 						baseCommit: head.value,
 						headCommit: undefined,
+						baseRef: undefined,
 						leftOut: written.value.leftOut,
 						copied: objectCountOf(copied.value + written.value.copied)
 					});
@@ -471,6 +480,7 @@ export async function snapshotGitSource(
 		identity: identity.value,
 		baseCommit: sides?.baseCommit,
 		headCommit: sides?.headCommit,
+		baseRef: sides?.baseRef,
 		copied: objectCountOf(taken.value.copied + (sides?.copied ?? 0)),
 		leftOut: sides?.leftOut ?? []
 	});

@@ -1,12 +1,15 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { diffOf, tree, treeDiff, type Tree } from '../../../../tests/support/tree-diffs.ts';
+import { parseBaseRef, type BaseRef } from '../base-ref.tiny.ts';
 import { filesTouching, type FileDiff } from '../diff/file-diff.ts';
 import { lineCountOf } from '../line-count.tiny.ts';
 import { encodePathText } from '../path-bytes.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { readMergeTreeOutput } from './merge-tree-output.ts';
+import { parsePullRequestUrl } from '../github/pull-request.ts';
+import { parsePullRequestTitle } from '../github/pull-request-title.tiny.ts';
 import type { ReportSource } from '../reports/report.ts';
 import { parseRevision, type Revision } from '../revision.tiny.ts';
 import {
@@ -29,6 +32,12 @@ function path(text: string): RepoPath {
 
 function revision(text: string): Revision {
 	const parsed = parseRevision(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function baseRef(text: string): BaseRef {
+	const parsed = parseBaseRef(text);
 	if (!parsed.ok) throw new Error(text);
 	return parsed.value;
 }
@@ -234,29 +243,60 @@ describe('how the source moved', () => {
 		expect(movementOf(true, 'unknown', false)).toEqual({ kind: 'changed' });
 	});
 
-	it('names the base where a range names it as a branch, and nothing else', () => {
+	it('names the base by the ref kept with the version, whatever the source says', () => {
 		const range = (from: string): ReportSource => ({
 			kind: 'git',
 			spec: { kind: 'range', from: revision(from), to: revision('HEAD') },
 			run: undefined
 		});
-		expect(baseNameOf(range('main'))).toBe('main');
-		expect(baseNameOf(range('origin/main'))).toBe('origin/main');
+		// A branch typed bare that reads like a commit id: git took the branch, and so does the name.
+		expect(baseNameOf(range('cafe123'), baseRef('refs/heads/cafe123'))).toBe('cafe123');
+		expect(baseNameOf(range('origin/main'), baseRef('refs/remotes/origin/main'))).toBe(
+			'origin/main'
+		);
+		expect(baseNameOf(range('v1'), baseRef('refs/tags/v1'))).toBe('v1');
+		expect(baseNameOf(range('HEAD'), baseRef('refs/heads/HEAD'))).toBe('the local branch HEAD');
+		const pullRequest = parsePullRequestUrl('https://github.com/acme/shop/pull/12');
+		if (!pullRequest.ok) throw new Error('not a pull request');
+		const github: ReportSource = {
+			kind: 'github',
+			pullRequest: pullRequest.value,
+			title: (() => {
+				const title = parsePullRequestTitle('Add prices');
+				if (!title.ok) throw new Error('not a title');
+				return title.value;
+			})(),
+			description: undefined
+		};
+		expect(baseNameOf(github, undefined)).toBeUndefined();
+		expect(baseNameOf(github, baseRef('refs/heads/release/2.0'))).toBe('release/2.0');
+	});
+
+	it('names the base where a range written without a kept ref names it as a branch, and nothing else', () => {
+		const range = (from: string): ReportSource => ({
+			kind: 'git',
+			spec: { kind: 'range', from: revision(from), to: revision('HEAD') },
+			run: undefined
+		});
+		expect(baseNameOf(range('main'), undefined)).toBe('main');
+		expect(baseNameOf(range('origin/main'), undefined)).toBe('origin/main');
 		// A full ref name, as the start that opens a branch compared with the main branch gives it,
 		// by the rule the Delve's title follows.
-		expect(baseNameOf(range('refs/heads/main'))).toBe('main');
-		expect(baseNameOf(range('refs/remotes/origin/main'))).toBe('origin/main');
-		expect(baseNameOf(range('refs/tags/v1'))).toBe('v1');
+		expect(baseNameOf(range('refs/heads/main'), undefined)).toBe('main');
+		expect(baseNameOf(range('refs/remotes/origin/main'), undefined)).toBe('origin/main');
+		expect(baseNameOf(range('refs/tags/v1'), undefined)).toBe('v1');
 		// A branch named like a commit id is still a branch, named as the title names it.
-		expect(baseNameOf(range('refs/heads/cafe1234'))).toBe('cafe1234');
-		expect(baseNameOf(range('refs/heads/HEAD'))).toBe('the local branch HEAD');
-		expect(baseNameOf(range('cafe1234'))).toBeUndefined();
-		expect(baseNameOf(range('0123456789abcdef0123456789abcdef01234567'))).toBeUndefined();
-		expect(baseNameOf(range('HEAD'))).toBeUndefined();
-		expect(baseNameOf(range('HEAD~2'))).toBeUndefined();
-		expect(baseNameOf(range('0123abc'))).toBeUndefined();
+		expect(baseNameOf(range('refs/heads/cafe1234'), undefined)).toBe('cafe1234');
+		expect(baseNameOf(range('refs/heads/HEAD'), undefined)).toBe('the local branch HEAD');
+		expect(baseNameOf(range('cafe1234'), undefined)).toBeUndefined();
 		expect(
-			baseNameOf({ kind: 'git', spec: { kind: 'working-tree' }, run: undefined })
+			baseNameOf(range('0123456789abcdef0123456789abcdef01234567'), undefined)
+		).toBeUndefined();
+		expect(baseNameOf(range('HEAD'), undefined)).toBeUndefined();
+		expect(baseNameOf(range('HEAD~2'), undefined)).toBeUndefined();
+		expect(baseNameOf(range('0123abc'), undefined)).toBeUndefined();
+		expect(
+			baseNameOf({ kind: 'git', spec: { kind: 'working-tree' }, run: undefined }, undefined)
 		).toBeUndefined();
 		expect(isUncommitted({ kind: 'git', spec: { kind: 'working-tree' }, run: undefined })).toBe(
 			true

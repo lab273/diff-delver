@@ -1981,7 +1981,7 @@ export const SinceFileQuerySchema = z
 
 /**
  * The base the source was compared with, by its name where the Delve knows it,
- * as a range names it ("main"); null for "a newer base".
+ * a range's branch or a pull request's base branch ("main"); null for "a newer base".
  */
 const sinceBase = parsed(z.string(), parseRevision).nullable();
 

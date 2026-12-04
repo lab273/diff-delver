@@ -1,5 +1,6 @@
 /** The `revisions` table: one row per revision of a report (DESIGN 6.2). The only code that sees its rows. */
 import { z } from 'zod';
+import { parseBaseRef } from '#lib/core/base-ref.tiny.ts';
 import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
 import { parseCommitId } from '#lib/core/commit-id.tiny.ts';
 import { parseFileCount } from '#lib/core/file-count.tiny.ts';
@@ -22,7 +23,7 @@ import type { Queries, RawRow } from '../database.ts';
 import type { StoredRowInvalid } from '../database-error.ts';
 
 const COLUMNS =
-	'id, report_id, number, store_id, snapshot_id, base_tree, head_tree, fingerprint, base_commit, head_commit, left_out, taken_at, file_count, added_lines, deleted_lines, test_added_lines, test_deleted_lines, binary_added_files, binary_added_bytes, binary_removed_files, binary_removed_bytes, binary_changed_files, binary_changed_before, binary_changed_after, counted_units, reviewed_units, ignored_units, uncategorised_units';
+	'id, report_id, number, store_id, snapshot_id, base_tree, head_tree, fingerprint, base_commit, head_commit, base_ref, left_out, taken_at, file_count, added_lines, deleted_lines, test_added_lines, test_deleted_lines, binary_added_files, binary_added_bytes, binary_removed_files, binary_removed_bytes, binary_changed_files, binary_changed_before, binary_changed_after, counted_units, reviewed_units, ignored_units, uncategorised_units';
 
 /** What could not be included: a JSON array of sentences. */
 const leftOut = z
@@ -54,6 +55,7 @@ const row = z.object({
 	fingerprint: text(parseSourceIdentity),
 	base_commit: nullable(text(parseCommitId)),
 	head_commit: nullable(text(parseCommitId)),
+	base_ref: nullable(text(parseBaseRef)),
 	left_out: leftOut,
 	taken_at: timestamp,
 	file_count: whole(parseFileCount),
@@ -115,6 +117,7 @@ function toRevision(raw: RawRow): Result<Revision, StoredRowInvalid> {
 		fingerprint: r.fingerprint,
 		baseCommit: r.base_commit,
 		headCommit: r.head_commit,
+		baseRef: r.base_ref,
 		leftOut: r.left_out,
 		takenAt: r.taken_at,
 		size: {
@@ -149,6 +152,7 @@ export function insertRevision(q: Queries, revision: Revision): void {
 		revision.fingerprint,
 		revision.baseCommit ?? null,
 		revision.headCommit ?? null,
+		revision.baseRef ?? null,
 		JSON.stringify(revision.leftOut),
 		revision.takenAt,
 		revision.size.files,

@@ -1,6 +1,7 @@
 /** Resolving what a person typed to the commits and trees of a local repository. */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseBaseRef, type BaseRef } from '#lib/core/base-ref.tiny.ts';
 import { parseCommitId, type CommitId } from '#lib/core/commit-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { EMPTY_TREE } from '#lib/core/object-format.ts';
@@ -182,4 +183,29 @@ export async function rangeEnds(
 	);
 	if (!base.ok) return base;
 	return ok({ from: from.value, base: base.value, to: to.value });
+}
+
+/**
+ * The full name of the branch, remote branch or tag a revision names, as git
+ * resolves it, which prefers a ref to a commit's short id: `cafe123` is
+ * `refs/heads/cafe123` when there is such a branch. Undefined for a commit id,
+ * an expression such as `main~2`, `HEAD` and `@`, which name the checked-out
+ * commit rather than a branch, and when git cannot say; only words depend on
+ * it, so it never fails a snapshot.
+ */
+export async function refNamed(
+	repo: LocalRepository,
+	revision: Revision
+): Promise<BaseRef | undefined> {
+	const text: string = revision;
+	if (text === 'HEAD' || text === '@') return undefined;
+	const named = await gitIn(repo, gitCwd(repo), ['rev-parse', '--symbolic-full-name', text, '--']);
+	if (!named.ok) return undefined;
+	const ref = named.value.stdout
+		.toString('utf8')
+		.split('\n')
+		.find((line) => line.startsWith('refs/'));
+	if (ref === undefined) return undefined;
+	const parsed = parseBaseRef(ref);
+	return parsed.ok ? parsed.value : undefined;
 }

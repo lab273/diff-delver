@@ -4012,7 +4012,7 @@ export class ReportService {
 		if (!compared.ok) return compared;
 		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
 		const movement = movementOf(compared.value.sameBase, ancestry, isUncommitted(report.source));
-		const base = baseNameOf(report.source);
+		const base = baseNameOf(report.source, now.baseRef);
 		const currentDiff = content.value.diff;
 		const blocks = new Map<RepoPath, readonly SinceBlock[]>();
 		for (const file of compared.value.files) {
@@ -6392,6 +6392,7 @@ export class ReportService {
 			fingerprint: taken.value.identity,
 			baseCommit: taken.value.baseCommit,
 			headCommit: taken.value.headCommit,
+			baseRef: taken.value.baseRef,
 			leftOut: taken.value.leftOut,
 			takenAt: now,
 			size: diffSizeOf(diff.value, sorted.state),
@@ -6788,6 +6789,7 @@ export class ReportService {
 							fingerprint: taken.identity,
 							baseCommit: taken.baseCommit,
 							headCommit: taken.headCommit,
+							baseRef: taken.baseRef,
 							leftOut: taken.leftOut,
 							takenAt: at,
 							size: diffSizeOf(diff, carried.state),

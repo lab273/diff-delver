@@ -22,6 +22,7 @@
  * in N's head as in its base: the author put it back as it was on the main
  * branch, which it says (`putBack`).
  */
+import { baseRefRevision, type BaseRef } from '../base-ref.tiny.ts';
 import type { Diff } from '../diff/diff.ts';
 import { filePaths, hunksOf, type FileDiff } from '../diff/file-diff.ts';
 import { describeFileChange } from '../diff/file-unit.ts';
@@ -193,15 +194,27 @@ export function movementOf(
 }
 
 /**
- * The base's name, where the Delve knows it (DESIGN 6.5): the branch a range
- * is compared with, as `main..feature` or `origin/main...HEAD` names it, by
- * the rule the Delve's title names it by (`revisionInWords`): a full ref
- * name as people say it, `refs/heads/main` as `main` and `refs/tags/v1` as
- * `v1`. Undefined for a commit id, `HEAD`, an expression such as `HEAD~2`,
- * and every other source, which a sentence then calls "a newer base". A pull
- * request's base branch is not kept yet.
+ * The base's name, where the Delve knows it (DESIGN 6.5), by the rule the
+ * Delve's title names a revision by (`revisionInWords`): a full ref name as
+ * people say it, `refs/heads/main` as `main` and `refs/tags/v1` as `v1`.
+ * `baseRef` is the ref the current version's base was named by when it was
+ * taken, as git resolved it or GitHub gave a pull request's base branch, and
+ * is the name when there is one. A version keeps none when an earlier diff
+ * delver took it, or when git could not name a ref for its base, as for a
+ * name that is both a branch and a tag; its name is then read from the
+ * source as written: the branch a range is compared with, as `main..feature`
+ * or `origin/main...HEAD` names it, none for a commit id, `HEAD` or an
+ * expression such as `HEAD~2`. Undefined for every other source, which a
+ * sentence then calls "a newer base".
  */
-export function baseNameOf(source: ReportSource): Revision | undefined {
+export function baseNameOf(
+	source: ReportSource,
+	baseRef: BaseRef | undefined
+): Revision | undefined {
+	if (baseRef !== undefined) {
+		const name = parseRevision(revisionInWords(baseRefRevision(baseRef)));
+		return name.ok ? name.value : undefined;
+	}
 	if (source.kind !== 'git' || source.spec.kind !== 'range') return undefined;
 	const from = source.spec.from;
 	if (!/^[A-Za-z0-9._/-]+$/.test(from)) return undefined;

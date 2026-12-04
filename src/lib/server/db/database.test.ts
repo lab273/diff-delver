@@ -36,7 +36,9 @@ import { draftSummaryOf, NO_OVERALL_REVIEW, writeDraftSummary } from './tables/d
 import { insertReport, reportById, setReportState } from './tables/reports.ts';
 import { reviewsOf } from './tables/reviews.ts';
 import { threadsOf } from './tables/threads.ts';
-import { insertRevision } from './tables/revisions.ts';
+import { currentRevision, insertRevision, revisionAt } from './tables/revisions.ts';
+import { parseBaseRef } from '#lib/core/base-ref.tiny.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { sectionsOf } from './tables/sections.ts';
 
 const clock = () => settableClock(at(1_700_000_000_000));
@@ -303,6 +305,11 @@ describe('the database', () => {
 				version: 26,
 				name: 'whether an update carried an agent note to the next version',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 27,
+				name: 'the full name of the ref each version was compared with',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
@@ -371,7 +378,8 @@ describe('the database', () => {
 				binary_removed_bytes: null,
 				binary_changed_files: null,
 				binary_changed_before: null,
-				binary_changed_after: null
+				binary_changed_after: null,
+				base_ref: null
 			})),
 			new_units: [],
 			unmarked_units: [],
@@ -488,7 +496,7 @@ describe('the database', () => {
 		value(
 			before.write((q) => {
 				insertReport(q, aReport(id));
-				insertRevision(q, revision);
+				insertEarlierRevision(q, revision);
 				q.run(
 					"INSERT INTO sections (revision_id, id, title, summary, position) VALUES (?, 'app', 'The app', 'It counts.', 0)",
 					revision.id
@@ -502,6 +510,47 @@ describe('the database', () => {
 		expect(value(db.read((q) => sectionsOf(q, revision.id)))).toEqual([
 			{ id: 'app', title: 'The app', summary: 'It counts.', lookFor: undefined }
 		]);
+		db.close();
+	});
+
+	it('keeps versions taken before the ref their base was named by was kept, as naming none', async () => {
+		const dir = await tempDirectory();
+		const ids = sequentialIds();
+		const id = ids.reportId();
+		const earlier = aRevision(ids.revisionId(), id);
+		const before = value(await Database.open(dir, clock(), MIGRATIONS.slice(0, 26)));
+		value(
+			before.write((q) => {
+				insertReport(q, aReport(id));
+				insertEarlierRevision(q, earlier);
+				return ok(undefined);
+			})
+		);
+		before.close();
+
+		const db = await opened(dir);
+		expect(value(db.read((q) => revisionAt(q, id, earlier.number)))?.baseRef).toBeUndefined();
+		// A version taken now keeps it, and reads it back.
+		const later: Revision = {
+			...aRevision(ids.revisionId(), id, 2),
+			number: value(parseRevisionNumber(2)),
+			baseRef: value(parseBaseRef('refs/heads/cafe123'))
+		};
+		value(
+			db.write((q) => {
+				insertRevision(q, later);
+				return ok(undefined);
+			})
+		);
+		expect(value(db.read((q) => currentRevision(q, id)))?.baseRef).toBe('refs/heads/cafe123');
+		// Only a full ref name is kept.
+		for (const notARef of ['cafe123', 'REFS/heads/cafe123']) {
+			const refused = db.write((q) => {
+				q.run('UPDATE revisions SET base_ref = ? WHERE id = ?', notARef, later.id);
+				return ok(undefined);
+			});
+			expect(refused.ok, notARef).toBe(false);
+		}
 		db.close();
 	});
 

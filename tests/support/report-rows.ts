@@ -61,6 +61,7 @@ export function aRevision(id: RevisionId, report: ReportId, n = 1): Revision {
 		fingerprint: value(parseSourceIdentity('a'.repeat(64))),
 		baseCommit: undefined,
 		headCommit: undefined,
+		baseRef: undefined,
 		leftOut: [reviewerMessage('caf\\xE9.txt could not be read.')],
 		takenAt: at(1_500),
 		size: {
