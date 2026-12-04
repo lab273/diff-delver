@@ -139,7 +139,10 @@
 	/**
 	 * How many of the screen's pixels the page has to each of its own, which
 	 * an SVG's pixel difference is drawn at. An image is drawn only once its
-	 * part's lines are fetched, in the browser, never by the server.
+	 * part's lines are fetched, in the browser, never by the server. It is read
+	 * once: after a zoom or a move to another screen, the pixels are compared
+	 * at the new resolution when pixel difference is next chosen or the page
+	 * loaded again.
 	 */
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
@@ -265,22 +268,27 @@
 	}
 
 	/**
-	 * A picture's pixels, as a canvas draws them at a size, its pixels squares
-	 * when `blocky`, as a raster image drawn larger is shown, and an SVG drawn
-	 * crisp at that size; this may throw, as when the browser has not the memory.
+	 * A picture's pixels, as a canvas draws them at `factor` times its own size,
+	 * its pixels squares when `blocky`, as a raster image drawn larger is shown,
+	 * and an SVG drawn crisp at that size; this may throw, as when the browser
+	 * has not the memory. Only the canvas is rounded to whole pixels: the picture
+	 * is drawn at exactly `factor` times its size, so two sides of different
+	 * sizes are drawn at the same scale and what did not move lines up.
 	 */
 	function pixelsOf(
 		picture: HTMLImageElement,
-		size: Dimensions,
+		own: Dimensions,
+		factor: number,
 		blocky: boolean
 	): Pixels | undefined {
+		const size = scaledBy(own, factor);
 		const canvas = document.createElement('canvas');
 		canvas.width = size.width;
 		canvas.height = size.height;
 		const context = canvas.getContext('2d', { willReadFrequently: true });
 		if (context === null) return undefined;
 		context.imageSmoothingEnabled = !blocky;
-		context.drawImage(picture, 0, 0, size.width, size.height);
+		context.drawImage(picture, 0, 0, own.width * factor, own.height * factor);
 		return { ...size, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
 	}
 
@@ -321,8 +329,8 @@
 			return { kind: 'too-large', span: spanOf(own, ownAfter) };
 		}
 		try {
-			const pixelsBefore = pixelsOf(a, sizeBefore, drawn > 1 && !isSvg('old'));
-			const pixelsAfter = pixelsOf(b, sizeAfter, drawn > 1 && !isSvg('new'));
+			const pixelsBefore = pixelsOf(a, own, factor, drawn > 1 && !isSvg('old'));
+			const pixelsAfter = pixelsOf(b, ownAfter, factor, drawn > 1 && !isSvg('new'));
 			if (pixelsBefore === undefined || pixelsAfter === undefined) {
 				return { kind: 'failed', why: 'not-drawn' };
 			}

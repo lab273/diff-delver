@@ -4,7 +4,8 @@ import { test } from '../support/journey.ts';
 // in each way, by keyboard: side by side, with each side's size; with a slider
 // moved by the arrow keys; in onion skin; and by the pixels that changed, with
 // how many. An image whose size changed, said in words; an SVG, as a picture
-// and as its text, and its pixels compared as drawn; an added and a deleted image, each with its one side.
+// and as its text, and its pixels compared as drawn; an added and a deleted
+// image, each with its one side.
 // Images are one change each, ticked like any file. The way chosen is
 // remembered when the page is opened again. Snapshot images beside
 // their tests are still to come.
