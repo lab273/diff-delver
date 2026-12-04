@@ -580,6 +580,49 @@ describe('the changes since a review, of images and binary files', () => {
 		service.close();
 	});
 
+	it('reads a renamed image by its path now, has no earlier side for one added since, and refuses any other path', async () => {
+		const repo = await emptyRepo();
+		await repo.write('base.txt', lines(3));
+		await repo.commit('first');
+		await repo.git('checkout', '--quiet', '-b', 'feature');
+		await repo.write('logo.png', BADGE_BEFORE);
+		await repo.write('kept.png', BADGE_AFTER);
+		await repo.commit('Pictures');
+		const service = await serviceFor(await tempDirectory());
+		const id = created(
+			value(await service.open(repo.dir, value(parseSourceSpec('main...feature'))))
+		);
+		// A picture renamed with its bytes kept: git follows only a binary file that kept them.
+		await repo.git('mv', 'logo.png', 'brand.png');
+		await repo.write('new.png', BADGE_AFTER);
+		await repo.commit('Renamed, and one more');
+		value(await service.update(id));
+
+		expect(value(await part(service, id, 'brand.png')).image).toMatchObject({
+			old: { kind: 'image', format: 'png' },
+			new: { kind: 'image', format: 'png' },
+			sameBytes: true
+		});
+		expect(await bytesOf(service, id, 'old', 'brand.png')).toEqual(BADGE_BEFORE);
+		expect(await bytesOf(service, id, 'new', 'brand.png')).toEqual(BADGE_BEFORE);
+		const added = value(await part(service, id, 'new.png'));
+		expect(added.image?.old).toBeUndefined();
+		const noEarlier = await service.readImage(
+			id,
+			version(2),
+			'old',
+			path('new.png'),
+			sinceVersion(1)
+		);
+		expect(noEarlier.ok ? 'read' : noEarlier.error.kind).toBe('PathNotFound');
+		// Neither the old name nor a picture that did not change since reads anything.
+		for (const other of ['logo.png', 'kept.png']) {
+			const refused = await service.readImage(id, version(2), 'old', path(other), sinceVersion(1));
+			expect(refused.ok ? 'read' : refused.error.kind).toBe('FileNotChangedSince');
+		}
+		service.close();
+	});
+
 	it('reads the earlier picture after a rebase, and again once a merged one was collected', async () => {
 		const repo = await emptyRepo();
 		await repo.write('logo.png', BADGE_BEFORE);

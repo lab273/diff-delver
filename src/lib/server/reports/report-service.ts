@@ -3868,7 +3868,15 @@ export class ReportService {
 		const first = await read(compared.current, before.blob);
 		if (!first.ok) return first;
 		if (first.value !== undefined) return ok(first.value);
-		const again = await this.#compare(id, version, start, true);
+		// Only the merged tree's blobs are no snapshot's; any other gone is a damaged store.
+		if (file.oldTree !== 'merged') {
+			return err({
+				kind: 'StoreDamaged',
+				store: compared.current.store.id,
+				detail: `the store has no blob ${before.blob}`
+			});
+		}
+		const again = await this.#compare(id, version, start, compared);
 		if (!again.ok) return again;
 		const second = await read(again.value.current, before.blob);
 		if (!second.ok) return second;
@@ -3880,7 +3888,7 @@ export class ReportService {
 		id: ReportId,
 		version: RevisionNumber,
 		start: SinceStart,
-		again = false
+		stale?: Comparison
 	): Promise<Result<Comparison, ReportError>> {
 		const found = this.#db.read((q) =>
 			andThen(
@@ -3939,8 +3947,21 @@ export class ReportService {
 			});
 		}
 		const key = `${now.revision.id}\u0000${earlier.id}`;
-		// Made again when what it wrote into the store may have been collected (`#earlierBlob`).
-		if (again) this.#comparisons.delete(key);
+		// Made again when what it wrote into the store may have been collected
+		// (`#earlierBlob`), unless another caller has already put a new one in its place.
+		if (stale !== undefined) {
+			const kept = this.#comparisons.get(key);
+			if (kept !== undefined) {
+				const settled = await kept;
+				if (
+					settled.ok &&
+					settled.value.files === stale.files &&
+					this.#comparisons.get(key) === kept
+				) {
+					this.#comparisons.delete(key);
+				}
+			}
+		}
 		let comparing = this.#comparisons.get(key);
 		if (comparing === undefined) {
 			const made = this.#compareRevisions(now.report, earlier, now.revision);
