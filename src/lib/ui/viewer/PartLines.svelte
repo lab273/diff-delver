@@ -161,9 +161,19 @@
 				b.lines.some((l) => l.kind !== 'context' && l.home.kind === 'here' && l.home.fresh)
 		)
 	);
+	/** In the changes since a review: whether a line is one put back as it was, with nothing to tick. */
+	function isAsBefore(line: ShownLineView): boolean {
+		return line.kind === 'added' && line.home.kind === 'here' && line.home.nothingToTick === true;
+	}
+	const hasAsBefore = $derived(
+		blocks.some((b) => b.kind === 'hunk' && b.lines.some((l) => isAsBefore(l)))
+	);
+	/** Whether the badge column is drawn: for lines new since the version before, or put back as before. */
+	const hasBadge = $derived(hasFresh || hasAsBefore);
+	const badgeHeading = $derived(hasFresh && hasAsBefore ? 'Mark' : hasFresh ? 'New' : 'As before');
 	const split = $derived(layout === 'side-by-side');
-	/** Columns of one side by side: number, the "new" badge when any line has it, marker and code. */
-	const sideColumns = $derived(hasFresh ? 4 : 3);
+	/** Columns of one side by side: number, the badge when any line has one, marker and code. */
+	const sideColumns = $derived(hasBadge ? 4 : 3);
 	const columns = $derived(split ? sideColumns * 2 : sideColumns + (compactGutter ? 0 : 1));
 
 	/** A line drawn, or a white-space change drawn as one unchanged line (`core/viewer/white-space.ts`). */
@@ -1105,6 +1115,14 @@
 	{/if}
 {/snippet}
 
+{#snippet asBefore()}
+	<span class="as-before" title="Put back as it was on the main branch: nothing to tick">
+		<span aria-hidden="true">=</span><span class="visually-hidden">
+			As before: put back as it was on the main branch, nothing to tick
+		</span>
+	</span>
+{/snippet}
+
 {#snippet row(line: ShownLineView)}
 	<tr
 		class={line.kind}
@@ -1116,11 +1134,11 @@
 			line.kind === 'added' ? undefined : line.old,
 			line.kind === 'deleted' ? undefined : line.new
 		)}
-		{#if hasFresh}
+		{#if hasBadge}
 			<td class="badge">
 				{#if isFresh(line)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
-					</span>{/if}
+					</span>{:else if isAsBefore(line)}{@render asBefore()}{/if}
 			</td>
 		{/if}
 		<td class="marker">
@@ -1166,7 +1184,7 @@
 			removed.kind === 'deleted' ? removed.old : undefined,
 			added.kind === 'added' ? added.new : undefined
 		)}
-		{#if hasFresh}
+		{#if hasBadge}
 			<td class="badge">
 				{#if isFresh(removed) || isFresh(added)}<span class="new">
 						new<span class="visually-hidden"> since version {previousVersion}</span>
@@ -1265,11 +1283,11 @@
 	<td class="number {cellClass}" class:side-start={side === 'new'}>
 		{@render lineNumber(side, numberOnLine(line, side), true)}
 	</td>
-	{#if hasFresh}
+	{#if hasBadge}
 		<td class="badge {cellClass}">
 			{#if line !== undefined && isFresh(line)}<span class="new">
 					new<span class="visually-hidden"> since version {previousVersion}</span>
-				</span>{/if}
+				</span>{:else if line !== undefined && !quiet && isAsBefore(line)}{@render asBefore()}{/if}
 		</td>
 	{/if}
 	<td class="marker {cellClass}">
@@ -1338,7 +1356,7 @@
 						true
 					)}
 				</td>
-				{#if hasFresh}<td class="badge cell-context"></td>{/if}
+				{#if hasBadge}<td class="badge cell-context"></td>{/if}
 				<td class="marker cell-context"></td>
 				<td
 					class="code cell-context"
@@ -1355,7 +1373,7 @@
 	{:else}
 		<tr class="context opened" data-current-match={holdsCurrent(line) ? '' : undefined}>
 			{@render numbers(line.old, line.new)}
-			{#if hasFresh}<td class="badge"></td>{/if}
+			{#if hasBadge}<td class="badge"></td>{/if}
 			<td class="marker"></td>
 			<td
 				class="code"
@@ -1392,7 +1410,7 @@
 		<colgroup>
 			{#each ['old', 'new'] as side (side)}
 				<col class="number-column" />
-				{#if hasFresh}<col class="badge-column" />{/if}
+				{#if hasBadge}<col class="badge-column" />{/if}
 				<col class="marker-column" />
 				<col />
 			{/each}
@@ -1400,11 +1418,11 @@
 		<thead class="visually-hidden">
 			<tr>
 				<th scope="col">Line before</th>
-				{#if hasFresh}<th scope="col">New</th>{/if}
+				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
 				<th scope="col">Change before</th>
 				<th scope="col">Before</th>
 				<th scope="col">Line after</th>
-				{#if hasFresh}<th scope="col">New</th>{/if}
+				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
 				<th scope="col">Change after</th>
 				<th scope="col">After</th>
 			</tr>
@@ -1413,7 +1431,7 @@
 		<colgroup>
 			<col class="number-column" class:compact={compactGutter} />
 			{#if !compactGutter}<col class="number-column" />{/if}
-			{#if hasFresh}<col class="badge-column" />{/if}
+			{#if hasBadge}<col class="badge-column" />{/if}
 			<col class="marker-column" />
 			<col />
 		</colgroup>
@@ -1425,7 +1443,7 @@
 					<th scope="col">Line before</th>
 					<th scope="col">Line after</th>
 				{/if}
-				{#if hasFresh}<th scope="col">New</th>{/if}
+				{#if hasBadge}<th scope="col">{badgeHeading}</th>{/if}
 				<th scope="col">Change</th>
 				<th scope="col">Code</th>
 			</tr>
@@ -1782,6 +1800,16 @@
 		border-radius: var(--radius-round);
 		background: var(--color-attention-background);
 		color: var(--color-attention);
+		line-height: 1rem;
+	}
+
+	.as-before {
+		font-family: var(--font-body);
+		font-size: var(--size-small);
+		padding: 0 var(--space-4);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-round);
+		color: var(--color-muted);
 		line-height: 1rem;
 	}
 

@@ -11,6 +11,7 @@ import type { Diff, DiffFile } from '../diff/diff.ts';
 import type { FileDiff } from '../diff/file-diff.ts';
 import {
 	fileSlices,
+	inReadingOrder,
 	PATH_ORDER,
 	placeId,
 	type Place,
@@ -18,9 +19,16 @@ import {
 	type ViewKind
 } from '../diff/slices.ts';
 import type { AssignmentState } from '../diff/state.ts';
-import { fileUnitsOf, linesInSet, type FileUnitSet, type UnitSet } from '../diff/unit-set.ts';
+import {
+	fileUnitInSet,
+	fileUnitsOf,
+	linesInSet,
+	type FileUnitSet,
+	type UnitSet
+} from '../diff/unit-set.ts';
 import { RangeSet } from '../range-set.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
+import type { SectionId } from '../section-id.tiny.ts';
 import { parseReviewNumber } from '../review-number.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
 import type { LineHome, PartBlock, ShownLine } from '../viewer/part-lines.ts';
@@ -131,13 +139,26 @@ export function sinceUnits(files: readonly SinceFileLines[], current: Diff): Uni
 	return { files: out };
 }
 
+/** One part's lines in the view, with how many of them have nothing to tick. */
+export interface SincePart {
+	readonly blocks: readonly PartBlock[];
+	/**
+	 * How many of the part's added lines are no change of the current version:
+	 * lines the author put back as they were on the main branch, which have
+	 * nothing to tick. Counted only in the part that draws them.
+	 */
+	readonly nothingToTick: number;
+}
+
 /**
  * One part's lines in the view: the comparison's blocks of its file, each
  * changed line with its home seen from `place`, the part drawn. A line that
  * is a change of the current version is at home where that change is read: in
- * this part, or, muted, in another place. A line that is none, such as one
- * the author put back as it was, has nothing to tick, and is drawn as this
- * part's, since it is a change the author made since.
+ * this part, or, muted, in another place. A line that is none, the author's
+ * earlier code or a line put back as it was, is drawn as one part's, the
+ * first the view shows of the file (`within`, the changes since), and as at
+ * home there in every other part, so it is drawn and counted once; an added
+ * one is marked as having nothing to tick.
  */
 export function sincePartBlocks(
 	blocks: readonly SinceBlock[],
@@ -146,26 +167,59 @@ export function sincePartBlocks(
 	state: AssignmentState,
 	view: ViewKind,
 	fresh: UnitSet,
+	within: UnitSet,
+	sections: readonly SectionId[],
 	steps: StepsOf = PATH_ORDER
-): readonly PartBlock[] {
+): SincePart {
 	const wanted = placeId(place);
+	const path = file.file.path;
+	const withinOld = linesInSet(within, path, 'old');
+	const withinNew = linesInSet(within, path, 'new');
 	const old = new Map<number, Place>();
 	const now = new Map<number, Place>();
+	const shownPlaces: Place[] = [];
 	for (const { group, step, slice } of fileSlices(file, state, view, steps)) {
 		const at: Place = { group, step };
+		let shown = slice.fileUnit !== undefined && fileUnitInSet(within, path);
 		for (const hunk of slice.hunks) {
 			for (const line of hunk.lines) {
 				if (line.kind !== 'own') continue;
-				if (line.line.kind === 'added') now.set(line.line.new, at);
-				else old.set(line.line.old, at);
+				if (line.line.kind === 'added') {
+					now.set(line.line.new, at);
+					shown ||= withinNew.has(line.line.new);
+				} else {
+					old.set(line.line.old, at);
+					shown ||= withinOld.has(line.line.old);
+				}
 			}
 		}
+		if (shown) shownPlaces.push(at);
 	}
-	const freshOld = linesInSet(fresh, file.file.path, 'old');
-	const freshNew = linesInSet(fresh, file.file.path, 'new');
+	// The first in reading order of the parts the view shows, as `fileParts` orders them.
+	const [first] = inReadingOrder(
+		shownPlaces.toSorted(
+			(a, b) => (a.step ?? Number.MAX_SAFE_INTEGER) - (b.step ?? Number.MAX_SAFE_INTEGER)
+		),
+		(p) => p.group,
+		sections
+	);
+	const unticked: LineHome =
+		first === undefined || placeId(first) === wanted
+			? { kind: 'here', fresh: false, nothingToTick: true }
+			: { kind: 'elsewhere', group: first.group, step: first.step };
+	const freshOld = linesInSet(fresh, path, 'old');
+	const freshNew = linesInSet(fresh, path, 'new');
+	let nothingToTick = 0;
 	const homeOf = (line: Exclude<SinceLine, { kind: 'context' }>): LineHome => {
 		const unit = line.unit;
-		if (unit === undefined) return { kind: 'here', fresh: false };
+		if (unit === undefined) {
+			// The author's earlier code, on the old side, is no line of this version to tick or mark.
+			if (line.kind === 'deleted') {
+				return unticked.kind === 'here' ? { kind: 'here', fresh: false } : unticked;
+			}
+			if (unticked.kind === 'here') nothingToTick += 1;
+			return unticked;
+		}
 		const at = (unit.side === 'old' ? old : now).get(unit.line);
 		if (at === undefined || placeId(at) === wanted) {
 			const isFresh = (unit.side === 'old' ? freshOld : freshNew).has(unit.line);
@@ -173,7 +227,7 @@ export function sincePartBlocks(
 		}
 		return { kind: 'elsewhere', group: at.group, step: at.step };
 	};
-	return blocks.map((block): PartBlock => {
+	const drawn = blocks.map((block): PartBlock => {
 		if (block.kind === 'hidden') return block;
 		return {
 			kind: 'hunk',
@@ -191,15 +245,21 @@ export function sincePartBlocks(
 			})
 		};
 	});
+	return { blocks: drawn, nothingToTick };
 }
 
-/** How many changed lines of a file's blocks are no change of the current version: nothing to tick. */
+/**
+ * How many added lines of a file's blocks are no change of the current
+ * version: lines the author put back as they were on the main branch, with
+ * nothing to tick. The author's earlier code, on the old side, is not counted:
+ * it is no line of this version, as in every second round.
+ */
 export function linesWithNothingToTick(blocks: readonly SinceBlock[]): number {
 	let count = 0;
 	for (const block of blocks) {
 		if (block.kind !== 'hunk') continue;
 		for (const line of block.lines)
-			if (line.kind !== 'context' && line.unit === undefined) count += 1;
+			if (line.kind === 'added' && line.unit === undefined) count += 1;
 	}
 	return count;
 }

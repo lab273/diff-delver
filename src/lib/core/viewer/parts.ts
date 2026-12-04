@@ -339,6 +339,27 @@ function fileUnitWords(file: FileDiff): ReviewerMessage {
 }
 
 /**
+ * A file's lines added and removed, as a list of files counts them: the whole
+ * file's, or, in the changes since a review (`within`), its parts' alone.
+ */
+export function fileLineCounts(
+	file: DiffFile,
+	parts: readonly PartSummary[],
+	within: UnitSet | undefined
+): { readonly added: LineCount; readonly removed: LineCount } {
+	if (within === undefined) {
+		return {
+			added: lineCountOf(file.changed.new.size),
+			removed: lineCountOf(file.changed.old.size)
+		};
+	}
+	return {
+		added: lineCountOf(parts.reduce((sum, p) => sum + p.added, 0)),
+		removed: lineCountOf(parts.reduce((sum, p) => sum + p.removed, 0))
+	};
+}
+
+/**
  * One file's parts in `view`, in reading order: the sections in the order
  * given, then the others as the views order them. With `within`, the changes
  * since a review, each part counts only those, and a part with none of them
@@ -485,14 +506,7 @@ export function frameOf(
 		files.push({
 			file,
 			change: describeFileChange(file.file),
-			added:
-				within === undefined
-					? lineCountOf(file.changed.new.size)
-					: lineCountOf(parts.reduce((sum, p) => sum + p.added, 0)),
-			removed:
-				within === undefined
-					? lineCountOf(file.changed.old.size)
-					: lineCountOf(parts.reduce((sum, p) => sum + p.removed, 0)),
+			...fileLineCounts(file, parts, within),
 			tally,
 			ignored,
 			parts

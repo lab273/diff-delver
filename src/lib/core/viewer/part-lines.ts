@@ -46,8 +46,12 @@ export interface LineSpan {
 
 /** Where a changed line of the part belongs. */
 export type LineHome =
-	/** One of this part's own changes. */
-	| { readonly kind: 'here'; readonly fresh: boolean }
+	/**
+	 * One of this part's own changes. In the changes since a review (DESIGN
+	 * 6.5), `nothingToTick` marks an added line that is no change of the
+	 * current version, as one the author put back as it was on the main branch.
+	 */
+	| { readonly kind: 'here'; readonly fresh: boolean; readonly nothingToTick?: true }
 	/** A change read in another place, another group or another step of this one, shown muted. */
 	| { readonly kind: 'elsewhere'; readonly group: GroupKey; readonly step: OrderStep | undefined };
 

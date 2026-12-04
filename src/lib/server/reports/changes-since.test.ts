@@ -128,6 +128,7 @@ describe('the changes since a review', () => {
 			from: 1,
 			review: undefined,
 			movement: { kind: 'new-commits', baseMoved: false },
+			base: 'main',
 			movementWords: 'new commits'
 		});
 		expect(filesOf(since)).toEqual([
@@ -332,7 +333,62 @@ describe('the changes since a review', () => {
 		value(await service.update(id));
 		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
 		expect(since.movement).toEqual({ kind: 'changed' });
+		expect(since.movementWords).toBe('changed');
 		expect(filesOf(since)).toEqual([['a.ts', 'author', false]]);
+		service.close();
+	});
+
+	it('says uncommitted changes are on a newer commit once some of them were committed', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.ts', lines(10));
+		await repo.write('b.ts', lines(10));
+		await repo.commit('first');
+		await repo.write(
+			'a.ts',
+			lines(10, (i) => (i === 2 ? 'edit 2' : undefined))
+		);
+		await repo.write(
+			'b.ts',
+			lines(10, (i) => (i === 5 ? 'edit 5' : undefined))
+		);
+		const service = await serviceFor(await tempDirectory());
+		const id = created(value(await service.open(repo.dir, value(parseSourceSpec('working-tree')))));
+		await repo.git('add', 'a.ts');
+		await repo.git('commit', '--quiet', '-m', 'Some of it');
+		await repo.write(
+			'b.ts',
+			lines(10, (i) => (i === 5 ? 'edit 5' : i === 9 ? 'edit 9' : undefined))
+		);
+		value(await service.update(id));
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(since.movement).toEqual({ kind: 'newer-commit' });
+		expect(since.movementWords).toBe('on a newer commit, then changed');
+		expect(since.base).toBeUndefined();
+		// What was committed is in the new base as it was in the earlier head: nothing to show of it.
+		expect(filesOf(since)).toEqual([['b.ts', 'author', false]]);
+		service.close();
+	});
+
+	it('says main was merged in when the branch took it in and then changed', async () => {
+		const { repo, service, id } = await branched();
+		await onMain(repo, () =>
+			repo.write(
+				'other.ts',
+				lines(5, (i) => (i === 1 ? 'upstream' : undefined))
+			)
+		);
+		await repo.git('merge', '--quiet', '--no-edit', 'main');
+		await repo.write(
+			'b.ts',
+			lines(10, (i) => (i === 3 ? 'author 3' : undefined))
+		);
+		await repo.commit('Then this');
+		value(await service.update(id));
+
+		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
+		expect(since.movement).toEqual({ kind: 'new-commits', baseMoved: true });
+		expect(since.movementWords).toBe('main merged in, then changed');
+		expect(filesOf(since)).toEqual([['b.ts', 'author', false]]);
 		service.close();
 	});
 });
@@ -479,7 +535,9 @@ describe('the changes since a review of a pull request', () => {
 		expect(forced.movement).toEqual({ kind: 'rebased' });
 		expect(forced.files).toEqual([]);
 		const sinceFirst = value(await service.changesSince(id, version(3), sinceVersion(1)));
-		expect(sinceFirst.movementWords).toBe('rebased onto main, then changed');
+		// A pull request's base branch is not kept, so it is not named.
+		expect(sinceFirst.movementWords).toBe('rebased onto a newer base, then changed');
+		expect(sinceFirst.base).toBeUndefined();
 		expect(filesOf(sinceFirst)).toEqual([['src/discount.ts', 'author', false]]);
 		service.close();
 	});

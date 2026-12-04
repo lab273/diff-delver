@@ -7,9 +7,13 @@ import { encodePathText } from '../path-bytes.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { readMergeTreeOutput } from './merge-tree-output.ts';
+import type { ReportSource } from '../reports/report.ts';
+import { parseRevision, type Revision } from '../revision.tiny.ts';
 import {
+	baseNameOf,
 	describeBaseOnly,
 	describeMovement,
+	isUncommitted,
 	movementOf,
 	sinceFiles,
 	touchedPaths,
@@ -19,6 +23,12 @@ import { sinceBlocks, type SinceLine } from './since-lines.ts';
 
 function path(text: string): RepoPath {
 	const parsed = parseRepoPath(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function revision(text: string): Revision {
+	const parsed = parseRevision(text);
 	if (!parsed.ok) throw new Error(text);
 	return parsed.value;
 }
@@ -203,39 +213,91 @@ describe('the files changed since a review', () => {
 
 describe('how the source moved', () => {
 	it('says new commits when the earlier work is in the new history', () => {
-		expect(movementOf(true, 'descends')).toEqual({ kind: 'new-commits', baseMoved: false });
-		expect(movementOf(false, 'descends')).toEqual({ kind: 'new-commits', baseMoved: true });
+		expect(movementOf(true, 'descends', false)).toEqual({ kind: 'new-commits', baseMoved: false });
+		expect(movementOf(false, 'descends', false)).toEqual({ kind: 'new-commits', baseMoved: true });
 	});
 
 	it('says rebased when the base moved and the history did not carry the work over', () => {
-		expect(movementOf(false, 'other')).toEqual({ kind: 'rebased' });
-		expect(movementOf(false, 'unknown')).toEqual({ kind: 'rebased' });
+		expect(movementOf(false, 'other', false)).toEqual({ kind: 'rebased' });
+		expect(movementOf(false, 'unknown', false)).toEqual({ kind: 'rebased' });
+	});
+
+	it('says uncommitted changes are on a newer commit when their base moved, however it did', () => {
+		expect(movementOf(false, 'descends', true)).toEqual({ kind: 'newer-commit' });
+		expect(movementOf(false, 'other', true)).toEqual({ kind: 'newer-commit' });
+		expect(movementOf(true, 'descends', true)).toEqual({ kind: 'changed' });
 	});
 
 	it('says only that it changed otherwise', () => {
-		expect(movementOf(true, 'other')).toEqual({ kind: 'changed' });
-		expect(movementOf(true, 'same')).toEqual({ kind: 'changed' });
-		expect(movementOf(true, 'unknown')).toEqual({ kind: 'changed' });
+		expect(movementOf(true, 'other', false)).toEqual({ kind: 'changed' });
+		expect(movementOf(true, 'same', false)).toEqual({ kind: 'changed' });
+		expect(movementOf(true, 'unknown', false)).toEqual({ kind: 'changed' });
 	});
 
-	it('puts it in words', () => {
-		expect(describeMovement({ kind: 'rebased' }, true)).toBe('rebased onto main, then changed');
-		expect(describeMovement({ kind: 'rebased' }, false)).toBe('rebased onto main');
-		expect(describeMovement({ kind: 'new-commits', baseMoved: false }, true)).toBe('new commits');
-		expect(describeMovement({ kind: 'changed' }, true)).toBe('changed');
+	it('names the base where a range names it as a branch, and nothing else', () => {
+		const range = (from: string): ReportSource => ({
+			kind: 'git',
+			spec: { kind: 'range', from: revision(from), to: revision('HEAD') },
+			run: undefined
+		});
+		expect(baseNameOf(range('main'))).toBe('main');
+		expect(baseNameOf(range('origin/main'))).toBe('origin/main');
+		expect(baseNameOf(range('HEAD'))).toBeUndefined();
+		expect(baseNameOf(range('HEAD~2'))).toBeUndefined();
+		expect(baseNameOf(range('0123abc'))).toBeUndefined();
+		expect(
+			baseNameOf({ kind: 'git', spec: { kind: 'working-tree' }, run: undefined })
+		).toBeUndefined();
+		expect(isUncommitted({ kind: 'git', spec: { kind: 'working-tree' }, run: undefined })).toBe(
+			true
+		);
+		expect(isUncommitted({ kind: 'git', spec: { kind: 'staged' }, run: undefined })).toBe(true);
+		expect(isUncommitted(range('main'))).toBe(false);
+	});
+
+	it('puts it in words, naming the base where it is known', () => {
+		const main = revision('main');
+		expect(describeMovement({ kind: 'rebased' }, true, main)).toBe(
+			'rebased onto main, then changed'
+		);
+		expect(describeMovement({ kind: 'rebased' }, false, main)).toBe('rebased onto main');
+		expect(describeMovement({ kind: 'rebased' }, true, undefined)).toBe(
+			'rebased onto a newer base, then changed'
+		);
+		expect(describeMovement({ kind: 'new-commits', baseMoved: false }, true, main)).toBe(
+			'new commits'
+		);
+		expect(describeMovement({ kind: 'new-commits', baseMoved: true }, true, main)).toBe(
+			'main merged in, then changed'
+		);
+		expect(describeMovement({ kind: 'new-commits', baseMoved: true }, false, undefined)).toBe(
+			'a newer base merged in'
+		);
+		expect(describeMovement({ kind: 'newer-commit' }, true, undefined)).toBe(
+			'on a newer commit, then changed'
+		);
+		expect(describeMovement({ kind: 'newer-commit' }, false, undefined)).toBe('on a newer commit');
+		expect(describeMovement({ kind: 'changed' }, true, main)).toBe('changed');
 	});
 
 	it('says what changed the files only the base changed, in the line that folds them away', () => {
-		expect(describeBaseOnly({ kind: 'rebased' }, 4)).toBe(
+		const main = revision('main');
+		expect(describeBaseOnly({ kind: 'rebased' }, 4, main)).toBe(
 			'Changed only by the rebase onto main (4 files)'
 		);
-		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: true }, 1)).toBe(
+		expect(describeBaseOnly({ kind: 'rebased' }, 4, undefined)).toBe(
+			'Changed only by the rebase onto a newer base (4 files)'
+		);
+		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: true }, 1, main)).toBe(
 			'Changed only by merging main in (1 file)'
 		);
-		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: false }, 2)).toBe(
+		expect(describeBaseOnly({ kind: 'new-commits', baseMoved: false }, 2, main)).toBe(
 			'Changed only by the commits under the changes (2 files)'
 		);
-		expect(describeBaseOnly({ kind: 'changed' }, 1)).toBe(
+		expect(describeBaseOnly({ kind: 'newer-commit' }, 3, undefined)).toBe(
+			'Changed only by the commits under the changes (3 files)'
+		);
+		expect(describeBaseOnly({ kind: 'changed' }, 1, undefined)).toBe(
 			'Changed only by the commits under the changes (1 file)'
 		);
 	});

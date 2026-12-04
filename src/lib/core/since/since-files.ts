@@ -30,6 +30,8 @@ import type { RepoPath } from '../repo-path.tiny.ts';
 import type { ReviewNumber } from '../review-number.tiny.ts';
 import type { RevisionNumber } from '../revision-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
+import type { ReportSource } from '../reports/report.ts';
+import type { Revision } from '../revision.tiny.ts';
 
 /** Where the changes since start: an earlier version, or a finished review's version. */
 export type SinceStart =
@@ -162,41 +164,79 @@ export type Ancestry = 'same' | 'descends' | 'other' | 'unknown';
 /**
  * How the source moved between the two versions (DESIGN 6.5): new commits on
  * top of the earlier ones, whether or not the base moved too, as when the main
- * branch was merged in or the uncommitted changes were partly committed;
- * rebased, when the base moved and the earlier work is not in the new history;
- * or only that it changed, as an amended commit or edited working tree does.
+ * branch was merged in; rebased, when the base moved and the earlier work is
+ * not in the new history; uncommitted changes on a newer commit, as when some
+ * of them were committed; or only that it changed, as an amended commit or
+ * edited working tree does.
  */
 export type SourceMovement =
 	| { readonly kind: 'new-commits'; readonly baseMoved: boolean }
 	| { readonly kind: 'rebased' }
+	| { readonly kind: 'newer-commit' }
 	| { readonly kind: 'changed' };
 
 /**
  * How the source moved, from whether the bases are the same tree and how the
  * commits that hold the author's work are related: the heads' commits, or,
- * for uncommitted changes, which have no head commit, the bases'.
+ * for uncommitted changes, which have no head commit, the bases'. Uncommitted
+ * changes whose base moved are on a newer commit, however it came there.
  */
-export function movementOf(sameBase: boolean, ancestry: Ancestry): SourceMovement {
+export function movementOf(
+	sameBase: boolean,
+	ancestry: Ancestry,
+	uncommitted: boolean
+): SourceMovement {
+	if (uncommitted) return sameBase ? { kind: 'changed' } : { kind: 'newer-commit' };
 	if (ancestry === 'descends') return { kind: 'new-commits', baseMoved: !sameBase };
 	return sameBase ? { kind: 'changed' } : { kind: 'rebased' };
 }
 
 /**
+ * The base's name, where the Delve knows it (DESIGN 6.5): the branch a range
+ * is compared with, as `main..feature` or `origin/main...HEAD` names it.
+ * Undefined for a commit id, an expression such as `HEAD~2`, and every other
+ * source, which a sentence then calls "a newer base". A pull request's base
+ * branch is not kept yet.
+ */
+export function baseNameOf(source: ReportSource): Revision | undefined {
+	if (source.kind !== 'git' || source.spec.kind !== 'range') return undefined;
+	const from = source.spec.from;
+	if (from === 'HEAD' || /^[0-9a-f]{7,64}$/.test(from)) return undefined;
+	return /^[A-Za-z0-9._/-]+$/.test(from) ? from : undefined;
+}
+
+/** Whether a source is uncommitted changes, whose base is the commit they were made on. */
+export function isUncommitted(source: ReportSource): boolean {
+	return (
+		source.kind === 'git' && (source.spec.kind === 'working-tree' || source.spec.kind === 'staged')
+	);
+}
+
+function baseWords(base: Revision | undefined): string {
+	return base ?? 'a newer base';
+}
+
+/**
  * How the source moved, in the words a sentence about it uses (DESIGN 6.5:
  * "Since your review 1: rebased onto main, then changed."), with whether the
- * author changed anything beyond what the base brought.
+ * author changed anything beyond what the base brought, and the base's name
+ * where it is known.
  */
 export function describeMovement(
 	movement: SourceMovement,
-	authorChanged: boolean
+	authorChanged: boolean,
+	base: Revision | undefined
 ): ReviewerMessage {
+	const then = authorChanged ? ', then changed' : '';
 	switch (movement.kind) {
 		case 'new-commits':
-			return reviewerMessage('new commits');
-		case 'rebased':
 			return reviewerMessage(
-				authorChanged ? 'rebased onto main, then changed' : 'rebased onto main'
+				movement.baseMoved ? `${baseWords(base)} merged in${then}` : 'new commits'
 			);
+		case 'rebased':
+			return reviewerMessage(`rebased onto ${baseWords(base)}${then}`);
+		case 'newer-commit':
+			return reviewerMessage(`on a newer commit${then}`);
 		case 'changed':
 			return reviewerMessage('changed');
 	}
@@ -206,17 +246,22 @@ export function describeMovement(
  * The line that folds away the files only the base changed (DESIGN 6.5),
  * closed to start with: "Changed only by the rebase onto main (4 files)".
  */
-export function describeBaseOnly(movement: SourceMovement, count: number): ReviewerMessage {
+export function describeBaseOnly(
+	movement: SourceMovement,
+	count: number,
+	base: Revision | undefined
+): ReviewerMessage {
 	const files = count === 1 ? '1 file' : `${String(count)} files`;
 	switch (movement.kind) {
 		case 'rebased':
-			return reviewerMessage(`Changed only by the rebase onto main (${files})`);
+			return reviewerMessage(`Changed only by the rebase onto ${baseWords(base)} (${files})`);
 		case 'new-commits':
 			return reviewerMessage(
 				movement.baseMoved
-					? `Changed only by merging main in (${files})`
+					? `Changed only by merging ${baseWords(base)} in (${files})`
 					: `Changed only by the commits under the changes (${files})`
 			);
+		case 'newer-commit':
 		case 'changed':
 			return reviewerMessage(`Changed only by the commits under the changes (${files})`);
 	}

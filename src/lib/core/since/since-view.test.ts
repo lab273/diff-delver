@@ -111,7 +111,8 @@ describe('the changes since as a view', () => {
 			['b.ts', [], [{ first: 1, last: 2 }], false]
 		]);
 		const a = lines.find((l) => l.file.change.path === 'a.ts');
-		expect(a === undefined ? -1 : linesWithNothingToTick(a.blocks)).toBe(2);
+		// Line 2 put back as it was: its added line has nothing to tick; the earlier code is not counted.
+		expect(a === undefined ? -1 : linesWithNothingToTick(a.blocks)).toBe(1);
 
 		const state = assign(current, initialState(current), [
 			{ file: 'a.ts', section: 'alpha' },
@@ -171,26 +172,79 @@ describe('the changes since as a view', () => {
 			group: { kind: 'section', section: section('alpha') },
 			step: undefined
 		} as const;
-		const blocks = sincePartBlocks(a.blocks, file, alpha, state, 'sections', EMPTY_UNIT_SET);
-		const homes = blocks.flatMap((b) =>
+		const units = sinceUnits(lines, current);
+		const drawn = sincePartBlocks(a.blocks, file, alpha, state, 'sections', EMPTY_UNIT_SET, units, [
+			section('alpha'),
+			section('beta')
+		]);
+		const homes = drawn.blocks.flatMap((b) =>
 			b.kind === 'hunk'
-				? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [[l.line.text, l.home.kind]]))
+				? b.lines.flatMap((l) =>
+						l.kind === 'context'
+							? []
+							: [
+									[
+										l.line.text,
+										l.home.kind,
+										l.home.kind === 'here' && l.home.nothingToTick === true
+									]
+								]
+					)
 				: []
 		);
 		expect(homes).toEqual([
-			// Put back as it was: no change now, nothing to tick, drawn as the part's.
-			['reviewed 2', 'here'],
-			['line 2', 'here'],
-			['line 15', 'here'],
-			['now 15', 'here']
+			// The earlier code and the line put back as it was: no change now, drawn as the part's.
+			['reviewed 2', 'here', false],
+			['line 2', 'here', true],
+			['line 15', 'here', false],
+			['now 15', 'here', false]
 		]);
+		expect(drawn.nothingToTick).toBe(1);
+		// From beta, which the view does not show, they are alpha's: drawn and counted once.
 		const beta = { group: { kind: 'section', section: section('beta') }, step: undefined } as const;
-		const fromBeta = sincePartBlocks(a.blocks, file, beta, state, 'sections', EMPTY_UNIT_SET);
+		const fromBeta = sincePartBlocks(
+			a.blocks,
+			file,
+			beta,
+			state,
+			'sections',
+			EMPTY_UNIT_SET,
+			units,
+			[section('alpha'), section('beta')]
+		);
 		expect(
-			fromBeta.flatMap((b) =>
+			fromBeta.blocks.flatMap((b) =>
 				b.kind === 'hunk' ? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [l.home.kind])) : []
 			)
-		).toEqual(['here', 'here', 'elsewhere', 'elsewhere']);
+		).toEqual(['elsewhere', 'elsewhere', 'elsewhere', 'elsewhere']);
+		expect(fromBeta.nothingToTick).toBe(0);
+	});
+
+	it('gives the lines with nothing to tick to one part of a file split across sections', () => {
+		const { current, lines } = comparison();
+		const a = lines.find((l) => l.file.change.path === 'a.ts');
+		const file = current.byPath.get(path('a.ts'));
+		if (a === undefined || file === undefined) throw new Error('no a.ts');
+		// Both parts have changes since: line 10's old side in beta is not one, so give beta line 15's old side.
+		const state = assign(current, initialState(current), [
+			{ file: 'a.ts', lines: '+15', section: 'alpha' },
+			{ file: 'a.ts', lines: '-10,+10,-15', section: 'beta' }
+		]).state;
+		const units = sinceUnits(lines, current);
+		const counts = [section('alpha'), section('beta')].map(
+			(s) =>
+				sincePartBlocks(
+					a.blocks,
+					file,
+					{ group: { kind: 'section', section: s }, step: undefined },
+					state,
+					'sections',
+					EMPTY_UNIT_SET,
+					units,
+					[section('alpha'), section('beta')]
+				).nothingToTick
+		);
+		expect(counts).toEqual([1, 0]);
 	});
 
 	it('takes the file itself as changed when it was added, renamed or has no lines to compare', () => {

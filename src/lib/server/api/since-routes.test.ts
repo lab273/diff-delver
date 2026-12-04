@@ -53,6 +53,7 @@ describe('the changes since routes', () => {
 			from: 1,
 			review: null,
 			movement: { kind: 'changed' },
+			base: null,
 			movementWords: 'changed',
 			files: [
 				{
@@ -180,6 +181,11 @@ describe('the changes since routes', () => {
 			})
 		);
 		expect(marked.parts[0]?.tally).toMatchObject({ units: 2, reviewed: 2 });
+		// Its file is counted as the frame counts it: the lines since, not the whole file's.
+		expect(marked.files.map((f) => [f.added, f.removed])).toEqual(
+			frame.files.map((f) => [f.added, f.removed])
+		);
+		expect(marked.files.map((f) => [f.added, f.removed])).toEqual([[1, 1]]);
 		// The whole diff agrees: two of its four changes are reviewed.
 		const after = value(await browser.loadDiff(id, 'sections', revision(2)));
 		expect(after.groups.flatMap((g) => g.parts)[0]?.tally).toMatchObject({

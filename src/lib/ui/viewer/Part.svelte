@@ -408,10 +408,9 @@
 			{/if}
 			{#if state.nothingToTick > 0}
 				<p class="since-note">
-					{countOf(state.nothingToTick, 'changed line here is', 'changed lines here are')} no change of
-					this version, such as a line put back as it was, so {state.nothingToTick === 1
-						? 'it has'
-						: 'they have'} nothing to tick.
+					{state.nothingToTick === 1
+						? 'The line marked “=” is put back as it was on the main branch: it is no change of this version, so it has nothing to tick.'
+						: `The ${String(state.nothingToTick)} lines marked “=” are put back as they were on the main branch: they are no change of this version, so they have nothing to tick.`}
 				</p>
 			{/if}
 			{#if part.tally.unmarked > 0}

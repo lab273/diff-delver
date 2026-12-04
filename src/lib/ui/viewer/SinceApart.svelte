@@ -155,7 +155,7 @@
 			onclick={() => (baseOpen = !baseOpen)}
 		>
 			<span class="chevron" aria-hidden="true"></span>
-			{describeBaseOnly(comparison.movement, baseOnly.length)}
+			{describeBaseOnly(comparison.movement, baseOnly.length, comparison.base ?? undefined)}
 		</button>
 		<ul class="bare" id="since-base-only" hidden={!baseOpen}>
 			{#if baseOpen}

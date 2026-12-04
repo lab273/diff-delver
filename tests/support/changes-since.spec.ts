@@ -64,8 +64,8 @@ test('shows the changes since the version before and the whole diff again, keepi
 		await expect(page.getByText('The changes since version 1 are shown: 2 changes.')).toHaveCount(
 			1
 		);
-		// The line put back from the earlier version is no change of this one: nothing to tick.
-		await expect(cart).toContainText('1 changed line here is no change of this version');
+		// The earlier version's line is the author's own earlier code, not a line put back: nothing is said of it.
+		await expect(cart).not.toContainText('nothing to tick');
 
 		// Ticked in the view: only what changed since, and the whole diff agrees.
 		await page.getByRole('checkbox', { name: /^Reviewed: src\/zoo\.ts/ }).check();
@@ -157,6 +157,47 @@ test('folds the files only the base changed under one line, and says when there 
 		await expect(page.getByRole('table', { name: /Lines of src\/long\.ts/ })).toContainText(
 			'base 20'
 		);
+	} finally {
+		await world.close();
+	}
+});
+
+test('marks a line put back as it was at the line, with nothing to tick', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'mine 20' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: line 2 put back as it was, line 25 changed.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 20 ? 'mine 20' : i === 25 ? 'mine 25' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		const long = page.getByRole('article', { name: 'src/long.ts' });
+		await expect(long).toContainText(
+			'The line marked “=” is put back as it was on the main branch: it is no change of this version, so it has nothing to tick.'
+		);
+		// Marked at the line, and only there: the earlier code it replaced is not.
+		await expect(
+			long.getByTitle('Put back as it was on the main branch: nothing to tick')
+		).toHaveCount(1);
+		await expect(
+			long.getByRole('row').filter({ hasText: 'line 2' }).filter({ hasText: '=' })
+		).toHaveCount(1);
 	} finally {
 		await world.close();
 	}

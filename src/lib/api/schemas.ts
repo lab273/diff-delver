@@ -59,6 +59,7 @@ import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import { readSinceStartText } from '#lib/core/since/since-view.ts';
+import { parseRevision } from '#lib/core/revision.tiny.ts';
 import { ok, err, type Result } from '#lib/core/result.ts';
 import { parseGroupText } from '#lib/core/viewer/group-text.ts';
 import { readSpans } from '#lib/core/viewer/line-spans.ts';
@@ -622,6 +623,8 @@ export const DiffPageSchema = z.object({
 			from: version,
 			review: parsed(z.number(), parseReviewNumber).nullable(),
 			movement: z.lazy(() => MovementSchema),
+			/** The base's name where the Delve knows it ("main"); null for "a newer base". */
+			base: z.lazy(() => sinceBase),
 			movementWords: message,
 			files: z.array(z.lazy(() => SinceFileSchema))
 		})
@@ -772,7 +775,12 @@ export type ImageQuery = z.output<typeof ImageQuerySchema>;
 
 /** Where a changed line of a part belongs: here (and whether it is new), or in another group. */
 const LineHomeSchema = z.discriminatedUnion('kind', [
-	z.object({ kind: z.literal('here'), fresh: z.boolean() }),
+	z.object({
+		kind: z.literal('here'),
+		fresh: z.boolean(),
+		/** In the changes since a review: a line put back as it was, with nothing to tick. */
+		nothingToTick: z.literal(true).optional()
+	}),
 	z.object({ kind: z.literal('elsewhere'), group: GroupKeySchema, step: orderStep.nullable() })
 ]);
 
@@ -1883,14 +1891,21 @@ export const SinceFileQuerySchema = z
 	});
 
 /**
+ * The base the source was compared with, by its name where the Delve knows it,
+ * as a range names it ("main"); null for "a newer base".
+ */
+const sinceBase = parsed(z.string(), parseRevision).nullable();
+
+/**
  * How the source moved between the two versions: new commits on top of the
  * earlier ones (`baseMoved` when the base moved too, as when the main branch
- * was merged in or uncommitted changes were committed), rebased, or only
+ * was merged in), rebased, uncommitted changes on a newer commit, or only
  * changed.
  */
 const MovementSchema = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('new-commits'), baseMoved: z.boolean() }),
 	z.object({ kind: z.literal('rebased') }),
+	z.object({ kind: z.literal('newer-commit') }),
 	z.object({ kind: z.literal('changed') })
 ]);
 
@@ -1924,6 +1939,8 @@ export const ChangesSinceSchema = z.object({
 	from: version,
 	review: reviewNumber.nullable(),
 	movement: MovementSchema,
+	/** The base's name where the Delve knows it ("main"); null for "a newer base". */
+	base: sinceBase,
 	/** How the source moved, in words for a sentence: "rebased onto main, then changed". */
 	movementWords: message,
 	files: z.array(SinceFileSchema)

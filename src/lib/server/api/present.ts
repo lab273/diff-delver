@@ -81,7 +81,6 @@ import {
 } from '#lib/core/reports/describe-report.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import type { ViewKind } from '#lib/core/diff/slices.ts';
-import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import type { SinceFile, SinceStart } from '#lib/core/since/since-files.ts';
 import { sinceStartText } from '#lib/core/since/since-view.ts';
@@ -94,6 +93,7 @@ import type { LineHome, PartBlock, ShownLine } from '#lib/core/viewer/part-lines
 import { StepLookup } from '#lib/core/reports/reading-order.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import {
+	fileLineCounts,
 	fileParts,
 	fileTally,
 	sectionStoodFor,
@@ -524,6 +524,7 @@ export function pageView(
 						from: since.content.since.from,
 						review: since.content.since.review ?? null,
 						movement: since.content.since.movement,
+						base: since.content.since.base ?? null,
 						movementWords: since.content.since.movementWords,
 						files: since.content.files.map(sinceFileView)
 					},
@@ -589,8 +590,8 @@ export function markedView(
 			fileView({
 				file,
 				change: describeFileChange(file.file),
-				added: lineCountOf(file.changed.new.size),
-				removed: lineCountOf(file.changed.old.size),
+				// In the changes since, the counts since, as the frame gives them.
+				...fileLineCounts(file, own, within),
 				tally,
 				ignored,
 				parts: own
@@ -1043,6 +1044,7 @@ export function changesSinceView(since: ChangesSince): ChangesSinceView {
 		from: since.from,
 		review: since.review ?? null,
 		movement: since.movement,
+		base: since.base ?? null,
 		movementWords: since.movementWords,
 		files: since.files.map(sinceFileView)
 	};

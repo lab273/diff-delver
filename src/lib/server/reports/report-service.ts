@@ -126,6 +126,7 @@ import {
 	type UnitProgress
 } from '#lib/core/reports/report.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
+import type { Revision as GitRevision } from '#lib/core/revision.tiny.ts';
 import type { TextForAgent } from '#lib/core/text-for-agent.tiny.ts';
 import {
 	applySectionChange,
@@ -466,7 +467,9 @@ import {
 import { DiskUsage } from './disk-usage.ts';
 import { authorChanged, compareVersions, type Compared } from './changes-since.ts';
 import {
+	baseNameOf,
 	describeMovement,
+	isUncommitted,
 	movementOf,
 	type Ancestry,
 	type SinceFile,
@@ -474,7 +477,7 @@ import {
 	type SourceMovement
 } from '#lib/core/since/since-files.ts';
 import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
-import { linesWithNothingToTick, sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
+import { sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -897,6 +900,8 @@ export interface ChangesSince {
 	/** The finished review it starts from, when it was asked for by one. */
 	readonly review: ReviewNumber | undefined;
 	readonly movement: SourceMovement;
+	/** The base's name where the Delve knows it, as `baseNameOf` reads it; undefined for "a newer base". */
+	readonly base: GitRevision | undefined;
 	/** How the source moved, in words: "rebased onto main, then changed". */
 	readonly movementWords: ReviewerMessage;
 	/** The files, in path order: the author's, the conflicted and those the base alone changed. */
@@ -925,7 +930,7 @@ export interface SincePartContent {
 	readonly file: SinceFile;
 	readonly blocks: readonly PartBlock[];
 	readonly tooLarge: SinceFileContent['tooLarge'];
-	/** How many of its file's changed lines are no change of the current version: nothing to tick. */
+	/** How many of its added lines are no change of the current version: nothing to tick. */
 	readonly nothingToTick: number;
 }
 
@@ -3461,6 +3466,8 @@ export class ReportService {
 				readonly state: AssignmentState;
 				readonly fresh: UnitSet;
 				readonly steps: StepLookup;
+				/** The sections in reading order. */
+				readonly sections: readonly SectionId[];
 			},
 			ReportError
 		>
@@ -3481,6 +3488,7 @@ export class ReportService {
 					assigned: readonly AssignmentRow[];
 					fresh: readonly UnitRow[];
 					steps: ReadonlyMap<SectionId, readonly StoredStep[]>;
+					sections: readonly SectionId[];
 				},
 				ReportError
 			> => {
@@ -3493,7 +3501,11 @@ export class ReportService {
 				}
 				return andThen(assignmentRowsFor(q, revision.id, path), (assigned) =>
 					andThen(newUnitRowsFor(q, revision.id, path), (fresh) =>
-						andThen(readingStepsFor(q, revision.id), (steps) => ok({ assigned, fresh, steps }))
+						andThen(readingStepsFor(q, revision.id), (steps) =>
+							andThen(sectionsOf(q, revision.id), (sections) =>
+								ok({ assigned, fresh, steps, sections: sections.map((s) => s.id) })
+							)
+						)
 					)
 				);
 			}
@@ -3515,7 +3527,14 @@ export class ReportService {
 		) {
 			return err({ kind: 'PartNotFound', path });
 		}
-		return ok({ snapshot, diffFile: file, state: state.value, fresh: fresh.value, steps });
+		return ok({
+			snapshot,
+			diffFile: file,
+			state: state.value,
+			fresh: fresh.value,
+			steps,
+			sections: rows.value.sections
+		});
 	}
 
 	/**
@@ -3644,20 +3663,23 @@ export class ReportService {
 		if (!lines.ok) return lines;
 		const part = await this.#partContext(id, version, view, group, path, assignments, step);
 		if (!part.ok) return part;
-		const { diffFile, state, fresh, steps } = part.value;
+		const { diffFile, state, fresh, steps, sections } = part.value;
+		const drawn = sincePartBlocks(
+			lines.value.blocks,
+			diffFile,
+			{ group, step },
+			state,
+			view,
+			fresh,
+			compared.value.units,
+			sections,
+			steps
+		);
 		return ok({
 			file,
-			blocks: sincePartBlocks(
-				lines.value.blocks,
-				diffFile,
-				{ group, step },
-				state,
-				view,
-				fresh,
-				steps
-			),
+			blocks: drawn.blocks,
 			tooLarge: lines.value.tooLarge,
-			nothingToTick: linesWithNothingToTick(lines.value.blocks)
+			nothingToTick: drawn.nothingToTick
 		});
 	}
 
@@ -3725,11 +3747,15 @@ export class ReportService {
 		const key = `${now.revision.id}\u0000${earlier.id}`;
 		let comparing = this.#comparisons.get(key);
 		if (comparing === undefined) {
-			comparing = this.#compareRevisions(now.report, earlier, now.revision);
-			// A comparison that failed is made again next time.
-			void comparing.then((made) => {
-				if (!made.ok && this.#comparisons.get(key) === comparing) this.#comparisons.delete(key);
-			});
+			const made = this.#compareRevisions(now.report, earlier, now.revision);
+			comparing = made;
+			// A comparison that failed, or threw, is made again next time; the caller sees a throw.
+			const forget = (): void => {
+				if (this.#comparisons.get(key) === made) this.#comparisons.delete(key);
+			};
+			void made.then((result) => {
+				if (!result.ok) forget();
+			}, forget);
 		}
 		this.#comparisons.delete(key);
 		this.#comparisons.set(key, comparing);
@@ -3763,7 +3789,8 @@ export class ReportService {
 		});
 		if (!compared.ok) return compared;
 		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
-		const movement = movementOf(compared.value.sameBase, ancestry);
+		const movement = movementOf(compared.value.sameBase, ancestry, isUncommitted(report.source));
+		const base = baseNameOf(report.source);
 		const currentDiff = content.value.diff;
 		const blocks = new Map<RepoPath, readonly SinceBlock[]>();
 		for (const file of compared.value.files) {
@@ -3785,7 +3812,8 @@ export class ReportService {
 				from: earlier.number,
 				review: undefined,
 				movement,
-				movementWords: describeMovement(movement, authorChanged(compared.value.files))
+				base,
+				movementWords: describeMovement(movement, authorChanged(compared.value.files), base)
 			},
 			files: compared.value.files,
 			blocks,
