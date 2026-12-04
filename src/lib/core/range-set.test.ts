@@ -33,6 +33,15 @@ describe('RangeSet', () => {
 		);
 	});
 
+	it('takes the numbers within a range as intersecting with it would', () => {
+		fc.assert(
+			fc.property(rangeSet, small, fc.integer({ min: 0, max: 12 }), (set, first, width) => {
+				const last = first + width;
+				expect(set.within(first, last).equals(set.intersect(RangeSet.of(first, last)))).toBe(true);
+			})
+		);
+	});
+
 	it('merges overlapping and adjacent intervals', () => {
 		const set = RangeSet.fromIntervals([
 			{ first: 5, last: 7 },

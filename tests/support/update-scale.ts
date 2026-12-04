@@ -18,7 +18,13 @@ import { makeDiff, type Diff } from '#lib/core/diff/diff.ts';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { initialState } from '#lib/core/diff/state.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
+import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { parseAgentNoteId } from '#lib/core/agent-note-id.tiny.ts';
+import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
+import type { AgentNote } from '#lib/core/review/agent-note.ts';
 import type { FileReviewed } from '#lib/core/review/reviewed-marks.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
 import type { CarryOverInput } from '#lib/core/update/carry-over.ts';
 import { NO_TREE_CHANGES } from '#lib/core/update/line-map.ts';
 
@@ -127,4 +133,41 @@ export function updateAtScale(fileCount: number, hunks = 2): CarryOverInput {
 		heads: { kind: 'diff', files: heads },
 		bases: NO_TREE_CHANGES
 	};
+}
+
+function parsed<T>(result: { ok: true; value: T } | { ok: false }): T {
+	if (!result.ok) throw new Error('A fixed value did not parse.');
+	return result.value;
+}
+
+/**
+ * An agent note on the added lines of every hunk of `input`'s previous
+ * version, for the size tests of carrying notes: each one's lines are kept by
+ * the update, so every note is carried.
+ */
+export function notesAtScale(input: CarryOverInput): readonly AgentNote[] {
+	const notes: AgentNote[] = [];
+	for (const file of input.previous.diff.files) {
+		for (const hunk of file.hunks.values()) {
+			const added = hunk.lines.flatMap((line) => (line.kind === 'added' ? [line.new] : []));
+			const first = added[0];
+			const last = added.at(-1);
+			if (first === undefined || last === undefined) continue;
+			notes.push({
+				id: parsed(parseAgentNoteId(notes.length + 1)),
+				version: parsed(parseRevisionNumber(1)),
+				label: 'risk',
+				anchor: {
+					path: file.file.path,
+					side: 'new',
+					first: parsed(parseLineNumber(first)),
+					last: parsed(parseLineNumber(last))
+				},
+				text: parsed(parseAgentMarkdown('A note.')),
+				state: 'waiting',
+				writtenAt: parsed(parseTimestamp(0))
+			});
+		}
+	}
+	return notes;
 }

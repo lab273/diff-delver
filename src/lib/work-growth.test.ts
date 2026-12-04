@@ -19,6 +19,8 @@ const { assign, describeRejection } = await import('./core/diff/assign.ts');
 const { initialState } = await import('./core/diff/state.ts');
 const { updateAtScale } = await import('../../tests/support/update-scale.ts');
 const { carryOver } = await import('./core/update/carry-over.ts');
+const { carryNotes } = await import('./core/update/carry-notes.ts');
+const { notesAtScale } = await import('../../tests/support/update-scale.ts');
 
 /** Most the count may grow when the input grows four times. */
 const SIX = 6;
@@ -76,6 +78,28 @@ describe('the work the diff model does grows in proportion to its input', () => 
 		const small = await counter.count(() => carryOver(smallInput).summary);
 		const large = await counter.count(() => carryOver(largeInput).summary);
 		expect(large.result.reviewedKept).toBe(40_000);
+		expect(large.blocks / small.blocks).toBeLessThan(SIX);
+	});
+
+	it("carrying the agent's notes on 2,000 files is about four times 500", async () => {
+		const smallInput = updateAtScale(500);
+		const largeInput = updateAtScale(2_000);
+		const smallNotes = notesAtScale(smallInput);
+		const largeNotes = notesAtScale(largeInput);
+		const small = await counter.count(() => carryNotes(smallInput, smallNotes).length);
+		const large = await counter.count(() => carryNotes(largeInput, largeNotes).length);
+		expect(large.result).toBe(4_000);
+		expect(large.blocks / small.blocks).toBeLessThan(SIX);
+	});
+
+	it("carrying 800 of the agent's notes in one file is about four times 200", async () => {
+		const smallInput = updateAtScale(1, 200);
+		const largeInput = updateAtScale(1, 800);
+		const smallNotes = notesAtScale(smallInput);
+		const largeNotes = notesAtScale(largeInput);
+		const small = await counter.count(() => carryNotes(smallInput, smallNotes).length);
+		const large = await counter.count(() => carryNotes(largeInput, largeNotes).length);
+		expect(large.result).toBe(800);
 		expect(large.blocks / small.blocks).toBeLessThan(SIX);
 	});
 });

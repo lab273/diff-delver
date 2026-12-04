@@ -114,6 +114,17 @@ export class RangeSet {
 		return interval !== undefined && interval.first <= last;
 	}
 
+	/** The numbers of the set from `first` to `last`, found by binary search: the same as intersecting with that range. */
+	within(first: number, last: number): RangeSet {
+		const result: Interval[] = [];
+		for (let i = this.firstEndingAtOrAfter(first); i < this.#intervals.length; i += 1) {
+			const interval = this.#intervals[i];
+			if (interval === undefined || interval.first > last) break;
+			result.push({ first: Math.max(first, interval.first), last: Math.min(last, interval.last) });
+		}
+		return new RangeSet(result);
+	}
+
 	union(other: RangeSet): RangeSet {
 		if (other.isEmpty) return this;
 		if (this.isEmpty) return other;

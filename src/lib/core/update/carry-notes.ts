@@ -31,9 +31,7 @@ export interface CarriedNote {
 function noteUnits(diff: Diff, note: AgentNote): RangeSet | undefined {
 	const file = diff.byPath.get(note.anchor.path);
 	if (file === undefined) return undefined;
-	const lines = file.changed[note.anchor.side].intersect(
-		RangeSet.of(note.anchor.first, note.anchor.last)
-	);
+	const lines = file.changed[note.anchor.side].within(note.anchor.first, note.anchor.last);
 	return lines.isEmpty ? undefined : lines;
 }
 
@@ -72,7 +70,7 @@ export function carryNotes(
 		if (!units[side === 'old' ? 'new' : 'old'].isEmpty || units.file) continue;
 		const file = input.diff.byPath.get(path);
 		if (file === undefined) continue;
-		if (!file.changed[side].intersect(RangeSet.of(first, last)).equals(now)) continue;
+		if (!file.changed[side].within(first, last).equals(now)) continue;
 		const range = parseLineRange(side, first, last);
 		if (!range.ok) continue;
 		carried.push({ note, anchor: { path, ...range.value } });

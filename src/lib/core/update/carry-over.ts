@@ -172,6 +172,25 @@ function indexPrevious(diff: Diff): PreviousFiles {
 	return { byNewPath, byOldPath };
 }
 
+/** A file's runs of changed lines between context lines, in git's order. */
+function changeRuns(file: DiffFile): readonly (readonly DiffLine[])[] {
+	const runs: DiffLine[][] = [];
+	const content = file.file.content;
+	if (content.kind !== 'text') return runs;
+	for (const hunk of content.hunks) {
+		let run: DiffLine[] = [];
+		for (const line of hunk.lines) {
+			if (line.kind !== 'context') run.push(line);
+			else if (run.length > 0) {
+				runs.push(run);
+				run = [];
+			}
+		}
+		if (run.length > 0) runs.push(run);
+	}
+	return runs;
+}
+
 /** A match for one change line: the previous file and the line's number there. */
 interface Candidate {
 	readonly previous: DiffFile;
@@ -269,14 +288,43 @@ class CarryOver {
 	/** The reviewed lines of a file without those near a change (see the top of this file). */
 	#awayFromChanges(file: DiffFile, reviewed: SideLines, fresh: SideLines): SideLines {
 		if (reviewed.old.isEmpty && reviewed.new.isEmpty) return reviewed;
+		const near = this.#nearChanges(file, fresh);
+		return { old: reviewed.old.subtract(near.old), new: reviewed.new.subtract(near.new) };
+	}
+
+	/** The change lines of a file near a change: a line new in this version, or an edit between the versions. */
+	#nearChanges(file: DiffFile, fresh: SideLines): SideLines {
 		const edits = (byPath: ReadonlyMap<RepoPath, FileDiff>, path: RepoPath | undefined) => {
 			const change = path === undefined ? undefined : byPath.get(path);
 			return change === undefined ? NO_EDITS : editPlaces(change);
 		};
 		const heads: EditPlaces = edits(this.#headEdits, file.file.new?.path);
 		const bases: EditPlaces = edits(this.#baseEdits, file.file.old?.path);
-		const near = linesNearChanges({ file, fresh, heads, bases, distance: MARK_DISTANCE });
-		return { old: reviewed.old.subtract(near.old), new: reviewed.new.subtract(near.new) };
+		return linesNearChanges({ file, fresh, heads, bases, distance: MARK_DISTANCE });
+	}
+
+	/**
+	 * The paths of the previous version's files a change line of this file can
+	 * match (`#candidate`), and its own path, whose file-level unit it can keep.
+	 */
+	#earlierPaths(file: DiffFile): readonly RepoPath[] {
+		const paths = [file.file.path];
+		const now = file.file.new;
+		if (now !== undefined) {
+			const earlier = this.#heads.earlierPath(now.path);
+			const previous = earlier === undefined ? undefined : this.#previous.byNewPath.get(earlier);
+			if (previous !== undefined) paths.push(previous.file.path);
+		}
+		const old = file.file.old;
+		if (old !== undefined) {
+			const earlier = this.#bases.earlierPath(old.path);
+			for (const previous of earlier === undefined
+				? []
+				: (this.#previous.byOldPath.get(earlier) ?? [])) {
+				paths.push(previous.file.path);
+			}
+		}
+		return paths;
 	}
 
 	/**
@@ -426,38 +474,41 @@ class CarryOver {
 	/**
 	 * Sets of the previous version's units carried as its reviewed marks are: a
 	 * unit stays in its set when it is the same unit in the new version and
-	 * nothing near it changed. Work is in proportion to the new diff's change
-	 * lines, and for each that matched, to the sets holding its file.
+	 * nothing near it changed. Only the files a set could reach are read, each
+	 * once whatever the number of sets, and what is near a change is measured
+	 * once per file; for each change line that matched, work is in proportion
+	 * to the sets holding its line. Indexing the sets takes work in proportion
+	 * to the units they hold.
 	 */
 	marksLike<K>(sets: ReadonlyMap<K, UnitSet>): ReadonlyMap<K, UnitSet> {
-		const byFile = new Map<RepoPath, [K, FileUnitSet][]>();
+		// The sets holding each unit of a previous file, by its path: their line
+		// units by side and line, and those holding its file-level unit.
+		const byFile = new Map<RepoPath, { lines: Record<Side, Map<number, K[]>>; file: Set<K> }>();
 		for (const [key, set] of sets) {
 			for (const [path, units] of set.files) {
-				const held = byFile.get(path);
-				if (held === undefined) byFile.set(path, [[key, units]]);
-				else held.push([key, units]);
+				let held = byFile.get(path);
+				if (held === undefined) {
+					held = { lines: { old: new Map(), new: new Map() }, file: new Set() };
+					byFile.set(path, held);
+				}
+				if (units.file) held.file.add(key);
+				for (const side of ['old', 'new'] as const) {
+					for (const { first, last } of units[side].intervals) {
+						for (let n = first; n <= last; n += 1) {
+							const keys = held.lines[side].get(n);
+							if (keys === undefined) held.lines[side].set(n, [key]);
+							else keys.push(key);
+						}
+					}
+				}
 			}
 		}
 		const carried = new Map<K, Map<RepoPath, FileUnitSet>>();
 		for (const file of this.#input.diff.files) {
+			if (!this.#earlierPaths(file).some((path) => byFile.has(path))) continue;
 			const found = new Map<K, Record<Side, number[]>>();
 			const fresh: Record<Side, number[]> = { old: [], new: [] };
-			const content = file.file.content;
-			const runs: DiffLine[][] = [];
-			if (content.kind === 'text') {
-				for (const hunk of content.hunks) {
-					let run: DiffLine[] = [];
-					for (const line of hunk.lines) {
-						if (line.kind !== 'context') run.push(line);
-						else if (run.length > 0) {
-							runs.push(run);
-							run = [];
-						}
-					}
-					if (run.length > 0) runs.push(run);
-				}
-			}
-			for (const run of runs) {
+			for (const run of changeRuns(file)) {
 				const matches = this.#matches(file, run);
 				for (const [i, line] of run.entries()) {
 					const side = sideOf(line);
@@ -467,36 +518,38 @@ class CarryOver {
 						fresh[side].push(number);
 						continue;
 					}
-					for (const [key, units] of byFile.get(match.previous.file.path) ?? []) {
-						if (!units[side].has(match.line)) continue;
+					const holding = byFile.get(match.previous.file.path)?.lines[side].get(match.line);
+					for (const key of holding ?? []) {
 						const lines = found.get(key) ?? { old: [], new: [] };
 						lines[side].push(number);
 						found.set(key, lines);
 					}
 				}
 			}
-			const previous = this.#input.previous.diff.byPath.get(file.file.path);
+			const path = file.file.path;
+			const previous = this.#input.previous.diff.byPath.get(path);
 			const sameUnit = file.hasFileUnit && previous !== undefined && sameFileUnit(previous, file);
-			const freshLines: SideLines = {
-				old: RangeSet.fromNumbers(fresh.old),
-				new: RangeSet.fromNumbers(fresh.new)
-			};
-			for (const [key, set] of sets) {
+			const owners: ReadonlySet<K> = sameUnit ? (byFile.get(path)?.file ?? new Set()) : new Set();
+			const keys = new Set([...found.keys(), ...owners]);
+			if (keys.size === 0) continue;
+			const near =
+				found.size === 0
+					? undefined
+					: this.#nearChanges(file, {
+							old: RangeSet.fromNumbers(fresh.old),
+							new: RangeSet.fromNumbers(fresh.new)
+						});
+			for (const key of keys) {
 				const lines = found.get(key);
-				const own = sameUnit && fileUnitInSet(set, file.file.path);
-				if (lines === undefined && !own) continue;
-				const kept = this.#awayFromChanges(
-					file,
-					{
-						old: RangeSet.fromNumbers(lines?.old ?? []),
-						new: RangeSet.fromNumbers(lines?.new ?? [])
-					},
-					freshLines
-				);
-				const units = fileUnitsOf(kept.old, kept.new, own);
+				const own = owners.has(key);
+				const kept = (side: Side): RangeSet => {
+					const all = RangeSet.fromNumbers(lines?.[side] ?? []);
+					return near === undefined ? all : all.subtract(near[side]);
+				};
+				const units = fileUnitsOf(kept('old'), kept('new'), own);
 				if (units === undefined) continue;
 				const files = carried.get(key) ?? new Map<RepoPath, FileUnitSet>();
-				files.set(file.file.path, units);
+				files.set(path, units);
 				carried.set(key, files);
 			}
 		}
