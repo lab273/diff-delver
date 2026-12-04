@@ -31,6 +31,28 @@ export function isCodeInput(path: string): boolean {
 	return !path.endsWith('.test.ts');
 }
 
+/**
+ * The paths `git status --porcelain -z` names, read exactly: each record is
+ * two status letters, a space and the path as it is, unquoted, and a rename
+ * or copy is followed by a record of the path it came from.
+ */
+export function pathsInStatus(status: string): string[] {
+	const records = status.split('\0');
+	const paths: string[] = [];
+	for (let i = 0; i < records.length; i += 1) {
+		const record = records[i] ?? '';
+		if (record.length < 4) continue;
+		paths.push(record.slice(3));
+		const letters = record.slice(0, 2);
+		if (letters.includes('R') || letters.includes('C')) {
+			i += 1;
+			const from = records[i];
+			if (from !== undefined && from !== '') paths.push(from);
+		}
+	}
+	return paths;
+}
+
 function filesUnder(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const path = join(dir, name);

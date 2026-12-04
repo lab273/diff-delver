@@ -29,7 +29,13 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { parseReleaseVersion } from './src/lib/core/release-version.tiny.ts';
-import { CODE_FILES, CODE_FOLDERS, codeHash, isCodeInput } from './scripts/code-hash.ts';
+import {
+	CODE_FILES,
+	CODE_FOLDERS,
+	codeHash,
+	isCodeInput,
+	pathsInStatus
+} from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
 
 const root = import.meta.dirname;
@@ -79,15 +85,13 @@ function buildCommit(): { commit: string; committedAt: number | null; changes: b
 	const status = git(
 		'status',
 		'--porcelain',
+		'-z',
 		'--untracked-files=all',
 		'--',
 		...CODE_FOLDERS,
 		...CODE_FILES
 	);
-	const changed = (status ?? '')
-		.split('\n')
-		.map((line) => line.slice(3))
-		.filter((path) => path !== '' && isCodeInput(path));
+	const changed = pathsInStatus(status ?? '').filter(isCodeInput);
 	return {
 		commit,
 		committedAt: Number.isNaN(committedAt) ? null : committedAt,
