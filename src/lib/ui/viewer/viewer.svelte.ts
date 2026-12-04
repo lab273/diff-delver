@@ -96,6 +96,9 @@ import { describeProgress } from '#lib/core/viewer/outline.ts';
 import { map as mapResult } from '#lib/core/result.ts';
 
 /** Where the changes since a frame shows start, read from it; undefined for the whole diff. */
+/** A file of the changes since, as the frame gives it. */
+type SinceFileView = NonNullable<DiffPage['comparison']>['files'][number];
+
 export function startOf(comparison: DiffPage['comparison']): SinceStart | undefined {
 	if (comparison === null) return undefined;
 	return comparison.review === null
@@ -475,6 +478,26 @@ export class Viewer {
 		// The comparison's files are the few the author changed since, not the whole diff's.
 		const since = this.comparison?.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
 		return since?.change ?? whole;
+	}
+	/**
+	 * The comparison's files the changes since show apart, after the sections
+	 * (`SinceApart.svelte`), which no search of the diff reads: the author's
+	 * that no part holds, with nothing of this version to tick, such as one
+	 * put back as it was, and those only the base changed. None for the whole diff.
+	 */
+	get filesApart(): {
+		readonly untickable: readonly SinceFileView[];
+		readonly baseOnly: readonly SinceFileView[];
+	} {
+		const files = this.comparison?.files ?? [];
+		return {
+			untickable: files.filter(
+				(f) =>
+					f.kind !== 'base-only' &&
+					(f.inDiff === null || !this.parts.some((p) => p.part.path === f.inDiff))
+			),
+			baseOnly: files.filter((f) => f.kind === 'base-only')
+		};
 	}
 	#frame: string;
 	#sorting: string;

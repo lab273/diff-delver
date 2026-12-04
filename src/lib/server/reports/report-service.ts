@@ -4178,91 +4178,116 @@ export class ReportService {
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
 		if (!content.ok) return content;
 		const { diff, revision } = content.value;
-		let compared: Comparison | undefined;
-		if (compare !== undefined) {
-			const made = await this.#compare(id, version, compare);
-			if (!made.ok) return made;
-			compared = made.value;
-		}
-		const indexed = this.#db.read((q): Result<SearchIndex, ReportError> => {
-			const elsewhere = writesElsewhere(q);
-			if (
-				assignments !== undefined &&
-				assignments !== this.#assignmentsOf(revision.id, elsewhere)
-			) {
-				return err({ kind: 'AssignmentsChanged' });
-			}
-			// The stamp, the cached index and its inputs belong to the same snapshot.
-			const since = compare === undefined ? '' : `\u0000${sinceStartText(compare)}`;
-			const key = `${this.#sortingOf(revision.id, elsewhere)}\u0000${view}${since}`;
-			const cached = this.#searchIndexes.get(key);
-			if (cached !== undefined) {
-				this.#keepSearchIndex(key, cached);
-				return ok(cached);
-			}
-			const sections = sectionsOf(q, revision.id);
-			if (!sections.ok) return sections;
-			const rows = assignmentRowsFor(q, revision.id);
-			if (!rows.ok) return rows;
-			const state = assignmentStateFromRows(diff, rows.value);
-			if (!state.ok) return state;
-			const orders = readingOrdersOf(q, revision.id, diff);
-			if (!orders.ok) return orders;
-			const steps = new StepLookup(effectiveOrders(diff, state.value, orders.value));
-			const sectionIds = sections.value.map((s) => s.id);
-			const frame = frameOf(
-				diff,
-				state.value,
-				NO_PART_MARKS,
-				view,
-				sectionIds,
-				steps,
-				compared?.units
-			);
-			const parts = frame.groups.flatMap((g) => g.parts);
-			const blocksOf = (part: (typeof parts)[number]): readonly PartBlock[] => {
-				const place = { group: part.group, step: part.step };
-				if (compared === undefined) {
-					return partBlocks(
+		/**
+		 * The index kept for this search, or, when there is none, `undefined`
+		 * until `compared` is given, or made from it. The changes since are only
+		 * of the current version, so another is refused as `#compare` refuses it
+		 * before any index is looked up, and a kept index is given without the
+		 * comparison, which another Delve's may have pushed out.
+		 */
+		const indexOf = (
+			compared: Comparison | undefined
+		): Result<SearchIndex | undefined, ReportError> =>
+			this.#db.read((q): Result<SearchIndex | undefined, ReportError> => {
+				if (compare !== undefined) {
+					const now = current(q, id);
+					if (!now.ok) return now;
+					const latest = now.value.revision.number;
+					if (version !== latest) {
+						return err({
+							kind: version > latest ? 'VersionNotFound' : 'VersionOutOfDate',
+							report: id,
+							seen: version,
+							current: latest
+						});
+					}
+				}
+				const elsewhere = writesElsewhere(q);
+				if (
+					assignments !== undefined &&
+					assignments !== this.#assignmentsOf(revision.id, elsewhere)
+				) {
+					return err({ kind: 'AssignmentsChanged' });
+				}
+				// The stamp, the cached index and its inputs belong to the same snapshot.
+				const since = compare === undefined ? '' : `\u0000${sinceStartText(compare)}`;
+				const key = `${this.#sortingOf(revision.id, elsewhere)}\u0000${view}${since}`;
+				const cached = this.#searchIndexes.get(key);
+				if (cached !== undefined) {
+					this.#keepSearchIndex(key, cached);
+					return ok(cached);
+				}
+				if (compare !== undefined && compared === undefined) return ok(undefined);
+				const sections = sectionsOf(q, revision.id);
+				if (!sections.ok) return sections;
+				const rows = assignmentRowsFor(q, revision.id);
+				if (!rows.ok) return rows;
+				const state = assignmentStateFromRows(diff, rows.value);
+				if (!state.ok) return state;
+				const orders = readingOrdersOf(q, revision.id, diff);
+				if (!orders.ok) return orders;
+				const steps = new StepLookup(effectiveOrders(diff, state.value, orders.value));
+				const sectionIds = sections.value.map((s) => s.id);
+				const frame = frameOf(
+					diff,
+					state.value,
+					NO_PART_MARKS,
+					view,
+					sectionIds,
+					steps,
+					compared?.units
+				);
+				const parts = frame.groups.flatMap((g) => g.parts);
+				const blocksOf = (part: (typeof parts)[number]): readonly PartBlock[] => {
+					const place = { group: part.group, step: part.step };
+					if (compared === undefined) {
+						return partBlocks(
+							part.file,
+							place,
+							state.value,
+							view,
+							NO_PART_MARKS.fresh,
+							undefined,
+							steps
+						);
+					}
+					const path = part.file.file.path;
+					const file = compared.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+					// The hunks `readSincePart` draws; only the unchanged lines below the last differ, which are not searched.
+					const blocks = file === undefined ? [] : (compared.blocks.get(file.change.path) ?? []);
+					return sincePartBlocks(
+						blocks,
 						part.file,
 						place,
 						state.value,
 						view,
 						NO_PART_MARKS.fresh,
-						undefined,
+						compared.units,
+						sectionIds,
 						steps
-					);
-				}
-				const path = part.file.file.path;
-				const file = compared.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
-				// The hunks `readSincePart` draws; only the unchanged lines below the last differ, which are not searched.
-				const blocks = file === undefined ? [] : (compared.blocks.get(file.change.path) ?? []);
-				return sincePartBlocks(
-					blocks,
-					part.file,
-					place,
-					state.value,
-					view,
-					NO_PART_MARKS.fresh,
-					compared.units,
-					sectionIds,
-					steps
-				).blocks;
-			};
-			const found = {
-				parts: parts.map((p) => ({ group: p.group, path: p.file.file.path, step: p.step })),
-				index: new DiffSearchIndex(
-					parts.map((p) => ({
-						path: shownRepoPath(p.file.file.path),
-						lines: searchedLines(blocksOf(p))
-					}))
-				)
-			};
-			this.#keepSearchIndex(key, found);
-			return ok(found);
-		});
+					).blocks;
+				};
+				const found = {
+					parts: parts.map((p) => ({ group: p.group, path: p.file.file.path, step: p.step })),
+					index: new DiffSearchIndex(
+						parts.map((p) => ({
+							path: shownRepoPath(p.file.file.path),
+							lines: searchedLines(blocksOf(p))
+						}))
+					)
+				};
+				this.#keepSearchIndex(key, found);
+				return ok(found);
+			});
+		let indexed = indexOf(undefined);
+		if (indexed.ok && indexed.value === undefined && compare !== undefined) {
+			const made = await this.#compare(id, version, compare);
+			if (!made.ok) return made;
+			indexed = indexOf(made.value);
+		}
 		if (!indexed.ok) return indexed;
 		const found = indexed.value;
+		if (found === undefined) throw new Error('A search index was neither kept nor made.');
 		const counts = found.index.counts(query, options);
 		const matches: PartMatches[] = [];
 		for (const [i, part] of found.parts.entries()) {

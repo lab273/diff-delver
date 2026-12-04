@@ -164,6 +164,11 @@ test.describe('J25 What changed since my review', () => {
 		);
 		await journey.press('Control+a');
 		await journey.type('DISCOUNT =');
-		await journey.expectVisible(journey.byText('No matches', { exact: true }));
+		// The files shown apart, only the base changed, are not searched, and it says so.
+		await journey.expectVisible(
+			journey.byText('No matches. The files shown apart below are not searched.', {
+				exact: true
+			})
+		);
 	});
 });

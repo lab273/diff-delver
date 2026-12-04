@@ -4,7 +4,7 @@
  * daemon found with what the page opened, and moving from match to match,
  * round at both ends, past parts the filter hides or that are closed.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ApiClient } from '#lib/api/client.ts';
 import { DEFAULT_SETTINGS, type ViewSettings } from '#lib/core/settings.ts';
 import { partIndexOf, type PartIndex } from '#lib/core/part-index.tiny.ts';
@@ -16,6 +16,7 @@ import { parseSearchText } from '#lib/core/search/search-text.tiny.ts';
 import { placesIn } from './search-places.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
+import { mcpOverHttp } from '../../../../tests/support/mcp-client.ts';
 import { Viewer } from './viewer.svelte.ts';
 import { pageNow } from './said.ts';
 import type { CurrentMatch } from './search.svelte.ts';
@@ -447,12 +448,14 @@ describe('searching within the diff on its page', () => {
 			'a.ts',
 			lines(() => undefined)
 		);
+		await repo.write('c.ts', 'as it was\n');
 		await repo.commit('base');
 		await repo.write(
 			'a.ts',
 			lines((i) => (i === 3 ? 'findme early' : undefined))
 		);
 		await repo.write('b.ts', 'findme b\n');
+		await repo.write('c.ts', 'changed\n');
 		const daemon = await testDaemon();
 		const client = new ApiClient({ fetch, base: daemon.origin, token: daemon.token });
 		const started = value(await client.start({ directory: repo.dir }));
@@ -462,6 +465,8 @@ describe('searching within the diff on its page', () => {
 			'a.ts',
 			lines((i) => (i === 3 ? 'edit 3' : i === 18 ? 'findme later' : undefined))
 		);
+		// Put back as it was: shown apart in the changes since, and not searched.
+		await repo.write('c.ts', 'as it was\n');
 		value(await client.updateDiff(id));
 		const viewerOf = async (since: boolean): Promise<Viewer> => {
 			const page = value(
@@ -509,5 +514,105 @@ describe('searching within the diff on its page', () => {
 		since.search.changedOnly = true;
 		await since.search.search();
 		expect(since.search.summary).toBe('2 matches in 1 file. Press Enter to go to the first.');
+
+		// Nothing found says that the files shown apart were not searched, and only then.
+		expect(since.filesApart.untickable.map((f) => f.path)).toEqual(['c.ts']);
+		await searchFor(since, 'as it was');
+		expect(since.search.summary).toBe('No matches. The files shown apart below are not searched.');
+		await searchFor(whole, 'as it was');
+		expect(whole.search.summary).toBe('No matches');
+	});
+
+	it('counts and finds a change once, in its own part, when its hunk is split across sections', async () => {
+		const lines = (change: (i: number) => string | undefined): string =>
+			`${Array.from({ length: 20 }, (_, i) => change(i + 1) ?? numbered(i + 1)).join('\n')}\n`;
+		const repo = await emptyRepo();
+		await repo.write(
+			'a.ts',
+			lines(() => undefined)
+		);
+		await repo.commit('base');
+		await repo.write(
+			'a.ts',
+			lines((i) => (i === 3 ? 'findme early' : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = new ApiClient({ fetch, base: daemon.origin, token: daemon.token });
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		await repo.write(
+			'a.ts',
+			lines((i) => (i === 3 ? 'findme early' : i === 10 ? 'findme now' : undefined))
+		);
+		value(await client.updateDiff(id));
+		// Line 10's removal and what replaced it, one hunk, in two sections.
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const sorted = await session.call('upsert_sections', {
+			report: id,
+			version: 2,
+			sections: [
+				{ id: 'alpha', title: 'Alpha' },
+				{ id: 'beta', title: 'Beta' }
+			]
+		});
+		expect(sorted.refused).toBe(false);
+		const assigned = await session.call('assign', {
+			report: id,
+			version: 2,
+			items: [
+				{ file: 'a.ts', lines: '+10', section: 'alpha' },
+				{ file: 'a.ts', lines: '-10', section: 'beta' }
+			]
+		});
+		expect(assigned.refused).toBe(false);
+		const viewerOf = async (since: boolean): Promise<Viewer> => {
+			const page = value(
+				await client.loadDiff(
+					id,
+					'sections',
+					undefined,
+					undefined,
+					since ? { kind: 'version', version: value(parseRevisionNumber(1)) } : undefined
+				)
+			);
+			return new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+		};
+		const query = value(parseSearchText('const n10'));
+		for (const since of [false, true]) {
+			const viewer = await viewerOf(since);
+			viewer.search.changedOnly = true;
+			await searchFor(viewer, 'const n10');
+			expect(viewer.search.summary, `since: ${String(since)}`).toBe(
+				'1 match in 1 file. Press Enter to go to the first.'
+			);
+			expect(await steps(viewer, [true, true])).toEqual([
+				'1 a.ts const n10 =  0',
+				'1 a.ts const n10 =  0'
+			]);
+			for (const state of viewer.parts) {
+				await viewer.load(state.index);
+				const loaded = partOf(viewer, state.index).lines;
+				if (loaded.kind !== 'loaded') throw new Error(loaded.kind);
+				const places = placesIn(
+					shownPath(state.part.path),
+					loaded.blocks,
+					searchedQuery(query, false),
+					viewer.search.options
+				);
+				expect(places.length).toBe(viewer.search.matchesIn(state.index));
+			}
+			// Only in beta, whose change it is; alpha draws it muted.
+			expect(viewer.parts.map((p) => viewer.search.matchesIn(p.index))).toEqual(
+				viewer.parts.map((p) =>
+					p.part.group.kind === 'section' && p.part.group.section === 'beta' ? 1 : 0
+				)
+			);
+		}
 	});
 });

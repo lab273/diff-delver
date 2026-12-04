@@ -4,10 +4,12 @@
  * and on the page, which has only the parts it has fetched.
  *
  * - A part's path, as the page shows it (`shown-path.tiny.ts`), is searched.
- * - So is every line of its hunks as the page draws them: unchanged lines,
- *   its own changes, and the changes of other groups shown muted among them.
- *   A hunk holding none of the part's changes is not: it is folded away on
- *   the page and its lines are searched in their own part.
+ * - So are the lines of its hunks as the page draws them: unchanged lines and
+ *   its own changes. A change read in another place, drawn muted among them,
+ *   is not: it is searched where it is at home, so a line found once is
+ *   counted once, however many parts draw it. A hunk holding none of the
+ *   part's changes is not either: it is folded away on the page and its lines
+ *   are searched in their own part.
  * - With "changed lines only", unchanged lines are left out.
  * - Lines a person has opened around a change are unchanged lines the page
  *   shows; the page counts them itself, since only it knows which are open.
@@ -44,12 +46,13 @@ export interface SearchedPart {
 	readonly lines: readonly SearchedLine[];
 }
 
-/** The lines of a part's blocks a search reads: those of its own hunks, in order. */
+/** The lines of a part's blocks a search reads: those of its own hunks at home there, in order. */
 export function searchedLines(blocks: readonly PartBlock[]): readonly SearchedLine[] {
 	const lines: SearchedLine[] = [];
 	for (const block of blocks) {
 		if (block.kind !== 'hunk') continue;
 		for (const line of block.lines) {
+			if (line.kind !== 'context' && line.home.kind === 'elsewhere') continue;
 			lines.push({ text: line.line.text, changed: line.kind !== 'context' });
 		}
 	}

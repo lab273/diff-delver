@@ -29,15 +29,8 @@
 
 	type SinceFile = (typeof comparison.files)[number];
 
-	/** The author's files that no part holds: nothing of this version to tick. */
-	const untickable = $derived(
-		comparison.files.filter(
-			(f) =>
-				f.kind !== 'base-only' &&
-				(f.inDiff === null || !viewer.parts.some((p) => p.part.path === f.inDiff))
-		)
-	);
-	const baseOnly = $derived(comparison.files.filter((f) => f.kind === 'base-only'));
+	/** The author's files that no part holds, with nothing of this version to tick, and the base's. */
+	const { untickable, baseOnly } = $derived(viewer.filesApart);
 	let baseOpen = $state(false);
 
 	type Read =

@@ -2,8 +2,9 @@
  * Where a search's matches are in one part the page has fetched, in the order
  * the page draws them (`core/search/diff-search.ts` says what is read): its
  * path, then each block in turn: the lines opened above and below unchanged
- * lines still hidden, and the lines of its own hunks. Hunks of other groups,
- * folded away, are not read. The daemon counts the same matches, but for the
+ * lines still hidden, and the lines of its own hunks, but for the changes
+ * read in another place, drawn muted, which are found where they are at home.
+ * Hunks of other groups, folded away, are not read. The daemon counts the same matches, but for the
  * opened lines, which only the page knows.
  */
 import type { ShownLineView } from '#lib/api/schemas.ts';
@@ -53,6 +54,7 @@ export function placesIn(
 				break;
 			case 'hunk':
 				for (const line of block.lines) {
+					if (line.kind !== 'context' && line.home.kind === 'elsewhere') continue;
 					if (readsLine(line.kind !== 'context', options)) inLine(b, line, false);
 				}
 				break;

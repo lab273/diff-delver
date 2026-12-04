@@ -3,7 +3,8 @@
  * every part, the daemon counts what the page's own search finds in the lines
  * it fetches for that part (`ui/viewer/search-places.ts`), with each option,
  * in a diff whose file is split between sections, so a hunk holds lines of
- * another group and another hunk is folded away.
+ * another group, which only their own part counts, and another hunk is
+ * folded away.
  */
 import { describe, expect, it } from 'vitest';
 import type { BlockState } from '#lib/ui/viewer/viewer.svelte.ts';
@@ -122,10 +123,10 @@ describe('searching a diff', () => {
 				})
 			);
 			expect(counts.map((p) => [p.group.kind, p.path, p.matches])).toEqual([
-				// Its own hunk, with the removed line that is not sorted yet among it.
-				['section', 'src/sum.ts', 9],
-				// The same hunk, its line in the section muted among it, and the second hunk.
-				['uncategorised', 'src/sum.ts', 18],
+				// Its own hunk, but for the removed line that is not sorted yet, read in its own part.
+				['section', 'src/sum.ts', 8],
+				// The same hunk, but for its line in the section, drawn muted, and the second hunk.
+				['uncategorised', 'src/sum.ts', 16],
 				// Its path, and its added line twice; the removed line has none.
 				['uncategorised', 'src/total.md', 3]
 			]);
@@ -172,12 +173,13 @@ describe('searching a diff', () => {
 			value(
 				await service.assign(id, FIRST, [{ file: 'src/sum.ts', lines: '+4', section: 'early' }])
 			);
-			expect(await groups()).toEqual(['early 1', 'uncategorised 1']);
+			// Found only where it is read, not where it is drawn muted.
+			expect(await groups()).toEqual(['early 1']);
 
 			// Sorted by another copy of diff delver, with a connection of its own.
 			value(await other.upsertSections(id, FIRST, [{ id: 'late', title: 'Late' }]));
 			value(await other.assign(id, FIRST, [{ file: 'src/sum.ts', lines: '+4', section: 'late' }]));
-			expect(await groups()).toEqual(['late 1', 'uncategorised 1']);
+			expect(await groups()).toEqual(['late 1']);
 
 			// Each kind of write here that changes the sorting, each seen by the
 			// next search: this service's own writes leave the database's

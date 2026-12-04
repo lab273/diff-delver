@@ -104,17 +104,16 @@ describe('tests with their section or apart', () => {
 
 		apart.search.text = 'look';
 		await apart.search.search();
-		expect(apart.search.totals).toEqual({ matches: 5, files: 4 });
+		expect(apart.search.totals).toEqual({ matches: 4, files: 4 });
 		const steps: string[] = [];
-		for (let n = 0; n < 5; n += 1) {
+		for (let n = 0; n < 4; n += 1) {
 			const at = (await apart.search.step(true))?.at;
 			const found = at === undefined ? undefined : apart.parts[at]?.part;
 			steps.push(found === undefined ? '' : `${groupKeyId(found.group)} ${found.path}`);
 		}
 		expect(steps).toEqual([
 			'section:code b.ts',
-			// Shown muted there, and in its own place.
-			'section:code in-file.rs',
+			// Shown muted in the code's part, and found only in its own place.
 			'tests:code a.test.ts',
 			'tests:code in-file.rs',
 			'tests:alone only.test.ts'

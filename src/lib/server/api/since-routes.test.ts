@@ -103,6 +103,21 @@ describe('the changes since routes', () => {
 				"Version 2 is this Delve's current version, so there is nothing to compare it with. Choose an earlier version."
 			);
 		}
+		// A search of them is found once, and kept; on a version no longer current it is
+		// refused as the comparison is, though its index was kept.
+		const searchSince = async (version: number) =>
+			client.searchDiff(id, {
+				version: revision(version),
+				assignments: value(await client.loadDiff(id, 'sections', revision(version))).assignments,
+				view: 'sections',
+				text: value(parseSearchText('edit 15')),
+				matchCase: false,
+				changedOnly: false,
+				compare: from(1)
+			});
+		for (let n = 0; n < 2; n += 1) {
+			expect(value(await searchSince(2)).parts).toMatchObject([{ path: 'src/a.ts', matches: 1 }]);
+		}
 		const unchanged = await client.readSinceFile(id, revision(2), from(1), path('src/b.ts'));
 		expect(unchanged).toMatchObject({
 			ok: false,
@@ -157,6 +172,19 @@ describe('the changes since routes', () => {
 				error: { status: 403, reason: 'BrowserSessionRequired' }
 			});
 		}
+
+		// Updated since: version 2's search is refused, though its index was kept.
+		await repo.write(
+			'src/a.ts',
+			lines(20, (i) =>
+				i === 3 ? 'edit 3' : i === 15 ? 'edit 15' : i === 18 ? 'edit 18' : undefined
+			)
+		);
+		value(await client.updateDiff(id));
+		expect(await searchSince(2)).toMatchObject({
+			ok: false,
+			error: { status: 409, reason: 'VersionOutOfDate' }
+		});
 	});
 
 	it('give the view of the changes since: its frame, a part’s lines and a tick of only what changed since', async () => {

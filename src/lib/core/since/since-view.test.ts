@@ -296,6 +296,44 @@ describe('the changes since as a view', () => {
 		expect(counts).toEqual([1, 0]);
 	});
 
+	it('searches a change of a file split across sections once, in the part it is at home in', () => {
+		const { current, lines } = comparison();
+		const a = lines.find((l) => l.file.change.path === 'a.ts');
+		const file = current.byPath.get(path('a.ts'));
+		if (a === undefined || file === undefined) throw new Error('no a.ts');
+		const state = assign(current, initialState(current), [
+			{ file: 'a.ts', lines: '+15', section: 'alpha' },
+			{ file: 'a.ts', lines: '-10,+10,-15', section: 'beta' }
+		]).state;
+		const units = sinceUnits(lines, current);
+		const sections = [section('alpha'), section('beta')];
+		const places = sections.map(
+			(s) => ({ group: { kind: 'section', section: s }, step: undefined }) as const
+		);
+		const count = (read: ReturnType<typeof searchedLines>, text: string): number => {
+			const query = parseSearchText(text);
+			if (!query.ok) throw new Error(text);
+			return countInPart({ path: 'a.ts', lines: read }, query.value, {
+				matchCase: false,
+				changedOnly: true
+			});
+		};
+		const since = places.map((place) =>
+			searchedLines(
+				sincePartBlocks(a.blocks, file, place, state, 'sections', EMPTY_UNIT_SET, units, sections)
+					.blocks
+			)
+		);
+		const whole = places.map((place) =>
+			searchedLines(partBlocks(file, place, state, 'sections', EMPTY_UNIT_SET, undefined))
+		);
+		// Line 15 removed is beta's, drawn muted in alpha; the line replacing it is alpha's.
+		for (const read of [since, whole]) {
+			expect(read.map((r) => count(r, 'line 15'))).toEqual([0, 1]);
+			expect(read.map((r) => count(r, 'now 15'))).toEqual([1, 0]);
+		}
+	});
+
 	it('takes the file itself as changed when it was added, renamed or has no lines to compare', () => {
 		const from = tree({ 'old.ts': numbered(5) });
 		const [renamed] = treeDiff(from, tree({ 'new.ts': numbered(5) }), {

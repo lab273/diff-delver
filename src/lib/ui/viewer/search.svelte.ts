@@ -416,7 +416,16 @@ export class DiffSearch {
 					return { count: '', where: '', note: problem };
 				}
 				const { matches, files } = this.totals;
-				if (matches === 0) return only('No matches');
+				if (matches === 0) {
+					// The files the changes since show apart are not searched: "none" is not "nowhere".
+					const { untickable, baseOnly } = this.#viewer.filesApart;
+					if (untickable.length + baseOnly.length === 0) return only('No matches');
+					return {
+						count: 'No matches',
+						where: '',
+						note: 'The files shown apart below are not searched.'
+					};
+				}
 				const counted = `${countOf(matches, 'match', 'matches')} in ${countOf(files, 'file', 'files')}`;
 				const ordinal = this.ordinal;
 				const current = this.current;
@@ -569,7 +578,7 @@ export class DiffSearch {
 	/**
 	 * Puts the person on the match they were on when the same version is drawn
 	 * again, in the part that holds it now, its own before one that shows its
-	 * line muted or as context. It moves nothing.
+	 * line as context. It moves nothing.
 	 */
 	async #findAgain(found: Found): Promise<void> {
 		const carried = this.#carried;
