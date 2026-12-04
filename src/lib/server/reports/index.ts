@@ -24,6 +24,8 @@ export type {
 	ChangeCheck,
 	ChangesSince,
 	SinceFileContent,
+	SincePartContent,
+	SinceViewContent,
 	DamagedReport,
 	Deleted,
 	LastUpdate,

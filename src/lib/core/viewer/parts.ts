@@ -246,8 +246,14 @@ function testsOf(roles: Readonly<Record<Role, boolean>>): PartTests | undefined 
 	return roles.snapshot ? 'snapshot' : undefined;
 }
 
-function countSlice(slice: Slice, marks: PartMarks): Counted {
+/**
+ * Counts a slice's units, or, with `within`, only those in it: the changes
+ * since a review (DESIGN 6.5), which the view counts alone.
+ */
+function countSlice(slice: Slice, marks: PartMarks, within?: UnitSet): Counted {
 	const path = slice.file.path;
+	const withinOld = within === undefined ? undefined : linesInSet(within, path, 'old');
+	const withinNew = within === undefined ? undefined : linesInSet(within, path, 'new');
 	const reviewedOld = linesInSet(marks.reviewed, path, 'old');
 	const reviewedNew = linesInSet(marks.reviewed, path, 'new');
 	const freshOld = linesInSet(marks.fresh, path, 'old');
@@ -268,7 +274,7 @@ function countSlice(slice: Slice, marks: PartMarks): Counted {
 		const reason = reasonOf(assignment);
 		if (reason !== undefined && !reasons.some((r) => sameReason(r, reason))) reasons.push(reason);
 	};
-	if (slice.fileUnit !== undefined) {
+	if (slice.fileUnit !== undefined && (within === undefined || fileUnitInSet(within, path))) {
 		note(slice.fileUnit);
 		units += 1;
 		const marked = fileUnitInSet(marks.reviewed, path);
@@ -280,10 +286,12 @@ function countSlice(slice: Slice, marks: PartMarks): Counted {
 		rows += hunk.lines.length;
 		for (const line of hunk.lines) {
 			if (line.kind !== 'own') continue;
-			note(line.assignment);
-			units += 1;
 			const isAdded = line.line.kind === 'added';
 			const number = line.line.kind === 'added' ? line.line.new : line.line.old;
+			const counted = isAdded ? withinNew : withinOld;
+			if (counted !== undefined && !counted.has(number)) continue;
+			note(line.assignment);
+			units += 1;
 			if (isAdded) added += 1;
 			else removed += 1;
 			const marked = (isAdded ? reviewedNew : reviewedOld).has(number);
@@ -332,7 +340,9 @@ function fileUnitWords(file: FileDiff): ReviewerMessage {
 
 /**
  * One file's parts in `view`, in reading order: the sections in the order
- * given, then the others as the views order them.
+ * given, then the others as the views order them. With `within`, the changes
+ * since a review, each part counts only those, and a part with none of them
+ * is left out.
  */
 export function fileParts(
 	file: DiffFile,
@@ -340,15 +350,24 @@ export function fileParts(
 	marks: PartMarks,
 	view: ViewKind,
 	sections: readonly SectionId[],
-	steps: StepLookup = NO_STEPS
+	steps: StepLookup = NO_STEPS,
+	within?: UnitSet
 ): readonly PartSummary[] {
 	const placed: readonly PlacedSlice[] = [...fileSlices(file, state, view, steps)].sort(
 		(a, b) => stepRank(a.step) - stepRank(b.step)
 	);
-	const slices = inReadingOrder(placed, (s) => s.group, sections);
+	const all = inReadingOrder(placed, (s) => s.group, sections);
+	const counts = all.map(({ slice }) => countSlice(slice, marks, within));
+	const slices = all.filter((_, at) => within === undefined || (counts[at]?.tally.units ?? 0) > 0);
+	const countedOf = new Map(all.map((s, at) => [s, counts[at]]));
 	const of = sliceCountOf(slices.length);
-	return slices.map(({ group, step, slice }, index): PartSummary => {
-		const counted = countSlice(slice, marks);
+	return slices.map((placedSlice, index): PartSummary => {
+		const { group, step, slice } = placedSlice;
+		const counted = countedOf.get(placedSlice) ?? countSlice(slice, marks, within);
+		// In the changes since, the change to the file itself is this part's only when it is one of them.
+		const fileUnit =
+			slice.fileUnit !== undefined &&
+			(within === undefined || fileUnitInSet(within, file.file.path));
 		const hasLines = counted.added + counted.removed > 0;
 		const id = groupKeyId(group);
 		const section = sectionOf(group);
@@ -367,8 +386,8 @@ export function fileParts(
 			change: changeOf(slice, file, hasLines),
 			added: lineCountOf(counted.added),
 			removed: lineCountOf(counted.removed),
-			fileUnit: slice.fileUnit === undefined ? undefined : fileUnitWords(file.file),
-			modeChange: slice.fileUnit === undefined ? undefined : modeChangeOf(file.file),
+			fileUnit: fileUnit ? fileUnitWords(file.file) : undefined,
+			modeChange: fileUnit ? modeChangeOf(file.file) : undefined,
 			ignored: counted.ignored,
 			tests: group.kind === 'ignored' ? undefined : counted.tests,
 			holdsTests: group.kind !== 'ignored' && counted.holdsTests,
@@ -442,7 +461,8 @@ export function frameOf(
 	marks: PartMarks,
 	view: ViewKind,
 	sections: readonly SectionId[],
-	steps: StepLookup = NO_STEPS
+	steps: StepLookup = NO_STEPS,
+	within?: UnitSet
 ): Frame {
 	const groups = new Map<GroupKeyId, { key: GroupKey; parts: PartSummary[] }>();
 	const ensure = (key: GroupKey): { key: GroupKey; parts: PartSummary[] } => {
@@ -454,24 +474,34 @@ export function frameOf(
 		}
 		return group;
 	};
-	for (const section of sections) ensure({ kind: 'section', section });
+	// The changes since a review list only the sections they have changes in.
+	if (within === undefined) for (const section of sections) ensure({ kind: 'section', section });
 	const files: FrameFile[] = [];
 	for (const file of diff.files) {
-		const parts = fileParts(file, state, marks, view, sections, steps);
+		const parts = fileParts(file, state, marks, view, sections, steps, within);
+		if (within !== undefined && parts.length === 0) continue;
 		for (const part of parts) ensure(part.group).parts.push(part);
 		const { tally, ignored } = fileTally(parts);
 		files.push({
 			file,
 			change: describeFileChange(file.file),
-			added: lineCountOf(file.changed.new.size),
-			removed: lineCountOf(file.changed.old.size),
+			added:
+				within === undefined
+					? lineCountOf(file.changed.new.size)
+					: lineCountOf(parts.reduce((sum, p) => sum + p.added, 0)),
+			removed:
+				within === undefined
+					? lineCountOf(file.changed.old.size)
+					: lineCountOf(parts.reduce((sum, p) => sum + p.removed, 0)),
 			tally,
 			ignored,
 			parts
 		});
 	}
 	const listed = (key: GroupKey): boolean =>
-		key.kind === 'section' && !groups.has(groupKeyId({ kind: 'tests', section: key.section }));
+		within === undefined &&
+		key.kind === 'section' &&
+		!groups.has(groupKeyId({ kind: 'tests', section: key.section }));
 	/**
 	 * Where a part comes in its group: by step, then those after the steps, in
 	 * path order (the sort keeps it).
@@ -508,12 +538,14 @@ export function partsOfFiles(
 	view: ViewKind,
 	sections: readonly SectionId[],
 	paths: Iterable<RepoPath>,
-	steps: StepLookup = NO_STEPS
+	steps: StepLookup = NO_STEPS,
+	within?: UnitSet
 ): readonly PartSummary[] {
 	const parts: PartSummary[] = [];
 	for (const path of paths) {
 		const file = diff.byPath.get(path);
-		if (file !== undefined) parts.push(...fileParts(file, state, marks, view, sections, steps));
+		if (file !== undefined)
+			parts.push(...fileParts(file, state, marks, view, sections, steps, within));
 	}
 	return parts;
 }

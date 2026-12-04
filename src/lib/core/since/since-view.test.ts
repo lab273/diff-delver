@@ -1,0 +1,207 @@
+import { describe, expect, it } from 'vitest';
+import { diffOf, tree, treeDiff } from '../../../../tests/support/tree-diffs.ts';
+import { assign } from '../diff/assign.ts';
+import { initialState } from '../diff/state.ts';
+import { EMPTY_UNIT_SET } from '../diff/unit-set.ts';
+import { lineCountOf } from '../line-count.tiny.ts';
+import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
+import { markReviewed } from '../review/mark-reviewed.ts';
+import { NO_MARKS } from '../review/reviewed-marks.ts';
+import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
+import { TreeLineMap } from '../update/line-map.ts';
+import { frameOf, NO_PART_MARKS } from '../viewer/parts.ts';
+import { sinceFiles } from './since-files.ts';
+import { sinceBlocks } from './since-lines.ts';
+import {
+	describeSinceStart,
+	fileChangedSince,
+	linesWithNothingToTick,
+	readSinceStartText,
+	sameSinceStart,
+	sincePartBlocks,
+	sinceStartText,
+	sinceUnits
+} from './since-view.ts';
+
+function path(text: string): RepoPath {
+	const parsed = parseRepoPath(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function section(text: string): SectionId {
+	const parsed = parseSectionId(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+const numbered = (count: number): string[] =>
+	Array.from({ length: count }, (_, i) => `line ${String(i + 1)}`);
+
+describe('where the changes since start', () => {
+	it('is written in the address and read back', () => {
+		const review = readSinceStartText('review-1');
+		const version = readSinceStartText('version-12');
+		expect(review).toEqual({ kind: 'review', review: 1 });
+		expect(version).toEqual({ kind: 'version', version: 12 });
+		if (review === undefined || version === undefined) return;
+		expect(sinceStartText(review)).toBe('review-1');
+		expect(sinceStartText(version)).toBe('version-12');
+		expect(describeSinceStart(review)).toBe('review 1');
+		expect(describeSinceStart(version)).toBe('version 12');
+		expect(sameSinceStart(review, readSinceStartText('review-1'))).toBe(true);
+		expect(sameSinceStart(review, version)).toBe(false);
+		expect(sameSinceStart(undefined, undefined)).toBe(true);
+		expect(sameSinceStart(review, undefined)).toBe(false);
+	});
+
+	it('reads nothing else', () => {
+		for (const text of [
+			'',
+			'review-0',
+			'review-01',
+			'version-',
+			'commit-1',
+			'review-1 ',
+			'Review-1'
+		])
+			expect(readSinceStartText(text)).toBeUndefined();
+	});
+});
+
+/**
+ * A file of 20 lines on main. Reviewed: lines 2 and 10 replaced. Now: line 2
+ * put back as it was, line 10 as reviewed, line 15 replaced; `b.ts` added.
+ */
+function comparison() {
+	const base = tree({ 'a.ts': numbered(20) });
+	const reviewed = tree({ 'a.ts': numbered(20).with(1, 'reviewed 2').with(9, 'reviewed 10') });
+	const now = tree({
+		'a.ts': numbered(20).with(9, 'reviewed 10').with(14, 'now 15'),
+		'b.ts': ['new 1', 'new 2']
+	});
+	const current = diffOf(base, now);
+	const files = sinceFiles({
+		compared: treeDiff(reviewed, now),
+		headToHead: undefined,
+		conflicted: new Set(),
+		current
+	});
+	const map = TreeLineMap.of({ kind: 'diff', files: treeDiff(base, reviewed) });
+	const lines = files.map((file) => ({
+		file,
+		blocks: sinceBlocks(
+			file.change,
+			file.inDiff === undefined ? undefined : current.byPath.get(file.inDiff),
+			map,
+			lineCountOf(20)
+		)
+	}));
+	return { current, lines };
+}
+
+describe('the changes since as a view', () => {
+	it('counts only the current changes the comparison shows', () => {
+		const { current, lines } = comparison();
+		const units = sinceUnits(lines, current);
+		expect(
+			[...units.files].map(([p, f]) => [p, [...f.old.intervals], [...f.new.intervals], f.file])
+		).toEqual([
+			['a.ts', [{ first: 15, last: 15 }], [{ first: 15, last: 15 }], false],
+			['b.ts', [], [{ first: 1, last: 2 }], false]
+		]);
+		const a = lines.find((l) => l.file.change.path === 'a.ts');
+		expect(a === undefined ? -1 : linesWithNothingToTick(a.blocks)).toBe(2);
+
+		const state = assign(current, initialState(current), [
+			{ file: 'a.ts', section: 'alpha' },
+			{ file: 'b.ts', section: 'beta' }
+		]).state;
+		const sections = [section('alpha'), section('beta'), section('gamma')];
+		const whole = frameOf(current, state, NO_PART_MARKS, 'sections', sections);
+		const since = frameOf(current, state, NO_PART_MARKS, 'sections', sections, undefined, units);
+		expect(whole.overall.units).toBe(6);
+		expect(since.overall.units).toBe(4);
+		// Only the sections with changes since are listed.
+		expect(since.groups.map((g) => g.key)).toEqual([
+			{ kind: 'section', section: 'alpha' },
+			{ kind: 'section', section: 'beta' }
+		]);
+		expect(since.groups[0]?.parts.map((p) => [p.added, p.removed, p.tally.units])).toEqual([
+			[1, 1, 2]
+		]);
+
+		// Ticking alpha's part of a.ts marks lines 15 alone: line 10 was there before.
+		const marked = markReviewed(
+			current,
+			state,
+			NO_MARKS,
+			{ kind: 'slice', group: { kind: 'section', section: section('alpha') }, path: path('a.ts') },
+			true,
+			'sections',
+			undefined,
+			units
+		);
+		if (!marked.ok) throw new Error(marked.error.kind);
+		expect(marked.value.units).toBe(2);
+		const nothing = markReviewed(
+			current,
+			state,
+			NO_MARKS,
+			{ kind: 'slice', group: { kind: 'section', section: section('alpha') }, path: path('a.ts') },
+			true,
+			'sections',
+			undefined,
+			EMPTY_UNIT_SET
+		);
+		expect(nothing.ok ? 'marked' : nothing.error.kind).toBe('NothingToMark');
+	});
+
+	it('draws a part’s lines with each change at home where the current version reads it', () => {
+		const { current, lines } = comparison();
+		const a = lines.find((l) => l.file.change.path === 'a.ts');
+		const file = current.byPath.get(path('a.ts'));
+		if (a === undefined || file === undefined) throw new Error('no a.ts');
+		// Line 15 replaced read in alpha; line 10 in beta.
+		const state = assign(current, initialState(current), [
+			{ file: 'a.ts', lines: '-15,+15', section: 'alpha' },
+			{ file: 'a.ts', lines: '-10,+10', section: 'beta' }
+		]).state;
+		const alpha = {
+			group: { kind: 'section', section: section('alpha') },
+			step: undefined
+		} as const;
+		const blocks = sincePartBlocks(a.blocks, file, alpha, state, 'sections', EMPTY_UNIT_SET);
+		const homes = blocks.flatMap((b) =>
+			b.kind === 'hunk'
+				? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [[l.line.text, l.home.kind]]))
+				: []
+		);
+		expect(homes).toEqual([
+			// Put back as it was: no change now, nothing to tick, drawn as the part's.
+			['reviewed 2', 'here'],
+			['line 2', 'here'],
+			['line 15', 'here'],
+			['now 15', 'here']
+		]);
+		const beta = { group: { kind: 'section', section: section('beta') }, step: undefined } as const;
+		const fromBeta = sincePartBlocks(a.blocks, file, beta, state, 'sections', EMPTY_UNIT_SET);
+		expect(
+			fromBeta.flatMap((b) =>
+				b.kind === 'hunk' ? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [l.home.kind])) : []
+			)
+		).toEqual(['here', 'here', 'elsewhere', 'elsewhere']);
+	});
+
+	it('takes the file itself as changed when it was added, renamed or has no lines to compare', () => {
+		const from = tree({ 'old.ts': numbered(5) });
+		const [renamed] = treeDiff(from, tree({ 'new.ts': numbered(5) }), {
+			renames: { 'old.ts': 'new.ts' }
+		});
+		const [edited] = treeDiff(from, tree({ 'old.ts': numbered(4) }));
+		const [added] = treeDiff(tree({}), from);
+		expect(renamed === undefined ? undefined : fileChangedSince(renamed)).toBe(true);
+		expect(added === undefined ? undefined : fileChangedSince(added)).toBe(true);
+		expect(edited === undefined ? undefined : fileChangedSince(edited)).toBe(false);
+	});
+});

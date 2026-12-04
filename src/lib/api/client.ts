@@ -83,6 +83,7 @@ import {
 	PartLinesSchema,
 	ChangesSinceSchema,
 	SinceFileLinesSchema,
+	SincePartLinesSchema,
 	ColoursSchema,
 	DiffSearchSchema,
 	RepositorySearchSchema,
@@ -121,6 +122,7 @@ import {
 	type PartLines,
 	type ChangesSinceView,
 	type SinceFileLines,
+	type SincePartLines,
 	type PartQuery,
 	type ReviewWindow,
 	type AgentSorting,
@@ -140,6 +142,7 @@ import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
+import { sinceStartText } from '#lib/core/since/since-view.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import { writeSpans } from '#lib/core/viewer/line-spans.ts';
 
@@ -349,12 +352,15 @@ export class ApiClient {
 		id: ReportId,
 		view: ViewName = 'sections',
 		version?: RevisionNumber,
-		review?: ReviewNumber
+		review?: ReviewNumber,
+		/** The changes since a review or an earlier version, instead of the whole diff (DESIGN 6.5). */
+		compare?: SinceStart
 	): Promise<Result<DiffPage, ApiError>> {
 		const query = new URLSearchParams();
 		if (view !== 'sections') query.set('view', view);
 		if (version !== undefined) query.set('version', String(version));
 		if (review !== undefined) query.set('review', String(review));
+		if (compare !== undefined) query.set('compare', sinceStartText(compare));
 		const text = query.toString();
 		return this.#call('GET', `/api/diffs/${id}${text === '' ? '' : `?${text}`}`, DiffPageSchema);
 	}
@@ -365,10 +371,12 @@ export class ApiClient {
 		view: ViewName,
 		version: RevisionNumber,
 		frame: string,
-		review?: ReviewNumber
+		review?: ReviewNumber,
+		compare?: SinceStart
 	): Promise<Result<DiffPage | null, ApiError>> {
 		const query = new URLSearchParams({ view, version: String(version), since: frame });
 		if (review !== undefined) query.set('review', String(review));
+		if (compare !== undefined) query.set('compare', sinceStartText(compare));
 		return this.#call('GET', `/api/diffs/${id}?${query.toString()}`, DiffRefreshSchema);
 	}
 
@@ -383,6 +391,28 @@ export class ApiClient {
 			...(part.step === undefined ? {} : { step: String(part.step) })
 		});
 		return this.#call('GET', `/api/diffs/${id}/part?${query.toString()}`, PartLinesSchema);
+	}
+
+	/** One part's lines in the changes since a review or an earlier version (DESIGN 6.5). */
+	readSincePart(
+		id: ReportId,
+		part: PartQuery,
+		compare: SinceStart
+	): Promise<Result<SincePartLines, ApiError>> {
+		const query = new URLSearchParams({
+			version: String(part.version),
+			assignments: part.assignments,
+			view: part.view,
+			compare: sinceStartText(compare),
+			group: groupKeyId(part.group),
+			path: part.path,
+			...(part.step === undefined ? {} : { step: String(part.step) })
+		});
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/since/part?${query.toString()}`,
+			SincePartLinesSchema
+		);
 	}
 
 	/**

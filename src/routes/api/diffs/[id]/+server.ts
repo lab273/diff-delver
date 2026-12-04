@@ -2,6 +2,7 @@ import { PageQuerySchema, type DeletedResponse, type DiffPage } from '#lib/api/s
 import { framePrefix, pageView, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readQuery } from '#lib/server/api/request.ts';
 import { canReview, reviewSessionRequired } from '#lib/server/api/review-session.ts';
+import { PRIVATE } from '#lib/server/api/comments.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -14,13 +15,13 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const query = readQuery(url, PageQuerySchema);
 	if (!query.ok) return query.error;
 	const { service, clock } = locals.daemon;
-	const { version, view, since, review } = query.value;
+	const { version, view, since, review, compare } = query.value;
 	const reviews = canReview(locals.daemon, request);
-	// The Delve as of a finished review is the reviewer's own, as the review is.
-	if (review !== undefined && !reviews) {
+	// The Delve as of a finished review is the reviewer's own, as the review is, and so are the changes since one.
+	if ((review !== undefined || compare?.kind === 'review') && !reviews) {
 		return reviewSessionRequired('see a Delve as of a finished review', 'comments');
 	}
-	const prefix = `${review === undefined ? '' : `as-of-${String(review)}:`}${framePrefix(view, reviews)}`;
+	const prefix = `${review === undefined ? '' : `as-of-${String(review)}:`}${framePrefix(view, reviews, compare)}`;
 	if (version !== undefined && since?.startsWith(prefix)) {
 		const unchanged = service.frameUnchanged(id.value, version, since.slice(prefix.length));
 		if (!unchanged.ok) return serviceFailure(unchanged.error);
@@ -28,10 +29,17 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	}
 	const loaded = await service.load(id.value, version, review);
 	if (!loaded.ok) return serviceFailure(loaded.error);
-	const page: DiffPage = pageView(loaded.value, clock.now(), view, reviews);
+	// The changes since a review: of the version loaded, which must be the current one.
+	let compared: Parameters<typeof pageView>[4];
+	if (compare !== undefined) {
+		const content = await service.sinceView(id.value, loaded.value.summary.revision, compare);
+		if (!content.ok) return serviceFailure(content.error);
+		compared = { start: compare, content: content.value };
+	}
+	const page: DiffPage = pageView(loaded.value, clock.now(), view, reviews, compared);
 	const body: DiffPage =
 		review === undefined ? page : { ...page, frame: `as-of-${String(review)}:${page.frame}` };
-	return Response.json(body);
+	return Response.json(body, compare?.kind === 'review' ? { headers: PRIVATE } : {});
 };
 
 /** Deletes a diff, with what diff delver saved of it. */

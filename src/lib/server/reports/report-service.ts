@@ -474,6 +474,7 @@ import {
 	type SourceMovement
 } from '#lib/core/since/since-files.ts';
 import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
+import { linesWithNothingToTick, sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -911,14 +912,42 @@ export interface SinceFileContent {
 	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
 }
 
-/** The comparison `changesSince` and `readSinceFile` share. */
+/** The changes since as a view of the Delve (`sinceView`). */
+export interface SinceViewContent {
+	readonly since: Omit<ChangesSince, 'files'>;
+	readonly files: readonly SinceFile[];
+	/** The current version's changes the comparison shows, which the view counts and ticks. */
+	readonly units: UnitSet;
+}
+
+/** One part's lines in the changes since (`readSincePart`). */
+export interface SincePartContent {
+	readonly file: SinceFile;
+	readonly blocks: readonly PartBlock[];
+	readonly tooLarge: SinceFileContent['tooLarge'];
+	/** How many of its file's changed lines are no change of the current version: nothing to tick. */
+	readonly nothingToTick: number;
+}
+
+/**
+ * The comparison between two versions that `changesSince`, `readSinceFile`
+ * and the view of it share (DESIGN 6.5), kept for each pair of versions, as a
+ * diff search's index is: the two versions' snapshots never change.
+ */
 interface Comparison {
 	readonly since: Omit<ChangesSince, 'files'>;
 	readonly files: readonly SinceFile[];
-	readonly lines: Compared['lines'];
+	/** Each file's blocks, by its path in the comparison, without the unchanged lines below its last hunk. */
+	readonly blocks: ReadonlyMap<RepoPath, readonly SinceBlock[]>;
+	readonly oldToBase: Compared['oldToBase'];
+	/** The current version's changes the comparison shows (`sinceUnits`). */
+	readonly units: UnitSet;
 	readonly current: Snapshot;
 	readonly currentDiff: Diff;
 }
+
+/** How many comparisons are kept, the most recently used. */
+const KEPT_COMPARISONS = 4;
 
 /** What a search of the whole repository found (`searchRepository`). */
 export interface RepositoryMatches {
@@ -1858,6 +1887,8 @@ export class ReportService {
 	 * revision's lines are sorted, so sorting them again makes a new one.
 	 */
 	readonly #searchIndexes = new Map<string, SearchIndex>();
+	/** The comparisons between two versions made last, by the two revisions' ids. */
+	readonly #comparisons = new Map<string, Promise<Result<Comparison, ReportError>>>();
 	/**
 	 * Every write of a revision's sorting, its sections and which lines are in
 	 * them, counted: the count is part of a search index's key.
@@ -3260,7 +3291,9 @@ export class ReportService {
 		target: ReviewTarget,
 		reviewed: boolean,
 		view: ViewKind = 'sections',
-		sorting?: string
+		sorting?: string,
+		/** Only these of the target's units: the changes since a review (`sinceView`). */
+		within?: UnitSet
 	): Promise<Result<MarkOutcome, ReportError>> {
 		return this.#changeState(id, seen, (q, revision, diff, state, marks) => {
 			// BEGIN IMMEDIATE protects this comparison and the mark from other
@@ -3272,7 +3305,8 @@ export class ReportService {
 			const orders = readingOrdersOf(q, revision.id, diff);
 			if (!orders.ok) return orders;
 			const steps = new StepLookup(effectiveOrders(diff, state, orders.value));
-			return andThen(markReviewed(diff, state, marks, target, reviewed, view, steps), (marked) =>
+			const marking = markReviewed(diff, state, marks, target, reviewed, view, steps, within);
+			return andThen(marking, (marked) =>
 				andThen(sectionsOf(q, revision.id), (sections) => {
 					replaceReviewedRows(
 						q,
@@ -3325,56 +3359,10 @@ export class ReportService {
 		assignments?: string,
 		step?: OrderStep
 	): Promise<Result<PartContent, ReportError>> {
-		const shown = this.#db.read((q) => asOf(q, id, version));
-		if (!shown.ok) return shown;
-		const content = await this.#contentOf(shown.value.report, shown.value.revision);
-		if (!content.ok) return content;
-		const { snapshot, diff, revision } = content.value;
-		const file = diff.byPath.get(path);
-		if (file === undefined) return err({ kind: 'FileNotInDiff', path });
-		const one: Diff = { files: [file], byPath: new Map([[path, file]]), unitCount: file.unitCount };
-		const rows = this.#db.read(
-			(
-				q
-			): Result<
-				{
-					assigned: readonly AssignmentRow[];
-					fresh: readonly UnitRow[];
-					steps: ReadonlyMap<SectionId, readonly StoredStep[]>;
-				},
-				ReportError
-			> => {
-				// Reading data_version pins the same SQLite snapshot as these rows.
-				if (
-					assignments !== undefined &&
-					assignments !== this.#assignmentsOf(revision.id, writesElsewhere(q))
-				) {
-					return err({ kind: 'AssignmentsChanged' });
-				}
-				return andThen(assignmentRowsFor(q, revision.id, path), (assigned) =>
-					andThen(newUnitRowsFor(q, revision.id, path), (fresh) =>
-						andThen(readingStepsFor(q, revision.id), (steps) => ok({ assigned, fresh, steps }))
-					)
-				);
-			}
-		);
-		if (!rows.ok) return rows;
-		const state = assignmentStateFromRows(one, rows.value.assigned);
-		if (!state.ok) return state;
-		const fresh = unitSetFromRows(one, rows.value.fresh, 'new changes');
-		if (!fresh.ok) return fresh;
-		const orders = ordersForFile(one, path, rows.value.steps);
-		if (!orders.ok) return orders;
-		const steps = new StepLookup(effectiveOrders(one, state.value, orders.value, true));
+		const context = await this.#partContext(id, version, view, group, path, assignments, step);
+		if (!context.ok) return context;
+		const { snapshot, diffFile: file, state, fresh, steps } = context.value;
 		const place = { group, step };
-		const wanted = placeId(place);
-		if (
-			!fileSlices(file, state.value, view, steps).some(
-				(s) => placeId({ group: s.group, step: s.step }) === wanted
-			)
-		) {
-			return err({ kind: 'PartNotFound', path });
-		}
 		let headLines: LineCount | undefined;
 		let tooLarge: PartContent['tooLarge'];
 		let sizes: PartContent['sizes'];
@@ -3445,11 +3433,89 @@ export class ReportService {
 		}
 		return ok({
 			file,
-			blocks: partBlocks(file, place, state.value, view, fresh.value, headLines, steps),
+			blocks: partBlocks(file, place, state, view, fresh, headLines, steps),
 			sizes,
 			image,
 			tooLarge
 		});
+	}
+
+	/**
+	 * What reading one part needs: its version's snapshot, its file, and that
+	 * file's sorting, new changes and reading orders, read with only its rows;
+	 * `PartNotFound` when the file has no part in that place.
+	 */
+	async #partContext(
+		id: ReportId,
+		version: RevisionNumber,
+		view: ViewKind,
+		group: GroupKey,
+		path: RepoPath,
+		assignments: string | undefined,
+		step: OrderStep | undefined
+	): Promise<
+		Result<
+			{
+				readonly snapshot: Snapshot;
+				readonly diffFile: DiffFile;
+				readonly state: AssignmentState;
+				readonly fresh: UnitSet;
+				readonly steps: StepLookup;
+			},
+			ReportError
+		>
+	> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff, revision } = content.value;
+		const file = diff.byPath.get(path);
+		if (file === undefined) return err({ kind: 'FileNotInDiff', path });
+		const one: Diff = { files: [file], byPath: new Map([[path, file]]), unitCount: file.unitCount };
+		const rows = this.#db.read(
+			(
+				q
+			): Result<
+				{
+					assigned: readonly AssignmentRow[];
+					fresh: readonly UnitRow[];
+					steps: ReadonlyMap<SectionId, readonly StoredStep[]>;
+				},
+				ReportError
+			> => {
+				// Reading data_version pins the same SQLite snapshot as these rows.
+				if (
+					assignments !== undefined &&
+					assignments !== this.#assignmentsOf(revision.id, writesElsewhere(q))
+				) {
+					return err({ kind: 'AssignmentsChanged' });
+				}
+				return andThen(assignmentRowsFor(q, revision.id, path), (assigned) =>
+					andThen(newUnitRowsFor(q, revision.id, path), (fresh) =>
+						andThen(readingStepsFor(q, revision.id), (steps) => ok({ assigned, fresh, steps }))
+					)
+				);
+			}
+		);
+		if (!rows.ok) return rows;
+		const state = assignmentStateFromRows(one, rows.value.assigned);
+		if (!state.ok) return state;
+		const fresh = unitSetFromRows(one, rows.value.fresh, 'new changes');
+		if (!fresh.ok) return fresh;
+		const orders = ordersForFile(one, path, rows.value.steps);
+		if (!orders.ok) return orders;
+		const steps = new StepLookup(effectiveOrders(one, state.value, orders.value, true));
+		const place = { group, step };
+		const wanted = placeId(place);
+		if (
+			!fileSlices(file, state.value, view, steps).some(
+				(s) => placeId({ group: s.group, step: s.step }) === wanted
+			)
+		) {
+			return err({ kind: 'PartNotFound', path });
+		}
+		return ok({ snapshot, diffFile: file, state: state.value, fresh: fresh.value, steps });
 	}
 
 	/**
@@ -3466,7 +3532,7 @@ export class ReportService {
 		version: RevisionNumber,
 		start: SinceStart
 	): Promise<Result<ChangesSince, ReportError>> {
-		const compared = await this.#compare(id, version, start, undefined);
+		const compared = await this.#compare(id, version, start);
 		if (!compared.ok) return compared;
 		return ok({ ...compared.value.since, files: compared.value.files });
 	}
@@ -3482,11 +3548,28 @@ export class ReportService {
 		start: SinceStart,
 		path: RepoPath
 	): Promise<Result<SinceFileContent, ReportError>> {
-		const compared = await this.#compare(id, version, start, path);
+		const compared = await this.#compare(id, version, start);
 		if (!compared.ok) return compared;
-		const { since, lines, current, currentDiff } = compared.value;
-		if (lines === undefined) return err({ kind: 'FileNotChangedSince', path, from: since.from });
-		const { file, oldToBase } = lines;
+		const file = compared.value.files.find((f) => f.change.path === path);
+		if (file === undefined) {
+			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
+		}
+		const lines = await this.#sinceLines(compared.value, file);
+		if (!lines.ok) return lines;
+		return ok({ since: compared.value.since, file, ...lines.value });
+	}
+
+	/** A file's blocks, with the unchanged lines below its last hunk, read from the current head. */
+	async #sinceLines(
+		compared: Comparison,
+		file: SinceFile
+	): Promise<
+		Result<
+			{ readonly blocks: readonly SinceBlock[]; readonly tooLarge: SinceFileContent['tooLarge'] },
+			ReportError
+		>
+	> {
+		const { current, currentDiff } = compared;
 		const { change } = file;
 		let headLines: LineCount | undefined;
 		let tooLarge: SinceFileContent['tooLarge'];
@@ -3506,18 +3589,82 @@ export class ReportService {
 		}
 		const inDiff = file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff);
 		return ok({
-			since,
-			file,
-			blocks: sinceBlocks(change, inDiff, oldToBase, headLines),
+			blocks:
+				headLines === undefined
+					? (compared.blocks.get(change.path) ?? [])
+					: sinceBlocks(change, inDiff, compared.oldToBase(file), headLines),
 			tooLarge
+		});
+	}
+
+	/**
+	 * The changes since as a view of the Delve (DESIGN 6.5): the current
+	 * version's changes the comparison shows, which the view's frame counts and
+	 * its ticks mark, and the files it shows apart, those the author put back
+	 * as they were on the main branch and those the base alone changed.
+	 */
+	async sinceView(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart
+	): Promise<Result<SinceViewContent, ReportError>> {
+		const compared = await this.#compare(id, version, start);
+		if (!compared.ok) return compared;
+		return ok({
+			since: compared.value.since,
+			files: compared.value.files,
+			units: compared.value.units
+		});
+	}
+
+	/**
+	 * One part's lines in the changes since (DESIGN 6.5): the comparison's lines
+	 * of the part's file, each change at home where the current version reads
+	 * it, as `readPart` gives a part's. Its unchanged lines are opened from the
+	 * current version, as a part's are. A binary file or an image says only how
+	 * it changed; its pictures are not compared here yet.
+	 */
+	async readSincePart(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		view: ViewKind,
+		group: GroupKey,
+		path: RepoPath,
+		assignments?: string,
+		step?: OrderStep
+	): Promise<Result<SincePartContent, ReportError>> {
+		const compared = await this.#compare(id, version, start);
+		if (!compared.ok) return compared;
+		const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+		if (file === undefined) {
+			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
+		}
+		const lines = await this.#sinceLines(compared.value, file);
+		if (!lines.ok) return lines;
+		const part = await this.#partContext(id, version, view, group, path, assignments, step);
+		if (!part.ok) return part;
+		const { diffFile, state, fresh, steps } = part.value;
+		return ok({
+			file,
+			blocks: sincePartBlocks(
+				lines.value.blocks,
+				diffFile,
+				{ group, step },
+				state,
+				view,
+				fresh,
+				steps
+			),
+			tooLarge: lines.value.tooLarge,
+			nothingToTick: linesWithNothingToTick(lines.value.blocks)
 		});
 	}
 
 	async #compare(
 		id: ReportId,
 		version: RevisionNumber,
-		start: SinceStart,
-		path: RepoPath | undefined
+		start: SinceStart
 	): Promise<Result<Comparison, ReportError>> {
 		const found = this.#db.read((q) =>
 			andThen(
@@ -3575,42 +3722,77 @@ export class ReportService {
 				current: now.revision.number
 			});
 		}
-		const content = await this.#contentOf(now.report, now.revision);
+		const key = `${now.revision.id}\u0000${earlier.id}`;
+		let comparing = this.#comparisons.get(key);
+		if (comparing === undefined) {
+			comparing = this.#compareRevisions(now.report, earlier, now.revision);
+			// A comparison that failed is made again next time.
+			void comparing.then((made) => {
+				if (!made.ok && this.#comparisons.get(key) === comparing) this.#comparisons.delete(key);
+			});
+		}
+		this.#comparisons.delete(key);
+		this.#comparisons.set(key, comparing);
+		while (this.#comparisons.size > KEPT_COMPARISONS) {
+			const oldest = this.#comparisons.keys().next();
+			if (oldest.done === true) break;
+			this.#comparisons.delete(oldest.value);
+		}
+		const compared = await comparing;
+		if (!compared.ok) return compared;
+		return ok({ ...compared.value, since: { ...compared.value.since, review } });
+	}
+
+	/** The comparison between an earlier revision and the current one, made once for each pair. */
+	async #compareRevisions(
+		report: Report,
+		earlier: Revision,
+		now: Revision
+	): Promise<Result<Comparison, ReportError>> {
+		const content = await this.#contentOf(report, now);
 		if (!content.ok) return content;
-		const earlierSnapshot = await this.#snapshotOf(now.report, earlier);
+		const earlierSnapshot = await this.#snapshotOf(report, earlier);
 		if (!earlierSnapshot.ok) return earlierSnapshot;
 		const earlierDiff = await this.#diffOf(earlierSnapshot.value);
 		if (!earlierDiff.ok) return earlierDiff;
-		const compared = await compareVersions(
-			{
-				earlier: earlierSnapshot.value,
-				earlierDiff: earlierDiff.value,
-				current: content.value.snapshot,
-				currentDiff: content.value.diff
-			},
-			path
-		);
-		if (!compared.ok) return compared;
-		const ancestry = await this.#ancestry(
-			now.report,
-			earlier,
-			now.revision,
-			content.value.snapshot.store
-		);
-		const movement = movementOf(compared.value.sameBase, ancestry);
-		const since = {
-			version: now.revision.number,
-			from: earlier.number,
-			review,
-			movement,
-			movementWords: describeMovement(movement, authorChanged(compared.value.files))
-		};
-		return ok({
-			since,
-			files: compared.value.files,
-			lines: compared.value.lines,
+		const compared = await compareVersions({
+			earlier: earlierSnapshot.value,
+			earlierDiff: earlierDiff.value,
 			current: content.value.snapshot,
 			currentDiff: content.value.diff
+		});
+		if (!compared.ok) return compared;
+		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
+		const movement = movementOf(compared.value.sameBase, ancestry);
+		const currentDiff = content.value.diff;
+		const blocks = new Map<RepoPath, readonly SinceBlock[]>();
+		for (const file of compared.value.files) {
+			const inDiff = file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff);
+			blocks.set(
+				file.change.path,
+				sinceBlocks(file.change, inDiff, compared.value.oldToBase(file), undefined)
+			);
+		}
+		const units = sinceUnits(
+			compared.value.files
+				.filter((file) => file.kind !== 'base-only')
+				.map((file) => ({ file, blocks: blocks.get(file.change.path) ?? [] })),
+			currentDiff
+		);
+		return ok({
+			since: {
+				version: now.number,
+				from: earlier.number,
+				review: undefined,
+				movement,
+				movementWords: describeMovement(movement, authorChanged(compared.value.files))
+			},
+			files: compared.value.files,
+			blocks,
+			oldToBase: compared.value.oldToBase,
+			units,
+			current: content.value.snapshot,
+			currentDiff
 		});
 	}
 

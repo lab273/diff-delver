@@ -38,24 +38,27 @@ export interface ComparedVersions {
 	readonly currentDiff: Diff;
 }
 
-/** The files of the comparison, and for one asked for, how its old tree's lines map to the current base. */
+/**
+ * The files of the comparison, and how each one's old tree's lines map to the
+ * current base, so a deleted line can be told to be a line of the current
+ * base, and so a change of the current version.
+ */
 export interface Compared {
 	readonly files: readonly SinceFile[];
 	/** Whether the two versions' bases are the same tree. */
 	readonly sameBase: boolean;
-	/** For the file `withLinesOf` named, when the comparison has it. */
-	readonly lines: { readonly file: SinceFile; readonly oldToBase: TreeLineMap } | undefined;
+	/** git's diff from the current base to a file's old tree, as a map of that tree's lines. */
+	readonly oldToBase: (file: SinceFile) => TreeLineMap;
 }
 
 /**
- * The comparison between two versions, and, when `withLinesOf` names one of its
- * files (by its path in the comparison), git's diff from the current base to
- * that file's old tree, as a map of its lines: so a deleted line can be told to
- * be a line of the current base, and so a change of the current version.
+ * The comparison between two versions, with git's diff from the current base
+ * to each old tree, the merged tree's and the earlier head's, limited to the
+ * comparison's files and the current diff's paths for them: read once for
+ * every file, so a page reading its files one by one compares them once.
  */
 export function compareVersions(
-	versions: ComparedVersions,
-	withLinesOf?: RepoPath
+	versions: ComparedVersions
 ): Promise<Result<Compared, StoreError | SnapshotDiffError>> {
 	const { earlier, current, earlierDiff, currentDiff } = versions;
 	const store = current.store;
@@ -63,23 +66,28 @@ export function compareVersions(
 		earlierDiff.files.map((f) => f.file),
 		currentDiff.files.map((f) => f.file)
 	]);
-	const linesOf = async (
-		files: readonly SinceFile[],
-		trees: { readonly merged: TreeId | undefined }
-	): Promise<Result<Compared['lines'], StoreError | SnapshotDiffError>> => {
-		const file = files.find((f) => f.change.path === withLinesOf);
-		if (file === undefined) return ok(undefined);
-		const old = file.change.old;
-		if (old === undefined)
-			return ok({ file, oldToBase: TreeLineMap.of({ kind: 'diff', files: [] }) });
-		const oldTree =
-			file.oldTree === 'merged' && trees.merged !== undefined ? trees.merged : earlier.head;
-		const basePath =
-			file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff)?.file.old?.path;
-		const paths = new Set<RepoPath>([old.path, ...(basePath === undefined ? [] : [basePath])]);
-		const toOld = await readTreeDiffHeld(store, current.base, oldTree, paths);
-		return andThen(toOld, (files: readonly FileDiff[]) =>
-			ok({ file, oldToBase: TreeLineMap.of({ kind: 'diff', files }) })
+	/** Every old path of these files, and the current base's path for each that the diff has. */
+	const oldPaths = (files: readonly SinceFile[]): ReadonlySet<RepoPath> => {
+		const paths = new Set<RepoPath>();
+		for (const file of files) {
+			const old = file.change.old;
+			if (old === undefined) continue;
+			paths.add(old.path);
+			const basePath =
+				file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff)?.file.old?.path;
+			if (basePath !== undefined) paths.add(basePath);
+		}
+		return paths;
+	};
+	const mapTo = async (
+		tree: TreeId,
+		files: readonly SinceFile[]
+	): Promise<Result<TreeLineMap, StoreError | SnapshotDiffError>> => {
+		const paths = oldPaths(files);
+		if (paths.size === 0) return ok(TreeLineMap.of({ kind: 'diff', files: [] }));
+		const toOld = await readTreeDiffHeld(store, current.base, tree, paths);
+		return andThen(toOld, (diff: readonly FileDiff[]) =>
+			ok(TreeLineMap.of({ kind: 'diff', files: diff }))
 		);
 	};
 	return withStoreLock(store.dir, 'shared', async () => {
@@ -92,8 +100,8 @@ export function compareVersions(
 				conflicted: new Set(),
 				current: currentDiff
 			});
-			const lines = await linesOf(files, { merged: undefined });
-			return andThen(lines, (l) => ok({ files, sameBase: true, lines: l }));
+			const toHead = await mapTo(earlier.head, files);
+			return andThen(toHead, (map) => ok({ files, sameBase: true, oldToBase: () => map }));
 		}
 		const merged = await mergeTreesHeld(store, earlier.base, current.base, earlier.head);
 		if (!merged.ok) return merged;
@@ -107,8 +115,23 @@ export function compareVersions(
 			conflicted: merged.value.conflicted,
 			current: currentDiff
 		});
-		const lines = await linesOf(files, { merged: merged.value.tree });
-		return andThen(lines, (l) => ok({ files, sameBase: false, lines: l }));
+		const toMerged = await mapTo(
+			merged.value.tree,
+			files.filter((f) => f.oldTree === 'merged')
+		);
+		if (!toMerged.ok) return toMerged;
+		const toHead = await mapTo(
+			earlier.head,
+			files.filter((f) => f.oldTree === 'earlier-head')
+		);
+		if (!toHead.ok) return toHead;
+		const byTree = { merged: toMerged.value, earlierHead: toHead.value };
+		return ok({
+			files,
+			sameBase: false,
+			oldToBase: (file: SinceFile) =>
+				file.oldTree === 'merged' ? byTree.merged : byTree.earlierHead
+		});
 	});
 }
 

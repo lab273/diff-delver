@@ -125,4 +125,68 @@ describe('the changes since routes', () => {
 			});
 		}
 	});
+
+	it('give the view of the changes since: its frame, a part’s lines and a tick of only what changed since', async () => {
+		const repo = await emptyRepo();
+		await repo.write('src/a.ts', lines(20));
+		await repo.commit('first');
+		await repo.write(
+			'src/a.ts',
+			lines(20, (i) => (i === 3 ? 'edit 3' : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		await repo.write(
+			'src/a.ts',
+			lines(20, (i) => (i === 3 ? 'edit 3' : i === 15 ? 'edit 15' : undefined))
+		);
+		value(await client.updateDiff(id));
+
+		const browser = await browserClient(daemon);
+		const whole = value(await browser.loadDiff(id, 'sections', revision(2)));
+		const frame = value(await browser.loadDiff(id, 'sections', revision(2), undefined, from(1)));
+		expect(whole.comparison).toBeNull();
+		expect(frame.comparison).toMatchObject({ from: 1, review: null });
+		expect(frame.frame).not.toBe(whole.frame);
+		const [part] = frame.groups.flatMap((g) => g.parts);
+		expect(part?.tally).toMatchObject({ units: 2, reviewed: 0 });
+		if (part === undefined) throw new Error('no part');
+		const query = {
+			version: revision(2),
+			assignments: frame.assignments,
+			view: 'sections',
+			group: part.group,
+			path: part.path
+		} as const;
+		const read = value(await browser.readSincePart(id, query, from(1)));
+		expect(read.nothingToTick).toBe(0);
+		expect(read.blocks.map((b) => b.kind)).toEqual(['hidden', 'hunk', 'hidden']);
+
+		const marked = value(
+			await browser.markReviewed(id, {
+				version: revision(2),
+				target: {
+					kind: 'slice',
+					group: part.group,
+					path: part.path,
+					sorting: frame.sorting
+				},
+				reviewed: true,
+				view: 'sections',
+				compare: 'version-1'
+			})
+		);
+		expect(marked.parts[0]?.tally).toMatchObject({ units: 2, reviewed: 2 });
+		// The whole diff agrees: two of its four changes are reviewed.
+		const after = value(await browser.loadDiff(id, 'sections', revision(2)));
+		expect(after.groups.flatMap((g) => g.parts)[0]?.tally).toMatchObject({
+			units: 4,
+			reviewed: 2
+		});
+		const nothing = await browser.loadDiff(id, 'sections', revision(2), undefined, from(2));
+		expect(nothing).toMatchObject({ ok: false, error: { status: 422, reason: 'NothingSince' } });
+	});
 });

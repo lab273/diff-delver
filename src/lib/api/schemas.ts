@@ -58,6 +58,7 @@ import { parseEscapedPath } from '#lib/core/path-bytes.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
+import { readSinceStartText } from '#lib/core/since/since-view.ts';
 import { ok, err, type Result } from '#lib/core/result.ts';
 import { parseGroupText } from '#lib/core/viewer/group-text.ts';
 import { readSpans } from '#lib/core/viewer/line-spans.ts';
@@ -89,6 +90,19 @@ function sourceText(text: string): Result<SourceText, unknown> {
 }
 
 const message = z.string().transform(reviewerMessage);
+
+function sinceStartTextResult(text: string): Result<SinceStart, unknown> {
+	const start = readSinceStartText(text);
+	return start === undefined ? err(text) : ok(start);
+}
+
+/**
+ * Where the changes since a review start, as the page's address and the API
+ * write it: `review-1` for a finished review's version, `version-2` for an
+ * earlier version (DESIGN 6.5).
+ */
+const sinceStartText = parsed(z.string(), sinceStartTextResult);
+
 const reportId = parsed(z.string(), parseReportId);
 const toCopy = z.string().transform(textToCopy);
 const timestamp = parsed(z.number(), parseTimestamp);
@@ -596,6 +610,21 @@ export const DiffPageSchema = z.object({
 	 * started; null for a browser that may not read the reviews.
 	 */
 	threads: z.array(EarlierThreadSchema).nullable(),
+	/**
+	 * In the changes since a review (DESIGN 6.5): the earlier version they
+	 * start from, and the finished review when they start from one, how the
+	 * source moved, and every file of the comparison, the author's and those the
+	 * base alone changed; null for the whole diff. The groups then hold only the
+	 * parts with changes since, counted alone.
+	 */
+	comparison: z
+		.object({
+			from: version,
+			review: parsed(z.number(), parseReviewNumber).nullable(),
+			movementWords: message,
+			files: z.array(z.lazy(() => SinceFileSchema))
+		})
+		.nullable(),
 	/** Identifies the frame of this version and view for a conditional read. */
 	frame: frameStamp,
 	/** The sorting the reviewer saw when deciding to tick a slice or group. */
@@ -661,11 +690,20 @@ export const PageQuerySchema = z
 		version: inQuery(parseRevisionNumber).optional(),
 		/** The finished review to show the Delve as of, read-only; its version is the one shown. */
 		review: inQuery(parseReviewNumber).optional(),
-		since: frameStamp.optional()
+		since: frameStamp.optional(),
+		/**
+		 * The changes since a review or an earlier version (DESIGN 6.5): the frame
+		 * of the current version with only what changed since, counted alone.
+		 */
+		compare: sinceStartText.optional()
 	})
 	.refine(
 		(query) => query.since === undefined || query.version !== undefined,
 		'Refreshing requires the version shown'
+	)
+	.refine(
+		(query) => query.compare === undefined || query.review === undefined,
+		'The changes since cannot be shown as of a finished review'
 	);
 export type PageQuery = z.input<typeof PageQuerySchema>;
 
@@ -1066,7 +1104,9 @@ export const MarkReviewedRequestSchema = z.object({
 		z.object({ kind: z.literal('group'), group: GroupKeySchema, sorting: frameStamp })
 	]),
 	reviewed: z.boolean(),
-	view: ViewSchema
+	view: ViewSchema,
+	/** In the changes since a review: only the target's changes since it (DESIGN 6.5). */
+	compare: sinceStartText.optional()
 });
 export type MarkReviewedRequest = z.input<typeof MarkReviewedRequestSchema>;
 
@@ -1945,3 +1985,32 @@ export const SinceFileLinesSchema = z.object({
 	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable()
 });
 export type SinceFileLines = z.output<typeof SinceFileLinesSchema>;
+
+/**
+ * GET /api/diffs/:id/since/part: one part's lines in the changes since a
+ * review (DESIGN 6.5), of the current version, which the page shows.
+ */
+export const SincePartQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	assignments: frameStamp,
+	view: ViewSchema,
+	compare: sinceStartText,
+	group: parsed(z.string(), parseGroupText),
+	path: escapedPath,
+	step: inQuery(parseOrderStep).optional()
+});
+export type SincePartQuery = z.output<typeof SincePartQuerySchema>;
+
+/**
+ * One part's lines in the changes since, as a part's (`PartLinesSchema`):
+ * the file as it was against as it is now, each change at home where the
+ * current version reads it. A line that is no change of the current version,
+ * such as one put back as it was, is drawn as the part's own;
+ * `nothingToTick` counts them, since they have nothing to tick.
+ */
+export const SincePartLinesSchema = z.object({
+	blocks: PartLinesSchema.shape.blocks,
+	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable(),
+	nothingToTick: z.number().int().min(0)
+});
+export type SincePartLines = z.output<typeof SincePartLinesSchema>;

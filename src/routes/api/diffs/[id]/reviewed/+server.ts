@@ -3,6 +3,8 @@ import { resolveEscapedPath } from '#lib/core/path-bytes.ts';
 import type { ReviewTarget } from '#lib/server/reports/index.ts';
 import { markedView, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody, unknownPath } from '#lib/server/api/request.ts';
+import type { UnitSet } from '#lib/core/diff/unit-set.ts';
+import { reviewsRefused } from '#lib/server/api/reviews.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -15,7 +17,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!id.ok) return id.error;
 	const body = await readBody(request, MarkReviewedRequestSchema);
 	if (!body.ok) return body.error;
-	const { version, target, reviewed, view } = body.value;
+	const { version, target, reviewed, view, compare } = body.value;
 	let resolved: ReviewTarget;
 	switch (target.kind) {
 		case 'slice':
@@ -34,10 +36,30 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	}
 	const service = locals.daemon.service;
 	const sorting = target.kind === 'file' ? undefined : target.sorting;
-	const marked = await service.markReviewed(id.value, version, resolved, reviewed, view, sorting);
+	// In the changes since a review, only what changed since is marked (DESIGN 6.5).
+	let within: UnitSet | undefined;
+	if (compare !== undefined) {
+		if (compare.kind === 'review') {
+			const refused = reviewsRefused(locals.daemon, request);
+			if (refused !== undefined) return refused;
+		}
+		const since = await service.sinceView(id.value, version, compare);
+		if (!since.ok) return serviceFailure(since.error);
+		within = since.value.units;
+	}
+	const marked = await service.markReviewed(
+		id.value,
+		version,
+		resolved,
+		reviewed,
+		view,
+		sorting,
+		within
+	);
 	if (!marked.ok) return serviceFailure(marked.error);
 	const loaded = await service.load(id.value, version);
 	if (!loaded.ok) return serviceFailure(loaded.error);
-	const answer: Marked = markedView(loaded.value, view, marked.value.files, marked.value.progress);
+	const { files, progress } = marked.value;
+	const answer: Marked = markedView(loaded.value, view, files, progress, within);
 	return Response.json(answer);
 };

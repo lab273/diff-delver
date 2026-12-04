@@ -47,6 +47,7 @@ import type {
 	ImageSideView,
 	Marked,
 	PartBlockView,
+	SincePartLines,
 	ColoursView,
 	SideColoursView,
 	PartLines,
@@ -82,12 +83,14 @@ import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import type { ViewKind } from '#lib/core/diff/slices.ts';
 import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
-import type { SinceFile } from '#lib/core/since/since-files.ts';
+import type { SinceFile, SinceStart } from '#lib/core/since/since-files.ts';
+import { sinceStartText } from '#lib/core/since/since-view.ts';
+import type { UnitSet } from '#lib/core/diff/unit-set.ts';
 import type { SinceLine } from '#lib/core/since/since-lines.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSectionTitle, type SectionTitle } from '#lib/core/section-title.tiny.ts';
-import type { LineHome, ShownLine } from '#lib/core/viewer/part-lines.ts';
+import type { LineHome, PartBlock, ShownLine } from '#lib/core/viewer/part-lines.ts';
 import { StepLookup } from '#lib/core/reports/reading-order.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import {
@@ -114,6 +117,8 @@ import type {
 	ChangeCheck,
 	ChangesSince,
 	SinceFileContent,
+	SinceViewContent,
+	SincePartContent,
 	ImageSide,
 	ListedReport,
 	LoadedReport,
@@ -474,7 +479,9 @@ export function pageView(
 	loaded: LoadedReport,
 	now: Timestamp,
 	view: ViewKind,
-	reviews = true
+	reviews = true,
+	/** The changes since a review, which the frame then holds alone (DESIGN 6.5). */
+	since?: { readonly start: SinceStart; readonly content: SinceViewContent }
 ): DiffPage {
 	const update = loaded.update;
 	const sections = new Map(loaded.sections.map((section) => [section.id, section]));
@@ -484,7 +491,8 @@ export function pageView(
 		marksOf(loaded),
 		view,
 		loaded.sections.map((s) => s.id),
-		new StepLookup(loaded.readingOrders)
+		new StepLookup(loaded.readingOrders),
+		since?.content.units
 	);
 	const listed = new Set(frame.groups.map((g) => groupKeyId(g.key)));
 	return {
@@ -509,7 +517,16 @@ export function pageView(
 		}),
 		agentConnected: loaded.agentListening,
 		threads: reviews ? threadsView(loaded.threads) : null,
-		frame: `${framePrefix(view, reviews)}${loaded.frame}`,
+		comparison:
+			since === undefined
+				? null
+				: {
+						from: since.content.since.from,
+						review: since.content.since.review ?? null,
+						movementWords: since.content.since.movementWords,
+						files: since.content.files.map(sinceFileView)
+					},
+		frame: `${framePrefix(view, reviews, since?.start)}${loaded.frame}`,
 		sorting: loaded.sorting,
 		assignments: loaded.assignments,
 		source: formatSourceSpec(sourceSpecOf(loaded.report.source)),
@@ -553,7 +570,9 @@ export function markedView(
 	loaded: LoadedReport,
 	view: ViewKind,
 	paths: Iterable<RepoPath>,
-	progress: Progress
+	progress: Progress,
+	/** The changes since a review, when the page shows them: what its parts and groups count. */
+	within?: UnitSet
 ): Marked {
 	const sections = loaded.sections.map((s) => s.id);
 	const steps = new StepLookup(loaded.readingOrders);
@@ -562,7 +581,7 @@ export function markedView(
 	for (const path of paths) {
 		const file = loaded.diff.byPath.get(path);
 		if (file === undefined) continue;
-		const own = fileParts(file, loaded.state, marksOf(loaded), view, sections, steps);
+		const own = fileParts(file, loaded.state, marksOf(loaded), view, sections, steps, within);
 		parts.push(...own.map(partView));
 		const { tally, ignored } = fileTally(own);
 		files.push(
@@ -582,11 +601,22 @@ export function markedView(
 		sorting: loaded.sorting,
 		parts,
 		files,
-		groups: [...progress.groups.values()].map((g) => ({
-			key: g.key,
-			units: g.tally.units,
-			reviewed: g.tally.reviewedUnits
-		}))
+		groups:
+			within === undefined
+				? [...progress.groups.values()].map((g) => ({
+						key: g.key,
+						units: g.tally.units,
+						reviewed: g.tally.reviewedUnits
+					}))
+				: frameOf(
+						loaded.diff,
+						loaded.state,
+						marksOf(loaded),
+						view,
+						sections,
+						steps,
+						within
+					).groups.map((g) => ({ key: g.key, units: g.tally.units, reviewed: g.tally.reviewed }))
 	};
 }
 
@@ -642,22 +672,35 @@ export function coloursView(colours: PartColours): ColoursView {
 	return { old: sideColoursView(colours.old), new: sideColoursView(colours.new) };
 }
 
+/** One part's lines in the changes since a review, as the API gives them. */
+export function sincePartLinesView(content: SincePartContent): SincePartLines {
+	return {
+		blocks: blocksView(content.blocks),
+		tooLarge: content.tooLarge ?? null,
+		nothingToTick: content.nothingToTick
+	};
+}
+
+function blocksView(blocks: readonly PartBlock[]): PartBlockView[] {
+	return blocks.map((block): PartBlockView => {
+		switch (block.kind) {
+			case 'hidden':
+				return { kind: 'hidden', old: block.old, new: block.new };
+			case 'hunk':
+				return { kind: 'hunk', heading: block.heading, lines: block.lines.map(lineView) };
+			case 'elsewhere':
+				return {
+					kind: 'elsewhere',
+					places: block.places.map((p) => ({ group: p.group, step: p.step ?? null })),
+					lines: block.lines.map(lineView)
+				};
+		}
+	});
+}
+
 export function partLinesView(content: PartContent): PartLines {
 	return {
-		blocks: content.blocks.map((block): PartBlockView => {
-			switch (block.kind) {
-				case 'hidden':
-					return { kind: 'hidden', old: block.old, new: block.new };
-				case 'hunk':
-					return { kind: 'hunk', heading: block.heading, lines: block.lines.map(lineView) };
-				case 'elsewhere':
-					return {
-						kind: 'elsewhere',
-						places: block.places.map((p) => ({ group: p.group, step: p.step ?? null })),
-						lines: block.lines.map(lineView)
-					};
-			}
-		}),
+		blocks: blocksView(content.blocks),
 		sizes:
 			content.sizes === undefined
 				? null
@@ -934,8 +977,9 @@ export function requestsView(
  * read reviews, so a page that is let write its drafts gets the threads it
  * could not read before.
  */
-export function framePrefix(view: ViewKind, reviews: boolean): string {
-	return `${view}:${reviews ? 'review' : 'view'}:`;
+export function framePrefix(view: ViewKind, reviews: boolean, since?: SinceStart): string {
+	const compared = since === undefined ? '' : `since-${sinceStartText(since)}:`;
+	return `${compared}${view}:${reviews ? 'review' : 'view'}:`;
 }
 
 /** The threads of earlier reviews as a page draws them. */

@@ -17,6 +17,7 @@ import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import type { SinceBlock } from '#lib/core/since/since-lines.ts';
+import type { UnitSet } from '#lib/core/diff/unit-set.ts';
 import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 import { tempDirectory, emptyRepo } from '../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
@@ -332,6 +333,95 @@ describe('the changes since a review', () => {
 		const since = value(await service.changesSince(id, version(2), sinceVersion(1)));
 		expect(since.movement).toEqual({ kind: 'changed' });
 		expect(filesOf(since)).toEqual([['a.ts', 'author', false]]);
+		service.close();
+	});
+});
+
+/** A set of units as [path, old lines, new lines, file-level unit]. */
+function unitsOf(units: UnitSet): readonly unknown[] {
+	return [...units.files].map(([p, f]) => [p, [...f.old.intervals], [...f.new.intervals], f.file]);
+}
+
+describe('the changes since as a view of the Delve', () => {
+	it('counts, draws and ticks only the changes since, each where the current version reads it', async () => {
+		const { repo, service, id } = await branched();
+		await repo.write(
+			'a.ts',
+			lines(30, (i) => (i === 20 ? 'author 20' : i === 25 ? 'author 25' : undefined))
+		);
+		await repo.write('c.ts', lines(2));
+		await repo.commit('More');
+		value(await service.update(id));
+
+		const view = value(await service.sinceView(id, version(2), sinceVersion(1)));
+		expect(unitsOf(view.units)).toEqual([
+			['a.ts', [{ first: 25, last: 25 }], [{ first: 25, last: 25 }], false],
+			['c.ts', [], [{ first: 1, last: 2 }], false]
+		]);
+		const part = value(
+			await service.readSincePart(
+				id,
+				version(2),
+				sinceVersion(1),
+				'sections',
+				{ kind: 'uncategorised' },
+				path('a.ts')
+			)
+		);
+		expect(part.nothingToTick).toBe(0);
+		const homes = part.blocks.flatMap((b) =>
+			b.kind === 'hunk'
+				? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [[l.kind, l.home.kind]]))
+				: []
+		);
+		expect(homes).toEqual([
+			['deleted', 'here'],
+			['added', 'here']
+		]);
+
+		// Ticking a.ts in the view marks its changes since, and not line 20, which was there before.
+		const marked = value(
+			await service.markReviewed(
+				id,
+				version(2),
+				{ kind: 'slice', group: { kind: 'uncategorised' }, path: path('a.ts') },
+				true,
+				'sections',
+				value(await service.load(id)).sorting,
+				view.units
+			)
+		);
+		expect(marked.units).toBe(2);
+		const reviewed = value(await service.load(id)).reviewed.files.get(path('a.ts'));
+		expect([...(reviewed?.old.intervals ?? [])]).toEqual([{ first: 25, last: 25 }]);
+		expect([...(reviewed?.new.intervals ?? [])]).toEqual([{ first: 25, last: 25 }]);
+		service.close();
+	});
+
+	it('has nothing to tick in a file put back as it was, and counts a rename since', async () => {
+		const { repo, service, id } = await branched();
+		await repo.git('checkout', '--quiet', 'main', '--', 'a.ts');
+		await repo.move('b.ts', 'renamed.ts');
+		await repo.write(
+			'renamed.ts',
+			lines(10, (i) => (i === 9 ? 'author 9' : undefined))
+		);
+		await repo.commit('Put back and rename');
+		value(await service.update(id));
+
+		const view = value(await service.sinceView(id, version(2), sinceVersion(1)));
+		expect(unitsOf(view.units)).toEqual([
+			['renamed.ts', [{ first: 9, last: 9 }], [{ first: 9, last: 9 }], true]
+		]);
+		const put = await service.readSincePart(
+			id,
+			version(2),
+			sinceVersion(1),
+			'sections',
+			{ kind: 'uncategorised' },
+			path('a.ts')
+		);
+		expect(put.ok ? 'read' : put.error.kind).toBe('FileNotChangedSince');
 		service.close();
 	});
 });

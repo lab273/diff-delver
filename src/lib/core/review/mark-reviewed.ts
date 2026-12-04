@@ -18,6 +18,7 @@ import { groupOf, type GroupKey, type ViewKind } from '../diff/slices.ts';
 import type { OrderStep } from '../order-step.tiny.ts';
 import { NO_STEPS, type StepLookup } from '../reports/reading-order.ts';
 import { assignedUnits, type AssignmentState } from '../diff/state.ts';
+import { fileUnitInSet, linesInSet, type UnitSet } from '../diff/unit-set.ts';
 import {
 	fileReviewedOf,
 	fileUnitReviewed,
@@ -132,6 +133,15 @@ function inStep(
 	return { old, new: now, file };
 }
 
+/** What of `covered` is in `within`. */
+function coveredWithin(covered: Covered, within: UnitSet, path: RepoPath): Covered {
+	return {
+		old: covered.old.intersect(linesInSet(within, path, 'old')),
+		new: covered.new.intersect(linesInSet(within, path, 'new')),
+		file: covered.file && fileUnitInSet(within, path)
+	};
+}
+
 function sizeOf(covered: Covered): UnitCount {
 	const lines = unitCountOf(covered.old.size + covered.new.size);
 	return covered.file ? addUnits(lines, ONE_UNIT) : lines;
@@ -162,7 +172,9 @@ export function markReviewed(
 	target: ReviewTarget,
 	reviewed: boolean,
 	view: ViewKind,
-	steps: StepLookup = NO_STEPS
+	steps: StepLookup = NO_STEPS,
+	/** Only these units, of those the target covers: the changes since a review (DESIGN 6.5). */
+	within?: UnitSet
 ): Result<Marked, MarkError> {
 	const coverage: { file: DiffFile; covered: Covered }[] = [];
 	switch (target.kind) {
@@ -195,7 +207,8 @@ export function markReviewed(
 	let units = NO_UNITS;
 	const files = new Map(marks.files);
 	const touched = new Set<RepoPath>();
-	for (const { file, covered } of coverage) {
+	for (const { file, covered: all } of coverage) {
+		const covered = within === undefined ? all : coveredWithin(all, within, file.file.path);
 		const size = sizeOf(covered);
 		if (size === 0) continue;
 		const path = file.file.path;
