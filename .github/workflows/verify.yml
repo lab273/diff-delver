@@ -74,6 +74,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # jj is not on GitHub's runners; the tests of the jj source need it.
+      - name: Install jj
+        run: scripts/ci-install-jj.sh
+
       - name: Find the Playwright version
         id: playwright
         # Assigned first, so a failure fails the step instead of giving an empty version.

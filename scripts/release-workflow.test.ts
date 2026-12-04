@@ -185,6 +185,24 @@ describe('the release workflow', () => {
 	});
 });
 
+describe('every workflow that runs pnpm verify', () => {
+	it('installs jj first, which the tests of the jj source need and GitHub does not have', async () => {
+		let verifying = 0;
+		for (const name of ['verify.yml', 'release.yml']) {
+			for (const [job, body] of jobs(code(await workflow(name)))) {
+				const all = steps(body);
+				const verify = all.findIndex((step) => /\bpnpm verify\b/.test(step));
+				if (verify === -1) continue;
+				verifying += 1;
+				const jj = all.findIndex((step) => /run: scripts\/ci-install-jj\.sh$/m.test(step));
+				expect(jj, `${name} ${job}`).toBeGreaterThan(-1);
+				expect(jj, `${name} ${job}`).toBeLessThan(verify);
+			}
+		}
+		expect(verifying).toBe(2);
+	});
+});
+
 describe('the package', () => {
 	it('stays private, with nothing that publishes it', async () => {
 		const manifest: unknown = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
