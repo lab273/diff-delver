@@ -37,7 +37,7 @@ import { parseHunkId, type HunkId } from '../hunk-id.tiny.ts';
 import { formatLineRange, formatLineRanges, lineRangesOf, type LineRange } from '../line-range.ts';
 import { RangeSet } from '../range-set.ts';
 import { itemIndexAt, type ItemIndex } from '../item-index.tiny.ts';
-import { resolveEscapedPath } from '../path-bytes.ts';
+import { agentPathReadings, choosePathReading } from '../path-bytes.ts';
 import { textForAgent, type TextForAgent } from '../text-for-agent.tiny.ts';
 import { addUnits, NO_UNITS, ONE_UNIT, unitCountOf, type UnitCount } from '../unit-count.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -130,6 +130,12 @@ export type AssignRejection =
 			readonly file: string;
 			/** Paths in the diff the agent may have meant. */
 			readonly similar: readonly RepoPath[];
+	  }
+	| {
+			/** A path that names more than one changed file, read one way and another. */
+			readonly kind: 'AmbiguousFile';
+			readonly file: string;
+			readonly paths: readonly RepoPath[];
 	  }
 	| {
 			/** Strings in `hunks` that are not hunk ids at all, such as `1` or `H2`. */
@@ -419,6 +425,7 @@ function withDiffContext(diff: Diff, rejection: AssignRejection): AssignRejectio
 			return rejection.similar.length > 0
 				? rejection
 				: { ...rejection, similar: similarPaths(diff, rejection.file) };
+		case 'AmbiguousFile':
 		case 'InvalidItem':
 		case 'UnknownHunk':
 		case 'NoChangedLines':
@@ -448,9 +455,13 @@ export function findDiffFile(diff: Diff, text: string): Result<DiffFile, AssignR
 	return findFile(diff, target.value.path);
 }
 
-/** The paths of a tree a `file` value may name, as `assign` reads it, most likely first. */
+/**
+ * The paths of a tree a `file` value may name, as `assign` reads it, the
+ * escaped form's reading first (`agentPathReadings`); a tool takes the one of
+ * them that is there (`choosePathReading`).
+ */
 export function pathsNamedBy(text: string): readonly RepoPath[] {
-	return pathsMeant(text);
+	return agentPathReadings(text);
 }
 
 /**
@@ -768,38 +779,19 @@ function linesOf(ranges: readonly LineRange[]): SideLines {
 const MAX_SIMILAR = 5;
 
 function findFile(diff: Diff, path: RepoPath): Result<DiffFile, AssignRejection> {
-	for (const candidate of pathsMeant(path)) {
-		const file = diff.byPath.get(candidate);
-		if (file !== undefined) return ok(file);
+	const choice = choosePathReading(agentPathReadings(path), (p) => diff.byPath.has(p));
+	switch (choice.kind) {
+		case 'found': {
+			const file = diff.byPath.get(choice.path);
+			if (file !== undefined) return ok(file);
+			break;
+		}
+		case 'several':
+			return err({ kind: 'AmbiguousFile', file: path, paths: choice.paths });
+		case 'none':
+			break;
 	}
 	return err({ kind: 'UnknownFile', file: path, similar: similarPaths(diff, path) });
-}
-
-/**
- * The paths a `file` value can stand for, in order: the path whose escaped form
- * it is (`resolveEscapedPath`), and the same for what a JSON string holds, when
- * the agent sent the quoted form from the agent text, quotes and all. The value
- * is never also taken literally when it is an escaped form, so `a\\xFF` names
- * the file whose name ends in the byte FF, never a file literally named so.
- */
-function pathsMeant(text: string): readonly RepoPath[] {
-	const meant: RepoPath[] = [];
-	const resolved = resolveEscapedPath(text);
-	if (resolved !== undefined) meant.push(resolved);
-	if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) {
-		const inner = jsonStringValue(text);
-		if (inner !== undefined) meant.push(...pathsMeant(inner));
-	}
-	return meant;
-}
-
-function jsonStringValue(text: string): string | undefined {
-	try {
-		const value: unknown = JSON.parse(text);
-		return typeof value === 'string' ? value : undefined;
-	} catch {
-		return undefined;
-	}
 }
 
 /** Paths the agent may have meant: a renamed file's new path, or the same file name elsewhere. */
@@ -923,6 +915,10 @@ export function describeRangesTakingNothing(report: RangesTakingNothing): TextFo
 	);
 }
 
+/** How to send a path that could be read two ways. */
+export const SEND_AS_WRITTEN =
+	'Send the path exactly as get_manifest and get_diff write it, quotes included when it is written as a JSON string.';
+
 /** What went wrong with an item and how to fix it, written for the agent. */
 export function describeRejection(rejection: AssignRejection): TextForAgent {
 	return textForAgent(rejectionText(rejection));
@@ -932,10 +928,14 @@ function rejectionText(rejection: AssignRejection): string {
 	switch (rejection.kind) {
 		case 'InvalidItem':
 			return INVALID_ITEM_MESSAGES[rejection.problem];
-		case 'UnknownFile':
+		case 'UnknownFile': {
+			const exactly = /["\\]/.test(rejection.file) ? ` ${SEND_AS_WRITTEN}` : '';
 			return rejection.similar.length > 0
-				? `${quoted(rejection.file)} is not a changed file in this diff. Did you mean ${rejection.similar.map(agentPath).join(' or ')}?`
-				: `${quoted(rejection.file)} is not a changed file in this diff. Use a path from get_manifest; a deleted file goes by its old path, any other file by its new path.`;
+				? `${quoted(rejection.file)} is not a changed file in this diff. Did you mean ${rejection.similar.map(agentPath).join(' or ')}?${exactly}`
+				: `${quoted(rejection.file)} is not a changed file in this diff. Use a path from get_manifest; a deleted file goes by its old path, any other file by its new path.${exactly}`;
+		}
+		case 'AmbiguousFile':
+			return `${quoted(rejection.file)} names more than one changed file, read one way and another: ${listed(rejection.paths.map(agentPath), ' and ')}. Nothing was done with it. ${SEND_AS_WRITTEN}`;
 		case 'MalformedHunkId': {
 			const bad = listed(rejection.hunks.map(quoted));
 			const what = rejection.hunks.length === 1 ? 'is not a hunk id' : 'are not hunk ids';

@@ -1,6 +1,9 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { agentPath } from './diff/agent-text.ts';
 import {
+	agentPathReadings,
+	choosePathReading,
 	decodePathBytes,
 	escapedRepoPath,
 	hasOddBytes,
@@ -9,6 +12,7 @@ import {
 	resolveEscapedPath
 } from './path-bytes.ts';
 import { parseRepoPath, type RepoPath } from './repo-path.tiny.ts';
+import { shownRepoPath } from './shown-path.tiny.ts';
 
 const bytes = (...parts: readonly (string | number)[]): Uint8Array =>
 	new Uint8Array(
@@ -175,6 +179,102 @@ describe('paths from bytes', () => {
 				if (valid !== undefined) expect(path).toBe(valid);
 			}),
 			{ numRuns: 1000 }
+		);
+	});
+});
+
+describe('the path an agent meant', () => {
+	const one = repoPath('a\\b');
+	const two = repoPath('a\\\\b');
+	const chosen = (text: string, there: readonly RepoPath[]) =>
+		choosePathReading(agentPathReadings(text), (p) => there.includes(p));
+
+	it('reads a path with no backslash and no quote one way, as itself', () => {
+		expect(agentPathReadings('src/app.ts')).toEqual([repoPath('src/app.ts')]);
+		expect(agentPathReadings('a b/ünï.txt')).toEqual([repoPath('a b/ünï.txt')]);
+		expect(agentPathReadings('../out')).toEqual([]);
+	});
+
+	it("reads the text between a JSON string's quotes both ways, and takes the one that is there", () => {
+		// a\b is shown to an agent as "a\\\\b"; between the quotes that is a\\\\b, which
+		// as an escaped form is a\\b, another path.
+		expect(agentPath(one)).toBe('"a\\\\\\\\b"');
+		const inner = 'a\\\\\\\\b';
+		expect(agentPathReadings(inner)).toEqual([two, one]);
+		expect(chosen(inner, [one])).toEqual({ kind: 'found', path: one });
+		expect(chosen(inner, [two])).toEqual({ kind: 'found', path: two });
+		expect(chosen(inner, [one, two])).toEqual({ kind: 'several', paths: [two, one] });
+		expect(chosen(inner, [])).toEqual({ kind: 'none', readings: [two, one] });
+		// Quoted, and as what the string holds, it is one path whichever are there.
+		expect(chosen('"a\\\\\\\\b"', [one, two])).toEqual({ kind: 'found', path: one });
+		expect(chosen('a\\\\b', [one, two])).toEqual({ kind: 'found', path: one });
+		expect(agentPathReadings('a\\\\b')).toEqual([one]);
+	});
+
+	it('tells a path in quotes from a path whose name has quotes', () => {
+		const plain = repoPath('x');
+		const quotes = repoPath('"x"');
+		expect(agentPath(quotes)).toBe('"\\"x\\""');
+		expect(chosen('"x"', [plain, quotes])).toEqual({ kind: 'several', paths: [quotes, plain] });
+		expect(chosen('"x"', [plain])).toEqual({ kind: 'found', path: plain });
+		expect(chosen('"\\"x\\""', [plain, quotes])).toEqual({ kind: 'found', path: quotes });
+		expect(chosen('\\"x\\"', [plain, quotes])).toEqual({ kind: 'found', path: quotes });
+	});
+
+	it('reads an escape both forms share one way, and one they read apart two ways', () => {
+		expect(agentPathReadings('a\\u200Bb')).toEqual([repoPath('a\u200Bb')]);
+		expect(agentPathReadings('a\\xFFb')).toEqual([pathOf(bytes('a', 0xff, 'b'))]);
+		expect(agentPathReadings('"a\\\\xFFb"')).toEqual([
+			repoPath('"a\\xFFb"'),
+			pathOf(bytes('a', 0xff, 'b'))
+		]);
+		// \u0041 is a visible A: no escape of the shown form, but one of JSON.
+		expect(agentPathReadings('a\\u0041b')).toEqual([repoPath('a\\u0041b'), repoPath('aAb')]);
+		expect(chosen('a\\u0041b', [repoPath('aAb')])).toEqual({
+			kind: 'found',
+			path: repoPath('aAb')
+		});
+	});
+
+	it('never takes another path than the one whose form an agent sent', () => {
+		const piece = fc.constantFrom(
+			'a',
+			'b',
+			'/',
+			' ',
+			'\\',
+			'"',
+			'x',
+			'F',
+			'u',
+			'0',
+			'\u200B',
+			'\uDCFF',
+			': '
+		);
+		const path = fc
+			.array(piece, { minLength: 1, maxLength: 8 })
+			.filter((pieces) => parseRepoPath(pieces.join('')).ok)
+			.map((pieces) => repoPath(pieces.join('')));
+		fc.assert(
+			fc.property(path, path, (meant, other) => {
+				const shown: string = agentPath(meant);
+				const value: unknown = shown.startsWith('"') ? JSON.parse(shown) : shown;
+				const forms = [
+					shown,
+					typeof value === 'string' ? value : shown,
+					shown.startsWith('"') ? shown.slice(1, -1) : shown,
+					escapedRepoPath(meant),
+					shownRepoPath(meant)
+				];
+				for (const form of forms) {
+					expect(agentPathReadings(form)).toContain(meant);
+					const choice = chosen(form, [meant, other]);
+					if (choice.kind === 'found') expect(choice.path).toBe(meant);
+					else expect(choice.kind).toBe('several');
+				}
+			}),
+			{ numRuns: 500 }
 		);
 	});
 });

@@ -17,7 +17,10 @@
  * character that cannot be seen written as an escape too (`shown-path.tiny.ts`),
  * and an agent as a JSON string with those characters as `\uHHHH`
  * (`agentPath`). `resolveEscapedPath` reads the escaped form back, the shown
- * form too, and `assign` and every other tool that takes a path accept both.
+ * form too. A path an agent sends may be any of those or the JSON string, with
+ * or without its quotes, which can read as different paths: `agentPathReadings`
+ * gives each reading and `choosePathReading` the one path meant, or why there is
+ * none, and every tool that takes a path goes through both.
  */
 import { readCharacterEscape } from './hidden-characters.ts';
 import { decodePathBytes, encodePathText, ESCAPE_BASE, hasOddBytes } from './path-codec.ts';
@@ -85,6 +88,69 @@ function readEscapes(text: string): string | undefined {
 		}
 	}
 	return out;
+}
+
+/**
+ * Every path a path an agent sent may stand for, each once, the first being
+ * what `resolveEscapedPath` reads. An agent is shown a path with a backslash
+ * or a quote only as a JSON string (`agentPath`), so it may send that string
+ * quoted, what the string holds, or the text between its quotes without them;
+ * the last two can name different paths, as `a\\\\b` names `a\\b` read as
+ * the escaped form and `a\b` read as the text of a JSON string. So:
+ *
+ * - the text as an escaped or shown form, or as a plain path;
+ * - text in quotes, read as a JSON string, then as an escaped form;
+ * - text with a backslash, read as what a JSON string with those characters
+ *   between its quotes holds, then as an escaped form.
+ *
+ * Text with no backslash and no quote has one reading, itself.
+ */
+export function agentPathReadings(text: string): readonly RepoPath[] {
+	const first = resolveEscapedPath(text);
+	if (!text.includes('\\') && !text.includes('"')) return first === undefined ? [] : [first];
+	const readings = new Set<RepoPath>();
+	if (first !== undefined) readings.add(first);
+	const asJson = (json: string): void => {
+		const value = jsonStringValue(json);
+		const path = value === undefined ? undefined : resolveEscapedPath(value);
+		if (path !== undefined) readings.add(path);
+	};
+	if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) asJson(text);
+	if (text.includes('\\')) asJson(`"${text}"`);
+	return [...readings];
+}
+
+function jsonStringValue(text: string): string | undefined {
+	try {
+		const value: unknown = JSON.parse(text);
+		return typeof value === 'string' ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Which of a path's readings (`agentPathReadings`) the agent meant, or why none. */
+export type PathReadingChoice =
+	| { readonly kind: 'found'; readonly path: RepoPath }
+	/** No reading names a path that is there; `readings` are all of them. */
+	| { readonly kind: 'none'; readonly readings: readonly RepoPath[] }
+	/** More than one reading names a path that is there. */
+	| { readonly kind: 'several'; readonly paths: readonly RepoPath[] };
+
+/**
+ * The one reading of a path that names a path that is there, so a tool never
+ * acts on another file than the one meant: a text with one reading is taken
+ * as it is when it is there, and one with several only when exactly one of
+ * them is there. `exists` is asked about each reading, in order.
+ */
+export function choosePathReading(
+	readings: readonly RepoPath[],
+	exists: (path: RepoPath) => boolean
+): PathReadingChoice {
+	const there = readings.filter(exists);
+	const [path] = there;
+	if (path === undefined) return { kind: 'none', readings };
+	return there.length === 1 ? { kind: 'found', path } : { kind: 'several', paths: there };
 }
 
 /** Text that is not a path as `escapedRepoPath` writes one. */

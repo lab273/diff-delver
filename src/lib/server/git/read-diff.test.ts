@@ -171,9 +171,16 @@ describe('readDiff', () => {
 		]);
 		const diff = makeDiff(files);
 		if (!diff.ok) throw new Error('makeDiff failed');
+		// Sent as it is, `caf\\xE9.txt` is the literal file's escaped form and also
+		// the text between the quotes of the other's JSON string: refused, never
+		// guessed. Quoted, as the agent is shown it, it names the literal file.
+		const ambiguous = assign(diff.value, initialState(diff.value), [
+			{ file: 'caf\\\\xE9.txt', section: 'literal' }
+		]);
+		expect(ambiguous.rejected.map((r) => r.rejection.kind)).toEqual(['AmbiguousFile']);
 		const outcome = assign(diff.value, initialState(diff.value), [
 			{ file: 'caf\\xE9.txt', section: 'odd' },
-			{ file: 'caf\\\\xE9.txt', section: 'literal' }
+			{ file: '"caf\\\\\\\\xE9.txt"', section: 'literal' }
 		]);
 		expect(outcome.rejected).toEqual([]);
 		const bucketOf = (path: RepoPath): string => {

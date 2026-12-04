@@ -80,6 +80,7 @@ import {
 	describeRejection,
 	findDiffFile,
 	pathsNamedBy,
+	SEND_AS_WRITTEN,
 	type AssignRejection
 } from '#lib/core/diff/assign.ts';
 import { coverage } from '#lib/core/diff/coverage.ts';
@@ -90,6 +91,7 @@ import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts'
 import { unitSetSize } from '#lib/core/diff/unit-set.ts';
 import { parseReportId, type ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
+import { choosePathReading } from '#lib/core/path-bytes.ts';
 import { visibleText } from '#lib/core/hidden-characters.ts';
 import { jsonQuoted } from '#lib/core/json-quoted.ts';
 import { MAX_REFERENCES, MAX_SECTIONS } from '#lib/core/reports/section-requests.ts';
@@ -231,7 +233,7 @@ const cursorField = z
 	);
 
 const PATHS_EXPLAINED =
-	'Paths are as get_manifest writes them, relative to the repository root, such as "src/auth/session.ts". A path written there as a JSON string (because it holds odd characters, shown as \\xHH) is sent as what that string holds.';
+	'Paths are as get_manifest writes them, relative to the repository root, such as "src/auth/session.ts". A path written there as a JSON string (because it holds odd characters, shown as \\xHH) is sent as written there, quotes included, or as what that string holds; never as the text between its quotes without them.';
 
 const LINES_EXPLAINED =
 	'"lines" names change lines by the labels get_diff gives them: "+40..+62" is added lines 40 to 62 of the new file, "-38..-45" deleted lines 38 to 45 of the old file, "+40" one line; join ranges with commas: "+40..+62,-38..-45". A range takes only the changed lines inside it, so it may span unchanged ones. "file" names the change to the file itself (a rename, a mode change, or a change with no lines, such as a binary file): "lines": "file" or "file,+3..+9".';
@@ -697,7 +699,7 @@ function selectFiles(
 				chosen.add(exact.value);
 				continue;
 			}
-			if (!/[*?[{]/.test(entry)) {
+			if (exact.error.kind === 'AmbiguousFile' || !/[*?[{]/.test(entry)) {
 				problems.push(exact.error);
 				continue;
 			}
@@ -714,7 +716,7 @@ function selectFiles(
 		if (problems.length > 0) {
 			return err(
 				[
-					`Nothing was read: ${counted(problems.length, 'entry', 'entries')} of "files" ${problems.length === 1 ? 'names' : 'name'} no changed file.`,
+					`Nothing was read: ${counted(problems.length, 'entry', 'entries')} of "files" ${problems.length === 1 ? 'names' : 'name'} no ${problems.some((p) => p.kind === 'AmbiguousFile') ? 'single ' : ''}changed file.`,
 					...problems.slice(0, MAX_REFUSALS).map((p) => `- ${describeRejection(p)}`),
 					...(problems.length > MAX_REFUSALS
 						? [`- and ${String(problems.length - MAX_REFUSALS)} more.`]
@@ -779,39 +781,76 @@ const getFile = tool({
 		}
 		const snapshot = page.value.snapshot;
 		const heading = headingOf(page.value);
-		for (const path of candidates) {
-			const read = await readSnapshotLinesWithin(
+		const meant = await readMeantPath(input.path, candidates, (path) =>
+			readSnapshotLinesWithin(
 				snapshot,
 				side,
 				path,
 				range.value.first,
 				range.value.last,
 				MAX_FILE_BYTES
+			)
+		);
+		if (!meant.ok) {
+			return err(
+				meant.error === undefined
+					? await notFound(page.value, side, primary)
+					: `${headingLine(heading)}\n${meant.error}`
 			);
-			if (read.ok) {
-				return ok(
-					renderFileLines({
-						heading,
-						path,
-						side,
-						lines: read.value.lines,
-						lineCount: read.value.lineCount
-					})
-				);
-			}
-			if (read.error.kind === 'PathNotFound') continue;
-			if (read.error.kind === 'PathIsDirectory')
-				return ok(await folderListing(page.value, side, path));
-			if (read.error.kind === 'FileTooLarge') {
-				return err(
-					`${headingLine(heading)}\n${agentPath(path)} is ${bytesInWords(read.error.size)} on ${sideInWords(side)}, larger than the ${bytesInWords(read.error.limit)} get_file reads, so none of it was read. get_diff shows its changed lines with the unchanged lines around them.`
-				);
-			}
-			return err(`${headingLine(heading)}\n${unreadable(path, read.error)}`);
 		}
-		return err(await notFound(page.value, side, primary));
+		const { path, read } = meant.value;
+		if (read.ok) {
+			return ok(
+				renderFileLines({
+					heading,
+					path,
+					side,
+					lines: read.value.lines,
+					lineCount: read.value.lineCount
+				})
+			);
+		}
+		if (read.error.kind === 'PathIsDirectory')
+			return ok(await folderListing(page.value, side, path));
+		if (read.error.kind === 'FileTooLarge') {
+			return err(
+				`${headingLine(heading)}\n${agentPath(path)} is ${bytesInWords(read.error.size)} on ${sideInWords(side)}, larger than the ${bytesInWords(read.error.limit)} get_file reads, so none of it was read. get_diff shows its changed lines with the unchanged lines around them.`
+			);
+		}
+		return err(`${headingLine(heading)}\n${unreadable(path, read.error)}`);
 	}
 });
+
+/**
+ * Reads the path an agent sent through each of its readings (`pathsNamedBy`)
+ * and gives the read of the one reading that is there, so another file than
+ * the one meant is never read (`choosePathReading`). Refused with what to send
+ * instead when more than one is there, and with undefined when none is.
+ */
+async function readMeantPath<T, E extends { readonly kind: string }>(
+	text: string,
+	readings: readonly RepoPath[],
+	read: (path: RepoPath) => Promise<Result<T, E>>
+): Promise<Result<{ path: RepoPath; read: Result<T, E> }, string | undefined>> {
+	const reads = new Map<RepoPath, Result<T, E>>();
+	for (const path of readings) {
+		const result = await read(path);
+		if (result.ok || result.error.kind !== 'PathNotFound') reads.set(path, result);
+	}
+	const choice = choosePathReading(readings, (path) => reads.has(path));
+	switch (choice.kind) {
+		case 'found': {
+			const found = reads.get(choice.path);
+			return found === undefined ? err(undefined) : ok({ path: choice.path, read: found });
+		}
+		case 'several':
+			return err(
+				`${quotedAgentText(text, 120)} names more than one file of the repository, read one way and another: ${choice.paths.map(agentPath).join(' and ')}. Nothing was read. ${SEND_AS_WRITTEN}`
+			);
+		case 'none':
+			return err(undefined);
+	}
+}
 
 function linesWanted(
 	text: string | undefined,
@@ -1539,41 +1578,37 @@ async function excerptOf(
 	}
 	const shownLast = parseLineNumber(Math.min(last, first + MAX_EXCERPT_LINES - 1));
 	if (!shownLast.ok) return err('"lines" must run from a line to a later one.');
-	for (const path of candidates) {
-		const read = await readSnapshotLinesWithin(
-			page.snapshot,
-			side,
-			path,
-			first,
-			shownLast.value,
-			MAX_FILE_BYTES
+	const meant = await readMeantPath(reference.file, candidates, (path) =>
+		readSnapshotLinesWithin(page.snapshot, side, path, first, shownLast.value, MAX_FILE_BYTES)
+	);
+	if (!meant.ok) {
+		return err(
+			meant.error ??
+				`${quotedAgentText(reference.file, 120)} is not in the repository on ${sideInWords(side)}. Check the path, or the side.`
 		);
-		if (!read.ok) {
-			if (read.error.kind === 'PathNotFound') continue;
-			if (read.error.kind === 'FileTooLarge') {
-				return err(
-					`${agentPath(path)} is larger than the ${bytesInWords(read.error.limit)} diff delver reads.`
-				);
-			}
-			return err(unreadable(path, read.error));
-		}
-		if (read.value.lines.length === 0) {
+	}
+	const { path, read } = meant.value;
+	if (!read.ok) {
+		if (read.error.kind === 'FileTooLarge') {
 			return err(
-				`${agentPath(path)} has ${counted(read.value.lineCount, 'line', 'lines')} on ${sideInWords(side)}, so line ${String(first)} is not there.`
+				`${agentPath(path)} is larger than the ${bytesInWords(read.error.limit)} diff delver reads.`
 			);
 		}
-		const end = parseLineNumber(Math.min(last, read.value.lineCount));
-		return ok({
-			path,
-			side,
-			first,
-			last: end.ok ? end.value : first,
-			lines: read.value.lines.map((l) => l.text)
-		});
+		return err(unreadable(path, read.error));
 	}
-	return err(
-		`${quotedAgentText(reference.file, 120)} is not in the repository on ${sideInWords(side)}. Check the path, or the side.`
-	);
+	if (read.value.lines.length === 0) {
+		return err(
+			`${agentPath(path)} has ${counted(read.value.lineCount, 'line', 'lines')} on ${sideInWords(side)}, so line ${String(first)} is not there.`
+		);
+	}
+	const end = parseLineNumber(Math.min(last, read.value.lineCount));
+	return ok({
+		path,
+		side,
+		first,
+		last: end.ok ? end.value : first,
+		lines: read.value.lines.map((l) => l.text)
+	});
 }
 
 // --- get_review ----------------------------------------------------------------

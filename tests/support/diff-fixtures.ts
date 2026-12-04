@@ -145,6 +145,20 @@ export const oddPathBytes: Fixture = defineFixture('odd-path-bytes', async (repo
 });
 
 /**
+ * Paths with backslashes, uncommitted, where reading what an agent sends the
+ * wrong way names another real file: `a\b.txt` is shown to an agent as
+ * `"a\\\\b.txt"`, whose text between the quotes is the escaped form of
+ * `a\\b.txt`, here too. `only\one.txt` has no such neighbour.
+ */
+export const backslashPaths: Fixture = defineFixture('backslash-paths', async (repo) => {
+	await repo.write('README.md', '# Backslashes\n');
+	await repo.commit('base', 'base');
+	await repo.write('a\\b.txt', 'one backslash\n');
+	await repo.write('a\\\\b.txt', 'two backslashes\n');
+	await repo.write('only\\one.txt', 'alone\n');
+});
+
+/**
  * Every fixture that `scripts/capture-diff-fixtures.ts` records. `oddPathBytes` is
  * not among them: core tests load recorded output as text, which cannot hold its
  * bytes, so it is read from the real repository instead.
