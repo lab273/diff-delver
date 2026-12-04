@@ -4,7 +4,7 @@ import { test } from '../support/journey.ts';
 // in each way, by keyboard: side by side, with each side's size; with a slider
 // moved by the arrow keys; in onion skin; and by the pixels that changed, with
 // how many. An image whose size changed, said in words; an SVG, as a picture
-// and as its text; an added and a deleted image, each with its one side.
+// and as its text, and its pixels compared as drawn; an added and a deleted image, each with its one side.
 // Images are one change each, ticked like any file. The way chosen is
 // remembered when the page is opened again. Snapshot images beside
 // their tests are still to come.
@@ -91,6 +91,27 @@ test.describe('J13 Visual changes', () => {
 				.byText('<circle cx="16" cy="16" r="9" fill="#27ae60"/>', { exact: false })
 		);
 		await journey.step('An SVG as a picture and as text');
+
+		// An SVG's pixels are compared as the page draws it, crisp at six times
+		// its size, not at its own 32 × 32, and the count says so.
+		for (let n = 0; n < 3; n += 1) await journey.press('i');
+		await journey.expectState(journey.within(logo).byRole('button', { name: 'Pixel difference' }), {
+			pressed: true
+		});
+		await journey.expectVisible(
+			journey
+				.within(logo)
+				.byRole('img', { name: 'The pixels that changed in assets/logo.svg, in magenta' })
+		);
+		await journey.expectText(
+			logo,
+			'9,354 of 36,864 pixels changed, compared at 6 times their size, shown in magenta'
+		);
+		await journey.step('An SVG compared pixel by pixel');
+		await journey.press('i');
+		await journey.expectState(journey.within(logo).byRole('button', { name: 'Side by side' }), {
+			pressed: true
+		});
 
 		// An added image has its one side, as does a deleted one; each is ticked like any file.
 		await journey.press('j');

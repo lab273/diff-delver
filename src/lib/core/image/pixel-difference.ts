@@ -8,6 +8,13 @@
  * image, its colours taken most of the way to white so it reads as a pale
  * ground on a light background; what neither image covers, when their sizes
  * differ, is left clear.
+ *
+ * Raster images are compared at their own size, since their pixels, drawn
+ * larger, are what the page shows of them. An SVG has no pixels of its own:
+ * the browser draws it crisp at whatever size it is shown. When either side
+ * is one, both are compared as the page draws them (`comparedScale`), so the
+ * picture is as crisp as the images it sits among, and the count is of the
+ * pixels so drawn.
  */
 import { pixelCountOf, type PixelCount } from '../pixel-count.tiny.ts';
 import { spanOf, type Dimensions } from './image-words.ts';
@@ -44,6 +51,35 @@ export const MAX_COMPARED_PIXELS = 4096 * 4096;
 export function comparable(before: Dimensions, after: Dimensions): boolean {
 	const span = spanOf(before, after);
 	return span.width * span.height <= MAX_COMPARED_PIXELS;
+}
+
+/**
+ * How many times their own size two images are compared at: 1 for raster
+ * images, whatever their format, and, when either is an SVG (`vector`), as the
+ * page draws them, `drawn` times their size on a screen with `pixelRatio` of
+ * its pixels to each of the page's, rounded to hundredths so its words stay
+ * short; never less than 1, and 1 again when that would compare more than
+ * `MAX_COMPARED_PIXELS`.
+ */
+export function comparedScale(
+	before: Dimensions,
+	after: Dimensions,
+	vector: boolean,
+	drawn: number,
+	pixelRatio: number
+): number {
+	if (!vector) return 1;
+	const asDrawn = Math.max(1, Math.round(drawn * pixelRatio * 100) / 100);
+	if (!Number.isFinite(asDrawn)) return 1;
+	return comparable(scaledBy(before, asDrawn), scaledBy(after, asDrawn)) ? asDrawn : 1;
+}
+
+/** An image's size when drawn `factor` times as large, in whole pixels. */
+export function scaledBy(size: Dimensions, factor: number): Dimensions {
+	return {
+		width: pixelCountOf(Math.round(size.width * factor)),
+		height: pixelCountOf(Math.round(size.height * factor))
+	};
 }
 
 /** Where pixel (x, y) starts in an image's data, or -1 when the image does not cover it. */

@@ -38,6 +38,16 @@ export function describeDimensions(d: Dimensions): string {
 	return `${formatCount(d.width)} × ${formatCount(d.height)} ${unit}`;
 }
 
+/**
+ * What the count of pixels changed says when the images were compared larger
+ * than their own size, as an SVG is: "compared at 6 times their size"; none
+ * at their own size.
+ */
+export function describeComparedScale(factor: number): string | undefined {
+	if (factor === 1) return undefined;
+	return `compared at ${String(Math.round(factor * 100) / 100)} times their size`;
+}
+
 /** Whether two images differ in width or height. */
 export function sameDimensions(a: Dimensions, b: Dimensions): boolean {
 	return a.width === b.width && a.height === b.height;

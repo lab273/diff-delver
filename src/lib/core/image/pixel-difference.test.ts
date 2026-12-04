@@ -4,8 +4,10 @@ import { pixelCountOf } from '../pixel-count.tiny.ts';
 import {
 	CHANGED_COLOUR,
 	comparable,
+	comparedScale,
 	MAX_COMPARED_PIXELS,
 	pixelDifference,
+	scaledBy,
 	type Pixels
 } from './pixel-difference.ts';
 
@@ -97,5 +99,22 @@ describe('pixel difference', () => {
 		expect(comparable(size(4096, 4096), size(10, 10))).toBe(true);
 		expect(comparable(size(4097, 10), size(10, 4096))).toBe(false);
 		expect(MAX_COMPARED_PIXELS).toBe(4096 * 4096);
+	});
+
+	it('compares raster images at their own size, and an SVG as the page draws it', () => {
+		const size = (w: number, h: number) => ({ width: pixelCountOf(w), height: pixelCountOf(h) });
+		const logo = size(32, 32);
+		expect(comparedScale(logo, logo, false, 6, 2)).toBe(1);
+		expect(comparedScale(logo, logo, true, 6, 1)).toBe(6);
+		expect(comparedScale(logo, logo, true, 6, 2)).toBe(12);
+		// A zoomed page's ratio is rounded to hundredths, and never below the image's own size.
+		expect(comparedScale(logo, logo, true, 1, 1.100000023841858)).toBe(1.1);
+		expect(comparedScale(logo, logo, true, 1, 0.5)).toBe(1);
+		// Drawn larger it would compare too many pixels, so it is compared at its own size.
+		const large = size(3000, 3000);
+		expect(comparable(large, large)).toBe(true);
+		expect(comparedScale(large, large, true, 1, 2)).toBe(1);
+		expect(scaledBy(size(40, 16), 1.25)).toEqual(size(50, 20));
+		expect(scaledBy(size(3, 3), 1.5)).toEqual(size(5, 5));
 	});
 });

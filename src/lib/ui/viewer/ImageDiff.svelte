@@ -7,8 +7,12 @@
 	show more of either; onion skin, the image after over the one before, as
 	see-through as the reviewer likes; or pixel difference, the pixels that
 	changed in magenta over a faded copy of the image after, worked out in the
-	page by the rule in `core/image/pixel-difference.ts`, with how many changed.
-	Images of different
+	page by the rule in `core/image/pixel-difference.ts`, with how many changed:
+	raster images at their own size, their pixels drawn larger as the other ways
+	draw them, and, when either side is an SVG, both as the page draws them, at
+	the screen's own resolution, so the picture is as crisp as the SVG is in the
+	other ways, and the count says how many times their size they were compared
+	at. Images of different
 	sizes are lined up at the top left, and the page says so. A side whose
 	header gave its size in pixels is given its place at that size before its
 	picture arrives, so nothing below it moves as it loads; one whose header
@@ -27,6 +31,7 @@
 		type CompareMode
 	} from '#lib/core/image/compare-modes.ts';
 	import {
+		describeComparedScale,
 		describeDimensions,
 		describeNotImage,
 		describeTooLarge,
@@ -38,8 +43,10 @@
 	import { MAX_IMAGE_SIZE, formatName } from '#lib/core/image/image-format.ts';
 	import {
 		comparable,
+		comparedScale,
 		MAX_COMPARED_PIXELS,
 		pixelDifference,
+		scaledBy,
 		type PixelDifference,
 		type Pixels
 	} from '#lib/core/image/pixel-difference.ts';
@@ -122,6 +129,20 @@
 		})
 	);
 
+	function isSvg(side: Side): boolean {
+		const shown = image[side];
+		return shown?.kind === 'image' && shown.format === 'svg';
+	}
+	/** Whether either side is an SVG, which the browser draws crisp at any size, so its pixels are compared as drawn. */
+	const vector = $derived(isSvg('old') || isSvg('new'));
+
+	/**
+	 * How many of the screen's pixels the page has to each of its own, which
+	 * an SVG's pixel difference is drawn at. An image is drawn only once its
+	 * part's lines are fetched, in the browser, never by the server.
+	 */
+	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
+
 	/** Whether the two sides can be compared other than side by side: both are pictures the browser reads. */
 	const comparing = $derived(
 		image.old?.kind === 'image' && image.new?.kind === 'image' && !failed.old && !failed.new
@@ -179,7 +200,15 @@
 	/** What comparing the pixels found, while the reviewer compares them. */
 	type Difference =
 		| { readonly kind: 'working' }
-		| { readonly kind: 'found'; readonly found: PixelDifference; readonly painted: boolean }
+		| {
+				readonly kind: 'found';
+				readonly found: PixelDifference;
+				/** The images' size together, as their own pixels, which the picture is drawn at as the other ways draw them. */
+				readonly span: Dimensions;
+				/** How many times their own size they were compared at (`comparedScale`). */
+				readonly factor: number;
+				readonly painted: boolean;
+		  }
 		| { readonly kind: 'too-large'; readonly span: Dimensions }
 		| { readonly kind: 'failed'; readonly why: CompareFailure };
 	/**
@@ -235,18 +264,24 @@
 		};
 	}
 
-	/** A picture's pixels, as a canvas draws them; this may throw, as when the browser has not the memory. */
-	function pixelsOf(picture: HTMLImageElement): Pixels | undefined {
+	/**
+	 * A picture's pixels, as a canvas draws them at a size, its pixels squares
+	 * when `blocky`, as a raster image drawn larger is shown, and an SVG drawn
+	 * crisp at that size; this may throw, as when the browser has not the memory.
+	 */
+	function pixelsOf(
+		picture: HTMLImageElement,
+		size: Dimensions,
+		blocky: boolean
+	): Pixels | undefined {
 		const canvas = document.createElement('canvas');
-		canvas.width = picture.naturalWidth;
-		canvas.height = picture.naturalHeight;
+		canvas.width = size.width;
+		canvas.height = size.height;
 		const context = canvas.getContext('2d', { willReadFrequently: true });
 		if (context === null) return undefined;
-		context.drawImage(picture, 0, 0);
-		return {
-			...sizeOf(picture),
-			data: context.getImageData(0, 0, canvas.width, canvas.height).data
-		};
+		context.imageSmoothingEnabled = !blocky;
+		context.drawImage(picture, 0, 0, size.width, size.height);
+		return { ...size, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
 	}
 
 	// The pixels are compared each time the reviewer asks for it, from the two
@@ -276,18 +311,28 @@
 	function compared(a: HTMLImageElement | undefined, b: HTMLImageElement | undefined): Difference {
 		if (a === undefined || b === undefined) return { kind: 'failed', why: 'unreadable' };
 		if (!hasSize(a) || !hasSize(b)) return { kind: 'failed', why: 'no-size' };
-		loadedSizes.old ??= sizeOf(a);
-		loadedSizes.new ??= sizeOf(b);
-		if (!comparable(sizeOf(a), sizeOf(b))) {
-			return { kind: 'too-large', span: spanOf(sizeOf(a), sizeOf(b)) };
+		const [own, ownAfter] = [sizeOf(a), sizeOf(b)];
+		loadedSizes.old ??= own;
+		loadedSizes.new ??= ownAfter;
+		const drawn = drawnScale([own, ownAfter]);
+		const factor = comparedScale(own, ownAfter, vector, drawn, pixelRatio);
+		const [sizeBefore, sizeAfter] = [scaledBy(own, factor), scaledBy(ownAfter, factor)];
+		if (!comparable(sizeBefore, sizeAfter)) {
+			return { kind: 'too-large', span: spanOf(own, ownAfter) };
 		}
 		try {
-			const pixelsBefore = pixelsOf(a);
-			const pixelsAfter = pixelsOf(b);
+			const pixelsBefore = pixelsOf(a, sizeBefore, drawn > 1 && !isSvg('old'));
+			const pixelsAfter = pixelsOf(b, sizeAfter, drawn > 1 && !isSvg('new'));
 			if (pixelsBefore === undefined || pixelsAfter === undefined) {
 				return { kind: 'failed', why: 'not-drawn' };
 			}
-			return { kind: 'found', found: pixelDifference(pixelsBefore, pixelsAfter), painted: false };
+			return {
+				kind: 'found',
+				found: pixelDifference(pixelsBefore, pixelsAfter),
+				span: spanOf(own, ownAfter),
+				factor,
+				painted: false
+			};
 		} catch {
 			return { kind: 'failed', why: 'not-drawn' };
 		}
@@ -295,21 +340,27 @@
 
 	/**
 	 * The place the comparison's picture will take, held while the pixels are
-	 * compared so nothing below moves when it is drawn: known only when both
-	 * sides' sizes are, and only when they are small enough to compare, since
-	 * images too large end in words. A comparison that fails ends in words too,
-	 * and the place goes with it.
+	 * compared so nothing below moves when it is drawn, with how many times
+	 * their size they will be compared at and so how many pixels: known only
+	 * when both sides' sizes are, and only when they are small enough to
+	 * compare, since images too large end in words. A comparison that fails
+	 * ends in words too, and the place goes with it.
 	 */
-	const reserved = $derived(
-		sizes.old !== undefined &&
-			sizes.new !== undefined &&
-			span !== undefined &&
-			span.width > 0 &&
-			span.height > 0 &&
-			comparable(sizes.old, sizes.new)
-			? span
-			: undefined
-	);
+	const reserved = $derived.by(() => {
+		if (sizes.old === undefined || sizes.new === undefined || span === undefined) return undefined;
+		if (span.width === 0 || span.height === 0) return undefined;
+		const factor = comparedScale(sizes.old, sizes.new, vector, scale, pixelRatio);
+		const [before, after] = [scaledBy(sizes.old, factor), scaledBy(sizes.new, factor)];
+		if (!comparable(before, after)) return undefined;
+		const compared = spanOf(before, after);
+		return { span, factor, area: compared.width * compared.height };
+	});
+
+	/** ", compared at 6 times their size", after the count, or nothing at the images' own size. */
+	function comparedAt(factor: number): string {
+		const words = describeComparedScale(factor);
+		return words === undefined ? '' : `, ${words}`;
+	}
 
 	/** What the page says when the pixels could not be compared. */
 	function failureText(why: CompareFailure): string {
@@ -388,12 +439,12 @@
 	}
 </script>
 
-{#snippet heldCount(area: number)}
+{#snippet heldCount(area: number, factor: number)}
 	<!-- The longest words the count can end with, unseen, so the line has its
 	final height while the pixels are compared, however it wraps. -->
 	<span class="line held" aria-hidden="true">
-		<strong>{formatCount(area)} of {formatCount(area)} pixels changed</strong>, shown in magenta
-		over a faded copy of the image after.
+		<strong>{formatCount(area)} of {formatCount(area)} pixels changed</strong>{comparedAt(factor)},
+		shown in magenta over a faded copy of the image after.
 		{#if mayBeAnimated}
 			If an image is animated, only its first frame is compared.
 		{/if}
@@ -591,20 +642,25 @@
 					{:else}
 						<strong>
 							{formatCount(found.changed)} of {formatCount(found.compared)} pixels changed
-						</strong>, shown in magenta over a faded copy of the image after.
+						</strong>{comparedAt(difference.factor)}, shown in magenta over a faded copy of the
+						image after.
 					{/if}
 					{#if mayBeAnimated}
 						If an image is animated, only its first frame is compared.
 					{/if}
 				</span>
-				{@render heldCount(found.width * found.height)}
+				{@render heldCount(found.width * found.height, difference.factor)}
 			</p>
 			<div
 				class="frame light-ground"
 				role="img"
 				aria-label="The pixels that changed in {name}, in magenta"
 			>
-				<canvas use:paint={found} class:enlarged={scale > 1} style:width={drawnWidth(found.width)}
+				<canvas
+					use:paint={found}
+					class:enlarged={difference.factor === 1 && scale > 1}
+					style:width={drawnWidth(difference.span.width)}
+					style:aspect-ratio="{difference.span.width} / {difference.span.height}"
 				></canvas>
 			</div>
 		{:else if difference.kind === 'too-large'}
@@ -618,13 +674,13 @@
 		{:else if reserved !== undefined}
 			<p class="count">
 				<span class="line muted">Comparing the pixels…</span>
-				{@render heldCount(reserved.width * reserved.height)}
+				{@render heldCount(reserved.area, reserved.factor)}
 			</p>
 			<div class="frame light-ground" aria-hidden="true">
 				<div
 					class="reserved"
-					style:width={drawnWidth(reserved.width)}
-					style:aspect-ratio="{reserved.width} / {reserved.height}"
+					style:width={drawnWidth(reserved.span.width)}
+					style:aspect-ratio="{reserved.span.width} / {reserved.span.height}"
 				></div>
 			</div>
 		{:else}

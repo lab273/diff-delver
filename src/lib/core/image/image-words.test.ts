@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pixelCountOf } from '../pixel-count.tiny.ts';
 import { parseByteSize } from '../byte-size.tiny.ts';
 import {
+	describeComparedScale,
 	describeDimensions,
 	describeNotImage,
 	describeTooLarge,
@@ -40,6 +41,12 @@ describe('images in words', () => {
 		expect(describeNotImage('binary', bytes(140))).toBe('Not an image: binary file, 140 bytes');
 		expect(describeNotImage('text', bytes(2048))).toBe('Not an image: text file, 2 KB');
 		expect(describeNotImage('link', bytes(12))).toBe('Not an image: a symbolic link');
+	});
+
+	it('says when the pixels were compared larger than the images’ own size', () => {
+		expect(describeComparedScale(1)).toBeUndefined();
+		expect(describeComparedScale(6)).toBe('compared at 6 times their size');
+		expect(describeComparedScale(1.1)).toBe('compared at 1.1 times their size');
 	});
 
 	it('says how much too large an image is in words that never read the same as the largest', () => {

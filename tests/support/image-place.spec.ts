@@ -66,46 +66,85 @@ test('a changed image keeps its place while its pictures load', async ({ page })
 // at the size both sides' headers gave, and the line above it the height its
 // words will take, so nothing below it moves when it is drawn, on a phone too,
 // where those words wrap. The pictures' requests are held until the place has
-// been measured.
-for (const width of [1280, 390]) {
-	test(`the pixel difference keeps its place while the pixels are compared, ${width} wide`, async ({
-		page
-	}) => {
-		const world = await makeJourneyWorld();
-		try {
-			await page.setViewportSize({ width, height: 800 });
-			const repo = await world.repository('images');
-			const release = Promise.withResolvers<undefined>();
-			await page.route('**/api/diffs/*/image?*', async (route) => {
-				await release.promise;
-				await route.continue();
-			});
-			await page.goto((await world.command([], repo)).address);
-			await expect(page.locator('html[data-ready]')).toHaveCount(1);
+// been measured. A PNG's pixels are compared at its own size and drawn larger;
+// an SVG's as the page draws it, at the screen's resolution, so its canvas has
+// as many pixels as the screen shows of it, and the count says how many times
+// its size it was compared at.
+const comparisons = [
+	{
+		path: 'assets/badge.png',
+		below: 'assets/banner.png',
+		ratio: 1,
+		canvas: 48,
+		count: '170 of 1,536 pixels changed, shown in magenta'
+	},
+	{
+		path: 'assets/logo.svg',
+		below: 'assets/new-icon.png',
+		ratio: 1,
+		canvas: 192,
+		count: '9,354 of 36,864 pixels changed, compared at 6 times their size, shown in magenta'
+	},
+	{
+		path: 'assets/logo.svg',
+		below: 'assets/new-icon.png',
+		ratio: 2,
+		canvas: 384,
+		count: 'of 147,456 pixels changed, compared at 12 times their size, shown in magenta'
+	}
+] as const;
 
-			const badge = page.getByRole('article', { name: 'assets/badge.png' });
-			const below = page.getByRole('article', { name: 'assets/banner.png' });
-			await badge.getByRole('button', { name: 'Pixel difference' }).click();
-			await expect(badge.getByRole('button', { name: 'Pixel difference' })).toHaveAttribute(
-				'aria-pressed',
-				'true'
-			);
-			await expect(badge).toContainText('Comparing the pixels…');
-			await expect(badge.locator('[aria-busy="true"]')).toHaveCount(1);
-			const waiting = { badge: await placeOf(badge), below: await placeOf(below) };
+for (const { path, below: next, ratio, canvas, count } of comparisons) {
+	for (const width of [1280, 390]) {
+		test.describe(`${width} wide, ${ratio} screen ${ratio === 1 ? 'pixel' : 'pixels'} to each of the page's`, () => {
+			test.use({ viewport: { width, height: 800 }, deviceScaleFactor: ratio });
+			test(`the pixel difference of ${path} keeps its place while the pixels are compared`, async ({
+				page
+			}) => {
+				const world = await makeJourneyWorld();
+				try {
+					const repo = await world.repository('images');
+					const release = Promise.withResolvers<undefined>();
+					await page.route('**/api/diffs/*/image?*', async (route) => {
+						await release.promise;
+						await route.continue();
+					});
+					await page.goto((await world.command([], repo)).address);
+					await expect(page.locator('html[data-ready]')).toHaveCount(1);
 
-			release.resolve(undefined);
-			const picture = badge.getByRole('img', {
-				name: 'The pixels that changed in assets/badge.png, in magenta'
+					const article = page.getByRole('article', { name: path });
+					const below = page.getByRole('article', { name: next });
+					await article.scrollIntoViewIfNeeded();
+					await article.getByRole('button', { name: 'Pixel difference' }).click();
+					await expect(article.getByRole('button', { name: 'Pixel difference' })).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+					await expect(article).toContainText('Comparing the pixels…');
+					await expect(article.locator('[aria-busy="true"]')).toHaveCount(1);
+					const waiting = { article: await placeOf(article), below: await placeOf(below) };
+
+					release.resolve(undefined);
+					const picture = article.getByRole('img', {
+						name: `The pixels that changed in ${path}, in magenta`
+					});
+					await expect(picture).toBeVisible();
+					await expect(article.locator('[aria-busy="true"]')).toHaveCount(0);
+					await expect(article).not.toContainText('Comparing the pixels…');
+					await expect(article).toContainText(count);
+					// The badge is 48 × 32 pixels drawn four times its size, the logo
+					// 32 × 32 drawn six times, each inside a hairline.
+					expect(await placeOf(picture)).toMatchObject(
+						path === 'assets/badge.png' ? { width: 194, height: 130 } : { width: 194, height: 194 }
+					);
+					expect(
+						await picture.locator('canvas').evaluate((drawn: HTMLCanvasElement) => drawn.width)
+					).toBe(canvas);
+					expect({ article: await placeOf(article), below: await placeOf(below) }).toEqual(waiting);
+				} finally {
+					await world.close();
+				}
 			});
-			await expect(picture).toBeVisible();
-			await expect(badge.locator('[aria-busy="true"]')).toHaveCount(0);
-			await expect(badge).not.toContainText('Comparing the pixels…');
-			// The badge is 48 × 32 pixels, drawn four times its size, inside a hairline.
-			expect(await placeOf(picture)).toMatchObject({ width: 194, height: 130 });
-			expect({ badge: await placeOf(badge), below: await placeOf(below) }).toEqual(waiting);
-		} finally {
-			await world.close();
-		}
-	});
+		});
+	}
 }
