@@ -88,7 +88,7 @@ test.describe('J17 Choose commits to review', () => {
 		await journey.step('The ticked commits opened');
 
 		// Another branch, with the arrow keys: the local main, with its merge. It is
-		// a branch like any other, one commit ahead of origin/main, the main branch.
+		// a branch like any other, two commits ahead of origin/main, the main branch.
 		const again = await journey.command(['choose'], shop);
 		await journey.open(again.address);
 		await journey.tabTo(discounts);
@@ -96,14 +96,18 @@ test.describe('J17 Choose commits to review', () => {
 		const main = journey.byRole('radio', { name: /^main/ });
 		await journey.expectState(main, { checked: true });
 		await journey.expectVisible(
-			journey.byRole('radio', { name: /^main 1 commit not on origin\/main, last commit/ })
+			journey.byRole('radio', { name: /^main 2 commits not on origin\/main, last commit/ })
 		);
 		const onMain = journey.byRole('region', { name: 'Commits on main' });
 		await journey.expectVisible(journey.within(onMain).byText('Merge the tidier styles'));
 		await journey.expectVisible(journey.within(onMain).byText('Merge', { exact: true }));
+		// A commit whose every line is a test says so, as its size alone.
+		await journey.expectVisible(
+			journey.byRole('checkbox', { name: /^Test the receipt .*\) all tests:? \+3 added 1 file$/ })
+		);
 		await journey.expectVisible(
 			journey.byRole('button', {
-				name: 'Review the whole branch: 1 commit, compared with origin/main'
+				name: 'Review the whole branch: 2 commits, compared with origin/main'
 			})
 		);
 		// The main branch is the remote's: its tag says so, as a remote branch's does.
