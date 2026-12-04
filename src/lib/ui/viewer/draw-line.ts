@@ -116,6 +116,8 @@ function pointAt(line: Node, offset: number): Point {
 interface SelectionEnds {
 	anchor: Node | null;
 	focus: Node | null;
+	/** The reader's input may have moved the selection since it was last announced. */
+	stale: boolean;
 }
 
 let selectionEnds: SelectionEnds | undefined;
@@ -132,14 +134,37 @@ function noteSelectionEnds(ends: SelectionEnds): void {
  * every line drawn after another would pay, so its ends are noted once when
  * first asked and again whenever the selection changes, and a line is
  * compared with them; the selection is read only for a line an end is in.
+ *
+ * The browser announces a change of the selection a task after it makes it,
+ * so a line drawn in between, as when its colours come just after the reader
+ * pressed the button to start a drag, would be compared with ends that have
+ * moved, and drawing it would lose the drag. Input that can move the
+ * selection marks the ends stale, and the next line drawn notes them again
+ * from the selection itself: once for each such input, since input that
+ * leaves the selection where it was announces nothing.
  */
 function knownSelectionEnds(): SelectionEnds {
 	if (selectionEnds !== undefined) return selectionEnds;
-	const ends: SelectionEnds = { anchor: null, focus: null };
+	const ends: SelectionEnds = { anchor: null, focus: null, stale: false };
 	noteSelectionEnds(ends);
 	document.addEventListener('selectionchange', () => {
 		noteSelectionEnds(ends);
+		ends.stale = false;
 	});
+	const markStale = (): void => {
+		ends.stale = true;
+	};
+	const options = { capture: true, passive: true };
+	document.addEventListener('pointerdown', markStale, options);
+	document.addEventListener('keydown', markStale, options);
+	document.addEventListener('selectstart', markStale, options);
+	document.addEventListener(
+		'pointermove',
+		(event) => {
+			if (event.buttons !== 0) markStale();
+		},
+		options
+	);
 	selectionEnds = ends;
 	return ends;
 }
@@ -149,10 +174,15 @@ function knownSelectionEnds(): SelectionEnds {
  * an end of the selection that was in it back at the same character, where
  * the browser would otherwise move it to the start of the line. A line no end
  * is in costs two comparisons with the ends last noted, not a look at the
- * selection (`knownSelectionEnds`).
+ * selection, but for the first line drawn after the reader's input that may
+ * have moved them (`knownSelectionEnds`).
  */
 function keepingSelection(line: HTMLElement, redraw: () => void): void {
 	const known = knownSelectionEnds();
+	if (known.stale) {
+		noteSelectionEnds(known);
+		known.stale = false;
+	}
 	const knownHere =
 		(known.anchor !== null && line.contains(known.anchor)) ||
 		(known.focus !== null && line.contains(known.focus));
