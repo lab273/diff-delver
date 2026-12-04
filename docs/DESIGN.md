@@ -400,9 +400,9 @@ are refused when they are opened, with what to do instead: review them in
 smaller parts, such as one commit or a few at a time. An update, the changes
 since a review or a comment's change that would need more says so, and the
 Delve keeps the version it has; to review the changes as they are now, the
-reviewer deletes the Delve and opens them again as a new one. Comparing two versions reads the lines of only
-the files their diffs touch, so a large change elsewhere in the repository costs
-only git's list of the files it changed.
+reviewer deletes the Delve and opens them again as a new one. Comparing two
+versions reads the lines of only the files their diffs touch, so a large change
+elsewhere in the repository costs only git's list of the files it changed.
 
 ### 4.2 Buckets
 

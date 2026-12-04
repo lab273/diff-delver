@@ -39,7 +39,7 @@ describe('describeForAgent', () => {
 			report: report.value
 		};
 		expect(describeForAgent(update)).toBe(
-			`Report r_7f3a9c01 could not be brought up to date with its changes as they are now: git's diff between its last version and them is more than 2 KB, the most diff delver reads. Nothing was changed. The report keeps its last version, which you can still read and sort as before, with "report": "r_7f3a9c01"; what changed since is not in it. Tell the person. To review the changes as they are now, they can delete the report from Your Delves, after which create_report makes a new one; or call create_report with a smaller "source", such as one commit ("abc1234") or a short range of commits ("abc1234..def5678").`
+			`Report r_7f3a9c01 could not be brought up to date with its changes as they are now: git's diff between its last version and them is more than 2 KB, the most diff delver reads. Nothing was changed. The report keeps its last version, which you can still read and sort as before, with "report": "r_7f3a9c01"; what changed since is not in it. Tell the person. To review the changes as they are now, they can delete the report from Your Delves, after which create_report makes a new one, which starts unsorted, without its ticks, comments or earlier reviews; or call create_report with a smaller "source", such as one commit ("abc1234") or a short range of commits ("abc1234..def5678").`
 		);
 		const since: ReportError = {
 			kind: 'ComparisonTooLarge',

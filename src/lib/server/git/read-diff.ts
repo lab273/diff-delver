@@ -279,7 +279,8 @@ export async function readDiffListingDirect(
  * entry's two sides are put in two trees made for the purpose, under a name
  * of its own, and diffed with the fixed options and renames off
  * (`core/diff/listed-pairs.ts`). The two trees are written into the
- * repository, unreferenced, which collection takes away later.
+ * repository, unreferenced: tiny, and the same each time for the same
+ * entries, they stay until the store is next collected.
  */
 export async function readListedFilesDirect(
 	ownRepository: AbsolutePath,

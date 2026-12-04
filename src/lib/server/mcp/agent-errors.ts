@@ -84,7 +84,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'ComparisonTooLarge':
 			return error.comparing === 'update' && error.report !== undefined
 				? textForAgent(
-						`Report ${error.report} could not be brought up to date with its changes as they are now: git's diff between its last version and them is more than ${describeByteSize(error.limit)}, the most diff delver reads. Nothing was changed. The report keeps its last version, which you can still read and sort as before, with "report": "${error.report}"; what changed since is not in it. Tell the person. To review the changes as they are now, they can delete the report from Your Delves, after which create_report makes a new one; or call create_report with a smaller "source", such as one commit ("abc1234") or a short range of commits ("abc1234..def5678").`
+						`Report ${error.report} could not be brought up to date with its changes as they are now: git's diff between its last version and them is more than ${describeByteSize(error.limit)}, the most diff delver reads. Nothing was changed. The report keeps its last version, which you can still read and sort as before, with "report": "${error.report}"; what changed since is not in it. Tell the person. To review the changes as they are now, they can delete the report from Your Delves, after which create_report makes a new one, which starts unsorted, without its ticks, comments or earlier reviews; or call create_report with a smaller "source", such as one commit ("abc1234") or a short range of commits ("abc1234..def5678").`
 					)
 				: textForAgent(describeReportError(error));
 		case 'AnswerRefused':
