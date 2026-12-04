@@ -148,7 +148,7 @@ describe('a path an agent sends that could name two files', () => {
 		// The escaped form of a\\b.txt, unchanged, is the text between a\b.txt's quotes.
 		const meant = held(two);
 		expect(meant).toBe(between(one));
-		const expected = `names more than one file, read one way and another: ${two} and ${one} (${two} is a file of the repository the diff does not change).`;
+		const expected = `names more than one file, read one way and another: ${two} and ${one} (${two} is a file of the repository, not a path get_manifest lists).`;
 		const assigned = await session.call('assign', {
 			report,
 			version: 1,

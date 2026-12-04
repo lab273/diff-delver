@@ -135,7 +135,8 @@ export type AssignRejection =
 			/**
 			 * A path that names more than one file, read one way and another: a
 			 * changed file and another changed file, or a file of the repository
-			 * the diff does not change (`unchanged`, among `paths`).
+			 * that is not a path of the diff, as a renamed file's old path is not
+			 * (`unchanged`, among `paths`).
 			 */
 			readonly kind: 'AmbiguousFile';
 			readonly file: string;
@@ -988,7 +989,7 @@ function rejectionText(rejection: AssignRejection): string {
 			const beside =
 				unchanged.length === 0
 					? ''
-					: ` (${listed(unchanged.map(agentPath), ' and ')} ${unchanged.length === 1 ? 'is a file' : 'are files'} of the repository the diff does not change)`;
+					: ` (${listed(unchanged.map(agentPath), ' and ')} ${unchanged.length === 1 ? 'is a file of the repository, not a path' : 'are files of the repository, not paths'} get_manifest lists)`;
 			return `${quoted(rejection.file)} names more than one ${unchanged.length === 0 ? 'changed ' : ''}file, read one way and another: ${named}${beside}. Nothing was done with it. ${sendAsWritten(true)}`;
 		}
 		case 'MalformedHunkId': {

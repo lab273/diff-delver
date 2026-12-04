@@ -794,7 +794,7 @@ shown, quotes included, or what that string holds; either, or the text between
 the quotes sent without them, can also read as another path. A tool reads what it
 is sent each way it can be read, and acts only when exactly one reading names a
 file it can act on: for the tools that sort and note the diff, a file the diff
-changes, with a file of either version the diff leaves alone counting against it;
+changes, with any other file of either version counting against it;
 for reading a file, anything on the side asked for. When more than one reading
 does, it refuses, names each, and says to send the path exactly as shown, so it
 never acts on a different file than the one meant.
