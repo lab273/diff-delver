@@ -9,6 +9,7 @@
 <script lang="ts">
 	import { revealInFooter } from './footer-scroll.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
+	import { wordsOf, type Said } from './said.ts';
 
 	let {
 		waiting,
@@ -27,11 +28,12 @@
 		earlier: string | null;
 		/** Whether dismissed notes can be brought back here: the Delve is open, and this browser may write. */
 		act: boolean;
-		/** Brings dismissed notes back; what went wrong, in words, or undefined. */
-		onrestore: () => Promise<string | undefined>;
+		/** Brings dismissed notes back; why it was refused, or undefined. */
+		onrestore: () => Promise<Said | undefined>;
 	} = $props();
 
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 	let busy = $state(false);
 	let heading = $state<HTMLElement>();
 </script>
@@ -56,10 +58,10 @@
 				disabled={busy}
 				onclick={async () => {
 					busy = true;
-					problem = (await onrestore()) ?? '';
+					refused = await onrestore();
 					busy = false;
 					// The button goes once nothing is dismissed: the heading above it takes the keyboard.
-					if (problem === '' && heading !== undefined) {
+					if (refused === undefined && heading !== undefined) {
 						heading.focus({ preventScroll: true });
 						revealInFooter(heading);
 					}

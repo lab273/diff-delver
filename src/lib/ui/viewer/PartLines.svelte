@@ -55,6 +55,7 @@
 	import EarlierThread from './EarlierThread.svelte';
 	import AgentRequest from './AgentRequest.svelte';
 	import AskBox from './AskBox.svelte';
+	import type { Said } from './said.ts';
 	import type { AskDraft, Comments, Writing } from './comments.svelte.ts';
 	import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import { parseSide, type Side } from '#lib/core/side.tiny.ts';
@@ -834,9 +835,9 @@
 		draft: AskDraft,
 		about: 'lines' | 'file' | 'section',
 		question: string
-	): Promise<string | undefined> {
+	): Promise<Said | undefined> {
 		const lines = draft.place.anchor;
-		const problem = await viewer.changeRequests({
+		const refusal = await viewer.changeRequests({
 			action: 'ask',
 			about:
 				about === 'section' && section !== undefined
@@ -852,7 +853,7 @@
 						: { kind: 'file', path },
 			question
 		});
-		if (problem !== undefined) return problem;
+		if (refusal !== undefined) return comments.refused(refusal);
 		comments.dropAsk(draft);
 		if (about === 'section' && section !== undefined) await onsection(section.id);
 		await tick();
@@ -962,21 +963,19 @@
 							explain={viewer.firstNote === note.id}
 							act={canComment && canReview}
 							ondismiss={async () => {
-								const problem = await viewer.changeNotes({ action: 'dismiss', note: note.id });
-								if (problem === undefined) {
-									await tick();
-									afterBox(note.anchor);
-								}
-								return problem;
+								const refusal = await viewer.changeNotes({ action: 'dismiss', note: note.id });
+								if (refusal !== undefined) return comments.refused(refusal);
+								await tick();
+								afterBox(note.anchor);
+								return undefined;
 							}}
 							onpromote={async () => {
-								const problem = await viewer.changeNotes({ action: 'promote', note: note.id });
-								if (problem === undefined) {
-									await comments.load();
-									await tick();
-									afterBox(note.anchor);
-								}
-								return problem;
+								const refusal = await viewer.changeNotes({ action: 'promote', note: note.id });
+								if (refusal !== undefined) return comments.refused(refusal);
+								await comments.load();
+								await tick();
+								afterBox(note.anchor);
+								return undefined;
 							}}
 						/>
 					{:else if item.kind === 'request'}

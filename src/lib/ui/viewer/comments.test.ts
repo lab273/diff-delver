@@ -13,6 +13,7 @@ import { browserClient, testDaemon } from '../../../../tests/support/daemons.ts'
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { Comments, type CommentPlace } from './comments.svelte.ts';
+import { pageNow, wordsOf } from './said.ts';
 
 const commented = defineFixture('viewer-comments', async (repo) => {
 	await repo.write('src/a.ts', 'one\ntwo\nthree\nfour\n');
@@ -98,17 +99,17 @@ describe('the comments a page holds', () => {
 		const { comments } = await opened();
 		const writing = comments.start(place(1, 'src/a.ts', 2, 3));
 		expect(await comments.save(writing, version(1))).toEqual({ kind: 'not-saved' });
-		expect(writing.problem).toBe('Write a comment before saving.');
+		expect(wordsOf(writing.problem)).toBe('Write a comment before saving.');
 		writing.body = 'x'.repeat(10_001);
 		expect(await comments.save(writing, version(1))).toEqual({ kind: 'not-saved' });
-		expect(writing.problem).toMatch(/too long to save/);
+		expect(wordsOf(writing.problem)).toMatch(/too long to save/);
 		expect(comments.writing).toEqual([writing]);
 
 		// Lines the file does not have: the daemon says so, and the words stay.
 		const beyond = comments.start(place(1, 'src/a.ts', 40));
 		beyond.body = 'Past the end.';
 		expect(await comments.save(beyond, version(1))).toEqual({ kind: 'not-saved' });
-		expect(beyond.problem).toMatch(/Those lines are unavailable/);
+		expect(wordsOf(beyond.problem)).toMatch(/Those lines are unavailable/);
 		expect(beyond.behindOn).toBeUndefined();
 		expect(beyond.body).toBe('Past the end.');
 		comments.discard(beyond);
@@ -140,7 +141,7 @@ describe('the comments a page holds', () => {
 		// The page still shows version 1: the save is refused, and says the Delve moved on.
 		expect(await comments.save(writing, version(1))).toEqual({ kind: 'not-saved' });
 		expect(writing.behindOn).toBe(1);
-		expect(writing.problem).toMatch(/updated to version 2/);
+		expect(wordsOf(writing.problem)).toMatch(/updated to version 2/);
 		expect(writing.body).toBe('Typed before the update.');
 		expect(comments.waitingForLines(version(1))).toEqual([]);
 
@@ -152,7 +153,7 @@ describe('the comments a page holds', () => {
 		// The reviewer presses a line of version 2: the comment that waits moves there with its words.
 		expect(comments.start(place(2, 'src/a.ts', 4))).toBe(writing);
 		expect(writing.place).toEqual(place(2, 'src/a.ts', 4));
-		expect(writing.problem).toBe('');
+		expect(wordsOf(writing.problem)).toBe('');
 		expect(writing.behindOn).toBeUndefined();
 		expect(comments.waitingForLines(version(2))).toEqual([]);
 		expect(await comments.save(writing, version(2))).toMatchObject({
@@ -222,7 +223,7 @@ describe('the comments a page holds', () => {
 		expect(value(await client.updateDiff(id)).kind).toBe('updated');
 		const refused = await comments.remove(one.comment, version(1));
 		expect(refused?.behind).toBe(true);
-		expect(refused?.message).toMatch(/updated to version 2/);
+		expect(wordsOf(refused?.said)).toMatch(/updated to version 2/);
 		expect(comments.saved).toHaveLength(2);
 
 		// A box open on its words goes with it.
@@ -263,7 +264,7 @@ describe('the comments a page holds', () => {
 			})
 		);
 		expect(await comments.save(edit, version(1))).toEqual({ kind: 'not-saved' });
-		expect(edit.problem).toMatch(/changed since this page read them/);
+		expect(wordsOf(edit.problem)).toMatch(/changed since this page read them/);
 		expect(edit.body).toBe('Mine.');
 		expect(edit.changedElsewhere).toBe(true);
 		expect(edit.editing?.body).toBe('Theirs.');
@@ -276,13 +277,79 @@ describe('the comments a page holds', () => {
 
 		// A deletion from a page that read older words is refused, and the page reads them again.
 		const refused = await comments.remove(read, version(1));
-		expect(refused?.message).toMatch(/changed since this page read them/);
+		expect(wordsOf(refused?.said)).toMatch(/changed since this page read them/);
 		expect(refused?.behind).toBe(false);
 		expect(comments.saved).toMatchObject([{ body: 'Mine.', edits: 2 }]);
 		const now = comments.saved?.[0];
 		if (now === undefined) throw new Error('the comment is still there');
 		expect(await comments.remove(now, version(1))).toBeUndefined();
 		expect(comments.saved).toEqual([]);
+	});
+
+	it('says a refusal because the Delve was closed until the page reads it open, and saves nothing itself', async () => {
+		const { client, comments, id } = await opened();
+		// A thread of an earlier review, to reply to.
+		const earlier = comments.start(place(1, 'src/b.ts', 2));
+		earlier.body = 'Why a second line?';
+		const finished = await comments.save(earlier, version(1));
+		if (finished.kind !== 'saved') throw new Error('not saved');
+		value(
+			await client.finishReview(id, {
+				version: version(1),
+				comments: [{ id: finished.comment.id, edits: finished.comment.edits }],
+				overall: value(await client.draftComments(id)).overall.edits
+			})
+		);
+		await comments.load();
+		const thread = value(await client.loadDiff(id)).threads?.[0]?.id;
+		if (thread === undefined) throw new Error('the finished comment is a thread');
+		const kept = comments.start(place(1, 'src/a.ts', 3));
+		kept.body = 'Kept.';
+		const saved = await comments.save(kept, version(1));
+		if (saved.kind !== 'saved') throw new Error('not saved');
+
+		// A refusal for another reason is said until it is tried again.
+		const beyond = comments.start(place(1, 'src/a.ts', 40));
+		beyond.body = 'Past the end.';
+		expect(await comments.save(beyond, version(1))).toEqual({ kind: 'not-saved' });
+
+		// Another tab closes the Delve before this page learns it.
+		value(await client.closeDiff(id));
+		const added = comments.start(place(1, 'src/a.ts', 2));
+		added.body = 'New words.';
+		expect(await comments.save(added, version(1))).toEqual({ kind: 'not-saved' });
+		const edit = comments.edit(saved.comment, 'lines');
+		edit.body = 'Changed words.';
+		expect(await comments.save(edit, version(1))).toEqual({ kind: 'not-saved' });
+		comments.replying.set(thread, 'A reply.');
+		const reply = await comments.reply(thread, version(1));
+		const resolve = await comments.resolve(thread, version(1), 'resolve');
+		const removed = await comments.remove(saved.comment, version(1));
+		const closed = [added.problem, edit.problem, reply, resolve, removed?.said];
+		for (const said of closed) expect(wordsOf(said)).toMatch(/closed/);
+
+		// Reopened elsewhere: the page's next read of it as open takes those back,
+		// keeps every word typed, and saves none of them.
+		value(await client.reopenDiff(id));
+		comments.readOpen(pageNow());
+		for (const said of closed) expect(wordsOf(said)).toBe('');
+		expect(wordsOf(beyond.problem)).toMatch(/Those lines are unavailable/);
+		expect(added.body).toBe('New words.');
+		expect(edit.body).toBe('Changed words.');
+		expect(comments.replying.get(thread)).toBe('A reply.');
+		expect(value(await client.draftComments(id))).toMatchObject({
+			comments: [{ body: 'Kept.' }],
+			resolutions: []
+		});
+
+		// Refused as closed again after that read, it is said again.
+		value(await client.closeDiff(id));
+		expect(await comments.save(added, version(1))).toEqual({ kind: 'not-saved' });
+		expect(wordsOf(added.problem)).toMatch(/closed/);
+		value(await client.reopenDiff(id));
+		comments.readOpen(pageNow());
+		expect(wordsOf(added.problem)).toBe('');
+		expect(await comments.save(added, version(1))).toMatchObject({ kind: 'saved' });
 	});
 
 	it('says why when the draft cannot be read, and reads it again when asked', async () => {
@@ -341,8 +408,8 @@ describe('the overall review a page holds', () => {
 
 	it('saves words refused because the Delve was closed once it is reopened, and only those', async () => {
 		const { client, comments, id } = await opened();
-		// Reopening saves nothing when nothing was refused.
-		comments.reopened();
+		// Reading it open saves nothing when nothing was refused.
+		comments.readOpen(pageNow());
 		expect(comments.overallWriting.problem).toBe('');
 
 		value(await client.closeDiff(id));
@@ -351,12 +418,53 @@ describe('the overall review a page holds', () => {
 		expect(comments.overallWriting.refusedClosed).toBe(true);
 		expect(comments.overallWriting.problem).not.toBe('');
 
+		// Read open by a request sent after the refusal while the Delve is in fact
+		// closed again, as after another tab reopened and closed it: tried once
+		// more, refused, and said again, with nothing more tried.
+		comments.readOpen(pageNow());
+		expect(comments.overallWriting.problem).toBe('');
+		await expect.poll(() => comments.overallWriting.refusedClosed).toBe(true);
+		expect(comments.overallWriting.problem).toMatch(/closed/);
+		expect(comments.overallWriting.saving).toBe(false);
+
+		// Reopened in another tab, which this page never saw closed: its next read
+		// of the Delve as open saves the words.
 		value(await client.reopenDiff(id));
-		comments.reopened();
+		comments.readOpen(pageNow());
 		expect(comments.overallWriting.problem).toBe('');
 		await expect.poll(() => comments.overall?.body).toBe('Ready once reopened.');
 		expect(comments.overallUnsaved).toBe(false);
 		expect(comments.overallWriting.refusedClosed).toBe(false);
+	});
+
+	it('passes over a read of the Delve as open sent before a refusal because it was closed', async () => {
+		const { client, comments, id } = await opened();
+		const writing = comments.start(place(1, 'src/a.ts', 2));
+		writing.body = 'Typed while it closed.';
+		// A frame, a refresh or a tick asked for before the Delve was closed…
+		const sentBefore = pageNow();
+		value(await client.closeDiff(id));
+		comments.overallText = 'Kept while it closed.';
+		expect(await comments.saveOverall()).toBe(false);
+		expect(await comments.save(writing, version(1))).toEqual({ kind: 'not-saved' });
+
+		// …answered after both refusals, saying it is open: it takes neither back,
+		// and saves nothing, even once the Delve is open again.
+		value(await client.reopenDiff(id));
+		comments.readOpen(sentBefore);
+		expect(wordsOf(writing.problem)).toMatch(/closed/);
+		expect(comments.overallWriting.problem).toMatch(/closed/);
+		expect(comments.overallWriting.refusedClosed).toBe(true);
+		expect(comments.overallWriting.saving).toBe(false);
+		expect(value(await client.draftComments(id))).toMatchObject({ comments: [] });
+		expect(comments.overall?.body).not.toBe('Kept while it closed.');
+
+		// A read asked for after them takes them back and saves the overall review alone.
+		comments.readOpen(pageNow());
+		expect(wordsOf(writing.problem)).toBe('');
+		await expect.poll(() => comments.overall?.body).toBe('Kept while it closed.');
+		expect(value(await client.draftComments(id))).toMatchObject({ comments: [] });
+		expect(writing.body).toBe('Typed while it closed.');
 	});
 
 	it('keeps what is typed after this page finishes a review, as the start of the next one', async () => {

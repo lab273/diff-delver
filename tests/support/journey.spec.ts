@@ -179,6 +179,40 @@ document.getElementById('tick').addEventListener('click', () => {
 		await journey.expectText(answers, 'Answered: 2, 1');
 	});
 
+	test('holds the page’s looks at its Delve until the journey lets them through, and nothing else', async ({
+		planted
+	}) => {
+		const journey = await planted(
+			pageWith(`<h1>Looks</h1>
+<button type="button" id="look">Look</button>
+<button type="button" id="save">Save</button>
+<p id="answers">Answered: none</p>
+<script>
+const answered = [];
+const ask = (name, address, method) =>
+	// Answered or not, as long as it is settled.
+	void fetch(address, { method }).catch(() => undefined).finally(() => {
+		answered.push(name);
+		document.getElementById('answers').textContent = 'Answered: ' + answered.join(', ');
+	});
+document.getElementById('look').addEventListener('click', () => {
+	ask('frame', '/api/diffs/1?view=sections&version=1&since=x', 'GET');
+	ask('check', '/api/diffs/1/changes?seen=1', 'GET');
+});
+document.getElementById('save').addEventListener('click', () => {
+	ask('save', '/api/diffs/1/overall', 'POST');
+});
+</script>`)
+		);
+		const answers = journey.byText(/^Answered/);
+		const held = await journey.holdLooks();
+		await journey.activate(journey.byRole('button', { name: 'Look' }));
+		await journey.activate(journey.byRole('button', { name: 'Save' }));
+		await journey.expectText(answers, 'Answered: save');
+		await held.release();
+		await journey.expectText(answers, /^Answered: save, (frame, check|check, frame)$/);
+	});
+
 	test('lists the whole tab order, even when two controls share a name', async ({ planted }) => {
 		const journey = await planted(
 			pageWith(`<h1>Links</h1>

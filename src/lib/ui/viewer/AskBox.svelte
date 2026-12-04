@@ -11,6 +11,8 @@
 	import { MAX_QUESTION_LENGTH, READY_QUESTIONS } from '#lib/core/review/agent-request.ts';
 	import { formatCount } from '#lib/core/viewer/words.ts';
 	import type { AskDraft } from './comments.svelte.ts';
+	import { Said, wordsOf } from './said.ts';
+	import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 
 	type About = 'lines' | 'file' | 'section';
 
@@ -29,13 +31,14 @@
 		/** The title of the section the lines are read in, or undefined when they are in none. */
 		section: string | undefined;
 		connected: boolean;
-		/** Asks; what went wrong, in words, or undefined once it is asked. */
-		onask: (about: About, question: string) => Promise<string | undefined>;
+		/** Asks; why it was not asked, or undefined once it is. */
+		onask: (about: About, question: string) => Promise<Said | undefined>;
 		onclose: () => void;
 	} = $props();
 
 	let asking = $state(false);
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 	let input = $state<HTMLTextAreaElement>();
 	let form = $state<HTMLFormElement>();
 	const ids = $props.id();
@@ -59,15 +62,18 @@
 	async function ask(text: string): Promise<void> {
 		if (asking) return;
 		if (text.trim() === '' || text.length > MAX_QUESTION_LENGTH) {
-			problem =
-				text.trim() === ''
-					? 'Write a question, or choose one of the ready-made ones.'
-					: 'Shorten the question to ask it.';
+			refused = new Said(
+				reviewerMessage(
+					text.trim() === ''
+						? 'Write a question, or choose one of the ready-made ones.'
+						: 'Shorten the question to ask it.'
+				)
+			);
 			input?.focus();
 			return;
 		}
 		asking = true;
-		problem = (await onask(draft.about, text)) ?? '';
+		refused = await onask(draft.about, text);
 		asking = false;
 	}
 

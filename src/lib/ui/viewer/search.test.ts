@@ -12,6 +12,7 @@ import { testDaemon } from '../../../../tests/support/daemons.ts';
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { Viewer } from './viewer.svelte.ts';
+import { pageNow } from './said.ts';
 import type { CurrentMatch } from './search.svelte.ts';
 
 const numbered = (n: number): string => `const n${String(n)} = ${String(n)};`;
@@ -93,7 +94,12 @@ async function opened(settings: Partial<ViewSettings> = {}) {
 	const started = value(await client.start({ directory: repo.dir }));
 	if (started.kind !== 'opened') throw new Error(started.kind);
 	const page = value(await client.loadDiff(started.diff.id));
-	const viewer = new Viewer(page, false, { ...DEFAULT_SETTINGS, ...settings }, client);
+	const viewer = new Viewer(
+		{ frame: page, sentAt: pageNow() },
+		false,
+		{ ...DEFAULT_SETTINGS, ...settings },
+		client
+	);
 	return { viewer, search: viewer.search, held };
 }
 

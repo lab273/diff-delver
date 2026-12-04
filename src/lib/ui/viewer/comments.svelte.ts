@@ -28,7 +28,10 @@ import {
 import { formatCount } from '#lib/core/viewer/words.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { ThreadId } from '#lib/core/thread-id.tiny.ts';
+import type { Milliseconds } from '#lib/core/milliseconds.tiny.ts';
+import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
+import { pageNow, refusalOf, Said, type ChangeRefused } from './said.ts';
 
 /** Lines of one side of a file, in the version they are numbered in. */
 export type CommentPlace = Omit<AddDraftComment, 'body' | 'kind'>;
@@ -64,7 +67,7 @@ export class Writing {
 	place: CommentPlace;
 	body: string;
 	/** Why the last save did not happen, in place. */
-	problem = $state('');
+	problem = $state.raw<Said>();
 	/** The version the page showed when a save was refused because the Delve had a newer one. */
 	behindOn = $state.raw<RevisionNumber>();
 	saving = $state(false);
@@ -127,9 +130,14 @@ export class OverallWriting {
 	base = $state.raw<OverallReviewView>();
 	/** Its words were changed elsewhere since the typing started: the bar shows them. */
 	changedElsewhere = $state(false);
-	/** Why the last save did not happen, in place. */
+	/**
+	 * Why the last save did not happen, in place. The overall review keeps its
+	 * own words and whether they were refused as closed, rather than a `Said`,
+	 * because it saves by itself, after a pause in typing: a read of the Delve
+	 * as open does not only take the refusal back but saves its words again.
+	 */
 	problem = $state('');
-	/** The last save was refused because the Delve was closed, so reopening it saves again. */
+	/** The last save was refused because the Delve was closed, so reading it open saves again. */
 	refusedClosed = $state(false);
 	saving = $state(false);
 	/** Counts each time its box is asked to take the keyboard. */
@@ -147,7 +155,7 @@ export type SaveOutcome =
 
 /** Why a comment was not deleted, and whether because the Delve has a newer version than the page shows. */
 export interface NotDeleted {
-	readonly message: string;
+	readonly said: Said;
 	readonly behind: boolean;
 }
 
@@ -176,6 +184,14 @@ export class Comments {
 	readonly overallWriting = new OverallWriting();
 	/** What just happened, for a screen reader: "Comment saved." */
 	said = $state('');
+	/**
+	 * How many times the page has read the Delve as open, by a request sent
+	 * after the last refusal because it was closed: such a refusal is said
+	 * until the next.
+	 */
+	openReads = $state(0);
+	/** When, by the page's clock, the last refusal because the Delve was closed arrived. */
+	#closedRefusalAt: Milliseconds | undefined;
 	#keys = 0;
 	#reading: Promise<void> | undefined;
 	#overallSaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -270,7 +286,7 @@ export class Comments {
 		const writing = there ?? waiting ?? new Writing((this.#keys += 1), place);
 		if (there === undefined && waiting !== undefined) {
 			waiting.place = place;
-			waiting.problem = '';
+			waiting.problem = undefined;
 			waiting.behindOn = undefined;
 		}
 		if (!this.writing.includes(writing)) this.writing = [...this.writing, writing];
@@ -322,7 +338,7 @@ export class Comments {
 				await this.load();
 			}
 			return {
-				message: describeApiError(deleted.error),
+				said: this.refused(refusalOf(deleted.error)),
 				behind: deleted.error.kind === 'refused' && deleted.error.reason === 'VersionOutOfDate'
 			};
 		}
@@ -448,12 +464,16 @@ export class Comments {
 	 * version. Saved, it is put away; refused, it stays as typed and the
 	 * answer says why.
 	 */
-	async reply(thread: ThreadId, shown: RevisionNumber): Promise<string | undefined> {
+	async reply(thread: ThreadId, shown: RevisionNumber): Promise<Said | undefined> {
 		const body = this.replying.get(thread) ?? '';
 		if (!isThreadBody('comment', body)) {
-			return body.trim() === ''
-				? 'Write a reply before saving.'
-				: `This reply is too long to save: keep it to ${String(MAX_COMMENT_LENGTH)} characters.`;
+			return new Said(
+				reviewerMessage(
+					body.trim() === ''
+						? 'Write a reply before saving.'
+						: `This reply is too long to save: keep it to ${String(MAX_COMMENT_LENGTH)} characters.`
+				)
+			);
 		}
 		const saved = await this.#client.changeThread(this.id, {
 			action: 'reply',
@@ -461,7 +481,7 @@ export class Comments {
 			thread,
 			body
 		});
-		if (!saved.ok) return describeApiError(saved.error);
+		if (!saved.ok) return this.refused(refusalOf(saved.error));
 		const comment = saved.value.comment;
 		if (comment !== null && !(this.saved ?? []).some((c) => c.id === comment.id)) {
 			this.saved = [...(this.saved ?? []), comment];
@@ -481,9 +501,9 @@ export class Comments {
 		thread: ThreadId,
 		shown: RevisionNumber,
 		action: 'resolve' | 'reopen' | 'undo'
-	): Promise<string | undefined> {
+	): Promise<Said | undefined> {
 		const done = await this.#client.changeThread(this.id, { action, version: shown, thread });
-		if (!done.ok) return describeApiError(done.error);
+		if (!done.ok) return this.refused(refusalOf(done.error));
 		this.resolutions = done.value.resolutions;
 		this.said =
 			action === 'resolve'
@@ -507,11 +527,36 @@ export class Comments {
 	}
 
 	/**
-	 * The Delve was reopened: words a save was refused for because it was
-	 * closed are no longer said to be refused, and are saved after the usual
-	 * pause, as though just typed.
+	 * What is said of a refusal where it was tried. One because the Delve was
+	 * closed is said until the page next reads the Delve as open by a request
+	 * sent after it arrived, and is then no longer true: the reviewer tries
+	 * again when they choose.
 	 */
-	reopened(): void {
+	refused(refusal: ChangeRefused): Said {
+		switch (refusal.kind) {
+			case 'other':
+				return new Said(refusal.words);
+			case 'closed': {
+				this.#closedRefusalAt = pageNow();
+				const at = this.openReads;
+				return new Said(refusal.words, () => this.openReads === at);
+			}
+		}
+	}
+
+	/**
+	 * The page read the Delve as open, by its frame, a refresh or a tick, whose
+	 * request was sent at `sentAt` by the page's clock (`pageNow`). A read sent
+	 * before the last refusal because the Delve was closed arrived says nothing
+	 * of it, since the Delve may have been closed after it was answered, and is
+	 * passed over. A later one takes back what was refused so, and words of the
+	 * overall review a save was refused for so are saved after the usual pause,
+	 * as though just typed. Such a save, refused again, is a newer refusal, so
+	 * only a read sent after it tries once more: nothing loops on its own.
+	 */
+	readOpen(sentAt: Milliseconds): void {
+		if (this.#closedRefusalAt !== undefined && sentAt < this.#closedRefusalAt) return;
+		this.openReads += 1;
 		const writing = this.overallWriting;
 		if (!writing.refusedClosed) return;
 		writing.refusedClosed = false;
@@ -560,9 +605,17 @@ export class Comments {
 				this.discardOverall();
 				return true;
 			}
-			writing.problem = describeApiError(saved.error);
-			writing.refusedClosed =
-				saved.error.kind === 'refused' && saved.error.reason === 'ReportClosed';
+			const refusal = refusalOf(saved.error);
+			writing.problem = refusal.words;
+			switch (refusal.kind) {
+				case 'closed':
+					writing.refusedClosed = true;
+					this.#closedRefusalAt = pageNow();
+					break;
+				case 'other':
+					writing.refusedClosed = false;
+					break;
+			}
 			return false;
 		}
 		if (this.overall === undefined || saved.value.edits >= this.overall.edits) {
@@ -624,13 +677,16 @@ export class Comments {
 			return { kind: 'not-saved' };
 		}
 		if (!isThreadBody(editing?.kind ?? 'comment', writing.body)) {
-			writing.problem =
-				writing.body.trim() === ''
-					? 'Write a comment before saving.'
-					: `This comment is too long to save: keep it to ${String(MAX_COMMENT_LENGTH)} characters.`;
+			writing.problem = new Said(
+				reviewerMessage(
+					writing.body.trim() === ''
+						? 'Write a comment before saving.'
+						: `This comment is too long to save: keep it to ${String(MAX_COMMENT_LENGTH)} characters.`
+				)
+			);
 			return { kind: 'not-saved' };
 		}
-		writing.problem = '';
+		writing.problem = undefined;
 		writing.saving = true;
 		const saved =
 			editing === undefined
@@ -656,7 +712,7 @@ export class Comments {
 		}
 		writing.saving = false;
 		if (!saved.ok) {
-			writing.problem = describeApiError(saved.error);
+			writing.problem = this.refused(refusalOf(saved.error));
 			writing.behindOn =
 				saved.error.kind === 'refused' && saved.error.reason === 'VersionOutOfDate'
 					? shown

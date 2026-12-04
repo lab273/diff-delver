@@ -6,6 +6,7 @@ import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { DEFAULT_SETTINGS, viewShowing, type ViewSettings } from '#lib/core/settings.ts';
 import { pageClient } from '#lib/ui/client.ts';
 import { keptView } from '#lib/ui/viewer/page-view.ts';
+import { pageNow } from '#lib/ui/viewer/said.ts';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = async ({ fetch, params, depends, url }) => {
@@ -25,6 +26,8 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	const reading = client.readSettings();
 	const kept = keptView(id.value);
 	const view = kept ?? viewShowing(settingsOr(await reading).tests);
+	// When the frame was asked for, so an answer sent before a refusal says nothing of it.
+	const sentAt = pageNow();
 	const [loaded, settings] = await Promise.all([
 		client.loadDiff(id.value, view, version?.value, review?.value),
 		reading
@@ -32,6 +35,7 @@ export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	return {
 		id: id.value,
 		loaded,
+		sentAt,
 		requestedVersion: pinned,
 		requestedReview: past,
 		settings: settingsOr(settings)

@@ -112,6 +112,7 @@
 		done,
 		NEXT_BATCH,
 		Viewer,
+		type FrameRead,
 		type GroupInfo,
 		type PartState,
 		type TickTarget
@@ -395,7 +396,7 @@
 	$effect(() => keepView(data.id, view));
 	/** The viewer made last, whose search a newer version's takes over. */
 	let lastViewer: Viewer | undefined;
-	let refreshed = $state.raw<{ initial: DiffPage; frame: DiffPage }>();
+	let refreshed = $state.raw<{ initial: DiffPage; read: FrameRead }>();
 	let staleTick = $state.raw<{
 		id: DiffPage['summary']['id'];
 		version: DiffPage['summary']['version'];
@@ -446,16 +447,16 @@
 	const viewer = $derived.by(() => {
 		if (!loadedDelve.ok) return undefined;
 		const initial = loadedDelve.value;
-		const frame = refreshed?.initial === initial ? refreshed.frame : initial;
+		const again = refreshed?.initial === initial ? refreshed.read : undefined;
 		const made = untrack(
 			() =>
 				new Viewer(
-					frame,
+					again ?? { frame: initial, sentAt: data.sentAt },
 					onlyWaiting,
 					settings,
 					pageClient(),
 					lastViewer?.search.handOver(),
-					frame === initial ? undefined : lastViewer
+					again === undefined ? undefined : lastViewer
 				)
 		);
 		lastViewer = made;
@@ -553,8 +554,9 @@
 		// While the reviewer is in a comment or taking lines, tests stay as they are shown.
 		const switching = shown.view !== view;
 		const putOff = switching ? inLines() : undefined;
-		const frame = await shown.readRefresh(force, putOff === undefined ? view : shown.view);
-		if (frame === undefined || viewer !== shown) return;
+		const read = await shown.readRefresh(force, putOff === undefined ? view : shown.view);
+		if (read === undefined || viewer !== shown) return;
+		const frame = read.frame;
 		// Asked to be shown as they are again, meanwhile.
 		if (frame.view !== shown.view && frame.view !== view) return;
 		if (shown.sameLayout(frame)) {
@@ -564,7 +566,7 @@
 					: { viewer: shown, doing: putOff, tests: true };
 			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
 			await keepingPlace(() => {
-				shown.applyFrame(frame);
+				shown.applyFrame(read);
 			});
 			// What to look for, removed while it had the keyboard: what is left of the section takes it.
 			if (lookFor?.isConnected === false && focusLost()) {
@@ -612,7 +614,7 @@
 						),
 						window.innerHeight
 					);
-		refreshed = { initial, frame };
+		refreshed = { initial, read };
 		const next = viewer;
 		let anchorAt = before === undefined ? undefined : next.nearestPart(before);
 		if (before !== undefined && seen !== null) {

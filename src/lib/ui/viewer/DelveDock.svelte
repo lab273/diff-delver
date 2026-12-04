@@ -16,6 +16,7 @@
 	import FinishReview from './FinishReview.svelte';
 	import OverallReview from './OverallReview.svelte';
 	import type { Viewer } from './viewer.svelte.ts';
+	import { untrack } from 'svelte';
 
 	let {
 		viewer,
@@ -65,6 +66,17 @@
 
 	const summary = $derived(viewer.summary);
 	const open = $derived(summary.state.kind === 'open');
+
+	// Each read of the Delve as open, by its frame, a refresh or a tick, is a new
+	// summary: sent after a refusal because it was closed, it takes the refusal
+	// back and saves the overall review's words refused so again.
+	$effect(() => {
+		if (summary.state.kind === 'open') {
+			untrack(() => {
+				comments.readOpen(viewer.summarySentAt);
+			});
+		}
+	});
 	const waiting = $derived(viewer.notes.filter((n) => !n.dismissed).length);
 	const shown = $derived(canReview && viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
@@ -144,7 +156,10 @@
 					promoted={viewer.notesPromoted}
 					earlier={viewer.earlierNotes}
 					act={canReview && writable}
-					onrestore={() => viewer.changeNotes({ action: 'bring-back' })}
+					onrestore={async () => {
+						const refusal = await viewer.changeNotes({ action: 'bring-back' });
+						return refusal === undefined ? undefined : comments.refused(refusal);
+					}}
 				/>
 			{/if}
 		{/snippet}

@@ -24,6 +24,7 @@
 	import CommentWords from './CommentWords.svelte';
 	import SavedComment from './SavedComment.svelte';
 	import type { Comments } from './comments.svelte.ts';
+	import { wordsOf, type Said } from './said.ts';
 
 	let {
 		thread,
@@ -50,7 +51,8 @@
 	let article = $state<HTMLElement>();
 	let input = $state<HTMLTextAreaElement>();
 	let busy = $state(false);
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 	const inputId = $props.id();
 
 	const start = $derived(describeThreadStart(thread));
@@ -79,10 +81,10 @@
 				: threadStatusWords(thread.status)
 	);
 
-	async function run(action: () => Promise<string | undefined>): Promise<void> {
+	async function run(action: () => Promise<Said | undefined>): Promise<void> {
 		if (busy) return;
 		busy = true;
-		problem = (await action()) ?? '';
+		refused = await action();
 		busy = false;
 	}
 
@@ -102,7 +104,7 @@
 
 	async function cancelReply(): Promise<void> {
 		comments.replying.delete(thread.id);
-		problem = '';
+		refused = undefined;
 		await tick();
 		article?.focus({ preventScroll: true });
 	}

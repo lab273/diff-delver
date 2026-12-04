@@ -351,6 +351,14 @@ export interface Journey extends Finder {
 	holdPartRead(path: string): Promise<{ requested: Promise<void>; release: () => void }>;
 	/** Delays the next tick the page sends, marking or unmarking, until the journey lets it through. */
 	holdTick(): Promise<{ requested: Promise<void>; release: () => void }>;
+	/**
+	 * Delays the page's own looks at whether its Delve changed, its frame and its
+	 * source, which it takes now and then on a timer the journey cannot fix,
+	 * until the journey lets them through: what another tab did is then learnt
+	 * when the journey says, as by `returnToPage` after `release`. Nothing else
+	 * the page asks is held.
+	 */
+	holdLooks(): Promise<{ release: () => Promise<void> }>;
 	/** Opens a page of the app by its path, as a person does from a link: `/`, `/reports/1`. */
 	open(path: string): Promise<void>;
 	/** Returns to the previous entry, including an in-page history entry. */
@@ -1209,6 +1217,23 @@ export async function startJourney(
 				requested: requested.promise,
 				release: () => {
 					released.resolve(undefined);
+				}
+			};
+		},
+		async holdLooks() {
+			const released = Promise.withResolvers<undefined>();
+			const looks = (url: URL): boolean =>
+				(/^\/api\/diffs\/[^/]+$/.test(url.pathname) && url.searchParams.has('since')) ||
+				/^\/api\/diffs\/[^/]+\/changes$/.test(url.pathname);
+			const hold = async (route: Route): Promise<void> => {
+				await released.promise;
+				await route.fallback();
+			};
+			await page.route(looks, hold);
+			return {
+				release: async () => {
+					released.resolve(undefined);
+					await page.unroute(looks, hold);
 				}
 			};
 		},

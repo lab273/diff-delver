@@ -15,6 +15,7 @@
 	import { noteLabelWords } from '#lib/core/review/agent-note.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
 	import AgentMarkdown from './AgentMarkdown.svelte';
+	import { wordsOf, type Said } from './said.ts';
 
 	let {
 		note,
@@ -28,21 +29,22 @@
 		explain?: boolean;
 		/** Whether it can be dismissed or promoted here: the Delve is open, and this browser may write the draft. */
 		act: boolean;
-		/** Dismisses it; what went wrong, in words, or undefined. */
-		ondismiss: () => Promise<string | undefined>;
-		/** Promotes it into the draft; what went wrong, in words, or undefined. */
-		onpromote: () => Promise<string | undefined>;
+		/** Dismisses it; why it was refused, or undefined. */
+		ondismiss: () => Promise<Said | undefined>;
+		/** Promotes it into the draft; why it was refused, or undefined. */
+		onpromote: () => Promise<Said | undefined>;
 	} = $props();
 
 	const lines = $derived(describeCommentLines(note.anchor));
 	const label = $derived(noteLabelWords(note.label));
 	let busy = $state(false);
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 
-	async function run(action: () => Promise<string | undefined>): Promise<void> {
+	async function run(action: () => Promise<Said | undefined>): Promise<void> {
 		if (busy) return;
 		busy = true;
-		problem = (await action()) ?? '';
+		refused = await action();
 		busy = false;
 	}
 </script>

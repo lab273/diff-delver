@@ -145,16 +145,6 @@
 		input.focus();
 	});
 
-	// Reopened, here or elsewhere: words a save was refused for while it was
-	// closed are saved after the usual pause, no longer said to be refused.
-	$effect(() => {
-		if (open) {
-			untrack(() => {
-				comments.reopened();
-			});
-		}
-	});
-
 	async function save(): Promise<void> {
 		if (blocked) return;
 		await comments.saveOverall();

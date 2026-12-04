@@ -26,6 +26,7 @@
 	import CommentBox from './CommentBox.svelte';
 	import CommentWords from './CommentWords.svelte';
 	import type { Comments, NotDeleted } from './comments.svelte.ts';
+	import { wordsOf } from './said.ts';
 	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 
 	let {
@@ -64,6 +65,8 @@
 	let asking = $state(false);
 	let deleting = $state(false);
 	let notDeleted = $state.raw<NotDeleted>();
+	/** Why it was not deleted, while that is still true. */
+	const notDeletedWords = $derived(wordsOf(notDeleted?.said));
 
 	const flag = $derived(comment.kind === 'flag');
 	/** A reply to a thread of an earlier review, drawn with its thread. */
@@ -143,9 +146,9 @@
 					: 'in the list of comments, in your draft review at the foot of the page'}.
 			</p>
 		{/if}
-		{#if notDeleted !== undefined}
+		{#if notDeletedWords !== ''}
 			<p class="problem" role="alert">
-				It was not {flag ? 'cleared' : 'deleted'}. {notDeleted.message}
+				It was not {flag ? 'cleared' : 'deleted'}. {notDeletedWords}
 			</p>
 		{/if}
 		{#if open || (listed && elsewhere === undefined && ongo !== undefined)}

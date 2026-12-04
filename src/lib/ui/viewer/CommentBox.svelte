@@ -21,6 +21,7 @@
 	import PathText from '#lib/ui/PathText.svelte';
 	import CommentWords from './CommentWords.svelte';
 	import type { Comments, Writing } from './comments.svelte.ts';
+	import { wordsOf } from './said.ts';
 
 	let {
 		comments,
@@ -64,6 +65,8 @@
 	/** A new comment whose lines are in a version the page no longer shows. */
 	const waiting = $derived(!editing && writing.place.version !== version);
 	const behind = $derived(writing.behindOn === version);
+	/** Why the last save was refused, while that is still true. */
+	const problem = $derived(wordsOf(writing.problem));
 	/** How far past what a comment can hold the words are. */
 	const over = $derived(Math.max(0, writing.body.length - MAX_COMMENT_LENGTH));
 	const ids = $props.id();
@@ -184,8 +187,8 @@
 		</div>
 	{/if}
 	<!-- Why a save was refused, until the page shows the version that refusal was about no more. -->
-	{#if writing.problem !== '' && (writing.behindOn === undefined || behind)}
-		<p class="problem" role="alert">{writing.problem}</p>
+	{#if problem !== '' && (writing.behindOn === undefined || behind)}
+		<p class="problem" role="alert">{problem}</p>
 	{/if}
 	{#if !open}
 		<p class="muted">This Delve is closed, so nothing can be saved. Reopen it to save this.</p>

@@ -50,6 +50,7 @@
 	import { revealInFooter } from './footer-scroll.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import type { Comments } from './comments.svelte.ts';
+	import { refusalOf, Said, wordsOf } from './said.ts';
 
 	let {
 		id,
@@ -87,7 +88,8 @@
 	const finishing = $derived(pressed !== undefined);
 	/** Whether what will be posted to GitHub is shown. */
 	let postedOpen = $state(false);
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 	let said = $state('');
 	/** The finished review whose text is shown, by number. */
 	let reading = $state<number>();
@@ -162,7 +164,7 @@
 	async function loadReviews(): Promise<void> {
 		const read = await pageClient().reviews(id);
 		if (!read.ok) {
-			problem = describeApiError(read.error);
+			refused = new Said(describeApiError(read.error));
 			return;
 		}
 		reviews = read.value.reviews;
@@ -246,7 +248,7 @@
 		comments.setOverallSavePaused(true);
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
 		try {
-			problem = '';
+			refused = undefined;
 			said = '';
 			unchecked = undefined;
 			const overallShown = comments.overall?.edits ?? NO_EDITS;
@@ -263,7 +265,7 @@
 			if (!finished.ok) {
 				// Whatever went wrong, show the draft and the reviews as they are now.
 				await Promise.all([comments.load(), loadReviews()]);
-				problem = describeApiError(finished.error);
+				refused = comments.refused(refusalOf(finished.error));
 				const { error } = finished;
 				if (error.kind === 'refused' && error.reason === 'EarlierPostUnchecked') unchecked = next;
 				await showOutcome();

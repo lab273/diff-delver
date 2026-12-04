@@ -25,6 +25,7 @@
 	import { drawLine } from './draw-line.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import type { Viewer } from './viewer.svelte.ts';
+	import { wordsOf, type ChangeRefused, type Said } from './said.ts';
 
 	let {
 		request,
@@ -63,22 +64,24 @@
 		});
 	});
 
-	async function cancel(): Promise<string | undefined> {
+	async function cancel(): Promise<ChangeRefused | undefined> {
 		return viewer.changeRequests({ action: 'cancel', request: request.id });
 	}
 
-	async function promote(): Promise<string | undefined> {
-		const problem = await viewer.changeRequests({ action: 'promote', request: request.id });
-		if (problem === undefined) await comments.load();
-		return problem;
+	async function promote(): Promise<ChangeRefused | undefined> {
+		const refusal = await viewer.changeRequests({ action: 'promote', request: request.id });
+		if (refusal === undefined) await comments.load();
+		return refusal;
 	}
 	let busy = $state(false);
-	let problem = $state('');
+	let refused = $state.raw<Said>();
+	const problem = $derived(wordsOf(refused));
 
-	async function run(action: () => Promise<string | undefined>): Promise<void> {
+	async function run(action: () => Promise<ChangeRefused | undefined>): Promise<void> {
 		if (busy) return;
 		busy = true;
-		problem = (await action()) ?? '';
+		const refusal = await action();
+		refused = refusal === undefined ? undefined : comments.refused(refusal);
 		busy = false;
 	}
 </script>

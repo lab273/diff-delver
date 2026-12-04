@@ -87,6 +87,8 @@ import {
 import { AskedLines, COLOUR_REQUESTS_AT_ONCE, PART_REQUESTS_AT_ONCE, Turns } from './requests.ts';
 import { hiddenIn } from './white-space-notice.ts';
 import { DiffSearch, type CarriedSearch } from './search.svelte.ts';
+import { pageNow, refusalOf, type ChangeRefused } from './said.ts';
+import type { Milliseconds } from '#lib/core/milliseconds.tiny.ts';
 
 /** How many parts are drawn at first, and how many more after each frame. */
 export const FIRST_BATCH = 40;
@@ -424,6 +426,12 @@ export type NoteActionKind = DistributiveOmit<NoteAction, 'version'>;
 export type RequestActionKind = DistributiveOmit<RequestAction, 'version'>;
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
+/** A frame the page read, with when its request was sent, by the page's clock (`pageNow`). */
+export interface FrameRead {
+	readonly frame: DiffPage;
+	readonly sentAt: Milliseconds;
+}
+
 export class Viewer {
 	readonly id: ReportId;
 	readonly version: RevisionNumber;
@@ -465,6 +473,11 @@ export class Viewer {
 	/** The threads of earlier reviews on this version (DESIGN 6.3); none for a browser that may not read reviews. */
 	threads = $state.raw<NonNullable<DiffPage['threads']>>([]);
 	summary: DiffSummary;
+	/**
+	 * When the request that brought `summary` was sent, by the page's clock, so
+	 * an answer sent before a refusal says nothing of it (`Comments.readOpen`).
+	 */
+	summarySentAt: Milliseconds;
 	parts: PartState[];
 	files: FileView[];
 	/** "Only what I have not reviewed". */
@@ -524,7 +537,7 @@ export class Viewer {
 	#ticks = 0;
 
 	constructor(
-		page: DiffPage,
+		read: FrameRead,
 		onlyWaiting: boolean,
 		settings: ViewSettings,
 		client: ApiClient = pageClient(),
@@ -533,8 +546,10 @@ export class Viewer {
 		/** The same version before the agent changed its sorting, or with tests shown the other way. */
 		previous?: Viewer
 	) {
+		const page = read.frame;
 		this.client = client;
 		this.summary = $state.raw(page.summary);
+		this.summarySentAt = read.sentAt;
 		this.colouring = settings.colours;
 		this.hideWhiteSpace = settings.hideWhiteSpace;
 		this.showNotes = settings.agentNotes;
@@ -1251,6 +1266,7 @@ export class Viewer {
 		}
 		this.refused = undefined;
 		const before = target.kind === 'group' ? undefined : this.groupOfPartIn(target);
+		const sentAt = pageNow();
 		const sent = await this.client.markReviewed(this.id, {
 			version: this.version,
 			view: this.view,
@@ -1275,6 +1291,7 @@ export class Viewer {
 			return { kind: 'marked', groupFinished: undefined, allDone: false, refresh: true };
 		}
 		this.summary = sent.value.summary;
+		this.summarySentAt = sentAt;
 		for (const part of sent.value.parts) {
 			const at = this.#byKey.get(keyOf(part.group, part.path, part.step));
 			const state = at === undefined ? undefined : this.parts[at];
@@ -1310,9 +1327,10 @@ export class Viewer {
 	 * back, another. A tick made while the request was
 	 * in flight takes precedence over its answer.
 	 */
-	async readRefresh(force: boolean, view: ViewName = this.view): Promise<DiffPage | undefined> {
+	async readRefresh(force: boolean, view: ViewName = this.view): Promise<FrameRead | undefined> {
 		if (this.parts.some((p) => p.busy)) return;
 		const ticks = this.#ticks;
+		const sentAt = pageNow();
 		const loaded =
 			force || view !== this.view
 				? await this.client.loadDiff(this.id, view, this.version, this.asOf)
@@ -1321,7 +1339,7 @@ export class Viewer {
 			this.announcement = `The way tests are shown could not be changed yet, and is tried again. ${describeApiError(loaded.error)}`;
 		}
 		if (!loaded.ok || ticks !== this.#ticks || this.parts.some((p) => p.busy)) return;
-		return loaded.value ?? undefined;
+		return loaded.value === null ? undefined : { frame: loaded.value, sentAt };
 	}
 
 	sameLayout(frame: DiffPage): boolean {
@@ -1334,7 +1352,8 @@ export class Viewer {
 	}
 
 	/** Replaces only metadata and marks, keeping the mounted parts and loaded lines. */
-	applyFrame(frame: DiffPage): void {
+	applyFrame(read: FrameRead): void {
+		const frame = read.frame;
 		this.#frame = frame.frame;
 		this.#sorting = frame.sorting;
 		this.overview = frame.overview;
@@ -1347,6 +1366,7 @@ export class Viewer {
 		this.latestReview = frame.latestReview;
 		this.threads = frame.threads ?? [];
 		this.summary = frame.summary;
+		this.summarySentAt = read.sentAt;
 		for (const group of frame.groups) {
 			for (const part of group.parts) {
 				const at = this.#byKey.get(keyOf(part.group, part.path, part.step));
@@ -1375,11 +1395,11 @@ export class Viewer {
 	/**
 	 * Dismisses an agent note, promotes one into the draft, or brings back
 	 * those dismissed, on the version shown. The notes are those the daemon
-	 * gives back; what went wrong, in words, or undefined.
+	 * gives back; why it was refused, or undefined.
 	 */
-	async changeNotes(action: NoteActionKind): Promise<string | undefined> {
+	async changeNotes(action: NoteActionKind): Promise<ChangeRefused | undefined> {
 		const changed = await this.client.changeNotes(this.id, { ...action, version: this.version });
-		if (!changed.ok) return describeApiError(changed.error);
+		if (!changed.ok) return refusalOf(changed.error);
 		this.notes = changed.value.notes;
 		this.notesPromoted = changed.value.promoted;
 		this.announcement =
@@ -1393,12 +1413,12 @@ export class Viewer {
 
 	/**
 	 * Asks the agent, cancels a question or promotes one into the draft, on
-	 * the version shown. The questions are those the daemon gives back; what
-	 * went wrong, in words, or undefined.
+	 * the version shown. The questions are those the daemon gives back; why it was
+	 * refused, or undefined.
 	 */
-	async changeRequests(action: RequestActionKind): Promise<string | undefined> {
+	async changeRequests(action: RequestActionKind): Promise<ChangeRefused | undefined> {
 		const changed = await this.client.changeRequests(this.id, { ...action, version: this.version });
-		if (!changed.ok) return describeApiError(changed.error);
+		if (!changed.ok) return refusalOf(changed.error);
 		this.requests = changed.value.requests;
 		this.lastAsked = changed.value.asked ?? undefined;
 		this.announcement =

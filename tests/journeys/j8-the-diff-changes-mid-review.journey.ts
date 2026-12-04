@@ -277,7 +277,9 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectFocused(nothingWords);
 
 		// Closed again in another tab while the reviewer writes their overall review
-		// here: what they type is not saved, and kept.
+		// here: what they type is not saved, and kept. This page learns it was closed
+		// only when the reviewer comes back to it, not by a look of its own meanwhile.
+		const looks = await journey.holdLooks();
 		await journey.inAnotherTab(await journey.address(), async (tab) => {
 			await tab.activate(tab.byRole('button', { name: 'Nothing left to review' }));
 			await tab.activate(
@@ -299,6 +301,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		);
 		// Back on the page, it learns it was closed: the words are kept, as text, and
 		// it says why they cannot be saved until it is reopened.
+		await looks.release();
 		await journey.returnToPage();
 		await journey.expectVisible(closed);
 		await journey.expectHidden(words);

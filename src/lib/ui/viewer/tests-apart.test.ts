@@ -13,6 +13,7 @@ import { defineFixture, useFixture } from '../../../../tests/support/fixture-rep
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
 import { Viewer, type PartState } from './viewer.svelte.ts';
+import { pageNow } from './said.ts';
 
 const tested = defineFixture('viewer-tests-apart', async (repo) => {
 	await repo.write('readme.md', 'Nothing.\n');
@@ -61,7 +62,7 @@ async function opened(sorted: boolean) {
 	const id = value(parseReportId(report));
 	const show = async (view: ViewName, previous?: Viewer): Promise<Viewer> =>
 		new Viewer(
-			value(await client.loadDiff(id, view)),
+			{ sentAt: pageNow(), frame: value(await client.loadDiff(id, view)) },
 			false,
 			DEFAULT_SETTINGS,
 			client,
