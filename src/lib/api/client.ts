@@ -81,6 +81,8 @@ import {
 	MarkedSchema,
 	SummaryReadSchema,
 	PartLinesSchema,
+	ChangesSinceSchema,
+	SinceFileLinesSchema,
 	ColoursSchema,
 	DiffSearchSchema,
 	RepositorySearchSchema,
@@ -117,6 +119,8 @@ import {
 	type SummaryRead,
 	type SummaryReadRequest,
 	type PartLines,
+	type ChangesSinceView,
+	type SinceFileLines,
 	type PartQuery,
 	type ReviewWindow,
 	type AgentSorting,
@@ -135,6 +139,8 @@ import type { DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
+import type { SinceStart } from '#lib/core/since/since-files.ts';
+import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import { writeSpans } from '#lib/core/viewer/line-spans.ts';
 
 export type ApiError =
@@ -377,6 +383,35 @@ export class ApiClient {
 			...(part.step === undefined ? {} : { step: String(part.step) })
 		});
 		return this.#call('GET', `/api/diffs/${id}/part?${query.toString()}`, PartLinesSchema);
+	}
+
+	/**
+	 * The changes since a finished review, or an earlier version, of the
+	 * version the page shows, which must be the current one (DESIGN 6.5).
+	 */
+	changesSince(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart
+	): Promise<Result<ChangesSinceView, ApiError>> {
+		const query = sinceQuery(version, start);
+		return this.#call('GET', `/api/diffs/${id}/since?${query.toString()}`, ChangesSinceSchema);
+	}
+
+	/** One file of the changes since, by its path in them, as it draws. */
+	readSinceFile(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		path: EscapedPath
+	): Promise<Result<SinceFileLines, ApiError>> {
+		const query = sinceQuery(version, start);
+		query.set('path', path);
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/since/file?${query.toString()}`,
+			SinceFileLinesSchema
+		);
 	}
 
 	/** Searches the version the page shows, part by part. */
@@ -662,4 +697,18 @@ export class ApiClient {
 	stopDaemon(request: StopRequest): Promise<Result<Stopping, ApiError>> {
 		return this.#call('POST', '/api/daemon/stop', StoppingSchema, request);
 	}
+}
+
+/** The address's query for the changes since: the version shown, and the review or version they start from. */
+function sinceQuery(version: RevisionNumber, start: SinceStart): URLSearchParams {
+	const query = new URLSearchParams({ version: String(version) });
+	switch (start.kind) {
+		case 'review':
+			query.set('review', String(start.review));
+			break;
+		case 'version':
+			query.set('from', String(start.version));
+			break;
+	}
+	return query;
 }

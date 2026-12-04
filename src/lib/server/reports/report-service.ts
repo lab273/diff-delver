@@ -457,12 +457,23 @@ import {
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
 	readTreeDiff,
+	ancestryIn,
 	type Snapshot,
 	type SnapshotLines,
 	type Store,
 	type StoreError
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
+import { authorChanged, compareVersions, type Compared } from './changes-since.ts';
+import {
+	describeMovement,
+	movementOf,
+	type Ancestry,
+	type SinceFile,
+	type SinceStart,
+	type SourceMovement
+} from '#lib/core/since/since-files.ts';
+import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -874,6 +885,39 @@ export interface PartContent {
 	 * why; undefined for any other file.
 	 */
 	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
+}
+
+/** The changes since an earlier version (`changesSince`, DESIGN 6.5). */
+export interface ChangesSince {
+	/** The current version, which the comparison ends at. */
+	readonly version: RevisionNumber;
+	/** The earlier version it starts from. */
+	readonly from: RevisionNumber;
+	/** The finished review it starts from, when it was asked for by one. */
+	readonly review: ReviewNumber | undefined;
+	readonly movement: SourceMovement;
+	/** How the source moved, in words: "rebased onto main, then changed". */
+	readonly movementWords: ReviewerMessage;
+	/** The files, in path order: the author's, the conflicted and those the base alone changed. */
+	readonly files: readonly SinceFile[];
+}
+
+/** One file of the changes since an earlier version, as it draws (`readSinceFile`). */
+export interface SinceFileContent {
+	readonly since: Omit<ChangesSince, 'files'>;
+	readonly file: SinceFile;
+	readonly blocks: readonly SinceBlock[];
+	/** As a part's (`PartContent.tooLarge`): its unchanged lines cannot be opened. */
+	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
+}
+
+/** The comparison `changesSince` and `readSinceFile` share. */
+interface Comparison {
+	readonly since: Omit<ChangesSince, 'files'>;
+	readonly files: readonly SinceFile[];
+	readonly lines: Compared['lines'];
+	readonly current: Snapshot;
+	readonly currentDiff: Diff;
 }
 
 /** What a search of the whole repository found (`searchRepository`). */
@@ -3406,6 +3450,190 @@ export class ReportService {
 			image,
 			tooLarge
 		});
+	}
+
+	/**
+	 * The changes since an earlier version of the Delve (DESIGN 6.5): the files
+	 * the author changed between that version and the current one, which must be
+	 * `version`, the one the page shows, and how the source moved. `start` names
+	 * the earlier version, or a finished review whose version it is. Reads the
+	 * store, and, only to tell new commits from a rebase, the repository's
+	 * commits without writing to it; writes nothing but the merged tree's
+	 * objects into the store (`compareVersions`).
+	 */
+	async changesSince(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart
+	): Promise<Result<ChangesSince, ReportError>> {
+		const compared = await this.#compare(id, version, start, undefined);
+		if (!compared.ok) return compared;
+		return ok({ ...compared.value.since, files: compared.value.files });
+	}
+
+	/**
+	 * One file of the changes since an earlier version, by its path in the
+	 * comparison, as it draws: its hunks with each changed line's change of the
+	 * current version, if any (`sinceBlocks`).
+	 */
+	async readSinceFile(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		path: RepoPath
+	): Promise<Result<SinceFileContent, ReportError>> {
+		const compared = await this.#compare(id, version, start, path);
+		if (!compared.ok) return compared;
+		const { since, lines, current, currentDiff } = compared.value;
+		if (lines === undefined) return err({ kind: 'FileNotChangedSince', path, from: since.from });
+		const { file, oldToBase } = lines;
+		const { change } = file;
+		let headLines: LineCount | undefined;
+		let tooLarge: SinceFileContent['tooLarge'];
+		if (change.content.kind === 'text' && change.old !== undefined && change.new !== undefined) {
+			const read = await readSnapshotLinesWithin(
+				current,
+				'new',
+				change.new.path,
+				FIRST_LINE,
+				FIRST_LINE,
+				MOST_FILE_BYTES
+			);
+			if (read.ok) headLines = read.value.lineCount;
+			else if (read.error.kind === 'FileTooLarge')
+				tooLarge = { size: read.error.size, limit: read.error.limit };
+			else if (read.error.kind !== 'FileIsBinary') return read;
+		}
+		const inDiff = file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff);
+		return ok({
+			since,
+			file,
+			blocks: sinceBlocks(change, inDiff, oldToBase, headLines),
+			tooLarge
+		});
+	}
+
+	async #compare(
+		id: ReportId,
+		version: RevisionNumber,
+		start: SinceStart,
+		path: RepoPath | undefined
+	): Promise<Result<Comparison, ReportError>> {
+		const found = this.#db.read((q) =>
+			andThen(
+				current(q, id),
+				(
+					now
+				): Result<
+					{ now: Current; earlier: Revision; review: ReviewNumber | undefined },
+					ReportError
+				> => {
+					const latest = now.revision.number;
+					if (version !== latest) {
+						return err({
+							kind: version > latest ? 'VersionNotFound' : 'VersionOutOfDate',
+							report: id,
+							seen: version,
+							current: latest
+						});
+					}
+					const from = (
+						number: RevisionNumber,
+						review: ReviewNumber | undefined
+					): Result<
+						{ now: Current; earlier: Revision; review: ReviewNumber | undefined },
+						ReportError
+					> => {
+						if (number === latest)
+							return err({ kind: 'NothingSince', report: id, from: number, review });
+						return andThen(revisionAt(q, id, number), (earlier) =>
+							earlier === undefined
+								? err({ kind: 'VersionNotFound', report: id, seen: number, current: latest })
+								: ok({ now, earlier, review })
+						);
+					};
+					switch (start.kind) {
+						case 'version':
+							return from(start.version, undefined);
+						case 'review':
+							return andThen(reviewOf(q, id, start.review), (review) =>
+								review === undefined
+									? err({ kind: 'ReviewNotFound', number: start.review })
+									: from(review.version, review.number)
+							);
+					}
+				}
+			)
+		);
+		if (!found.ok) return found;
+		const { now, earlier, review } = found.value;
+		if (earlier.store !== now.revision.store) {
+			return err({
+				kind: 'VersionsApart',
+				report: id,
+				from: earlier.number,
+				current: now.revision.number
+			});
+		}
+		const content = await this.#contentOf(now.report, now.revision);
+		if (!content.ok) return content;
+		const earlierSnapshot = await this.#snapshotOf(now.report, earlier);
+		if (!earlierSnapshot.ok) return earlierSnapshot;
+		const earlierDiff = await this.#diffOf(earlierSnapshot.value);
+		if (!earlierDiff.ok) return earlierDiff;
+		const compared = await compareVersions(
+			{
+				earlier: earlierSnapshot.value,
+				earlierDiff: earlierDiff.value,
+				current: content.value.snapshot,
+				currentDiff: content.value.diff
+			},
+			path
+		);
+		if (!compared.ok) return compared;
+		const ancestry = await this.#ancestry(
+			now.report,
+			earlier,
+			now.revision,
+			content.value.snapshot.store
+		);
+		const movement = movementOf(compared.value.sameBase, ancestry);
+		const since = {
+			version: now.revision.number,
+			from: earlier.number,
+			review,
+			movement,
+			movementWords: describeMovement(movement, authorChanged(compared.value.files))
+		};
+		return ok({
+			since,
+			files: compared.value.files,
+			lines: compared.value.lines,
+			current: content.value.snapshot,
+			currentDiff: content.value.diff
+		});
+	}
+
+	/**
+	 * How the commits that hold the author's work in two versions are related:
+	 * their heads' commits, or, for uncommitted changes, which have none, their
+	 * bases'. Asked in the store with the repository's objects borrowed, read
+	 * only, since a local source's commits are kept there alone; a pull
+	 * request's downloads are in the store. Unknown when either has no commit
+	 * or git cannot tell.
+	 */
+	async #ancestry(
+		report: Report,
+		earlier: Revision,
+		now: Revision,
+		store: Store
+	): Promise<Ancestry> {
+		const heads = earlier.headCommit !== undefined || now.headCommit !== undefined;
+		const from = heads ? earlier.headCommit : earlier.baseCommit;
+		const to = heads ? now.headCommit : now.baseCommit;
+		if (from === undefined || to === undefined) return 'unknown';
+		const repo = await this.#repositoryOf(report);
+		return ancestryIn(store, from, to, repo.ok ? repo.value.objects : undefined);
 	}
 
 	/**

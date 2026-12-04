@@ -59,7 +59,11 @@ import type {
 	SuggestResponse,
 	UpdateResponse,
 	UpdateView,
-	DiffSizeView
+	DiffSizeView,
+	ChangesSinceView,
+	SinceFileLines,
+	SinceFileView,
+	SinceLineView
 } from '#lib/api/schemas.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { Progress } from '#lib/core/review/progress.ts';
@@ -78,6 +82,8 @@ import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import type { ViewKind } from '#lib/core/diff/slices.ts';
 import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
+import type { SinceFile } from '#lib/core/since/since-files.ts';
+import type { SinceLine } from '#lib/core/since/since-lines.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSectionTitle, type SectionTitle } from '#lib/core/section-title.tiny.ts';
@@ -106,6 +112,8 @@ import { describeReportError } from '../reports/report-error.ts';
 import type { ReviewPostProblem } from '../sources/github/index.ts';
 import type {
 	ChangeCheck,
+	ChangesSince,
+	SinceFileContent,
 	ImageSide,
 	ListedReport,
 	LoadedReport,
@@ -758,6 +766,7 @@ export function statusOf(error: ReportError): number {
 		case 'SnapshotNotFound':
 		case 'SnapshotGone':
 		case 'PartNotFound':
+		case 'FileNotChangedSince':
 		case 'PathNotFound':
 		case 'CommentNotFound':
 		case 'NoteNotFound':
@@ -801,6 +810,8 @@ export function statusOf(error: ReportError): number {
 		case 'InvalidCommentBody':
 		case 'InvalidOverallReview':
 		case 'NothingToFinish':
+		case 'NothingSince':
+		case 'VersionsApart':
 		case 'FileNotInDiff':
 		case 'NothingToMark':
 		case 'PathIsDirectory':
@@ -962,4 +973,77 @@ export function notesView(notes: readonly AgentNote[]): AgentNoteView[] {
 			text: note.text,
 			dismissed: note.state === 'dismissed'
 		}));
+}
+
+/** One file of the changes since as the API gives it. */
+function sinceFileView(file: SinceFile): SinceFileView {
+	const { change } = file;
+	const oldPath = change.old?.path;
+	return {
+		path: escapedRepoPath(change.path),
+		oldPath: oldPath === undefined || oldPath === change.path ? null : escapedRepoPath(oldPath),
+		kind: file.kind,
+		change: file.words,
+		added: file.added,
+		removed: file.removed,
+		putBack: file.putBack,
+		inDiff: file.inDiff === undefined ? null : escapedRepoPath(file.inDiff)
+	};
+}
+
+/** The changes since an earlier version as the API gives them (DESIGN 6.5). */
+export function changesSinceView(since: ChangesSince): ChangesSinceView {
+	return {
+		version: since.version,
+		from: since.from,
+		review: since.review ?? null,
+		movement: since.movement,
+		movementWords: since.movementWords,
+		files: since.files.map(sinceFileView)
+	};
+}
+
+function sinceLineView(line: SinceLine): SinceLineView {
+	switch (line.kind) {
+		case 'context':
+			return {
+				kind: 'context',
+				old: line.line.old,
+				new: line.line.new,
+				text: line.line.text,
+				noNewlineAtEnd: line.line.noNewlineAtEnd
+			};
+		case 'deleted':
+			return {
+				kind: 'deleted',
+				old: line.line.old,
+				text: line.line.text,
+				noNewlineAtEnd: line.line.noNewlineAtEnd,
+				unit: line.unit ?? null
+			};
+		case 'added':
+			return {
+				kind: 'added',
+				new: line.line.new,
+				text: line.line.text,
+				noNewlineAtEnd: line.line.noNewlineAtEnd,
+				unit: line.unit ?? null
+			};
+	}
+}
+
+/** One file of the changes since, as it draws, as the API gives it. */
+export function sinceFileLinesView(content: SinceFileContent): SinceFileLines {
+	return {
+		file: sinceFileView(content.file),
+		blocks: content.blocks.map((block): SinceFileLines['blocks'][number] => {
+			switch (block.kind) {
+				case 'hidden':
+					return { kind: 'hidden', old: block.old, new: block.new };
+				case 'hunk':
+					return { kind: 'hunk', heading: block.heading, lines: block.lines.map(sinceLineView) };
+			}
+		}),
+		tooLarge: content.tooLarge ?? null
+	};
 }

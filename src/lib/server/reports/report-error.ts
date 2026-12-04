@@ -152,6 +152,39 @@ export interface ImageTooLarge {
 	readonly size: ByteSize;
 }
 
+/**
+ * The changes since a version, or since a review, were asked for where there
+ * are none to show: that version is the current one, as a review finished on
+ * it is, so nothing has changed since (DESIGN 6.5).
+ */
+export interface NothingSince {
+	readonly kind: 'NothingSince';
+	readonly report: ReportId;
+	/** The version asked to compare with. */
+	readonly from: RevisionNumber;
+	/** The review that version was asked for by, when it was. */
+	readonly review: ReviewNumber | undefined;
+}
+
+/**
+ * Two versions of a Delve whose snapshots are in different stores, so their
+ * code cannot be compared; diff delver keeps a Delve's versions in one store,
+ * so this means its data folder was changed by hand.
+ */
+export interface VersionsApart {
+	readonly kind: 'VersionsApart';
+	readonly report: ReportId;
+	readonly from: RevisionNumber;
+	readonly current: RevisionNumber;
+}
+
+/** A file asked for is not among the changes since a version: it did not change since. */
+export interface FileNotChangedSince {
+	readonly kind: 'FileNotChangedSince';
+	readonly path: RepoPath;
+	readonly from: RevisionNumber;
+}
+
 /** `upsertSections` was refused; nothing changed. */
 export interface SectionsRefused {
 	readonly kind: 'SectionsRefused';
@@ -245,7 +278,10 @@ export type ReportError =
 	| ImageTooLarge
 	| FileTooLarge
 	| ReviewNotPosted
-	| NotAPullRequest;
+	| NotAPullRequest
+	| NothingSince
+	| VersionsApart
+	| FileNotChangedSince;
 
 function sideName(side: Side): string {
 	switch (side) {
@@ -400,6 +436,20 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'ReviewNotFound':
 			return reviewerMessage(
 				`This Delve has no review ${String(error.number)}. Its finished reviews are listed beside the draft.`
+			);
+		case 'NothingSince':
+			return reviewerMessage(
+				error.review === undefined
+					? `Version ${String(error.from)} is this Delve's current version, so there is nothing to compare it with. Choose an earlier version.`
+					: `Review ${String(error.review)} was finished on version ${String(error.from)}, which is this Delve's current version, so nothing has changed since it. Once the Delve is updated, its changes since review ${String(error.review)} can be shown.`
+			);
+		case 'VersionsApart':
+			return reviewerMessage(
+				`Version ${String(error.from)} and version ${String(error.current)} of this Delve are kept in different copies of the repository in diff delver's data folder, so their code cannot be compared. Read version ${String(error.current)}'s whole diff instead.`
+			);
+		case 'FileNotChangedSince':
+			return reviewerMessage(
+				`${shownRepoPath(error.path)} did not change since version ${String(error.from)}, so it is not among the changes since then. Reload the page to see the files that did.`
 			);
 		case 'PartNotFound':
 			return reviewerMessage(

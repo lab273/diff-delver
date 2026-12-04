@@ -92,6 +92,9 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'DuplicateFilePath':
 		case 'StoredStateMismatch':
 		case 'PartNotFound':
+		case 'NothingSince':
+		case 'VersionsApart':
+		case 'FileNotChangedSince':
 		case 'PathNotFound':
 		case 'PathIsDirectory':
 		case 'PathIsSubmodule':

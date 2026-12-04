@@ -22,6 +22,8 @@
  */
 export type {
 	ChangeCheck,
+	ChangesSince,
+	SinceFileContent,
 	DamagedReport,
 	Deleted,
 	LastUpdate,
@@ -57,6 +59,7 @@ export type {
 	JustFinished,
 	ReviewPreview
 } from './report-service.ts';
+export type { SinceStart } from '#lib/core/since/since-files.ts';
 export {
 	PULL_REQUEST_CHECK_EVERY_MS,
 	PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS,
