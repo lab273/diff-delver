@@ -273,6 +273,10 @@ describe('the path an agent meant', () => {
 					if (choice.kind === 'found') expect(choice.path).toBe(meant);
 					else expect(choice.kind).toBe('several');
 				}
+				// The quoted form names the path alone unless the other's name is in quotes too.
+				if (shown.startsWith('"') && !other.startsWith('"')) {
+					expect(chosen(shown, [meant, other])).toEqual({ kind: 'found', path: meant });
+				}
 			}),
 			{ numRuns: 500 }
 		);
