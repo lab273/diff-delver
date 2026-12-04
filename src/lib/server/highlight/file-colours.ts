@@ -8,9 +8,11 @@
  * What is kept is packed: each run of colour in four bytes and each line in
  * four more (`PackedColours`), so a file's colours take what they hold and no
  * more, about 20 bytes a line for ordinary code. The colouring itself is
- * done elsewhere (`colour-worker.ts`, in the daemon), off the daemon's thread. Files coloured longest ago
- * are let go first once more than `MOST_BYTES_KEPT` are kept: that, with one
- * file being coloured at a time at most per request, is the cache's ceiling.
+ * done off the daemon's thread, by its highlighting worker (`colour-worker.ts`).
+ * Files coloured longest ago are let go first once more than `MOST_BYTES_KEPT`
+ * are kept. Besides those, what the cache holds is the files being coloured,
+ * `MOST_AT_ONCE` with the worker and at most `MOST_WAITING` waiting for it,
+ * each as its lines until it is done.
  */
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
@@ -18,7 +20,7 @@ import type { Language } from '#lib/core/highlight/language.ts';
 import { tooMuchToColour } from '#lib/core/highlight/limits.ts';
 import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
-import { ColouringUnavailable, type Colour } from './colour-worker.ts';
+import { describeColourFailure, type Colour } from './colour-worker.ts';
 import type { PackedColours } from './packed-colours.ts';
 
 /** Why a side of a file is shown plain. */
@@ -91,26 +93,26 @@ export class ColourCache {
 			this.#kept.set(key, found);
 			return found.colours;
 		}
-		const colours = this.#colour(lines, language).then(
-			(packed): FileColours => {
-				// Counted once it is done, if it is still kept.
-				const kept = this.#kept.get(key);
-				if (kept?.colours === colours) {
-					kept.bytes = packed.bytes + BYTES_PER_FILE;
-					this.#bytes += kept.bytes;
-					this.#letGo(key);
+		const colours = this.#colour(lines, language).then((result): FileColours => {
+			const kept = this.#kept.get(key);
+			if (!result.ok) {
+				const failure = result.error;
+				// Said once by the worker for every file, not again for each.
+				if (failure.kind !== 'unavailable' || failure.why !== 'off') {
+					this.#log(`Could not colour ${blob} as ${language}: ${describeColourFailure(failure)}`);
 				}
-				return { kind: 'coloured', lines: packed };
-			},
-			(error: unknown): FileColours => {
-				this.#log(`Could not colour ${blob} as ${language}: ${String(error)}`);
 				// Not the file's fault: coloured again when next asked for.
-				if (error instanceof ColouringUnavailable && this.#kept.get(key)?.colours === colours) {
-					this.#kept.delete(key);
-				}
+				if (failure.kind === 'unavailable' && kept?.colours === colours) this.#kept.delete(key);
 				return { kind: 'plain', reason: 'failed' };
 			}
-		);
+			// Counted once it is done, if it is still kept.
+			if (kept?.colours === colours) {
+				kept.bytes = result.value.bytes + BYTES_PER_FILE;
+				this.#bytes += kept.bytes;
+				this.#letGo(key);
+			}
+			return { kind: 'coloured', lines: result.value };
+		});
 		this.#kept.set(key, { colours, bytes: 0 });
 		return colours;
 	}

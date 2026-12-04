@@ -13,6 +13,8 @@ import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
+import { ok } from '#lib/core/result.ts';
+import type { Colour } from './colour-worker.ts';
 import { ColourCache } from './file-colours.ts';
 import { colourLines } from './highlighter.ts';
 import { PackedColours } from './packed-colours.ts';
@@ -26,8 +28,8 @@ const blob = (n: number): BlobId => unwrap(parseBlobId(n.toString(16).padStart(4
 const bytes = (n: number): ByteSize => unwrap(parseByteSize(n));
 const line = (text: string): LineText => unwrap(parseLineText(text));
 /** Colouring in this thread, as the worker does in its own. */
-const colour = async (lines: readonly LineText[], language: Language): Promise<PackedColours> =>
-	PackedColours.of(await colourLines(lines, language));
+const colour: Colour = async (lines: readonly LineText[], language: Language) =>
+	ok(PackedColours.of(await colourLines(lines, language)));
 
 const run = fc.record({
 	start: fc.integer({ min: 0, max: LONGEST_LINE_TO_COLOUR }).map(characterCount),

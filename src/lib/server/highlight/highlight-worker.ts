@@ -18,7 +18,7 @@ import { parentPort, type MessagePort } from 'node:worker_threads';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { colourLines, prepareHighlighter } from './highlighter.ts';
 import { PackedColours } from './packed-colours.ts';
-import { ColourRequestSchema, type ColourReply } from './worker-messages.ts';
+import { ColourRequestSchema, RequestIdSchema, type ColourReply } from './worker-messages.ts';
 
 function workerPort(): MessagePort {
 	if (parentPort === null) throw new Error('The highlighting worker runs only as a worker thread');
@@ -36,35 +36,56 @@ function linesOf(texts: readonly string[]): readonly LineText[] | undefined {
 	return lines;
 }
 
-async function answer(message: unknown): Promise<void> {
+/** What the worker says it could not do, on standard error, which reaches the daemon's log. */
+function say(line: string): void {
+	process.stderr.write(`The highlighting worker: ${line}\n`);
+}
+
+/** The reply to a request: its colours, or why it could not be coloured. */
+async function replyTo(message: unknown): Promise<ColourReply | undefined> {
 	const request = ColourRequestSchema.safeParse(message);
 	if (!request.success) {
-		// Nothing to answer by: the daemon sends only what the schema allows.
-		throw new Error(
-			`The highlighting worker was sent what it cannot read: ${request.error.message}`
-		);
+		// Never thrown, which would end the worker and every file it has.
+		const id = RequestIdSchema.safeParse(message);
+		if (id.success) {
+			return {
+				id: id.data.id,
+				kind: 'failed',
+				why: `It was sent what it cannot read: ${request.error.message}`
+			};
+		}
+		say(`it was sent what it cannot read, with no id to answer: ${request.error.message}`);
+		return undefined;
 	}
 	const { id, language } = request.data;
 	const lines = linesOf(request.data.lines);
-	let reply: ColourReply;
-	if (lines === undefined) {
-		reply = { id, kind: 'failed', why: 'A line it was sent holds a line break' };
-	} else {
-		try {
-			const { runs, starts } = PackedColours.of(await colourLines(lines, language)).parts;
-			reply = { id, kind: 'coloured', runs, starts };
-		} catch (error) {
-			reply = { id, kind: 'failed', why: String(error) };
-		}
+	if (lines === undefined)
+		return { id, kind: 'failed', why: 'A line it was sent holds a line break' };
+	try {
+		const { runs, starts } = PackedColours.of(await colourLines(lines, language)).parts;
+		return { id, kind: 'coloured', runs, starts };
+	} catch (error) {
+		return { id, kind: 'failed', why: String(error) };
 	}
+}
+
+async function answer(message: unknown): Promise<void> {
+	const reply = await replyTo(message);
+	if (reply === undefined) return;
 	// Moved to the daemon, not copied.
 	const moved = reply.kind === 'coloured' ? [reply.runs.buffer, reply.starts.buffer] : [];
 	port.postMessage(reply, moved);
 }
 
 port.on('message', (message: unknown) => {
-	void answer(message);
+	answer(message).catch((error: unknown) => {
+		say(`it could not answer: ${String(error)}`);
+	});
 });
 
 // Made at once: the worker is started only when colours are about to be wanted.
-void prepareHighlighter();
+// Once made, it says it is ready, so the daemon knows it started.
+void prepareHighlighter().then(() => {
+	const ready: ColourReply = { kind: 'ready' };
+	port.postMessage(ready);
+});
