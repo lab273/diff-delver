@@ -43,6 +43,7 @@ import {
 	readSnapshotFileStart,
 	readSnapshotLines,
 	removeStaleFolders,
+	snapshotLinesReach,
 	snapshotRefOf,
 	storeDirectory,
 	takeSnapshot,
@@ -188,6 +189,40 @@ describe('the snapshot store', () => {
 		const third = await snapshotOf(target, repo, head.tree, next.tree);
 		// The new blob and the new root tree; every other object was there already.
 		expect(third.copied).toBe(2);
+	});
+
+	it('tells whether a file reaches a line, reading only as far as it', async () => {
+		const repo = await emptyRepo();
+		const count = 400_000;
+		const large = Array.from({ length: count }, (_, i) => `line ${String(i + 1)}\n`).join('');
+		// Lines before a NUL byte within git's binary probe: binary, however few lines are asked for.
+		const nul = `${'text\n'.repeat(1000)}\0`;
+		await repo.write('large.txt', large);
+		await repo.write('late-nul.txt', nul);
+		await repo.write('crlf.txt', 'one\r\ntwo\r\n');
+		await repo.write('no-newline.txt', 'a\nb');
+		await repo.write('empty.txt', '');
+		const tree = (await repo.commit('files')).tree;
+		const { snapshot } = await snapshotOf(await store(), repo, tree, tree);
+		const reach = async (name: string, last: number) =>
+			value(await snapshotLinesReach(snapshot, 'new', path(name), line(last)));
+
+		// A line near the start is told from the start alone.
+		const early = await reach('large.txt', 3);
+		expect(early.lineCount).toBeUndefined();
+		expect(early.read).toBeLessThan(large.length / 4);
+		expect((await reach('large.txt', count)).lineCount).toBeUndefined();
+		expect(await reach('large.txt', count + 1)).toEqual({ lineCount: count, read: large.length });
+
+		// Counted as linesOf counts them: a last line with no newline is a line, an empty file has none.
+		expect((await reach('crlf.txt', 2)).lineCount).toBeUndefined();
+		expect((await reach('crlf.txt', 3)).lineCount).toBe(2);
+		expect((await reach('no-newline.txt', 2)).lineCount).toBeUndefined();
+		expect((await reach('no-newline.txt', 3)).lineCount).toBe(2);
+		expect((await reach('empty.txt', 1)).lineCount).toBe(0);
+
+		const refused = await snapshotLinesReach(snapshot, 'new', path('late-nul.txt'), line(1));
+		expect(refused.ok ? 'ok' : refused.error.kind).toBe('FileIsBinary');
 	});
 
 	it('reads binary files, symbolic links and lines, and says plainly what is not a file', async () => {

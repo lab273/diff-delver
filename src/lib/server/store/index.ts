@@ -54,6 +54,7 @@ export type {
 	SnapshotFile,
 	SnapshotFileStart,
 	SnapshotLines,
+	SnapshotLinesReach,
 	TreeEntry
 } from './read-snapshot.ts';
 export {
@@ -69,6 +70,7 @@ export {
 	readSnapshotLinesWithin,
 	readTreeDiff,
 	snapshotEntries,
+	snapshotLinesReach,
 	snapshotEntry
 } from './read-snapshot.ts';
 export type {

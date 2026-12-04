@@ -68,6 +68,11 @@ export interface GitCommand {
 	 */
 	readonly enough?: (chunk: Buffer) => boolean;
 	/**
+	 * Keeps none of git's output, which `enough` alone is shown, as when only
+	 * its lines are to be counted: the output is then empty.
+	 */
+	readonly discardOutput?: boolean;
+	/**
 	 * Stops git once this many milliseconds have passed and gives what it had
 	 * written by then as the output, `stopped` saying so, rather than a failure.
 	 */
@@ -297,7 +302,7 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 		});
 		child.stdout.on('data', (chunk: Buffer) => {
 			if (enough) return;
-			stdout.push(chunk);
+			if (command.discardOutput !== true) stdout.push(chunk);
 			read += chunk.byteLength;
 			if (readUpTo !== undefined && read >= readUpTo) stopNow(undefined);
 			else if (command.enough?.(chunk) === true) stopNow('enough');

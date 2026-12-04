@@ -14,7 +14,7 @@ import {
 	type FileMode,
 	type FileModeKind
 } from '#lib/core/file-mode.tiny.ts';
-import { linesOf, looksBinary } from '#lib/core/file-text.ts';
+import { BINARY_PROBE_BYTES, linesOf, looksBinary } from '#lib/core/file-text.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
@@ -344,6 +344,79 @@ export async function readSnapshotLines(
 	const file = await readSnapshotFile(snapshot, side, path);
 	if (!file.ok) return file;
 	return linesWithin(file.value, first, last);
+}
+
+/** Whether a text file has a line numbered `last`, and if not, how many lines it has. */
+export interface SnapshotLinesReach {
+	/** Undefined when it has that line; otherwise how many lines it has in all. */
+	readonly lineCount: LineCount | undefined;
+	/** How many of the file's bytes were read to tell, which stops soon after that line. */
+	readonly read: ByteSize;
+}
+
+/**
+ * Whether a text file of one side has a line numbered `last`, counted as
+ * `linesOf` counts them, from git's output as it comes and none of it kept,
+ * stopped once that line has begun and git's binary probe is read: so a check
+ * of lines the page shows is cheap however large the file. A binary file is
+ * `FileIsBinary`.
+ */
+export function snapshotLinesReach(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath,
+	last: LineNumber
+): Promise<Result<SnapshotLinesReach, LinesError>> {
+	return reading(snapshot, async (): Promise<Result<SnapshotLinesReach, LinesError>> => {
+		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
+		if (!entry.ok) return entry;
+		switch (entry.value.kind) {
+			case 'missing':
+				return err({ kind: 'PathNotFound', side, path });
+			case 'tree':
+				return err({ kind: 'PathIsDirectory', side, path });
+			case 'submodule':
+				return err({ kind: 'PathIsSubmodule', side, path });
+			case 'blob':
+				break;
+		}
+		const { blob, size } = entry.value;
+		const probeBytes = Math.min(size, BINARY_PROBE_BYTES);
+		// What came so far, in an object since `enough` changes it.
+		const seen: { newlines: number; read: number; binary: boolean; lastByte: number | undefined } =
+			{
+				newlines: 0,
+				read: 0,
+				binary: false,
+				lastByte: undefined
+			};
+		const endsLine = (): boolean => seen.lastByte === undefined || seen.lastByte === 0x0a;
+		// Line `last` has begun once a byte follows the newline that ends the line before it.
+		const lineBegun = (): boolean =>
+			seen.newlines >= last || (seen.newlines === last - 1 && !endsLine());
+		const counted = await runGit({
+			cwd: snapshot.store.dir,
+			args: ['cat-file', 'blob', blob],
+			discardOutput: true,
+			enough: (chunk) => {
+				const probe = chunk.subarray(0, Math.max(0, BINARY_PROBE_BYTES - seen.read));
+				if (probe.includes(0)) seen.binary = true;
+				seen.read += chunk.byteLength;
+				seen.lastByte = chunk.at(-1);
+				for (let at = chunk.indexOf(0x0a); at !== -1; at = chunk.indexOf(0x0a, at + 1))
+					seen.newlines += 1;
+				return seen.binary || (lineBegun() && seen.read >= probeBytes);
+			}
+		});
+		if (!counted.ok) return counted;
+		if (seen.binary) return err({ kind: 'FileIsBinary', side, path });
+		const readSize = parseByteSize(seen.read);
+		if (!readSize.ok) throw new RangeError('A count of bytes read is a byte size');
+		if (lineBegun()) return ok({ lineCount: undefined, read: readSize.value });
+		const lineCount = parseLineCount(seen.newlines + (endsLine() ? 0 : 1));
+		if (!lineCount.ok) throw new RangeError('A count of lines is a line count');
+		return ok({ lineCount: lineCount.value, read: readSize.value });
+	});
 }
 
 /** Lines `first` to `last` of a file read, and how many it has; a binary file is `FileIsBinary`. */

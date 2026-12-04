@@ -444,6 +444,7 @@ import {
 	listSnapshots,
 	listSnapshotPaths,
 	snapshotEntry,
+	snapshotLinesReach,
 	listStores,
 	openSnapshotRef,
 	openStore,
@@ -454,7 +455,6 @@ import {
 	readSnapshotFile,
 	readSnapshotFileWithin,
 	readSnapshotFileStart,
-	readSnapshotLines,
 	readSnapshotLinesWithin,
 	readTreeDiff,
 	type Snapshot,
@@ -2857,15 +2857,10 @@ export class ReportService {
 				if (file.file.content.kind !== 'text' || side === undefined || about.last < about.first) {
 					return err({ kind: 'InvalidRequest', reason: 'anchor' });
 				}
-				const read = await readSnapshotLines(
-					snapshot,
-					about.side,
-					side.path,
-					FIRST_LINE,
-					FIRST_LINE
-				);
-				if (!read.ok) return read;
-				if (about.last > read.value.lineCount)
+				// Counted only as far as its last line, so a file of any size is cheap to check.
+				const reach = await snapshotLinesReach(snapshot, about.side, side.path, about.last);
+				if (!reach.ok) return reach;
+				if (reach.value.lineCount !== undefined)
 					return err({ kind: 'InvalidRequest', reason: 'anchor' });
 			}
 		}
@@ -3775,10 +3770,11 @@ export class ReportService {
 		if (file?.file.content.kind !== 'text' || side === undefined) {
 			return err({ kind: 'InvalidCommentRange' });
 		}
-		// Only the file's size is needed: the snapshot preserves the selected text.
-		const read = await readSnapshotLines(snapshot, anchor.side, side.path, FIRST_LINE, FIRST_LINE);
-		if (!read.ok) return read;
-		if (anchor.last > read.value.lineCount) return err({ kind: 'InvalidCommentRange' });
+		// Only whether its last line is there is needed: the snapshot preserves the selected text.
+		// It is counted only as far as that line, so a file of any size is cheap to check.
+		const reach = await snapshotLinesReach(snapshot, anchor.side, side.path, anchor.last);
+		if (!reach.ok) return reach;
+		if (reach.value.lineCount !== undefined) return err({ kind: 'InvalidCommentRange' });
 		return this.#db.write((q) =>
 			andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> => {
 				if (now.revision.id !== revision.id) {
