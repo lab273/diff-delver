@@ -89,7 +89,7 @@ import type { MatchCount } from '#lib/core/search/match-count.tiny.ts';
 import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
 import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
-import { languageOf } from '#lib/core/highlight/language.ts';
+import { knownByFirstLine, languageOf, type Language } from '#lib/core/highlight/language.ts';
 import { linesOf, looksBinary } from '#lib/core/file-text.ts';
 import {
 	ColourCache,
@@ -920,6 +920,11 @@ export interface PartContent {
 	 * why; undefined for any other file.
 	 */
 	readonly tooLarge: { readonly size: ByteSize; readonly limit: ByteSize } | undefined;
+	/**
+	 * For a text file, the language it is in, from its name or, with no
+	 * extension, its first line (`#languageOfText`); undefined when none is known.
+	 */
+	readonly language: Language | undefined;
 }
 
 /** The changes since an earlier version (`changesSince`, DESIGN 6.5). */
@@ -971,6 +976,8 @@ export interface SincePartContent {
 	readonly sizes: PartContent['sizes'];
 	/** As a part's (`PartContent.image`), its earlier side as it was then. */
 	readonly image: PartContent['image'];
+	/** As a part's (`PartContent.language`). */
+	readonly language: Language | undefined;
 }
 
 /**
@@ -1068,6 +1075,9 @@ export interface StoredSnapshot {
 }
 
 const FIRST_LINE = lineNumberOf(1);
+/** How much of a file is read to know its language by its first line. */
+const FIRST_LINE_BYTES = 1024;
+const NEWLINE = 0x0a;
 
 /** How many diffs to keep in memory: the reports a reviewer has open at once. */
 const CACHED_DIFFS = 8;
@@ -3515,13 +3525,32 @@ export class ReportService {
 				};
 			}
 		}
+		const language = kind.kind === 'text' ? await this.#languageOfText(snapshot, file) : undefined;
 		return ok({
 			file,
 			blocks: partBlocks(file, place, state, view, fresh, headLines, steps),
 			sizes,
 			image,
-			tooLarge
+			tooLarge,
+			language
 		});
+	}
+
+	/**
+	 * The language a text file of the diff is in, by the name it has now, or
+	 * had when it was deleted, or, for a name with no extension, by its first
+	 * line there as well; a first line that cannot be read says nothing.
+	 */
+	async #languageOfText(snapshot: Snapshot, file: DiffFile): Promise<Language | undefined> {
+		const side: Side = file.file.new === undefined ? 'old' : 'new';
+		const path = file.file[side]?.path ?? file.file.path;
+		if (!knownByFirstLine(path)) return languageOf(path);
+		// Only its start: a first line longer than that names no language.
+		const read = await readSnapshotFileStart(snapshot, side, path, FIRST_LINE_BYTES);
+		if (!read.ok) return languageOf(path);
+		const { start, size } = read.value;
+		const whole = start.length >= size || start.includes(NEWLINE);
+		return languageOf(path, whole ? linesOf(start)[0] : undefined);
 	}
 
 	/**
@@ -3749,7 +3778,7 @@ export class ReportService {
 		if (!sides.ok) return sides;
 		const part = await this.#partContext(id, version, view, group, path, assignments, step);
 		if (!part.ok) return part;
-		const { diffFile, state, fresh, steps, sections } = part.value;
+		const { snapshot, diffFile, state, fresh, steps, sections } = part.value;
 		const drawn = sincePartBlocks(
 			{ file, blocks: lines.value.blocks },
 			diffFile,
@@ -3767,7 +3796,11 @@ export class ReportService {
 			tooLarge: lines.value.tooLarge,
 			nothingToTick: drawn.nothingToTick,
 			sizes: sides.value.sizes,
-			image: sides.value.image
+			image: sides.value.image,
+			language:
+				diffFile.file.content.kind === 'text'
+					? await this.#languageOfText(snapshot, diffFile)
+					: undefined
 		});
 	}
 
@@ -4519,12 +4552,38 @@ export class ReportService {
 	}
 
 	/**
-	 * Lines `first` to `last` of one side of a file of the revision numbered
-	 * `version`, as its snapshot holds them, for unchanged lines a part opens;
-	 * the repository is not read. A file larger than `MOST_FILE_BYTES` is
-	 * `FileTooLarge`, from its size alone.
+	 * Lines `first` to `last` of one side of a file the revision numbered
+	 * `version` changes, named by its path in the diff, as its snapshot holds
+	 * them, for unchanged lines a part opens; the repository is not read. The
+	 * old side of a renamed file is read at its old path. A file larger than
+	 * `MOST_FILE_BYTES` is `FileTooLarge`, from its size alone.
 	 */
 	async readLines(
+		id: ReportId,
+		version: RevisionNumber,
+		side: Side,
+		path: RepoPath,
+		first: LineNumber,
+		last: LineNumber
+	): Promise<Result<SnapshotLines, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
+		if (!snapshot.ok) return snapshot;
+		const diff = await this.#diffOf(snapshot.value);
+		if (!diff.ok) return diff;
+		const file = diff.value.byPath.get(path);
+		if (file === undefined) return err({ kind: 'FileNotInDiff', path });
+		const at = file.file[side]?.path;
+		if (at === undefined) return err({ kind: 'PathNotFound', side, path });
+		return readSnapshotLinesWithin(snapshot.value, side, at, first, last, MOST_FILE_BYTES);
+	}
+
+	/**
+	 * Lines of one side of the revision numbered `version` at that side's own
+	 * path, as a comment's lines are kept, for the code a finished review quotes.
+	 */
+	async #readLinesAt(
 		id: ReportId,
 		version: RevisionNumber,
 		side: Side,
@@ -5501,7 +5560,7 @@ export class ReportService {
 			}
 			const { side, path, first, last } = comment.anchor;
 			const upTo = lineNumberOf(Math.min(last, first + MAX_QUOTED_LINES - 1));
-			const lines = await this.readLines(id, comment.version, side, path, first, upTo);
+			const lines = await this.#readLinesAt(id, comment.version, side, path, first, upTo);
 			if (!lines.ok) return lines;
 			quoted.push(lines.value.lines.map((l) => l.text));
 		}

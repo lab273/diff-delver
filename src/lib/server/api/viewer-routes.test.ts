@@ -54,6 +54,23 @@ const viewed = defineFixture('viewer-routes', async (repo) => {
 	await repo.write('pnpm-lock.yaml', 'lockfileVersion: 10\n');
 });
 
+/** A file renamed and edited in one place, uncommitted. */
+const renamed = defineFixture('viewer-routes-renamed', async (repo) => {
+	await repo.write('src/before.ts', numbered(1, 60));
+	await repo.commit('base');
+	await repo.move('src/before.ts', 'src/after.ts');
+	await repo.write('src/after.ts', numbered(1, 29) + 'line thirty\n' + numbered(31, 60));
+});
+
+/** A Python script known only by its #! line, and a Python file, re-indented, uncommitted. */
+const scripts = defineFixture('viewer-routes-scripts', async (repo) => {
+	await repo.write('bin/release', '#!/usr/bin/env python3\nif True:\n    pass\n');
+	await repo.write('notes', 'plain words\n');
+	await repo.commit('base');
+	await repo.write('bin/release', '#!/usr/bin/env python3\nif True:\n  pass\n');
+	await repo.write('notes', 'plain  words\n');
+});
+
 function commentId(n: number): DraftCommentId {
 	return value(parseDraftCommentId(n));
 }
@@ -140,7 +157,13 @@ describe('the viewer’s routes', () => {
 			lineCount: 59
 		});
 		const logo = value(await client.readPart(id, part('logo.png')));
-		expect(logo).toEqual({ blocks: [], sizes: { old: 8, new: 10 }, image: null, tooLarge: null });
+		expect(logo).toEqual({
+			blocks: [],
+			sizes: { old: 8, new: 10 },
+			image: null,
+			tooLarge: null,
+			language: null
+		});
 
 		// A part the version does not have, and lines asked for wrongly, are refused in plain words.
 		const missing = await client.readPart(id, {
@@ -176,6 +199,60 @@ describe('the viewer’s routes', () => {
 		}
 		const never = await client.readPart(id, { ...part('src/long.ts'), version: revision(4) });
 		expect(never).toMatchObject({ ok: false, error: { status: 409, reason: 'VersionNotFound' } });
+	});
+
+	it('reads the old side of a renamed file at its old path', async () => {
+		const repo = await useFixture(renamed);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const page = value(await client.loadDiff(id));
+		expect(page.files.map((f) => f.path)).toEqual(['src/after.ts']);
+		const read = (side: 'old' | 'new') =>
+			client.readLines(id, {
+				version: revision(1),
+				side,
+				path: path('src/after.ts'),
+				first: lineNumberOf(29),
+				last: lineNumberOf(31)
+			});
+		const texts = (side: 'old' | 'new') =>
+			read(side).then((r) => value(r).lines.map((l) => l.text));
+		expect(await texts('old')).toEqual(['line 29', 'line 30', 'line 31']);
+		expect(await texts('new')).toEqual(['line 29', 'line thirty', 'line 31']);
+		// A file the version does not change is not read, at either path.
+		const before = await client.readLines(id, {
+			version: revision(1),
+			side: 'old',
+			path: path('src/before.ts'),
+			first: lineNumberOf(1),
+			last: lineNumberOf(1)
+		});
+		expect(before).toMatchObject({ ok: false, error: { reason: 'FileNotInDiff' } });
+	});
+
+	it('give a part’s language, which a script with no extension has from its #! line', async () => {
+		const repo = await useFixture(scripts);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const page = value(await client.loadDiff(id));
+		const language = async (p: string) =>
+			value(
+				await client.readPart(id, {
+					version: revision(1),
+					assignments: page.assignments,
+					view: 'sections',
+					group: { kind: 'uncategorised' },
+					path: path(p)
+				})
+			).language;
+		expect(await language('bin/release')).toBe('python');
+		expect(await language('notes')).toBeNull();
 	});
 
 	it('opens only files of the pinned snapshot and keeps paths byte-exact', async () => {

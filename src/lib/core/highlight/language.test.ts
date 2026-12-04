@@ -8,6 +8,7 @@ import {
 	LANGUAGES,
 	WHITE_SPACE_MATTERS,
 	couldBeColoured,
+	knownByFirstLine,
 	languageOf,
 	whereWhiteSpaceMatters
 } from './language.ts';
@@ -96,12 +97,26 @@ describe('what the language rules take', () => {
 
 describe('the languages where white space can change what a line means', () => {
 	it('names a file of each, and no other', () => {
-		expect(whereWhiteSpaceMatters(path('app/models.py'))).toBe('a Python file');
-		expect(whereWhiteSpaceMatters(path('.github/workflows/ci.yml'))).toBe('a YAML file');
-		expect(whereWhiteSpaceMatters(path('sub/Makefile'))).toBe('a Makefile');
-		expect(whereWhiteSpaceMatters(path('README.md'))).toBe('a Markdown file');
-		expect(whereWhiteSpaceMatters(path('src/app.ts'))).toBeUndefined();
-		expect(whereWhiteSpaceMatters(path('notes.txt'))).toBeUndefined();
+		const named = (p: string) => whereWhiteSpaceMatters(languageOf(path(p)));
+		expect(named('app/models.py')).toBe('a Python file');
+		expect(named('.github/workflows/ci.yml')).toBe('a YAML file');
+		expect(named('sub/Makefile')).toBe('a Makefile');
+		expect(named('README.md')).toBe('a Markdown file');
+		expect(named('src/app.ts')).toBeUndefined();
+		expect(named('notes.txt')).toBeUndefined();
+	});
+
+	it('names a script known only by its #! line, which a file named for its language never needs', () => {
+		const script = path('bin/release');
+		expect(knownByFirstLine(script)).toBe(true);
+		expect(whereWhiteSpaceMatters(languageOf(script))).toBeUndefined();
+		expect(whereWhiteSpaceMatters(languageOf(script, line('#!/usr/bin/env python3')))).toBe(
+			'a Python file'
+		);
+		expect(whereWhiteSpaceMatters(languageOf(script, line('#!/bin/sh')))).toBeUndefined();
+		expect(knownByFirstLine(path('app/models.py'))).toBe(false);
+		expect(knownByFirstLine(path('sub/Makefile'))).toBe(false);
+		expect(knownByFirstLine(path('notes.txt'))).toBe(false);
 	});
 
 	it('are all languages diff delver colours', () => {

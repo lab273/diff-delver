@@ -65,6 +65,7 @@ import { parseGroupText } from '#lib/core/viewer/group-text.ts';
 import { readSpans } from '#lib/core/viewer/line-spans.ts';
 import { parseCharacterCount } from '#lib/core/character-count.tiny.ts';
 import { TOKEN_KINDS } from '#lib/core/highlight/colour-run.ts';
+import { LANGUAGES } from '#lib/core/highlight/language.ts';
 import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSectionTitle } from '#lib/core/section-title.tiny.ts';
@@ -885,7 +886,13 @@ export const PartLinesSchema = z.object({
 	 * For a text file too large for diff delver to read its lines, its size and
 	 * the most it reads: its unchanged lines cannot be opened. Null otherwise.
 	 */
-	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable()
+	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable(),
+	/**
+	 * The language its text is in (DESIGN 8.3), from its name or, for a file
+	 * with no extension, its first line, so the page says when hidden changes
+	 * of white space may change what a line means; null when none is known.
+	 */
+	language: z.enum(LANGUAGES).nullable()
 });
 export type PartLines = z.output<typeof PartLinesSchema>;
 export type PartBlockView = PartLines['blocks'][number];
@@ -2141,6 +2148,7 @@ export const SincePartLinesSchema = z.object({
 	sizes: PartLinesSchema.shape.sizes,
 	image: PartLinesSchema.shape.image,
 	tooLarge: z.object({ size: byteSize, limit: byteSize }).nullable(),
+	language: PartLinesSchema.shape.language,
 	nothingToTick: z.number().int().min(0)
 });
 export type SincePartLines = z.output<typeof SincePartLinesSchema>;

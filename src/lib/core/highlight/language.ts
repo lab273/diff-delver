@@ -200,11 +200,19 @@ export function couldBeColoured(path: RepoPath | EscapedPath): boolean {
 }
 
 /**
- * How the page names a file named `path` when it is one where white space can
- * change what a line means (`WHITE_SPACE_MATTERS`), such as "a Python file";
+ * Whether a file named `path` is known by its first line alone: its name says
+ * no language and has no extension, so a `#!` line may say one.
+ */
+export function knownByFirstLine(path: RepoPath | EscapedPath): boolean {
+	return languageOf(path) === undefined && couldBeColoured(path);
+}
+
+/**
+ * How the page names a file in `language` (as `languageOf` tells it, from
+ * its name or its first line) when it is one where white space can change
+ * what a line means (`WHITE_SPACE_MATTERS`), such as "a Python file";
  * undefined for any other.
  */
-export function whereWhiteSpaceMatters(path: RepoPath | EscapedPath): string | undefined {
-	const language = languageOf(path);
+export function whereWhiteSpaceMatters(language: Language | undefined): string | undefined {
 	return language === undefined ? undefined : WHITE_SPACE_MATTERS[language];
 }

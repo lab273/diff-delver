@@ -164,6 +164,7 @@ export type LinesState =
 			readonly sizes: PartLines['sizes'];
 			readonly image: PartLines['image'];
 			readonly tooLarge: PartLines['tooLarge'];
+			readonly language: PartLines['language'];
 	  };
 
 /** The colours of a part's lines that have come, by side and line number. */
@@ -1057,7 +1058,14 @@ export class Viewer {
 
 	async #fetchLines(state: PartState): Promise<void> {
 		if (state.part.content !== 'text' && state.part.content !== 'binary') {
-			state.lines = { kind: 'loaded', blocks: [], sizes: null, image: null, tooLarge: null };
+			state.lines = {
+				kind: 'loaded',
+				blocks: [],
+				sizes: null,
+				image: null,
+				tooLarge: null,
+				language: null
+			};
 			return;
 		}
 		state.lines = { kind: 'loading' };
@@ -1082,7 +1090,8 @@ export class Viewer {
 								blocks: since.blocks,
 								sizes: since.sizes,
 								image: since.image,
-								tooLarge: since.tooLarge
+								tooLarge: since.tooLarge,
+								language: since.language
 							};
 						});
 		} finally {
@@ -1098,6 +1107,7 @@ export class Viewer {
 			sizes: read.value.sizes,
 			image: read.value.image,
 			tooLarge: read.value.tooLarge,
+			language: read.value.language,
 			blocks: read.value.blocks.map((block): BlockState => {
 				switch (block.kind) {
 					case 'hidden':

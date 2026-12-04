@@ -690,6 +690,7 @@ export function sincePartLinesView(content: SincePartContent): SincePartLines {
 		sizes,
 		image,
 		tooLarge: content.tooLarge ?? null,
+		language: content.language ?? null,
 		nothingToTick: content.nothingToTick
 	};
 }
@@ -736,7 +737,8 @@ export function partLinesView(content: PartContent): PartLines {
 	return {
 		blocks: blocksView(content.blocks),
 		...sidesView(content),
-		tooLarge: content.tooLarge ?? null
+		tooLarge: content.tooLarge ?? null,
+		language: content.language ?? null
 	};
 }
 

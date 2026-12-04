@@ -101,8 +101,15 @@
 	const reviewed = $derived(done(part.tally));
 	/** How many of its changes only change white space and are drawn as unchanged lines. */
 	const hiddenWhiteSpace = $derived(viewer.hiddenWhiteSpace(at));
-	/** How the page names its file if white space can change what a line in it means: "a Python file". */
-	const whiteSpaceMatters = $derived(whereWhiteSpaceMatters(part.path));
+	/**
+	 * How the page names its file if white space can change what a line in it means: "a Python file", by the
+	 * language its lines came with, which a script with no extension has from its #! line.
+	 */
+	const whiteSpaceMatters = $derived(
+		whereWhiteSpaceMatters(
+			state.lines.kind === 'loaded' ? (state.lines.language ?? undefined) : undefined
+		)
+	);
 	const large = $derived(viewer.isLarge(state));
 	const groupName = $derived(viewer.groupOfPart(at)?.name ?? '');
 	/**
