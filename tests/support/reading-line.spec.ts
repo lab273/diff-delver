@@ -152,3 +152,62 @@ test('moving the keyboard within a file the reader scrolled away from marks it a
 		await world.close();
 	}
 });
+
+// Focus given back to the control that had it, as when the list of keys or the
+// search closes, is no move of the reader's: the outline stays where they
+// scrolled, though the keyboard is back in a file further down.
+test('focus given back to a file the reader scrolled away from leaves the outline where they scrolled', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('assorted');
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const current = outline.locator('[aria-current="location"]');
+		const marked = outline.locator('a[href^="#part-"][aria-current="location"]');
+		const tick = page
+			.getByRole('article', { name: 'notes/odd.txt' })
+			.getByRole('checkbox', { name: 'Reviewed: notes/odd.txt' });
+
+		// The keyboard on the file, with the page at its foot, by no input of the reader's.
+		await page.evaluate(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+		});
+		await tick.focus();
+		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
+
+		// The reader scrolls to the top with the wheel: the outline follows the line.
+		await page.mouse.move(400, 400);
+		await page.mouse.wheel(0, -2000);
+		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+		await expect(current).toHaveCount(1);
+		await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
+			0
+		);
+		const scrolledTo = await current.textContent();
+
+		// The list of keys, opened and closed: the keyboard is back on the tick.
+		await page.keyboard.press('?');
+		await expect(page.getByRole('dialog')).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(tick).toBeFocused();
+		await expect(current).toHaveCount(1);
+		await expect(current).toHaveText(scrolledTo ?? '');
+
+		// The search, opened and closed: the same.
+		await page.keyboard.press('/');
+		await expect(page.getByRole('searchbox')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(tick).toBeFocused();
+		await expect(current).toHaveCount(1);
+		await expect(current).toHaveText(scrolledTo ?? '');
+	} finally {
+		await world.close();
+	}
+});
