@@ -6,7 +6,7 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { worktreeOf } from '../../../../scripts/worktree-folder.ts';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -171,6 +171,40 @@ describe('the diff-delver command', () => {
 			'opened again where you left it (not started: 3 changes to review)'
 		);
 		expect(addressIn(again.stdout).pathname).toBe(address.pathname);
+	});
+
+	it('opens the page in the browser when there is a display, and says what to do when none appeared', async () => {
+		const repo = await useFixture(edited);
+		const { who, data } = await setUp();
+		// A stand-in for the system's opener, first on PATH, that writes down the address it was given.
+		const bin = await tempDirectory();
+		const opened = join(bin, 'opened');
+		await writeFile(join(bin, 'xdg-open'), `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, {
+			mode: 0o755
+		});
+		const result = await run(['--data-directory', data], repo.dir, who, {
+			DISPLAY: ':99',
+			PATH: `${bin}:${process.env['PATH'] ?? ''}`
+		});
+		expect(result.code).toBe(0);
+		const lines = result.stdout.trimEnd().split('\n');
+		expect(lines).toHaveLength(3);
+		const shown = /^Opened in your browser: (\S+)$/.exec(lines[1] ?? '');
+		if (shown?.[1] === undefined) throw new Error(`Not opened: ${result.stdout}`);
+		// What it prints has no entry code: that is only in what the browser was given.
+		const printed = new URL(shown[1]);
+		expect(printed.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+		expect(printed.pathname).toMatch(/^\/diffs\/r_[0-9a-f]{16}$/);
+		expect(printed.search).toBe('');
+		expect(lines[2]).toBe(
+			'If no browser window appeared, run diff-delver again with --no-open, and open the address it prints yourself.'
+		);
+		// The opener is detached, so its file may come a moment after the command ends.
+		await expect
+			.poll(() => readFile(opened, 'utf8').catch(() => ''))
+			.toMatch(/^http:\/\/127\.0\.0\.1:\d+\/diffs\/r_[0-9a-f]{16}\?entry=[0-9a-f]{32}$/);
+		const given = new URL(await readFile(opened, 'utf8'));
+		expect(`${given.origin}${given.pathname}`).toBe(shown[1]);
 	});
 
 	it('opens a named source, and says when it has nothing to review', async () => {
