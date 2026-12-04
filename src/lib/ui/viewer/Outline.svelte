@@ -14,7 +14,7 @@
 	import { countOf, describeTally, formatCount } from '#lib/core/viewer/words.ts';
 	import Mark from '#lib/ui/Mark.svelte';
 	import OutlineFiles from './OutlineFiles.svelte';
-	import { READER_INPUT } from './reader-input.ts';
+	import { keyMayScroll, READER_INPUT } from './reader-input.ts';
 	import ProgressBar from './ProgressBar.svelte';
 	import { OVERVIEW, type ReadingLine } from './reading-line.svelte.ts';
 	import type { GroupInfo, Viewer } from './viewer.svelte.ts';
@@ -131,6 +131,12 @@
 		const resized = new ResizeObserver(measure);
 		resized.observe(document.body);
 		if (marker.parentElement !== null) resized.observe(marker.parentElement);
+		// What is above it, such as the update line, may come or go on a page too short to
+		// scroll, which changes neither the page's size nor the viewer's.
+		for (let above = marker.previousElementSibling; above !== null;) {
+			resized.observe(above);
+			above = above.previousElementSibling;
+		}
 		window.addEventListener('scroll', follow, { passive: true });
 		return () => {
 			resized.disconnect();
@@ -162,30 +168,31 @@
 		if (list != null) keepInView(list);
 	});
 
-	// A wheel, a touch, a key or a press on the list, or the keyboard's focus moving into it,
-	// is the reader's own moving of it.
+	// A wheel, a touch, a key or a press on the list is the reader's own moving of it. The
+	// keyboard passing through it scrolls it too, but only while it is there (below).
 	$effect(() => {
 		const list = outline?.querySelector('nav');
 		if (list == null) return;
 		const options = { capture: true, passive: true } as const;
-		const moved = (): void => {
+		// Tab only moves the keyboard through it, which counts while the keyboard is there.
+		const moved = (event: Event): void => {
+			if (event instanceof KeyboardEvent && !keyMayScroll(event.key, 'pressed')) return;
 			readerMoved = true;
 		};
-		for (const type of [...READER_INPUT, 'focusin']) list.addEventListener(type, moved, options);
+		for (const type of READER_INPUT) list.addEventListener(type, moved, options);
 		return () => {
-			for (const type of [...READER_INPUT, 'focusin']) {
-				list.removeEventListener(type, moved, options);
-			}
+			for (const type of READER_INPUT) list.removeEventListener(type, moved, options);
 		};
 	});
 
 	// As the outline's top moves, and so its height, the list is placed again unless the
-	// reader has moved it since: a list scrolled while the update line made the outline
-	// short then shows the section's top once it grows back.
+	// reader has moved it since, or the keyboard is in it: a list scrolled while the update
+	// line made the outline short then shows the section's top once it grows back.
 	$effect(() => {
 		if (from === undefined) return;
 		const list = outline?.querySelector('nav');
 		if (list == null || readerMoved || untrack(() => current) === undefined) return;
+		if (list.contains(document.activeElement)) return;
 		keepInView(list);
 	});
 
