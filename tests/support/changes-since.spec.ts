@@ -434,8 +434,9 @@ test('lists in the dock what is on lines this version deletes, and never goes to
 		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
 		await ready(page);
 
-		// A comment on the line this version deletes from the main branch.
-		const long = page.getByRole('article', { name: 'src/long.ts' });
+		// A comment on the line this version deletes from the main branch. The part alone:
+		// the dock's comment, "Your comment on src/long.ts, …", is an article too.
+		const long = page.getByRole('article', { name: 'src/long.ts', exact: true });
 		const before = long.getByRole('button', {
 			name: 'Comment on, flag or ask about line 2, before',
 			exact: true
