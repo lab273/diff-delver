@@ -32,7 +32,15 @@ import {
 	reviewedRowsOf,
 	sameAssignmentState
 } from '../storage/stored-units.ts';
-import { carryOver } from './carry-over.ts';
+import { carryLikeMarks, carryOver } from './carry-over.ts';
+import { carryNotes } from './carry-notes.ts';
+import { parseAgentMarkdown } from '../agent-markdown.tiny.ts';
+import { parseAgentNoteId } from '../agent-note-id.tiny.ts';
+import { parseLineNumber } from '../line-number.tiny.ts';
+import type { RepoPath } from '../repo-path.tiny.ts';
+import type { AgentNote } from '../review/agent-note.ts';
+import { parseRevisionNumber } from '../revision-number.tiny.ts';
+import { parseTimestamp } from '../timestamp.tiny.ts';
 import { MARK_DISTANCE } from './carry-over.ts';
 import { NO_TREE_CHANGES, TreeLineMap } from './line-map.ts';
 
@@ -353,6 +361,65 @@ function within(small: Map<string, number>, large: Map<string, number>): boolean
 	return [...small].every(([key, count]) => count <= (large.get(key) ?? 0));
 }
 
+/** The texts of the change lines of one side of a file in a range, in order. */
+function changeTexts(
+	diff: Diff,
+	path: RepoPath,
+	side: Side,
+	first: number,
+	last: number
+): string[] {
+	const file = diff.byPath.get(path);
+	if (file === undefined || file.file.content.kind !== 'text') return [];
+	const out: string[] = [];
+	for (const hunk of file.file.content.hunks) {
+		for (const line of hunk.lines) {
+			if (line.kind === 'context' || (line.kind === 'deleted') !== (side === 'old')) continue;
+			const n = line.kind === 'deleted' ? line.old : line.new;
+			if (n >= first && n <= last) out.push(line.text);
+		}
+	}
+	return out;
+}
+
+/** Notes on a diff: on each side of each file, one on its first three change lines' span and one on its last. */
+function notesOn(diff: Diff): AgentNote[] {
+	const notes: AgentNote[] = [];
+	const parsed = <T>(r: { ok: true; value: T } | { ok: false }): T => {
+		if (!r.ok) throw new Error('not parsed');
+		return r.value;
+	};
+	for (const file of diff.files) {
+		for (const side of ['old', 'new'] as const) {
+			const lines = [...file.changed[side].values()];
+			const first = lines[0];
+			const third = lines[Math.min(2, lines.length - 1)];
+			const last = lines.at(-1);
+			if (first === undefined || third === undefined || last === undefined) continue;
+			for (const [from, to] of [
+				[first, third],
+				[last, last]
+			] as const) {
+				notes.push({
+					id: parsed(parseAgentNoteId(notes.length + 1)),
+					version: parsed(parseRevisionNumber(1)),
+					label: 'risk',
+					anchor: {
+						path: file.file.path,
+						side,
+						first: parsed(parseLineNumber(from)),
+						last: parsed(parseLineNumber(to))
+					},
+					text: parsed(parseAgentMarkdown('A note.')),
+					state: 'waiting',
+					writtenAt: parsed(parseTimestamp(0))
+				});
+			}
+		}
+	}
+	return notes;
+}
+
 describe('carry-over invariants', () => {
 	it('holds them after any history', () => {
 		// What the histories did between the versions, to be sure they cover it.
@@ -372,12 +439,50 @@ describe('carry-over invariants', () => {
 						if (change.old.mode !== change.new.mode) seen.add('mode');
 					}
 				}
-				const carried = carryOver({
+				const input = {
 					previous: { diff: before, state, marks },
 					diff: after,
 					heads: { kind: 'diff', files: headChanges },
 					bases: { kind: 'diff', files: baseChanges }
-				});
+				} as const;
+				const carried = carryOver(input);
+
+				// Any set carried as marks are, the agent's notes' lines among them, becomes what the marks do.
+				const likeMarks = carryLikeMarks(input, new Map([['marks', marks]])).get('marks');
+				expect(sameReviewedMarks(likeMarks ?? { files: new Map() }, carried.marks)).toBe(true);
+				// A note on a run of change lines is carried only with every one of them, the same text on
+				// the same side, each where a mark would have stayed, and nothing new between them.
+				const allMarked = new Map(
+					before.files.map((f) => [
+						f.file.path,
+						{ old: f.changed.old, new: f.changed.new, file: false }
+					])
+				);
+				const kept = carryLikeMarks(input, new Map([['all', { files: allMarked }]])).get('all');
+				const notes = notesOn(before);
+				const carriedNotes = carryNotes(input, notes);
+				if (carriedNotes.length > 0) seen.add('note carried');
+				if (carriedNotes.length < notes.length) seen.add('note left behind');
+				for (const { note, anchor } of carriedNotes) {
+					const was = changeTexts(
+						before,
+						note.anchor.path,
+						note.anchor.side,
+						note.anchor.first,
+						note.anchor.last
+					);
+					expect(changeTexts(after, anchor.path, anchor.side, anchor.first, anchor.last)).toEqual(
+						was
+					);
+					expect(anchor.side).toBe(note.anchor.side);
+					for (let n: number = anchor.first; n <= anchor.last; n++) {
+						const changed = after.byPath.get(anchor.path)?.changed[anchor.side].has(n) ?? false;
+						if (changed)
+							expect(
+								kept === undefined ? false : linesInSet(kept, anchor.path, anchor.side).has(n)
+							).toBe(true);
+					}
+				}
 
 				// No file-level unit is marked unless as many were marked before.
 				const markedFileUnits = (set: UnitSet): number =>
@@ -465,7 +570,13 @@ describe('carry-over invariants', () => {
 			}),
 			{ numRuns: 150 }
 		);
-		expect([...seen].sort()).toEqual(['copied', 'mode', 'type-changed']);
+		expect([...seen].sort()).toEqual([
+			'copied',
+			'mode',
+			'note carried',
+			'note left behind',
+			'type-changed'
+		]);
 	});
 
 	it('changes nothing when the diff is the same', () => {

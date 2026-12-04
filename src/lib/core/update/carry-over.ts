@@ -373,19 +373,13 @@ class CarryOver {
 		initial: FileAssignment,
 		sides: Record<Side, SideResult>
 	): void {
-		if (run.length === 0) return;
-		const candidates: (Candidate | undefined)[] = run.map((line) => this.#candidate(file, line));
-		const anchored: Record<Side, boolean> = { old: false, new: false };
-		for (const [i, line] of run.entries()) {
-			const candidate = candidates[i];
-			if (candidate !== undefined && !candidate.weak) anchored[sideOf(line)] = true;
-		}
+		const matches = this.#matches(file, run);
 		for (const [i, line] of run.entries()) {
 			const side = sideOf(line);
 			const number = lineNumberOf(line);
-			const candidate = candidates[i];
+			const candidate = matches[i];
 			const result = sides[side];
-			if (candidate !== undefined && (!candidate.weak || anchored[side])) {
+			if (candidate !== undefined) {
 				const before = fileAssignment(this.#input.previous.state, candidate.previous);
 				const value = sideMap(before, side).get(candidate.line);
 				if (value !== undefined) {
@@ -405,6 +399,108 @@ class CarryOver {
 			result.assignments.add(number, value);
 			result.fresh.push(number);
 		}
+	}
+
+	/**
+	 * Where each line of one run of changed lines between context lines was in
+	 * the previous version, keeping a weak match only when the run has a firm
+	 * one on the same side (rule 3 at the top of this file).
+	 */
+	#matches(file: DiffFile, run: readonly DiffLine[]): readonly (Candidate | undefined)[] {
+		const candidates = run.map((line) => this.#candidate(file, line));
+		const anchored: Record<Side, boolean> = { old: false, new: false };
+		for (const [i, line] of run.entries()) {
+			const candidate = candidates[i];
+			if (candidate !== undefined && !candidate.weak) anchored[sideOf(line)] = true;
+		}
+		return candidates.map((candidate, i) => {
+			const line = run[i];
+			return candidate !== undefined &&
+				line !== undefined &&
+				(!candidate.weak || anchored[sideOf(line)])
+				? candidate
+				: undefined;
+		});
+	}
+
+	/**
+	 * Sets of the previous version's units carried as its reviewed marks are: a
+	 * unit stays in its set when it is the same unit in the new version and
+	 * nothing near it changed. Work is in proportion to the new diff's change
+	 * lines, and for each that matched, to the sets holding its file.
+	 */
+	marksLike<K>(sets: ReadonlyMap<K, UnitSet>): ReadonlyMap<K, UnitSet> {
+		const byFile = new Map<RepoPath, [K, FileUnitSet][]>();
+		for (const [key, set] of sets) {
+			for (const [path, units] of set.files) {
+				const held = byFile.get(path);
+				if (held === undefined) byFile.set(path, [[key, units]]);
+				else held.push([key, units]);
+			}
+		}
+		const carried = new Map<K, Map<RepoPath, FileUnitSet>>();
+		for (const file of this.#input.diff.files) {
+			const found = new Map<K, Record<Side, number[]>>();
+			const fresh: Record<Side, number[]> = { old: [], new: [] };
+			const content = file.file.content;
+			const runs: DiffLine[][] = [];
+			if (content.kind === 'text') {
+				for (const hunk of content.hunks) {
+					let run: DiffLine[] = [];
+					for (const line of hunk.lines) {
+						if (line.kind !== 'context') run.push(line);
+						else if (run.length > 0) {
+							runs.push(run);
+							run = [];
+						}
+					}
+					if (run.length > 0) runs.push(run);
+				}
+			}
+			for (const run of runs) {
+				const matches = this.#matches(file, run);
+				for (const [i, line] of run.entries()) {
+					const side = sideOf(line);
+					const number = lineNumberOf(line);
+					const match = matches[i];
+					if (match === undefined) {
+						fresh[side].push(number);
+						continue;
+					}
+					for (const [key, units] of byFile.get(match.previous.file.path) ?? []) {
+						if (!units[side].has(match.line)) continue;
+						const lines = found.get(key) ?? { old: [], new: [] };
+						lines[side].push(number);
+						found.set(key, lines);
+					}
+				}
+			}
+			const previous = this.#input.previous.diff.byPath.get(file.file.path);
+			const sameUnit = file.hasFileUnit && previous !== undefined && sameFileUnit(previous, file);
+			const freshLines: SideLines = {
+				old: RangeSet.fromNumbers(fresh.old),
+				new: RangeSet.fromNumbers(fresh.new)
+			};
+			for (const [key, set] of sets) {
+				const lines = found.get(key);
+				const own = sameUnit && fileUnitInSet(set, file.file.path);
+				if (lines === undefined && !own) continue;
+				const kept = this.#awayFromChanges(
+					file,
+					{
+						old: RangeSet.fromNumbers(lines?.old ?? []),
+						new: RangeSet.fromNumbers(lines?.new ?? [])
+					},
+					freshLines
+				);
+				const units = fileUnitsOf(kept.old, kept.new, own);
+				if (units === undefined) continue;
+				const files = carried.get(key) ?? new Map<RepoPath, FileUnitSet>();
+				files.set(file.file.path, units);
+				carried.set(key, files);
+			}
+		}
+		return new Map([...carried].map(([key, files]) => [key, { files }]));
 	}
 
 	/** The units of `set`, a set of the previous version's units, that are the same units in the new one. */
@@ -555,6 +651,21 @@ export function carryUnitSets<K>(
 		if (out.files.size > 0) carried.set(key, out);
 	}
 	return carried;
+}
+
+/**
+ * Sets of units of the previous version, such as the lines of each agent note,
+ * carried as reviewed marks are: a unit stays in its set when it is the same
+ * unit by the rule `carryOver` matches lines by and, for a line, nothing within
+ * `MARK_DISTANCE` of it changed (see the top of this file). What is left of a
+ * set may be less than it was; a set with nothing left is left out.
+ */
+export function carryLikeMarks<K>(
+	input: CarryOverInput,
+	sets: ReadonlyMap<K, UnitSet>
+): ReadonlyMap<K, UnitSet> {
+	if (sets.size === 0) return new Map();
+	return new CarryOver(input).marksLike(sets);
 }
 
 /** How many of a file's new units are to review, and how many a rule or pattern ignored. */
