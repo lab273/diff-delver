@@ -16,9 +16,13 @@
  * when a grammar's pattern backtracks without end on some line, when it is
  * ended, the files it had are answered as unavailable, never left waiting,
  * and a new worker is started for those still waiting and for the next. A
- * file the worker kept past the time limit is answered as `too-long` instead:
- * the one it last said it was colouring, or, when it said nothing of the files
- * it has, the one file it had, if it had only one.
+ * file the worker kept past the time limit is answered as `too-long` instead,
+ * but only when the worker has said nothing for `SILENT_TO_BLAME_MS`, as when
+ * it is stuck on one slice: the file it last said it was colouring, or, when it said
+ * nothing of the files it has, the one file it had, if it had only one. Files
+ * taking turns are each named before their slices, so a silence that long is
+ * never two slow files sharing the worker. A file waiting with the same lines
+ * and language as the one answered `too-long` is answered so too, never sent.
  * A worker that ends `MOST_FAILED_STARTS` times in a row before it says it
  * is ready, as from an incomplete install, is not started again until the
  * daemon is: colouring is off, said once in the log, and files are shown
@@ -41,6 +45,14 @@ export const MOST_WAITING = 256;
  * takes (`limits.ts`), so it never decides how an ordinary file is coloured.
  */
 export const COLOUR_TIME_LIMIT_MS = 30_000;
+/**
+ * How long the worker must have said nothing, when the time limit passes, for
+ * the file it was on to be blamed: 5 seconds, a sixth of the time limit and far
+ * past one slice (`highlighter.ts`), while files taking turns are named about
+ * every slice. Shorter, the worker is ended with every file answered as
+ * `ended`, as a file that is slow but not stuck should be.
+ */
+export const SILENT_TO_BLAME_MS = 5_000;
 /** How many starts in a row that end before the worker is ready turn colouring off. */
 export const MOST_FAILED_STARTS = 3;
 
@@ -107,6 +119,15 @@ export type Colour = (
 	language: Language
 ) => Promise<Result<PackedColours, ColourFailure>>;
 
+/** Whether two requests are the same file: the same language and lines. */
+function sameFile(a: ColourRequest, b: ColourRequest): boolean {
+	return (
+		a.language === b.language &&
+		a.lines.length === b.lines.length &&
+		a.lines.every((line, i) => line === b.lines[i])
+	);
+}
+
 type Answer = (result: Result<PackedColours, ColourFailure>) => void;
 
 interface Job {
@@ -128,17 +149,22 @@ export interface ColourWorkerOptions {
 	readonly file?: URL;
 	/** How long the worker may have a file; tests give a short one. */
 	readonly timeLimitMs?: number;
+	/** How long the worker must have said nothing to blame a file; tests give a short one with a short time limit. */
+	readonly silentToBlameMs?: number;
 }
 
 export class ColourWorker {
 	readonly #file: URL;
 	readonly #timeLimitMs: number;
+	readonly #silentToBlameMs: number;
 	readonly #log: (line: string) => void;
 	#worker: Worker | undefined;
 	/** Whether the running worker has said it is ready. */
 	#ready = false;
 	/** The file the running worker last said it was colouring, by request id. */
 	#colouring: number | undefined;
+	/** When the running worker last said anything, by `performance.now()`. */
+	#heardAt = 0;
 	/** Starts in a row that ended before the worker was ready. */
 	#failedStarts = 0;
 	/** Set once colouring is off, the worker never started again. */
@@ -154,6 +180,7 @@ export class ColourWorker {
 		this.#log = log;
 		this.#file = options.file ?? HIGHLIGHT_WORKER;
 		this.#timeLimitMs = options.timeLimitMs ?? COLOUR_TIME_LIMIT_MS;
+		this.#silentToBlameMs = options.silentToBlameMs ?? SILENT_TO_BLAME_MS;
 	}
 
 	/** The colours of a whole side of a file, worked out by the worker. */
@@ -238,8 +265,11 @@ export class ColourWorker {
 		this.#worker = worker;
 		this.#ready = false;
 		this.#colouring = undefined;
+		this.#heardAt = performance.now();
 		worker.on('message', (message: unknown) => {
-			if (this.#worker === worker) this.#received(message, worker);
+			if (this.#worker !== worker) return;
+			this.#heardAt = performance.now();
+			this.#received(message, worker);
 		});
 		worker.on('error', (error) => {
 			this.#log(`The highlighting worker failed: ${String(error)}`);
@@ -253,7 +283,9 @@ export class ColourWorker {
 
 	/**
 	 * The worker kept a file past the time limit: it is ended, the file it was
-	 * on answered as too long, if it is known, and another started for what waits.
+	 * on answered as too long, if it is known and the worker has been silent long
+	 * enough to be stuck on it, with any waiting that are the same file, and
+	 * another started for what waits.
 	 */
 	#tooLong(worker: Worker): void {
 		if (this.#worker !== worker) return;
@@ -261,11 +293,18 @@ export class ColourWorker {
 		const seconds = inSeconds(limit);
 		this.#log(`The highlighting worker took longer than ${seconds} over a file; ending it.`);
 		void worker.terminate();
-		const culprit = this.#culprit();
+		const stuck = performance.now() - this.#heardAt >= this.#silentToBlameMs;
+		const culprit = stuck ? this.#culprit() : undefined;
 		if (culprit !== undefined) {
+			const failure: ColourFailure = { kind: 'too-long', seconds: limit };
 			this.#working.delete(culprit.job.request.id);
 			clearTimeout(culprit.timer);
-			culprit.job.answer(err({ kind: 'too-long', seconds: limit }));
+			culprit.job.answer(err(failure));
+			const same = this.#waiting.filter((job) => sameFile(job.request, culprit.job.request));
+			for (const job of same) {
+				this.#waiting.splice(this.#waiting.indexOf(job), 1);
+				job.answer(err(failure));
+			}
 		}
 		this.#ended(`it took longer than ${seconds}`);
 	}

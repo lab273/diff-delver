@@ -4,7 +4,9 @@
  * worker that ends, or keeps a file past the time limit, is started again,
  * and what it had is answered, never left waiting; a file kept past the time
  * limit is shown plain from then on, never sent to a worker again, while one
- * whose worker ended for another reason is tried again; one that cannot start is
+ * whose worker ended for another reason, or that was slow taking turns with
+ * another, is tried again; the worker names each file it turns to; one that
+ * cannot start is
  * given up on; a message the worker cannot read does not end it; and the
  * built worker colours as the sources do.
  */
@@ -165,7 +167,9 @@ describe('colouring off the daemon’s thread', () => {
 
 	it('ends a worker that keeps a file past the time limit, and starts another for what waits', async () => {
 		const logged: string[] = [];
-		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000 }, (line) => logged.push(line));
+		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000, silentToBlameMs: 300 }, (line) =>
+			logged.push(line)
+		);
 		const before = coloured(await colours.colour(linesOf('const a = 1;'), 'typescript'));
 		// The worker takes four at once; the hanging file is answered by nothing after it, and the fifth waits.
 		const hang = colours.colour(linesOf('hang'), 'typescript');
@@ -173,17 +177,43 @@ describe('colouring off the daemon’s thread', () => {
 			colours.colour(linesOf('const b = 2;'), 'typescript')
 		);
 		const waiting = colours.colour(linesOf('const a = 1;'), 'typescript');
+		// The same file again, waiting: answered with it, never sent to the next worker.
+		const again = colours.colour(linesOf('hang'), 'typescript');
 		// The file it was on is its own failure; the others it had are not theirs.
 		expect(await hang).toEqual({ ok: false, error: { kind: 'too-long', seconds: 1 } });
+		expect(await again).toEqual({ ok: false, error: { kind: 'too-long', seconds: 1 } });
 		for (const result of await Promise.all(others)) expect(unavailable(result)).toBe('ended');
 		// A new worker was started for the file still waiting.
 		expect(coloured(await waiting).line(lineNumberOf(1))).toEqual(before.line(lineNumberOf(1)));
-		expect(logged.some((line) => line.includes('longer than 1 second'))).toBe(true);
+		expect(logged.filter((line) => line.endsWith('1 second over a file; ending it.'))).toHaveLength(
+			1
+		);
+	});
+
+	it('blames neither of two slow files that take turns past the time limit', async () => {
+		const logged: string[] = [];
+		const colours = worker({ file: MISBEHAVING, timeLimitMs: 500, silentToBlameMs: 200 }, (line) =>
+			logged.push(line)
+		);
+		const { cache, sent } = cacheOver(colours, (line) => logged.push(line));
+		const files = [linesOf('slow', 'a'), linesOf('slow', 'b')];
+		const both = () =>
+			Promise.all(files.map((lines, i) => cache.colours(blob(10 + i), 'typescript', SMALL, lines)));
+		const plain = { kind: 'plain', reason: 'failed' };
+		expect(await both()).toEqual([plain, plain]);
+		expect(logged.filter((line) => line.endsWith('ending it.'))).toEqual([
+			'The highlighting worker took longer than 0.5 seconds over a file; ending it.'
+		]);
+		// Neither is remembered as too long: both are sent again.
+		expect(await both()).toEqual([plain, plain]);
+		expect(sent()).toBe(4);
 	});
 
 	it('shows a file kept past the time limit plain from then on, sending it to no worker', async () => {
 		const logged: string[] = [];
-		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000 }, (line) => logged.push(line));
+		const colours = worker({ file: MISBEHAVING, timeLimitMs: 1000, silentToBlameMs: 300 }, (line) =>
+			logged.push(line)
+		);
 		const { cache, sent } = cacheOver(colours, (line) => logged.push(line));
 		const hang = linesOf('hang');
 		expect(await cache.colours(blob(1), 'typescript', SMALL, hang)).toEqual({
@@ -285,6 +315,40 @@ describe('colouring off the daemon’s thread', () => {
 				expect.objectContaining({ id: 7, kind: 'failed' }),
 				expect.objectContaining({ id: 8, kind: 'coloured' })
 			]);
+		} finally {
+			await thread.terminate();
+		}
+	});
+
+	it('names each file it turns to before colouring a slice of it', async () => {
+		const thread = new Worker(HIGHLIGHT_WORKER);
+		try {
+			const said: { id: number; kind: string }[] = [];
+			const bothColoured = new Promise<void>((resolve) => {
+				thread.on('message', (message: unknown) => {
+					const reply = ColourReplySchema.safeParse(message);
+					if (!reply.success || reply.data.kind === 'ready') return;
+					said.push({ id: reply.data.id, kind: reply.data.kind });
+					if (said.filter((m) => m.kind === 'coloured').length === 2) resolve();
+				});
+			});
+			// More lines than the first slice takes, so each file takes more than one turn.
+			const lines = Array.from({ length: 100 }, (_, i) => `const a${String(i)} = ${String(i)};`);
+			thread.postMessage({ id: 1, lines, language: 'typescript' });
+			thread.postMessage({ id: 2, lines, language: 'typescript' });
+			await bothColoured;
+			const turns = said.filter((m) => m.kind === 'colouring').map((m) => m.id);
+			// They took turns, each named before it was coloured, never twice in a row.
+			expect(turns.length).toBeGreaterThanOrEqual(3);
+			for (const id of [1, 2]) {
+				const named = said.findIndex((m) => m.id === id && m.kind === 'colouring');
+				const done = said.findIndex((m) => m.id === id && m.kind === 'coloured');
+				expect(named).toBeGreaterThanOrEqual(0);
+				expect(named).toBeLessThan(done);
+			}
+			for (const [i, id] of turns.entries()) {
+				if (i > 0) expect(id).not.toBe(turns[i - 1]);
+			}
 		} finally {
 			await thread.terminate();
 		}
