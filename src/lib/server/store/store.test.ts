@@ -3,6 +3,8 @@ import { mkdir, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parseBlobId } from '#lib/core/blob-id.tiny.ts';
+import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
 import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { ObjectFormat } from '#lib/core/object-format.ts';
 import { escapedRepoPath, repoPathFromBytes } from '#lib/core/path-bytes.ts';
@@ -22,7 +24,7 @@ import { listDirectory, listingsAround } from '../../../../tests/support/directo
 import { emptyRepo, tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { readDiff } from '../git/read-diff.ts';
-import { runGit, runGitText } from '../git/run-git.ts';
+import { gitProcessesStarted, runGit, runGitText } from '../git/run-git.ts';
 import {
 	collectGarbage,
 	deleteSnapshot,
@@ -36,6 +38,8 @@ import {
 	listSnapshots,
 	listStores,
 	mergeTrees,
+	readBlobStart,
+	readBlobWithin,
 	readTreeDiff,
 	openSnapshot,
 	openSnapshotRef,
@@ -43,8 +47,10 @@ import {
 	readSnapshotDiff,
 	readSnapshotFile,
 	readSnapshotFileStart,
+	readSnapshotFileWithin,
 	readSnapshotLines,
 	removeStaleFolders,
+	snapshotLineCountWithin,
 	snapshotLinesReach,
 	snapshotRefOf,
 	storeDirectory,
@@ -126,6 +132,17 @@ async function unpinnedBlob(target: Store, content: string): Promise<string> {
 	return value(
 		await runGitText({ cwd: target.dir, args: ['hash-object', '-w', '--stdin'], input: content })
 	);
+}
+
+/** What `read` gives, and how many git processes it started. */
+async function counted<T>(read: () => Promise<T>): Promise<{ result: T; git: number }> {
+	const before = gitProcessesStarted();
+	const result = await read();
+	return { result, git: gitProcessesStarted() - before };
+}
+
+function bytes(n: number) {
+	return value(parseByteSize(n));
 }
 
 async function hasObject(target: Store, id: string): Promise<boolean> {
@@ -225,6 +242,75 @@ describe('the snapshot store', () => {
 
 		const refused = await snapshotLinesReach(snapshot, 'new', path('late-nul.txt'), line(1));
 		expect(refused.ok ? 'ok' : refused.error.kind).toBe('FileIsBinary');
+	});
+
+	it('reads a file, its start, its line count or a blob with one git each, only as far as wanted', async () => {
+		const repo = await emptyRepo();
+		const count = 200_000;
+		const large = Array.from({ length: count }, (_, i) => `line ${String(i + 1)}\n`).join('');
+		await repo.write('large.txt', large);
+		await repo.write('crlf.txt', 'one\r\ntwo\r\n');
+		await repo.write('no-newline.txt', 'a\nb');
+		await repo.write('empty.txt', '');
+		await repo.write('late-nul.txt', `${'text\n'.repeat(1000)}\0`);
+		await repo.write('folder/inside.txt', 'in\n');
+		const tree = (await repo.commit('files')).tree;
+		const { snapshot } = await snapshotOf(await store(), repo, tree, tree);
+		const size = bytes(large.length);
+
+		const whole = await counted(() => readSnapshotFile(snapshot, 'new', path('large.txt')));
+		expect(whole.git).toBe(1);
+		expect(Buffer.from(value(whole.result).bytes).toString('utf8')).toBe(large);
+		const start = await counted(() => readSnapshotFileStart(snapshot, 'new', path('large.txt'), 7));
+		expect(start.git).toBe(1);
+		expect(value(start.result)).toMatchObject({
+			size,
+			start: new TextEncoder().encode('line 1\n')
+		});
+		const refused = await counted(() =>
+			readSnapshotFileWithin(snapshot, 'new', path('large.txt'), bytes(large.length - 1))
+		);
+		expect(refused.git).toBe(1);
+		expect(refused.result.ok ? 'read' : refused.result.error).toMatchObject({
+			kind: 'FileTooLarge',
+			size
+		});
+
+		// Counted as linesOf counts them, none of the file kept.
+		const lineCount = async (name: string, most = size) =>
+			counted(() => snapshotLineCountWithin(snapshot, 'new', path(name), most));
+		expect(await lineCount('large.txt')).toEqual({ result: ok(count), git: 1 });
+		expect(value((await lineCount('crlf.txt')).result)).toBe(2);
+		expect(value((await lineCount('no-newline.txt')).result)).toBe(2);
+		expect(value((await lineCount('empty.txt')).result)).toBe(0);
+		const notCounted = await Promise.all(
+			[
+				lineCount('large.txt', bytes(10)),
+				lineCount('late-nul.txt'),
+				lineCount('folder'),
+				lineCount('nowhere.txt')
+			].map(async (r) => {
+				const { result } = await r;
+				return result.ok ? 'counted' : result.error.kind;
+			})
+		);
+		expect(notCounted).toEqual(['FileTooLarge', 'FileIsBinary', 'PathIsDirectory', 'PathNotFound']);
+
+		const blob = value(whole.result).blob;
+		const within = await counted(() => readBlobWithin(snapshot, blob, size));
+		expect(within.git).toBe(1);
+		expect(value(within.result)).toMatchObject({ kind: 'read', size });
+		expect(value(await readBlobWithin(snapshot, blob, bytes(10)))).toEqual({ kind: 'large', size });
+		const blobStart = await counted(() => readBlobStart(snapshot, blob, 4));
+		expect(blobStart.git).toBe(1);
+		expect(value(blobStart.result)).toEqual({
+			kind: 'read',
+			start: new TextEncoder().encode('line'),
+			size
+		});
+		const absent = value(parseBlobId('0123456789abcdef0123456789abcdef01234567'));
+		expect(value(await readBlobWithin(snapshot, absent, size))).toEqual({ kind: 'missing' });
+		expect(value(await readBlobStart(snapshot, absent, 4))).toEqual({ kind: 'missing' });
 	});
 
 	it('reads binary files, symbolic links and lines, and says plainly what is not a file', async () => {

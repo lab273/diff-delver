@@ -468,6 +468,7 @@ import {
 	listSnapshots,
 	listSnapshotPaths,
 	snapshotEntry,
+	snapshotLineCountWithin,
 	snapshotLinesReach,
 	listStores,
 	openSnapshotRef,
@@ -3465,15 +3466,8 @@ export class ReportService {
 			case 'text':
 				// The lines after the last hunk are offered only in a file whose lines can be read.
 				if (old !== undefined && now !== undefined) {
-					const read = await readSnapshotLinesWithin(
-						snapshot,
-						'new',
-						path,
-						FIRST_LINE,
-						FIRST_LINE,
-						MOST_FILE_BYTES
-					);
-					if (read.ok) headLines = read.value.lineCount;
+					const read = await snapshotLineCountWithin(snapshot, 'new', path, MOST_FILE_BYTES);
+					if (read.ok) headLines = read.value;
 					else if (read.error.kind === 'FileTooLarge')
 						tooLarge = { size: read.error.size, limit: read.error.limit };
 					else if (read.error.kind !== 'FileIsBinary') return read;
@@ -4500,14 +4494,23 @@ export class ReportService {
 		if (!shown.ok) return shown;
 		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
 		if (!snapshot.ok) return snapshot;
-		const [entry, diff] = await Promise.all([
-			snapshotEntry(snapshot.value, side, path),
+		// One read: a submodule, or a file too large to show, is known from what git says of it before its bytes.
+		const [read, diff] = await Promise.all([
+			readSnapshotFileWithin(snapshot.value, side, path, MOST_FILE_BYTES),
 			this.#diffOf(snapshot.value)
 		]);
-		if (!entry.ok) return entry;
+		const failed = read.ok ? undefined : read.error;
+		const shownAs =
+			failed?.kind === 'PathIsSubmodule'
+				? 'submodule'
+				: failed?.kind === 'FileTooLarge'
+					? 'large'
+					: undefined;
+		const notThere = failed?.kind === 'PathNotFound' || failed?.kind === 'PathIsDirectory';
+		// The store's problem first, then the diff's, then that the path holds no file.
+		if (failed !== undefined && shownAs === undefined && !notThere) return err(failed);
 		if (!diff.ok) return diff;
-		if (entry.value.kind === 'missing') return err({ kind: 'PathNotFound', side, path });
-		if (entry.value.kind === 'folder') return err({ kind: 'PathIsDirectory', side, path });
+		if (failed !== undefined && notThere) return err(failed);
 
 		const direct = diff.value.byPath.get(path);
 		const changed =
@@ -4533,10 +4536,9 @@ export class ReportService {
 			lineCount: lineCountOf(0),
 			lines: []
 		};
-		if (entry.value.kind === 'submodule') return ok({ ...frame, kind: 'submodule' });
-		if (entry.value.size > MOST_FILE_BYTES) return ok({ ...frame, kind: 'large' });
-		const file = await readSnapshotFile(snapshot.value, side, path);
-		if (!file.ok) return file;
+		if (shownAs !== undefined) return ok({ ...frame, kind: shownAs });
+		if (!read.ok) return read;
+		const file = read;
 		if (file.value.binary) return ok({ ...frame, kind: 'binary' });
 		const all = linesOf(file.value.bytes);
 		return ok({

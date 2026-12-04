@@ -77,6 +77,7 @@ export {
 	readTreeDiffHeld,
 	MOST_DIFF_PATHSPEC_CHARACTERS,
 	snapshotEntries,
+	snapshotLineCountWithin,
 	snapshotLinesReach,
 	snapshotEntry
 } from './read-snapshot.ts';

@@ -258,7 +258,16 @@ export async function runGit(command: GitCommand): Promise<Result<GitOutput, Git
 	return spawnGit(command);
 }
 
+/** How many git processes this process has started, for tests that hold a read to a number of them. */
+let started = 0;
+
+/** How many git processes this process has started so far. */
+export function gitProcessesStarted(): number {
+	return started;
+}
+
 function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
+	started += 1;
 	return new Promise((resolve) => {
 		const stopWhen = command.stopWhen;
 		const child = spawn('git', command.args, {

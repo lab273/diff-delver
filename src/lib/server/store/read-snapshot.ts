@@ -231,6 +231,109 @@ function entryOf(line: string): Entry | undefined {
 	return { kind: 'blob', mode: mode.value, blob: blob.value, size: size.value };
 }
 
+/** What to read of an object's content once its header is known. */
+interface ContentWanted {
+	/** The object's size in bytes, from its header. */
+	readonly size: number;
+	/** Keep its first this many bytes: 0 for none, `size` or more for all of it. */
+	readonly keep: number;
+	/** Shown each piece of its content as it comes; answers true once it has seen enough. */
+	readonly watch?: (chunk: Uint8Array) => boolean;
+}
+
+/** An object's header as `headerOf` read it, and as much of its content as was kept. */
+interface ObjectRead<H> {
+	readonly header: H;
+	readonly content: Uint8Array;
+}
+
+/**
+ * One object of the store by `query`, a `<tree>:<path>` or an object id, with
+ * one `cat-file --batch` call: its header, given `format`, read by `headerOf`,
+ * then only as much of its content as `wanted` asks for, none when it answers
+ * undefined. git is stopped once that much has come, so a file too large to
+ * read, or only the start of one, costs no more than its header, and nothing
+ * is held but what is kept.
+ */
+async function catFile<H>(
+	snapshot: Snapshot,
+	query: Uint8Array,
+	format: string,
+	headerOf: (header: string) => H | undefined,
+	wanted: (header: H) => ContentWanted | undefined
+): Promise<Result<ObjectRead<H>, StoreError>> {
+	const headerBytes: Buffer[] = [];
+	let header: { readonly text: string; readonly read: H | undefined } | undefined;
+	let want: ContentWanted | undefined;
+	const kept: Uint8Array[] = [];
+	let keptLength = 0;
+	let seen = 0;
+	/** Takes the next content bytes, and answers whether nothing more is wanted. */
+	const take = (chunk: Uint8Array): boolean => {
+		if (want === undefined) return true;
+		const content = chunk.subarray(0, Math.max(0, want.size - seen));
+		seen += content.byteLength;
+		if (keptLength < want.keep) {
+			const piece = content.subarray(0, want.keep - keptLength);
+			kept.push(piece);
+			keptLength += piece.byteLength;
+		}
+		const watched = want.watch?.(content) === true;
+		if (watched || seen >= want.size) return true;
+		return want.watch === undefined && keptLength >= want.keep;
+	};
+	const ran = await runGit({
+		cwd: snapshot.store.dir,
+		args: ['cat-file', '-Z', `--batch=${format}`],
+		input: Buffer.concat([query, Buffer.of(0)]),
+		discardOutput: true,
+		enough: (chunk) => {
+			if (header !== undefined) return take(chunk);
+			const end = chunk.indexOf(0);
+			if (end === -1) {
+				headerBytes.push(chunk);
+				return false;
+			}
+			const text = Buffer.concat([...headerBytes, chunk.subarray(0, end)]).toString('latin1');
+			const read = headerOf(text);
+			header = { text, read };
+			want = read === undefined ? undefined : wanted(read);
+			if (want === undefined || want.size === 0) return true;
+			return take(chunk.subarray(end + 1));
+		}
+	});
+	if (!ran.ok) return ran;
+	if (header === undefined) return err(damaged(snapshot, 'cat-file answered nothing'));
+	if (header.read === undefined)
+		return err(damaged(snapshot, `cat-file answered "${header.text}"`));
+	if (want !== undefined && seen < Math.min(want.size, want.keep) && want.watch === undefined) {
+		return err(damaged(snapshot, `cat-file gave ${String(seen)} of ${String(want.size)} bytes`));
+	}
+	const content = kept.length === 1 && kept[0] !== undefined ? kept[0] : Buffer.concat(kept);
+	return ok({ header: header.read, content: new Uint8Array(content) });
+}
+
+/** The query that names a path of a tree, for `catFile`. */
+function pathIn(tree: TreeId, path: RepoPath): Uint8Array {
+	return Buffer.concat([Buffer.from(`${tree}:`), repoPathBytes(path)]);
+}
+
+/** The format of a tree's entry, as `entryOf` reads it. */
+const ENTRY_FORMAT = '%(objectmode) %(objecttype) %(objectname) %(objectsize)';
+
+/** A blob's header as `catFile` reads it by its id: its size, or that the store has no blob of that id. */
+type BlobHeader = { readonly kind: 'blob'; readonly size: ByteSize } | { readonly kind: 'missing' };
+
+/** The format of an object read by its id, as `blobHeaderOf` reads it. */
+const BLOB_FORMAT = '%(objecttype) %(objectsize)';
+
+/** Anything but a blob is no blob of that id, as `cat-file --batch-check` said before. */
+function blobHeaderOf(line: string): BlobHeader {
+	const [type, sizeText] = line.split(' ');
+	const size = parseByteSize(Number(sizeText));
+	return type === 'blob' && size.ok ? { kind: 'blob', size: size.value } : { kind: 'missing' };
+}
+
 /**
  * The sizes of some blobs of the store, such as the binary files of a diff, in
  * one `cat-file` call, without reading their bytes. A blob the store does not
@@ -282,19 +385,16 @@ export function readBlobWithin(
 	maxBytes: ByteSize
 ): Promise<Result<BlobWithin, StoreError>> {
 	return reading(snapshot, async (): Promise<Result<BlobWithin, StoreError>> => {
-		const checked = await runGit({
-			cwd: snapshot.store.dir,
-			args: ['cat-file', '--batch-check=%(objecttype) %(objectsize)'],
-			input: `${blob}\n`
-		});
-		if (!checked.ok) return checked;
-		const [type, sizeText] = checked.value.stdout.toString('latin1').trim().split(' ');
-		const size = parseByteSize(Number(sizeText));
-		if (type !== 'blob' || !size.ok) return ok({ kind: 'missing' });
-		if (size.value > maxBytes) return ok({ kind: 'large', size: size.value });
-		const content = await runGit({ cwd: snapshot.store.dir, args: ['cat-file', 'blob', blob] });
-		if (!content.ok) return content;
-		return ok({ kind: 'read', bytes: new Uint8Array(content.value.stdout), size: size.value });
+		const read = await catFile(snapshot, Buffer.from(blob), BLOB_FORMAT, blobHeaderOf, (found) =>
+			found.kind === 'blob' && found.size <= maxBytes
+				? { size: found.size, keep: found.size }
+				: undefined
+		);
+		if (!read.ok) return read;
+		const { header, content } = read.value;
+		if (header.kind === 'missing') return ok({ kind: 'missing' });
+		if (header.size > maxBytes) return ok({ kind: 'large', size: header.size });
+		return ok({ kind: 'read', bytes: content, size: header.size });
 	});
 }
 
@@ -314,22 +414,13 @@ export function readBlobStart(
 	length: number
 ): Promise<Result<BlobStart, StoreError>> {
 	return reading(snapshot, async (): Promise<Result<BlobStart, StoreError>> => {
-		const checked = await runGit({
-			cwd: snapshot.store.dir,
-			args: ['cat-file', '--batch-check=%(objecttype) %(objectsize)'],
-			input: `${blob}\n`
-		});
-		if (!checked.ok) return checked;
-		const [type, sizeText] = checked.value.stdout.toString('latin1').trim().split(' ');
-		const size = parseByteSize(Number(sizeText));
-		if (type !== 'blob' || !size.ok) return ok({ kind: 'missing' });
-		const content = await runGit({
-			cwd: snapshot.store.dir,
-			args: ['cat-file', 'blob', blob],
-			...(length < size.value ? { readUpTo: length } : {})
-		});
-		if (!content.ok) return content;
-		return ok({ kind: 'read', start: new Uint8Array(content.value.stdout), size: size.value });
+		const read = await catFile(snapshot, Buffer.from(blob), BLOB_FORMAT, blobHeaderOf, (found) =>
+			found.kind === 'blob' ? { size: found.size, keep: length } : undefined
+		);
+		if (!read.ok) return read;
+		const { header, content } = read.value;
+		if (header.kind === 'missing') return ok({ kind: 'missing' });
+		return ok({ kind: 'read', start: content, size: header.size });
 	});
 }
 
@@ -365,9 +456,19 @@ function readFile<E>(
 	refuse: (size: ByteSize) => E | undefined
 ): Promise<Result<SnapshotFile, FileLookupError | E>> {
 	return reading(snapshot, async (): Promise<Result<SnapshotFile, FileLookupError | E>> => {
-		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
-		if (!entry.ok) return entry;
-		switch (entry.value.kind) {
+		const read = await catFile(
+			snapshot,
+			pathIn(treeOf(snapshot, side), path),
+			ENTRY_FORMAT,
+			entryOf,
+			(entry) =>
+				entry.kind === 'blob' && refuse(entry.size) === undefined
+					? { size: entry.size, keep: entry.size }
+					: undefined
+		);
+		if (!read.ok) return read;
+		const entry = read.value.header;
+		switch (entry.kind) {
 			case 'missing':
 				return err({ kind: 'PathNotFound', side, path });
 			case 'tree':
@@ -375,12 +476,10 @@ function readFile<E>(
 			case 'submodule':
 				return err({ kind: 'PathIsSubmodule', side, path });
 			case 'blob': {
-				const { mode, blob, size } = entry.value;
+				const { mode, blob, size } = entry;
 				const refused = refuse(size);
 				if (refused !== undefined) return err(refused);
-				const content = await runGit({ cwd: snapshot.store.dir, args: ['cat-file', 'blob', blob] });
-				if (!content.ok) return content;
-				const bytes = new Uint8Array(content.value.stdout);
+				const bytes = read.value.content;
 				return ok({
 					path,
 					side,
@@ -407,9 +506,16 @@ export function readSnapshotFileStart(
 	length: number
 ): Promise<Result<SnapshotFileStart, FileLookupError>> {
 	return reading(snapshot, async (): Promise<Result<SnapshotFileStart, FileLookupError>> => {
-		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
-		if (!entry.ok) return entry;
-		switch (entry.value.kind) {
+		const read = await catFile(
+			snapshot,
+			pathIn(treeOf(snapshot, side), path),
+			ENTRY_FORMAT,
+			entryOf,
+			(entry) => (entry.kind === 'blob' ? { size: entry.size, keep: length } : undefined)
+		);
+		if (!read.ok) return read;
+		const entry = read.value.header;
+		switch (entry.kind) {
 			case 'missing':
 				return err({ kind: 'PathNotFound', side, path });
 			case 'tree':
@@ -417,14 +523,8 @@ export function readSnapshotFileStart(
 			case 'submodule':
 				return err({ kind: 'PathIsSubmodule', side, path });
 			case 'blob': {
-				const { mode, blob, size } = entry.value;
-				const content = await runGit({
-					cwd: snapshot.store.dir,
-					args: ['cat-file', 'blob', blob],
-					...(length < size ? { readUpTo: length } : {})
-				});
-				if (!content.ok) return content;
-				const start = new Uint8Array(content.value.stdout);
+				const { mode, blob, size } = entry;
+				const start = read.value.content;
 				return ok({ path, side, mode, kind: fileModeKind(mode), blob, size, start });
 			}
 		}
@@ -469,34 +569,91 @@ export function snapshotLinesReach(
 	last: LineNumber
 ): Promise<Result<SnapshotLinesReach, LinesError>> {
 	return reading(snapshot, async (): Promise<Result<SnapshotLinesReach, LinesError>> => {
-		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
-		if (!entry.ok) return entry;
-		switch (entry.value.kind) {
-			case 'missing':
-				return err({ kind: 'PathNotFound', side, path });
-			case 'tree':
-				return err({ kind: 'PathIsDirectory', side, path });
-			case 'submodule':
-				return err({ kind: 'PathIsSubmodule', side, path });
-			case 'blob':
-				break;
-		}
-		const { blob, size } = entry.value;
-		const tally = new LineTally();
-		const counted = await runGit({
-			cwd: snapshot.store.dir,
-			args: ['cat-file', 'blob', blob],
-			discardOutput: true,
-			enough: (chunk) => {
-				tally.add(chunk);
-				return tally.binary || (tally.reaches(last) && tally.probed(size));
-			}
-		});
-		if (!counted.ok) return counted;
-		if (tally.binary) return err({ kind: 'FileIsBinary', side, path });
+		const tallied = await tallyLines<never>(
+			snapshot,
+			side,
+			path,
+			() => undefined,
+			(tally, size) => tally.reaches(last) && tally.probed(size)
+		);
+		if (!tallied.ok) return tallied;
+		const tally = tallied.value;
 		const lineCount = tally.reaches(last) ? undefined : tally.lineCount;
 		return ok({ lineCount, read: tally.read });
 	});
+}
+
+/**
+ * How many lines a text file of one side has, counted as `linesOf` counts
+ * them, from git's output as it comes and none of it kept, for a file of at
+ * most `maxBytes`: a larger one is `FileTooLarge`, from its size alone, and a
+ * binary file `FileIsBinary`, as `readSnapshotLinesWithin` says them.
+ */
+export function snapshotLineCountWithin(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath,
+	maxBytes: ByteSize
+): Promise<Result<LineCount, LinesError | FileTooLarge>> {
+	return reading(snapshot, async (): Promise<Result<LineCount, LinesError | FileTooLarge>> => {
+		const tallied = await tallyLines<FileTooLarge>(
+			snapshot,
+			side,
+			path,
+			(size) =>
+				size > maxBytes ? { kind: 'FileTooLarge', side, path, size, limit: maxBytes } : undefined,
+			() => false
+		);
+		return tallied.ok ? ok(tallied.value.lineCount) : tallied;
+	});
+}
+
+/**
+ * A text file's lines tallied from one `cat-file` call, none of its bytes
+ * kept, until `enough` says so, its end, or it is seen to be binary
+ * (`FileIsBinary`); a file `refuse` answers for is not read.
+ */
+async function tallyLines<E>(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath,
+	refuse: (size: ByteSize) => E | undefined,
+	enough: (tally: LineTally, size: ByteSize) => boolean
+): Promise<Result<LineTally, LinesError | E>> {
+	const tally = new LineTally();
+	const read = await catFile(
+		snapshot,
+		pathIn(treeOf(snapshot, side), path),
+		ENTRY_FORMAT,
+		entryOf,
+		(entry) =>
+			entry.kind === 'blob' && refuse(entry.size) === undefined
+				? {
+						size: entry.size,
+						keep: 0,
+						watch: (chunk) => {
+							tally.add(chunk);
+							return tally.binary || enough(tally, entry.size);
+						}
+					}
+				: undefined
+	);
+	if (!read.ok) return read;
+	const entry = read.value.header;
+	switch (entry.kind) {
+		case 'missing':
+			return err({ kind: 'PathNotFound', side, path });
+		case 'tree':
+			return err({ kind: 'PathIsDirectory', side, path });
+		case 'submodule':
+			return err({ kind: 'PathIsSubmodule', side, path });
+		case 'blob':
+			break;
+	}
+	const refused = refuse(entry.size);
+	if (refused !== undefined) return err(refused);
+	if (tally.binary) return err({ kind: 'FileIsBinary', side, path });
+	return ok(tally);
 }
 
 /** Lines `first` to `last` of a file read, and how many it has; a binary file is `FileIsBinary`. */
