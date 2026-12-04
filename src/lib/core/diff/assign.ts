@@ -915,9 +915,15 @@ export function describeRangesTakingNothing(report: RangesTakingNothing): TextFo
 	);
 }
 
-/** How to send a path that could be read two ways. */
-export const SEND_AS_WRITTEN =
-	'Send the path exactly as get_manifest and get_diff write it, quotes included when it is written as a JSON string.';
+/**
+ * How to send a path that could be read two ways, after the paths it may name
+ * (`listed`) or alone. Both forms are offered: the quoted form is read two ways
+ * when another path's name is that very JSON string, with its quotes, and what
+ * the string holds when it is also the text between another's quotes.
+ */
+export function sendAsWritten(listed: boolean): string {
+	return `Send the path exactly as diff delver writes it${listed ? ' (one of those above)' : ''}, quotes included when it is written as a JSON string, or what that string holds.`;
+}
 
 /** What went wrong with an item and how to fix it, written for the agent. */
 export function describeRejection(rejection: AssignRejection): TextForAgent {
@@ -929,13 +935,15 @@ function rejectionText(rejection: AssignRejection): string {
 		case 'InvalidItem':
 			return INVALID_ITEM_MESSAGES[rejection.problem];
 		case 'UnknownFile': {
-			const exactly = /["\\]/.test(rejection.file) ? ` ${SEND_AS_WRITTEN}` : '';
+			const exactly = /["\\]/.test(rejection.file)
+				? ` ${sendAsWritten(rejection.similar.length > 0)}`
+				: '';
 			return rejection.similar.length > 0
 				? `${quoted(rejection.file)} is not a changed file in this diff. Did you mean ${rejection.similar.map(agentPath).join(' or ')}?${exactly}`
 				: `${quoted(rejection.file)} is not a changed file in this diff. Use a path from get_manifest; a deleted file goes by its old path, any other file by its new path.${exactly}`;
 		}
 		case 'AmbiguousFile':
-			return `${quoted(rejection.file)} names more than one changed file, read one way and another: ${listed(rejection.paths.map(agentPath), ' and ')}. Nothing was done with it. ${SEND_AS_WRITTEN}`;
+			return `${quoted(rejection.file)} names more than one changed file, read one way and another: ${listed(rejection.paths.map(agentPath), ' and ')}. Nothing was done with it. ${sendAsWritten(true)}`;
 		case 'MalformedHunkId': {
 			const bad = listed(rejection.hunks.map(quoted));
 			const what = rejection.hunks.length === 1 ? 'is not a hunk id' : 'are not hunk ids';

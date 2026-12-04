@@ -101,6 +101,16 @@ describe('a path an agent sends that could name two files', () => {
 		const readAlone = await session.call('get_file', { report, path: between(alone) });
 		expect(readAlone.text).toContain('alone');
 
+		// a\\b.txt quoted names it alone; what its string holds is also the text
+		// between a\b.txt's quotes, so it is refused, naming both.
+		const twoQuoted = await session.call('get_diff', { report, files: [two] });
+		expect(twoQuoted.refused).toBe(false);
+		expect(twoQuoted.text).toContain('two backslashes');
+		expect(twoQuoted.text).not.toContain('one backslash');
+		const twoHeld = await session.call('get_diff', { report, files: [held(two)] });
+		expect(twoHeld.refused).toBe(true);
+		expect(twoHeld.text).toContain(`${two} and ${one}`);
+
 		const notes = await session.call('add_notes', {
 			report,
 			version: 1,

@@ -80,7 +80,7 @@ import {
 	describeRejection,
 	findDiffFile,
 	pathsNamedBy,
-	SEND_AS_WRITTEN,
+	sendAsWritten,
 	type AssignRejection
 } from '#lib/core/diff/assign.ts';
 import { coverage } from '#lib/core/diff/coverage.ts';
@@ -233,7 +233,7 @@ const cursorField = z
 	);
 
 const PATHS_EXPLAINED =
-	'Paths are as get_manifest writes them, relative to the repository root, such as "src/auth/session.ts". A path written there as a JSON string (because it holds odd characters, shown as \\xHH) is sent as written there, quotes included, or as what that string holds; never as the text between its quotes without them.';
+	'Paths are as get_manifest writes them, relative to the repository root, such as "src/auth/session.ts". A path written there as a JSON string (because it holds odd characters, shown as \\xHH) is sent as written there, quotes included. What that string holds is taken too, unless it could also name another file; never the text between its quotes without them.';
 
 const LINES_EXPLAINED =
 	'"lines" names change lines by the labels get_diff gives them: "+40..+62" is added lines 40 to 62 of the new file, "-38..-45" deleted lines 38 to 45 of the old file, "+40" one line; join ranges with commas: "+40..+62,-38..-45". A range takes only the changed lines inside it, so it may span unchanged ones. "file" names the change to the file itself (a rename, a mode change, or a change with no lines, such as a binary file): "lines": "file" or "file,+3..+9".';
@@ -845,7 +845,7 @@ async function readMeantPath<T, E extends { readonly kind: string }>(
 		}
 		case 'several':
 			return err(
-				`${quotedAgentText(text, 120)} names more than one file of the repository, read one way and another: ${choice.paths.map(agentPath).join(' and ')}. Nothing was read. ${SEND_AS_WRITTEN}`
+				`${quotedAgentText(text, 120)} names more than one file of the repository, read one way and another: ${choice.paths.map(agentPath).join(' and ')}. Nothing was read. ${sendAsWritten(true)}`
 			);
 		case 'none':
 			return err(undefined);
