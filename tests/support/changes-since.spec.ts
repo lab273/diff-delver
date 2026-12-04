@@ -270,6 +270,50 @@ test('marks a line put back as it was when its change since is only white space,
 	}
 });
 
+test('lists a file whose only change since is a line put back, with that line', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'mine 20' : undefined))
+		);
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+
+		// Version 2: line 2 put back as it was; line 20 as it was in version 1.
+		await repo.write(
+			'src/long.ts',
+			numbered(30, (i) => (i === 20 ? 'mine 20' : undefined))
+		);
+		await update(page);
+		await expect(page.getByRole('region', { name: 'Updated to version 2 just now' })).toBeVisible();
+		await ready(page);
+
+		await page.keyboard.press('C');
+		await expect(page.getByRole('region', { name: 'Changes since version 1' })).toBeVisible();
+		await expect(page.getByRole('article', { name: 'src/long.ts' })).toHaveCount(0);
+		const apart = page.getByRole('region', { name: 'Changed since, with nothing to tick' });
+		await expect(apart).toContainText(
+			'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+		);
+		await apart.getByRole('button', { name: /^src\/long\.ts/ }).click();
+		const lines = apart.getByRole('table', { name: 'Lines of src/long.ts, as it was and is now' });
+		await expect(lines.getByRole('row').filter({ hasText: 'line 2' })).toContainText('=');
+		await expect(
+			lines.getByTitle('Put back as it was before these changes: nothing to tick')
+		).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
+
 test('lists in the dock what is on lines this version deletes, and never goes to it there', async ({
 	page
 }) => {

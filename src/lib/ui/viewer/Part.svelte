@@ -21,6 +21,7 @@
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
+	import { nothingToTickNote } from '#lib/core/since/since-view.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import type { CompareMode } from '#lib/core/image/compare-modes.ts';
 	import { whereWhiteSpaceMatters } from '#lib/core/highlight/language.ts';
@@ -413,9 +414,7 @@
 			{/if}
 			{#if state.nothingToTick > 0}
 				<p class="since-note">
-					{state.nothingToTick === 1
-						? 'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
-						: `The ${String(state.nothingToTick)} lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`}
+					{nothingToTickNote(state.nothingToTick)}
 				</p>
 			{/if}
 			{#if part.tally.unmarked > 0}

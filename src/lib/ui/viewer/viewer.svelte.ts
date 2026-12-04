@@ -91,7 +91,12 @@ import { DiffSearch, type CarriedSearch } from './search.svelte.ts';
 import { pageNow, refusalOf, type ChangeRefused } from './said.ts';
 import type { Milliseconds } from '#lib/core/milliseconds.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
-import { describeSinceStart, sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
+import {
+	describeSinceStart,
+	filesApart,
+	sameSinceStart,
+	sinceStartText
+} from '#lib/core/since/since-view.ts';
 import { describeProgress } from '#lib/core/viewer/outline.ts';
 import { map as mapResult } from '#lib/core/result.ts';
 
@@ -483,21 +488,17 @@ export class Viewer {
 	 * The comparison's files the changes since show apart, after the sections
 	 * (`SinceApart.svelte`), which no search of the diff reads: the author's
 	 * that no part holds, with nothing of this version to tick, such as one
-	 * put back as it was, and those only the base changed. None for the whole diff.
+	 * put back as it was or one whose only change since is a line put back,
+	 * and those only the base changed (`filesApart` in `core/since/since-view.ts`).
+	 * None for the whole diff.
 	 */
 	get filesApart(): {
 		readonly untickable: readonly SinceFileView[];
 		readonly baseOnly: readonly SinceFileView[];
 	} {
-		const files = this.comparison?.files ?? [];
-		return {
-			untickable: files.filter(
-				(f) =>
-					f.kind !== 'base-only' &&
-					(f.inDiff === null || !this.parts.some((p) => p.part.path === f.inDiff))
-			),
-			baseOnly: files.filter((f) => f.kind === 'base-only')
-		};
+		return filesApart(this.comparison?.files ?? [], (path) =>
+			this.parts.some((p) => p.part.path === path)
+		);
 	}
 	#frame: string;
 	#sorting: string;

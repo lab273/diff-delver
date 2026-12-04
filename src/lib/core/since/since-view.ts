@@ -266,6 +266,69 @@ export function linesWithNothingToTick(blocks: readonly SinceBlock[]): number {
 	return count;
 }
 
+/** What the view needs to know of a file of the comparison to show it apart. */
+export interface FileApart<Path> {
+	readonly kind: SinceFile['kind'];
+	/** Its path in the current version's diff; null or undefined when that diff does not have it. */
+	readonly inDiff: Path | null | undefined;
+	readonly putBack: boolean;
+	/** Its lines added since. */
+	readonly added: number;
+}
+
+/**
+ * The files of the comparison the view shows apart, after the sections
+ * (DESIGN 6.5), given the paths the current version's diff has a part for in
+ * the view (`shown`): the author's that no part holds, with nothing of this
+ * version to tick (`untickable`), and those only the base changed
+ * (`baseOnly`). A file the author put back as it was is one; so is a file
+ * whose only change since is a line put back, or the author's own earlier
+ * code taken out, while its other changes are as they were, since then none
+ * of its changes since is one of the current version (`sinceUnits`) and the
+ * view has no part of it.
+ */
+export function filesApart<F extends FileApart<unknown>>(
+	files: readonly F[],
+	shown: (path: NonNullable<F['inDiff']>) => boolean
+): { readonly untickable: readonly F[]; readonly baseOnly: readonly F[] } {
+	return {
+		untickable: files.filter(
+			(f) =>
+				f.kind !== 'base-only' && (f.inDiff === null || f.inDiff === undefined || !shown(f.inDiff))
+		),
+		baseOnly: files.filter((f) => f.kind === 'base-only')
+	};
+}
+
+/**
+ * What a file shown apart with nothing to tick says of itself: put back as it
+ * was; or, for a file still in the current version's diff, that the lines it
+ * adds since are put back as they were, each marked "=" where its lines are
+ * drawn; or, when it adds none, that nothing of it is a change of this version.
+ */
+export function apartNote(file: FileApart<unknown>): ReviewerMessage {
+	if (file.putBack)
+		return reviewerMessage('Put back as it was before these changes: nothing to tick.');
+	if (file.added === 0) return reviewerMessage('No change of this version to tick.');
+	return reviewerMessage(
+		file.added === 1
+			? 'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			: `Its ${String(file.added)} lines changed since, marked “=”, are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`
+	);
+}
+
+/**
+ * What a part says of the lines it draws that are put back as they were, with
+ * nothing to tick (`SincePart.nothingToTick`).
+ */
+export function nothingToTickNote(count: number): ReviewerMessage {
+	return reviewerMessage(
+		count === 1
+			? 'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+			: `The ${String(count)} lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.`
+	);
+}
+
 /** What the head of the changes since says, in one sentence (`describeSinceHead`). */
 export interface SinceHeadFacts {
 	readonly start: SinceStart;

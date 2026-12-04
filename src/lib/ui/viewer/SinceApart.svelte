@@ -10,6 +10,7 @@
 	import type { DiffPage, SinceFileLines as SinceFileLinesView } from '#lib/api/schemas.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import { describeBaseOnly, type SinceStart } from '#lib/core/since/since-files.ts';
+	import { apartNote } from '#lib/core/since/since-view.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import DiffSize from '#lib/ui/DiffSize.svelte';
@@ -60,9 +61,15 @@
 		);
 	}
 
-	function why(file: SinceFile): string {
-		if (file.putBack) return 'Put back as it was before these changes: nothing to tick.';
-		return 'No change of this version to tick.';
+	type SinceLine = Extract<SinceFileLinesView['blocks'][number], { kind: 'hunk' }>['lines'][number];
+
+	/**
+	 * Whether a line is one put back as it was before these changes, marked
+	 * "=": an added line that is no change of this version, in a file still in
+	 * its diff. A file put back as a whole says so once, above its lines.
+	 */
+	function isAsBefore(file: SinceFile, line: SinceLine): boolean {
+		return !file.putBack && line.kind === 'added' && line.unit === null;
 	}
 </script>
 
@@ -90,6 +97,7 @@
 			<p class="note" role="alert">{read.message}</p>
 		{:else if read?.kind === 'loaded'}
 			{@const hunks = read.lines.blocks.filter((b) => b.kind === 'hunk')}
+			{@const marked = hunks.some((h) => h.lines.some((l) => isAsBefore(file, l)))}
 			{#if hunks.length === 0}
 				<p class="muted note">It has no lines to show.</p>
 			{:else}
@@ -100,6 +108,7 @@
 					<colgroup>
 						<col class="number-column" />
 						<col class="number-column" />
+						{#if marked}<col class="marker-column" />{/if}
 						<col class="marker-column" />
 						<col />
 					</colgroup>
@@ -107,6 +116,7 @@
 						<tr>
 							<th scope="col">{names.old.line}</th>
 							<th scope="col">{names.new.line}</th>
+							{#if marked}<th scope="col">As before</th>{/if}
 							<th scope="col">Change</th>
 							<th scope="col">Code</th>
 						</tr>
@@ -114,12 +124,23 @@
 					<tbody>
 						{#each hunks as hunk, h (h)}
 							{#if h > 0}
-								<tr class="gap"><td colspan="4"></td></tr>
+								<tr class="gap"><td colspan={marked ? 5 : 4}></td></tr>
 							{/if}
 							{#each hunk.lines as line, l (l)}
 								<tr class={line.kind}>
 									<td class="number">{line.kind === 'added' ? '' : line.old}</td>
 									<td class="number">{line.kind === 'deleted' ? '' : line.new}</td>
+									{#if marked}
+										<td class="marker">
+											{#if isAsBefore(file, line)}<span
+													title="Put back as it was before these changes: nothing to tick"
+												>
+													<span aria-hidden="true">=</span><span class="visually-hidden">
+														As before: put back as it was before these changes, nothing to tick
+													</span>
+												</span>{/if}
+										</td>
+									{/if}
 									<td class="marker">
 										{#if line.kind === 'added'}<span aria-hidden="true">+</span><span
 												class="visually-hidden"
@@ -148,7 +169,7 @@
 		<h2 id="since-untickable">Changed since, with nothing to tick</h2>
 		<ul class="bare">
 			{#each untickable as file (file.path)}
-				{@render fileEntry(file, why(file))}
+				{@render fileEntry(file, apartNote(file))}
 			{/each}
 		</ul>
 	</section>

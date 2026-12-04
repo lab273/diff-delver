@@ -20,11 +20,14 @@ import { parseSearchText } from '../search/search-text.tiny.ts';
 import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
 import { sinceBlocks } from './since-lines.ts';
 import {
+	apartNote,
 	describeSince,
 	describeSinceHead,
 	describeSinceStart,
 	fileChangedSince,
+	filesApart,
 	linesWithNothingToTick,
+	nothingToTickNote,
 	readSinceStartText,
 	sameSinceStart,
 	sincePartBlocks,
@@ -167,6 +170,87 @@ describe('the changes since as a view', () => {
 			EMPTY_UNIT_SET
 		);
 		expect(nothing.ok ? 'marked' : nothing.error.kind).toBe('NothingToMark');
+	});
+
+	it('shows apart, with its line, a file whose only change since is a line put back', () => {
+		// Reviewed: lines 2 and 10 replaced. Now: line 2 put back as it was, line 10 as reviewed.
+		const base = tree({ 'a.ts': numbered(20) });
+		const reviewed = tree({ 'a.ts': numbered(20).with(1, 'reviewed 2').with(9, 'reviewed 10') });
+		const now = tree({ 'a.ts': numbered(20).with(9, 'reviewed 10') });
+		const current = diffOf(base, now);
+		const files = sinceFiles({
+			compared: treeDiff(reviewed, now),
+			headToHead: undefined,
+			conflicted: new Set(),
+			current
+		});
+		const map = TreeLineMap.of({ kind: 'diff', files: treeDiff(base, reviewed) });
+		const lines = files.map((file) => ({
+			file,
+			blocks: sinceBlocks(file.change, current.byPath.get(path('a.ts')), map, lineCountOf(20))
+		}));
+		const units = sinceUnits(lines, current);
+		// None of its changes since is one of the current version, so the view has no part of it.
+		expect(units.files.size).toBe(0);
+		const since = frameOf(
+			current,
+			initialState(current),
+			NO_PART_MARKS,
+			'sections',
+			[],
+			undefined,
+			units
+		);
+		expect(since.files).toEqual([]);
+		const shown = new Set(since.files.map((f) => f.file.file.path));
+		const apart = filesApart(files, (p) => shown.has(p));
+		expect(apart.untickable.map((f) => [f.change.path, f.putBack, f.added])).toEqual([
+			['a.ts', false, 1]
+		]);
+		expect(apart.baseOnly).toEqual([]);
+		const [a] = apart.untickable;
+		if (a === undefined) throw new Error('no a.ts');
+		expect(apartNote(a)).toBe(
+			'Its one line changed since, marked “=”, is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+		);
+		// Its lines, drawn apart: the line put back, which has no change of the current version.
+		expect(
+			lines[0]?.blocks.flatMap((b) =>
+				b.kind === 'hunk'
+					? b.lines.flatMap((l) =>
+							l.kind === 'context' ? [] : [[l.kind, l.line.text, l.unit === undefined]]
+						)
+					: []
+			)
+		).toEqual([
+			['deleted', 'reviewed 2', true],
+			['added', 'line 2', true]
+		]);
+	});
+
+	it('says why a file shown apart has nothing to tick', () => {
+		const file = { kind: 'author', inDiff: 'a.ts', putBack: false, added: 2 } as const;
+		expect(apartNote({ ...file, putBack: true, inDiff: null })).toBe(
+			'Put back as it was before these changes: nothing to tick.'
+		);
+		expect(apartNote(file)).toBe(
+			'Its 2 lines changed since, marked “=”, are put back as they were before these changes: they are no change of this version, so they have nothing to tick.'
+		);
+		// Only the author's own earlier code taken out.
+		expect(apartNote({ ...file, added: 0 })).toBe('No change of this version to tick.');
+		expect(nothingToTickNote(1)).toBe(
+			'The line marked “=” is put back as it was before these changes: it is no change of this version, so it has nothing to tick.'
+		);
+		expect(nothingToTickNote(3)).toBe(
+			'The 3 lines marked “=” are put back as they were before these changes: they are no change of this version, so they have nothing to tick.'
+		);
+		// A file only the base changed is apart too, never as the author's.
+		expect(
+			filesApart(
+				[file, { ...file, kind: 'base-only' }, { ...file, inDiff: 'b.ts' }],
+				(p) => p === 'b.ts'
+			)
+		).toEqual({ untickable: [file], baseOnly: [{ ...file, kind: 'base-only' }] });
 	});
 
 	it('draws a part’s lines with each change at home where the current version reads it', () => {
