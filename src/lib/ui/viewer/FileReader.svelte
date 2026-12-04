@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { FileReaderView } from '#lib/api/schemas.ts';
+	import type { FileReaderView, ReaderSearch } from '#lib/api/schemas.ts';
+	import { marksOf } from '#lib/core/search/marks.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import { visibleText } from '#lib/core/hidden-characters.ts';
 	import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
@@ -21,6 +22,7 @@
 		path,
 		side,
 		line,
+		search,
 		colour,
 		onclose,
 		onswitch,
@@ -32,6 +34,8 @@
 		side: Side;
 		/** The line to open the file at and mark, as a search of the repository chooses. */
 		line?: LineNumber | undefined;
+		/** What that search looked for, marked wherever it is in the lines shown, and as the current match on the line marked. */
+		search?: ReaderSearch | undefined;
 		colour: boolean;
 		onclose: () => void;
 		onswitch: (path: EscapedPath, side: Side) => void;
@@ -207,7 +211,17 @@
 							<!-- Keep controls visible without creating an unbounded number of spans for one line. -->
 							<code class="reader-code">{visibleText(text)}</code>
 						{:else}
-							<code class="reader-code" use:drawLine={{ text, changed, runs: colours?.get(number) }}
+							<code
+								class="reader-code"
+								use:drawLine={{
+									text,
+									changed,
+									runs: colours?.get(number),
+									marks:
+										search === undefined
+											? undefined
+											: marksOf(text, search.search, search.matchCase, number === target)
+								}}
 							></code>
 						{/if}
 					</div>

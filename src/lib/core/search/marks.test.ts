@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { markedRuns, withMarks, type PieceShape } from './marks.ts';
+import { parseSearchText, type SearchText } from './search-text.tiny.ts';
+import { markedRuns, marksOf, withMarks, type PieceShape } from './marks.ts';
+
+function searchText(text: string): SearchText {
+	const parsed = parseSearchText(text);
+	if (!parsed.ok) throw new Error(`${text} is searchable text`);
+	return parsed.value;
+}
 
 type Piece = { readonly kind: 'text'; readonly text: string } | { readonly kind: 'escape' };
 
@@ -58,5 +65,25 @@ describe('marking matches on pieces', () => {
 			{ pieces: ['Math', '.round'], mark: 'current' },
 			{ pieces: ['b'], mark: 'match' }
 		]);
+	});
+});
+
+describe('the marks of a search on a line', () => {
+	it('marks every match, folding only A to Z unless case matters', () => {
+		expect(marksOf('Price = price * PRICE', searchText('price'), false, false)).toEqual([
+			{ start: 0, length: 5, current: false },
+			{ start: 8, length: 5, current: false },
+			{ start: 16, length: 5, current: false }
+		]);
+		expect(marksOf('Price = price * PRICE', searchText('price'), true, true)).toEqual([
+			{ start: 8, length: 5, current: true }
+		]);
+		expect(marksOf('Ärger ärger', searchText('ärger'), false, false)).toEqual([
+			{ start: 6, length: 5, current: false }
+		]);
+	});
+
+	it('marks nothing on a line without the text', () => {
+		expect(marksOf('const total = 1', searchText('price'), false, true)).toEqual([]);
 	});
 });

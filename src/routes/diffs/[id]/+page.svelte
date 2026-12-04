@@ -33,6 +33,7 @@
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
 	import type { FileMatch } from '#lib/api/schemas.ts';
+	import { ReaderSearchSchema, type ReaderSearch } from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import {
 		parseRevisionNumber,
@@ -2242,6 +2243,14 @@
 		const line = parseLineNumber(Number(readerUrl.searchParams.get('line') ?? ''));
 		return line.ok ? line.value : undefined;
 	});
+	/** What that search looked for, which the reader marks in its lines. */
+	const readerSearch = $derived.by(() => {
+		const read = ReaderSearchSchema.safeParse({
+			search: readerUrl.searchParams.get('search'),
+			matchCase: readerUrl.searchParams.get('matchCase') ?? 'false'
+		});
+		return read.success ? read.data : undefined;
+	});
 
 	/**
 	 * Whether a dialog is open over the diff: the shortcuts, the file opener or
@@ -2309,17 +2318,31 @@
 		query.set('file', path);
 		query.set('side', side);
 		query.set('version', String(version));
-		query.delete('line');
+		forgetSearchResult(query);
 		return query;
 	}
 
+	/** Takes out of a reader's address the line a search of the repository chose, and what it looked for. */
+	function forgetSearchResult(query: URLSearchParams): void {
+		query.delete('line');
+		query.delete('search');
+		query.delete('matchCase');
+	}
+
 	/** Opens a matching line of a search of the repository in the reader, as Open file does. */
-	async function openSearchResult(path: EscapedPath, side: Side, line: LineNumber): Promise<void> {
+	async function openSearchResult(
+		path: EscapedPath,
+		side: Side,
+		line: LineNumber,
+		searched: ReaderSearch
+	): Promise<void> {
 		if (viewer === undefined) return;
 		fileJump = undefined;
 		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
 		const query = fileQuery(path, side, viewer.version);
 		query.set('line', String(line));
+		query.set('search', searched.search);
+		query.set('matchCase', String(searched.matchCase));
 		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
 			shallow: true,
 			state: { fileOpenedFromDelve: true },
@@ -2360,7 +2383,7 @@
 		const query = new URL(readerUrl.href).searchParams;
 		query.delete('file');
 		query.delete('side');
-		query.delete('line');
+		forgetSearchResult(query);
 		return query;
 	}
 
@@ -3593,6 +3616,7 @@
 				path={readerPath.value}
 				side={readerSide.value}
 				line={readerLine}
+				search={readerSearch}
 				colour={settings.colours}
 				onclose={closeFile}
 				onswitch={switchFile}

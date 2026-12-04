@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
+	import type { ReaderSearch } from '#lib/api/schemas.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
@@ -46,7 +47,7 @@
 		onoption: (option: 'match-case' | 'changed-only' | 'skip-closed', on: boolean) => void;
 		onscope: (scope: SearchScope) => void;
 		/** A matching line of the repository was chosen: open its file there. */
-		onresult: (path: EscapedPath, side: Side, line: LineNumber) => void;
+		onresult: (path: EscapedPath, side: Side, line: LineNumber, searched: ReaderSearch) => void;
 	} = $props();
 
 	const inRepository = $derived(search.scope === 'repository');
@@ -284,7 +285,10 @@
 											lastResult = resultKey(file.side, file.path, line.number);
 										}}
 										onclick={() => {
-											onresult(file.path, file.side, line.number);
+											onresult(file.path, file.side, line.number, {
+												search: repositoryFound.text,
+												matchCase: repositoryFound.matchCase
+											});
 										}}
 									>
 										<span class="number">

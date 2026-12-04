@@ -141,3 +141,64 @@ test('reopening the reader cancels a gutter jump waiting for its part', async ({
 		await world.close();
 	}
 });
+
+test('the reader marks what a search of the repository looked for, from its address', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('reading');
+		const repo = GitRepo.open(absolutePath(directory));
+		const path = 'src/price.ts';
+		await repo.write(path, 'export const price = 1;\nexport const Price = price + 1; // ​ price\n');
+		await repo.write('notes.txt', 'Before\n');
+		await repo.commit('Start');
+		await repo.write('notes.txt', 'After\n');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+
+		await page.keyboard.press('/');
+		await page.keyboard.type('price');
+		await page.getByRole('radio', { name: 'Whole repository' }).check();
+		await page
+			.getByRole('region', { name: 'Matching lines' })
+			.getByRole('button', { name: /^Line 2 export const Price/ })
+			.click();
+		const reader = page.getByRole('dialog', { name: path });
+		const marks = reader.locator('mark.match');
+		const current = reader.locator('mark.match.current');
+		const target = reader.locator('.reader-row[aria-current="location"]');
+		const expectMarked = async (all: number, onTarget: readonly string[]): Promise<void> => {
+			await expect(marks).toHaveCount(all);
+			await expect(current).toHaveText(onTarget);
+			await expect(target.locator('mark.match')).toHaveCount(onTarget.length);
+			// The marks lie over the line's colours and its escapes, which are drawn still.
+			await expect(target.locator('.code-keyword').first()).toBeVisible();
+			await expect(target.locator('.escape')).toHaveCount(1);
+		};
+		await expectMarked(4, ['Price', 'price', 'price']);
+		const address = new URL(page.url());
+		expect(address.searchParams.get('search')).toBe('price');
+		expect(address.searchParams.get('matchCase')).toBe('false');
+		expect(address.searchParams.get('line')).toBe('2');
+
+		await page.reload();
+		await expectMarked(4, ['Price', 'price', 'price']);
+		await page.goBack();
+		await expect(reader).toBeHidden();
+		await page.goForward();
+		await expectMarked(4, ['Price', 'price', 'price']);
+
+		address.searchParams.set('matchCase', 'true');
+		await page.goto(address.href);
+		await expectMarked(3, ['price', 'price']);
+
+		// An address whose search cannot be read opens the reader at its line, unmarked.
+		address.searchParams.set('matchCase', 'perhaps');
+		await page.goto(address.href);
+		await expect(target).toBeVisible();
+		await expect(marks).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});

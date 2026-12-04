@@ -5,11 +5,29 @@
  * piece that cannot be cut, such as an escape standing for one character, is
  * marked when it starts inside a match.
  */
-import type { TextMatch } from './find-text.ts';
+import { findIn, searchedQuery, type TextMatch } from './find-text.ts';
+import type { SearchText } from './search-text.tiny.ts';
 
 /** A match to mark on drawn text, and whether it is the one the person is on. */
 export interface Mark extends TextMatch {
 	readonly current: boolean;
+}
+
+/**
+ * Every match of a search in a line of text, by the search's case rule
+ * (`find-text.ts`), each marked as the current one or not: as the file reader
+ * marks what a search of the repository looked for.
+ */
+export function marksOf(
+	text: string,
+	query: SearchText,
+	matchCase: boolean,
+	current: boolean
+): readonly Mark[] {
+	return findIn(text, searchedQuery(query, matchCase), matchCase).map((match) => ({
+		...match,
+		current
+	}));
 }
 
 /** A piece as drawn: outside any match, inside one, or inside the current one. */

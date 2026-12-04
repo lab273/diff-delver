@@ -856,6 +856,18 @@ const matchCount = parsed(z.number(), parseMatchCount);
 const flagInQuery = z.enum(['true', 'false']).transform((v) => v === 'true');
 
 /**
+ * What the file reader's address says a search of the repository looked for,
+ * beside the `line` it opened at: `search=T&matchCase=B`, which the reader
+ * marks in its lines by the same case rule. Read from the page's address, so
+ * it is kept by a reload and by Back and Forward.
+ */
+export const ReaderSearchSchema = z.object({
+	search: searchText,
+	matchCase: flagInQuery
+});
+export type ReaderSearch = z.output<typeof ReaderSearchSchema>;
+
+/**
  * GET /api/diffs/:id/search?version=N&view=V&text=T&matchCase=B&changedOnly=B:
  * a search of the version the page shows, part by part (DESIGN 8.3).
  */
