@@ -163,7 +163,7 @@
 	const checks = new ChangeChecks();
 	/** Why a check the page waits on ended without an answer. */
 	const NO_ANSWER =
-		'diff delver did not answer within a minute. It looks again by itself, and when you come back to this page.';
+		'diff delver did not answer within a minute. This page asks again every minute while it is open, and whenever you come back to it.';
 
 	function shown(): Shown {
 		return { id: data.id, version: data.loaded.ok ? data.loaded.value.summary.version : undefined };
@@ -196,7 +196,9 @@
 		const checked = await pageClient().checkForChanges(ticket.shown.id, ticket.shown.version);
 		if (!checks.finish(ticket, shown())) return;
 		if (checked.ok) check = checked.value;
-		else if (!quietly) check = { kind: 'failed', message: describeApiError(checked.error) };
+		// In the background, a failure replaces only words that say a check failed, which may no longer be true.
+		else if (!quietly || check.kind === 'failed')
+			check = { kind: 'failed', message: describeApiError(checked.error) };
 	}
 
 	// Again for each diff and version this page shows: opening another one reuses the page.
