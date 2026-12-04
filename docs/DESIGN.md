@@ -514,8 +514,9 @@ this state is grouped into reviews.
     reviewer left it (waiting, dismissed or promoted), only when its lines are
     kept as a reviewed mark would be (6.2, step 3); a note on code that changed,
     or that has changes beside it, stays with its own version, since the
-    agent's reading of that code may no longer hold. A version with none says
-    how many an earlier one has waiting. Promoting one makes a draft comment of the reviewer's that quotes
+    agent's reading of that code may no longer hold. A version says how many
+    notes the newest earlier version holds that the reviewer left waiting and
+    an update did not carry on, since their code changed. Promoting one makes a draft comment of the reviewer's that quotes
     the agent's words and says they came from a note, which the reviewer can
     then edit. Dismissed notes come back all at once.
   - `request`: a question or instruction for the agent (section 7).
@@ -601,7 +602,8 @@ Applying an update creates a new revision:
    removed, or an edit to the unchanged lines shown around it. Familiar lines that now sit
    inside changed code, such as an unchanged error check under a replaced call,
    are read again in their new surroundings. The agent's notes are carried by
-   the same rule, all of a note's lines or none, keeping the state the reviewer
+   the same rule, all of a note's lines, and every change line shown between
+   its first and last, or none, keeping the state the reviewer
    gave them, so a note dismissed once is not brought back by an update or by
    the agent writing it again.
 4. Unmatched new lines go to `Uncategorised`, marked "new since revision N". An
@@ -743,7 +745,7 @@ Writing:
 | `assign(report, version, items[])` | Put change lines in a section or in `ignored` (with a reason), and optionally set a role. An item names a file, a glob, hunk ids or line ranges. Returns what each item took, what it moved out of another place, what was rejected and how many lines remain. |
 | `set_reading_order(report, version, section, steps[])` | A section's reading order (4.3.1): each step a file, or line ranges of a file, already in that section, with an optional short note. Replaces the section's order; an empty list goes back to path order. All or nothing. |
 | `get_coverage(report)` | What is still uncategorised, plus warnings: empty sections, oversized sections, split change runs, tests with no section. |
-| `add_notes(report, version, notes[], replace?)` | Labelled agent notes on changed line ranges, at most 50 a call and 100 a version. A note the version already holds is passed over, so a retry adds nothing and a dismissed note stays dismissed; `replace` removes the version's notes the reviewer has not dismissed or promoted. An update carries notes to the new version, as the reviewer left them, while their lines and those beside them are unchanged (6.2). |
+| `add_notes(report, version, notes[], replace?)` | Labelled agent notes on changed line ranges, at most 50 a call and 100 waiting on a version (those the reviewer dismissed or promoted do not count). A note the version already holds is passed over, so a retry adds nothing and a dismissed note stays dismissed; `replace` removes the version's notes the reviewer has not dismissed or promoted. An update carries notes to the new version, as the reviewer left them, while their lines and those beside them are unchanged (6.2). |
 
 Live loop and review:
 
