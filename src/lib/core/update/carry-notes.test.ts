@@ -141,6 +141,28 @@ describe('carrying agent notes', () => {
 		).toEqual([[2, 'app.ts', 'new', 12, 12, 'waiting']]);
 	});
 
+	it('leaves a note behind when a line within its range changed, however far from its lines', () => {
+		const base = tree({ 'app.ts': numbered('line', 30) });
+		const lines = numbered('line', 30);
+		// +11 and +12 are new, then base lines 11 to 20 unchanged, then +23 is new.
+		const head = tree({
+			'app.ts': [
+				...lines.slice(0, 10),
+				'check a',
+				'check b',
+				...lines.slice(10, 20),
+				'tail a',
+				...lines.slice(20)
+			]
+		});
+		const notes = [note(1, 'app.ts', 'new', 11, 23)];
+		const moved = tree({ 'app.ts': ['top', ...(head.get('app.ts') ?? [])] });
+		expect(carried(base, head, moved, notes)).toEqual([[1, 'app.ts', 'new', 12, 24, 'waiting']]);
+		// Base line 16 removed: five shown lines from +12 and from +23, but between them.
+		const removed = tree({ 'app.ts': (head.get('app.ts') ?? []).filter((l) => l !== 'line 16') });
+		expect(carried(base, head, removed, notes)).toEqual([]);
+	});
+
 	it('leaves a note behind when its lines are no longer changed', () => {
 		const head2 = tree({ 'app.ts': [...(HEAD.get('app.ts') ?? [])] });
 		const base2 = tree({ 'app.ts': [...(HEAD.get('app.ts') ?? [])] });
