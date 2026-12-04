@@ -1,6 +1,8 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
-import { delveSizes, totalDiskUsage, type DelveDiskUsage } from './delve-sizes.ts';
+import { parseObjectId, type ObjectId } from '../object-id.tiny.ts';
+import { DelveReach, totalDiskUsage, type DelveDiskUsage } from './delve-sizes.ts';
 import {
 	describeDiskUsage,
 	describeDiskUsageInFull,
@@ -27,46 +29,106 @@ function usage(own: number, shared: number): DelveDiskUsage {
 
 const MB = 1024 * 1024;
 
+/** An object id made from a small number, for tests. */
+function object(n: number): ObjectId {
+	const parsed = parseObjectId(n.toString(16).padStart(40, '0'));
+	if (!parsed.ok) throw new Error('not an object id');
+	return parsed.value;
+}
+
+/** Each Delve's figures from what each reaches and each object's size, counted by `DelveReach`. */
+function measure<Delve>(
+	reaches: ReadonlyMap<Delve, readonly number[]>,
+	sizes: ReadonlyMap<number, number>
+): ReadonlyMap<Delve, DelveDiskUsage> {
+	const reach = new DelveReach(reaches.keys());
+	for (const [delve, objects] of reaches) for (const o of objects) reach.reaches(delve, object(o));
+	const counted = [...reach.objects()];
+	for (const [o, n] of sizes) {
+		if (counted.includes(object(o))) reach.count(object(o), size(n));
+	}
+	return reach.figures();
+}
+
 describe('what each Delve takes on disk', () => {
-	// a 10, b 20 and c 40 bytes: the first reaches a, b and c; the second c and d, of 80.
-	const reach = (r: number, others: number): { reach: ByteSize; others: ByteSize } => ({
-		reach: size(r),
-		others: size(others)
-	});
+	// a 10, b 20, c 40 and d 80 bytes: the first reaches a, b and c; the second c and d.
+	const sizes = new Map([
+		[1, 10],
+		[2, 20],
+		[3, 40],
+		[4, 80]
+	]);
 
 	it('counts what one Delve alone reaches as its own and the rest as shared', () => {
-		const measured = delveSizes(
-			size(150),
+		const measured = measure(
 			new Map([
-				['first', reach(70, 120)],
-				['second', reach(120, 70)]
-			])
+				['first', [1, 2, 3]],
+				['second', [3, 4]]
+			]),
+			sizes
 		);
 		expect(measured.get('first')).toEqual(usage(30, 40));
 		expect(measured.get('second')).toEqual(usage(80, 40));
 	});
 
 	it('gives a Delve alone in its store all it reaches, and one that reaches nothing nothing', () => {
-		expect(delveSizes(size(30), new Map([['only', reach(30, 0)]])).get('only')).toEqual(
-			usage(30, 0)
-		);
-		const measured = delveSizes(
-			size(30),
+		expect(measure(new Map([['only', [1, 2]]]), sizes).get('only')).toEqual(usage(30, 0));
+		const measured = measure(
 			new Map([
-				['first', reach(30, 30)],
-				['second', reach(30, 30)],
-				['empty', reach(0, 30)]
-			])
+				['first', [1, 2]],
+				['second', [2, 1]],
+				['empty', []]
+			]),
+			sizes
 		);
 		expect(measured.get('first')).toEqual(usage(0, 30));
 		expect(measured.get('empty')).toEqual(usage(0, 0));
 	});
 
-	it('never says less than nothing, nor more than a Delve reaches, when measures disagree', () => {
-		const measured = delveSizes(size(100), new Map([['first', reach(40, 120)]]));
-		expect(measured.get('first')).toEqual(usage(0, 40));
-		const more = delveSizes(size(200), new Map([['first', reach(40, 10)]]));
-		expect(more.get('first')).toEqual(usage(40, 0));
+	it('counts an object once per Delve, and once however often its size is given', () => {
+		const reach = new DelveReach(['first', 'second']);
+		reach.reaches('first', object(1));
+		reach.reaches('first', object(1));
+		reach.reaches('second', object(2));
+		reach.count(object(1), size(10));
+		reach.count(object(1), size(10));
+		// Missing from the store: its size is never given.
+		reach.reaches('second', object(3));
+		// Reached by no Delve.
+		reach.count(object(9), size(1000));
+		expect(reach.figures()).toEqual(
+			new Map([
+				['first', usage(10, 0)],
+				['second', usage(0, 0)]
+			])
+		);
+		expect([...reach.objects()]).toEqual([object(2), object(3)]);
+	});
+
+	it('agrees with what each Delve alone and together reaches, for any store', () => {
+		const delves = ['a', 'b', 'c', 'd', 'e'];
+		fc.assert(
+			fc.property(
+				fc.array(fc.integer({ min: 0, max: 1000 }), { minLength: 1, maxLength: 30 }),
+				fc.array(fc.array(fc.nat({ max: 40 }), { maxLength: 40 }), {
+					minLength: 1,
+					maxLength: delves.length
+				}),
+				(objectSizes, reached) => {
+					const sizeOf = new Map(objectSizes.map((n, o) => [o, n]));
+					const reaches = new Map(reached.map((objects, i) => [delves[i] ?? '', objects]));
+					const measured = measure(reaches, sizeOf);
+					const total = (objects: Iterable<number>): number =>
+						[...new Set(objects)].reduce((sum, o) => sum + (sizeOf.get(o) ?? 0), 0);
+					for (const [delve, objects] of reaches) {
+						const others = [...reaches].flatMap(([d, os]) => (d === delve ? [] : os));
+						const own = [...new Set(objects)].filter((o) => !others.includes(o));
+						expect(measured.get(delve)).toEqual(usage(total(own), total(objects) - total(own)));
+					}
+					expect(measured.size).toBe(reaches.size);
+				}
+			)
+		);
 	});
 
 	it('adds a Delve up over stores', () => {

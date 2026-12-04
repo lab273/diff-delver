@@ -13,7 +13,7 @@
  * Sources build on `takeSnapshot`; the git source is in `#lib/server/sources/git`.
  */
 export { machineDataDirectory } from './data-directory.ts';
-export { diskUsageOf, storeSizeOnDisk } from './disk-usage.ts';
+export { delveDiskUsage, storeSizeOnDisk } from './disk-usage.ts';
 export { ancestryIn, mergeTrees, mergeTreesHeld } from './merge-trees.ts';
 export { withStoreLock } from './store-lock.ts';
 export type { ShortLivedFolder } from './stale-folders.ts';

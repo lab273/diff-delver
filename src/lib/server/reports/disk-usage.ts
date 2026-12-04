@@ -3,11 +3,12 @@
  * service: in the background, a store at a time, `MEASURE_AFTER_MS` after a
  * snapshot was last added to it or removed from it or it was collected, and
  * at once for every store with a Delve, or a size, not measured yet. git
- * adds up what every Delve's snapshots in the store reach, what each one's
- * reach, and what the others' reach without it
- * (`core/disk-usage/delve-sizes.ts`); a pull request's kept downloads, which
+ * lists what each Delve's snapshots in the store reach and gives the size of
+ * each object, N+1 calls for N Delves (`delveDiskUsage` in the store,
+ * `core/disk-usage/delve-sizes.ts`); a pull request's kept downloads, which
  * are its alone, add their packs' sizes to its own figure, and may hold some
- * of what its snapshots reach, so its figure may be a little high. The figures, the store's size and the
+ * of what its snapshots reach, so its figure may be a little high. The
+ * figures, the store's size and the
  * database's are kept in the database, so the list and the Storage page read
  * nothing else. Nothing waits for it: until a Delve is measured, nothing is
  * said of its size. The rows of the database are not counted; they are small.
@@ -16,11 +17,7 @@ import { stat } from 'node:fs/promises';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
-import {
-	delveSizes,
-	type DelveDiskUsage,
-	type DelveReach
-} from '#lib/core/disk-usage/delve-sizes.ts';
+import type { DelveDiskUsage } from '#lib/core/disk-usage/delve-sizes.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import { ok, type Result } from '#lib/core/result.ts';
 import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
@@ -32,7 +29,7 @@ import { everyReport } from '../db/tables/reports.ts';
 import { snapshotsInStore } from '../db/tables/revisions.ts';
 import { recordStoreSize } from '../db/tables/store-sizes.ts';
 import { fetchKey, keptFetchesIn, keptFetchSize } from '../sources/github/index.ts';
-import { diskUsageOf, openStore, storeSizeOnDisk } from '../store/index.ts';
+import { delveDiskUsage, openStore, storeSizeOnDisk } from '../store/index.ts';
 import { describeReportError, type ReportError } from './report-error.ts';
 
 /**
@@ -156,30 +153,11 @@ export class DiskUsage {
 				downloads.set(report, (downloads.get(report) ?? 0) + (await keptFetchSize(kept)));
 			}
 		}
-		const reachOf = (of: readonly ReportId[]): readonly SnapshotId[] =>
-			of.flatMap((d) => snapshots.get(d) ?? []);
-		const delves = [...snapshots.keys()];
-		const all = await diskUsageOf(store.value, reachOf(delves), stop);
-		if (!all.ok) return all;
-		const each = new Map<ReportId, DelveReach>();
-		for (const delve of delves) {
-			if (stopped(stop)) return ok(undefined);
-			if (delves.length === 1) {
-				each.set(delve, { reach: all.value, others: zero() });
-				continue;
-			}
-			const reach = await diskUsageOf(store.value, reachOf([delve]), stop);
-			if (!reach.ok) return reach;
-			const others = await diskUsageOf(
-				store.value,
-				reachOf(delves.filter((d) => d !== delve)),
-				stop
-			);
-			if (!others.ok) return others;
-			each.set(delve, { reach: reach.value, others: others.value });
-		}
+		const measured = await delveDiskUsage(store.value, snapshots, stop);
+		if (!measured.ok) return measured;
+		if (stopped(stop)) return ok(undefined);
 		const sizes = new Map(
-			[...delveSizes(all.value, each)].map(([delve, usage]) => [
+			[...measured.value].map(([delve, usage]) => [
 				delve,
 				withDownloads(usage, downloads.get(delve) ?? 0)
 			])
@@ -207,12 +185,6 @@ function stopped(stop: AbortSignal | undefined): boolean {
 function withDownloads(usage: DelveDiskUsage, downloads: number): DelveDiskUsage {
 	const own = parseByteSize(usage.own + downloads);
 	return own.ok ? { ...usage, own: own.value } : usage;
-}
-
-function zero(): ByteSize {
-	const none = parseByteSize(0);
-	if (!none.ok) throw new Error('Nothing is a size');
-	return none.value;
 }
 
 /** The database's size on disk: its file and the files SQLite keeps beside it. */

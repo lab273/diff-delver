@@ -9,10 +9,10 @@
  * collected. Each object counts once per Delve however many of its snapshots
  * reach it.
  *
- * git adds up the sizes itself: what every Delve of the store reaches, what
- * each Delve reaches, and what all the others reach without it. What a Delve
- * alone reaches is then the first less the last, and what it shares the rest
- * of its reach.
+ * git lists the objects each Delve's snapshots reach, one Delve at a time,
+ * and then gives the size on disk of each object any of them reaches
+ * (`DelveReach`), so the work is about what each Delve reaches, never the
+ * store's whole reach once per Delve.
  *
  * The sizes are git's own on disk, which depend on how the objects were
  * compressed against each other: an object stored as a delta against another
@@ -21,6 +21,7 @@
  * (`disk-words.ts`).
  */
 import { parseByteSize, type ByteSize } from '../byte-size.tiny.ts';
+import type { ObjectId } from '../object-id.tiny.ts';
 
 /** What one Delve takes on disk in a store. */
 export interface DelveDiskUsage {
@@ -39,29 +40,91 @@ function bytes(value: number): ByteSize {
 /** No space at all. */
 export const NO_DISK_USAGE: DelveDiskUsage = { own: bytes(0), shared: bytes(0) };
 
-/** What git measured for one Delve of a store. */
-export interface DelveReach {
-	/** What its snapshots and downloads reach. */
-	readonly reach: ByteSize;
-	/** What every other Delve of the store reaches, without it. */
-	readonly others: ByteSize;
-}
-
 /**
- * Each Delve's figures, from what every Delve of the store reaches together
- * (`all`) and each Delve's `DelveReach`. Measured at slightly different
- * moments, the figures can disagree a little; none is ever below nothing.
+ * Which Delves of a store reach each object, and, once each object's size
+ * is counted, each Delve's figures. Objects reached by the same Delves share
+ * one group, so it keeps one number per object reached however many Delves
+ * reach it, and a store whose snapshots reach hundreds of thousands of
+ * objects is held once, not once per Delve.
  */
-export function delveSizes<Delve>(
-	all: ByteSize,
-	each: ReadonlyMap<Delve, DelveReach>
-): ReadonlyMap<Delve, DelveDiskUsage> {
-	const sizes = new Map<Delve, DelveDiskUsage>();
-	for (const [delve, { reach, others }] of each) {
-		const own = Math.min(reach, Math.max(0, all - others));
-		sizes.set(delve, { own: bytes(own), shared: bytes(reach - own) });
+export class DelveReach<Delve> {
+	readonly #delves: readonly Delve[];
+	readonly #indexOf: ReadonlyMap<Delve, number>;
+	/** Each group's Delves, by index; group 0 is none. */
+	readonly #groups: (readonly number[])[] = [[]];
+	/** The group a group becomes when one more Delve reaches its objects, by `group:delve`. */
+	readonly #joined = new Map<string, number>();
+	/** What the objects of each group counted add up to. */
+	readonly #counted: number[] = [0];
+	/** Each object reached and not counted yet, with its group. */
+	readonly #groupOf = new Map<ObjectId, number>();
+
+	/** Every Delve of the store, so one that reaches nothing takes nothing. */
+	constructor(delves: Iterable<Delve>) {
+		this.#delves = [...new Set(delves)];
+		this.#indexOf = new Map(this.#delves.map((delve, index) => [delve, index]));
 	}
-	return sizes;
+
+	/** Notes that `delve` reaches `object`; more than once counts once. */
+	reaches(delve: Delve, object: ObjectId): void {
+		const index = this.#indexOf.get(delve);
+		if (index === undefined) throw new Error('Not a Delve of this store');
+		const before = this.#groupOf.get(object) ?? 0;
+		const after = this.#join(before, index);
+		if (after !== before) this.#groupOf.set(object, after);
+	}
+
+	#join(group: number, delve: number): number {
+		const members = this.#groups[group] ?? [];
+		if (members.includes(delve)) return group;
+		const key = `${String(group)}:${String(delve)}`;
+		const known = this.#joined.get(key);
+		if (known !== undefined) return known;
+		const joined = this.#groups.length;
+		this.#groups.push([...members, delve]);
+		this.#counted.push(0);
+		this.#joined.set(key, joined);
+		return joined;
+	}
+
+	/** Every object some Delve reaches and not counted yet, each once. */
+	objects(): IterableIterator<ObjectId> {
+		return this.#groupOf.keys();
+	}
+
+	/**
+	 * Counts an object's size on disk for the Delves that reach it: as its own
+	 * for the one Delve that alone does, as shared for each of several. An
+	 * object counts once, however often it is given, and one no Delve reaches
+	 * counts nothing.
+	 */
+	count(object: ObjectId, size: ByteSize): void {
+		const group = this.#groupOf.get(object);
+		if (group === undefined) return;
+		this.#groupOf.delete(object);
+		this.#counted[group] = (this.#counted[group] ?? 0) + size;
+	}
+
+	/**
+	 * Each Delve's figures from what was counted; an object never counted, as
+	 * one missing from the store, counts nothing.
+	 */
+	figures(): ReadonlyMap<Delve, DelveDiskUsage> {
+		const own = this.#delves.map(() => 0);
+		const shared = this.#delves.map(() => 0);
+		this.#groups.forEach((members, group) => {
+			const size = this.#counted[group] ?? 0;
+			const [only] = members;
+			if (members.length === 1 && only !== undefined) own[only] = (own[only] ?? 0) + size;
+			else for (const member of members) shared[member] = (shared[member] ?? 0) + size;
+		});
+		return new Map(
+			this.#delves.map((delve, index) => [
+				delve,
+				{ own: bytes(own[index] ?? 0), shared: bytes(shared[index] ?? 0) }
+			])
+		);
+	}
 }
 
 /** A Delve's figures over every store it is in, added up. */

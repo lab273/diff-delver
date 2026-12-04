@@ -14,6 +14,7 @@ import { sequentialIds } from '#lib/core/ids.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import { GRACE_PERIOD } from '#lib/server/store/index.ts';
+import { gitProcessesStarted } from '../git/run-git.ts';
 import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
@@ -134,6 +135,41 @@ describe('what each Delve takes on disk', () => {
 		expect(await service.measureDiskUsage(AbortSignal.abort())).toEqual([]);
 		expect(await service.measureDiskUsage()).toHaveLength(1);
 		about(listed(service, uncommitted)?.own ?? 0, 145);
+		service.close();
+	});
+
+	it('asks git once for each Delve of a store and once more for the sizes', async () => {
+		const repo = await emptyRepo();
+		await repo.write('a.txt', incompressible('a', 10));
+		await repo.commit('first');
+		await repo.write('b.txt', incompressible('b', 10));
+		await repo.commit('second');
+		await repo.write('c.txt', incompressible('c', 10));
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		const delves = [
+			created(value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))),
+			created(value(await service.open(repo.dir, value(parseGitSourceSpec('HEAD'))))),
+			created(value(await service.open(repo.dir, value(parseGitSourceSpec('HEAD~1')))))
+		];
+		const before = gitProcessesStarted();
+		expect(await service.measureDiskUsage()).toHaveLength(1);
+		// One listing per Delve, one for the sizes, and one for the store's own size.
+		expect(gitProcessesStarted() - before).toBe(delves.length + 2);
+		// The uncommitted changes alone reach c.txt; the last commit alone nothing; the first commit's a.txt all share.
+		const [uncommitted, last, first] = delves.map((id) => listed(service, id));
+		about(uncommitted?.own ?? 0, 10);
+		about(uncommitted?.shared ?? 0, 20);
+		expect(last?.own ?? Infinity).toBeLessThan(KB);
+		about(last?.shared ?? 0, 20);
+		expect(first?.own ?? Infinity).toBeLessThan(KB);
+		about(first?.shared ?? 0, 10);
 		service.close();
 	});
 
