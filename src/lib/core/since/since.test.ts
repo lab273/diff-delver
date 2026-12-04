@@ -242,9 +242,16 @@ describe('how the source moved', () => {
 		});
 		expect(baseNameOf(range('main'))).toBe('main');
 		expect(baseNameOf(range('origin/main'))).toBe('origin/main');
-		// As the start that opens a branch compared with the main branch names them.
+		// A full ref name, as the start that opens a branch compared with the main branch gives it,
+		// by the rule the Delve's title follows.
 		expect(baseNameOf(range('refs/heads/main'))).toBe('main');
 		expect(baseNameOf(range('refs/remotes/origin/main'))).toBe('origin/main');
+		expect(baseNameOf(range('refs/tags/v1'))).toBe('v1');
+		// A branch named like a commit id is still a branch, named as the title names it.
+		expect(baseNameOf(range('refs/heads/cafe1234'))).toBe('cafe1234');
+		expect(baseNameOf(range('refs/heads/HEAD'))).toBe('the local branch HEAD');
+		expect(baseNameOf(range('cafe1234'))).toBeUndefined();
+		expect(baseNameOf(range('0123456789abcdef0123456789abcdef01234567'))).toBeUndefined();
 		expect(baseNameOf(range('HEAD'))).toBeUndefined();
 		expect(baseNameOf(range('HEAD~2'))).toBeUndefined();
 		expect(baseNameOf(range('0123abc'))).toBeUndefined();

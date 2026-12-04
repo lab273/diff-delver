@@ -613,6 +613,13 @@ test.describe('the journey helper works in a repository as a person does', () =>
 		await journey.open(opened.address);
 		await journey.expectVisible(journey.byRole('article', { name: 'src/discount.ts' }));
 		await journey.expectHidden(journey.byRole('article', { name: 'README.md' }));
+		// Only a rebase puts main's new commit under the branch's: without one, the commit
+		// under it is the first, which adds every file of the shop.
+		const under = await journey.command(['open', 'HEAD~1'], shop);
+		await journey.open(under.address);
+		const readme = journey.within(journey.byRole('article', { name: 'README.md' }));
+		await journey.expectVisible(readme.byText('A shop.', { exact: true }));
+		await journey.expectHidden(journey.byRole('article', { name: 'src/cart.ts' }));
 	});
 });
 

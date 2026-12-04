@@ -466,6 +466,16 @@ export class Viewer {
 	 * words, for the page to say in place and show the whole diff instead.
 	 */
 	sinceRefused = $state<{ readonly message: string; readonly reason: string }>();
+	/**
+	 * How a file of the diff changed, in the words its head shows: in the
+	 * changes since (DESIGN 6.5), how it changed since, "changed" for a file
+	 * the whole diff calls added; otherwise `whole`, the whole diff's words.
+	 */
+	changeOf(path: PartView['path'], whole: PartView['change']): PartView['change'] {
+		// The comparison's files are the few the author changed since, not the whole diff's.
+		const since = this.comparison?.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
+		return since?.change ?? whole;
+	}
 	#frame: string;
 	#sorting: string;
 	readonly assignments: DiffPage['assignments'];

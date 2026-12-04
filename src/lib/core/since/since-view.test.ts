@@ -17,6 +17,7 @@ import { frameOf, NO_PART_MARKS } from '../viewer/parts.ts';
 import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
 import { sinceBlocks } from './since-lines.ts';
 import {
+	describeSince,
 	describeSinceHead,
 	describeSinceStart,
 	fileChangedSince,
@@ -25,7 +26,9 @@ import {
 	sameSinceStart,
 	sincePartBlocks,
 	sinceStartText,
-	sinceUnits
+	sinceUnits,
+	threadsChangedSince,
+	type SinceSaid
 } from './since-view.ts';
 
 function path(text: string): RepoPath {
@@ -293,6 +296,34 @@ describe('the head of the changes since', () => {
 				threadsChanged: 1
 			})
 		).toBe('Since version 1: new commits. 1 file changed; the code of 1 of your comments changed.');
+	});
+
+	it('counts the comments whose code changed only from the latest finished review', () => {
+		const latest = value(parseReviewNumber(2));
+		const said: SinceSaid = {
+			movement: { kind: 'rebased' },
+			base: revisionOf(main),
+			movementWords: 'rebased onto main, then changed',
+			files: [{ kind: 'author' }, { kind: 'base-only' }]
+		};
+		const threads = [{ status: 'changed' }, { status: 'open' }, { status: 'changed' }];
+		const fromLatest: SinceStart = { kind: 'review', review: latest };
+		expect(threadsChangedSince(fromLatest, latest, said, threads)).toBe(2);
+		expect(describeSince(fromLatest, latest, said, threads)).toBe(
+			'Since your review 2: rebased onto main, then changed. 1 file changed; the code of 2 of your comments changed.'
+		);
+		// An earlier review, or a version: a thread's status says nothing of what changed since then.
+		expect(threadsChangedSince(review, latest, said, threads)).toBe(0);
+		expect(describeSince(review, latest, said, threads)).toBe(
+			'Since your review 1: rebased onto main, then changed. 1 file changed.'
+		);
+		expect(threadsChangedSince(version, latest, said, threads)).toBe(0);
+		expect(describeSince(version, null, said, threads)).toBe(
+			'Since version 1: rebased onto main, then changed. 1 file changed.'
+		);
+		// Nothing of the author's changed: no comment's code is said to have.
+		const onlyBase: SinceSaid = { ...said, files: [{ kind: 'base-only' }] };
+		expect(threadsChangedSince(fromLatest, latest, onlyBase, threads)).toBe(0);
 	});
 
 	it('says plainly when only the base changed', () => {

@@ -1,8 +1,8 @@
 <!--
 	The head of the changes since a review (DESIGN 6.5), above the diff while
 	the page shows them: in one sentence, since when, how the source moved, how
-	many files the author changed and how many of the reviewer's comments'
-	code changed, with the way to the first of those and back to the whole
+	many files the author changed and, from the latest finished review, how
+	many of the reviewer's comments' code changed, with the way to the first of those and back to the whole
 	diff, which keeps the part the reader is in, and Compare with, to start
 	from another earlier version or finished review.
 -->
@@ -10,7 +10,13 @@
 	import type { DiffPage, EarlierThreadView } from '#lib/api/schemas.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import { startOfChoice } from '#lib/core/since/since-choices.ts';
-	import { describeSince, describeSinceStart, sameSinceStart } from '#lib/core/since/since-view.ts';
+	import {
+		describeSince,
+		describeSinceStart,
+		sameSinceStart,
+		threadsChangedSince
+	} from '#lib/core/since/since-view.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 	import CompareWith from './CompareWith.svelte';
 
@@ -18,6 +24,7 @@
 		since,
 		comparison,
 		threads,
+		latestReview,
 		choices,
 		now,
 		onwhole,
@@ -28,6 +35,8 @@
 		comparison: NonNullable<DiffPage['comparison']>;
 		/** The threads of earlier reviews, whose code may have changed since. */
 		threads: readonly EarlierThreadView[];
+		/** The Delve's latest finished review: only from it is a thread's status measured from the start shown. */
+		latestReview: ReviewNumber | null;
 		/** Where else the changes since can start, newest first. */
 		choices: DiffPage['sinceChoices'];
 		/** The daemon's time, for "2 days ago". */
@@ -41,13 +50,9 @@
 	} = $props();
 
 	const heading = $derived(`Changes since ${describeSinceStart(since)}`);
-	// Offered only where the sentence speaks of them: not when nothing of the author's changed since.
-	const threadsChanged = $derived(
-		comparison.files.some((f) => f.kind !== 'base-only')
-			? threads.filter((t) => t.status === 'changed').length
-			: 0
-	);
-	const sentence = $derived(describeSince(since, comparison, threads));
+	// Offered only where the sentence speaks of them: from the latest review, when something of the author's changed.
+	const threadsChanged = $derived(threadsChangedSince(since, latestReview, comparison, threads));
+	const sentence = $derived(describeSince(since, latestReview, comparison, threads));
 </script>
 
 <section class="since card" aria-labelledby="since-heading">

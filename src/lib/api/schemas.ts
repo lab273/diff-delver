@@ -595,7 +595,8 @@ export const DiffPageSchema = z.object({
 	/**
 	 * Where the changes since can start (DESIGN 6.5), newest first: the
 	 * earlier versions and, for a browser that may read reviews, the reviews
-	 * finished on them, each with when. Empty as of a finished review.
+	 * finished on them, each with when. Empty as of a finished review and on a
+	 * version older than the current one, which cannot be compared.
 	 */
 	sinceChoices: z.array(
 		z.discriminatedUnion('kind', [

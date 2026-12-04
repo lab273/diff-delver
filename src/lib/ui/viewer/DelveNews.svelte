@@ -12,6 +12,7 @@
 		headingId,
 		onputaway,
 		busy = false,
+		reserve = false,
 		children,
 		actions
 	}: {
@@ -21,6 +22,11 @@
 		onputaway?: () => void;
 		/** Whether its words are still being worked out. */
 		busy?: boolean;
+		/**
+		 * Whether its words keep at least two lines' height, so words worked out
+		 * after it is drawn, longer than the ones before, do not move the diff.
+		 */
+		reserve?: boolean;
 		children: Snippet;
 		/** What it offers to do, before Put away. */
 		actions?: Snippet;
@@ -29,7 +35,7 @@
 
 <section class="news" aria-label={heading} aria-busy={busy}>
 	<h2 id={headingId} tabindex="-1">{heading}</h2>
-	<p class="muted">{@render children()}</p>
+	<p class="muted" class:reserve>{@render children()}</p>
 	{@render actions?.()}
 	{#if onputaway !== undefined}
 		<button type="button" class="small quiet" aria-label="Put away: {heading}" onclick={onputaway}>
@@ -57,6 +63,10 @@
 		flex: 1;
 		margin: 0;
 		text-wrap: pretty;
+	}
+
+	p.reserve {
+		min-height: 2lh;
 	}
 
 	.news > :global(button) {

@@ -29,7 +29,7 @@ import {
 import { RangeSet } from '../range-set.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import type { SectionId } from '../section-id.tiny.ts';
-import { parseReviewNumber } from '../review-number.tiny.ts';
+import { parseReviewNumber, type ReviewNumber } from '../review-number.tiny.ts';
 import { parseRevisionNumber } from '../revision-number.tiny.ts';
 import type { LineHome, PartBlock, ShownLine } from '../viewer/part-lines.ts';
 import type { SinceFile, SinceStart, SourceMovement } from './since-files.ts';
@@ -318,12 +318,32 @@ export interface SinceSaid {
 }
 
 /**
+ * How many of the reviewer's threads the sentence counts as having their code
+ * changed since `start`: only from the latest finished review, since a
+ * thread's status counts from the last thing said or done on it, which is
+ * that review at the latest, and never from another start, whose comparison
+ * it does not measure; none when nothing of the author's changed.
+ */
+export function threadsChangedSince(
+	start: SinceStart,
+	latestReview: ReviewNumber | null,
+	said: SinceSaid,
+	threads: readonly { readonly status: string }[]
+): number {
+	if (start.kind !== 'review' || start.review !== latestReview) return 0;
+	if (!said.files.some((f) => f.kind !== 'base-only')) return 0;
+	return threads.filter((t) => t.status === 'changed').length;
+}
+
+/**
  * The sentence the view's head and the line under the bar both say, so the
  * two agree: the comparison's own words and its files the author changed,
- * with how many of the reviewer's threads say their code changed since.
+ * with, from the latest finished review, how many of the reviewer's threads
+ * say their code changed since (`threadsChangedSince`).
  */
 export function describeSince(
 	start: SinceStart,
+	latestReview: ReviewNumber | null,
 	said: SinceSaid,
 	threads: readonly { readonly status: string }[]
 ): ReviewerMessage {
@@ -333,7 +353,7 @@ export function describeSince(
 		base: said.base ?? undefined,
 		movementWords: said.movementWords,
 		authorFiles: said.files.filter((f) => f.kind !== 'base-only').length,
-		threadsChanged: threads.filter((t) => t.status === 'changed').length
+		threadsChanged: threadsChangedSince(start, latestReview, said, threads)
 	});
 }
 

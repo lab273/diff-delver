@@ -32,6 +32,7 @@ import type { RevisionNumber } from '../revision-number.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { ReportSource } from '../reports/report.ts';
 import { parseRevision, type Revision } from '../revision.tiny.ts';
+import { revisionInWords } from '../sources/git-source-spec.ts';
 
 /** Where the changes since start: an earlier version, or a finished review's version. */
 export type SinceStart =
@@ -193,18 +194,22 @@ export function movementOf(
 
 /**
  * The base's name, where the Delve knows it (DESIGN 6.5): the branch a range
- * is compared with, as `main..feature` or `origin/main...HEAD` names it.
- * Undefined for a commit id, an expression such as `HEAD~2`, and every other
- * source, which a sentence then calls "a newer base". A pull request's base
- * branch is not kept yet.
+ * is compared with, as `main..feature` or `origin/main...HEAD` names it, by
+ * the rule the Delve's title names it by (`revisionInWords`): a full ref
+ * name as people say it, `refs/heads/main` as `main` and `refs/tags/v1` as
+ * `v1`. Undefined for a commit id, `HEAD`, an expression such as `HEAD~2`,
+ * and every other source, which a sentence then calls "a newer base". A pull
+ * request's base branch is not kept yet.
  */
 export function baseNameOf(source: ReportSource): Revision | undefined {
 	if (source.kind !== 'git' || source.spec.kind !== 'range') return undefined;
-	// The start names a branch by its full name, as `refs/heads/main`: the person calls it `main`.
-	const from = source.spec.from.replace(/^refs\/(heads|remotes)\//, '');
-	if (from === 'HEAD' || /^[0-9a-f]{7,64}$/.test(from)) return undefined;
+	const from = source.spec.from;
 	if (!/^[A-Za-z0-9._/-]+$/.test(from)) return undefined;
-	const name = parseRevision(from);
+	// Only a name with no `refs/` before it can be the checked-out commit or a commit's id.
+	if (!from.startsWith('refs/') && (from === 'HEAD' || /^[0-9a-f]{7,64}$/.test(from))) {
+		return undefined;
+	}
+	const name = parseRevision(revisionInWords(from));
 	return name.ok ? name.value : undefined;
 }
 

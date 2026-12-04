@@ -136,10 +136,14 @@
 	const shown = $derived(shownPath(part.path));
 	/**
 	 * How the file changed: the frame's words, or, once its bytes show that a
-	 * binary file is an image on every side, the words that call it one.
+	 * binary file is an image on every side, the words that call it one; in
+	 * the changes since, how it changed since (DESIGN 6.5).
 	 */
 	const change = $derived(
-		(state.lines.kind === 'loaded' ? state.lines.image?.change : undefined) ?? part.change
+		viewer.changeOf(
+			part.path,
+			(state.lines.kind === 'loaded' ? state.lines.image?.change : undefined) ?? part.change
+		)
 	);
 	/** A search's matches in it, on its path and its lines. */
 	const marks = $derived(viewer.search.marksIn(at));

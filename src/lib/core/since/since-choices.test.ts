@@ -62,6 +62,13 @@ describe('sinceChoices', () => {
 		expect(sinceChoices(versions, reviews, version(1))).toEqual([]);
 	});
 
+	it('offers nothing on a version older than the current one, where nothing can be compared', () => {
+		expect(sinceChoices(versions, reviews, version(2))).toEqual([]);
+		expect(
+			reviewUpdatedSince(sinceChoices(versions, reviews, version(2)), review(2))
+		).toBeUndefined();
+	});
+
 	it('says when each was', () => {
 		const [newest, latestReview] = sinceChoices(versions, reviews, version(3));
 		if (newest === undefined || latestReview === undefined) throw new Error('no choices');

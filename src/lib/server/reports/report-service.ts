@@ -745,7 +745,8 @@ export interface LoadedReport {
 	readonly latestReview: ReviewNumber | undefined;
 	/**
 	 * Where the changes since can start (DESIGN 6.5): the earlier versions and
-	 * the reviews finished on them, newest first; none as of a finished review.
+	 * the reviews finished on them, newest first; none as of a finished review
+	 * or on a version older than the current one.
 	 */
 	readonly sinceChoices: readonly SinceChoice[];
 	readonly summary: ReportSummary;

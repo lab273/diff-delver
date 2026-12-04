@@ -857,12 +857,21 @@
 
 	/**
 	 * What the comparison since that review says of itself, for the line under
-	 * the bar, asked once the page is drawn, and only while the line is to be
-	 * shown, so a first load never waits for a comparison; the daemon keeps the
-	 * comparison, so showing it after costs nothing more. `said` is undefined
-	 * while it is asked, null when it could not be worked out.
+	 * the bar, asked only while the line is to be shown, and only once the
+	 * lines on the screen have come and the browser is idle, so a first load
+	 * never waits for a comparison and a large Delve's comparison does not
+	 * compete with its first screen; the daemon keeps the comparison, so
+	 * showing it after costs nothing more. `said` is null when it could not be
+	 * worked out: for good when the daemon refused it, and, with `again`, until
+	 * it is asked again, when no answer came.
 	 */
-	let sinceSaid = $state<{ readonly key: string; readonly said: ChangesSinceView | null }>();
+	let sinceSaid = $state<{
+		readonly key: string;
+		readonly said: ChangesSinceView | null;
+		readonly again: boolean;
+	}>();
+	/** The key whose comparison is being asked, so showing the whole diff again or a regroup meanwhile does not ask it twice. */
+	let sinceAsking: string | undefined;
 	const sinceSaidKey = $derived(
 		viewer === undefined || reviewBefore === undefined
 			? undefined
@@ -874,14 +883,36 @@
 		const review = reviewBefore;
 		if (key === undefined || shown === undefined || review === undefined) return;
 		if (!sinceLineWanted(shown)) return;
-		if (untrack(() => sinceSaid?.key) === key) return;
-		sinceSaid = undefined;
-		void pageClient()
-			.changesSince(shown.id, shown.version, { kind: 'review', review: review.review })
-			.then((said) => {
-				if (sinceSaidKey === key) sinceSaid = { key, said: said.ok ? said.value : null };
-			});
+		// Read on every run, so the effect runs again once the lines being fetched have come.
+		if (shown.parts.some((p) => p.lines.kind === 'loading')) return;
+		const had = untrack(() => sinceSaid);
+		if ((had?.key === key && !had.again) || sinceAsking === key) return;
+		return whenIdle(() => {
+			sinceAsking = key;
+			void pageClient()
+				.changesSince(shown.id, shown.version, { kind: 'review', review: review.review })
+				.then((said) => {
+					if (sinceAsking === key) sinceAsking = undefined;
+					if (sinceSaidKey !== key) return;
+					if (said.ok) sinceSaid = { key, said: said.value, again: false };
+					else sinceSaid = { key, said: null, again: said.error.kind !== 'refused' };
+				});
+		});
 	});
+
+	/** Runs `work` once the browser is idle, or a moment later at most; gives back what calls it off. */
+	function whenIdle(work: () => void): () => void {
+		if (typeof requestIdleCallback === 'function') {
+			const handle = requestIdleCallback(work, { timeout: 2000 });
+			return () => {
+				cancelIdleCallback(handle);
+			};
+		}
+		const timer = setTimeout(work, 0);
+		return () => {
+			clearTimeout(timer);
+		};
+	}
 
 	/** Whether the line under the bar would show what happened since the last review now. */
 	function sinceLineWanted(shown: Viewer): boolean {
@@ -3647,18 +3678,23 @@
 						? `Since your review ${String(review)}`
 						: `Updated to version ${String(updated.version)} ${describeTimeAgo(updated.at, page.now)}`}
 					busy={said === undefined}
+					reserve
 					onputaway={() => {
 						putNewsAway(summary.version);
 					}}
 				>
+					{@const news = updated === null ? '' : ` ${updated.text}`}
 					{#if said === undefined}
-						Working out what changed since your review {review}…
+						Working out what changed since your review {review}…{news}
 					{:else if said === null}
-						Since your review {review} this Delve was updated{updated === null
-							? '.'
-							: `: ${updated.text}`}
+						Since your review {review} this Delve was updated.{news}
 					{:else}
-						{describeSince({ kind: 'review', review }, said, viewer.threads)}
+						{describeSince(
+							{ kind: 'review', review },
+							viewer.latestReview,
+							said,
+							viewer.threads
+						)}{news}
 					{/if}
 					{#snippet actions()}
 						<button
@@ -3795,6 +3831,7 @@
 					since={viewer.since}
 					comparison={viewer.comparison}
 					threads={data.canReview ? viewer.threads : []}
+					latestReview={viewer.latestReview}
 					choices={viewer.sinceChoices}
 					now={page.now}
 					onwhole={() => {

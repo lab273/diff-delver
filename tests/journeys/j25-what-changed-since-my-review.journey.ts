@@ -88,7 +88,7 @@ test.describe('J25 What changed since my review', () => {
 		);
 		await journey.expectVisible(
 			news.byText(
-				'Since your review 1: rebased onto main, then changed. 1 file changed; the code of 1 of your comments changed.',
+				'Since your review 1: rebased onto main, then changed. 1 file changed; the code of 1 of your comments changed. Nothing new to review: the files changed, but none of the changes this diff shows did.',
 				{ exact: true }
 			)
 		);

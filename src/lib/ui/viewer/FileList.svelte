@@ -87,7 +87,7 @@
 			{#each shown.slice(0, drawnCount) as file, i (file.path)}
 				<li>
 					<span class="path"><PathText path={file.path} /></span>
-					<span class="muted">{file.change}</span>
+					<span class="muted">{viewer.changeOf(file.path, file.change)}</span>
 					{#each file.parts as group, i (i)}
 						<a
 							class="chip"

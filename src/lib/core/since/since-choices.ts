@@ -4,7 +4,7 @@
  * each with when, as Compare with offers them and the History page's Compare
  * with now links to them; and whether the line under the bar speaks of the
  * last review. A review finished on the version shown is not among them: nothing
- * changed since it.
+ * changed since it. On a version older than the current one there are none.
  */
 import type { ReviewNumber } from '../review-number.tiny.ts';
 import type { RevisionNumber } from '../revision-number.tiny.ts';
@@ -40,7 +40,8 @@ export interface ReviewTime {
 /**
  * The starts the changes since `shown` can have, newest first: the versions
  * before it, and the reviews finished on them, each review before the version
- * it was finished on, as it came after it.
+ * it was finished on, as it came after it. None when `shown` is not the
+ * Delve's newest version, since the changes since are shown only for that one.
  */
 export function sinceChoices(
 	versions: readonly VersionTime[],
@@ -48,6 +49,7 @@ export function sinceChoices(
 	shown: RevisionNumber
 ): readonly SinceChoice[] {
 	const out: SinceChoice[] = [];
+	if (versions.some((v) => v.version > shown)) return out;
 	const earlier = versions
 		.filter((v) => v.version < shown)
 		.toSorted((a, b) => b.version - a.version);
