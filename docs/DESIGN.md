@@ -1106,7 +1106,8 @@ yet.
   its head, and the files the diff deletes. It is plain text, matching case only
   when asked. The lines found are listed by file, each line shortened to about
   200 characters around its match, with the match marked. Choosing one opens the
-  file at that line, as Open file does, and Back returns to the list. It shows at
+  file at that line, as Open file does, with what was searched for marked in its
+  lines, and Back returns to the list. It shows at
   most 500 matching lines and stops after 5 seconds, and says so when either
   happens. Jump from an identifier to its other occurrences. Proper symbol
   navigation is out of v1.

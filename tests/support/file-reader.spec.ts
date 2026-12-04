@@ -150,10 +150,11 @@ test('the reader marks what a search of the repository looked for, from its addr
 		const directory = await world.repository('reading');
 		const repo = GitRepo.open(absolutePath(directory));
 		const path = 'src/price.ts';
-		await repo.write(path, 'export const price = 1;\nexport const Price = price + 1; // ​ price\n');
+		await repo.write(path, 'export const price = 0;\n');
 		await repo.write('notes.txt', 'Before\n');
 		await repo.commit('Start');
-		await repo.write('notes.txt', 'After\n');
+		await repo.write(path, 'export const price = 1;\nexport const Price = price + 1; // ​ price\n');
+		await repo.write('notes.txt', 'After the price\n');
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 
@@ -188,6 +189,25 @@ test('the reader marks what a search of the repository looked for, from its addr
 		await expect(reader).toBeHidden();
 		await page.goForward();
 		await expectMarked(4, ['Price', 'price', 'price']);
+
+		// The other side, closing the reader and a file opened another way forget the search,
+		// though each holds the text searched for.
+		const searchLeft = (): string[] => {
+			const query = new URL(page.url()).searchParams;
+			return ['line', 'search', 'matchCase'].filter((name) => query.has(name));
+		};
+		await reader.getByRole('button', { name: 'Show before' }).click();
+		await expect(reader.locator('code')).toHaveText('export const price = 0;');
+		await expect(marks).toHaveCount(0);
+		expect(searchLeft()).toEqual([]);
+		await page.keyboard.press('Escape');
+		await expect(reader).toBeHidden();
+		expect(searchLeft()).toEqual([]);
+		await openFile(page, 'notes.txt', 'notes');
+		const notes = page.getByRole('dialog', { name: 'notes.txt' });
+		await expect(notes.locator('code')).toHaveText('After the price');
+		await expect(notes.locator('mark.match')).toHaveCount(0);
+		expect(searchLeft()).toEqual([]);
 
 		address.searchParams.set('matchCase', 'true');
 		await page.goto(address.href);
