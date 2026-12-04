@@ -14,6 +14,7 @@
 	import { countOf, describeTally, formatCount } from '#lib/core/viewer/words.ts';
 	import Mark from '#lib/ui/Mark.svelte';
 	import OutlineFiles from './OutlineFiles.svelte';
+	import { READER_INPUT } from './reader-input.ts';
 	import ProgressBar from './ProgressBar.svelte';
 	import { OVERVIEW, type ReadingLine } from './reading-line.svelte.ts';
 	import type { GroupInfo, Viewer } from './viewer.svelte.ts';
@@ -104,21 +105,88 @@
 		});
 	});
 
+	/*
+	 * Where the outline's top is in the window: its sticky top, or lower while what is above
+	 * it in the page, such as the line for what an update brought, is still on the screen.
+	 * Its height follows it, so its foot always ends above the dock. Where it starts in the
+	 * page is measured only when the page changes size; scrolling then needs no measuring.
+	 */
+	let start = $state<HTMLElement | null>();
+	let from = $state<number>();
+	$effect(() => {
+		const marker = start;
+		const sticky = top;
+		// Svelte lets go of the marker with null when the outline is put away.
+		if (marker == null) return;
+		let inPage = 0;
+		const follow = (): void => {
+			const at = Math.max(sticky, inPage - window.scrollY);
+			if (at !== from) from = at;
+		};
+		const measure = (): void => {
+			inPage = marker.getBoundingClientRect().top + window.scrollY;
+			follow();
+		};
+		untrack(measure);
+		const resized = new ResizeObserver(measure);
+		resized.observe(document.body);
+		if (marker.parentElement !== null) resized.observe(marker.parentElement);
+		window.addEventListener('scroll', follow, { passive: true });
+		return () => {
+			resized.disconnect();
+			window.removeEventListener('scroll', follow);
+		};
+	});
+
+	/** Whether the reader has moved the list themselves since it was last placed. */
+	let readerMoved = false;
+
 	// The sections scroll within the outline so what is being read is in it, and never the
 	// page; how much is reviewed and the next step stay above them while the list keeps a
-	// row, as when the dock is open. What the dock covers of the list's foot, as it
-	// does while the line for what an update brought pushes the outline down, is not in it.
-	$effect(() => {
-		if (current === undefined) return;
-		const list = outline?.querySelector('nav');
-		const at = list?.querySelector('[aria-current]')?.closest('li');
-		if (list == null || at == null) return;
+	// row, as when the dock is open. What the dock covers is not in it.
+	function keepInView(list: HTMLElement): void {
+		readerMoved = false;
+		const at = list.querySelector('[aria-current]')?.closest('li');
+		if (at == null) return;
 		const view = list.getBoundingClientRect();
 		const viewBottom = Math.min(view.bottom, window.innerHeight - untrack(() => bottom));
 		const box = at.getBoundingClientRect();
 		if (box.bottom > viewBottom) {
 			list.scrollTop += Math.min(box.bottom - viewBottom, box.top - view.top);
 		} else if (box.top < view.top) list.scrollTop -= view.top - box.top;
+	}
+
+	$effect(() => {
+		if (current === undefined) return;
+		const list = outline?.querySelector('nav');
+		if (list != null) keepInView(list);
+	});
+
+	// A wheel, a touch, a key or a press on the list, or the keyboard's focus moving into it,
+	// is the reader's own moving of it.
+	$effect(() => {
+		const list = outline?.querySelector('nav');
+		if (list == null) return;
+		const options = { capture: true, passive: true } as const;
+		const moved = (): void => {
+			readerMoved = true;
+		};
+		for (const type of [...READER_INPUT, 'focusin']) list.addEventListener(type, moved, options);
+		return () => {
+			for (const type of [...READER_INPUT, 'focusin']) {
+				list.removeEventListener(type, moved, options);
+			}
+		};
+	});
+
+	// As the outline's top moves, and so its height, the list is placed again unless the
+	// reader has moved it since: a list scrolled while the update line made the outline
+	// short then shows the section's top once it grows back.
+	$effect(() => {
+		if (from === undefined) return;
+		const list = outline?.querySelector('nav');
+		if (list == null || readerMoved || untrack(() => current) === undefined) return;
+		keepInView(list);
 	});
 
 	function shapeOf(state: ReviewState): 'tick' | 'half' | 'ring' {
@@ -149,10 +217,12 @@
 </div>
 
 {#if beside.current}
+	<div class="outline-start" bind:this={start}></div>
 	<aside
 		class="outline"
 		aria-label="Outline"
 		style:--outline-top="{top}px"
+		style:--outline-from="{from ?? top}px"
 		style:--outline-bottom="{bottom}px"
 		bind:this={outline}
 	>
@@ -308,9 +378,15 @@
 		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
-		max-height: calc(100vh - var(--outline-top) - var(--outline-bottom));
+		max-height: calc(100vh - var(--outline-from) - var(--outline-bottom));
 		/* Only when the progress and a row of the sections do not fit. */
 		overflow-y: auto;
+	}
+
+	/* Where the outline starts in the page, before it sticks under the bar. */
+	.outline-start {
+		grid-area: outline;
+		align-self: start;
 	}
 
 	/* Stays at the outline's top: only the sections under it scroll, and stop short of it. */

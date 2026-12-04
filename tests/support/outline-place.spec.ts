@@ -88,8 +88,9 @@ test('the progress line stays in sight as the outline keeps the section being re
 	test.setTimeout(60_000);
 	const world = await makeJourneyWorld();
 	try {
-		// The dock open leaves the outline less room than its sections take.
-		await page.setViewportSize({ width: 1280, height: 600 });
+		// The dock open leaves the outline less room than its sections take, though a row of
+		// them still fits under the progress while the update line pushes it down.
+		await page.setViewportSize({ width: 1280, height: 660 });
 		await openUpdatedShop(page, world, true);
 		const sections = page.getByRole('navigation', { name: 'Sections' });
 		const expectInSight = async (where: string): Promise<void> => {
@@ -97,7 +98,7 @@ test('the progress line stays in sight as the outline keeps the section being re
 			expect(place.top, `the progress line's top, ${where}`).toBeGreaterThanOrEqual(
 				place.clearOf - 0.5
 			);
-			expect(place.bottom, `the progress line's bottom, ${where}`).toBeLessThanOrEqual(600);
+			expect(place.bottom, `the progress line's bottom, ${where}`).toBeLessThanOrEqual(660);
 		};
 		await expectInSight('after the update');
 		// Reading Ignored, the last section, then back to the first, at the top of the page.
@@ -120,7 +121,7 @@ test('the progress line stays in sight as the outline keeps the section being re
 		await scrollTo(page, 0);
 		const list = await sections.boundingBox();
 		if (list === null) throw new Error('No list of sections.');
-		// Near its top, since the dock covers its foot.
+		// Near its top, under the update line.
 		await page.mouse.move(list.x + list.width / 2, list.y + 12);
 		// The first turn of the wheel takes the list to its end; the browser keeps that turn
 		// to the list it began on, so the next goes on past it.
@@ -152,6 +153,50 @@ test('the progress line stays in sight as the outline keeps the section being re
 		await page.mouse.wheel(0, 100);
 		await settle();
 		await expectInSight('after wheeling the sections past their end');
+	} finally {
+		await world.close();
+	}
+});
+
+test('the outline ends above the dock while the update line pushes it down, and grows as it goes', async ({
+	page
+}) => {
+	test.setTimeout(60_000);
+	const world = await makeJourneyWorld();
+	try {
+		// The dock open leaves the outline less room than its sections take.
+		await page.setViewportSize({ width: 1280, height: 600 });
+		await openUpdatedShop(page, world, true);
+		const place = (): Promise<{ bottom: number; dock: number; list: number; news: number }> =>
+			page.evaluate(() => {
+				const box = (selector: string): DOMRect | undefined =>
+					document.querySelector(selector)?.getBoundingClientRect();
+				const outline = box('aside.outline');
+				const list = box('aside.outline nav');
+				const dock = box('[data-overall-review]');
+				if (outline === undefined || list === undefined || dock === undefined) {
+					throw new Error('No outline, list of sections or dock.');
+				}
+				return {
+					bottom: outline.bottom,
+					dock: dock.top,
+					list: list.height,
+					news: box('section.news')?.bottom ?? 0
+				};
+			});
+		await scrollTo(page, 0);
+		const pushed = await place();
+		expect(pushed.news, 'the update line, on the screen').toBeGreaterThan(0);
+		expect(pushed.bottom, 'the outline, above the dock under the update line').toBeLessThanOrEqual(
+			pushed.dock + 0.5
+		);
+		await scrollTo(page, 300);
+		const past = await place();
+		expect(past.news, 'the update line, scrolled away').toBeLessThanOrEqual(0);
+		expect(past.bottom, 'the outline, above the dock past the update line').toBeLessThanOrEqual(
+			past.dock + 0.5
+		);
+		expect(past.list, 'the list of sections, past the update line').toBeGreaterThan(pushed.list);
 	} finally {
 		await world.close();
 	}
