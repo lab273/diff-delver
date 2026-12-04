@@ -161,12 +161,14 @@ export const backslashPaths: Fixture = defineFixture('backslash-paths', async (r
 /**
  * `a\\b.txt` committed and left as it is, beside `a\b.txt`, added: what is
  * between the quotes of `a\b.txt`'s form is the escaped form of the file the
- * diff does not change.
+ * diff does not change. So too, unchanged, a file `x\\y` beside a folder `x\y`.
  */
 export const backslashBesideUnchanged: Fixture = defineFixture(
 	'backslash-beside-unchanged',
 	async (repo) => {
 		await repo.write('a\\\\b.txt', 'two backslashes, unchanged\n');
+		await repo.write('x\\\\y', 'a file\n');
+		await repo.write('x\\y/inner.txt', 'in a folder\n');
 		await repo.commit('base', 'base');
 		await repo.write('a\\b.txt', 'one backslash\n');
 	}

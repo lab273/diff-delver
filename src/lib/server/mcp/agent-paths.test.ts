@@ -1,12 +1,20 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { agentPath } from '#lib/core/diff/agent-text.ts';
+import { settableClock } from '#lib/core/clock.ts';
+import { sequentialIds } from '#lib/core/ids.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
+import { parseReportId } from '#lib/core/report-id.tiny.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
+import { ReportService } from '../reports/index.ts';
 import { testDaemon } from '../../../../tests/support/daemons.ts';
 import {
 	backslashBesideUnchanged,
 	backslashPaths
 } from '../../../../tests/support/diff-fixtures.ts';
-import { useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { mcpOverHttp, reportIn, type McpSession } from '../../../../tests/support/mcp-client.ts';
 
 function repoPath(text: string): RepoPath {
@@ -30,9 +38,10 @@ function held(shown: string): string {
 
 async function agentOnBackslashes(
 	fixture = backslashPaths
-): Promise<{ session: McpSession; report: string }> {
+): Promise<{ session: McpSession; report: string; dataDirectory: AbsolutePath }> {
 	const repo = await useFixture(fixture);
-	const daemon = await testDaemon();
+	const dataDirectory = await tempDirectory();
+	const daemon = await testDaemon({ dataDirectory });
 	const session = await mcpOverHttp({
 		origin: daemon.origin,
 		token: daemon.mcpToken,
@@ -40,7 +49,7 @@ async function agentOnBackslashes(
 	});
 	onTestFinished(() => session.close());
 	const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
-	return { session, report };
+	return { session, report, dataDirectory };
 }
 
 describe('a path an agent sends that could name two files', () => {
@@ -183,5 +192,62 @@ describe('a path an agent sends that could name two files', () => {
 		});
 		expect(quoted.refused).toBe(false);
 		expect((await session.call('get_coverage', { report })).text).not.toContain(one);
+	});
+
+	it('says where the readings of a path are when none is on the side asked, and how to send it', async () => {
+		const { session, report, dataDirectory } = await agentOnBackslashes();
+		// Between its quotes, only\one.txt's form reads first as only\\one.txt, which
+		// is nowhere, and then as only\one.txt, which is on the new side.
+		const lone = await session.call('get_file', { report, path: between(alone), side: 'old' });
+		expect(lone.refused).toBe(true);
+		expect(lone.text).toContain(
+			`${alone} is not on the old side (before the change), but it is on the new side (after the change)`
+		);
+		expect(lone.text).toContain('quotes included');
+		expect(lone.text).toContain('"side": "new"');
+		const both = await session.call('get_file', { report, path: between(one), side: 'old' });
+		expect(both.text).toContain(
+			`on the new side (after the change) it names more than one file, read one way and another: ${two} and ${one}.`
+		);
+
+		const service = value(
+			await ReportService.open({
+				dataDirectory,
+				ids: sequentialIds(),
+				clock: settableClock(value(parseTimestamp(0)))
+			})
+		);
+		onTestFinished(() => {
+			service.close();
+		});
+		const asked = value(
+			await service.askAgent(
+				value(parseReportId(report)),
+				value(parseRevisionNumber(1)),
+				{ kind: 'file', path: repoPath('only\\one.txt') },
+				'What is this?'
+			)
+		);
+		await session.call('wait_for_requests', { report, timeout: 1 });
+		const answered = await session.call('answer_request', {
+			request: asked.id,
+			body: 'A file alone.',
+			references: [{ file: between(alone), side: 'old', lines: '1' }]
+		});
+		expect(answered.refused).toBe(true);
+		expect(answered.text).toContain('is not in the repository on the old side (before the change)');
+		expect(answered.text).toContain('quotes included');
+	});
+
+	it('says which reading of a path that names two is a folder', async () => {
+		const { session, report } = await agentOnBackslashes(backslashBesideUnchanged);
+		const file = agentPath(repoPath('x\\\\y'));
+		const folder = agentPath(repoPath('x\\y'));
+		const read = await session.call('get_file', { report, path: between(folder) });
+		expect(read.refused).toBe(true);
+		expect(read.text).toContain(
+			`names more than one file or folder of the repository, read one way and another: ${file} and ${folder} (a folder).`
+		);
+		expect((await session.call('get_file', { report, path: folder })).text).toContain('inner.txt');
 	});
 });

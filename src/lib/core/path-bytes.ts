@@ -107,7 +107,7 @@ function readEscapes(text: string): string | undefined {
  */
 export function agentPathReadings(text: string): readonly RepoPath[] {
 	const first = resolveEscapedPath(text);
-	if (!text.includes('\\') && !text.includes('"')) return first === undefined ? [] : [first];
+	if (!mayReadManyWays(text)) return first === undefined ? [] : [first];
 	const readings = new Set<RepoPath>();
 	if (first !== undefined) readings.add(first);
 	const asJson = (json: string): void => {
@@ -118,6 +118,14 @@ export function agentPathReadings(text: string): readonly RepoPath[] {
 	if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) asJson(text);
 	if (text.includes('\\')) asJson(`"${text}"`);
 	return [...readings];
+}
+
+/**
+ * Whether a path an agent sent may be read more than one way
+ * (`agentPathReadings`): only one with a backslash or a quote may.
+ */
+export function mayReadManyWays(text: string): boolean {
+	return text.includes('\\') || text.includes('"');
 }
 
 function jsonStringValue(text: string): string | undefined {

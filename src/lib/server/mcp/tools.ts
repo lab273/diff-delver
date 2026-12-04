@@ -80,7 +80,6 @@ import {
 	describeRejection,
 	findDiffFile,
 	NO_FILES_BESIDE,
-	pathsNamedBy,
 	sendAsWritten,
 	type AssignRejection,
 	type FilesBesideDiff
@@ -93,7 +92,7 @@ import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts'
 import { unitSetSize } from '#lib/core/diff/unit-set.ts';
 import { parseReportId, type ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
-import { agentPathReadings, choosePathReading } from '#lib/core/path-bytes.ts';
+import { agentPathReadings, choosePathReading, mayReadManyWays } from '#lib/core/path-bytes.ts';
 import { visibleText } from '#lib/core/hidden-characters.ts';
 import { jsonQuoted } from '#lib/core/json-quoted.ts';
 import { MAX_REFERENCES, MAX_SECTIONS } from '#lib/core/reports/section-requests.ts';
@@ -117,8 +116,8 @@ import {
 	listSnapshotPaths,
 	snapshotEntries,
 	readSnapshotLinesWithin,
-	snapshotEntry,
-	type LinesError
+	type LinesError,
+	type SnapshotEntry
 } from '../store/index.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { describeForAgent } from './agent-errors.ts';
@@ -818,33 +817,32 @@ const getFile = tool({
 		if (!range.ok) return range;
 		const { side } = range.value;
 		if (ROOT_NAMES.has(input.path)) return ok(await folderListing(page.value, side, undefined));
-		const candidates = pathsNamedBy(input.path);
-		const [primary] = candidates;
-		if (primary === undefined) {
+		const readings = agentPathReadings(input.path);
+		if (readings.length === 0) {
 			return err(
 				`${quotedAgentText(input.path, 120)} is not a path inside the repository. Paths are relative to its root, such as "src/app.ts", with no leading "/" and no "." or ".." parts, or "." for the root; nothing outside the repository can be read.`
 			);
 		}
-		const snapshot = page.value.snapshot;
 		const heading = headingOf(page.value);
-		const meant = await readMeantPath(input.path, candidates, (path) =>
-			readSnapshotLinesWithin(
-				snapshot,
-				side,
-				path,
-				range.value.first,
-				range.value.last,
-				MAX_FILE_BYTES
-			)
-		);
-		if (!meant.ok) {
-			return err(
-				meant.error === undefined
-					? await notFound(page.value, side, primary)
-					: `${headingLine(heading)}\n${meant.error}`
-			);
+		const meant = await meantPath(page.value, side, input.path, readings);
+		switch (meant.kind) {
+			case 'refused':
+				return err(`${headingLine(heading)}\n${meant.text}`);
+			case 'none':
+				return err(await notFound(page.value, side, input.path, readings));
+			case 'found':
+				break;
 		}
-		const { path, read } = meant.value;
+		const { path } = meant;
+		if (meant.entry.kind === 'folder') return ok(await folderListing(page.value, side, path));
+		const read = await readSnapshotLinesWithin(
+			page.value.snapshot,
+			side,
+			path,
+			range.value.first,
+			range.value.last,
+			MAX_FILE_BYTES
+		);
 		if (read.ok) {
 			return ok(
 				renderFileLines({
@@ -867,34 +865,51 @@ const getFile = tool({
 	}
 });
 
+/** Which path of one side an agent meant (`meantPath`). */
+type MeantPath =
+	| { readonly kind: 'found'; readonly path: RepoPath; readonly entry: SnapshotEntry }
+	/** No reading of the path is there. */
+	| { readonly kind: 'none' }
+	/** More than one reading is there, or they could not be looked up: what to say. */
+	| { readonly kind: 'refused'; readonly text: string };
+
 /**
- * Reads the path an agent sent through each of its readings (`pathsNamedBy`)
- * and gives the read of the one reading that is there, so another file than
- * the one meant is never read (`choosePathReading`). Refused with what to send
- * instead when more than one is there, and with undefined when none is.
+ * The path of one side an agent meant, from each way the text it sent can be
+ * read (`agentPathReadings`), all looked up with one `cat-file` call before
+ * anything is read: the one reading that is there, so another file than the
+ * one meant is never read (`choosePathReading`), or refused, saying what to
+ * send instead, when more than one is there.
  */
-async function readMeantPath<T, E extends { readonly kind: string }>(
+async function meantPath(
+	page: LoadedReport,
+	side: Side,
 	text: string,
-	readings: readonly RepoPath[],
-	read: (path: RepoPath) => Promise<Result<T, E>>
-): Promise<Result<{ path: RepoPath; read: Result<T, E> }, string | undefined>> {
-	const reads = new Map<RepoPath, Result<T, E>>();
-	for (const path of readings) {
-		const result = await read(path);
-		if (result.ok || result.error.kind !== 'PathNotFound') reads.set(path, result);
+	readings: readonly RepoPath[]
+): Promise<MeantPath> {
+	const entries = await snapshotEntries(page.snapshot, side, readings);
+	if (!entries.ok) {
+		return {
+			kind: 'refused',
+			text: `Nothing was read: diff delver could not look up ${namesListed(readings.map(agentPath), 10)} on ${sideInWords(side)}. ${describeReportError(entries.error)}`
+		};
 	}
-	const choice = choosePathReading(readings, (path) => reads.has(path));
+	const entryOf = (path: RepoPath): SnapshotEntry => entries.value.get(path) ?? { kind: 'missing' };
+	const choice = choosePathReading(readings, (path) => entryOf(path).kind !== 'missing');
 	switch (choice.kind) {
-		case 'found': {
-			const found = reads.get(choice.path);
-			return found === undefined ? err(undefined) : ok({ path: choice.path, read: found });
-		}
-		case 'several':
-			return err(
-				`${quotedAgentText(text, 120)} names more than one file of the repository, read one way and another: ${choice.paths.map(agentPath).join(' and ')}. Nothing was read. ${sendAsWritten(true)}`
-			);
+		case 'found':
+			return { kind: 'found', path: choice.path, entry: entryOf(choice.path) };
 		case 'none':
-			return err(undefined);
+			return { kind: 'none' };
+		case 'several': {
+			const folders = choice.paths.some((path) => entryOf(path).kind === 'folder');
+			const named = choice.paths
+				.map((path) => `${agentPath(path)}${entryOf(path).kind === 'folder' ? ' (a folder)' : ''}`)
+				.join(' and ');
+			return {
+				kind: 'refused',
+				text: `${quotedAgentText(text, 120)} names more than one ${folders ? 'file or folder' : 'file'} of the repository, read one way and another: ${named}. Nothing was read. ${sendAsWritten(true)}`
+			};
+		}
 	}
 }
 
@@ -988,23 +1003,43 @@ async function folderListing(
 	return out.join('\n');
 }
 
-async function notFound(page: LoadedReport, side: Side, path: RepoPath): Promise<string> {
+/**
+ * What get_file says when no reading of a path is on the side asked for: the
+ * readings that are on the other side, or files with the same name, and how
+ * to send a path that may be read more than one way.
+ */
+async function notFound(
+	page: LoadedReport,
+	side: Side,
+	text: string,
+	readings: readonly RepoPath[]
+): Promise<string> {
+	const exactly = mayReadManyWays(text) ? ` ${sendAsWritten(false)}` : '';
 	const other: Side = side === 'new' ? 'old' : 'new';
-	const there = await snapshotEntry(page.snapshot, other, path);
-	if (there.ok && there.value.kind !== 'missing') {
-		return `${agentPath(path)} is not on ${sideInWords(side)}, but it is on ${sideInWords(other)}: ask with "side": "${other}".${side === 'new' ? ' The change deleted or renamed it.' : ' The change added it, or renamed another file to it.'}`;
+	const there = await snapshotEntries(page.snapshot, other, readings);
+	const onOther = there.ok
+		? readings.filter((path) => (there.value.get(path)?.kind ?? 'missing') !== 'missing')
+		: [];
+	const [path] = onOther;
+	if (path !== undefined && onOther.length === 1) {
+		return `${agentPath(path)} is not on ${sideInWords(side)}, but it is on ${sideInWords(other)}: ask with "side": "${other}".${side === 'new' ? ' The change deleted or renamed it.' : ' The change added it, or renamed another file to it.'}${exactly}`;
 	}
+	if (onOther.length > 1) {
+		return `${quotedAgentText(text, 120)} is not on ${sideInWords(side)}, and on ${sideInWords(other)} it names more than one file, read one way and another: ${onOther.map(agentPath).join(' and ')}. ${sendAsWritten(true)}`;
+	}
+	const [primary] = readings;
 	const listed = await listSnapshotPaths(page.snapshot, side);
-	const name = path.split('/').at(-1) ?? path;
+	const name = primary === undefined ? text : (primary.split('/').at(-1) ?? primary);
 	const similar = listed.ok
 		? listed.value
 				.map((e) => e.path)
 				.filter((p) => (p.split('/').at(-1) ?? p) === name)
 				.slice(0, 5)
 		: [];
+	const shown = primary === undefined ? quotedAgentText(text, 120) : agentPath(primary);
 	return similar.length > 0
-		? `${agentPath(path)} is not in the repository on ${sideInWords(side)}. Files with that name: ${similar.map(agentPath).join(', ')}.`
-		: `${agentPath(path)} is not in the repository on either side. Check the path: it is relative to the repository's root; get_manifest lists the changed files, and a folder's path lists what is in it.`;
+		? `${shown} is not in the repository on ${sideInWords(side)}. Files with that name: ${similar.map(agentPath).join(', ')}.${exactly}`
+		: `${shown} is not in the repository on either side. Check the path: it is relative to the repository's root; get_manifest lists the changed files, and a folder's path lists what is in it.${exactly}`;
 }
 
 // --- set_overview --------------------------------------------------------------
@@ -1646,22 +1681,34 @@ async function excerptOf(
 	const range = linesWanted(reference.lines, reference.side);
 	if (!range.ok) return range;
 	const { side, first, last } = range.value;
-	const candidates = pathsNamedBy(reference.file);
-	if (candidates.length === 0) {
+	const readings = agentPathReadings(reference.file);
+	if (readings.length === 0) {
 		return err(`${quotedAgentText(reference.file, 120)} is not a path inside the repository.`);
 	}
 	const shownLast = parseLineNumber(Math.min(last, first + MAX_EXCERPT_LINES - 1));
 	if (!shownLast.ok) return err('"lines" must run from a line to a later one.');
-	const meant = await readMeantPath(reference.file, candidates, (path) =>
-		readSnapshotLinesWithin(page.snapshot, side, path, first, shownLast.value, MAX_FILE_BYTES)
-	);
-	if (!meant.ok) {
-		return err(
-			meant.error ??
-				`${quotedAgentText(reference.file, 120)} is not in the repository on ${sideInWords(side)}. Check the path, or the side.`
-		);
+	const meant = await meantPath(page, side, reference.file, readings);
+	switch (meant.kind) {
+		case 'refused':
+			return err(meant.text);
+		case 'none': {
+			const exactly = mayReadManyWays(reference.file) ? ` ${sendAsWritten(false)}` : '';
+			return err(
+				`${quotedAgentText(reference.file, 120)} is not in the repository on ${sideInWords(side)}. Check the path, or the side.${exactly}`
+			);
+		}
+		case 'found':
+			break;
 	}
-	const { path, read } = meant.value;
+	const { path } = meant;
+	const read = await readSnapshotLinesWithin(
+		page.snapshot,
+		side,
+		path,
+		first,
+		shownLast.value,
+		MAX_FILE_BYTES
+	);
 	if (!read.ok) {
 		if (read.error.kind === 'FileTooLarge') {
 			return err(

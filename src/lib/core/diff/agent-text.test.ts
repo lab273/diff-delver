@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { arbitraryDiff } from '../../../../tests/support/synthetic-diff.ts';
 import awkward from './fixtures/awkward-changes.diff-tree?raw';
 import { agentPath, hiddenShown, renderAgentDiff, renderAgentFile } from './agent-text.ts';
-import { assign, pathsNamedBy, type AssignRequest } from './assign.ts';
+import { assign, type AssignRequest } from './assign.ts';
+import { agentPathReadings } from '../path-bytes.ts';
 import { parseDiffTreeOutput } from './diff-tree-output.ts';
 import { makeDiff, type Diff, type DiffFile } from './diff.ts';
 import { initialState } from './state.ts';
@@ -126,12 +127,12 @@ describe('renderAgentFile', () => {
 			expect(agentPath(path)).toBe(shown);
 			// What is shown names the file, as a JSON string's value or as it is written.
 			const parsed: unknown = JSON.parse(shown);
-			expect(pathsNamedBy(shown)).toContain(path);
-			expect(typeof parsed === 'string' ? pathsNamedBy(parsed) : []).toContain(path);
+			expect(agentPathReadings(shown)).toContain(path);
+			expect(typeof parsed === 'string' ? agentPathReadings(parsed) : []).toContain(path);
 		}
 		expect(agentPath(repoPath('a:b.txt'))).toBe('a:b.txt');
 		// What a person is shown names it too, as does the text of the JSON string copied as it is.
-		expect(pathsNamedBy('report\\u202Etxt.exe')).toEqual([repoPath('report\u202Etxt.exe')]);
+		expect(agentPathReadings('report\\u202Etxt.exe')).toEqual([repoPath('report\u202Etxt.exe')]);
 		expect(renderAgentFile(file('odd names/ünïcödé "quoted".txt')).split('\n')[1]).toBe(
 			'renamed from odd names/with space.txt (100% similar), no changed lines: assign the whole file'
 		);
@@ -208,10 +209,10 @@ describe('renderAgentFile', () => {
 						expect(byForm.get(shown) ?? path).toBe(path);
 						byForm.set(shown, path);
 						const value: unknown = shown.startsWith('"') ? JSON.parse(shown) : shown;
-						expect(typeof value === 'string' ? pathsNamedBy(value)[0] : undefined).toBe(path);
-						expect(pathsNamedBy(shown)).toContain(path);
-						expect(pathsNamedBy(shownRepoPath(path))[0]).toBe(path);
-						if (!path.includes('\\')) expect(pathsNamedBy(path)[0]).toBe(path);
+						expect(typeof value === 'string' ? agentPathReadings(value)[0] : undefined).toBe(path);
+						expect(agentPathReadings(shown)).toContain(path);
+						expect(agentPathReadings(shownRepoPath(path))[0]).toBe(path);
+						if (!path.includes('\\')) expect(agentPathReadings(path)[0]).toBe(path);
 					}
 				}
 			),

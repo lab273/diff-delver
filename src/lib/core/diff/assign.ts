@@ -37,7 +37,7 @@ import { parseHunkId, type HunkId } from '../hunk-id.tiny.ts';
 import { formatLineRange, formatLineRanges, lineRangesOf, type LineRange } from '../line-range.ts';
 import { RangeSet } from '../range-set.ts';
 import { itemIndexAt, type ItemIndex } from '../item-index.tiny.ts';
-import { agentPathReadings, choosePathReading } from '../path-bytes.ts';
+import { agentPathReadings, choosePathReading, mayReadManyWays } from '../path-bytes.ts';
 import { textForAgent, type TextForAgent } from '../text-for-agent.tiny.ts';
 import { addUnits, NO_UNITS, ONE_UNIT, unitCountOf, type UnitCount } from '../unit-count.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -481,15 +481,6 @@ export function findDiffFile(
 	if (!target.ok) return err(withDiffContext(diff, target.error, beside));
 	if (target.value.kind !== 'file') return err({ kind: 'UnknownFile', file: text, similar: [] });
 	return findFile(diff, target.value.path, beside);
-}
-
-/**
- * The paths of a tree a `file` value may name, as `assign` reads it, the
- * escaped form's reading first (`agentPathReadings`); a tool takes the one of
- * them that is there (`choosePathReading`).
- */
-export function pathsNamedBy(text: string): readonly RepoPath[] {
-	return agentPathReadings(text);
 }
 
 /**
@@ -984,7 +975,7 @@ function rejectionText(rejection: AssignRejection): string {
 		case 'InvalidItem':
 			return INVALID_ITEM_MESSAGES[rejection.problem];
 		case 'UnknownFile': {
-			const exactly = /["\\]/.test(rejection.file)
+			const exactly = mayReadManyWays(rejection.file)
 				? ` ${sendAsWritten(rejection.similar.length > 0)}`
 				: '';
 			return rejection.similar.length > 0
