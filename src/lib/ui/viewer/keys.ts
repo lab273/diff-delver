@@ -148,7 +148,7 @@ export const SHORTCUTS: readonly {
 	{
 		keys: ['/'],
 		chords: ['Ctrl+F'],
-		does: 'Search the diff: Enter and Shift+Enter go from match to match, Escape closes it. In the search box, Ctrl+F (Command+F on a Mac) is the browser’s own find',
+		does: 'Search the diff, or the whole repository when that is chosen under the search box. In the diff, Enter and Shift+Enter go from match to match; in the whole repository, Enter goes to the lines found and the arrow keys move among them. Escape closes the search. In the search box, Ctrl+F (Command+F on a Mac) is the browser’s own find',
 		action: 'search',
 		purpose: 'find'
 	},
