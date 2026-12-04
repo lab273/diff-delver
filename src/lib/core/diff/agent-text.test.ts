@@ -97,6 +97,8 @@ describe('renderAgentFile', () => {
 			'\\x1B[2Jclear\tthen\\u202Eevil\\u200B\\r'
 		);
 		expect(hiddenShown('a\u2028b\u0085c\vd\fe')).toBe('a\\u2028b\\u0085c\\x0Bd\\x0Ce');
+		// A byte that is not UTF-8, held as U+DCE9, is written as the byte, as in a path.
+		expect(hiddenShown('caf\udce9\r')).toBe('caf\\xE9\\r');
 	});
 
 	it('cuts very long lines', () => {

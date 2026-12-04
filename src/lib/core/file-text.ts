@@ -6,6 +6,7 @@ import { parseByteSize, type ByteSize } from './byte-size.tiny.ts';
 import { lineCountOf, type LineCount } from './line-count.tiny.ts';
 import type { LineNumber } from './line-number.tiny.ts';
 import { parseLineText, type LineText } from './line-text.tiny.ts';
+import { decodePathBytes } from './path-codec.ts';
 
 /** How far into a file git looks for a NUL byte to decide that it is binary. */
 export const BINARY_PROBE_BYTES = 8000;
@@ -18,17 +19,16 @@ export function looksBinary(bytes: Uint8Array): boolean {
 	return bytes.subarray(0, BINARY_PROBE_BYTES).includes(0);
 }
 
-/** Decodes as the diff text is decoded: UTF-8, with U+FFFD for bytes that are not. */
-const lossy = new TextDecoder('utf-8', { ignoreBOM: true });
-
 /**
  * The lines of a file as text, without their `\n`; a carriage return before it is
- * kept, as in the diff. A last line with no newline after it is still a line, and
- * an empty file has none.
+ * kept, as in the diff. Decoded as the diff text is, by the rule for paths
+ * (`path-codec.ts`): UTF-8, with each byte that is not as U+DC80 to U+DCFF, so
+ * no byte is lost and two lines that differ in one are two texts. A last line
+ * with no newline after it is still a line, and an empty file has none.
  */
 export function linesOf(bytes: Uint8Array): readonly LineText[] {
 	if (bytes.length === 0) return [];
-	const text = lossy.decode(bytes);
+	const text = decodePathBytes(bytes);
 	const parts = text.split('\n');
 	if (text.endsWith('\n')) parts.pop();
 	return parts.map((part) => {
@@ -42,8 +42,8 @@ export function linesOf(bytes: Uint8Array): readonly LineText[] {
  * A file's bytes tallied as they come, none of them kept: its lines counted as
  * `linesOf` counts them and binary told from text as `looksBinary` tells it, so
  * a check that a file reaches a line need read it only that far. Every newline
- * byte is a newline of the decoded text, since the lossy decoder never takes one
- * into a replacement character.
+ * byte is a newline of the decoded text, since a newline is always a whole
+ * UTF-8 sequence of its own.
  */
 export class LineTally {
 	#newlines = 0;

@@ -2,6 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BINARY_PROBE_BYTES, LineTally, linesOf, looksBinary } from './file-text.ts';
 import { lineNumberOf } from './line-number.tiny.ts';
+import { encodePathText } from './path-codec.ts';
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -26,8 +27,24 @@ describe('linesOf', () => {
 		expect(linesOf(bytes('a\u2028b\n'))).toEqual(['a\u2028b']);
 	});
 
-	it('decodes bytes that are not UTF-8 as the replacement character', () => {
-		expect(linesOf(Uint8Array.of(0x61, 0xff, 0x0a))).toEqual(['a\ufffd']);
+	it('keeps each byte that is not UTF-8 as U+DC80 to U+DCFF, as a path does', () => {
+		expect(linesOf(Uint8Array.of(0x61, 0xff, 0x0a))).toEqual(['a\udcff']);
+		// Latin-1 "café" and "cafè" are two lines, and neither is the replacement character.
+		expect(linesOf(Uint8Array.of(0x63, 0x61, 0x66, 0xe9, 0x0a, 0x63, 0x61, 0x66, 0xe8))).toEqual([
+			'caf\udce9',
+			'caf\udce8'
+		]);
+		expect(linesOf(bytes('caf\ufffd'))).toEqual(['caf\ufffd']);
+	});
+
+	it('gives back the exact bytes of every file, lines and newlines', () => {
+		fc.assert(
+			fc.property(fileBytes(60), (file) => {
+				const joined = linesOf(file).join('\n');
+				const lastEnds = file.at(-1) === 0x0a;
+				expect([...encodePathText(lastEnds ? `${joined}\n` : joined)]).toEqual([...file]);
+			})
+		);
 	});
 });
 

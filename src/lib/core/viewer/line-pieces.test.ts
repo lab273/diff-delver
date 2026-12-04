@@ -80,6 +80,13 @@ describe('a line in pieces', () => {
 		]);
 	});
 
+	it('shows a byte that is not UTF-8 as \\xHH, as a path shows it', () => {
+		expect(linePieces(text('caf\udce9'), true)).toEqual([
+			{ kind: 'text', text: 'caf' },
+			{ kind: 'escape', shown: '\\xE9', character: '\udce9' }
+		]);
+	});
+
 	it('loses nothing: the pieces make the line again', () => {
 		fc.assert(
 			fc.property(

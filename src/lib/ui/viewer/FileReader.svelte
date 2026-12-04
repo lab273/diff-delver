@@ -201,7 +201,9 @@
 				<p>This is a submodule. Its files belong to a separate repository.</p>
 			{:else}
 				{#if file.kind === 'symlink'}<p>Symbolic link target</p>{/if}
-				{#if file.nonUtf8}<p>Some bytes are outside UTF-8 and appear as �.</p>{/if}
+				{#if file.nonUtf8}<p>
+						Some bytes are outside UTF-8 and are shown by their values, such as \xE9.
+					</p>{/if}
 				{#if file.lineCount === 0}<p>This file is empty.</p>{/if}
 				{#each file.lines as { number, text, changed } (number)}
 					{@const destination = file.diffPath}

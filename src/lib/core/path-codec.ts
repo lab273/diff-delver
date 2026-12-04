@@ -1,7 +1,10 @@
 /**
  * The lossless decoding of path bytes (DESIGN 7.1), on its own so that
  * `repo-path.tiny.ts` can check a path against it without a cycle. Described in
- * `path-bytes.ts`, which is where the rest of the code imports it from.
+ * `path-bytes.ts`, which is where the rest of the code imports it from. A
+ * file's text is decoded by the same rule (`file-text.ts`, the diff's patch
+ * text in `diff/raw-listing.ts`), so a line that is not valid UTF-8 keeps its
+ * bytes too.
  */
 export const ESCAPE_BASE = 0xdc00;
 const FIRST_ESCAPE = 0xdc80;
@@ -33,9 +36,20 @@ function sequenceLength(bytes: Uint8Array, at: number): number {
 
 /** Every sequence it sees is valid. `ignoreBOM` keeps a leading U+FEFF, which is part of the name. */
 const utf8 = new TextDecoder('utf-8', { ignoreBOM: true });
+/** The same, refusing what is not valid UTF-8, to decode the usual bytes at once. */
+const strictUtf8 = new TextDecoder('utf-8', { ignoreBOM: true, fatal: true });
 
 /** Decodes path bytes, keeping each byte that is not valid UTF-8 as U+DC80 to U+DCFF. */
 export function decodePathBytes(bytes: Uint8Array): string {
+	try {
+		return strictUtf8.decode(bytes);
+	} catch {
+		return decodeOddBytes(bytes);
+	}
+}
+
+/** `decodePathBytes`, a byte at a time, for bytes that are not all valid UTF-8. */
+function decodeOddBytes(bytes: Uint8Array): string {
 	let out = '';
 	let runStart = 0;
 	let at = 0;

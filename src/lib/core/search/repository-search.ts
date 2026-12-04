@@ -7,7 +7,7 @@
  * git searches as the diff's own search does (`find-text.ts`): plain text,
  * with only A to Z folded when case does not matter, since it runs with
  * C-locale settings. The lines it gives are decoded as a file's lines are
- * (`file-text.ts`), so bytes that are not UTF-8 read as U+FFFD, and its paths
+ * (`file-text.ts`), so bytes that are not UTF-8 are kept, and its paths
  * are read from their exact bytes (`path-bytes.ts`).
  */
 import { linesOf } from '../file-text.ts';

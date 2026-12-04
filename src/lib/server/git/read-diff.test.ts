@@ -11,6 +11,7 @@ import { escapedRepoPath, repoPathBytes } from '#lib/core/path-bytes.ts';
 import {
 	awkwardChanges,
 	emptyFileAdded,
+	latin1Content,
 	oddPathBytes,
 	pathBytes,
 	sha256Repository
@@ -155,6 +156,16 @@ describe('readDiff', () => {
 		const head = await repo.commit('head');
 		const result = await readDiff(repo.dir, base.tree, head.tree);
 		expect(result.ok && result.value.map((f) => f.path)).toEqual(['t.txt']);
+	});
+
+	it('keeps the bytes of lines that are not UTF-8, so two that differ only in one are two', async () => {
+		const [file] = await diffOf(latin1Content);
+		const hunk = file?.content.kind === 'text' ? file.content.hunks[0] : undefined;
+		expect(hunk?.lines.map((l) => [l.kind, l.text])).toEqual([
+			['deleted', 'caf\udce9'],
+			['added', 'caf\udce8'],
+			['context', 'na\udcefve']
+		]);
 	});
 
 	it('keeps paths that are not UTF-8 distinct and exact, so each file reads back', async () => {

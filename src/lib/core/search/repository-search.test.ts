@@ -69,13 +69,13 @@ describe("reading git grep's output", () => {
 		});
 	});
 
-	it('reads a path that is not UTF-8 from its exact bytes, and a line that is not as U+FFFD', () => {
+	it('reads a path that is not UTF-8 from its exact bytes, and a line that is not with its bytes kept', () => {
 		const odd = Uint8Array.from([...encode('odd'), 0xff, ...encode('.txt')]);
 		const line = Uint8Array.from([...encode('caf'), 0xe9, ...encode(' hello')]);
 		const read = readGrepOutput(record(odd, 3, line), TREE);
 		if (!read.ok) throw new Error(read.error.detail);
 		const [found] = read.value;
-		expect(found?.text).toBe('caf� hello');
+		expect(found?.text).toBe('caf\udce9 hello');
 		expect(found === undefined ? '' : escapedRepoPath(found.path)).toBe('odd\\xFF.txt');
 		expect(found === undefined ? [] : [...repoPathBytes(found.path)]).toEqual([...odd]);
 	});

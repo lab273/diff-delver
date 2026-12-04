@@ -5,6 +5,7 @@
  */
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { NO_EDITS } from '#lib/core/edit-count.tiny.ts';
+import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import { ApiClient, describeApiError } from '#lib/api/client.ts';
 import type { AddDraftComment, DiffPage, DraftCommentView, PartQuery } from '#lib/api/schemas.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
@@ -370,7 +371,7 @@ describe('the viewer’s routes', () => {
 		});
 		expect(value(await read('src/odd\udcff.txt'))).toMatchObject({
 			nonUtf8: true,
-			lines: [{ text: 'h�' }]
+			lines: [{ text: 'h\udcff' }]
 		});
 		expect(value(await read(String.raw`src/odd\xFF.txt`)).lines[0]?.text).toBe('Literal backslash');
 		expect(await read('src/link/outside.txt')).toMatchObject({ ok: false, error: { status: 404 } });
@@ -1397,5 +1398,139 @@ describe('the overall review', () => {
 		expect(finished).toMatchObject({ number: 1, comments: 0, overall: true, text: preview.text });
 		expect(value(await client.draftComments(id)).overall).toMatchObject({ body: '', edits: 2 });
 		expect(value(await client.reviews(id)).reviews).toMatchObject([{ number: 1, overall: true }]);
+	});
+});
+
+/** Latin-1 bytes: text as UTF-8, numbers as single bytes. */
+const latin1 = (...parts: readonly (string | number)[]): Uint8Array =>
+	Uint8Array.from(
+		parts.flatMap((p) => (typeof p === 'number' ? [p] : [...new TextEncoder().encode(p)]))
+	);
+
+/** A Latin-1 file and a script whose first lines change only in a byte that is not UTF-8, uncommitted. */
+const notUtf8 = defineFixture('viewer-routes-not-utf8', async (repo) => {
+	await repo.write('menu.txt', latin1('caf', 0xe9, '\nna', 0xef, 've\nsame\n'));
+	await repo.write('src/menu.ts', latin1("export const dish = 'caf", 0xe9, "';\n"));
+	await repo.commit('base');
+	await repo.write('menu.txt', latin1('caf', 0xe8, '\nna', 0xef, 've\nsame\n'));
+	await repo.write('src/menu.ts', latin1("export const dish = 'caf", 0xe8, "';\n"));
+});
+
+describe('lines that are not UTF-8', () => {
+	it('keep their bytes through the part, the reader, colours, search, the agent and a finished review', async () => {
+		const repo = await useFixture(notUtf8);
+		const daemon = await testDaemon();
+		const client = await browserClient(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const page = value(await client.loadDiff(id));
+		const part: PartQuery = {
+			version: revision(1),
+			assignments: page.assignments,
+			view: 'sections',
+			group: { kind: 'uncategorised' },
+			path: path('menu.txt')
+		};
+
+		// The two first lines differ only in their odd byte, and are two lines, each kept exactly.
+		const lines = value(await client.readPart(id, part));
+		const hunk = lines.blocks.find((b) => b.kind === 'hunk');
+		expect(hunk?.lines.map((l) => [l.kind, l.text])).toEqual([
+			['deleted', 'caf\udce9'],
+			['added', 'caf\udce8'],
+			['context', 'na\udcefve'],
+			['context', 'same']
+		]);
+		// JSON carries each as an escape of its own, never as U+FFFD.
+		const raw = await rawRequest(daemon.port, {
+			path: `/api/diffs/${id}/part?${new URLSearchParams({
+				version: '1',
+				assignments: page.assignments,
+				view: 'sections',
+				group: groupKeyId({ kind: 'uncategorised' }),
+				path: 'menu.txt'
+			})}`,
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(raw.status).toBe(200);
+		expect(raw.body).toContain('caf\\udce9');
+		expect(raw.body).not.toContain('�');
+
+		const read = value(
+			await client.readFile(id, {
+				version: revision(1),
+				side: 'old',
+				path: path('menu.txt'),
+				first: lineNumberOf(1),
+				last: lineNumberOf(3)
+			})
+		);
+		expect(read.nonUtf8).toBe(true);
+		expect(read.lines.map((l) => l.text)).toEqual(['caf\udce9', 'na\udcefve', 'same']);
+
+		const colours = value(
+			await client.readColours(id, {
+				version: revision(1),
+				path: path('src/menu.ts'),
+				old: [{ first: lineNumberOf(1), last: lineNumberOf(1) }],
+				new: [{ first: lineNumberOf(1), last: lineNumberOf(1) }]
+			})
+		);
+		expect(colours.old).toMatchObject({ kind: 'coloured', lines: [{ number: 1 }] });
+		expect(colours.new).toMatchObject({ kind: 'coloured', lines: [{ number: 1 }] });
+
+		const found = value(
+			await client.searchDiff(id, {
+				version: revision(1),
+				assignments: page.assignments,
+				view: 'sections',
+				text: value(parseSearchText('caf')),
+				matchCase: false,
+				changedOnly: false
+			})
+		);
+		expect(found.parts.map((p) => [p.path, p.matches])).toEqual([
+			['menu.txt', 2],
+			['src/menu.ts', 2]
+		]);
+
+		// The agent is shown each odd byte as \xHH, as in a path.
+		const agent = await mcpOverHttp({ origin: daemon.origin, token: daemon.mcpToken });
+		onTestFinished(() => agent.close());
+		const diff = await agent.call('get_diff', { report: id, files: ['menu.txt'] });
+		expect(diff.refused, diff.text).toBe(false);
+		expect(diff.text).toContain('caf\\xE9');
+		expect(diff.text).toContain('caf\\xE8');
+		expect(diff.text).not.toMatch(/�|\\uDC/);
+		const file = await agent.call('get_file', { report: id, path: 'menu.txt' });
+		expect(file.text).toContain('na\\xEFve');
+
+		// A comment on the line keeps its code through the database, and its review quotes it.
+		const comment = value(
+			await client.addDraftComment(id, {
+				kind: 'comment',
+				version: revision(1),
+				anchor: {
+					path: path('menu.txt'),
+					side: 'new',
+					first: lineNumberOf(1),
+					last: lineNumberOf(1)
+				},
+				body: 'Which accent?'
+			})
+		);
+		const finished = value(
+			await client.finishReview(id, {
+				version: revision(1),
+				comments: [{ id: comment.id, edits: comment.edits }],
+				overall: NO_EDITS
+			})
+		);
+		expect(finished.text).toContain('caf\\xE8');
+		const after = value(await client.loadDiff(id));
+		expect(after.threads?.map((t) => t.quoted)).toEqual([['caf\udce8']]);
+		const review = await agent.call('get_review', { report: id });
+		expect(review.text).toContain('caf\\xE8');
 	});
 });

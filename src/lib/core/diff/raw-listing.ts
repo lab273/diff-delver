@@ -4,7 +4,8 @@
  *
  * The listing is NUL-separated, so paths are given exactly, whatever bytes they
  * contain. It is read as bytes: paths keep bytes that are not UTF-8 exactly
- * (`path-bytes.ts`), and only the patch text after it is decoded, lossily. A record is `:<old mode> <new mode> <old blob> <new blob> <status>`
+ * (`path-bytes.ts`), and the patch text after it is decoded by the same rule, so
+ * its lines keep their bytes too. A record is `:<old mode> <new mode> <old blob> <new blob> <status>`
  * then one path, or two (source, then destination) for a rename or copy.
  */
 import { parseBlobId, type BlobId } from '../blob-id.tiny.ts';
@@ -36,7 +37,7 @@ export interface RawListing {
 	readonly entries: readonly RawEntry[];
 	/**
 	 * The rest of the output: the patch text that follows the listing, decoded as
-	 * UTF-8 with any invalid bytes replaced. Only its line structure and the text
+	 * paths are, each byte that is not valid UTF-8 as U+DC80 to U+DCFF. Only its line structure and the text
 	 * shown to people come from it; paths come from the listing.
 	 */
 	readonly patch: string;
@@ -45,7 +46,6 @@ export interface RawListing {
 const NUL = 0;
 const COLON = 0x3a;
 const ascii = new TextDecoder('latin1');
-const lossy = new TextDecoder('utf-8', { ignoreBOM: true });
 
 const META = /^:([0-7]{6}) ([0-7]{6}) ([0-9a-f]+) ([0-9a-f]+) ([ADMRCT])([0-9]{0,3})$/;
 
@@ -97,7 +97,7 @@ export function parseRawListing(output: Uint8Array): Result<RawListing, DiffOutp
 	if (at === output.length) return ok({ entries, patch: '' });
 	// The listing ends with an empty record before the patch text.
 	if (output[at] !== NUL) return fail('expected the end of the listing');
-	return ok({ entries, patch: lossy.decode(output.subarray(at + 1)) });
+	return ok({ entries, patch: decodePathBytes(output.subarray(at + 1)) });
 }
 
 function side(path: Uint8Array, mode: string, blob: string): Result<RawSide, string> {

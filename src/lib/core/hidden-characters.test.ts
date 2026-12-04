@@ -18,6 +18,15 @@ describe('hidden characters', () => {
 		expect(visibleText('shop‮gnp.exe')).toBe('shop\\u202Egnp.exe');
 	});
 
+	it('writes a byte that is not UTF-8, held as U+DC80 to U+DCFF, as the byte', () => {
+		expect(escapeCharacter('\udce9')).toBe('\\xE9');
+		expect(escapeCharacter('\udc80')).toBe('\\x80');
+		expect(visibleText('caf\udce9')).toBe('caf\\xE9');
+		// Any other lone surrogate stands for no byte, and is written as itself.
+		expect(escapeCharacter('\ud800')).toBe('\\uD800');
+		expect(escapeCharacter('\udc7f')).toBe('\\uDC7F');
+	});
+
 	it('writes a character past U+FFFF in braces', () => {
 		expect(escapeCharacter('\u{E0001}')).toBe('\\u{E0001}');
 		expect(visibleText('\u{E0001}2')).not.toBe(visibleText('\uE00012'));

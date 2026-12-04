@@ -145,6 +145,18 @@ export const oddPathBytes: Fixture = defineFixture('odd-path-bytes', async (repo
 });
 
 /**
+ * A Latin-1 file whose first line changes only in a byte that is not valid
+ * UTF-8, `caf` E9 to `caf` E8, beside a line with another such byte that does
+ * not change. Not recorded, as `oddPathBytes` is not: recorded output is text.
+ */
+export const latin1Content: Fixture = defineFixture('latin1-content', async (repo) => {
+	await repo.write('menu.txt', pathBytes('caf', 0xe9, '\nna', 0xef, 've\n'));
+	await repo.commit('base', 'base');
+	await repo.write('menu.txt', pathBytes('caf', 0xe8, '\nna', 0xef, 've\n'));
+	await repo.commit('head', 'head');
+});
+
+/**
  * Paths with backslashes, uncommitted, where reading what an agent sends the
  * wrong way names another real file: `a\b.txt` is shown to an agent as
  * `"a\\\\b.txt"`, whose text between the quotes is the escaped form of
@@ -175,8 +187,8 @@ export const backslashBesideUnchanged: Fixture = defineFixture(
 );
 
 /**
- * Every fixture that `scripts/capture-diff-fixtures.ts` records. `oddPathBytes` is
- * not among them: core tests load recorded output as text, which cannot hold its
+ * Every fixture that `scripts/capture-diff-fixtures.ts` records. `oddPathBytes`
+ * and `latin1Content` are not among them: core tests load recorded output as text, which cannot hold its
  * bytes, so it is read from the real repository instead.
  */
 export const diffFixtures: readonly Fixture[] = [awkwardChanges, emptyFileAdded, sha256Repository];

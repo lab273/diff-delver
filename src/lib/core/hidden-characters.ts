@@ -11,7 +11,12 @@
  * is not valid UTF-8 (`escaped-path.tiny.ts`), and where one escape ends is
  * never in doubt: `\uE0001` could otherwise be U+E000 followed by `1`.
  * `readCharacterEscape` reads one back.
+ *
+ * A line of code that is not valid UTF-8 holds each odd byte as U+DC80 to
+ * U+DCFF, as a path does (`path-codec.ts`); that is written as the byte,
+ * `\x80` to `\xFF`, as a path's is, never as the surrogate it is held as.
  */
+import { ESCAPE_BASE, isEscape } from './path-codec.ts';
 
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}]/u;
 
@@ -20,10 +25,14 @@ export function isHiddenCharacter(character: string): boolean {
 	return HIDDEN.test(character);
 }
 
-/** A hidden character written as an escape: `\x07`, `\r`, `\u202E`, `\u{E0001}`. */
+/**
+ * A hidden character written as an escape: `\x07`, `\r`, `\u202E`, `\u{E0001}`,
+ * and an odd byte held as U+DCE9 as `\xE9`.
+ */
 export function escapeCharacter(character: string): string {
 	if (character === '\r') return '\\r';
 	const code = character.codePointAt(0) ?? 0;
+	if (isEscape(code)) return `\\x${(code - ESCAPE_BASE).toString(16).toUpperCase()}`;
 	const hex = code.toString(16).toUpperCase();
 	if (code < 0x80) return `\\x${hex.padStart(2, '0')}`;
 	return code <= 0xffff ? `\\u${hex.padStart(4, '0')}` : `\\u{${hex}}`;
