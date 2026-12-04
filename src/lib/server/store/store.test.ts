@@ -313,6 +313,52 @@ describe('the snapshot store', () => {
 		expect(value(await readBlobStart(snapshot, absent, 4))).toEqual({ kind: 'missing' });
 	});
 
+	it('opens an unchanged store and a snapshot again without git, and forgets one deleted, collected or made again', async () => {
+		const repo = await useFixture(awkwardChanges);
+		const target = await store();
+		const dataDirectory = absolutePath(join(target.dir, '..', '..'));
+		const { snapshot } = await snapshotOf(
+			target,
+			repo,
+			(await repo.snapshot('base')).tree,
+			(await repo.snapshot('head')).tree
+		);
+		const ref = snapshotRefOf(snapshot);
+		const first = await counted(() => openSnapshotRef(dataDirectory, ref));
+		expect(value(first.result)).toEqual(snapshot);
+		const again = await counted(() => openSnapshotRef(dataDirectory, ref));
+		expect(again.git).toBe(0);
+		expect(value(again.result).store).toBe(value(first.result).store);
+
+		value(await deleteSnapshot(value(again.result).store, snapshot.id));
+		const deleted = await openSnapshotRef(dataDirectory, ref);
+		expect(deleted.ok ? 'opened' : deleted.error.kind).toBe('SnapshotNotFound');
+
+		// One whose ref is deleted by hand is looked up again once the store is collected.
+		const byHand = (await snapshotOf(target, repo, snapshot.base, snapshot.head)).snapshot;
+		value(await openSnapshot(target, byHand.id));
+		await runGitText({
+			cwd: target.dir,
+			args: ['update-ref', '-d', `refs/diff-delver/snapshots/${byHand.id}`]
+		});
+		value(await openSnapshot(target, byHand.id));
+		value(await collectGarbage(target));
+		const collected = await openSnapshot(target, byHand.id);
+		expect(collected.ok ? 'opened' : collected.error.kind).toBe('SnapshotNotFound');
+
+		// A store made again in its place is read again, with none of the old one's snapshots.
+		const kept = (await snapshotOf(target, repo, snapshot.base, snapshot.head)).snapshot;
+		value(await openSnapshot(target, kept.id));
+		await rm(target.dir, { recursive: true });
+		const remade = value(
+			await ensureStore(dataDirectory, target.id, 'sha1', repositoryName('/elsewhere/repo'))
+		);
+		expect(remade).not.toBe(target);
+		expect(remade.repository).toBe('/elsewhere/repo');
+		const gone = await openSnapshot(remade, kept.id);
+		expect(gone.ok ? 'opened' : gone.error.kind).toBe('SnapshotNotFound');
+	});
+
 	it('reads binary files, symbolic links and lines, and says plainly what is not a file', async () => {
 		const repo = await useFixture(awkwardChanges);
 		const { snapshot } = await snapshotOf(

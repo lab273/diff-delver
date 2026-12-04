@@ -23,6 +23,7 @@ import { parseTreeId, type TreeId } from '#lib/core/tree-id.tiny.ts';
 import { borrowObjects } from '../git/alternates.ts';
 import { runGit, runGitText } from '../git/run-git.ts';
 import type { StoreError } from './store-error.ts';
+import { forgetTrees, forgettingMark, keepTrees, keptTrees } from './opened-snapshots.ts';
 import { withStoreLock } from './store-lock.ts';
 import { openStore, type Store } from './store.ts';
 
@@ -273,17 +274,23 @@ async function treesOf(
 	);
 }
 
-/** The snapshot with this id in the store, or `SnapshotNotFound`. */
+/**
+ * The snapshot with this id in the store, or `SnapshotNotFound`; one opened
+ * before runs no git (`opened-snapshots.ts`).
+ */
 export async function openSnapshot(
 	store: Store,
 	id: SnapshotId
 ): Promise<Result<Snapshot, StoreError>> {
+	const known = keptTrees(store, id);
+	if (known !== undefined) return ok({ store, id, ...known });
+	const mark = forgettingMark(store);
 	const trees = await treesOf(store, [id]);
 	if (!trees.ok) return trees;
 	const found = trees.value[0];
-	return found === undefined
-		? err({ kind: 'SnapshotNotFound', store: store.id, snapshot: id })
-		: ok({ store, id, ...found });
+	if (found === undefined) return err({ kind: 'SnapshotNotFound', store: store.id, snapshot: id });
+	keepTrees(store, id, found, mark);
+	return ok({ store, id, ...found });
 }
 
 /** The snapshot a `SnapshotRef` names, opening its store in the data directory. */
@@ -328,6 +335,14 @@ export async function deleteSnapshot(
 	store: Store,
 	id: SnapshotId
 ): Promise<Result<void, StoreError>> {
+	// Before, and after, so an open under way meanwhile keeps nothing either.
+	forgetTrees(store, id);
+	const deleted = await deleteRef(store, id);
+	forgetTrees(store, id);
+	return deleted;
+}
+
+async function deleteRef(store: Store, id: SnapshotId): Promise<Result<void, StoreError>> {
 	return withStoreLock(store.dir, 'shared', async (): Promise<Result<void, StoreError>> => {
 		const notFound: Result<void, StoreError> = err({
 			kind: 'SnapshotNotFound',

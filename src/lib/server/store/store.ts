@@ -11,7 +11,7 @@
  * reflogs, and `diffdelver.repository` naming the repository it holds, for the
  * Storage page. Nothing in it changes a diff, so the diff runs in it directly.
  */
-import { constants } from 'node:fs';
+import { constants, type BigIntStats } from 'node:fs';
 import { access, mkdir, mkdtemp, readdir, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -20,6 +20,7 @@ import { err, ok, type Result } from '#lib/core/result.ts';
 import { parseRepositoryName, type RepositoryName } from '#lib/core/repository-name.tiny.ts';
 import { parseStoreId, type StoreId } from '#lib/core/store-id.tiny.ts';
 import { runGit, runGitText } from '../git/run-git.ts';
+import { forgetTrees } from './opened-snapshots.ts';
 import type { StoreError } from './store-error.ts';
 import { GRACE_PERIOD, removeStaleFolders } from './stale-folders.ts';
 import { withStoreLock } from './store-lock.ts';
@@ -155,7 +156,28 @@ export async function ensureStore(
 	return openStore(dataDirectory, id);
 }
 
-/** The store with this id, or `StoreNotFound`. */
+/**
+ * Each store opened, by its folder, with what its config file was when it was
+ * read: a store's config is written once, before the store is renamed into
+ * place, so while that file is the same file, unchanged, the store read from
+ * it is the same and git need not read it again. A store made again in its
+ * place has a config file of its own, and is read again.
+ */
+const opened = new Map<string, { readonly config: string; readonly store: Store }>();
+
+/** At most this many stores are kept open, the ones opened longest ago let go first. */
+const MOST_STORES_KEPT = 256;
+
+/** What tells one config file from another, and from itself once changed. */
+function configStamp(info: BigIntStats): string {
+	return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs, info.birthtimeNs].join(':');
+}
+
+/**
+ * The store with this id, or `StoreNotFound`. Opening an unchanged store again
+ * runs no git and gives the same `Store`, so what is kept of it, such as its
+ * snapshots' trees, lasts as long as the store does.
+ */
 export async function openStore(
 	dataDirectory: AbsolutePath,
 	id: StoreId
@@ -163,6 +185,22 @@ export async function openStore(
 	const dir = storeDirectory(dataDirectory, id);
 	const found = await stat(join(dir, 'HEAD')).catch(() => undefined);
 	if (found === undefined) return err({ kind: 'StoreNotFound', store: id });
+	const info = await stat(join(dir, 'config'), { bigint: true }).catch(() => undefined);
+	const stamp = info === undefined ? undefined : configStamp(info);
+	const known = opened.get(dir);
+	if (known !== undefined && known.config === stamp) return ok(known.store);
+	const read = await readStore(dir, id);
+	opened.delete(dir);
+	if (read.ok && stamp !== undefined) {
+		opened.set(dir, { config: stamp, store: read.value });
+		const oldest = opened.keys().next().value;
+		if (opened.size > MOST_STORES_KEPT && oldest !== undefined) opened.delete(oldest);
+	}
+	return read;
+}
+
+/** A store's settings, read from its config with git. */
+async function readStore(dir: AbsolutePath, id: StoreId): Promise<Result<Store, StoreError>> {
 	const config = await runGit({
 		cwd: dir,
 		args: [
@@ -283,6 +321,14 @@ export async function deleteRefsUnder(
  * point at a commit whose history was only borrowed, which git cannot walk.
  */
 export async function collectGarbage(store: Store): Promise<Result<void, StoreError>> {
+	// Before, and after, so a snapshot whose ref was deleted by hand is looked up again.
+	forgetTrees(store);
+	const collected = await collect(store);
+	forgetTrees(store);
+	return collected;
+}
+
+async function collect(store: Store): Promise<Result<void, StoreError>> {
 	return withStoreLock(store.dir, 'exclusive', async () => {
 		const dropped = await deleteRefsUnder(store, FETCHING_REFS);
 		if (!dropped.ok) return dropped;

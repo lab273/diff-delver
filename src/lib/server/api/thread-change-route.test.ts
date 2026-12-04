@@ -4,8 +4,6 @@
  * rewrote, drawn as it was against what replaced it, only for a browser that
  * may read reviews, and never kept by a cache.
  */
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
@@ -13,6 +11,7 @@ import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseReviewNumber, type ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseThreadId } from '#lib/core/thread-id.tiny.ts';
+import { deleteSnapshot, listSnapshots, listStores } from '#lib/server/store/index.ts';
 import {
 	browserClient,
 	browserCookie,
@@ -21,7 +20,6 @@ import {
 	testDaemon
 } from '../../../../tests/support/daemons.ts';
 import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
-import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 
 const revision = (n: number): RevisionNumber => value(parseRevisionNumber(n));
@@ -517,22 +515,14 @@ describe("a thread's change route", () => {
 				value(await browser.readThreadChange(id, revision(at), value(parseThreadId(thread))));
 			/** Lets version 1's saved snapshot go, its trees' objects staying in the store. */
 			const letGoOfVersion1 = async (): Promise<void> => {
-				const stores = join(dataDirectory, 'stores');
-				const [store] = await readdir(stores);
+				const [store] = value(await listStores(dataDirectory));
 				if (store === undefined) throw new Error('no store');
-				const storeGit = GitRepo.open(absolutePath(join(stores, store)));
-				const refs = await storeGit.git(
-					'for-each-ref',
-					'--format=%(refname)',
-					'refs/diff-delver/snapshots/'
-				);
 				// Snapshot ids count up, so version 1's is the first.
-				const [first] = refs
-					.split('\n')
-					.filter((ref) => ref !== '')
+				const [first] = value(await listSnapshots(store))
+					.map((snapshot) => snapshot.id)
 					.sort();
 				if (first === undefined) throw new Error('no snapshot');
-				await storeGit.git('update-ref', '-d', first);
+				value(await deleteSnapshot(store, first));
 			};
 			return { update, threads, change, letGoOfVersion1 };
 		}
