@@ -1113,23 +1113,30 @@
 		const top = readingTop;
 		return untrack(() => reading.start(top));
 	});
+	// Runs only when where the reader is changes (here()) or the viewer is made again, as
+	// for a regroup or an update. A frame read again keeps the same groups (sameLayout), so
+	// their ids, read untracked, cannot change, and the page's refresh never moves the
+	// outline back from where the reader has scrolled since.
 	$effect(() => {
-		const here = viewer?.here();
-		if (viewer === undefined || here === undefined) return;
-		switch (here.kind) {
-			case 'overview':
-				reading.goTo({ section: OVERVIEW });
-				return;
-			case 'summary': {
-				const section = viewer.groups[here.group]?.id;
-				if (section !== undefined) reading.goTo({ section });
-				return;
+		const shown = viewer;
+		const here = shown?.here();
+		if (shown === undefined || here === undefined) return;
+		untrack(() => {
+			switch (here.kind) {
+				case 'overview':
+					reading.goTo({ section: OVERVIEW });
+					return;
+				case 'summary': {
+					const section = shown.groups[here.group]?.id;
+					if (section !== undefined) reading.goTo({ section });
+					return;
+				}
+				case 'part': {
+					const section = shown.groupOfPart(here.at)?.id;
+					if (section !== undefined) reading.goTo({ section, part: here.at });
+				}
 			}
-			case 'part': {
-				const section = viewer.groupOfPart(here.at)?.id;
-				if (section !== undefined) reading.goTo({ section, part: here.at });
-			}
-		}
+		});
 	});
 
 	/**

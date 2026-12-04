@@ -75,9 +75,31 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		);
 		expect(await marked.getAttribute('title')).toBe('src/new-name.ts');
 
-		// A key that scrolls the page is the reader's: the outline follows the line.
+		// A key that scrolls the page is the reader's: the outline follows the line. The page's
+		// own refresh, now and then, reads the frame the tick changed again, while the keyboard
+		// is still on the file; the outline stays where the reader scrolled, not on that file.
+		const refreshed = page.waitForResponse(
+			(response) =>
+				/\/api\/diffs\/[^/?]+\?.*\bsince=/.test(response.url()) &&
+				response.request().method() === 'GET' &&
+				response.status() === 200
+		);
 		await page.keyboard.press('PageUp');
 		await expect(marked).not.toHaveAccessibleName(/^src\/new-name\.ts,/);
+		await refreshed;
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					requestAnimationFrame(() => {
+						requestAnimationFrame(() => {
+							resolve();
+						});
+					});
+				})
+		);
+		expect(
+			await outline.locator('[aria-current="location"][title="src/new-name.ts"]').count()
+		).toBe(0);
 	} finally {
 		await world.close();
 	}
