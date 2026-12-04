@@ -862,6 +862,8 @@ let app: Promise<AppHandler> | undefined;
 /** One journey's world: its folder, its daemon and the repositories it has asked for. */
 export interface JourneyWorld {
 	readonly daemon: RunningDaemon;
+	/** The daemon's data folder: for a test that damages what is stored, never a journey. */
+	readonly dataDirectory: string;
 	/** A private copy of a named repository, in a folder named as its fixture is. */
 	repository(name: JourneyRepositoryName): Promise<string>;
 	/**
@@ -963,8 +965,9 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 	const clock = settableClock(time.value);
 	// The daemon's repeating check, run as a daemon runs it, and on demand by tailnetLooksAgain.
 	let check: (() => Promise<void>) | undefined;
+	const dataDirectory = absolutePath(join(dir, 'data'));
 	const started = await startDaemon({
-		dataDirectory: absolutePath(join(dir, 'data')),
+		dataDirectory,
 		clock,
 		repeat: (repeated) => {
 			check = repeated;
@@ -993,7 +996,7 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		},
 		machine: {
 			home: absolutePath(dir),
-			defaultDataDirectory: absolutePath(join(dir, 'data'))
+			defaultDataDirectory: dataDirectory
 		},
 		// No browser is opened: the journey plays the window itself, from its address.
 		openBrowser: (address) => {
@@ -1008,6 +1011,7 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 
 	return {
 		daemon,
+		dataDirectory,
 		async repository(name) {
 			const fixture = JOURNEY_REPOSITORIES[name];
 			// A second repository of the same folder name, as a namesake elsewhere on the machine.

@@ -99,7 +99,7 @@ test.describe('J19 Move between Delves', () => {
 		const namesake = await journey.repository('shop');
 		await journey.command([], namesake);
 		await journey.inAnotherTab('/', async (tab) => {
-			const delves = tab.nth(tab.byRole('list'), 1);
+			const delves = tab.byRole('list', { name: 'Your Delves' });
 			await tab.expectText(delves, /Uncommitted changes\s+shop \(\/.*\/shop\)/);
 			await tab.expectText(
 				delves,

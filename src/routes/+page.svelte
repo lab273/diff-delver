@@ -44,7 +44,7 @@
 	<title>diff delver</title>
 </svelte:head>
 
-<h1 tabindex="-1" bind:this={heading}>Your Delves</h1>
+<h1 id="your-delves" tabindex="-1" bind:this={heading}>Your Delves</h1>
 
 <p class="status" role="status">{status}</p>
 {#if problem !== ''}
@@ -68,7 +68,7 @@
 {:else}
 	{@const now = data.listed.value.now}
 	{@const repositories = data.listed.value.repositories}
-	<ul class="diffs bare card">
+	<ul class="diffs bare card" aria-labelledby="your-delves">
 		{#each data.listed.value.diffs as diff, index (diff.kind === 'diff' ? diff.id : `damaged-${String(index)}`)}
 			<li>
 				<div class="entry">

@@ -171,7 +171,10 @@ test.describe('J0 First run', () => {
 
 		await journey.activate(journey.byRole('link', { name: 'diff delver' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
-		const listed = journey.nth(journey.byRole('listitem'), 1);
+		const listed = journey.nth(
+			journey.within(journey.byRole('list', { name: 'Your Delves' })).byRole('listitem'),
+			1
+		);
 		await journey.expectVisible(
 			journey.within(listed).byRole('link', { name: 'Uncommitted changes' })
 		);

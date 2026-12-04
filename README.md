@@ -222,10 +222,9 @@ To take comment access away from every browser, run `diff-delver stop`, delete
 ### What works today
 
 - Opening uncommitted changes, staged changes, a commit, or two branches compared,
-  from a local git repository. Builds from `main` also let you choose commits or a
-  branch from a page, and open a GitHub pull request, from a clone of its
-  repository, follow it as commits are pushed, and post a finished review to it,
-  published or as a draft.
+  from a local git repository, or choosing commits or a branch from a page; and
+  opening a GitHub pull request, from a clone of its repository, following it as
+  commits are pushed, and posting a finished review to it, published or as a draft.
 - Reading a diff: code coloured by language, one column or side by side, white-space
   changes hidden, unchanged lines opened, search, and a reading bookmark that
   survives reload in the same tab.
