@@ -394,6 +394,15 @@ Each change line has:
 
 Assignments are stored as line ranges, not as a row per line.
 
+One diff is read whole, up to 256 MiB of git's output, which is millions of
+changed lines, far more than anyone reviews at once. Changes larger than that
+are refused when they are opened, with what to do instead: review them in
+smaller parts, such as one commit or a few at a time. An update, the changes
+since a review or a comment's change that would need more says so, and the
+Delve keeps the version it has. Comparing two versions reads the lines of only
+the files their diffs touch, so a large change elsewhere in the repository costs
+only git's list of the files it changed.
+
 ### 4.2 Buckets
 
 - **Sections** are created by the agent. Each has a title, a Markdown summary, a
