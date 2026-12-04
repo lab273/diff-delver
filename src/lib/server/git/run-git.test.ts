@@ -40,6 +40,20 @@ describe('runGit', () => {
 		expect(result).toEqual({ ok: true, value: 'ce013625030ba8dba906f756967f9e9ca394464a' });
 	});
 
+	it('lets go of output past tooMuchPast, saying how much had come, and gives output that fits whole', async () => {
+		const repo = await emptyRepo();
+		const args = ['hash-object', '--stdin'];
+		const input = 'hello\n';
+		const fits = await runGit({ cwd: repo.dir, args, input, tooMuchPast: 41 });
+		expect(fits.ok && fits.value.stdout.toString('utf8')).toBe(
+			'ce013625030ba8dba906f756967f9e9ca394464a\n'
+		);
+		expect(fits.ok && fits.value.stopped).toBeUndefined();
+		const over = await runGit({ cwd: repo.dir, args, input, tooMuchPast: 40 });
+		expect(over.ok && over.value).toMatchObject({ stopped: 'too-much', bytesRead: 41 });
+		expect(over.ok && over.value.stdout.byteLength).toBe(0);
+	});
+
 	it('ignores the global git config of the machine', async () => {
 		const repo = await emptyRepo();
 		const result = await runGitText({

@@ -62,6 +62,13 @@ export interface GitCommand {
 	 */
 	readonly readUpTo?: number;
 	/**
+	 * Stops git once more than this many bytes of its output have come, and
+	 * lets go of what it kept: the output is then empty, `stopped` is
+	 * `too-much` and `bytesRead` how many had come, as when output past a limit
+	 * is refused, so it is never held twice to be measured.
+	 */
+	readonly tooMuchPast?: number;
+	/**
 	 * Shown each piece of git's output as it comes; once it answers true, git
 	 * is stopped and what came up to then, that piece too, is the output,
 	 * `stopped` saying so, as when enough results have come.
@@ -92,7 +99,9 @@ export interface GitOutput {
 	 * Set when git was stopped before it finished, by `enough` or by
 	 * `timeLimitMs`, and the output is what it had written by then.
 	 */
-	readonly stopped?: 'enough' | 'time';
+	readonly stopped?: 'enough' | 'time' | 'too-much';
+	/** How many bytes of output had come when git was stopped for `too-much`. */
+	readonly bytesRead?: number;
 	/** The exit code, when it was one of `GitCommand.acceptExit` rather than 0. */
 	readonly exitCode?: ExitCode;
 }
@@ -299,7 +308,8 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 		let read = 0;
 		let enough = false;
 		let stopped: GitOutput['stopped'];
-		const stopNow = (why: 'enough' | 'time' | undefined): void => {
+		const tooMuchPast = command.tooMuchPast;
+		const stopNow = (why: GitOutput['stopped']): void => {
 			enough = true;
 			stopped = why;
 			child.stdout.destroy();
@@ -321,7 +331,10 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 			if (enough) return;
 			if (command.discardOutput !== true) stdout.push(chunk);
 			read += chunk.byteLength;
-			if (readUpTo !== undefined && read >= readUpTo) stopNow(undefined);
+			if (tooMuchPast !== undefined && read > tooMuchPast) {
+				stdout.length = 0;
+				stopNow('too-much');
+			} else if (readUpTo !== undefined && read >= readUpTo) stopNow(undefined);
 			else if (command.enough?.(chunk) === true) stopNow('enough');
 		});
 		child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
@@ -336,7 +349,9 @@ function spawnGit(command: GitCommand): Promise<Result<GitOutput, GitError>> {
 		child.on('close', (code) => {
 			const errText = gitStderr(Buffer.concat(stderr).toString('utf8'));
 			const dubious = DUBIOUS_OWNERSHIP.exec(errText);
-			if (enough && stopped !== undefined) {
+			if (enough && stopped === 'too-much') {
+				resolve(ok({ stdout: Buffer.alloc(0), stderr: errText, stopped, bytesRead: read }));
+			} else if (enough && stopped !== undefined) {
 				resolve(ok({ stdout: Buffer.concat(stdout), stderr: errText, stopped }));
 			} else if (enough && readUpTo !== undefined) {
 				resolve(ok({ stdout: Buffer.concat(stdout).subarray(0, readUpTo), stderr: errText }));

@@ -20,8 +20,8 @@
  * reviewed repository is never written to.
  *
  * Its output is read up to a limit (`MOST_DIFF_BYTES`, or a smaller one a test
- * gives): past it git is stopped, nothing more is kept, and the answer is
- * `DiffTooLarge`, checked on the bytes before any of them becomes text.
+ * gives), counted as it comes: past it git is stopped, what came is let go,
+ * and the answer is `DiffTooLarge`, before any of it becomes text.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -225,19 +225,17 @@ export async function runDiffTreeDirect(
 	pathspecs?: readonly string[],
 	limit: ByteSize = MOST_DIFF_BYTES
 ): Promise<Result<Buffer, RunDiffError>> {
-	// One byte past the limit tells output that is too large from output that just fits.
 	const output = await runGit({
 		cwd: ownRepository,
 		args: diffTreeArgs(base, head, format, pathspecs),
-		readUpTo: limit + 1
+		tooMuchPast: limit
 	});
 	if (!output.ok) return output;
-	const bytes = output.value.stdout;
-	if (bytes.byteLength > limit) {
-		const read = parseByteSize(bytes.byteLength);
+	if (output.value.stopped === 'too-much') {
+		const read = parseByteSize(output.value.bytesRead ?? limit + 1);
 		return err({ kind: 'DiffTooLarge', limit, read: read.ok ? read.value : limit });
 	}
-	return ok(bytes);
+	return ok(output.value.stdout);
 }
 
 /** The diff between two trees of a repository diff delver owns (`runDiffTreeDirect`). */
