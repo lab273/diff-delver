@@ -145,7 +145,21 @@ async function lookUp(
 	tree: TreeId,
 	path: RepoPath
 ): Promise<Result<Entry, StoreError>> {
-	const input = Buffer.concat([Buffer.from(`${tree}:`), repoPathBytes(path), Buffer.of(0)]);
+	const entries = await lookUpAll(snapshot, tree, [path]);
+	if (!entries.ok) return entries;
+	const [entry] = entries.value;
+	return entry === undefined ? err(damaged(snapshot, 'cat-file answered nothing')) : ok(entry);
+}
+
+/** What is at each of some paths of a tree, in order, with one `cat-file` call. */
+async function lookUpAll(
+	snapshot: Snapshot,
+	tree: TreeId,
+	paths: readonly RepoPath[]
+): Promise<Result<readonly Entry[], StoreError>> {
+	const input = Buffer.concat(
+		paths.flatMap((path) => [Buffer.from(`${tree}:`), repoPathBytes(path), Buffer.of(0)])
+	);
 	const checked = await runGit({
 		cwd: snapshot.store.dir,
 		args: [
@@ -156,18 +170,32 @@ async function lookUp(
 		input
 	});
 	if (!checked.ok) return checked;
-	const line = checked.value.stdout.toString('latin1').replace(/\0$/, '');
-	if (line.endsWith(' missing')) return ok({ kind: 'missing' });
-	if (line.endsWith(' submodule')) return ok({ kind: 'submodule' });
+	const lines = checked.value.stdout.toString('latin1').replace(/\0$/, '').split('\0');
+	if (lines.length !== paths.length) {
+		return err(
+			damaged(snapshot, `cat-file answered ${String(lines.length)} of ${String(paths.length)}`)
+		);
+	}
+	const entries: Entry[] = [];
+	for (const line of lines) {
+		const entry = entryOf(line);
+		if (entry === undefined) return err(damaged(snapshot, `cat-file answered "${line}"`));
+		entries.push(entry);
+	}
+	return ok(entries);
+}
+
+/** One answer of `cat-file --batch-check`, or undefined when it cannot be read. */
+function entryOf(line: string): Entry | undefined {
+	if (line.endsWith(' missing')) return { kind: 'missing' };
+	if (line.endsWith(' submodule')) return { kind: 'submodule' };
 	const [modeText, type, id, sizeText] = line.split(' ');
-	if (type === 'tree') return ok({ kind: 'tree' });
+	if (type === 'tree') return { kind: 'tree' };
 	const mode = parseFileMode(modeText ?? '');
 	const blob = parseBlobId(id ?? '');
 	const size = parseByteSize(Number(sizeText));
-	if (type !== 'blob' || !mode.ok || !blob.ok || !size.ok) {
-		return err(damaged(snapshot, `cat-file answered "${line}"`));
-	}
-	return ok({ kind: 'blob', mode: mode.value, blob: blob.value, size: size.value });
+	if (type !== 'blob' || !mode.ok || !blob.ok || !size.ok) return undefined;
+	return { kind: 'blob', mode: mode.value, blob: blob.value, size: size.value };
 }
 
 /**
@@ -351,17 +379,43 @@ export function snapshotEntry(
 ): Promise<Result<SnapshotEntry, StoreError>> {
 	return reading(snapshot, async (): Promise<Result<SnapshotEntry, StoreError>> => {
 		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
-		if (!entry.ok) return entry;
-		switch (entry.value.kind) {
-			case 'blob':
-				return ok({ kind: 'file', size: entry.value.size });
-			case 'tree':
-				return ok({ kind: 'folder' });
-			case 'submodule':
-			case 'missing':
-				return ok({ kind: entry.value.kind });
-		}
+		return entry.ok ? ok(entryAsShown(entry.value)) : entry;
 	});
+}
+
+/**
+ * What is at each of some paths of one side, from one `cat-file` call, without
+ * reading a file's bytes: for checking which of several paths are there.
+ */
+export function snapshotEntries(
+	snapshot: Snapshot,
+	side: Side,
+	paths: readonly RepoPath[]
+): Promise<Result<ReadonlyMap<RepoPath, SnapshotEntry>, StoreError>> {
+	return reading(
+		snapshot,
+		async (): Promise<Result<ReadonlyMap<RepoPath, SnapshotEntry>, StoreError>> => {
+			const unique = [...new Set(paths)];
+			if (unique.length === 0) return ok(new Map());
+			const entries = await lookUpAll(snapshot, treeOf(snapshot, side), unique);
+			if (!entries.ok) return entries;
+			return ok(new Map(unique.map((path, at) => [path, entryAsShown(entries.value[at])])));
+		}
+	);
+}
+
+function entryAsShown(entry: Entry | undefined): SnapshotEntry {
+	switch (entry?.kind) {
+		case 'blob':
+			return { kind: 'file', size: entry.size };
+		case 'tree':
+			return { kind: 'folder' };
+		case 'submodule':
+			return { kind: 'submodule' };
+		case 'missing':
+		case undefined:
+			return { kind: 'missing' };
+	}
 }
 
 /**

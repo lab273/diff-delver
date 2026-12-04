@@ -2,7 +2,10 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { agentPath } from '#lib/core/diff/agent-text.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { testDaemon } from '../../../../tests/support/daemons.ts';
-import { backslashPaths } from '../../../../tests/support/diff-fixtures.ts';
+import {
+	backslashBesideUnchanged,
+	backslashPaths
+} from '../../../../tests/support/diff-fixtures.ts';
 import { useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { mcpOverHttp, reportIn, type McpSession } from '../../../../tests/support/mcp-client.ts';
 
@@ -25,8 +28,10 @@ function held(shown: string): string {
 	return value;
 }
 
-async function agentOnBackslashes(): Promise<{ session: McpSession; report: string }> {
-	const repo = await useFixture(backslashPaths);
+async function agentOnBackslashes(
+	fixture = backslashPaths
+): Promise<{ session: McpSession; report: string }> {
+	const repo = await useFixture(fixture);
 	const daemon = await testDaemon();
 	const session = await mcpOverHttp({
 		origin: daemon.origin,
@@ -118,5 +123,65 @@ describe('a path an agent sends that could name two files', () => {
 		});
 		expect(notes.refused).toBe(true);
 		expect(notes.text).toContain('names more than one changed file');
+	});
+
+	it('refuses a path that names a changed file one way and a file the diff leaves alone another', async () => {
+		const { session, report } = await agentOnBackslashes(backslashBesideUnchanged);
+		const manifest = await session.call('get_manifest', { report });
+		expect(manifest.text).toContain(one);
+		expect(manifest.text).not.toContain(two);
+		await session.call('upsert_sections', {
+			report,
+			version: 1,
+			sections: [{ id: 'files', title: 'Files' }]
+		});
+
+		// The escaped form of a\\b.txt, unchanged, is the text between a\b.txt's quotes.
+		const meant = held(two);
+		expect(meant).toBe(between(one));
+		const expected = `names more than one file, read one way and another: ${two} and ${one} (${two} is a file of the repository the diff does not change).`;
+		const assigned = await session.call('assign', {
+			report,
+			version: 1,
+			items: [{ file: meant, section: 'files' }]
+		});
+		expect(assigned.refused).toBe(true);
+		expect(assigned.text).toContain(expected);
+		expect((await session.call('get_coverage', { report })).text).toContain(one);
+		const diff = await session.call('get_diff', { report, files: [meant] });
+		expect(diff.refused).toBe(true);
+		expect(diff.text).toContain(expected);
+		const notes = await session.call('add_notes', {
+			report,
+			version: 1,
+			notes: [{ label: 'info', file: meant, lines: '+1', text: 'Says one backslash.' }]
+		});
+		expect(notes.refused).toBe(true);
+		expect(notes.text).toContain(expected);
+
+		const ordered = await session.call('set_reading_order', {
+			report,
+			version: 1,
+			section: 'files',
+			steps: [{ file: meant }]
+		});
+		expect(ordered.refused).toBe(true);
+		expect(ordered.text).toContain(expected);
+		const referenced = await session.call('upsert_sections', {
+			report,
+			version: 1,
+			sections: [{ id: 'files', references: [{ file: meant, lines: '+1' }] }]
+		});
+		expect(referenced.refused).toBe(true);
+		expect(referenced.text).toContain(expected);
+
+		// Quoted, it names the changed file alone.
+		const quoted = await session.call('assign', {
+			report,
+			version: 1,
+			items: [{ file: one, section: 'files' }]
+		});
+		expect(quoted.refused).toBe(false);
+		expect((await session.call('get_coverage', { report })).text).not.toContain(one);
 	});
 });

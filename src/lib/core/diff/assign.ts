@@ -132,10 +132,15 @@ export type AssignRejection =
 			readonly similar: readonly RepoPath[];
 	  }
 	| {
-			/** A path that names more than one changed file, read one way and another. */
+			/**
+			 * A path that names more than one file, read one way and another: a
+			 * changed file and another changed file, or a file of the repository
+			 * the diff does not change (`unchanged`, among `paths`).
+			 */
 			readonly kind: 'AmbiguousFile';
 			readonly file: string;
 			readonly paths: readonly RepoPath[];
+			readonly unchanged: readonly RepoPath[];
 	  }
 	| {
 			/** Strings in `hunks` that are not hunk ids at all, such as `1` or `H2`. */
@@ -205,7 +210,22 @@ export type AssignRejection =
 export interface AssignOptions {
 	/** When given, a section must be one of these. */
 	readonly knownSections?: ReadonlySet<SectionId>;
+	/** Files of the repository beside the diff that a path may name (`FilesBesideDiff`). */
+	readonly beside?: FilesBesideDiff;
 }
+
+/**
+ * Files of the version's base or head tree that are not paths of its diff
+ * and that some reading of a path an agent sent names (`agentPathReadings`).
+ * A reading that names a changed file is refused as ambiguous when another
+ * reading names one of these, so a path meant for a file the diff does not
+ * change never acts on a changed one. Core cannot read the trees: the caller
+ * finds them, for the paths with more than one reading.
+ */
+export type FilesBesideDiff = ReadonlySet<RepoPath>;
+
+/** No files beside the diff, as when every path sent has one reading. */
+export const NO_FILES_BESIDE: FilesBesideDiff = new Set();
 
 /**
  * Why a whole-file or glob item took nothing although it was valid: every unit
@@ -271,7 +291,7 @@ export function assign(
 ): AssignOutcome {
 	const parsed = requests.map((request) => {
 		const item = parseAssignRequest(request);
-		return item.ok ? item : err(withDiffContext(diff, item.error));
+		return item.ok ? item : err(withDiffContext(diff, item.error, options.beside));
 	});
 	return applyItems(diff, state, parsed, options);
 }
@@ -414,10 +434,14 @@ function parseTarget(request: AssignRequest): Result<AssignTarget, AssignRejecti
  * that is not in it is reported as unknown first, and a malformed hunk id gets
  * the file's real hunk ids.
  */
-function withDiffContext(diff: Diff, rejection: AssignRejection): AssignRejection {
+function withDiffContext(
+	diff: Diff,
+	rejection: AssignRejection,
+	beside: FilesBesideDiff = NO_FILES_BESIDE
+): AssignRejection {
 	switch (rejection.kind) {
 		case 'MalformedHunkId': {
-			const file = findFile(diff, rejection.file);
+			const file = findFile(diff, rejection.file, beside);
 			if (!file.ok) return file.error;
 			return { ...rejection, known: [...file.value.hunks.keys()] };
 		}
@@ -448,11 +472,15 @@ function withDiffContext(diff: Diff, rejection: AssignRejection): AssignRejectio
  * its escaped form, or that quoted as a JSON string; refused as `UnknownFile`
  * with the paths the agent may have meant.
  */
-export function findDiffFile(diff: Diff, text: string): Result<DiffFile, AssignRejection> {
+export function findDiffFile(
+	diff: Diff,
+	text: string,
+	beside: FilesBesideDiff = NO_FILES_BESIDE
+): Result<DiffFile, AssignRejection> {
 	const target = parseTarget({ file: text });
-	if (!target.ok) return err(withDiffContext(diff, target.error));
+	if (!target.ok) return err(withDiffContext(diff, target.error, beside));
 	if (target.value.kind !== 'file') return err({ kind: 'UnknownFile', file: text, similar: [] });
-	return findFile(diff, target.value.path);
+	return findFile(diff, target.value.path, beside);
 }
 
 /**
@@ -475,11 +503,12 @@ export function pathsNamedBy(text: string): readonly RepoPath[] {
 export function resolveUnits(
 	diff: Diff,
 	file: string,
-	lines: string | undefined
+	lines: string | undefined,
+	beside: FilesBesideDiff = NO_FILES_BESIDE
 ): Result<{ readonly path: RepoPath; readonly units: FileUnitSet }, AssignRejection> {
 	const target = parseTarget(lines === undefined ? { file } : { file, lines });
-	if (!target.ok) return err(withDiffContext(diff, target.error));
-	const resolved = resolveTarget(diff, target.value);
+	if (!target.ok) return err(withDiffContext(diff, target.error, beside));
+	const resolved = resolveTarget(diff, target.value, beside);
 	if (!resolved.ok) return resolved;
 	for (const [found, wanted] of resolved.value.files) {
 		const changed = found.changed;
@@ -534,7 +563,7 @@ function applyItem(
 		}
 	}
 
-	const targets = resolveTarget(diff, item.target);
+	const targets = resolveTarget(diff, item.target, options.beside ?? NO_FILES_BESIDE);
 	if (!targets.ok) return targets;
 
 	const bucket = destination === undefined ? undefined : destinationBucket(destination);
@@ -648,14 +677,18 @@ function applyToFile(
 	return { assignment: { ...sides, file }, units };
 }
 
-function resolveTarget(diff: Diff, target: AssignTarget): Result<Resolved, AssignRejection> {
+function resolveTarget(
+	diff: Diff,
+	target: AssignTarget,
+	beside: FilesBesideDiff
+): Result<Resolved, AssignRejection> {
 	const only = (files: ReadonlyMap<DiffFile, FileTarget>): Resolved => ({
 		files,
 		rangesTakingNothing: undefined
 	});
 	switch (target.kind) {
 		case 'file': {
-			const file = findFile(diff, target.path);
+			const file = findFile(diff, target.path, beside);
 			return file.ok ? ok(only(new Map([[file.value, { kind: 'whole' } as const]]))) : file;
 		}
 		case 'glob': {
@@ -665,7 +698,7 @@ function resolveTarget(diff: Diff, target: AssignTarget): Result<Resolved, Assig
 			return ok(only(new Map(files.map((f) => [f, { kind: 'whole' } as const]))));
 		}
 		case 'hunks': {
-			const file = findFile(diff, target.path);
+			const file = findFile(diff, target.path, beside);
 			if (!file.ok) return file;
 			const unknown = target.hunks.filter((id) => !file.value.hunks.has(id));
 			if (unknown.length > 0) {
@@ -691,7 +724,7 @@ function resolveTarget(diff: Diff, target: AssignTarget): Result<Resolved, Assig
 			);
 		}
 		case 'lines': {
-			const file = findFile(diff, target.path);
+			const file = findFile(diff, target.path, beside);
 			if (!file.ok) return file;
 			if (target.file && !file.value.hasFileUnit) {
 				return err({ kind: 'NoFileUnit', file: target.path });
@@ -778,16 +811,32 @@ function linesOf(ranges: readonly LineRange[]): SideLines {
 
 const MAX_SIMILAR = 5;
 
-function findFile(diff: Diff, path: RepoPath): Result<DiffFile, AssignRejection> {
-	const choice = choosePathReading(agentPathReadings(path), (p) => diff.byPath.has(p));
+/**
+ * The changed file a path names, read every way it can be (`agentPathReadings`):
+ * the one reading that names a changed file, refused as `AmbiguousFile` when
+ * another reading names another changed file or a file beside the diff, and as
+ * `UnknownFile` when none names a changed file.
+ */
+function findFile(
+	diff: Diff,
+	path: RepoPath,
+	beside: FilesBesideDiff
+): Result<DiffFile, AssignRejection> {
+	const choice = choosePathReading(
+		agentPathReadings(path),
+		(p) => diff.byPath.has(p) || beside.has(p)
+	);
 	switch (choice.kind) {
 		case 'found': {
 			const file = diff.byPath.get(choice.path);
 			if (file !== undefined) return ok(file);
 			break;
 		}
-		case 'several':
-			return err({ kind: 'AmbiguousFile', file: path, paths: choice.paths });
+		case 'several': {
+			const unchanged = choice.paths.filter((p) => !diff.byPath.has(p));
+			if (unchanged.length === choice.paths.length) break;
+			return err({ kind: 'AmbiguousFile', file: path, paths: choice.paths, unchanged });
+		}
 		case 'none':
 			break;
 	}
@@ -942,8 +991,15 @@ function rejectionText(rejection: AssignRejection): string {
 				? `${quoted(rejection.file)} is not a changed file in this diff. Did you mean ${rejection.similar.map(agentPath).join(' or ')}?${exactly}`
 				: `${quoted(rejection.file)} is not a changed file in this diff. Use a path from get_manifest; a deleted file goes by its old path, any other file by its new path.${exactly}`;
 		}
-		case 'AmbiguousFile':
-			return `${quoted(rejection.file)} names more than one changed file, read one way and another: ${listed(rejection.paths.map(agentPath), ' and ')}. Nothing was done with it. ${sendAsWritten(true)}`;
+		case 'AmbiguousFile': {
+			const { paths, unchanged } = rejection;
+			const named = listed(paths.map(agentPath), ' and ');
+			const beside =
+				unchanged.length === 0
+					? ''
+					: ` (${listed(unchanged.map(agentPath), ' and ')} ${unchanged.length === 1 ? 'is a file' : 'are files'} of the repository the diff does not change)`;
+			return `${quoted(rejection.file)} names more than one ${unchanged.length === 0 ? 'changed ' : ''}file, read one way and another: ${named}${beside}. Nothing was done with it. ${sendAsWritten(true)}`;
+		}
 		case 'MalformedHunkId': {
 			const bad = listed(rejection.hunks.map(quoted));
 			const what = rejection.hunks.length === 1 ? 'is not a hunk id' : 'are not hunk ids';

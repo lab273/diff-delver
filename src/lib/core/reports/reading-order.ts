@@ -28,7 +28,13 @@ import {
 	type InvalidAgentMarkdown
 } from '../agent-markdown.tiny.ts';
 import { agentPath } from '../diff/agent-text.ts';
-import { describeRejection, resolveUnits, type AssignRejection } from '../diff/assign.ts';
+import {
+	describeRejection,
+	NO_FILES_BESIDE,
+	resolveUnits,
+	type AssignRejection,
+	type FilesBesideDiff
+} from '../diff/assign.ts';
 import type { Diff, DiffFile } from '../diff/diff.ts';
 import { fileAssignment, type Assignment } from '../diff/state.ts';
 import type { AssignmentState } from '../diff/state.ts';
@@ -165,13 +171,14 @@ function joined(a: FileUnitSet | undefined, b: FileUnitSet): FileUnitSet {
 /**
  * A section's reading order from a `set_reading_order` call, against the
  * version's diff and assignment state, or every problem with it. An empty list
- * is path order.
+ * is path order. `beside` as for `resolveUnits`.
  */
 export function orderSection(
 	diff: Diff,
 	state: AssignmentState,
 	section: SectionId,
-	requests: readonly StepRequest[]
+	requests: readonly StepRequest[],
+	beside: FilesBesideDiff = NO_FILES_BESIDE
 ): Result<readonly ReadingStep[], readonly StepProblem[]> {
 	if (requests.length > MAX_STEPS) return err([{ kind: 'TooManySteps', given: requests.length }]);
 	const problems: StepProblem[] = [];
@@ -189,7 +196,7 @@ export function orderSection(
 		} else if (note !== undefined && Array.from(note.value).length > MAX_STEP_NOTE_LENGTH) {
 			problems.push({ kind: 'InvalidStepNote', step, reason: 'too-long' });
 		}
-		const named = resolveUnits(diff, request.file, request.lines);
+		const named = resolveUnits(diff, request.file, request.lines, beside);
 		if (!named.ok) {
 			problems.push({ kind: 'InvalidStep', step, rejection: named.error });
 			return;

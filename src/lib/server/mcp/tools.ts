@@ -79,9 +79,11 @@ import { agentPath } from '#lib/core/diff/agent-text.ts';
 import {
 	describeRejection,
 	findDiffFile,
+	NO_FILES_BESIDE,
 	pathsNamedBy,
 	sendAsWritten,
-	type AssignRejection
+	type AssignRejection,
+	type FilesBesideDiff
 } from '#lib/core/diff/assign.ts';
 import { coverage } from '#lib/core/diff/coverage.ts';
 import type { DiffFile } from '#lib/core/diff/diff.ts';
@@ -91,7 +93,7 @@ import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts'
 import { unitSetSize } from '#lib/core/diff/unit-set.ts';
 import { parseReportId, type ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
-import { choosePathReading } from '#lib/core/path-bytes.ts';
+import { agentPathReadings, choosePathReading } from '#lib/core/path-bytes.ts';
 import { visibleText } from '#lib/core/hidden-characters.ts';
 import { jsonQuoted } from '#lib/core/json-quoted.ts';
 import { MAX_REFERENCES, MAX_SECTIONS } from '#lib/core/reports/section-requests.ts';
@@ -113,6 +115,7 @@ import {
 } from '../reports/index.ts';
 import {
 	listSnapshotPaths,
+	snapshotEntries,
 	readSnapshotLinesWithin,
 	snapshotEntry,
 	type LinesError
@@ -622,6 +625,41 @@ const getManifest = tool({
 
 // --- get_diff ------------------------------------------------------------------
 
+/**
+ * The files of the version's base and head trees, beside its diff, that the
+ * changed-file paths an agent sent may name (`FilesBesideDiff`), so core
+ * refuses a path one of whose readings is a changed file and another a file
+ * the diff does not change. Only a path with more than one reading and some
+ * reading in the diff is looked up, with one `cat-file` call for each side.
+ */
+async function filesBesideDiff(
+	page: LoadedReport,
+	texts: readonly (string | undefined)[]
+): Promise<Result<FilesBesideDiff, string>> {
+	const { diff } = page;
+	const asked = new Set<RepoPath>();
+	for (const text of texts) {
+		if (text === undefined) continue;
+		const readings = agentPathReadings(text);
+		if (!readings.some((path) => diff.byPath.has(path))) continue;
+		for (const path of readings) if (!diff.byPath.has(path)) asked.add(path);
+	}
+	if (asked.size === 0) return ok(NO_FILES_BESIDE);
+	const beside = new Set<RepoPath>();
+	for (const side of ['old', 'new'] as const) {
+		const entries = await snapshotEntries(page.snapshot, side, [...asked]);
+		if (!entries.ok) {
+			return err(
+				`Nothing was done: diff delver could not check whether ${namesListed([...asked].map(agentPath), 10)} ${asked.size === 1 ? 'is a file' : 'are files'} of the repository, which a path you sent may name. ${describeReportError(entries.error)}`
+			);
+		}
+		for (const [path, entry] of entries.value) {
+			if (entry.kind === 'file' || entry.kind === 'submodule') beside.add(path);
+		}
+	}
+	return ok(beside);
+}
+
 const getDiff = tool({
 	name: 'get_diff',
 	title: 'Read the diff',
@@ -651,7 +689,14 @@ const getDiff = tool({
 	run: async (input, context) => {
 		const page = await reportFor(context, input.report);
 		if (!page.ok) return page;
-		const selected = selectFiles(page.value, input.files, input.only_uncategorised === true);
+		const beside = await filesBesideDiff(page.value, input.files ?? []);
+		if (!beside.ok) return beside;
+		const selected = selectFiles(
+			page.value,
+			input.files,
+			input.only_uncategorised === true,
+			beside.value
+		);
 		if (!selected.ok) return selected;
 		const chosen = new Set(selected.value.files);
 		const pages: DiffPageInput = {
@@ -685,7 +730,8 @@ const MAX_REFUSALS = 10;
 function selectFiles(
 	page: LoadedReport,
 	wanted: readonly string[] | undefined,
-	onlyUncategorised: boolean
+	onlyUncategorised: boolean,
+	beside: FilesBesideDiff
 ): Result<{ files: readonly DiffFile[]; asked: string }, string> {
 	const { diff, state } = page;
 	let files: readonly DiffFile[] = diff.files;
@@ -694,7 +740,7 @@ function selectFiles(
 		const chosen = new Set<DiffFile>();
 		const problems: AssignRejection[] = [];
 		for (const entry of wanted) {
-			const exact = findDiffFile(diff, entry);
+			const exact = findDiffFile(diff, entry, beside);
 			if (exact.ok) {
 				chosen.add(exact.value);
 				continue;
@@ -1093,6 +1139,11 @@ const upsertSections = tool({
 		if (!page.ok) return page;
 		const version = parseRevisionNumber(input.version);
 		if (!version.ok) return err('"version" must be a whole number, 1 or more.');
+		const beside = await filesBesideDiff(
+			page.value,
+			input.sections.flatMap((s) => (s.references ?? []).map((r) => r.file))
+		);
+		if (!beside.ok) return beside;
 		const saved = await context.service.upsertSections(
 			page.value.report.id,
 			version.value,
@@ -1104,7 +1155,8 @@ const upsertSections = tool({
 				...(s.references === undefined ? {} : { references: s.references })
 			})),
 			input.order,
-			input.remove
+			input.remove,
+			beside.value
 		);
 		if (!saved.ok) return err(describeForAgent(saved.error));
 		const after = await loadReport(context, page.value.report.id);
@@ -1216,7 +1268,17 @@ const assignTool = tool({
 			...(item.reason === undefined ? {} : { reason: item.reason }),
 			...(item.role === undefined ? {} : { role: item.role })
 		}));
-		const outcome = await context.service.assign(page.value.report.id, version.value, requests);
+		const beside = await filesBesideDiff(
+			page.value,
+			input.items.map((item) => item.file)
+		);
+		if (!beside.ok) return beside;
+		const outcome = await context.service.assign(
+			page.value.report.id,
+			version.value,
+			requests,
+			beside.value
+		);
 		if (!outcome.ok) return err(describeForAgent(outcome.error));
 		const text = renderAssign({
 			heading: headingOf(page.value),
@@ -1302,6 +1364,11 @@ const setReadingOrder = tool({
 		if (!page.ok) return page;
 		const version = parseRevisionNumber(input.version);
 		if (!version.ok) return err('"version" must be a whole number, 1 or more.');
+		const beside = await filesBesideDiff(
+			page.value,
+			input.steps.map((s) => s.file)
+		);
+		if (!beside.ok) return beside;
 		const set = await context.service.setReadingOrder(
 			page.value.report.id,
 			version.value,
@@ -1310,7 +1377,8 @@ const setReadingOrder = tool({
 				file: s.file,
 				...(s.lines === undefined ? {} : { lines: s.lines }),
 				...(s.note === undefined ? {} : { note: s.note })
-			}))
+			})),
+			beside.value
 		);
 		if (!set.ok) return err(describeForAgent(set.error));
 		const after = await loadReport(context, page.value.report.id);
@@ -1383,11 +1451,17 @@ const addNotes = tool({
 				'"notes" is empty, so there is nothing to add. Send at least one note, or "replace": true with no notes to remove your earlier ones.'
 			);
 		}
+		const beside = await filesBesideDiff(
+			page.value,
+			input.notes.map((n) => n.file)
+		);
+		if (!beside.ok) return beside;
 		const added = await context.service.addNotes(
 			page.value.report.id,
 			version.value,
 			input.notes,
-			replace
+			replace,
+			beside.value
 		);
 		if (!added.ok) return err(describeForAgent(added.error));
 		return ok(renderNotesAdded(headingOf(page.value), added.value));

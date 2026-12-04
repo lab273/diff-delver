@@ -16,7 +16,13 @@
 import type { Timestamp } from '../timestamp.tiny.ts';
 import { parseAgentMarkdown, type AgentMarkdown } from '../agent-markdown.tiny.ts';
 import type { AgentNoteId } from '../agent-note-id.tiny.ts';
-import { describeRejection, resolveUnits, type AssignRejection } from '../diff/assign.ts';
+import {
+	describeRejection,
+	NO_FILES_BESIDE,
+	resolveUnits,
+	type AssignRejection,
+	type FilesBesideDiff
+} from '../diff/assign.ts';
 import type { Diff } from '../diff/diff.ts';
 import { itemIndexAt, type ItemIndex } from '../item-index.tiny.ts';
 import { parseLineRange } from '../line-range.ts';
@@ -139,7 +145,8 @@ export function describeNoteProblem(problem: NoteProblem): ReviewerMessage {
  */
 export function resolveNoteRequests(
 	diff: Diff,
-	requests: readonly NoteRequest[]
+	requests: readonly NoteRequest[],
+	beside: FilesBesideDiff = NO_FILES_BESIDE
 ): Result<readonly NewNote[], readonly NoteProblem[]> {
 	const notes: NewNote[] = [];
 	const problems: NoteProblem[] = [];
@@ -155,7 +162,7 @@ export function resolveNoteRequests(
 			});
 			return;
 		}
-		const resolved = resolveUnits(diff, request.file, request.lines);
+		const resolved = resolveUnits(diff, request.file, request.lines, beside);
 		if (!resolved.ok) {
 			problems.push({ kind: 'NoteTarget', index, rejection: resolved.error });
 			return;

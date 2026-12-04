@@ -31,7 +31,12 @@ import { itemIndexAt, type ItemIndex } from '../item-index.tiny.ts';
 import { jsonQuoted } from '../json-quoted.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
-import { describeRejection, resolveUnits, type AssignRejection } from '../diff/assign.ts';
+import {
+	describeRejection,
+	resolveUnits,
+	type AssignRejection,
+	type FilesBesideDiff
+} from '../diff/assign.ts';
 import type { Diff } from '../diff/diff.ts';
 import { fileUnitsOf, type FileUnitSet, type UnitSet } from '../diff/unit-set.ts';
 import { MAX_LOOK_FOR_LENGTH, parseLookFor, type InvalidLookFor } from '../look-for.tiny.ts';
@@ -95,6 +100,8 @@ export interface SectionContext {
 	readonly diff: Diff;
 	/** How many change units are in a section now. */
 	readonly unitsIn: (section: SectionId) => UnitCount;
+	/** Files beside the diff that a reference's path may name, as for `resolveUnits`. */
+	readonly beside?: FilesBesideDiff;
 }
 
 export type SectionProblem =
@@ -317,7 +324,7 @@ export function applySectionChange(
 		}
 		const files = new Map<RepoPath, FileUnitSet>();
 		request.references.forEach((reference, at) => {
-			const units = resolveUnits(context.diff, reference.file, reference.lines);
+			const units = resolveUnits(context.diff, reference.file, reference.lines, context.beside);
 			if (!units.ok) {
 				problems.push({
 					kind: 'InvalidReference',

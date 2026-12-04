@@ -159,6 +159,20 @@ export const backslashPaths: Fixture = defineFixture('backslash-paths', async (r
 });
 
 /**
+ * `a\\b.txt` committed and left as it is, beside `a\b.txt`, added: what is
+ * between the quotes of `a\b.txt`'s form is the escaped form of the file the
+ * diff does not change.
+ */
+export const backslashBesideUnchanged: Fixture = defineFixture(
+	'backslash-beside-unchanged',
+	async (repo) => {
+		await repo.write('a\\\\b.txt', 'two backslashes, unchanged\n');
+		await repo.commit('base', 'base');
+		await repo.write('a\\b.txt', 'one backslash\n');
+	}
+);
+
+/**
  * Every fixture that `scripts/capture-diff-fixtures.ts` records. `oddPathBytes` is
  * not among them: core tests load recorded output as text, which cannot hold its
  * bytes, so it is read from the real repository instead.

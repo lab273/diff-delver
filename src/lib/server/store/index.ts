@@ -68,6 +68,7 @@ export {
 	readSnapshotLines,
 	readSnapshotLinesWithin,
 	readTreeDiff,
+	snapshotEntries,
 	snapshotEntry
 } from './read-snapshot.ts';
 export type {

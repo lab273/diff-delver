@@ -51,7 +51,13 @@ import type { CommitId } from '#lib/core/commit-id.tiny.ts';
 import type { CommitRun } from '#lib/core/history/commit-run.ts';
 import type { BranchRef } from '#lib/core/history/branch-ref.tiny.ts';
 import type { LastFetch } from '#lib/core/history/history-words.ts';
-import { assign, type AssignOutcome, type AssignRequest } from '#lib/core/diff/assign.ts';
+import {
+	assign,
+	NO_FILES_BESIDE,
+	type AssignOutcome,
+	type AssignRequest,
+	type FilesBesideDiff
+} from '#lib/core/diff/assign.ts';
 import { autoIgnore, type AutoIgnored } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
@@ -2515,13 +2521,16 @@ export class ReportService {
 	 * cross-references, all or nothing (`applySectionChange`). Returns them in
 	 * reading order. `seen` is the version the caller worked on; when the report
 	 * has been updated since, nothing changes and the answer is `VersionOutOfDate`.
+	 * `beside` is the files of its trees beside the diff that a path the agent
+	 * sent may name (`FilesBesideDiff`), found by the caller.
 	 */
 	async upsertSections(
 		id: ReportId,
 		seen: RevisionNumber,
 		requests: readonly SectionRequest[],
 		order?: readonly string[],
-		remove?: readonly string[]
+		remove?: readonly string[],
+		beside: FilesBesideDiff = NO_FILES_BESIDE
 	): Promise<Result<readonly Section[], ReportError>> {
 		const found = this.#db.read((q) => currentAsSeen(q, id, seen));
 		if (!found.ok) return found;
@@ -2544,7 +2553,7 @@ export class ReportService {
 									...(order === undefined ? {} : { order }),
 									...(remove === undefined ? {} : { remove })
 								},
-								{ diff, unitsIn: (section) => totals.get(section)?.units ?? NO_UNITS }
+								{ diff, unitsIn: (section) => totals.get(section)?.units ?? NO_UNITS, beside }
 							);
 							if (!next.ok) return err({ kind: 'SectionsRefused', problems: next.error });
 							this.#sorting.replaceSections(q, revision.id, next.value.sections);
@@ -2563,13 +2572,14 @@ export class ReportService {
 	 * reading order on the current revision with these steps, each narrowed to
 	 * the section's change units no earlier step took, all or nothing
 	 * (`orderSection`); no steps go back to path order. Returns the section's
-	 * steps. `seen` as for `upsertSections`.
+	 * steps. `seen` and `beside` as for `upsertSections`.
 	 */
 	async setReadingOrder(
 		id: ReportId,
 		seen: RevisionNumber,
 		section: string,
-		requests: readonly StepRequest[]
+		requests: readonly StepRequest[],
+		beside: FilesBesideDiff = NO_FILES_BESIDE
 	): Promise<Result<readonly ReadingStep[], ReportError>> {
 		return this.#changeState(id, seen, (q, revision, diff, state, marks) =>
 			andThen(sectionsOf(q, revision.id), (sections) => {
@@ -2581,7 +2591,7 @@ export class ReportService {
 						known: sections.map((s) => s.id)
 					});
 				}
-				const steps = orderSection(diff, state, known.id, requests);
+				const steps = orderSection(diff, state, known.id, requests, beside);
 				if (!steps.ok) return err({ kind: 'ReadingOrderRefused', problems: steps.error });
 				return andThen(readingOrdersOf(q, revision.id, diff), (orders) => {
 					const next = new Map(orders);
@@ -2663,21 +2673,22 @@ export class ReportService {
 	 * sending it again. With `replace`, the agent's earlier notes on this
 	 * version that the reviewer has not acted on are removed first, so sorting
 	 * again does not pile up notes. At most `MAX_NOTES_PER_VERSION` may wait
-	 * on a version; those the reviewer acted on do not count. `seen` as for
-	 * `upsertSections`.
+	 * on a version; those the reviewer acted on do not count. `seen` and
+	 * `beside` as for `upsertSections`.
 	 */
 	async addNotes(
 		id: ReportId,
 		seen: RevisionNumber,
 		requests: readonly NoteRequest[],
-		replace: boolean
+		replace: boolean,
+		beside: FilesBesideDiff = NO_FILES_BESIDE
 	): Promise<Result<NotesAdded, ReportError>> {
 		const found = this.#db.read((q) => currentAsSeen(q, id, seen));
 		if (!found.ok) return found;
 		const content = await this.#contentOf(found.value.report, found.value.revision);
 		if (!content.ok) return content;
 		const { diff, revision } = content.value;
-		const resolved = resolveNoteRequests(diff, requests);
+		const resolved = resolveNoteRequests(diff, requests, beside);
 		if (!resolved.ok) return err({ kind: 'NotesRefused', problems: resolved.error });
 		return this.#db.write((q) =>
 			andThen(currentAsSeen(q, id, seen), (now): Result<NotesAdded, ReportError> => {
@@ -3162,17 +3173,20 @@ export class ReportService {
 	 * The agent's `assign` (DESIGN 7.1) on the current revision: applies the
 	 * items with core's rules, stores the result in one transaction, and returns
 	 * core's outcome. Sections must exist (`upsertSections`) before lines go in them.
-	 * `seen` is the version the caller worked on (see `markReviewed`).
+	 * `seen` is the version the caller worked on (see `markReviewed`), and
+	 * `beside` as for `upsertSections`.
 	 */
 	async assign(
 		id: ReportId,
 		seen: RevisionNumber,
-		requests: readonly AssignRequest[]
+		requests: readonly AssignRequest[],
+		beside: FilesBesideDiff = NO_FILES_BESIDE
 	): Promise<Result<AssignOutcome, ReportError>> {
 		return this.#changeState(id, seen, (q, revision, diff, state, marks) =>
 			andThen(sectionsOf(q, revision.id), (sections) => {
 				const outcome = assign(diff, state, requests, {
-					knownSections: new Set(sections.map((s) => s.id))
+					knownSections: new Set(sections.map((s) => s.id)),
+					beside
 				});
 				const changed = changedAssignmentPaths(diff, state, outcome.state);
 				this.#sorting.replaceAssignmentRows(
