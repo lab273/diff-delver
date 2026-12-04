@@ -1104,15 +1104,16 @@ export class Viewer {
 		const line = target.line - hidden[target.side].first + hidden.new.first;
 		const firstHidden = hidden.new.first + hidden.top.length;
 		const lastHidden = hidden.new.last - hidden.bottom.length;
-		if (
-			line < firstHidden ||
-			line > lastHidden ||
-			hidden.bookmark.some((item) => item.new === line)
-		)
-			return;
+		if (line < firstHidden || line > lastHidden) return;
+		const first = Math.max(firstHidden, line - EXPANSION_STEP);
+		const last = Math.min(lastHidden, line + EXPANSION_STEP);
+		// A window opened around another line, such as the reader's place going back after a
+		// reload, may hold this line near its edge: the window is opened again around this one.
+		const opened = hidden.bookmark;
+		if ((opened[0]?.new ?? Infinity) <= first && (opened.at(-1)?.new ?? 0) >= last) return;
 		const lines = await this.#readContext(state, hidden, {
-			first: lineNumberOf(Math.max(firstHidden, line - EXPANSION_STEP)),
-			last: lineNumberOf(Math.min(lastHidden, line + EXPANSION_STEP))
+			first: lineNumberOf(first),
+			last: lineNumberOf(last)
 		});
 		if (lines !== undefined) hidden.bookmark = lines;
 	}
