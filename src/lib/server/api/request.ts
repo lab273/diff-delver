@@ -6,7 +6,8 @@
 import type { z } from 'zod';
 import { parseReportId, type ReportId } from '#lib/core/report-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
+import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
+import type { DaemonContext } from '#lib/server/daemon/context.ts';
 import { badRequest, failure } from './present.ts';
 
 export async function readBody<T>(
@@ -63,4 +64,20 @@ export function readQuery<T>(url: URL, schema: z.ZodType<T>): Result<T, Response
 /** The answer for a path that names no file a diff could have. */
 export function unknownPath(): Response {
 	return badRequest('the path of the file is not one diff delver wrote');
+}
+
+/**
+ * The one rule for the routes only the `diff-delver` command may call, with
+ * the daemon's token in `Authorization`: never a browser, whatever its cookie,
+ * and never anything on the tailnet, whose context is never the command's.
+ * The refusal for any other request, saying what to run instead, or nothing
+ * when the command asked.
+ */
+export function commandOnly(
+	daemon: Pick<DaemonContext, 'isCommand'>,
+	request: Request,
+	message: ReviewerMessage
+): Response | undefined {
+	if (daemon.isCommand(request.headers.get('authorization') ?? undefined)) return undefined;
+	return failure(403, 'CommandRequired', message);
 }

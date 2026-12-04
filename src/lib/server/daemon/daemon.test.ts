@@ -440,6 +440,51 @@ describe('the daemon’s gate', () => {
 		expect(refused.status).toBe(403);
 	});
 
+	it('is stopped only by the command’s token, never by a browser it let in', async () => {
+		const repo = await useFixture(edited);
+		const daemon = await testDaemon();
+		let stopped = false;
+		void daemon.stopped.then(() => {
+			stopped = true;
+		});
+		const review = await browserCookie(daemon);
+		// A browser let in by the link an agent was given, which may only read and tick.
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const created = await session.call('create_report', {});
+		const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
+		const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
+		const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
+		expect(view).not.toBe('');
+
+		for (const cookie of [review, view]) {
+			const refused = await rawRequest(daemon.port, {
+				method: 'POST',
+				path: '/api/daemon/stop',
+				headers: { cookie, origin: daemon.origin, 'content-type': 'application/json' },
+				body: JSON.stringify({ by: { kind: 'command' } })
+			});
+			expect(refused.status).toBe(403);
+			expect(JSON.parse(refused.body)).toEqual({
+				error: {
+					kind: 'CommandRequired',
+					message:
+						'Only the diff-delver command stops diff delver: run diff-delver stop in a terminal.'
+				}
+			});
+		}
+		// Still serving: the command's next request is answered.
+		value(await clientOf(daemon).listDiffs());
+		expect(stopped).toBe(false);
+
+		value(await clientOf(daemon).stopDaemon({ by: { kind: 'command' } }));
+		await daemon.stopped;
+	});
+
 	it('answers a request without the token with a page saying how to open diff delver', async () => {
 		const daemon = await testDaemon();
 		const page = await rawRequest(daemon.port, { path: '/' });
