@@ -239,6 +239,7 @@
 		window.addEventListener('focus', keep);
 		window.addEventListener('keydown', keepForTab, true);
 		window.addEventListener('scroll', forget, { passive: true });
+		// On the document, so it runs after keepPage, which Svelte hears at the app's root below it.
 		document.addEventListener('focusin', forget);
 		return () => {
 			window.removeEventListener('focus', keep);

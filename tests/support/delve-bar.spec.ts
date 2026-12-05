@@ -396,6 +396,42 @@ for (const open of [false, true]) {
 	});
 }
 
+// From the browser's own controls the window takes the focus back first, then the dock's last
+// control has it, from nothing. Headless Chromium has no controls to Tab into, so the test plays
+// both: the window's focus event, then focus that scrolls as the browser's would (dd-daq.81).
+test('focus coming back to the open dock as the window takes the focus back never scrolls the page', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		const dock = page.locator('[data-overall-review]');
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
+		await page.getByRole('textbox', { name: /^Your overall review/ }).fill('Reads well.');
+		const last = dock.getByRole('button', { name: 'Show what will be copied' });
+		await expect(last).toBeVisible();
+		await page.evaluate(() => {
+			window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) / 2);
+		});
+		const scrolled = await settledScroll(page);
+		expect(scrolled).toBeGreaterThan(300);
+		await page.evaluate(() => {
+			const focused = document.activeElement;
+			if (focused instanceof HTMLElement) focused.blur();
+		});
+		expect(await settledScroll(page), 'after the keyboard left the page').toBe(scrolled);
+
+		await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+		await last.evaluate((control) => {
+			if (control instanceof HTMLElement) control.focus();
+		});
+		await expect(last).toBeFocused();
+		expect(await settledScroll(page), 'after the window took the focus back').toBe(scrolled);
+	} finally {
+		await world.close();
+	}
+});
+
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
 
