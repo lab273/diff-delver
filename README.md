@@ -203,6 +203,7 @@ Other commands and options:
 | `--no-open` | Print the page's address instead of opening a browser. The address works once. |
 | `diff-delver stop` | Stop diff delver. It otherwise keeps running in the background, so pages stay open. It stops the one of its own instance, whichever copy of diff delver started it. |
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
+| `diff-delver upgrade` | Move to the newest release (see [Upgrading](#upgrading)). |
 | `--tailscale` | Also serve diff delver on your [Tailscale](https://tailscale.com) network, so you can review from your tablet or another computer there, until `diff-delver tailscale off`. Anyone who can reach this computer on your tailnet can then read and review your Delves. |
 | `--instance <name>` | Run a separate diff delver, with its own data, port and pages, beside your usual one, which is `--instance default`. The `DIFF_DELVER_INSTANCE` environment variable does the same. |
 | `diff-delver instances` | List the instances, whether each is running and what it takes on disk. `diff-delver instances remove <name>` stops one and deletes its data. |
@@ -294,12 +295,19 @@ The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Upgrading
 
-npx needs the network each time it runs, but it keeps running the copy it installed
-first, even after a newer release. To move to the newest release, delete npx's copies
-(they are only a cache) with `rm -rf ~/.npm/_npx`, and run the same command again.
+npx keeps running the copy it downloaded first, even after a newer release. To move
+to the newest release, run:
 
-`pnpm dlx` works with the same address, and behaves the same way; its copies are in
-`~/.cache/pnpm/dlx`.
+```
+npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz upgrade
+```
+
+It removes the copy npx keeps, has npx download the newest release, and says which
+version that is. The next command runs it, and so does your agent's MCP server the
+next time the agent starts it.
+
+`pnpm dlx` works with the same address, and behaves the same way, but `upgrade` leaves
+its copies alone: to move to the newest release, delete them, in `~/.cache/pnpm/dlx`.
 
 To keep diff delver installed instead, so that `diff-delver` is a command:
 

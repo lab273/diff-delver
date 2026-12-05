@@ -32,6 +32,8 @@ export type Command =
 	| { readonly kind: 'instances' }
 	/** Stops these named instances' daemons and deletes their data folders (DESIGN 3.3). */
 	| { readonly kind: 'remove-instances'; readonly names: readonly InstanceName[] }
+	/** Moves the copy npx keeps to the newest release (`upgrade.ts`). */
+	| { readonly kind: 'upgrade' }
 	| { readonly kind: 'help' }
 	| { readonly kind: 'version' };
 
@@ -91,6 +93,7 @@ const COMMANDS = [
 	'setup',
 	'tailscale',
 	'instances',
+	'upgrade',
 	'help',
 	'version'
 ] as const;
@@ -209,6 +212,7 @@ export function parseCommandLine(args: readonly string[]): Result<Invocation, Co
 		case 'serve':
 		case 'stop':
 		case 'mcp':
+		case 'upgrade':
 		case 'help':
 		case 'version': {
 			if (rest[0] !== undefined) {
@@ -256,6 +260,7 @@ function describeExtraArgument(command: (typeof COMMANDS)[number], argument: str
 		case 'stop':
 		case 'mcp':
 		case 'setup':
+		case 'upgrade':
 		case 'help':
 		case 'version':
 			return `diff-delver ${command} did not expect "${argument}" after it: it takes nothing. ${SEE_HELP}`;
@@ -345,6 +350,11 @@ Usage:
                               on disk and which copy of diff delver ran it.
   diff-delver instances remove <name>...
                               Stop those instances and delete their data.
+  diff-delver upgrade         Move to the newest release: removes the copy npx
+                              keeps and has npx download the newest one, which
+                              the next diff-delver command runs. Any other copy,
+                              such as a clone's build, is left as it is, with
+                              what to do instead.
   diff-delver mcp             For coding agents: an MCP server on standard input
                               and output, which lets an agent sort the diff into
                               sections for you. diff-delver setup adds it to your

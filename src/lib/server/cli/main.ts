@@ -76,6 +76,7 @@ import { daemonToTurnOff, turnOffWithoutDaemon } from '../tailscale/tailnet-off.
 import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import { describeInstances, describeRemoval, removalFailed } from '#lib/core/instance-list.ts';
 import { listInstances, removeInstance } from './instances.ts';
+import { upgrade } from './upgrade.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -531,6 +532,8 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'version':
 			terminal.print(versionLine(codeVersion(), buildIdentity().commit));
 			return 0;
+		case 'upgrade':
+			return upgrade(entry, codeVersion(), terminal);
 		case 'instances':
 		case 'remove-instances':
 			return instancesCommand(command.kind === 'remove-instances' ? command.names : undefined);

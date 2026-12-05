@@ -66,7 +66,7 @@ describe('using a newer daemon that is running', () => {
 		expect(
 			describeNewerDaemon(version('0.3.0+aaaaaaaaaaaa'), version('0.2.0+bbbbbbbbbbbb'), NPX)
 		).toBe(
-			'A newer diff delver, 0.3.0, is already running, so this copy, 0.2.0, is using it. npx keeps the copy it fetched first, so to run the newest release, delete that copy, the folder /home/someone/.npm/_npx/8441cbaa0729a68d, and run the same command again.'
+			'A newer diff delver, 0.3.0, is already running, so this copy, 0.2.0, is using it. npx keeps the copy it fetched first, /home/someone/.npm/_npx/8441cbaa0729a68d, so to run the newest release, run npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz upgrade.'
 		);
 	});
 
@@ -84,7 +84,7 @@ describe('using the daemon that is running because the database is newer than th
 		expect(
 			describeDatabaseNewer(version('0.2.0+aaaaaaaaaaaa'), version('0.0.1+bbbbbbbbbbbb'), NPX)
 		).toBe(
-			'This copy of diff delver, 0.0.1, is older than its data folder, which a newer diff delver has used, so it is using the diff delver that is running, 0.2.0, as it is. npx keeps the copy it fetched first, so to run the newest release, delete that copy, the folder /home/someone/.npm/_npx/8441cbaa0729a68d, and run the same command again.'
+			'This copy of diff delver, 0.0.1, is older than its data folder, which a newer diff delver has used, so it is using the diff delver that is running, 0.2.0, as it is. npx keeps the copy it fetched first, /home/someone/.npm/_npx/8441cbaa0729a68d, so to run the newest release, run npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz upgrade.'
 		);
 	});
 

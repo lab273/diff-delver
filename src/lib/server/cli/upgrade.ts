@@ -1,0 +1,159 @@
+/**
+ * `diff-delver upgrade` (DESIGN 2, "Upgrades"): when this copy is the one npx
+ * keeps, removes that one folder, `<cache>/_npx/<hash>`, and runs `npx --yes
+ * <release address> --version`, which downloads the newest release into it
+ * again and says its version. Any other copy is left as it is, with what to do
+ * instead (`core/cli/upgrade.ts`).
+ *
+ * The folder is removed only when it is plainly npx's copy of this package:
+ * found from the command's file with every link resolved, a folder itself and
+ * not a link, holding the `package.json` npx writes, with its `_npx` record,
+ * and diff delver's own in `node_modules/diff-delver`. `rm` removes links
+ * inside it as links, never what they point at. The `npx` run is the one on
+ * `PATH`, with this process's environment, so it uses the same cache.
+ */
+import { spawn } from 'node:child_process';
+import { lstat, readFile, realpath, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { z } from 'zod';
+import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
+import {
+	copyKindOf,
+	describeNotFetched,
+	describeNotPlainlyNpx,
+	describeNotRemoved,
+	describeNotUpgraded,
+	describeUpgraded,
+	FETCH_NEWEST_ARGUMENTS
+} from '#lib/core/cli/upgrade.ts';
+import { versionOfLine } from '#lib/core/cli/version-line.ts';
+import { releaseOfCodeVersion } from '#lib/core/release-version.tiny.ts';
+
+/** How long npx has to download the newest release and run it. */
+const NPX_SECONDS = 300;
+
+export interface UpgradeTerminal {
+	readonly print: (line: string) => void;
+	readonly printError: (line: string) => void;
+}
+
+function message(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+const NpxRecord = z.object({ _npx: z.object({ packages: z.array(z.string()) }) });
+const OurPackage = z.object({ name: z.literal('diff-delver') });
+
+/** Why `folder` is not plainly npx's copy of diff delver, or undefined when it is. */
+async function notPlainlyNpx(folder: string): Promise<string | undefined> {
+	const kind = await lstat(folder).catch(() => undefined);
+	if (kind === undefined || kind.isSymbolicLink() || !kind.isDirectory()) {
+		return 'it is not a folder of its own';
+	}
+	const json = async (path: string): Promise<unknown> => {
+		const read: unknown = JSON.parse(await readFile(path, 'utf8'));
+		return read;
+	};
+	const record = await json(join(folder, 'package.json')).catch(() => undefined);
+	if (!NpxRecord.safeParse(record).success) return 'it has no package.json as npx writes it';
+	const ours = await json(join(folder, 'node_modules', 'diff-delver', 'package.json')).catch(
+		() => undefined
+	);
+	if (!OurPackage.safeParse(ours).success) return 'diff delver’s own package.json is not in it';
+	return undefined;
+}
+
+/** What npx printed and how it ended. */
+interface NpxRun {
+	readonly ok: boolean;
+	readonly stdout: string;
+	/** What went wrong, in a sentence, when it did not end well. */
+	readonly detail: string;
+}
+
+function runNpx(): Promise<NpxRun> {
+	return new Promise((resolve) => {
+		const out: Buffer[] = [];
+		const errors: Buffer[] = [];
+		const child = spawn('npx', [...FETCH_NEWEST_ARGUMENTS], {
+			stdio: ['ignore', 'pipe', 'pipe'],
+			timeout: NPX_SECONDS * 1000
+		});
+		child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
+		child.stderr.on('data', (chunk: Buffer) => errors.push(chunk));
+		child.on('error', (error: NodeJS.ErrnoException) => {
+			resolve({
+				ok: false,
+				stdout: '',
+				detail:
+					error.code === 'ENOENT'
+						? 'npx was not found; it comes with Node.'
+						: `npx could not be run (${error.message}).`
+			});
+		});
+		child.on('close', (code, signal) => {
+			const stdout = Buffer.concat(out).toString('utf8');
+			if (code === 0) {
+				resolve({ ok: true, stdout, detail: '' });
+				return;
+			}
+			const said = Buffer.concat(errors)
+				.toString('utf8')
+				.split('\n')
+				.map((line) => line.trim())
+				.filter((line) => line !== '')
+				.at(-1);
+			const ended =
+				signal === null
+					? `npx ended with status ${String(code)}`
+					: `npx was stopped after ${String(NPX_SECONDS / 60)} minutes`;
+			resolve({
+				ok: false,
+				stdout,
+				detail: said === undefined ? `${ended}.` : `${ended}, saying: ${said}`
+			});
+		});
+	});
+}
+
+/** `diff-delver upgrade`, for the copy whose command file is `entry`; its exit status. */
+export async function upgrade(
+	entry: string,
+	mine: CodeVersion,
+	terminal: UpgradeTerminal
+): Promise<number> {
+	const real = await realpath(entry).catch(() => entry);
+	const copy = copyKindOf(real);
+	if (copy.kind !== 'npx') {
+		terminal.print(describeNotUpgraded(copy));
+		return 1;
+	}
+	const why = await notPlainlyNpx(copy.folder);
+	if (why !== undefined) {
+		terminal.printError(describeNotPlainlyNpx(copy.folder, why));
+		return 1;
+	}
+	try {
+		await rm(copy.folder, { recursive: true });
+	} catch (error) {
+		terminal.printError(describeNotRemoved(copy.folder, message(error)));
+		return 1;
+	}
+	terminal.print(`Removed the copy npx kept, ${copy.folder}. Downloading the newest release…`);
+	const ran = await runNpx();
+	if (!ran.ok) {
+		terminal.printError(describeNotFetched(copy.folder, ran.detail));
+		return 1;
+	}
+	const now = ran.stdout
+		.split('\n')
+		.map((line) => versionOfLine(line))
+		.findLast((version) => version !== undefined);
+	terminal.print(
+		describeUpgraded(
+			releaseOfCodeVersion(mine),
+			now === undefined ? undefined : releaseOfCodeVersion(now)
+		)
+	);
+	return 0;
+}

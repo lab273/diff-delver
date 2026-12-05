@@ -17,6 +17,7 @@
 import type { CodeVersion } from '../code-version.tiny.ts';
 import { compareReleases, releaseOfCodeVersion } from '../release-version.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
+import { UPGRADE_COMMAND } from './upgrade.ts';
 
 /** Where the README says how to upgrade. */
 export const UPGRADING_ADDRESS = 'https://github.com/lab273/diff-delver#upgrading';
@@ -24,7 +25,8 @@ export const UPGRADING_ADDRESS = 'https://github.com/lab273/diff-delver#upgradin
 /**
  * The folder npx keeps this copy in, when npx ran it: `<cache>/_npx/<hash>`,
  * from the path of the command that is running. npx keeps that copy and runs
- * it again whatever the address now gives, so deleting it is how to upgrade.
+ * it again whatever the address now gives, so `diff-delver upgrade` deletes
+ * it and has npx fetch the newest release (`upgrade.ts`).
  */
 export function npxCopyOf(commandPath: string): string | undefined {
 	const found = /^(.*[\\/]_npx[\\/][0-9a-f]+)[\\/]/.exec(commandPath);
@@ -35,7 +37,7 @@ export function npxCopyOf(commandPath: string): string | undefined {
 export function howToUpgrade(commandPath: string): string {
 	const copy = npxCopyOf(commandPath);
 	if (copy !== undefined) {
-		return `npx keeps the copy it fetched first, so to run the newest release, delete that copy, the folder ${copy}, and run the same command again.`;
+		return `npx keeps the copy it fetched first, ${copy}, so to run the newest release, run ${UPGRADE_COMMAND}.`;
 	}
 	return `To run the newest release, see "Upgrading" in the README (${UPGRADING_ADDRESS}).`;
 }

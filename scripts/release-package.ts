@@ -168,7 +168,7 @@ export function releaseNotes(version: ReleaseVersion | undefined): string {
 		RUN_COMMAND,
 		'```',
 		'',
-		'That address always gives the newest release. npx asks once whether to install it, and then keeps the copy it installed first; to move to a newer release, see "Upgrading" in the README.',
+		'That address always gives the newest release. npx asks once whether to install it, and then keeps the copy it installed first; to move to a newer release, run the same command with upgrade after it.',
 		...(pinned === undefined
 			? []
 			: ['', 'To run exactly this release:', '', '```', `npx ${pinned}`, '```']),
