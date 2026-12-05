@@ -163,3 +163,64 @@ test('two returns to lines waiting on the same opening each open their window', 
 		await world.close();
 	}
 });
+
+// Show all on one block moves the keyboard once that block's own lines are
+// open, not once a later opening in another block of the part has ended. A
+// part's openings run one after another, so the other block's opening, begun
+// while the first's answer is held, asks for its lines once that answer comes,
+// and its own answer is held while the keyboard is checked.
+test('show all moves the keyboard without waiting for another block opening after it', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('long-file');
+		const repo = GitRepo.open(absolutePath(directory));
+		const path = 'data/rows.txt';
+		const context = (from: number, count: number): string =>
+			Array.from({ length: count }, (_, i) => `context ${String(from + i)}\n`).join('');
+		const lines = (word: string): string =>
+			`${word} first\n${context(1, 30)}${word} middle\n${context(31, 40)}${word} last\n`;
+		await repo.write(path, lines('before'));
+		await repo.commit('Put two runs of unchanged context between three changes');
+		await repo.write(path, lines('after'));
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const file = page.getByRole('article', { name: path });
+		const firstBlock = file.getByRole('button', { name: 'Show all 24 unchanged lines' });
+		const secondBlock = file.getByRole('button', { name: 'Show all 34 unchanged lines' });
+		await expect(secondBlock).toBeVisible();
+
+		const asked: string[] = [];
+		const releases = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()];
+		await page.route('**/api/diffs/*/lines?*', async (route) => {
+			asked.push(new URL(route.request().url()).searchParams.get('first') ?? '');
+			await releases[asked.length - 1]?.promise;
+			await route.continue();
+		});
+
+		// The first block opened from the keyboard, its answer held.
+		await firstBlock.focus();
+		await page.keyboard.press('Enter');
+		await expect.poll(() => asked).toEqual(['5']);
+		// The second block's opening begun without taking the keyboard from the first's button.
+		await secondBlock.dispatchEvent('click');
+		await expect(firstBlock).toBeFocused();
+
+		// The first block's lines come; the second's are asked for and held. The first's button
+		// has gone, and the keyboard goes to the file's name, as nothing of the block is left.
+		releases[0]?.resolve(undefined);
+		await expect.poll(() => asked).toEqual(['5', '36']);
+		await expect(file.getByRole('row', { name: /context 10$/ })).toBeVisible();
+		await expect(firstBlock).toHaveCount(0);
+		await expect(file.locator('[id$="-toggle"]')).toBeFocused();
+		await expect(file.getByRole('row', { name: /context 50$/ })).toHaveCount(0);
+
+		releases[1]?.resolve(undefined);
+		await expect(file.getByRole('row', { name: /context 50$/ })).toBeVisible();
+		await expect(secondBlock).toHaveCount(0);
+		await expect(file.locator('[id$="-toggle"]')).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
