@@ -17,6 +17,7 @@
 	import Notice from '#lib/ui/Notice.svelte';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
+	import { CHECK_RELEASES_OFFER } from '#lib/ui/page-ids.ts';
 	import { releaseNotice } from '#lib/ui/release-notice.svelte.ts';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import type { PageProps } from './$types';
@@ -110,7 +111,12 @@
 	{#if release.read.running !== null && !release.read.checking}
 		<p class="releases muted">
 			diff delver does not check for new releases.
-			<button type="button" class="quiet" onclick={() => void release.setChecking(true)}>
+			<button
+				id={CHECK_RELEASES_OFFER}
+				type="button"
+				class="quiet"
+				onclick={() => void release.setChecking(true)}
+			>
 				Check once a day
 			</button>
 			{release.problem}

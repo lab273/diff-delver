@@ -94,6 +94,15 @@
 		.app .named {
 			display: none;
 		}
+
+		/* On a phone the header's words may take a second line, each kept whole, rather than run off its edge. */
+		.app {
+			white-space: normal;
+		}
+
+		.app button {
+			white-space: nowrap;
+		}
 	}
 
 	/* A Delve's bar holds more, and its More menu says it when there is no room. */

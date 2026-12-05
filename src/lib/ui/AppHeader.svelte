@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import type { BuildWords } from '#lib/core/build-identity.ts';
 	import Build from './Build.svelte';
+	import { YOUR_DELVES_LINK } from './page-ids.ts';
 
 	let { build }: { build: BuildWords | undefined } = $props();
 </script>
@@ -11,7 +12,12 @@
 <header>
 	<a href={resolve('/')} class="product quiet">diff delver</a>
 	<nav aria-label="Pages">
-		<a class="quiet" href={resolve('/')} aria-current={page.route.id === '/' ? 'page' : undefined}>
+		<a
+			id={YOUR_DELVES_LINK}
+			class="quiet"
+			href={resolve('/')}
+			aria-current={page.route.id === '/' ? 'page' : undefined}
+		>
 			Your Delves
 		</a>
 	</nav>
