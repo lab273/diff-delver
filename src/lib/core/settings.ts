@@ -50,6 +50,11 @@ export interface ViewSettings {
 	readonly agentNotes: boolean;
 	/** How a changed image is compared, the same for every image (`image/compare-modes.ts`). */
 	readonly imageCompare: CompareMode;
+	/**
+	 * Whether a release asks GitHub, at most once a day, whether a newer release
+	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
+	 */
+	readonly checkReleases: boolean;
 }
 
 export const DEFAULT_SETTINGS: ViewSettings = {
@@ -64,7 +69,8 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	// are, and the diff keeps the room an open box would take.
 	overallReviewOpen: false,
 	agentNotes: true,
-	imageCompare: 'side-by-side'
+	imageCompare: 'side-by-side',
+	checkReleases: true
 };
 
 /** One setting changed: its name and its new value. */
@@ -78,7 +84,8 @@ export type SettingChange =
 	| { readonly name: 'search-skip-closed'; readonly value: boolean }
 	| { readonly name: 'overall-review-open'; readonly value: boolean }
 	| { readonly name: 'agent-notes'; readonly value: boolean }
-	| { readonly name: 'image-compare'; readonly value: CompareMode };
+	| { readonly name: 'image-compare'; readonly value: CompareMode }
+	| { readonly name: 'check-releases'; readonly value: boolean };
 
 /** The settings with one changed. */
 export function withSetting(settings: ViewSettings, change: SettingChange): ViewSettings {
@@ -103,5 +110,7 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, agentNotes: change.value };
 		case 'image-compare':
 			return { ...settings, imageCompare: change.value };
+		case 'check-releases':
+			return { ...settings, checkReleases: change.value };
 	}
 }

@@ -46,6 +46,8 @@ async function make(): Promise<DaemonContext> {
 		// `pnpm dev` has no gate, so the code lets nothing in that was not let in already.
 		entryCode: randomEntryCode,
 		openForReview: () => Promise.resolve('no-browser'),
+		// `pnpm dev` runs no release, and never asks for one.
+		releases: { newer: () => undefined },
 		// `pnpm dev` is never served on the tailnet.
 		tailnet: {
 			state: () => ({ kind: 'off' }),

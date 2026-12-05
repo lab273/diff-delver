@@ -46,7 +46,11 @@ const row = z.discriminatedUnion('name', [
 		name: z.literal('agent-notes'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
 	}),
-	z.object({ name: z.literal('image-compare'), value: z.enum(COMPARE_MODES) })
+	z.object({ name: z.literal('image-compare'), value: z.enum(COMPARE_MODES) }),
+	z.object({
+		name: z.literal('check-releases'),
+		value: z.enum(['on', 'off']).transform((v) => v === 'on')
+	})
 ]);
 
 /** The names of the settings this diff delver knows. */
@@ -89,6 +93,7 @@ function stored(change: SettingChange): string {
 		case 'search-skip-closed':
 		case 'overall-review-open':
 		case 'agent-notes':
+		case 'check-releases':
 			return change.value ? 'on' : 'off';
 		case 'layout':
 		case 'tests':

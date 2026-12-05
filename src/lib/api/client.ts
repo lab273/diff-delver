@@ -67,6 +67,7 @@ import {
 	DaemonInfoSchema,
 	TailnetChangeSchema,
 	TailnetStateSchema,
+	NewerReleaseSchema,
 	DeletedSchema,
 	EntryCodeSchema,
 	DiffListSchema,
@@ -111,6 +112,7 @@ import {
 	type DaemonInfo,
 	type TailnetChangeView,
 	type TailnetStateView,
+	type NewerReleaseView,
 	type DeletedResponse,
 	type EntryCodeResponse,
 	type DiffList,
@@ -738,6 +740,11 @@ export class ApiClient {
 	/** How to have a coding agent sort this Delve: what to copy, for this daemon and this Delve. */
 	agentSorting(id: ReportId): Promise<Result<AgentSorting, ApiError>> {
 		return this.#call('GET', `/api/diffs/${id}/agent`, AgentSortingSchema);
+	}
+
+	/** The newer release the daemon knows of, if any, while the person lets it ask. */
+	newerRelease(): Promise<Result<NewerReleaseView, ApiError>> {
+		return this.#call('GET', '/api/release', NewerReleaseSchema);
 	}
 
 	/** Whether diff delver is on the person's tailnet, and where. */

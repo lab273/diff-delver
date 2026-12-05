@@ -11,6 +11,7 @@ import { describeTooOldForDaemon } from '#lib/core/cli/replaced-daemon.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import type { Platform } from '#lib/core/data-directory.ts';
 import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
+import { describeNewerRelease } from '#lib/core/releases/newer-release.ts';
 import { describeTailnetChange } from '#lib/core/tailscale/tailnet-state.ts';
 import { describeTailscaleProblem, tailscaleOfferedOn } from '#lib/core/tailscale/tailscale.ts';
 import type { FoundDaemon } from '../daemon/launcher.ts';
@@ -237,4 +238,21 @@ export async function tailnetOnOutcome(
 	return changed.ok
 		? { lines: describeTailnetChange(changed.value), error: undefined }
 		: { lines: [], error: describe(changed.error) };
+}
+
+/**
+ * The one line the command says after what it opened when the daemon knows of
+ * a newer release (`releases/newer-release.ts`), with how to move to it;
+ * undefined when it knows of none, the person turned asking off, or the
+ * daemon cannot say, as one from before it asked. The command never asks
+ * GitHub itself. `commandPath` is the command's file with its links resolved.
+ */
+export async function newerReleaseLine(
+	client: ApiClient,
+	running: CodeVersion,
+	commandPath: string
+): Promise<ReviewerMessage | undefined> {
+	const read = await client.newerRelease();
+	if (!read.ok || read.value.newer === null) return undefined;
+	return describeNewerRelease(read.value.newer, running, commandPath);
 }

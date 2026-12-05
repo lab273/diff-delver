@@ -5,7 +5,7 @@
  *
  * `bin/diff-delver.js` runs this from the build (`vite.cli.config.ts`).
  */
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { ApiClient, describeApiError, type ApiError } from '#lib/api/client.ts';
@@ -56,6 +56,7 @@ import { browserOpenerFor, openBrowser } from './open-browser.ts';
 import {
 	chooseOutcome,
 	describerFor,
+	newerReleaseLine,
 	openOutcome,
 	startOutcome,
 	tailnetOnOutcome,
@@ -77,6 +78,7 @@ import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import { describeInstances, describeRemoval, removalFailed } from '#lib/core/instance-list.ts';
 import { listInstances, removeInstance } from './instances.ts';
 import { upgrade } from './upgrade.ts';
+import { machineReleaseCheck } from '../releases/release-check.ts';
 
 export interface Terminal {
 	readonly print: (line: string) => void;
@@ -229,6 +231,8 @@ async function serve(where: Where, background: boolean, entry: string): Promise<
 		openBrowser: browserOpenerFor(service === '' ? undefined : SYSTEMD.run),
 		preferredPort: preferredPortFor(instance),
 		instance: instance === undefined ? undefined : nameOf(instance),
+		// A release asks GitHub for its newest release, at most once a day, while the person lets it.
+		releases: machineReleaseCheck(),
 		// `entry` is the file this daemon was run by, so `node <entry> mcp` is this same copy.
 		machine: {
 			entry: absolute(entry),
@@ -630,7 +634,14 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 					: command.kind === 'choose'
 						? await chooseOutcome(client, directory.value, describe)
 						: await openOutcome(client, directory.value, command.source, describe);
-			return show(client, origin, outcome, invocation.noOpen, describe);
+			const code = await show(client, origin, outcome, invocation.noOpen, describe);
+			const newer = await newerReleaseLine(
+				client,
+				codeVersion(),
+				await realpath(entry).catch(() => entry)
+			);
+			if (newer !== undefined) terminal.print(newer);
+			return code;
 		}
 	}
 }

@@ -5,6 +5,7 @@
  * stopped when the test finishes. Also a plain HTTP request, for the checks on
  * `Host`, `Origin` and the token, which `fetch` will not let a test set freely.
  */
+import type { ReleaseCheckOptions } from '#lib/server/releases/release-check.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { GitHubAccess } from '#lib/server/sources/github/index.ts';
 import { request as httpRequest } from 'node:http';
@@ -79,6 +80,8 @@ export interface TestDaemonOptions {
 	readonly instance?: InstanceName;
 	/** The most bytes of a diff the daemon reads; by default `MOST_DIFF_BYTES`. */
 	readonly mostDiffBytes?: ByteSize;
+	/** Where a release asks for the newest release: a stand-in's (`release-stand-in.ts`); by default it never asks. */
+	readonly releases?: ReleaseCheckOptions;
 }
 
 /** Starts a daemon, or says why it could not; one that starts is stopped when the test finishes. */
@@ -106,6 +109,7 @@ export async function tryStartDaemon(
 		...(options.tailnet === undefined ? {} : { tailnet: options.tailnet }),
 		...(options.instance === undefined ? {} : { instance: options.instance }),
 		...(options.mostDiffBytes === undefined ? {} : { mostDiffBytes: options.mostDiffBytes }),
+		...(options.releases === undefined ? {} : { releases: options.releases }),
 		// Never the machine's Tailscale: a stand-in's, or none at all.
 		tailscale: options.tailscale ?? { command: NO_TAILSCALE }
 	});

@@ -8,6 +8,7 @@
  * Optional values are `null` in JSON, never left out, so a value and its JSON
  * have the same keys.
  */
+import { parseReleaseVersion } from '#lib/core/release-version.tiny.ts';
 import { parseTailnetAddress } from '#lib/core/daemon/tailnet-address.tiny.ts';
 import { GITHUB_REVIEW_KINDS } from '#lib/core/github/github-review.ts';
 import { parseGitHubReviewAddress } from '#lib/core/github/github-review-address.tiny.ts';
@@ -1045,7 +1046,8 @@ export const SettingsSchema = z.object({
 	searchSkipClosed: z.boolean(),
 	overallReviewOpen: z.boolean(),
 	agentNotes: z.boolean(),
-	imageCompare: CompareModeSchema
+	imageCompare: CompareModeSchema,
+	checkReleases: z.boolean()
 });
 export type SettingsView = z.output<typeof SettingsSchema>;
 
@@ -1060,7 +1062,8 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('search-skip-closed'), value: z.boolean() }),
 	z.object({ name: z.literal('overall-review-open'), value: z.boolean() }),
 	z.object({ name: z.literal('agent-notes'), value: z.boolean() }),
-	z.object({ name: z.literal('image-compare'), value: CompareModeSchema })
+	z.object({ name: z.literal('image-compare'), value: CompareModeSchema }),
+	z.object({ name: z.literal('check-releases'), value: z.boolean() })
 ]);
 export type SettingChangeRequest = z.output<typeof SettingChangeSchema>;
 
@@ -1286,6 +1289,18 @@ export type StopRequest = z.output<typeof StopRequestSchema>;
 /** POST /api/daemon/stop. */
 export const StoppingSchema = z.object({ stopping: z.literal(true) });
 export type Stopping = z.output<typeof StoppingSchema>;
+
+// ── Releases ─────────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/release: the newer release of diff delver the daemon knows of, if
+ * any, while the person lets it ask (`releases/newer-release.ts`), for the
+ * command's line about it.
+ */
+export const NewerReleaseSchema = z.strictObject({
+	newer: parsed(z.string(), parseReleaseVersion).nullable()
+});
+export type NewerReleaseView = z.output<typeof NewerReleaseSchema>;
 
 // ── The tailnet ──────────────────────────────────────────────────────────────
 

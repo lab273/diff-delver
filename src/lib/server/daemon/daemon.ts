@@ -112,6 +112,11 @@ import {
 	type Lock
 } from './lockfile.ts';
 import { removeStaleReadyFiles } from './ready-files.ts';
+import {
+	releaseCheck,
+	type ReleaseCheck,
+	type ReleaseCheckOptions
+} from '../releases/release-check.ts';
 
 export interface DaemonOptions {
 	readonly dataDirectory: AbsolutePath;
@@ -196,6 +201,13 @@ export interface DaemonOptions {
 	 * and for a data folder given by itself.
 	 */
 	readonly instance?: InstanceName | undefined;
+	/**
+	 * Where a release asks for the newest release, at most once a day, while the
+	 * person's setting allows it (`releases/release-check.ts`): the command gives
+	 * GitHub's, tests and journeys a stand-in's. Left out, it never asks, so no
+	 * test reaches GitHub; a build that is no release never asks either.
+	 */
+	readonly releases?: ReleaseCheckOptions;
 }
 
 export interface MachineFacts {
@@ -296,6 +308,8 @@ export interface RunningDaemon extends DaemonConnection {
 	tailnetPort(): PortNumber | undefined;
 	/** Serving on the tailnet through Tailscale, as the command turns it on and off. */
 	readonly tailnet: Pick<TailnetControl, 'state' | 'turnOn' | 'turnOff' | 'settled'>;
+	/** Asking for the newest release: what it knows, and asking now when it is due. */
+	readonly releases: Pick<ReleaseCheck, 'newer' | 'checkIfDue'>;
 }
 
 export type DaemonStartError =
@@ -691,11 +705,21 @@ export async function startDaemon(
 		listen: serveOnTailnet,
 		stopListening: stopServingOnTailnet
 	});
+	// Asking for the newest release, from the repeating check, while it is due and allowed.
+	const releases = await releaseCheck({
+		dataDirectory: options.dataDirectory,
+		version: options.version,
+		clock: options.clock,
+		log,
+		options: options.releases,
+		allowed: () => service.settings().checkReleases
+	});
 	const stop = (reason?: StopReason): Promise<void> => {
 		stopping ??= (async () => {
 			if (reason !== undefined) log(describeStop(reason));
 			stopChecking();
 			stopCounting.abort();
+			await releases.stop();
 			// Its serve ended before the lockfile goes, so the next daemon finds the port free.
 			await tailscale.stop();
 			await stopServingOnTailnet();
@@ -745,6 +769,7 @@ export async function startDaemon(
 		entryCode,
 		openForReview,
 		tailnet: tailscale,
+		releases,
 		requestStop: (reason) => {
 			// After the answer saying so has gone.
 			setTimeout(() => {
@@ -763,6 +788,8 @@ export async function startDaemon(
 			return;
 		}
 		tailscale.tryAgainIfDue();
+		// Not waited for: GitHub may take seconds, and the lock is checked meanwhile.
+		void releases.checkIfDue();
 		await tidyIfDue();
 		await collectFreed();
 		if (caughtUp) measureDiskUsage();
@@ -802,6 +829,7 @@ export async function startDaemon(
 		serveOnTailnet,
 		stopServingOnTailnet,
 		tailnetPort: () => tailnet?.port,
-		tailnet: tailscale
+		tailnet: tailscale,
+		releases
 	});
 }

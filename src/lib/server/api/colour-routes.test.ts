@@ -224,7 +224,8 @@ describe('the person’s settings', () => {
 				searchSkipClosed: false,
 				overallReviewOpen: false,
 				agentNotes: true,
-				imageCompare: 'side-by-side'
+				imageCompare: 'side-by-side',
+				checkReleases: true
 			});
 			value(await client.changeSetting({ name: 'colours', value: false }));
 			value(await client.changeSetting({ name: 'tests', value: 'apart' }));
@@ -234,6 +235,7 @@ describe('the person’s settings', () => {
 			value(await client.changeSetting({ name: 'overall-review-open', value: true }));
 			value(await client.changeSetting({ name: 'agent-notes', value: false }));
 			value(await client.changeSetting({ name: 'image-compare', value: 'onion-skin' }));
+			value(await client.changeSetting({ name: 'check-releases', value: false }));
 			expect(value(await client.changeSetting({ name: 'layout', value: 'side-by-side' }))).toEqual({
 				colours: false,
 				layout: 'side-by-side',
@@ -244,7 +246,8 @@ describe('the person’s settings', () => {
 				searchSkipClosed: true,
 				overallReviewOpen: true,
 				agentNotes: false,
-				imageCompare: 'onion-skin'
+				imageCompare: 'onion-skin',
+				checkReleases: false
 			});
 		} finally {
 			await first.stop();
@@ -261,7 +264,8 @@ describe('the person’s settings', () => {
 				searchSkipClosed: true,
 				overallReviewOpen: true,
 				agentNotes: false,
-				imageCompare: 'onion-skin'
+				imageCompare: 'onion-skin',
+				checkReleases: false
 			});
 		} finally {
 			await second.stop();

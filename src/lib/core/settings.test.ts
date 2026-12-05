@@ -16,3 +16,13 @@ describe('how changed images are compared', () => {
 		}
 	});
 });
+
+describe('asking for a newer release', () => {
+	it('is on until the person turns it off', () => {
+		expect(DEFAULT_SETTINGS.checkReleases).toBe(true);
+		expect(withSetting(DEFAULT_SETTINGS, { name: 'check-releases', value: false })).toEqual({
+			...DEFAULT_SETTINGS,
+			checkReleases: false
+		});
+	});
+});

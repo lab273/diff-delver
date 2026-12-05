@@ -466,6 +466,7 @@ describe('the tables', () => {
 				writeSetting(q, { name: 'agent-notes', value: false });
 				writeSetting(q, { name: 'tests', value: 'apart' });
 				writeSetting(q, { name: 'image-compare', value: 'pixel-difference' });
+				writeSetting(q, { name: 'check-releases', value: false });
 				// A newer diff delver's setting, and one this one knows with a value it does not.
 				q.run("INSERT INTO settings (name, value) VALUES ('a-later-setting', 'on')");
 				q.run("UPDATE settings SET value = 'sideways' WHERE name = 'tests'");
@@ -477,7 +478,8 @@ describe('the tables', () => {
 			...DEFAULT_SETTINGS,
 			layout: 'side-by-side',
 			agentNotes: false,
-			imageCompare: 'pixel-difference'
+			imageCompare: 'pixel-difference',
+			checkReleases: false
 		});
 		expect(read.unreadable.map((problem) => problem.table)).toEqual(['settings']);
 	});

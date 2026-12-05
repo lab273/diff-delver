@@ -18,6 +18,7 @@ import type { ReviewWindowOutcome } from '#lib/core/daemon/review-windows.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import type { EntryCode } from '#lib/core/entry-code.tiny.ts';
 import type { ReportService } from '../reports/index.ts';
+import type { ReleaseCheck } from '../releases/release-check.ts';
 import type { TailnetAccess } from '../tailscale/tailnet-control.ts';
 import type { AppHandler } from './app-handler.ts';
 import type { DaemonLog } from './daemon-log.ts';
@@ -53,6 +54,8 @@ export interface DaemonContext {
 	readonly openForReview: (page: string) => Promise<ReviewWindowOutcome>;
 	/** Serving on the person's tailnet: where it stands, and turning it on and off for the command. */
 	readonly tailnet: TailnetAccess;
+	/** Asking for the newest release (`releases/release-check.ts`): the newer one it knows of, if any. */
+	readonly releases: Pick<ReleaseCheck, 'newer'>;
 	/** Asks the daemon to stop once the current response is sent, saying why in its log. */
 	readonly requestStop: (reason: StopReason) => void;
 }
