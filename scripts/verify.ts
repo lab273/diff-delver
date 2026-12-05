@@ -63,6 +63,17 @@ interface Step {
  */
 const screenshotVariables = withoutScreenshotVariables(process.env);
 
+/**
+ * The release a build is made as (docs/DEVELOPING.md, "Releasing"), taken out
+ * too, so a version exported in the shell never reaches verify's build, which
+ * is a build that is no release, as on CI.
+ */
+const RELEASE_VARIABLE = 'DIFF_DELVER_RELEASE_VERSION';
+const releaseGiven = process.env[RELEASE_VARIABLE] !== undefined;
+const stepEnvironment = Object.fromEntries(
+	Object.entries(screenshotVariables.env).filter(([name]) => name !== RELEASE_VARIABLE)
+);
+
 const inCi = process.env['CI'] !== undefined;
 const inGitHubActions = process.env['GITHUB_ACTIONS'] === 'true';
 
@@ -121,7 +132,7 @@ function run(command: Command): Promise<number> {
 		const child = spawn(command.program, command.args, {
 			cwd: root,
 			stdio: 'inherit',
-			env: { ...screenshotVariables.env, ...command.env }
+			env: { ...stepEnvironment, ...command.env }
 		});
 		child.on('error', (error) => {
 			console.error(`Could not start ${command.program}: ${error.message}`);
@@ -208,6 +219,12 @@ async function main(): Promise<number> {
 		console.log(
 			`Notice: ${name} is set in this shell. pnpm verify ignores it and compares every ` +
 				'screenshot with the committed image; to rewrite images, run pnpm journeys:update.'
+		);
+	}
+	if (releaseGiven) {
+		console.log(
+			`Notice: ${RELEASE_VARIABLE} is set in this shell. pnpm verify ignores it and builds ` +
+				'as a build that is no release, as CI does.'
 		);
 	}
 	rmSync(reportDir, { recursive: true, force: true });

@@ -19,7 +19,7 @@ your review progress on your machine.
 
 > **Status: early build.** You can review a diff, write private draft comments
 > and flag lines, finish them as a review to paste to an agent, and have an agent sort changes into
-> sections. It has been built and tested on Linux only. See
+> sections. It runs on Linux only for now. See
 > [What works today](#what-works-today).
 
 The pictures on this page are taken by the project's own tests, so they show the
@@ -27,7 +27,7 @@ current build.
 
 ## Use it
 
-You need [Node](https://nodejs.org) 26 or newer, and git.
+You need Linux, [Node](https://nodejs.org) 26 or newer, and git.
 
 ### Review your changes
 
@@ -288,7 +288,7 @@ Not built yet:
 - Each version's size on disk in a Delve's history.
 - An installable Claude Code plugin. `diff-delver setup` gives Claude Code the MCP
   server and the skill instead.
-- macOS and Windows have not been tried.
+- macOS and Windows. diff delver supports Linux only for now.
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -296,10 +296,7 @@ The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 
 npx needs the network each time it runs, but it keeps running the copy it installed
 first, even after a newer release. To move to the newest release, delete npx's copies
-(they are only a cache) and run the same command again:
-
-- Linux and macOS: `rm -rf ~/.npm/_npx`
-- Windows: delete the `_npx` folder in `%LocalAppData%\npm-cache`
+(they are only a cache) with `rm -rf ~/.npm/_npx`, and run the same command again.
 
 `pnpm dlx` works with the same address, and behaves the same way; its copies are in
 `~/.cache/pnpm/dlx` on Linux.

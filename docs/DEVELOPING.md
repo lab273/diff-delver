@@ -233,7 +233,10 @@ the terminal or agent that started it. Tests never start one: they set
   with one purpose. When a package is finished and passes `pnpm verify`, a separate
   review agent that did not write it reviews its commits against this guidance and
   the design. Findings are fixed in further commits, each passing `pnpm verify`.
-  Only then is the package pushed. Nothing unreviewed reaches `origin`.
+  Only then is the package pushed. Nothing unreviewed reaches `origin`. A finding
+  that names a dependence on the machine, such as the user name, the home folder,
+  a tool installed here, a file git ignores, the locale or the time zone, is fixed
+  before the push however minor it is called: CI runs on another machine.
 - **Every commit stands alone.** Each commit compiles, passes formatting, linting
   and type checks, and passes the whole test suite. Checking out any commit on
   `main` gives working software. There are no "fix the build" or work-in-progress
@@ -268,8 +271,8 @@ the mechanism.
 Every commit that reaches `origin` is made as the agent identity, `Agent Plog
 <plog-agents@lab273.com>`, as author and as committer: an address in pushed
 history cannot be taken back. Plain git and jj take the identity from the
-machine's settings, which hold a person's own, so set it for each commit
-without changing any setting:
+machine's settings, which hold a person's own, so set it for each commit, or
+once in the clone's own settings:
 
 - git, per command: `git -c user.name="Agent Plog" -c
   user.email="plog-agents@lab273.com" commit …`.
@@ -282,6 +285,12 @@ without changing any setting:
   session made the change, so before describing or committing a change you did
   not start, run `jj metaedit --update-author` with the identity set (older jj:
   `jj describe --reset-author`).
+- git and beads, for a clone: `git config user.name "Agent Plog"` and `git
+  config user.email plog-agents@lab273.com`, without `--global`, which every git
+  command in that clone then uses, as do plain `bd` and beads' hooks there; and
+  for jj, `jj config set --repo user.name "Agent Plog"` and `jj config set --repo
+  user.email plog-agents@lab273.com`. Do it only in a clone where you never
+  commit as yourself.
 
 Check after each commit with `git log --format='%an <%ae> | %cn <%ce>'`. To
 put a commit right before it is pushed, amend it with the identity set and
@@ -378,7 +387,9 @@ edit, so a later correction does not remove what was written.
   a customer.
 - beads copies the git identity into every issue (`user.email` into `owner`,
   `user.name` into `created_by`). `pnpm bd` always runs it with the agent
-  identity instead; plain `bd` does not, so do not use it to change issues.
+  identity instead; plain `bd` does not, unless the clone's own settings hold
+  the agent identity (see [Committing as the agent](#committing-as-the-agent)),
+  so do not use it to change issues.
 - That rule is the control. `pnpm bd push` is a helper for honest mistakes: when
   the command `pnpm bd` runs is `push`, `sync` or `dolt push` (after any of bd's
   global flags, such as `-C <dir>`), it first exports the current issue data and
