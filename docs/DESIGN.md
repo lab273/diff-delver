@@ -1165,7 +1165,12 @@ needed for a first review.
     its one action; pressing its words says the rest. What an update brought is said
     once, under the bar, and can be put away.
   - **View** holds how the diff is shown: by section or by file, tests with their
-    section or apart, only what is not reviewed, unified or side by side, white-space changes, colours and agent notes.
+    section or apart, only what is not reviewed, unified or side by side, white-space changes, colours, agent notes and
+    the code's typeface: JetBrains Mono, or Iosevka, which is narrower and has more
+    characters, so more of a line fits on a phone. Until the person chooses one, code is
+    in Iosevka on a narrow window and in JetBrains Mono on a wide one; once chosen, it is
+    used at every width. Code never joins characters into ligatures, in either, since a
+    ligature hides which characters are there.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
     sizes, version, last activity, what one change is), the keyboard shortcuts and all
     your Delves.

@@ -59,6 +59,7 @@
 <style>
 	.size {
 		font-family: var(--font-code);
+		font-variant-ligatures: none;
 		font-size: var(--size-code);
 		line-height: var(--line-code);
 		white-space: nowrap;

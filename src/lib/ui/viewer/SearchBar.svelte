@@ -340,6 +340,7 @@
 		flex: 1 1 14rem;
 		min-width: 0;
 		font-family: var(--font-code);
+		font-variant-ligatures: none;
 	}
 
 	.status {
@@ -402,6 +403,7 @@
 		text-align: right;
 		color: var(--color-muted);
 		font-family: var(--font-code);
+		font-variant-ligatures: none;
 		font-size: var(--size-code);
 	}
 

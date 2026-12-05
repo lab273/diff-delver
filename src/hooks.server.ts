@@ -23,6 +23,7 @@ import {
 	earlyKeyOf,
 	keepEarlyKeys
 } from '#lib/ui/early-input.ts';
+import { CODE_FONT_PLACE } from '#lib/ui/code-font.ts';
 import { SHORTCUTS } from '#lib/ui/viewer/keys.ts';
 
 /** Where src/app.html takes the script that keeps keys pressed before the page is ready. */
@@ -78,7 +79,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.daemon = daemon;
 	const script = earlyKeysScript(event.route.id);
 	return resolve(event, {
-		transformPageChunk: ({ html }) => html.replace(EARLY_KEYS_PLACE, () => script)
+		transformPageChunk: ({ html }) =>
+			html
+				.replace(EARLY_KEYS_PLACE, () => script)
+				// The person's typeface for code, read only for a page, which has the place for it.
+				.replace(CODE_FONT_PLACE, () => daemon.service.settings().codeFont)
 	});
 };
 

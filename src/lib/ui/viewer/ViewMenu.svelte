@@ -1,11 +1,11 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
 	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
-	changes, colours and the agent's notes. While it hides something its button
+	changes, colours, the agent's notes and the typeface code is drawn in. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
 <script lang="ts">
-	import type { Layout, TestsShown, ViewSettings } from '#lib/core/settings.ts';
+	import type { CodeFont, Layout, TestsShown, ViewSettings } from '#lib/core/settings.ts';
 	import { describeHidden } from '#lib/core/viewer/delve-notices.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuChoice from '#lib/ui/MenuChoice.svelte';
@@ -39,7 +39,8 @@
 		onlayout,
 		onwhitespace,
 		oncolours,
-		onnotes
+		onnotes,
+		oncodefont
 	}: {
 		byFile: boolean;
 		onlyWaiting: boolean;
@@ -69,7 +70,15 @@
 		onwhitespace: (hide: boolean) => void;
 		oncolours: (colours: boolean) => void;
 		onnotes: (shown: boolean) => void;
+		oncodefont: (font: CodeFont) => void;
 	} = $props();
+
+	/** The typefaces code can be drawn in, in the words the menu gives them. */
+	const CODE_FONT_CHOICES: readonly { readonly font: CodeFont; readonly words: string }[] = [
+		{ font: 'automatic', words: 'Automatic: Iosevka on a narrow window' },
+		{ font: 'iosevka', words: 'Iosevka' },
+		{ font: 'jetbrains-mono', words: 'JetBrains Mono' }
+	];
 
 	const hidden = $derived(
 		describeHidden({
@@ -215,6 +224,19 @@
 				}}
 			/>
 		{/if}
+	</div>
+	<div role="group" aria-label="Code typeface">
+		<p class="menu-heading muted" aria-hidden="true">Code typeface</p>
+		{#each CODE_FONT_CHOICES as choice (choice.font)}
+			<MenuChoice
+				kind="radio"
+				checked={settings.codeFont === choice.font}
+				words={choice.words}
+				onpick={() => {
+					oncodefont(choice.font);
+				}}
+			/>
+		{/each}
 	</div>
 </Menu>
 

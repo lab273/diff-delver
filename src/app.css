@@ -39,10 +39,14 @@
 	/*
 	 * Only the fonts bundled with the app (src/routes/+layout.svelte imports them),
 	 * so text looks the same on every machine and the journey screenshots are
-	 * reproducible. No system family is listed, not even a generic one.
+	 * reproducible. No system family is listed, not even a generic one. Code is
+	 * in JetBrains Mono on a wide window and in Iosevka, narrower, on a narrow
+	 * one (below), unless the person chose one.
 	 */
 	--font-body: 'Inter';
 	--font-code: 'JetBrains Mono';
+	/* Italic code, as comments are: upright in Iosevka, bundled without italics. */
+	--code-italic: italic;
 
 	/* Plain: diff delver's own. */
 	--color-text: #1f2328;
@@ -110,6 +114,29 @@
 	 */
 	--color-light-ground: #ffffff;
 	--color-light-check: #e6e9ed;
+}
+
+/*
+ * The typeface code is drawn in (`codeFont` in src/lib/core/settings.ts),
+ * which src/hooks.server.ts writes on the root element, so a page is drawn in
+ * it from the start. Left automatic, Iosevka on a window as narrow as the one
+ * where the outline is put away behind Sections (Outline.svelte).
+ */
+@media (max-width: 60rem) {
+	:root {
+		--font-code: 'Iosevka';
+		--code-italic: normal;
+	}
+}
+
+:root[data-code-font='iosevka'] {
+	--font-code: 'Iosevka';
+	--code-italic: normal;
+}
+
+:root[data-code-font='jetbrains-mono'] {
+	--font-code: 'JetBrains Mono';
+	--code-italic: italic;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -224,6 +251,7 @@ kbd,
 pre,
 samp {
 	font-family: var(--font-code);
+	font-variant-ligatures: none;
 	font-size: var(--size-code);
 	line-height: var(--line-code);
 }
@@ -610,6 +638,7 @@ dialog > h2 {
 /* The path of a file. */
 .path {
 	font-family: var(--font-code);
+	font-variant-ligatures: none;
 	font-size: var(--size-code);
 	line-height: var(--line-code);
 	overflow-wrap: anywhere;
@@ -622,6 +651,7 @@ dialog > h2 {
 	border-radius: var(--radius-small);
 	color: var(--color-muted);
 	font-family: var(--font-code);
+	font-variant-ligatures: none;
 }
 
 .code .tab {
@@ -666,7 +696,7 @@ mark.match.current {
 	border: 0;
 }
 
-/* Code coloured by language; comments are in italics too, so they stand apart without colour. */
+/* Code coloured by language; comments are in italics too, so they stand apart without colour, except in Iosevka (--code-italic). */
 :is(.lines .code, .reader-code) .code-keyword {
 	color: var(--color-code-keyword);
 }
@@ -677,7 +707,7 @@ mark.match.current {
 
 :is(.lines .code, .reader-code) .code-comment {
 	color: var(--color-code-comment);
-	font-style: italic;
+	font-style: var(--code-italic);
 }
 
 :is(.lines .code, .reader-code) .code-function {
@@ -698,6 +728,7 @@ mark.match.current {
 	border-collapse: collapse;
 	table-layout: fixed;
 	font-family: var(--font-code);
+	font-variant-ligatures: none;
 	font-size: var(--size-code);
 	line-height: var(--line-code);
 }

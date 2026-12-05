@@ -18,6 +18,28 @@ export type Layout = 'unified' | 'side-by-side';
  */
 export type TestsShown = 'with-section' | 'apart';
 
+/**
+ * The typeface code is drawn in: Iosevka, narrow and with a wide range of
+ * characters, on a narrow window and JetBrains Mono on a wide one
+ * (`automatic`), or one of them at every width. Which one `automatic` draws is
+ * decided by the window's width in `src/app.css`, so a page is drawn in it from
+ * the start.
+ */
+export const CODE_FONTS = ['automatic', 'iosevka', 'jetbrains-mono'] as const;
+export type CodeFont = (typeof CODE_FONTS)[number];
+
+/** What the page says once the person chose a typeface for code. */
+export function describeCodeFont(font: CodeFont): string {
+	switch (font) {
+		case 'automatic':
+			return 'Code is drawn in Iosevka on a narrow window and in JetBrains Mono on a wide one.';
+		case 'iosevka':
+			return 'Code is drawn in Iosevka.';
+		case 'jetbrains-mono':
+			return 'Code is drawn in JetBrains Mono.';
+	}
+}
+
 /** The view of the diff that shows tests so. */
 export function viewShowing(tests: TestsShown): ViewKind {
 	switch (tests) {
@@ -50,6 +72,8 @@ export interface ViewSettings {
 	readonly agentNotes: boolean;
 	/** How a changed image is compared, the same for every image (`image/compare-modes.ts`). */
 	readonly imageCompare: CompareMode;
+	/** The typeface code is drawn in. */
+	readonly codeFont: CodeFont;
 	/**
 	 * Whether a release asks GitHub, at most once a day, whether a newer release
 	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
@@ -70,6 +94,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	overallReviewOpen: false,
 	agentNotes: true,
 	imageCompare: 'side-by-side',
+	codeFont: 'automatic',
 	checkReleases: true
 };
 
@@ -85,6 +110,7 @@ export type SettingChange =
 	| { readonly name: 'overall-review-open'; readonly value: boolean }
 	| { readonly name: 'agent-notes'; readonly value: boolean }
 	| { readonly name: 'image-compare'; readonly value: CompareMode }
+	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'check-releases'; readonly value: boolean };
 
 /** The settings with one changed. */
@@ -110,6 +136,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, agentNotes: change.value };
 		case 'image-compare':
 			return { ...settings, imageCompare: change.value };
+		case 'code-font':
+			return { ...settings, codeFont: change.value };
 		case 'check-releases':
 			return { ...settings, checkReleases: change.value };
 	}

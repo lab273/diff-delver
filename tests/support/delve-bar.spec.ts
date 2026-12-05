@@ -213,8 +213,8 @@ async function pressThenRead(page: Page, touch: boolean): Promise<void> {
 		await page.mouse.wheel(0, 900);
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 		await expect(compact(page)).toHaveCount(0);
-		// A press elsewhere puts the menu away.
-		await pressAt(200, 500);
+		// A press elsewhere puts the menu away: on a phone below it, which reaches far down the window.
+		await pressAt(200, touch ? 650 : 500);
 		await expect(page.getByRole('menuitemradio', { name: sideBySide })).toBeHidden();
 		await settledScroll(page);
 		await page.mouse.wheel(0, 300);

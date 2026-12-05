@@ -2,7 +2,10 @@
 	// The bundled fonts, served with the app: no network requests at run time.
 	// Regular and semibold, upright and italic, for text and for code: with
 	// font-synthesis: none (src/app.css) a face that is not here is never faked,
-	// so emphasis needs its own face to show.
+	// so emphasis needs its own face to show. Iosevka, code's typeface on a
+	// narrow window, comes as regular and bold alone: semibold code is drawn
+	// bold in it and italic code upright. A browser downloads a face only when
+	// text on the page is drawn in it.
 	import '@fontsource/inter/400.css';
 	import '@fontsource/inter/400-italic.css';
 	import '@fontsource/inter/600.css';
@@ -11,6 +14,8 @@
 	import '@fontsource/jetbrains-mono/400-italic.css';
 	import '@fontsource/jetbrains-mono/600.css';
 	import '@fontsource/jetbrains-mono/600-italic.css';
+	import '@fontsource/iosevka/400.css';
+	import '@fontsource/iosevka/700.css';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { onNavigate } from '$app/navigation';

@@ -223,6 +223,7 @@
 		padding: var(--space-4) var(--space-8);
 		overflow-x: auto;
 		font-family: var(--font-code);
+		font-variant-ligatures: none;
 		font-size: var(--size-code);
 		line-height: var(--line-code);
 	}

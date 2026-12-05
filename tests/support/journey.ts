@@ -93,10 +93,14 @@ export { JOURNEY_TIME };
 export { CHECKOUT_CHANGED } from './journey-world.ts';
 
 /** The only font families text may be drawn in: the ones bundled with the app. */
-const BUNDLED_FONTS: readonly string[] = ['Inter', 'JetBrains Mono'];
+const BUNDLED_FONTS: readonly string[] = ['Inter', 'JetBrains Mono', 'Iosevka'];
 
-/** What the bundled files call themselves: the semibold ones name their weight too. */
-const BUNDLED_FACES = BUNDLED_FONTS.flatMap((family) => [family, `${family} SemiBold`]);
+/** What the bundled files call themselves: the semibold and bold ones name their weight too. */
+const BUNDLED_FACES = BUNDLED_FONTS.flatMap((family) => [
+	family,
+	`${family} SemiBold`,
+	`${family} Bold`
+]);
 
 /**
  * How the images are handled, set by `pnpm journeys:*` (scripts/journeys.ts):
@@ -742,13 +746,19 @@ async function charactersNotCovered(page: Page): Promise<readonly string[]> {
 				ranges.set(family, list);
 			}
 			const faces = [...doc.fonts];
-			/** Whether a face of the family has this style and weight, so the browser need not fake one. */
+			/**
+			 * Whether a face of the family has this style and weight, or, for semibold or
+			 * bold, the other of the two, which the browser takes for it (Iosevka's 700 for
+			 * 600), so the emphasis shows without the browser faking a face.
+			 */
 			const hasFace = (family: string, style: string, weight: number): boolean =>
 				faces.some((face) => {
 					if (unquote(face.family) !== family) return false;
 					const italic = face.style !== 'normal';
 					if (italic !== (style !== 'normal')) return false;
 					const [low = 0, high = low] = face.weight.split(/\s+/).map(Number);
+					const bold = (w: number): boolean => w >= 600 && w <= 700;
+					if (bold(weight)) return [low, high].some(bold) || (low < 600 && high > 700);
 					return weight >= low && weight <= high;
 				});
 			const report = (element: Element, text: string, pseudo?: string): void => {
