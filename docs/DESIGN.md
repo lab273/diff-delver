@@ -1202,7 +1202,10 @@ then draws what is held at the foot away from it, with the code showing between;
 nothing at the top moves with it. Room matters most there, so the compact bar
 is one short line of title and tools, and the full bar, with the title on as many
 as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers give up the side that says least,
-so the code keeps most of the width.
+so the code keeps most of the width. For the same reason the page's margins and a file's
+borders and padding are as narrow as still keeps them apart, and a line new since the last
+version, or put back as before, is marked on its line number, in the colour for attention and
+in what is read out, instead of in a column of its own that most lines leave empty.
 
 **Moving between Delves.** Every page's header has a link to the list of Delves.
 A Delve's page has one control, its title in the top bar, also on `d`, that

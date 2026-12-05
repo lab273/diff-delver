@@ -82,19 +82,24 @@
 	} = $props();
 
 	/** The typefaces code can be drawn in, in the words the menu gives them. */
-	const CODE_FONT_CHOICES: readonly { readonly font: CodeFont; readonly words: string }[] = [
-		{ font: 'automatic', words: 'Automatic: Iosevka on a narrow window' },
+	const CODE_FONT_CHOICES: readonly {
+		readonly font: CodeFont;
+		readonly words: string;
+	}[] = [
+		{ font: 'automatic', words: 'Automatic' },
 		{ font: 'iosevka', words: 'Iosevka' },
 		{ font: 'jetbrains-mono', words: 'JetBrains Mono' }
 	];
 
 	/** The letter spacings code can be drawn with, in the words the menu gives them. */
-	const CODE_SPACING_CHOICES: readonly { readonly spacing: CodeSpacing; readonly words: string }[] =
-		[
-			{ spacing: 'automatic', words: 'Automatic: tighter on a narrow window' },
-			{ spacing: 'tight', words: 'Tighter' },
-			{ spacing: 'normal', words: 'As the typeface draws it' }
-		];
+	const CODE_SPACING_CHOICES: readonly {
+		readonly spacing: CodeSpacing;
+		readonly words: string;
+	}[] = [
+		{ spacing: 'automatic', words: 'Automatic' },
+		{ spacing: 'tight', words: 'Tighter' },
+		{ spacing: 'normal', words: 'As drawn' }
+	];
 
 	const hidden = $derived(
 		describeHidden({
@@ -241,31 +246,39 @@
 			/>
 		{/if}
 	</div>
-	<div role="group" aria-label="Code typeface">
-		<p class="menu-heading muted" aria-hidden="true">Code typeface</p>
-		{#each CODE_FONT_CHOICES as choice (choice.font)}
-			<MenuChoice
-				kind="radio"
-				checked={settings.codeFont === choice.font}
-				words={choice.words}
-				onpick={() => {
-					oncodefont(choice.font);
-				}}
-			/>
-		{/each}
-	</div>
-	<div role="group" aria-label="Letter spacing in code">
-		<p class="menu-heading muted" aria-hidden="true">Letter spacing in code</p>
-		{#each CODE_SPACING_CHOICES as choice (choice.spacing)}
-			<MenuChoice
-				kind="radio"
-				checked={settings.codeSpacing === choice.spacing}
-				words={choice.words}
-				onpick={() => {
-					oncodespacing(choice.spacing);
-				}}
-			/>
-		{/each}
+	<!-- Typeface and spacing side by side, so the menu fits a phone's window. -->
+	<div class="code" role="group" aria-label="Code">
+		<div class="columns">
+			<div role="group" aria-label="Code typeface">
+				<p class="menu-heading muted" aria-hidden="true">Code typeface</p>
+				{#each CODE_FONT_CHOICES as choice (choice.font)}
+					<MenuChoice
+						kind="radio"
+						checked={settings.codeFont === choice.font}
+						words={choice.words}
+						onpick={() => {
+							oncodefont(choice.font);
+						}}
+					/>
+				{/each}
+			</div>
+			<div role="group" aria-label="Letter spacing in code">
+				<p class="menu-heading muted" aria-hidden="true">Letter spacing</p>
+				{#each CODE_SPACING_CHOICES as choice (choice.spacing)}
+					<MenuChoice
+						kind="radio"
+						checked={settings.codeSpacing === choice.spacing}
+						words={choice.words}
+						onpick={() => {
+							oncodespacing(choice.spacing);
+						}}
+					/>
+				{/each}
+			</div>
+		</div>
+		<p class="menu-heading muted" aria-hidden="true">
+			Automatic is Iosevka, a little tighter, on a narrow window.
+		</p>
 	</div>
 </Menu>
 
@@ -274,5 +287,25 @@
 		margin: 0;
 		padding: var(--space-4) var(--space-8) 0;
 		font-size: var(--size-small);
+	}
+
+	.code > .menu-heading:last-child {
+		padding-bottom: var(--space-4);
+	}
+
+	.columns {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* The two columns are one group to the eye: no line between them. */
+	.columns > [role='group'] + [role='group'] {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+
+	.columns .menu-heading {
+		font-weight: var(--weight-semibold);
 	}
 </style>

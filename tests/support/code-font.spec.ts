@@ -43,11 +43,11 @@ async function codeFont(page: Page) {
 
 async function choose(page: Page, words: string): Promise<void> {
 	await page.getByRole('button', { name: 'View', exact: true }).click();
-	await page.getByRole('menuitemradio', { name: words, exact: true }).click();
-	await expect(page.getByRole('menuitemradio', { name: words, exact: true })).toHaveAttribute(
-		'aria-checked',
-		'true'
-	);
+	const choice = page
+		.getByRole('group', { name: 'Code typeface', exact: true })
+		.getByRole('menuitemradio', { name: words, exact: true });
+	await choice.click();
+	await expect(choice).toHaveAttribute('aria-checked', 'true');
 	await page.keyboard.press('Escape');
 }
 
@@ -138,7 +138,7 @@ test('the typeface chosen in View is used at every width and remembered', async 
 		await page.setViewportSize(WIDE);
 		await expect.poll(async () => (await codeFont(page)).family).toBe('JetBrains Mono');
 
-		await choose(page, 'Automatic: Iosevka on a narrow window');
+		await choose(page, 'Automatic');
 		await expect.poll(async () => (await codeFont(page)).family).toBe('JetBrains Mono');
 		await page.setViewportSize(NARROW);
 		await expect.poll(async () => (await codeFont(page)).family).toBe('Iosevka');

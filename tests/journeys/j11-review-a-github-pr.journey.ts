@@ -91,7 +91,10 @@ test.describe('J11 Review a GitHub PR', () => {
 		// A comment on the new file's line, and an overall review.
 		const coupon = journey.within(journey.byRole('article', { name: 'src/coupon.ts' }));
 		await journey.activate(
-			coupon.byRole('button', { name: 'Comment on, flag or ask about line 1, after', exact: true })
+			coupon.byRole('button', {
+				name: 'Comment on, flag or ask about line 1, after, new since version 1',
+				exact: true
+			})
 		);
 		// The menu under the line: Comment, or Flag.
 		await journey.activate(
@@ -152,7 +155,10 @@ test.describe('J11 Review a GitHub PR', () => {
 
 		// A second review, posted as a draft on GitHub: its kind is set aside.
 		await journey.activate(
-			coupon.byRole('button', { name: 'Comment on, flag or ask about line 1, after', exact: true })
+			coupon.byRole('button', {
+				name: 'Comment on, flag or ask about line 1, after, new since version 1',
+				exact: true
+			})
 		);
 		// The menu under the line: Comment, or Flag.
 		await journey.activate(

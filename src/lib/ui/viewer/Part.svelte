@@ -695,4 +695,29 @@
 	.refused {
 		border-bottom: 1px solid var(--color-border);
 	}
+
+	/* A narrow window gives the code as much of its width as still keeps things apart. */
+	@media (max-width: 60rem) {
+		/* Its card reaches halfway into the page's margin, which the words around it keep. */
+		.part {
+			margin-inline: calc(-1 * var(--space-8));
+		}
+
+		header {
+			padding-inline: var(--space-8);
+		}
+
+		.unmarked,
+		.since-note,
+		.file-change,
+		.about,
+		.body > .problem,
+		.white-space {
+			padding-inline: var(--space-8);
+		}
+
+		.step-note {
+			padding-inline: var(--space-8);
+		}
+	}
 </style>

@@ -222,7 +222,7 @@
 					<colgroup>
 						<col class="number-column" />
 						<col class="number-column" />
-						{#if marked}<col class="marker-column" />{/if}
+						{#if marked}<col class="marker-column as-before-column" />{/if}
 						<col class="marker-column" />
 						<col />
 					</colgroup>
@@ -241,11 +241,11 @@
 								<tr class="gap"><td colspan={marked ? 5 : 4}></td></tr>
 							{/if}
 							{#each hunk.lines as line, l (l)}
-								<tr class={line.kind}>
+								<tr class={line.kind} class:put-back={isPutBackLine(file, line)}>
 									<td class="number">{line.kind === 'added' ? '' : line.old}</td>
 									<td class="number">{line.kind === 'deleted' ? '' : line.new}</td>
 									{#if marked}
-										<td class="marker">
+										<td class="marker as-before-cell">
 											{#if isPutBackLine(file, line)}<AsBefore />{/if}
 										</td>
 									{/if}
@@ -351,5 +351,37 @@
 
 	.image {
 		padding: 0 var(--space-12) var(--space-8);
+	}
+
+	/*
+	 * On a narrow window the "=" column is not drawn, as in a part's lines: its
+	 * cells stay, with no width, so the mark is still read out, and the line's
+	 * number is marked instead.
+	 */
+	@media (max-width: 60rem) {
+		col.as-before-column,
+		.as-before-cell {
+			width: 0;
+		}
+
+		.as-before-cell {
+			overflow: hidden;
+		}
+
+		.as-before-cell > :global(*) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.put-back .number {
+			background: var(--color-subtle);
+			color: var(--color-muted);
+			/* The bar, not the number's colours, tells it from a line drawn muted from elsewhere. */
+			box-shadow: inset 3px 0 0 var(--color-muted);
+		}
 	}
 </style>

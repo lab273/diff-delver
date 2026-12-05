@@ -438,7 +438,7 @@ test('focus coming back to the open dock as the window takes the focus back neve
 });
 
 test.describe('on a phone', () => {
-	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
 
 	test('a tap that leaves focus in the bar still lets it draw in', async ({ page }) => {
 		await pressThenRead(page, true);

@@ -260,6 +260,26 @@
 	}
 
 	/**
+	 * What the badge column says of a line: new since the version before, or put
+	 * back as before. On a narrow window the column is not drawn and the line's
+	 * number says it instead, so its button's name always says it too.
+	 */
+	type LineMark = 'fresh' | 'put-back';
+
+	function markOf(...drawn: readonly (ShownLineView | undefined)[]): LineMark | undefined {
+		if (drawn.some((line) => line !== undefined && isFresh(line))) return 'fresh';
+		if (drawn.some((line) => line !== undefined && isPutBackDrawn(line))) return 'put-back';
+		return undefined;
+	}
+
+	function markWords(mark: LineMark | undefined): string {
+		if (mark === undefined) return '';
+		return mark === 'fresh'
+			? `, new since version ${String(previousVersion)}`
+			: ', as before: put back as it was before these changes';
+	}
+
+	/**
 	 * Opens hidden lines. The button stays usable while they come, so focus never
 	 * drops out of it (a press while they come does nothing more); when the lines
 	 * are open and the button has gone, focus goes to what opens the rest of the
@@ -896,7 +916,7 @@
 	}
 </script>
 
-{#snippet lineNumber(side: Side, line: LineNumber | undefined, main = false)}
+{#snippet lineNumber(side: Side, line: LineNumber | undefined, main = false, mark?: LineMark)}
 	{#if line !== undefined}
 		{#if canComment && !(earlierSide && side === 'old')}
 			{@const marked = isMarked(side, line)}
@@ -907,7 +927,9 @@
 				class:marked
 				tabindex="-1"
 				data-reading-line={`${side}:${line}`}
-				aria-label="Comment on, flag or ask about line {line}, {names[side].inSentence}"
+				aria-label="Comment on, flag or ask about line {line}, {names[side].inSentence}{markWords(
+					mark
+				)}"
 				aria-pressed={marked ? 'true' : undefined}
 			>
 				{line}
@@ -918,21 +940,21 @@
 	{/if}
 {/snippet}
 
-{#snippet numbers(before: LineNumber | undefined, after: LineNumber | undefined)}
+{#snippet numbers(before: LineNumber | undefined, after: LineNumber | undefined, mark?: LineMark)}
 	{#if compactGutter}
 		<td class="number compact">
 			{#if after === undefined}
-				{@render lineNumber('old', before, true)}
+				{@render lineNumber('old', before, true, mark)}
 			{:else}
-				{@render lineNumber('new', after, true)}
+				{@render lineNumber('new', after, true, mark)}
 				{#if before !== undefined}
-					<span class="alternate">{@render lineNumber('old', before)}</span>
+					<span class="alternate">{@render lineNumber('old', before, false, mark)}</span>
 				{/if}
 			{/if}
 		</td>
 	{:else}
-		<td class="number">{@render lineNumber('old', before, after === undefined)}</td>
-		<td class="number">{@render lineNumber('new', after, true)}</td>
+		<td class="number">{@render lineNumber('old', before, after === undefined, mark)}</td>
+		<td class="number">{@render lineNumber('new', after, true, mark)}</td>
 	{/if}
 {/snippet}
 
@@ -1122,11 +1144,13 @@
 		class={line.kind}
 		class:elsewhere={isElsewhere(line)}
 		class:fresh={isFresh(line)}
+		class:put-back={isPutBackDrawn(line)}
 		data-current-match={holdsCurrent(line) ? '' : undefined}
 	>
 		{@render numbers(
 			line.kind === 'added' ? undefined : line.old,
-			line.kind === 'deleted' ? undefined : line.new
+			line.kind === 'deleted' ? undefined : line.new,
+			markOf(line)
 		)}
 		{#if hasBadge}
 			<td class="badge">
@@ -1172,11 +1196,13 @@
 		class="context quiet"
 		class:elsewhere={isElsewhere(added)}
 		class:fresh={isFresh(removed) || isFresh(added)}
+		class:put-back={!isFresh(removed) && isPutBackDrawn(added)}
 		data-current-match={holdsCurrent(added) || holdsCurrent(removed) ? '' : undefined}
 	>
 		{@render numbers(
 			removed.kind === 'deleted' ? removed.old : undefined,
-			added.kind === 'added' ? added.new : undefined
+			added.kind === 'added' ? added.new : undefined,
+			markOf(removed, added)
 		)}
 		{#if hasBadge}
 			<td class="badge">
@@ -1273,9 +1299,10 @@
 					? item.removed
 					: item.added}
 	{@const kind = line === undefined ? 'empty' : quiet ? 'context' : line.kind}
-	{@const cellClass = `cell-${kind}${line !== undefined && isElsewhere(line) ? ' cell-elsewhere' : ''}${line !== undefined && isFresh(line) ? ' cell-fresh' : ''}`}
+	{@const mark = markOf(line)}
+	{@const cellClass = `cell-${kind}${line !== undefined && isElsewhere(line) ? ' cell-elsewhere' : ''}${mark === undefined ? '' : ` cell-${mark}`}`}
 	<td class="number {cellClass}" class:side-start={side === 'new'}>
-		{@render lineNumber(side, numberOnLine(line, side), true)}
+		{@render lineNumber(side, numberOnLine(line, side), true, mark)}
 	</td>
 	{#if hasBadge}
 		<td class="badge {cellClass}">
@@ -1923,5 +1950,89 @@
 	.problem {
 		margin: 0;
 		padding: var(--space-4) var(--space-12);
+	}
+
+	/*
+	 * A narrow window, where the outline is put away behind Sections, gives the
+	 * code as much of its width as still keeps things apart (DESIGN 8.2): narrower
+	 * numbers and marks, and no badge column, which most lines leave empty. Its
+	 * cells stay, with no width, so what they say is still read out, and a line
+	 * new since the last version, or put back as before, is marked on its number
+	 * instead, as its button's name says.
+	 */
+	@media (max-width: 60rem) {
+		.number-column,
+		.number {
+			width: 2.5rem;
+		}
+
+		.number-column.compact,
+		.number.compact {
+			width: 2.25rem;
+		}
+
+		.number {
+			padding: 0 var(--space-4);
+		}
+
+		.alternate {
+			inset: 0 var(--space-4);
+		}
+
+		.marker-column,
+		.marker {
+			width: 1rem;
+		}
+
+		.code {
+			padding-right: var(--space-4);
+		}
+
+		.badge-column,
+		.badge {
+			width: 0;
+		}
+
+		.badge {
+			overflow: hidden;
+		}
+
+		.badge > :global(*) {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.fresh .badge,
+		td.cell-fresh.badge {
+			box-shadow: none;
+		}
+
+		.fresh .number,
+		td.cell-fresh.number {
+			background: var(--color-attention-background);
+			color: var(--color-attention);
+			box-shadow: inset 3px 0 0 var(--color-attention-border);
+		}
+
+		.put-back .number,
+		td.cell-put-back.number {
+			background: var(--color-subtle);
+			color: var(--color-muted);
+			/* The bar, not the number's colours, tells it from a line drawn muted from elsewhere. */
+			box-shadow: inset 3px 0 0 var(--color-muted);
+		}
+
+		.where,
+		.problem {
+			padding-inline: var(--space-8);
+		}
+
+		.hidden-row {
+			padding: 0 var(--space-8);
+		}
 	}
 </style>

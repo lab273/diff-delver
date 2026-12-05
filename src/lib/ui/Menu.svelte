@@ -35,6 +35,19 @@
 	let whole = $state<HTMLElement>();
 	let button = $state<HTMLButtonElement>();
 	let menu = $state<HTMLElement>();
+	let popup = $state<HTMLElement>();
+	/** How far the menu is moved right, so a narrow window shows all of it. */
+	let shift = $state(0);
+
+	/** The least room kept between the menu and the window's left edge, in pixels. */
+	const EDGE = 8;
+
+	/** Under its button, at its right edge, unless that would put it past the window's left edge. */
+	function keepInWindow(): void {
+		if (popup === undefined) return;
+		const left = popup.getBoundingClientRect().left - shift;
+		shift = left < EDGE ? EDGE - left : 0;
+	}
 
 	function items(): HTMLElement[] {
 		return [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])].filter(
@@ -45,6 +58,7 @@
 	async function show(last = false): Promise<void> {
 		open = true;
 		await tick();
+		keepInWindow();
 		items()
 			.at(last ? -1 : 0)
 			?.focus({ preventScroll: true });
@@ -138,7 +152,11 @@
 		<span class="chevron" aria-hidden="true"></span>
 	</button>
 	{#if open}
-		<div class="popup card">
+		<div
+			class="popup card"
+			bind:this={popup}
+			style:translate={shift === 0 ? undefined : `${String(shift)}px`}
+		>
 			<div
 				role="menu"
 				id="{id}-menu"
