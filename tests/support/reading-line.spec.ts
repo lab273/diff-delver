@@ -95,6 +95,12 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		// is still on the file; the outline stays where the reader scrolled, not on that file.
 		await page.keyboard.press('PageUp');
 		await expect(marked).not.toHaveAccessibleName(/^src\/new-name\.ts,/);
+		// No refresh in flight before the hold, or sent without `since`, applied the changed
+		// frame meanwhile, so what follows is a refresh after the reader scrolled.
+		expect(
+			await page.locator('main[data-frame]').getAttribute('data-frame'),
+			'the frame before the hold was let go'
+		).toBe(frameBefore);
 		holding = false;
 		await Promise.all(held.map((route) => route.continue()));
 		await page.unroute(isRefresh);
