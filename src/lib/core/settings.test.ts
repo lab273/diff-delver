@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { COMPARE_MODES } from './image/compare-modes.ts';
-import { CODE_FONTS, DEFAULT_SETTINGS, describeCodeFont, withSetting } from './settings.ts';
+import {
+	CODE_FONTS,
+	CODE_SPACINGS,
+	DEFAULT_SETTINGS,
+	describeCodeFont,
+	describeCodeSpacing,
+	withSetting
+} from './settings.ts';
 
 describe('how changed images are compared', () => {
 	it('is side by side until the person chooses another way', () => {
@@ -46,5 +53,28 @@ describe('the typeface code is drawn in', () => {
 			'Code is drawn in Iosevka on a narrow window and in JetBrains Mono on a wide one.'
 		);
 		expect(describeCodeFont('iosevka')).toBe('Code is drawn in Iosevka.');
+	});
+});
+
+describe('the letter spacing of code', () => {
+	it('is chosen by the width of the window until the person chooses one', () => {
+		expect(DEFAULT_SETTINGS.codeSpacing).toBe('automatic');
+	});
+
+	it('changes alone when the person chooses one', () => {
+		for (const spacing of CODE_SPACINGS) {
+			expect(withSetting(DEFAULT_SETTINGS, { name: 'code-spacing', value: spacing })).toEqual({
+				...DEFAULT_SETTINGS,
+				codeSpacing: spacing
+			});
+		}
+	});
+
+	it('says how code is spaced once it is chosen', () => {
+		expect(describeCodeSpacing('automatic')).toBe(
+			'Code is drawn with tighter letters on a narrow window and as its typeface draws it on a wide one.'
+		);
+		expect(describeCodeSpacing('tight')).toBe('Code is drawn with tighter letters.');
+		expect(describeCodeSpacing('normal')).toBe('Code is drawn as its typeface draws it.');
 	});
 });

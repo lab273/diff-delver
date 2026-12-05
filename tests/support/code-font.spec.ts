@@ -174,7 +174,7 @@ test('a phone fits more of a line of code in Iosevka than in JetBrains Mono, and
 			const line = 'const total = items.reduce((sum, item) => sum + item.price, 0);';
 			const width = (family: string): number => {
 				const span = document.createElement('span');
-				span.style.cssText = `font: 400 ${size} ${family}; white-space: pre; font-variant-ligatures: none`;
+				span.style.cssText = `font: 400 ${size} ${family}; white-space: pre; font-variant-ligatures: none; letter-spacing: normal`;
 				span.textContent = line;
 				element.append(span);
 				const drawn = span.getBoundingClientRect().width;

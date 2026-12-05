@@ -1803,7 +1803,9 @@
 		user-select: none;
 	}
 
+	/* Only the code is drawn closer: the comments, notes and words drawn under its lines are not code. */
 	.code {
+		letter-spacing: var(--code-spacing);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		tab-size: 4;
@@ -1911,6 +1913,7 @@
 	}
 
 	.heading {
+		letter-spacing: var(--code-spacing);
 		font-size: var(--size-small);
 		color: var(--color-text);
 		white-space: pre-wrap;

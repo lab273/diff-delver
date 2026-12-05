@@ -23,7 +23,7 @@ import {
 	earlyKeyOf,
 	keepEarlyKeys
 } from '#lib/ui/early-input.ts';
-import { CODE_FONT_PLACE } from '#lib/ui/code-font.ts';
+import { CODE_FONT_PLACE, CODE_SPACING_PLACE } from '#lib/ui/code-font.ts';
 import { SHORTCUTS } from '#lib/ui/viewer/keys.ts';
 
 /** Where src/app.html takes the script that keeps keys pressed before the page is ready. */
@@ -82,8 +82,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		transformPageChunk: ({ html }) =>
 			html
 				.replace(EARLY_KEYS_PLACE, () => script)
-				// The person's typeface for code, read only for a page, which has the place for it.
+				// The person's typeface and letter spacing for code, read only for a page, which has the places for them.
 				.replace(CODE_FONT_PLACE, () => daemon.service.settings().codeFont)
+				.replace(CODE_SPACING_PLACE, () => daemon.service.settings().codeSpacing)
 	});
 };
 

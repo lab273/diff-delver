@@ -290,6 +290,7 @@
 		font-variant-ligatures: none;
 		font-size: var(--size-code);
 		line-height: var(--line-code);
+		letter-spacing: var(--code-spacing);
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}

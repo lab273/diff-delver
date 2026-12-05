@@ -383,6 +383,7 @@
 		font-feature-settings:
 			'calt' 0,
 			'liga' 0;
+		letter-spacing: var(--code-spacing);
 	}
 
 	.reader-code {

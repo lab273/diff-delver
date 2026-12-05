@@ -224,6 +224,7 @@
 		overflow-x: auto;
 		font-family: var(--font-code);
 		font-variant-ligatures: none;
+		letter-spacing: var(--code-spacing);
 		font-size: var(--size-code);
 		line-height: var(--line-code);
 	}

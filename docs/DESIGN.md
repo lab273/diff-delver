@@ -1170,7 +1170,10 @@ needed for a first review.
     characters, so more of a line fits on a phone. Until the person chooses one, code is
     in Iosevka on a narrow window and in JetBrains Mono on a wide one; once chosen, it is
     used at every width. Code never joins characters into ligatures, in either, since a
-    ligature hides which characters are there.
+    ligature hides which characters are there. View also holds the letter spacing of code:
+    a little tighter (letters 0.06em closer, so about an eighth more of a line fits) or as
+    the typeface draws it. Until the person chooses, it is tighter on a narrow window and
+    as drawn on a wide one; once chosen, it is used at every width, in either typeface.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
     sizes, version, last activity, what one change is), the keyboard shortcuts and all
     your Delves.

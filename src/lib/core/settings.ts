@@ -40,6 +40,27 @@ export function describeCodeFont(font: CodeFont): string {
 	}
 }
 
+/**
+ * The letter spacing of code: a little tighter on a narrow window, so more of
+ * a line fits, and as the typeface draws it on a wide one (`automatic`), or
+ * one of them at every width, in either typeface. Which one `automatic` draws
+ * is decided by the window's width in `src/app.css`, as the typeface is.
+ */
+export const CODE_SPACINGS = ['automatic', 'tight', 'normal'] as const;
+export type CodeSpacing = (typeof CODE_SPACINGS)[number];
+
+/** What the page says once the person chose the letter spacing of code. */
+export function describeCodeSpacing(spacing: CodeSpacing): string {
+	switch (spacing) {
+		case 'automatic':
+			return 'Code is drawn with tighter letters on a narrow window and as its typeface draws it on a wide one.';
+		case 'tight':
+			return 'Code is drawn with tighter letters.';
+		case 'normal':
+			return 'Code is drawn as its typeface draws it.';
+	}
+}
+
 /** The view of the diff that shows tests so. */
 export function viewShowing(tests: TestsShown): ViewKind {
 	switch (tests) {
@@ -74,6 +95,8 @@ export interface ViewSettings {
 	readonly imageCompare: CompareMode;
 	/** The typeface code is drawn in. */
 	readonly codeFont: CodeFont;
+	/** The letter spacing of code. */
+	readonly codeSpacing: CodeSpacing;
 	/**
 	 * Whether a release asks GitHub, at most once a day, whether a newer release
 	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
@@ -95,6 +118,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	agentNotes: true,
 	imageCompare: 'side-by-side',
 	codeFont: 'automatic',
+	codeSpacing: 'automatic',
 	checkReleases: true
 };
 
@@ -111,6 +135,7 @@ export type SettingChange =
 	| { readonly name: 'agent-notes'; readonly value: boolean }
 	| { readonly name: 'image-compare'; readonly value: CompareMode }
 	| { readonly name: 'code-font'; readonly value: CodeFont }
+	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
 	| { readonly name: 'check-releases'; readonly value: boolean };
 
 /** The settings with one changed. */
@@ -138,6 +163,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, imageCompare: change.value };
 		case 'code-font':
 			return { ...settings, codeFont: change.value };
+		case 'code-spacing':
+			return { ...settings, codeSpacing: change.value };
 		case 'check-releases':
 			return { ...settings, checkReleases: change.value };
 	}

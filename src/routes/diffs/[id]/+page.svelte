@@ -122,15 +122,17 @@
 	} from '#lib/ui/viewer/viewer.svelte.ts';
 	import {
 		describeCodeFont,
+		describeCodeSpacing,
 		viewShowing,
 		withSetting,
 		type CodeFont,
+		type CodeSpacing,
 		type Layout,
 		type SettingChange,
 		type TestsShown
 	} from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
-	import { showCodeFont } from '#lib/ui/code-font.ts';
+	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import {
 		describeSince,
@@ -422,9 +424,10 @@
 	let onlyWaiting = $state(startOnlyWaiting);
 	/** How the person likes diffs shown, remembered by diff delver for every diff. */
 	let settings = $state(untrack(() => data.settings));
-	// Code in the person's typeface, as read with this page or chosen since, on every page of this tab.
+	// Code in the person's typeface and letter spacing, as read with this page or chosen since, on every page of this tab.
 	$effect(() => {
 		showCodeFont(settings.codeFont);
+		showCodeSpacing(settings.codeSpacing);
 	});
 	/**
 	 * The view this page shows, by how it shows tests: its own, whatever another
@@ -1343,6 +1346,10 @@
 
 	function setCodeFont(font: CodeFont): void {
 		void changeSetting({ name: 'code-font', value: font }, describeCodeFont(font));
+	}
+
+	function setCodeSpacing(spacing: CodeSpacing): void {
+		void changeSetting({ name: 'code-spacing', value: spacing }, describeCodeSpacing(spacing));
 	}
 
 	function setColours(colours: boolean): void {
@@ -3884,6 +3891,7 @@
 				oncolours={setColours}
 				onnotes={setShowNotes}
 				oncodefont={setCodeFont}
+				oncodespacing={setCodeSpacing}
 			/>
 			<MoreMenu
 				id={summary.id}

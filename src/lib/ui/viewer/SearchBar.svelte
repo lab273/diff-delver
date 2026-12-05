@@ -417,6 +417,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		font-size: var(--size-code);
+		letter-spacing: var(--code-spacing);
 		tab-size: 4;
 	}
 

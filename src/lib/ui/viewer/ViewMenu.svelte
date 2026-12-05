@@ -1,11 +1,17 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
 	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
-	changes, colours, the agent's notes and the typeface code is drawn in. While it hides something its button
+	changes, colours, the agent's notes, and the typeface and letter spacing code is drawn in. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
 <script lang="ts">
-	import type { CodeFont, Layout, TestsShown, ViewSettings } from '#lib/core/settings.ts';
+	import type {
+		CodeFont,
+		CodeSpacing,
+		Layout,
+		TestsShown,
+		ViewSettings
+	} from '#lib/core/settings.ts';
 	import { describeHidden } from '#lib/core/viewer/delve-notices.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuChoice from '#lib/ui/MenuChoice.svelte';
@@ -40,7 +46,8 @@
 		onwhitespace,
 		oncolours,
 		onnotes,
-		oncodefont
+		oncodefont,
+		oncodespacing
 	}: {
 		byFile: boolean;
 		onlyWaiting: boolean;
@@ -71,6 +78,7 @@
 		oncolours: (colours: boolean) => void;
 		onnotes: (shown: boolean) => void;
 		oncodefont: (font: CodeFont) => void;
+		oncodespacing: (spacing: CodeSpacing) => void;
 	} = $props();
 
 	/** The typefaces code can be drawn in, in the words the menu gives them. */
@@ -79,6 +87,14 @@
 		{ font: 'iosevka', words: 'Iosevka' },
 		{ font: 'jetbrains-mono', words: 'JetBrains Mono' }
 	];
+
+	/** The letter spacings code can be drawn with, in the words the menu gives them. */
+	const CODE_SPACING_CHOICES: readonly { readonly spacing: CodeSpacing; readonly words: string }[] =
+		[
+			{ spacing: 'automatic', words: 'Automatic: tighter on a narrow window' },
+			{ spacing: 'tight', words: 'Tighter' },
+			{ spacing: 'normal', words: 'As the typeface draws it' }
+		];
 
 	const hidden = $derived(
 		describeHidden({
@@ -234,6 +250,19 @@
 				words={choice.words}
 				onpick={() => {
 					oncodefont(choice.font);
+				}}
+			/>
+		{/each}
+	</div>
+	<div role="group" aria-label="Letter spacing in code">
+		<p class="menu-heading muted" aria-hidden="true">Letter spacing in code</p>
+		{#each CODE_SPACING_CHOICES as choice (choice.spacing)}
+			<MenuChoice
+				kind="radio"
+				checked={settings.codeSpacing === choice.spacing}
+				words={choice.words}
+				onpick={() => {
+					oncodespacing(choice.spacing);
 				}}
 			/>
 		{/each}

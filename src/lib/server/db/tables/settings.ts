@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
 import {
 	CODE_FONTS,
+	CODE_SPACINGS,
 	DEFAULT_SETTINGS,
 	withSetting,
 	type SettingChange,
@@ -49,6 +50,7 @@ const row = z.discriminatedUnion('name', [
 	}),
 	z.object({ name: z.literal('image-compare'), value: z.enum(COMPARE_MODES) }),
 	z.object({ name: z.literal('code-font'), value: z.enum(CODE_FONTS) }),
+	z.object({ name: z.literal('code-spacing'), value: z.enum(CODE_SPACINGS) }),
 	z.object({
 		name: z.literal('check-releases'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
@@ -101,6 +103,7 @@ function stored(change: SettingChange): string {
 		case 'tests':
 		case 'image-compare':
 		case 'code-font':
+		case 'code-spacing':
 			return change.value;
 	}
 }

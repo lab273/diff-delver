@@ -45,6 +45,12 @@
 	 */
 	--font-body: 'Inter';
 	--font-code: 'JetBrains Mono';
+	/*
+	 * The letter spacing of lines of code: as the typeface draws it on a wide
+	 * window and a little tighter on a narrow one (below), unless the person
+	 * chose one. Paths, commands and keys keep the typeface's own spacing.
+	 */
+	--code-spacing: normal;
 
 	/* Plain: diff delver's own. */
 	--color-text: #1f2328;
@@ -132,6 +138,25 @@
 
 :root[data-code-font='jetbrains-mono'] {
 	--font-code: 'JetBrains Mono';
+}
+
+/*
+ * The letter spacing of lines of code (`codeSpacing`), written on the root
+ * element as the typeface is. Left automatic, letters 0.06em closer on a
+ * narrow window, which fits about an eighth more of a line, in either typeface.
+ */
+@media (max-width: 60rem) {
+	:root {
+		--code-spacing: -0.06em;
+	}
+}
+
+:root[data-code-spacing='tight'] {
+	--code-spacing: -0.06em;
+}
+
+:root[data-code-spacing='normal'] {
+	--code-spacing: normal;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -754,6 +779,7 @@ mark.match.current {
 }
 
 .read-only-lines .code {
+	letter-spacing: var(--code-spacing);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	tab-size: 4;

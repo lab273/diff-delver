@@ -467,6 +467,7 @@ describe('the tables', () => {
 				writeSetting(q, { name: 'tests', value: 'apart' });
 				writeSetting(q, { name: 'image-compare', value: 'pixel-difference' });
 				writeSetting(q, { name: 'code-font', value: 'jetbrains-mono' });
+				writeSetting(q, { name: 'code-spacing', value: 'normal' });
 				writeSetting(q, { name: 'check-releases', value: false });
 				// A newer diff delver's setting, and one this one knows with a value it does not.
 				q.run("INSERT INTO settings (name, value) VALUES ('a-later-setting', 'on')");
@@ -481,6 +482,7 @@ describe('the tables', () => {
 			agentNotes: false,
 			imageCompare: 'pixel-difference',
 			codeFont: 'jetbrains-mono',
+			codeSpacing: 'normal',
 			checkReleases: false
 		});
 		expect(read.unreadable.map((problem) => problem.table)).toEqual(['settings']);

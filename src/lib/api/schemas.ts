@@ -16,7 +16,7 @@ import { parsePullRequestAddress } from '#lib/core/github/pull-request-address.t
 import { z } from 'zod';
 import { IMAGE_FORMATS, NOT_IMAGE_KINDS } from '#lib/core/image/image-format.ts';
 import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
-import { CODE_FONTS } from '#lib/core/settings.ts';
+import { CODE_FONTS, CODE_SPACINGS } from '#lib/core/settings.ts';
 import { FILE_PAGE_LINES, FILE_QUERY_LENGTH } from '#lib/core/viewer/file-reader.ts';
 import { MAX_COMMENT_LENGTH } from '#lib/core/review/draft-comment.ts';
 import { NOTE_LABELS } from '#lib/core/review/agent-note.ts';
@@ -1038,6 +1038,7 @@ const LayoutSchema = z.enum(['unified', 'side-by-side']);
 const TestsSchema = z.enum(['with-section', 'apart']);
 const CompareModeSchema = z.enum(COMPARE_MODES);
 const CodeFontSchema = z.enum(CODE_FONTS);
+const CodeSpacingSchema = z.enum(CODE_SPACINGS);
 export const SettingsSchema = z.object({
 	colours: z.boolean(),
 	layout: LayoutSchema,
@@ -1050,6 +1051,7 @@ export const SettingsSchema = z.object({
 	agentNotes: z.boolean(),
 	imageCompare: CompareModeSchema,
 	codeFont: CodeFontSchema,
+	codeSpacing: CodeSpacingSchema,
 	checkReleases: z.boolean()
 });
 export type SettingsView = z.output<typeof SettingsSchema>;
@@ -1067,6 +1069,7 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('agent-notes'), value: z.boolean() }),
 	z.object({ name: z.literal('image-compare'), value: CompareModeSchema }),
 	z.object({ name: z.literal('code-font'), value: CodeFontSchema }),
+	z.object({ name: z.literal('code-spacing'), value: CodeSpacingSchema }),
 	z.object({ name: z.literal('check-releases'), value: z.boolean() })
 ]);
 export type SettingChangeRequest = z.output<typeof SettingChangeSchema>;
