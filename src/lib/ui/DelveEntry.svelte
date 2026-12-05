@@ -56,8 +56,8 @@
 		</span>
 	{/if}
 	<span>Last active {describeTimeAgo(diff.lastActivityAt, now)}</span>
-	<span>
-		{diff.size.files === 1 ? '1 file' : `${String(diff.size.files)} files`}
+	<span class="size">
+		<span>{diff.size.files === 1 ? '1 file' : `${String(diff.size.files)} files`}</span>
 		<DiffSize added={diff.size.added} removed={diff.size.removed} tests={diff.size.tests} />
 	</span>
 	{#if diff.binaryText !== null}
@@ -104,6 +104,13 @@
 
 	.folder {
 		overflow-wrap: anywhere;
+	}
+
+	/* Apart as in a Delve's bar, so "all tests" never reads on from "1 file". */
+	.size {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--space-8);
 	}
 
 	.progress {
