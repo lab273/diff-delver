@@ -16,6 +16,7 @@
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuChoice from '#lib/ui/MenuChoice.svelte';
 	import { VIEW_MENU } from './bar-ids.ts';
+	import { MediaQuery } from 'svelte/reactivity';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import {
 		describeSinceStart,
@@ -81,25 +82,34 @@
 		oncodespacing: (spacing: CodeSpacing) => void;
 	} = $props();
 
+	/**
+	 * Whether the window is wider than where src/app.css draws code in Iosevka, a
+	 * little tighter, when left automatic, so each Automatic choice says what it
+	 * draws now. The menu is drawn only once it is opened, in the page, which
+	 * knows the width by then.
+	 */
+	const wideWindow = new MediaQuery('(width > 60rem)', true);
+
 	/** The typefaces code can be drawn in, in the words the menu gives them. */
-	const CODE_FONT_CHOICES: readonly {
-		readonly font: CodeFont;
-		readonly words: string;
-	}[] = [
-		{ font: 'automatic', words: 'Automatic' },
+	const codeFontChoices: readonly { readonly font: CodeFont; readonly words: string }[] = $derived([
+		{
+			font: 'automatic',
+			words: wideWindow.current ? 'Automatic (JetBrains Mono)' : 'Automatic (Iosevka)'
+		},
 		{ font: 'iosevka', words: 'Iosevka' },
 		{ font: 'jetbrains-mono', words: 'JetBrains Mono' }
-	];
+	]);
 
 	/** The letter spacings code can be drawn with, in the words the menu gives them. */
-	const CODE_SPACING_CHOICES: readonly {
-		readonly spacing: CodeSpacing;
-		readonly words: string;
-	}[] = [
-		{ spacing: 'automatic', words: 'Automatic' },
-		{ spacing: 'tight', words: 'Tighter' },
-		{ spacing: 'normal', words: 'As drawn' }
-	];
+	const codeSpacingChoices: readonly { readonly spacing: CodeSpacing; readonly words: string }[] =
+		$derived([
+			{
+				spacing: 'automatic',
+				words: wideWindow.current ? 'Automatic (as drawn)' : 'Automatic (tighter)'
+			},
+			{ spacing: 'tight', words: 'Tighter' },
+			{ spacing: 'normal', words: 'As drawn' }
+		]);
 
 	const hidden = $derived(
 		describeHidden({
@@ -251,7 +261,7 @@
 		<div class="columns">
 			<div role="group" aria-label="Code typeface">
 				<p class="menu-heading muted" aria-hidden="true">Code typeface</p>
-				{#each CODE_FONT_CHOICES as choice (choice.font)}
+				{#each codeFontChoices as choice (choice.font)}
 					<MenuChoice
 						kind="radio"
 						checked={settings.codeFont === choice.font}
@@ -264,7 +274,7 @@
 			</div>
 			<div role="group" aria-label="Letter spacing in code">
 				<p class="menu-heading muted" aria-hidden="true">Letter spacing</p>
-				{#each CODE_SPACING_CHOICES as choice (choice.spacing)}
+				{#each codeSpacingChoices as choice (choice.spacing)}
 					<MenuChoice
 						kind="radio"
 						checked={settings.codeSpacing === choice.spacing}
@@ -276,9 +286,6 @@
 				{/each}
 			</div>
 		</div>
-		<p class="menu-heading muted" aria-hidden="true">
-			Automatic is Iosevka, a little tighter, on a narrow window.
-		</p>
 	</div>
 </Menu>
 
@@ -287,10 +294,6 @@
 		margin: 0;
 		padding: var(--space-4) var(--space-8) 0;
 		font-size: var(--size-small);
-	}
-
-	.code > .menu-heading:last-child {
-		padding-bottom: var(--space-4);
 	}
 
 	.columns {

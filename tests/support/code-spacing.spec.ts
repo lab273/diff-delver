@@ -112,10 +112,12 @@ test('the letter spacing chosen in View is used at every width and remembered', 
 		await page.setViewportSize(NARROW);
 		expect(await codeSpacing(page)).toBe('tight');
 
-		await choose(page, 'Automatic');
+		// The choice says what it draws at the window's width.
+		await choose(page, 'Automatic (tighter)');
 		await expect.poll(() => codeSpacing(page)).toBe('tight');
 		await page.setViewportSize(WIDE);
 		await expect.poll(() => codeSpacing(page)).toBe('normal');
+		await choose(page, 'Automatic (as drawn)');
 		await reload(page);
 		await expect(page.locator('html')).toHaveAttribute('data-code-spacing', 'automatic');
 		expect(await codeSpacing(page)).toBe('normal');

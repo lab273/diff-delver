@@ -138,10 +138,12 @@ test('the typeface chosen in View is used at every width and remembered', async 
 		await page.setViewportSize(WIDE);
 		await expect.poll(async () => (await codeFont(page)).family).toBe('JetBrains Mono');
 
-		await choose(page, 'Automatic');
+		// The choice says what it draws at the window's width.
+		await choose(page, 'Automatic (JetBrains Mono)');
 		await expect.poll(async () => (await codeFont(page)).family).toBe('JetBrains Mono');
 		await page.setViewportSize(NARROW);
 		await expect.poll(async () => (await codeFont(page)).family).toBe('Iosevka');
+		await choose(page, 'Automatic (Iosevka)');
 		await reload(page);
 		await expect(page.locator('html')).toHaveAttribute('data-code-font', 'automatic');
 	} finally {

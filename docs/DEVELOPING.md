@@ -642,7 +642,7 @@ for code JetBrains Mono and Iosevka, of which regular and bold are bundled, with
 their italics, so semibold code is drawn bold in it. Code is
 drawn in `--font-code`, never with ligatures (`font-variant-ligatures: none` wherever
 it is used). Which typeface that is is the setting `codeFont`, chosen in the View menu
-(`ViewMenu.svelte`, beside the letter spacing, so the menu fits a phone's window): left automatic, `src/app.css` makes it Iosevka on a window as
+(`ViewMenu.svelte`, beside the letter spacing, so the menu fits a phone's window, each Automatic choice naming what it draws at the window's width now, as "Automatic (Iosevka)"): left automatic, `src/app.css` makes it Iosevka on a window as
 narrow as the one where the outline is put away and JetBrains Mono on a wider one; a
 chosen one is written on the root element as `data-code-font`, by
 `src/hooks.server.ts` as a page is sent and by a Delve's page when it changes
