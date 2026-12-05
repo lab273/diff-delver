@@ -580,11 +580,18 @@
 
 	// Found closed, as when it was closed in another tab, the page takes away
 	// what would change it: the overall review's box, a reply's, a comment's
-	// Edit. Should the keyboard have been on one, it goes to the bar's notice,
-	// which says why, rather than falling to the page.
+	// Edit. Should the keyboard have been on one, it goes to the bar's first
+	// notice, "This Delve is closed" unless one that ranks above it is shown,
+	// rather than falling to the page. A new viewer found closed, as by a
+	// regroup, is left alone: the regroup puts the keyboard back itself.
 	const closed = $derived(viewer?.summary.state.kind === 'closed');
+	/** The viewer the closed check last ran for, so a new one is told from a refresh. */
+	let closedCheckedOn: Viewer | undefined;
 	$effect.pre(() => {
-		if (!closed) return;
+		const shown = viewer;
+		const replaced = shown !== closedCheckedOn;
+		closedCheckedOn = shown;
+		if (!closed || replaced) return;
 		const held = untrack(() => document.activeElement);
 		if (held === null || held === document.body) return;
 		void tick().then(() => {
