@@ -3019,9 +3019,10 @@
 	// what it reaches before any focus event says where it went.
 	// The footer's head, along the foot and always on the screen too, has the same margin at
 	// its end (`--dock-room`), so Tab from the diff to its toggle leaves the page where it is.
-	// While the keyboard is in the footer, the padding at the foot is left out, or the browser
-	// would scroll the page to its end to show what is in its body, which scrolls within
-	// itself: that is set on focus, and keys within the footer are put back by the footer.
+	// While the keyboard is in the footer, the padding at the foot is left out, or a browser
+	// might scroll the page to show what is in its body, which scrolls within itself, as
+	// Chromium did while the footer was sticky at the page's end: that is set on focus, and
+	// keys within the footer are put back by the footer, kept for a browser that still might.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);

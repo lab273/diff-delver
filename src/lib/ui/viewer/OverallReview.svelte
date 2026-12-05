@@ -190,9 +190,10 @@
 
 	/**
 	 * The keyboard moving within the footer scrolls only the footer's body.
-	 * The browser, bringing what takes it into view, would scroll the page
-	 * too, to where the footer would be were it not pinned: the page is put
-	 * back before it is drawn. So is focus coming back into the page from
+	 * A browser, bringing what takes it into view, may scroll the page too,
+	 * as Chromium did while the footer was sticky and had its place at the
+	 * page's end; fixed, it no longer does there, and this is kept for a
+	 * browser that still might: the page is put back before it is drawn. So is focus coming back into the page from
 	 * the browser's own controls, as Shift+Tab gives the footer's last
 	 * control (dd-daq.81): a scroll margin keeps the page still for the
 	 * head, but the browser cuts what it brings into view down to the
@@ -261,6 +262,8 @@
 	}
 </script>
 
+<!-- The dock's room at the foot of the page, so the end of the diff scrolls clear of it. -->
+<div class="dock-room" style:height="{height}px" aria-hidden="true"></div>
 <section
 	class="bar"
 	data-overall-review
@@ -450,13 +453,22 @@
 </section>
 
 <style>
-	/* Held at the foot of the window, across it, with nothing showing beneath it. */
+	/* Held at the foot of the window, across it, with nothing showing beneath it. Fixed, not
+	   sticky: Firefox for Android moves what is fixed to the foot with its toolbar as it hides
+	   and shows, and taps with it, but leaves what is sticky at the foot where the toolbar was
+	   (dd-daq.99). Its room in the page is kept by `.dock-room`, before it, as tall as it. */
 	.bar {
-		position: sticky;
+		position: fixed;
+		right: 0;
 		bottom: 0;
+		left: 0;
 		z-index: 3;
 		border-top: 1px solid var(--color-border);
 		background: var(--color-subtle);
+	}
+
+	.dock-room {
+		flex: none;
 	}
 
 	.head {
