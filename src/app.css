@@ -45,8 +45,6 @@
 	 */
 	--font-body: 'Inter';
 	--font-code: 'JetBrains Mono';
-	/* Italic code, as comments are: upright in Iosevka, bundled without italics. */
-	--code-italic: italic;
 
 	/* Plain: diff delver's own. */
 	--color-text: #1f2328;
@@ -125,18 +123,15 @@
 @media (max-width: 60rem) {
 	:root {
 		--font-code: 'Iosevka';
-		--code-italic: normal;
 	}
 }
 
 :root[data-code-font='iosevka'] {
 	--font-code: 'Iosevka';
-	--code-italic: normal;
 }
 
 :root[data-code-font='jetbrains-mono'] {
 	--font-code: 'JetBrains Mono';
-	--code-italic: italic;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -696,7 +691,7 @@ mark.match.current {
 	border: 0;
 }
 
-/* Code coloured by language; comments are in italics too, so they stand apart without colour, except in Iosevka (--code-italic). */
+/* Code coloured by language; comments are in italics too, so they stand apart without colour. */
 :is(.lines .code, .reader-code) .code-keyword {
 	color: var(--color-code-keyword);
 }
@@ -707,7 +702,7 @@ mark.match.current {
 
 :is(.lines .code, .reader-code) .code-comment {
 	color: var(--color-code-comment);
-	font-style: var(--code-italic);
+	font-style: italic;
 }
 
 :is(.lines .code, .reader-code) .code-function {

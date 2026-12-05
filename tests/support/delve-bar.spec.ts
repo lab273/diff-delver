@@ -213,8 +213,13 @@ async function pressThenRead(page: Page, touch: boolean): Promise<void> {
 		await page.mouse.wheel(0, 900);
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 		await expect(compact(page)).toHaveCount(0);
-		// A press elsewhere puts the menu away: on a phone below it, which reaches far down the window.
-		await pressAt(200, touch ? 650 : 500);
+		// A press elsewhere puts the menu away: below it, which on a phone reaches far down the window.
+		const menu = await page.getByRole('menu').boundingBox();
+		if (menu === null) throw new Error('The View menu is not drawn.');
+		const below = Math.max(500, menu.y + menu.height + 40);
+		const height = page.viewportSize()?.height ?? 0;
+		if (below > height - 10) throw new Error('The View menu leaves no room below it to press.');
+		await pressAt(200, below);
 		await expect(page.getByRole('menuitemradio', { name: sideBySide })).toBeHidden();
 		await settledScroll(page);
 		await page.mouse.wheel(0, 300);

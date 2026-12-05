@@ -638,8 +638,8 @@ own `<style>` holds its layout only; a look a second component needs goes in
 `src/app.css`.
 
 The fonts are bundled, imported in `src/routes/+layout.svelte`: Inter for text, and
-for code JetBrains Mono and Iosevka, of which only regular and bold are bundled, so
-semibold code is drawn bold in it and its comments upright (`--code-italic`). Code is
+for code JetBrains Mono and Iosevka, of which regular and bold are bundled, with
+their italics, so semibold code is drawn bold in it. Code is
 drawn in `--font-code`, never with ligatures (`font-variant-ligatures: none` wherever
 it is used). Which typeface that is is the setting `codeFont`, chosen in the View menu
 (`ViewMenu.svelte`): left automatic, `src/app.css` makes it Iosevka on a window as

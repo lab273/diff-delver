@@ -15,7 +15,9 @@
 	import '@fontsource/jetbrains-mono/600.css';
 	import '@fontsource/jetbrains-mono/600-italic.css';
 	import '@fontsource/iosevka/400.css';
+	import '@fontsource/iosevka/400-italic.css';
 	import '@fontsource/iosevka/700.css';
+	import '@fontsource/iosevka/700-italic.css';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { onNavigate } from '$app/navigation';
