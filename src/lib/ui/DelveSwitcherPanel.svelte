@@ -189,9 +189,16 @@
 		flex-direction: column;
 	}
 
+	/* Without a list, the words that there is none keep their height, and the dialog scrolls as a whole on a short window. */
 	.theirs {
-		min-height: 6rem;
+		flex: none;
 		overflow-y: auto;
+	}
+
+	/* A list gives way and scrolls, keeping a row or two in sight however short the window. */
+	.theirs:has(.delves) {
+		flex: 0 1 auto;
+		min-height: 6rem;
 	}
 
 	.find,
