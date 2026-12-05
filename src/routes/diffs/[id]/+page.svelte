@@ -1976,7 +1976,7 @@
 			part !== null &&
 			toggle !== null &&
 			onScreen(toggle) &&
-			part.getBoundingClientRect().top < stickyTop
+			part.getBoundingClientRect().top < stuckTop
 		) {
 			// The sticky header is already in view while reading deep in the file.
 			shown.current = at;
@@ -2220,14 +2220,18 @@
 	/** How much of the window's top the bar, the Sections row and, on a narrow window, the dock's line keep. */
 	const barsHeight = $derived(barHeight + sectionsBarHeight + (dockAtTop ? overallHeight : 0));
 	/**
-	 * How much of the window's top is covered: the bars, and under them the search when
-	 * it is open, or, on a narrow window, the dock's body when it is open, over it.
+	 * Where what sticks under the bars is held, a file's head among them: under the bars and,
+	 * when it is open, the search. The dock's body, open over the page on a narrow window,
+	 * does not move it, so opening the dock leaves the page as it is.
 	 */
-	const stickyTop = $derived(
-		barsHeight + Math.max(viewer?.search.open ? searchHeight : 0, dockAtTop ? overallBodyHeight : 0)
-	);
+	const stuckTop = $derived(barsHeight + (viewer?.search.open ? searchHeight : 0));
+	/**
+	 * How much of the window's top is covered, which what the page scrolls to is kept clear
+	 * of: what sticks there, and over it, on a narrow window, the dock's body when it is open.
+	 */
+	const stickyTop = $derived(Math.max(stuckTop, barsHeight + (dockAtTop ? overallBodyHeight : 0)));
 	/** Where the outline's reading line is: under the bar as it is full, so it stays put as the bar draws in and opens out. */
-	const readingTop = $derived(stickyTop + barFullHeight - barHeight);
+	const readingTop = $derived(stuckTop + barFullHeight - barHeight);
 	/** What had focus when the search was opened, to go back to when it closes. */
 	let searchOpenedFrom: HTMLElement | null = null;
 	/** Where the reader was before the search first moved them, to put them back. */
@@ -2375,6 +2379,12 @@
 		if (!viewer.search.open || (searchOpenedFrom === null && active?.id !== SEARCH_INPUT)) {
 			searchOpenedFrom = active instanceof HTMLElement && active !== document.body ? active : null;
 			viewer.search.open = true;
+		}
+		// On a narrow window the dock's body opens down over the page, where the search is
+		// drawn: it is put away for now, and whether it is open for the next Delve is left
+		// as it was remembered.
+		if (dockAtTop && settings.overallReviewOpen) {
+			settings = withSetting(settings, { name: 'overall-review-open', value: false });
 		}
 		await tick();
 		const input = document.getElementById(SEARCH_INPUT);
@@ -3184,7 +3194,7 @@
 		if (target.closest('.body') === null) return;
 		const header = target.closest('article.part')?.querySelector('header');
 		const pinned = header?.getBoundingClientRect();
-		if (pinned === undefined || pinned.top > stickyTop + 1) return;
+		if (pinned === undefined || pinned.top > stuckTop + 1) return;
 		const focused = target.getBoundingClientRect();
 		if (focused.bottom > pinned.top && focused.top < pinned.bottom) {
 			window.scrollBy(0, focused.top - pinned.bottom - 4);
@@ -3938,7 +3948,7 @@
 		<main
 			class="content"
 			data-frame={viewer.frame}
-			style:--sticky-top="{stickyTop}px"
+			style:--sticky-top="{stuckTop}px"
 			style:--bar-height="{barsHeight}px"
 			onfocusin={onFocusIn}
 		>

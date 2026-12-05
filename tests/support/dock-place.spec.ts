@@ -159,6 +159,44 @@ test('the dock is held under the bars at the top on a phone', async ({ page }) =
 	}
 });
 
+test('the search puts the dock away on a phone, and opening it moves nothing stuck', async ({
+	page
+}) => {
+	const { world, toggle, tapToggle } = await open(page, { width: 390, height: 844 });
+	try {
+		// Opening the dock leaves a file's stuck head and the page where they are.
+		await page.evaluate(() => {
+			window.scrollTo(0, 600);
+		});
+		const stuckHead = () =>
+			page.evaluate(() => {
+				const heads = [...document.querySelectorAll('article.part > header')];
+				const tops = heads.map((head) => Math.round(head.getBoundingClientRect().top));
+				return { tops, y: window.scrollY };
+			});
+		const before = await stuckHead();
+		await tapToggle();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await expect.poll(stuckHead).toEqual(before);
+
+		await page.keyboard.press('/');
+		const search = page.locator('#search-input');
+		await expect(search).toBeFocused();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(search).toBeVisible();
+		// Nothing is drawn over the box: what is at its middle is the box.
+		const box = await search.boundingBox();
+		if (box === null) throw new Error('The search box is not drawn.');
+		const hit = await page.evaluate(
+			({ x, y }) => document.elementFromPoint(x, y)?.id === 'search-input',
+			{ x: box.x + box.width / 2, y: box.y + box.height / 2 }
+		);
+		expect(hit).toBe(true);
+	} finally {
+		await world.close();
+	}
+});
+
 test('the dock keeps what is typed and the keyboard as the window crosses the width', async ({
 	page
 }) => {
