@@ -1176,8 +1176,8 @@ needed for a first review.
   request. Nothing else is in it.
 - **Main pane**: the section's name and summary, then its slices. Each slice has a
   tick, the file path, chips for the file's other sections, and the diff.
-- **Dock**: the draft review, the full width of the window along its foot,
-  everything the reviewer has written in the draft and finishing it (8.6). Put away
+- **Dock**: the draft review, the full width of the window along its foot (on a
+  narrow window, under the bar), everything the reviewer has written in the draft and finishing it (8.6). Put away
   it is one line: "Your review", what it holds, and **Finish review** when there
   is a draft to finish.
 - **History**: the report's timeline of revisions and reviews (6.4).
@@ -1187,7 +1187,11 @@ needed for a first review.
 
 On a narrow window the outline is put away behind **Sections**, under the bar, with
 the progress beside it, and opens over the page; Search and the menus stay in the
-bar; and the next step is in the dock. Room matters most there, so the compact bar
+bar; and the next step is in the dock, which is under them, not at the foot of the
+window, and opens down over the page. A phone's browser may hide and show its own
+toolbar at the foot of the window as the reader scrolls, and Firefox for Android
+then draws what is held at the foot away from it, with the code showing between;
+nothing at the top moves with it. Room matters most there, so the compact bar
 is one short line of title and tools, and the full bar, with the title on as many
 as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers give up the side that says least,
 so the code keeps most of the width.
@@ -1431,7 +1435,7 @@ posted again from the list yet. "Finish and copy only" posts nothing.
 
 **The draft review.** Everything the reviewer has written in the draft, and
 finishing it, is in one place: "Your draft review", pinned to the foot of a
-Delve's page, so it is at hand wherever they are in the diff. Put away, it is one
+Delve's page, or on a narrow window under its bar, so it is at hand wherever they are in the diff. Put away, it is one
 line: the overall review's first words, or that there is none, whether something
 typed there is not saved, what the draft holds ("3 comments, 1 flag and 1 reply",
 and any being written), the agent notes waiting, and "Finish your review". Open,

@@ -37,7 +37,8 @@
 		onfinished,
 		showNewer,
 		control = $bindable(),
-		height = $bindable(0)
+		height = $bindable(0),
+		bodyHeight = $bindable(0)
 	}: {
 		viewer: Viewer;
 		comments: Comments;
@@ -63,6 +64,8 @@
 		/** The list of comments' heading, which takes the keyboard when what had it is gone. */
 		control?: HTMLElement | undefined;
 		height?: number;
+		/** How tall its open body is, which on a narrow window opens down over the page. */
+		bodyHeight?: number;
 	} = $props();
 
 	const summary = $derived(viewer.summary);
@@ -104,7 +107,10 @@
 	const drawn = $derived(!navigationOnly || next !== undefined);
 
 	$effect(() => {
-		if (!drawn) height = 0;
+		if (!drawn) {
+			height = 0;
+			bodyHeight = 0;
+		}
 	});
 </script>
 
@@ -131,6 +137,7 @@
 		}}
 		{onfinish}
 		bind:height
+		bind:bodyHeight
 	>
 		{#snippet drafts()}
 			{#key summary.id}

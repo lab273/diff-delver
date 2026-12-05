@@ -65,7 +65,7 @@ for (const finishReview of [false, true]) {
 	});
 }
 
-test('search shows a match between wrapped sticky controls and the draft review', async ({
+test('search shows a match under wrapped sticky controls and the draft review', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 460 });
@@ -96,7 +96,8 @@ test('search shows a match between wrapped sticky controls and the draft review'
 		await expect(match).toContainText('unique needle');
 
 		// Keep this viewport short enough that centring against the window
-		// would put the match under the wrapped search and file header.
+		// would put the match under the wrapped search and file header. On a
+		// window this narrow the draft review is under the bars, above them.
 		await expect
 			.poll(() =>
 				match.evaluate((element) => {
@@ -111,14 +112,16 @@ test('search shows a match between wrapped sticky controls and the draft review'
 					return {
 						windowCentreIsCovered: above > innerHeight / 2,
 						matchClearsHeader: match.top >= above - 1,
-						matchClearsDraft: match.bottom <= (draft?.top ?? 0) + 1
+						matchClearsDraft: match.top >= (draft?.bottom ?? Infinity) - 1,
+						matchInWindow: match.bottom <= innerHeight + 1
 					};
 				})
 			)
 			.toEqual({
 				windowCentreIsCovered: true,
 				matchClearsHeader: true,
-				matchClearsDraft: true
+				matchClearsDraft: true,
+				matchInWindow: true
 			});
 	} finally {
 		await world.close();

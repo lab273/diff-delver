@@ -1,5 +1,6 @@
 <!--
-	The dock, "Your review", along the foot of a Delve's page (DESIGN 8.2, 8.6):
+	The dock, "Your review", along the foot of a Delve's page, or on a narrow
+	window under its bars at the top (DESIGN 8.2, 8.6):
 	everything the reviewer has said and finishing it. Put away, it is one line:
 	what it holds, when it holds something: what the draft holds in counts, the
 	first words of the overall review, whether something typed is not saved, the
@@ -58,7 +59,8 @@
 		earlier,
 		notes,
 		finishing,
-		height = $bindable(0)
+		height = $bindable(0),
+		bodyHeight = $bindable(0)
 	}: {
 		id: ReportId;
 		comments: Comments;
@@ -92,8 +94,13 @@
 		notes?: Snippet | undefined;
 		/** Finishing the review, drawn last while the footer is open. */
 		finishing?: Snippet;
-		/** How tall the bar is, so the page keeps what has the keyboard clear of it. */
+		/** How tall the bar is in the page, so the page keeps what has the keyboard clear of it. */
 		height?: number;
+		/**
+		 * How tall its open body is: on a narrow window it opens down over the page,
+		 * outside the bar's own height, and the page keeps clear of it too.
+		 */
+		bodyHeight?: number;
 	} = $props();
 
 	let toggle = $state<HTMLButtonElement>();
@@ -142,7 +149,9 @@
 		}
 		if (!expanded || input === undefined) return;
 		given = asked;
-		input.focus();
+		// Its body scrolls within itself, and the page keeps clear of it wherever it is.
+		input.focus({ preventScroll: true });
+		revealInFooter(input);
 	});
 
 	async function save(): Promise<void> {
@@ -262,7 +271,8 @@
 	}
 </script>
 
-<!-- The dock's room at the foot of the page, so the end of the diff scrolls clear of it. -->
+<!-- The dock's room at the foot of the page, so the end of the diff scrolls clear of it;
+	none on a narrow window, where it is under the bars at the top. -->
 <div class="dock-room" style:height="{height}px" aria-hidden="true"></div>
 <section
 	class="bar"
@@ -338,7 +348,13 @@
 			{/if}
 		</div>
 		<!-- Kept drawn while put away, so nothing in it, such as a post under way, is lost. -->
-		<div class="body" id="{ids}-body" hidden={!expanded || navigationOnly} data-footer-body>
+		<div
+			class="body"
+			id="{ids}-body"
+			hidden={!expanded || navigationOnly}
+			data-footer-body
+			bind:offsetHeight={bodyHeight}
+		>
 			{#if asOf !== undefined}
 				<!-- Nothing is written or finished as of a finished review. -->
 			{:else if !canReview}
@@ -483,7 +499,9 @@
 
 	/* Always on the screen, so never scrolled to: a scroll margin takes back the room the page
 	   keeps for the footer at its foot (`--dock-room`, see `setScrollPadding` in the Delve's
-	   page), and Tab from the diff to the toggle leaves the page where it is. */
+	   page), and Tab from the diff to the toggle leaves the page where it is. On a narrow
+	   window, under the bars at the top, it takes back the room kept for the bars, which
+	   counts it (`--bars-height`). */
 	.head :global(*) {
 		scroll-margin-bottom: calc(-1 * var(--dock-room));
 	}
@@ -541,6 +559,52 @@
 	@media (max-width: 60rem) {
 		.bar.navigation-only {
 			display: block;
+		}
+
+		/* On a narrow window it is under the bars at the top, held there with them by the page
+		   (dd-daq.99): Firefox for Android draws what is fixed at the window's foot away from it as
+		   its toolbar hides and shows. Its line takes its room in the page; open, its body opens
+		   down over the page from there, its foot within the window. */
+		.bar {
+			position: relative;
+			right: auto;
+			bottom: auto;
+			left: auto;
+			border-top: 0;
+			border-bottom: 1px solid var(--color-border);
+		}
+
+		.dock-room {
+			display: none;
+		}
+
+		.head :global(*) {
+			scroll-margin-top: calc(-1 * var(--bars-height));
+			scroll-margin-bottom: 0;
+		}
+
+		.body {
+			position: absolute;
+			top: 100%;
+			right: 0;
+			left: 0;
+			max-height: min(
+				calc(60vh - 2.75rem),
+				calc(100dvh - var(--dock-top, 0px) - var(--dock-head, 2.75rem) - var(--space-16))
+			);
+			border-bottom: 1px solid var(--color-border);
+			box-shadow: var(--shadow);
+		}
+
+		/* Points down to open the bar, which grows downwards, and up to put it away. */
+		.chevron {
+			margin-top: calc(-1 * var(--space-4));
+			transform: rotate(45deg);
+		}
+
+		[aria-expanded='true'] .chevron {
+			margin-top: var(--space-4);
+			transform: rotate(-135deg);
 		}
 
 		.navigation-only .head {

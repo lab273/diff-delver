@@ -1638,7 +1638,7 @@
 	 */
 	function placeOnScreen(shown: Viewer): Bookmark | undefined {
 		const top = stickyTop;
-		const bottom = window.innerHeight - overallHeight;
+		const bottom = window.innerHeight - dockFoot;
 		let element: HTMLElement | undefined;
 		let line: BookmarkLine | null = null;
 		for (const visible of document.querySelectorAll<HTMLElement>('article.part')) {
@@ -2205,13 +2205,29 @@
 	let barFullHeight = $state(0);
 	let sectionsBarHeight = $state(0);
 	let sectionsOpen = $state(false);
-	/** How much of the window's top the bar, and the search under it when it is open, keep. */
-	const barsHeight = $derived(barHeight + sectionsBarHeight);
-	const stickyTop = $derived(barsHeight + (viewer?.search.open ? searchHeight : 0));
-	/** Where the outline's reading line is: under the bar as it is full, so it stays put as the bar draws in and opens out. */
-	const readingTop = $derived(
-		barFullHeight + sectionsBarHeight + (viewer?.search.open ? searchHeight : 0)
+	/** How tall the overall review's bar is in the page: its line, and at the foot its open body too. */
+	let overallHeight = $state(0);
+	/** How tall its open body is. */
+	let overallBodyHeight = $state(0);
+	/**
+	 * Where the dock is: along the window's foot, or, on a narrow window, where the
+	 * outline is put away behind Sections, under the bars at the top (dd-daq.99).
+	 */
+	const dockBeside = new MediaQuery('(width > 60rem)', true);
+	const dockAtTop = $derived(!dockBeside.current);
+	/** The room the dock takes at the window's foot. */
+	const dockFoot = $derived(dockAtTop ? 0 : overallHeight);
+	/** How much of the window's top the bar, the Sections row and, on a narrow window, the dock's line keep. */
+	const barsHeight = $derived(barHeight + sectionsBarHeight + (dockAtTop ? overallHeight : 0));
+	/**
+	 * How much of the window's top is covered: the bars, and under them the search when
+	 * it is open, or, on a narrow window, the dock's body when it is open, over it.
+	 */
+	const stickyTop = $derived(
+		barsHeight + Math.max(viewer?.search.open ? searchHeight : 0, dockAtTop ? overallBodyHeight : 0)
 	);
+	/** Where the outline's reading line is: under the bar as it is full, so it stays put as the bar draws in and opens out. */
+	const readingTop = $derived(stickyTop + barFullHeight - barHeight);
 	/** What had focus when the search was opened, to go back to when it closes. */
 	let searchOpenedFrom: HTMLElement | null = null;
 	/** Where the reader was before the search first moved them, to put them back. */
@@ -2444,7 +2460,7 @@
 			const head = header?.getBoundingClientRect();
 			const pathMatch = match.place.kind === 'path';
 			const top = stickyTop + (pathMatch ? 0 : (head?.height ?? 0));
-			const bottom = window.innerHeight - overallHeight;
+			const bottom = window.innerHeight - dockFoot;
 			const middle = Math.max(top + box.height / 2, (top + bottom) / 2);
 			// A sticky path's place in the document is the start of its article.
 			const matchTop =
@@ -3006,11 +3022,26 @@
 		}
 	}
 
-	/** How tall the overall review's bar is. */
-	let overallHeight = $state(0);
+	let dockTopSlot = $state<HTMLElement>();
+	let dockFootSlot = $state<HTMLElement>();
+	let dockPlace = $state<HTMLElement>();
+	// One dock, moved between its two places as the window's width crosses the outline's,
+	// so nothing typed or under way in it is lost, and the keyboard reaches it in the order
+	// it is drawn: at the foot after the diff, on a narrow window after the Sections row.
+	// Effects run before the page is first drawn, so it is never seen in the wrong place.
+	$effect(() => {
+		const place = dockPlace;
+		const slot = dockAtTop ? dockTopSlot : dockFootSlot;
+		if (place === undefined || slot === undefined || place.parentElement === slot) return;
+		const focused = document.activeElement;
+		const keep = focused instanceof HTMLElement && place.contains(focused) ? focused : undefined;
+		slot.append(place);
+		keep?.focus({ preventScroll: true });
+	});
 
 	// What takes the keyboard is scrolled clear of the bar, and the search, at the top, and
-	// of the draft's footer at the foot, with 16 pixels of room above it.
+	// of the draft's footer at the foot, with 16 pixels of room above it; on a narrow window
+	// the footer is under the bars instead, and counts with them.
 	// The bars at the top are always on the screen, so what is in them is never scrolled
 	// to: a scroll margin on everything in them takes back the room kept for them
 	// (`--bars-height`), and a scroller of their own, such as a menu, gives it back.
@@ -3019,18 +3050,19 @@
 	// what it reaches before any focus event says where it went.
 	// The footer's head, along the foot and always on the screen too, has the same margin at
 	// its end (`--dock-room`), so Tab from the diff to its toggle leaves the page where it is.
-	// While the keyboard is in the footer, the padding at the foot is left out, or a browser
-	// might scroll the page to show what is in its body, which scrolls within itself, as
-	// Chromium did while the footer was sticky at the page's end: that is set on focus, and
-	// keys within the footer are put back by the footer, kept for a browser that still might.
+	// While the keyboard is in the footer, the room for its body is left out, at the foot or,
+	// on a narrow window, at the top, or a browser might scroll the page to show what is in its
+	// body, which scrolls within itself, as Chromium did while the footer was sticky at the
+	// page's end: that is set on focus, and keys within the footer are put back by the
+	// footer, kept for a browser that still might.
 	function setScrollPadding(): void {
 		const footer = document.querySelector('[data-overall-review]');
 		const inFooter = footer !== null && footer.contains(document.activeElement);
 		const root = document.documentElement.style;
-		root.scrollPaddingBottom = `${String((inFooter ? 0 : overallHeight) + 16)}px`;
-		root.scrollPaddingTop = `${String(stickyTop)}px`;
+		root.scrollPaddingBottom = `${String((inFooter ? 0 : dockFoot) + 16)}px`;
+		root.scrollPaddingTop = `${String(inFooter && dockAtTop ? barsHeight : stickyTop)}px`;
 		root.setProperty('--bars-height', `${String(stickyTop)}px`);
-		root.setProperty('--dock-room', `${String(overallHeight + 16)}px`);
+		root.setProperty('--dock-room', `${String(dockFoot + 16)}px`);
 	}
 	$effect(() => {
 		// Reads the heights, so it runs again when they change.
@@ -3882,7 +3914,7 @@
 			{reading}
 			{byFile}
 			top={barHeight}
-			bottom={overallHeight}
+			bottom={dockFoot}
 			{next}
 			bind:barHeight={sectionsBarHeight}
 			bind:sectionsOpen
@@ -3895,6 +3927,13 @@
 			}}
 			onfile={goToSectionFile}
 		/>
+		<!-- On a narrow window the dock is moved here, under the Sections row (`placeDock`). -->
+		<div
+			class="dock-top"
+			bind:this={dockTopSlot}
+			style:--dock-top="{barHeight + sectionsBarHeight}px"
+			style:--dock-head="{overallHeight}px"
+		></div>
 
 		<main
 			class="content"
@@ -4082,33 +4121,39 @@
 			{/key}
 		</main>
 	</div>
-	<DelveDock
-		{viewer}
-		{comments}
-		pullRequest={pullRequestOf(page.source)}
-		canReview={data.canReview}
-		{writable}
-		asOf={pastView?.review}
-		expanded={settings.overallReviewOpen}
-		{byFile}
-		onexpand={setOverallOpen}
-		{next}
-		onnext={nextFromDock}
-		onfinish={goToFinish}
-		onlisted={goToListed}
-		onthread={goToThread}
-		onfinished={() => void refreshReview(true)}
-		{showNewer}
-		bind:control={draftsControl}
-		bind:height={overallHeight}
-	/>
+	<!-- The dock's place along the foot, after the diff; on a narrow window it is moved under the bars. -->
+	<div class="dock-foot" bind:this={dockFootSlot}>
+		<div class="dock-place" bind:this={dockPlace}>
+			<DelveDock
+				{viewer}
+				{comments}
+				pullRequest={pullRequestOf(page.source)}
+				canReview={data.canReview}
+				{writable}
+				asOf={pastView?.review}
+				expanded={settings.overallReviewOpen}
+				{byFile}
+				onexpand={setOverallOpen}
+				{next}
+				onnext={nextFromDock}
+				onfinish={goToFinish}
+				onlisted={goToListed}
+				onthread={goToThread}
+				onfinished={() => void refreshReview(true)}
+				{showNewer}
+				bind:control={draftsControl}
+				bind:height={overallHeight}
+				bind:bodyHeight={overallBodyHeight}
+			/>
+		</div>
+	</div>
 	<div aria-live="polite">
 		{#if waitingForComment?.viewer === viewer}
-			<div class="said card" style:bottom="{overallHeight + 8}px">
+			<div class="said card" style:bottom="{dockFoot + 8}px">
 				{waitingWords(waitingForComment)}
 			</div>
 		{:else if bookmarkMessage !== ''}
-			<div class="said card" style:bottom="{overallHeight + 8}px">
+			<div class="said card" style:bottom="{dockFoot + 8}px">
 				<span>{bookmarkMessage}</span>
 				<button type="button" class="small quiet" onclick={() => (bookmarkMessage = '')}>
 					Put away
@@ -4174,6 +4219,14 @@
 		grid-area: top;
 	}
 
+	/* Neither place ever hides the dock, which would take the keyboard from it as the window
+	   crosses the width, before the page moves it to the other. */
+	.dock-foot,
+	.dock-place,
+	.dock-top {
+		display: contents;
+	}
+
 	.content {
 		grid-area: content;
 		box-sizing: border-box;
@@ -4185,8 +4238,17 @@
 	@media (max-width: 60rem) {
 		.viewer {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas: 'top' 'outline' 'content';
-			grid-template-rows: auto auto 1fr;
+			grid-template-areas: 'top' 'outline' 'dock' 'content';
+			grid-template-rows: auto auto auto 1fr;
+		}
+
+		/* Held under the bar and the Sections row as the reader scrolls (dd-daq.99). */
+		.dock-top {
+			display: block;
+			grid-area: dock;
+			position: sticky;
+			top: var(--dock-top);
+			z-index: 3;
 		}
 
 		.content {

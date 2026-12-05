@@ -1,89 +1,194 @@
 /**
- * The dock, "Your review", is held at the foot of the window with `position:
- * fixed` (dd-daq.99): Firefox for Android moves what is fixed to the foot with
- * its toolbar, and taps with it, but left the dock sticky at the foot where the
- * toolbar had been. That toolbar cannot be played here, in Chromium; what can
- * be checked is that the dock sits and works as it did when it was sticky: at
- * the window's foot, across it, with the end of the diff scrolling clear above
- * it, and a tap on its toggle opening and putting it away.
+ * Where the dock, "Your review", is held (dd-daq.99). On a wide window it is at
+ * the foot of the window with `position: fixed`, across it, with the end of the
+ * diff scrolling clear above it. On a narrow window, where the outline is put
+ * away behind Sections, it is under the bars at the top instead: Firefox for
+ * Android draws what is fixed at the window's foot away from it as its toolbar
+ * hides and shows, and leaves what is at the top where it is. That toolbar
+ * cannot be played here, in Chromium; what can be checked is that the dock sits
+ * where it should and works there: a tap on its toggle opens it and puts it
+ * away, and, at the top, it opens down over the page and keeps no room at the
+ * page's end.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from './journey-world.ts';
 
-const sizes = [
-	{ name: 'a phone', width: 390, height: 844 },
-	{ name: 'a desktop', width: 1280, height: 800 }
-];
-
-async function dockBox(page: Page) {
-	const box = await page.locator('[data-overall-review]').boundingBox();
-	if (box === null) throw new Error('The dock is not drawn.');
+async function boxOf(page: Page, selector: string) {
+	const box = await page.locator(selector).boundingBox();
+	if (box === null) throw new Error(`${selector} is not drawn.`);
 	return box;
 }
 
-for (const size of sizes) {
-	test(`the dock is held at the foot of the window on ${size.name}`, async ({ page }) => {
-		await page.setViewportSize({ width: size.width, height: size.height });
-		const world = await makeJourneyWorld();
-		try {
-			const repo = await world.repository('shop');
-			await page.goto((await world.command([], repo)).address);
-			await expect(page.locator('html[data-ready]')).toHaveCount(1);
-			const toggle = page.getByRole('button', { name: 'Your review', exact: true });
-			await expect(toggle).toBeVisible();
+const dockBox = (page: Page) => boxOf(page, '[data-overall-review]');
 
-			const width = await page.evaluate(() => document.documentElement.clientWidth);
-			const atFoot = async (): Promise<void> => {
-				await expect
-					.poll(async () => {
-						const box = await dockBox(page);
-						return { left: box.x, width: box.width, bottom: box.y + box.height };
-					})
-					.toEqual({ left: 0, width, bottom: size.height });
-			};
-			await atFoot();
+async function open(page: Page, size: { width: number; height: number }) {
+	await page.setViewportSize(size);
+	const world = await makeJourneyWorld();
+	const repo = await world.repository('shop');
+	await page.goto((await world.command([], repo)).address);
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	const toggle = page.getByRole('button', { name: 'Your review', exact: true });
+	await expect(toggle).toBeVisible();
+	const width = await page.evaluate(() => document.documentElement.clientWidth);
+	// A tap on the toggle, where it is drawn.
+	const tapToggle = async (): Promise<void> => {
+		const box = await toggle.boundingBox();
+		if (box === null) throw new Error('The toggle is not drawn.');
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+	};
+	const toEnd = () =>
+		page.evaluate(() => {
+			window.scrollTo(0, document.documentElement.scrollHeight);
+		});
+	return { world, toggle, width, tapToggle, toEnd };
+}
 
-			// The end of the diff scrolls clear above the dock.
-			await page.evaluate(() => {
-				window.scrollTo(0, document.documentElement.scrollHeight);
-			});
-			await atFoot();
-			const dock = await dockBox(page);
-			const content = await page.locator('main.content').boundingBox();
-			const lastLine = await page.locator('main.content tr').last().boundingBox();
-			expect(content).not.toBeNull();
-			expect(lastLine).not.toBeNull();
-			expect((content?.y ?? 0) + (content?.height ?? 0)).toBeLessThanOrEqual(dock.y + 0.5);
-			expect((lastLine?.y ?? 0) + (lastLine?.height ?? 0)).toBeLessThanOrEqual(dock.y + 0.5);
-
-			// A tap on the toggle, where it is drawn, opens the dock and puts it away again.
-			const tapToggle = async (): Promise<void> => {
-				const box = await toggle.boundingBox();
-				if (box === null) throw new Error('The toggle is not drawn.');
-				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-			};
-			await tapToggle();
-			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-			await atFoot();
-
-			// Open, the dock is at its tallest, and the end of the diff still scrolls clear above it.
-			await page.evaluate(() => {
-				window.scrollTo(0, document.documentElement.scrollHeight);
-			});
+test('the dock is held at the foot of the window on a desktop', async ({ page }) => {
+	const size = { width: 1280, height: 800 };
+	const { world, toggle, width, tapToggle, toEnd } = await open(page, size);
+	try {
+		const atFoot = async (): Promise<void> => {
 			await expect
 				.poll(async () => {
-					const open = await dockBox(page);
-					const line = await page.locator('main.content tr').last().boundingBox();
-					return (line?.y ?? Infinity) + (line?.height ?? 0) <= open.y + 0.5;
+					const box = await dockBox(page);
+					return { left: box.x, width: box.width, bottom: box.y + box.height };
 				})
-				.toBe(true);
-			await atFoot();
+				.toEqual({ left: 0, width, bottom: size.height });
+		};
+		await atFoot();
 
-			await tapToggle();
-			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-			await atFoot();
-		} finally {
-			await world.close();
-		}
-	});
-}
+		// The end of the diff scrolls clear above the dock.
+		await toEnd();
+		await atFoot();
+		const dock = await dockBox(page);
+		const content = await boxOf(page, 'main.content');
+		const lastLine = await page.locator('main.content tr').last().boundingBox();
+		expect(lastLine).not.toBeNull();
+		expect(content.y + content.height).toBeLessThanOrEqual(dock.y + 0.5);
+		expect((lastLine?.y ?? 0) + (lastLine?.height ?? 0)).toBeLessThanOrEqual(dock.y + 0.5);
+
+		// A tap on the toggle opens the dock and puts it away again.
+		await tapToggle();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await atFoot();
+
+		// Open, the dock is at its tallest, and the end of the diff still scrolls clear above it.
+		await toEnd();
+		await expect
+			.poll(async () => {
+				const opened = await dockBox(page);
+				const line = await page.locator('main.content tr').last().boundingBox();
+				return (line?.y ?? Infinity) + (line?.height ?? 0) <= opened.y + 0.5;
+			})
+			.toBe(true);
+		await atFoot();
+
+		await tapToggle();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await atFoot();
+	} finally {
+		await world.close();
+	}
+});
+
+test('the dock is held under the bars at the top on a phone', async ({ page }) => {
+	const size = { width: 390, height: 844 };
+	const { world, toggle, width, tapToggle, toEnd } = await open(page, size);
+	try {
+		// Its line is just under the Sections row, across the window.
+		const underBars = async (): Promise<void> => {
+			await expect
+				.poll(async () => {
+					const sections = await boxOf(page, '[data-sections-bar]');
+					const box = await dockBox(page);
+					return {
+						left: box.x,
+						width: box.width,
+						top: Math.round(box.y - (sections.y + sections.height))
+					};
+				})
+				.toEqual({ left: 0, width, top: 0 });
+		};
+		await underBars();
+
+		// The end of the diff reaches the window's foot, with nothing kept there for the dock,
+		// and the dock is still under the bars.
+		await toEnd();
+		await underBars();
+		const content = await boxOf(page, 'main.content');
+		const lastLine = await page.locator('main.content tr').last().boundingBox();
+		expect(lastLine).not.toBeNull();
+		expect(Math.abs(content.y + content.height - size.height)).toBeLessThanOrEqual(0.5);
+		expect((lastLine?.y ?? Infinity) + (lastLine?.height ?? 0)).toBeLessThanOrEqual(
+			size.height + 0.5
+		);
+		expect(
+			await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingBottom)
+		).toBe('16px');
+
+		// A tap on the toggle opens the dock down over the page, its foot within the window,
+		// and leaves its line where it was.
+		await tapToggle();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await underBars();
+		const line = await dockBox(page);
+		const body = await boxOf(page, '[data-footer-body]');
+		// Its own edge over the line's, so one edge is drawn between them.
+		expect(Math.abs(body.y - (line.y + line.height))).toBeLessThanOrEqual(1);
+		expect(body.x).toBe(0);
+		expect(body.width).toBe(width);
+		expect(body.height).toBeGreaterThan(0);
+		expect(body.y + body.height).toBeLessThanOrEqual(size.height);
+		// Over the page, which does not move: the end of the diff is still at the window's foot.
+		const after = await boxOf(page, 'main.content');
+		expect(Math.abs(after.y + after.height - size.height)).toBeLessThanOrEqual(0.5);
+		// What is drawn there is the dock's, so a tap in it lands in it.
+		const hit = await page.evaluate(
+			({ x, y }) =>
+				document.elementFromPoint(x, y)?.closest('[data-footer-body]') !== null &&
+				document.elementFromPoint(x, y) !== null,
+			{ x: body.x + body.width / 2, y: body.y + body.height / 2 }
+		);
+		expect(hit).toBe(true);
+
+		await tapToggle();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await underBars();
+	} finally {
+		await world.close();
+	}
+});
+
+test('the dock keeps what is typed and the keyboard as the window crosses the width', async ({
+	page
+}) => {
+	const { world } = await open(page, { width: 1280, height: 800 });
+	try {
+		await page.keyboard.press('v');
+		const box = page.getByRole('textbox', { name: /^Your overall review/ });
+		await expect(box).toBeFocused();
+		await page.keyboard.type('Words not saved yet');
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect
+			.poll(async () => {
+				const sections = await boxOf(page, '[data-sections-bar]');
+				return Math.round((await dockBox(page)).y - (sections.y + sections.height));
+			})
+			.toBe(0);
+		await expect(box).toBeFocused();
+		await expect(box).toHaveValue('Words not saved yet');
+
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await expect
+			.poll(async () => {
+				const dock = await dockBox(page);
+				return dock.y + dock.height;
+			})
+			.toBe(800);
+		await expect(box).toBeFocused();
+		await expect(box).toHaveValue('Words not saved yet');
+	} finally {
+		await world.close();
+	}
+});
