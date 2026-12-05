@@ -355,6 +355,47 @@ test('Tab from the last line of the diff into the dock, and through it, never sc
 	}
 });
 
+// Tab past the dock's last control goes to the browser's own controls, here to nothing, and
+// Shift+Tab back gives the keyboard to that control again, put away or open (dd-daq.81).
+for (const open of [false, true]) {
+	test(`Shift+Tab back in from past the end, the dock ${open ? 'open' : 'put away'}, never scrolls the page`, async ({
+		page
+	}) => {
+		const world = await makeJourneyWorld();
+		try {
+			await openLongDelve(page, world);
+			const dock = page.locator('[data-overall-review]');
+			let last = page.getByRole('button', { name: 'Your review', exact: true });
+			if (open) {
+				await last.click();
+				// Something to finish, so the last control is at the foot of the dock's body.
+				await page.getByRole('textbox', { name: /^Your overall review/ }).fill('Reads well.');
+				last = dock.getByRole('button', { name: 'Show what will be copied' });
+			}
+			await expect(last).toBeVisible();
+			await page.evaluate(() => {
+				window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) / 2);
+			});
+			const scrolled = await settledScroll(page);
+			expect(scrolled).toBeGreaterThan(300);
+			await last.evaluate((control) => {
+				if (control instanceof HTMLElement) control.focus({ preventScroll: true });
+			});
+			await page.keyboard.press('Tab');
+			await expect
+				.poll(() => page.evaluate(() => document.activeElement === document.body))
+				.toBe(true);
+			expect(await settledScroll(page), 'after Tab past the end').toBe(scrolled);
+
+			await page.keyboard.press('Shift+Tab');
+			await expect(last).toBeFocused();
+			expect(await settledScroll(page), 'after Shift+Tab back in').toBe(scrolled);
+		} finally {
+			await world.close();
+		}
+	});
+}
+
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
 

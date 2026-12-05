@@ -192,12 +192,17 @@
 	 * The keyboard moving within the footer scrolls only the footer's body.
 	 * The browser, bringing what takes it into view, would scroll the page
 	 * too, to where the footer would be were it not pinned: the page is put
-	 * back before it is drawn.
+	 * back before it is drawn. So is focus coming back into the page from
+	 * the browser's own controls, as Shift+Tab gives the footer's last
+	 * control (dd-daq.81): a scroll margin keeps the page still for the
+	 * head, but the browser cuts what it brings into view down to the
+	 * body's scrolling box first.
 	 */
 	function keepPage(event: FocusEvent): void {
 		const target = event.target;
-		const page = pageBeforeKey;
+		const page = pageBeforeKey ?? (event.relatedTarget === null ? pageBeforeEntry : undefined);
 		pageBeforeKey = undefined;
+		pageBeforeEntry = undefined;
 		if (!(target instanceof Element) || page === undefined) return;
 		const putBack = (): void => {
 			if (window.scrollY === page.y || !target.isConnected) return;
@@ -210,6 +215,38 @@
 
 	/** Where the page was scrolled when a key was last pressed in the footer, as Tab is. */
 	let pageBeforeKey: { x: number; y: number } | undefined;
+
+	/**
+	 * Where the page was scrolled when focus may next come into it from
+	 * nothing: as the window takes the focus back from the browser's own
+	 * controls, or as Tab is pressed with nothing focused. The browser
+	 * scrolls to what focus reaches before saying where it went, so it is
+	 * kept from before. The next focus takes it, and any scroll forgets it,
+	 * so a later click is never put back to it.
+	 */
+	let pageBeforeEntry: { x: number; y: number } | undefined;
+	$effect(() => {
+		const keep = (): void => {
+			pageBeforeEntry = { x: window.scrollX, y: window.scrollY };
+		};
+		const keepForTab = (event: KeyboardEvent): void => {
+			const focused = document.activeElement;
+			if (event.key === 'Tab' && (focused === null || focused === document.body)) keep();
+		};
+		const forget = (): void => {
+			pageBeforeEntry = undefined;
+		};
+		window.addEventListener('focus', keep);
+		window.addEventListener('keydown', keepForTab, true);
+		window.addEventListener('scroll', forget, { passive: true });
+		document.addEventListener('focusin', forget);
+		return () => {
+			window.removeEventListener('focus', keep);
+			window.removeEventListener('keydown', keepForTab, true);
+			window.removeEventListener('scroll', forget);
+			document.removeEventListener('focusin', forget);
+		};
+	});
 
 	function onKey(event: KeyboardEvent): void {
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
