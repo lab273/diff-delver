@@ -21,6 +21,12 @@ test.describe('J28 Marking as they read', () => {
 		await journey.expectFocused(nameOf('tools/workflow.yml'));
 		for (let n = 0; n < 3; n += 1) await journey.press('k');
 		await journey.expectFocused(nameOf('src/pairs.ts'));
+		// On a line of the file, as a reader is: r marks the file the line is in.
+		await journey.tabTo(
+			journey
+				.within(journey.byRole('article', { name: 'src/pairs.ts' }))
+				.byRole('button', { name: 'Comment on, flag or ask about line 2, before', exact: true })
+		);
 
 		// Reading on with the keyboard, the reviewer marks each file with r as they
 		// finish it, even while diff delver is slow to answer. Opening the shortcuts
