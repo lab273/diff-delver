@@ -61,8 +61,26 @@
 		margin-block: var(--space-4);
 	}
 
+	/* Code among the words is set apart by more than its typeface, which reads close to them. */
+	.agent-prose :global(code) {
+		padding: 0 var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-small);
+		background: var(--color-subtle);
+	}
+
 	.agent-prose :global(pre) {
 		overflow-x: auto;
+		padding: var(--space-4) var(--space-8);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-small);
+		background: var(--color-subtle);
+	}
+
+	.agent-prose :global(pre code) {
+		padding: 0;
+		border: none;
+		background: none;
 	}
 
 	.agent-prose :global(blockquote) {
