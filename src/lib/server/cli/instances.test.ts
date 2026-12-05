@@ -171,7 +171,8 @@ describe('diff-delver instances', () => {
 			/^Removed listed-running: stopped its diff delver and deleted its data, about [\d.,]+ (KB|MB)\.$/
 		);
 		expect(said[1]).toMatch(/^Removed gone: deleted its data, about [\d.]+ KB\.$/);
-		expect(processExists(lock.lock.pid)).toBe(false);
+		// Its process may still be ending, or not yet reaped, a moment after it let its lockfile go.
+		await expect.poll(() => processExists(lock.lock.pid), { timeout: 5_000 }).toBe(false);
 		expect((await readdir(instances)).sort()).toEqual(['a-link', 'no-record', 'stopped']);
 		expect(await exists(join(outside, 'keep.txt'))).toBe(true);
 	});
