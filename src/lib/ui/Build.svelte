@@ -18,6 +18,7 @@
 	import type { BuildWords } from '#lib/core/build-identity.ts';
 	import { tailnetBarWords } from '#lib/core/tailscale/tailnet-state.ts';
 	import { newerReleaseWords } from '#lib/core/releases/newer-release.ts';
+	import { NEWER_RELEASE_WORDS } from './page-ids.ts';
 	import { releaseNotice } from './release-notice.svelte.ts';
 	import { tailnetWatch } from './tailnet-watch.svelte.ts';
 
@@ -42,6 +43,7 @@
 				{onTailnet.words}
 			</button>{/if}{#if release.shown !== undefined}{onTailnet === undefined ? '' : ' · '}<button
 				type="button"
+				id={bar === 'app' ? NEWER_RELEASE_WORDS : undefined}
 				class="release quiet"
 				aria-haspopup="dialog"
 				onclick={() => (release.dialogOpen = true)}

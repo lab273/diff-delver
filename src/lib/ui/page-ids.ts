@@ -4,3 +4,5 @@
 export const YOUR_DELVES_LINK = 'your-delves-link';
 /** The list of Delves' offer to check for new releases again, while asking is off. */
 export const CHECK_RELEASES_OFFER = 'check-releases-offer';
+/** The words beside the build that say a newer release is out, in the header (`Build.svelte`). */
+export const NEWER_RELEASE_WORDS = 'newer-release-words';

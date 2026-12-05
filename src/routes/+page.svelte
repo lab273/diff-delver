@@ -17,9 +17,11 @@
 	import Notice from '#lib/ui/Notice.svelte';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
-	import { CHECK_RELEASES_OFFER } from '#lib/ui/page-ids.ts';
+	import { CHECK_RELEASES_OFFER, NEWER_RELEASE_WORDS, YOUR_DELVES_LINK } from '#lib/ui/page-ids.ts';
+	import { handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { releaseNotice } from '#lib/ui/release-notice.svelte.ts';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
+	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -30,6 +32,16 @@
 	let problem = $state('');
 	const tailnet = tailnetWatch();
 	const release = releaseNotice();
+
+	/** Turns checking on again; the offer goes, so the keyboard goes to the words that come back, or to Your Delves. */
+	async function checkAgain(): Promise<void> {
+		await release.setChecking(true);
+		if (!release.read.checking) return;
+		await tick();
+		handFocusTo(
+			document.getElementById(NEWER_RELEASE_WORDS) ?? document.getElementById(YOUR_DELVES_LINK)
+		);
+	}
 
 	function nameOf(diff: ListedDiff): string {
 		return diff.kind === 'diff' ? `${diff.title} in ${diff.repository}` : 'this damaged entry';
@@ -115,7 +127,7 @@
 				id={CHECK_RELEASES_OFFER}
 				type="button"
 				class="quiet"
-				onclick={() => void release.setChecking(true)}
+				onclick={() => void checkAgain()}
 			>
 				Check once a day
 			</button>

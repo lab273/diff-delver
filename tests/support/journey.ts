@@ -81,7 +81,8 @@ import {
 	JOURNEY_TIME,
 	makeJourneyWorld,
 	type JourneyRepositoryName,
-	type JourneyWorld
+	type JourneyWorld,
+	type JourneyWorldOptions
 } from './journey-world.ts';
 
 export { expect };
@@ -1652,11 +1653,15 @@ function deviceOptions(testInfo: TestInfo): BrowserContextOptions {
 	};
 }
 
-export const test = base.extend<{ journey: Journey }>({
-	journey: async ({ page }, use, testInfo) => {
+export const test = base.extend<{ journey: Journey; journeyWorld: JourneyWorldOptions }>({
+	/** What a journey changes of its world, by `useNewerRelease`; by default nothing. */
+	journeyWorld: [{}, { option: true }],
+	journey: async ({ page, journeyWorld }, use, testInfo) => {
 		// A daemon of the journey's own, with its own data folder, clock and ids.
-		const world = await makeJourneyWorld();
+		const world = await makeJourneyWorld(journeyWorld);
 		try {
+			// A release asks for the newest one before the journey begins, so its first page knows.
+			if (journeyWorld.release !== undefined) await world.releaseLooksAgain();
 			const running = await startJourney(
 				page,
 				testInfo,
@@ -1671,6 +1676,15 @@ export const test = base.extend<{ journey: Journey }>({
 		}
 	}
 });
+
+/**
+ * The journey's daemon is release `running`, and the stand-in GitHub names
+ * `newest` as the newest release (`release-stand-in.ts`), which the daemon
+ * has asked for before the journey begins.
+ */
+export function useNewerRelease(running: string, newest: string): void {
+	test.use({ journeyWorld: { release: { running, newest } } });
+}
 
 /** The narrowest phone width the layout is designed for, with a touch pointer. */
 export function usePhoneViewport(): void {

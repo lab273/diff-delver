@@ -934,7 +934,8 @@ export interface JourneyWorld {
 	tailnetLooksAgain(): Promise<void>;
 	/**
 	 * Has the daemon ask the stand-in for the newest release now, when it is a
-	 * release and it is due, and waits until it has: for a test, never a journey.
+	 * release and it is due, and waits until it has: before a journey begins
+	 * (`useNewerRelease`), or in a test.
 	 */
 	releaseLooksAgain(): Promise<void>;
 	/** Stops the daemon and removes the journey's folder. */
@@ -945,8 +946,9 @@ export interface JourneyWorld {
 export interface JourneyWorldOptions {
 	/**
 	 * The daemon is this release, and the stand-in GitHub names `newest` as the
-	 * newest release (`release-stand-in.ts`): for a test of what the pages say
-	 * of a newer release, never a journey, whose build is no release.
+	 * newest release (`release-stand-in.ts`): for what the pages say of a newer
+	 * release, in J30 (`useNewerRelease`) and its spec; any other journey's
+	 * build is no release.
 	 */
 	readonly release?: { readonly running: string; readonly newest: string };
 }

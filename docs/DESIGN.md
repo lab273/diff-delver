@@ -1759,6 +1759,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J27 | Opening files | open changed and unchanged files by name, see a changed file before its change and go from its margin to the change, and search the whole repository and open a line found there |
 | J28 | Marking as they read | mark each file reviewed with `r` as they finish it, and move on or go back while diff delver is slow to answer, with nothing marked where they did not mean |
 | J29 | A long title | see a long title cut short in the full bar, which draws in to one line as they scroll down or move to the next file and opens out as they scroll up or open the panel of other Delves |
+| J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the

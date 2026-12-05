@@ -1,10 +1,9 @@
 /**
  * What the pages and the command say when a newer release of diff delver is
- * out (DESIGN 2, "Upgrades"), which no journey shows, since a journey's build
- * is no release and never asks: the daemon here is release 0.2.0, and the
- * stand-in GitHub names 0.3.0 (`release-stand-in.ts`). The words beside the
- * build and the Delve's More menu open one dialog with the command that
- * upgrades; on a phone the list's header keeps the words and the More menu
+ * out (DESIGN 2, "Upgrades"), beyond what J30 shows: the daemon here is
+ * release 0.2.0, and the stand-in GitHub names 0.3.0 (`release-stand-in.ts`).
+ * The words beside the build and the Delve's More menu open one dialog with
+ * the command that upgrades; on a phone the list's header keeps the words and the More menu
  * still has them; and the switch in the dialog stops the asking, which the
  * list of Delves offers to turn on again. Turned off from the words that go
  * with it, the keyboard is handed to a control that stays; and on a phone the
@@ -127,7 +126,7 @@ test('turning checking off keeps the keyboard on the page once the words that op
 
 		// On any other page, the header's link to Your Delves takes it.
 		await offer.press('Enter');
-		await expect(header).toBeVisible();
+		await expect(header).toBeFocused();
 		await page.goto(new URL('/storage', page.url()).href);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await header.focus();
