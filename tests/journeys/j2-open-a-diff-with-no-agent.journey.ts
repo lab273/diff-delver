@@ -7,7 +7,7 @@ import { expect, test } from '../support/journey.ts';
 // file made executable shown and ticked, odd characters shown for what they
 // are, a binary file and a large one, the lockfile ignored with its reason,
 // and the by-file view with every file once. Reading code, coloured, side by
-// side and with white space hidden, is J16.
+// side and with white space hidden, is J16; searching it, J26.
 test.describe('J2 Open a diff with no agent', () => {
 	test('the command opens the branch, offers a choice, or says there is nothing new', async ({
 		journey

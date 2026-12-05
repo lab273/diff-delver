@@ -73,8 +73,8 @@ On the page you can:
 - **See every key** with `?`. Everything works from the keyboard.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j16-reading-and-finding.09.a-search-across-the-diff.dark.png">
-  <img src="tests/journeys/screenshots/j16-reading-and-finding.09.a-search-across-the-diff.light.png" alt="Searching the diff for a word: the page says how many matches there are and in how many files, and the progress bar shows 12 of 40 reviewed" width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j26-searching-the-diff.01.a-search-across-the-diff.dark.png">
+  <img src="tests/journeys/screenshots/j26-searching-the-diff.01.a-search-across-the-diff.light.png" alt="Searching the diff for a word: the page says how many matches there are and in how many files, and the progress bar shows 12 of 40 reviewed" width="800">
 </picture>
 
 The examples below write `diff-delver` for short. Use the `npx` command above in its
