@@ -1367,7 +1367,6 @@ function currentAsSeen(
 	});
 }
 
-/** The assignment state and reviewed marks of a revision, checked against its diff. */
 /** A change to a revision's assignment state or marks, for `#changeState`. */
 type StateChange<T> = (
 	q: Queries,
@@ -1377,6 +1376,7 @@ type StateChange<T> = (
 	marks: ReviewedMarks
 ) => Result<{ result: T; state: AssignmentState; marks: ReviewedMarks }, ReportError>;
 
+/** The assignment state and reviewed marks of a revision, checked against its diff. */
 function stateOf(
 	q: Queries,
 	revision: Revision,
