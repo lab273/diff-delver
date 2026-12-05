@@ -536,8 +536,14 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 		case 'version':
 			terminal.print(versionLine(codeVersion(), buildIdentity().commit));
 			return 0;
-		case 'upgrade':
-			return upgrade(entry, codeVersion(), terminal);
+		case 'upgrade': {
+			const found = await whereOf(invocation, cwd);
+			if (!found.ok) {
+				terminal.printError(found.error);
+				return 1;
+			}
+			return upgrade(entry, codeVersion(), found.value.dataDirectory, terminal);
+		}
 		case 'instances':
 		case 'remove-instances':
 			return instancesCommand(command.kind === 'remove-instances' ? command.names : undefined);

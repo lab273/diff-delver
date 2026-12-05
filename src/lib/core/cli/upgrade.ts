@@ -13,6 +13,7 @@
 import { RELEASE_ADDRESS } from '../agent-setup/agent-server.ts';
 import { copyFolderOf } from '../instance-list.ts';
 import { parseAbsolutePath } from '../absolute-path.tiny.ts';
+import type { ProcessId } from '../process-id.tiny.ts';
 import type { ReleaseVersion } from '../release-version.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 
@@ -29,8 +30,8 @@ export const FETCH_NEWEST_ARGUMENTS: readonly string[] = ['--yes', RELEASE_ADDRE
 export type CopyKind =
 	/** A copy npx keeps: `folder` is its own `<cache>/_npx/<hash>`, which holds nothing else of ours. */
 	| { readonly kind: 'npx'; readonly folder: string }
-	/** Under npx's cache, but not in the form npx keeps this package in. */
-	| { readonly kind: 'npx-unclear'; readonly path: string }
+	/** Under npx's cache, but not in the form npx keeps this package in: `npx` is that cache's `_npx` folder. */
+	| { readonly kind: 'npx-unclear'; readonly path: string; readonly npx: string }
 	/** A copy `pnpm dlx` keeps, in `folder`. */
 	| { readonly kind: 'pnpm-dlx'; readonly folder: string }
 	/** Installed with `npm install --global`, in `folder`. */
@@ -50,7 +51,14 @@ const NPM_GLOBAL = /^(\/.*\/lib\/node_modules\/diff-delver)\/bin\/diff-delver\.j
 export function copyKindOf(realEntry: string): CopyKind {
 	const npx = NPX_COPY.exec(realEntry)?.[1];
 	if (npx !== undefined) return { kind: 'npx', folder: npx };
-	if (realEntry.includes('/_npx/')) return { kind: 'npx-unclear', path: realEntry };
+	const unclear = realEntry.indexOf('/_npx/');
+	if (unclear !== -1) {
+		return {
+			kind: 'npx-unclear',
+			path: realEntry,
+			npx: realEntry.slice(0, unclear + '/_npx'.length)
+		};
+	}
 	const dlx = PNPM_DLX.exec(realEntry)?.[1];
 	if (dlx !== undefined) return { kind: 'pnpm-dlx', folder: dlx };
 	const global = NPM_GLOBAL.exec(realEntry)?.[1];
@@ -64,7 +72,7 @@ export function describeNotUpgraded(copy: Exclude<CopyKind, { kind: 'npx' }>): R
 	switch (copy.kind) {
 		case 'npx-unclear':
 			return reviewerMessage(
-				`This copy of diff delver runs from ${copy.path}, which is not plainly a copy npx keeps of diff delver, so diff-delver upgrade removed nothing. To move to the newest release, delete npx's copies with rm -rf ~/.npm/_npx, then run ${RUN_COMMAND} again.`
+				`This copy of diff delver runs from ${copy.path}, which is not plainly a copy npx keeps of diff delver, so diff-delver upgrade removed nothing. To move to the newest release, delete npx's copies with rm -rf ${copy.npx}, then run ${RUN_COMMAND} again.`
 			);
 		case 'pnpm-dlx':
 			return reviewerMessage(
@@ -85,6 +93,32 @@ export function describeNotUpgraded(copy: Exclude<CopyKind, { kind: 'npx' }>): R
 export function describeNotPlainlyNpx(folder: string, why: string): ReviewerMessage {
 	return reviewerMessage(
 		`diff delver did not remove ${folder}: it looks like the copy npx keeps, but ${why}. Nothing was changed. To move to the newest release, delete that folder yourself if it is npx's, then run ${RUN_COMMAND} again.`
+	);
+}
+
+/**
+ * Why npx's copy was left alone when npx installed it from another address
+ * than the release's, such as a pinned release or a fork's: upgrading it would
+ * download something else.
+ */
+export function describeOtherAddress(folder: string, packages: readonly string[]): ReviewerMessage {
+	return reviewerMessage(
+		`diff delver did not remove ${folder}: npx installed this copy from ${packages.length === 0 ? 'no address it recorded' : packages.join(', ')}, not ${RELEASE_ADDRESS}, so diff-delver upgrade changed nothing. To move to the newest release, run ${RUN_COMMAND}.`
+	);
+}
+
+/**
+ * What `upgrade` says when it stopped the daemon that was running from npx's
+ * copy, before removing the copy from under it.
+ */
+export const STOPPED_DAEMON = reviewerMessage(
+	'Stopped diff delver, which was running from that copy; the next diff-delver command starts the newest release.'
+);
+
+/** What `upgrade` says when the daemon running from npx's copy would not stop, so nothing was removed. */
+export function describeDaemonWouldNotStop(folder: string, pid: ProcessId): ReviewerMessage {
+	return reviewerMessage(
+		`diff delver is running from ${folder} and did not stop when asked, so diff-delver upgrade removed nothing. End its process, number ${String(pid)}, then run ${UPGRADE_COMMAND} again.`
 	);
 }
 

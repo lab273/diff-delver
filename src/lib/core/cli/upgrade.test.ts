@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseReleaseVersion, type ReleaseVersion } from '../release-version.tiny.ts';
-import { copyKindOf, describeUpgraded, UPGRADE_COMMAND } from './upgrade.ts';
+import { copyKindOf, describeNotUpgraded, describeUpgraded, UPGRADE_COMMAND } from './upgrade.ts';
 
 function release(text: string): ReleaseVersion {
 	const parsed = parseReleaseVersion(text);
@@ -23,8 +23,23 @@ describe('which kind of copy is running', () => {
 			'/home/someone/.npm/_npx/8441/node_modules/diff-delver/bin/diff-delver.js',
 			'/home/someone/.npm/_npx/../node_modules/diff-delver/bin/diff-delver.js'
 		]) {
-			expect(copyKindOf(path)).toEqual({ kind: 'npx-unclear', path });
+			expect(copyKindOf(path)).toEqual({
+				kind: 'npx-unclear',
+				path,
+				npx: '/home/someone/.npm/_npx'
+			});
 		}
+	});
+
+	it("names the _npx folder a copy that is not plainly npx's runs from, wherever npx's cache is", () => {
+		const copy = copyKindOf('/var/cache/npm/_npx/8441/node_modules/diff-delver/bin/diff-delver.js');
+		expect(copy).toEqual({
+			kind: 'npx-unclear',
+			path: '/var/cache/npm/_npx/8441/node_modules/diff-delver/bin/diff-delver.js',
+			npx: '/var/cache/npm/_npx'
+		});
+		if (copy.kind !== 'npx-unclear') throw new Error(copy.kind);
+		expect(describeNotUpgraded(copy)).toContain('rm -rf /var/cache/npm/_npx, then run');
 	});
 
 	it("tells pnpm dlx's copy, a global install and a clone's build apart", () => {

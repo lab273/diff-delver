@@ -8,26 +8,43 @@
  * The folder is removed only when it is plainly npx's copy of this package:
  * found from the command's file with every link resolved, a folder itself and
  * not a link, holding the `package.json` npx writes, with its `_npx` record,
- * and diff delver's own in `node_modules/diff-delver`. `rm` removes links
+ * recording that it was installed from the release's address, and diff
+ * delver's own in `node_modules/diff-delver`. `rm` removes links
  * inside it as links, never what they point at. The `npx` run is the one on
  * `PATH`, with this process's environment, so it uses the same cache.
+ *
+ * The daemon of the instance the command selects, when it is running from that
+ * copy, as a systemd user service often is, is stopped first as `diff-delver
+ * stop` stops it, so it never loads parts of the new release into the old one;
+ * the next command starts the new release's. A daemon that will not stop keeps
+ * its copy: nothing is removed.
  */
 import { spawn } from 'node:child_process';
 import { lstat, readFile, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { RELEASE_ADDRESS } from '#lib/core/agent-setup/agent-server.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
+import type { ProcessId } from '#lib/core/process-id.tiny.ts';
 import {
 	copyKindOf,
+	describeDaemonWouldNotStop,
 	describeNotFetched,
+	describeOtherAddress,
 	describeNotPlainlyNpx,
 	describeNotRemoved,
 	describeNotUpgraded,
 	describeUpgraded,
-	FETCH_NEWEST_ARGUMENTS
+	FETCH_NEWEST_ARGUMENTS,
+	STOPPED_DAEMON
 } from '#lib/core/cli/upgrade.ts';
 import { versionOfLine } from '#lib/core/cli/version-line.ts';
 import { releaseOfCodeVersion } from '#lib/core/release-version.tiny.ts';
+import { stopDaemon } from '#lib/server/daemon/launcher.ts';
+import { readLockfile } from '#lib/server/daemon/lockfile.ts';
+import { probeLock } from '#lib/server/daemon/probe.ts';
+import { processArguments } from '#lib/server/tailscale/processes.ts';
 
 /** How long npx has to download the newest release and run it. */
 const NPX_SECONDS = 300;
@@ -44,23 +61,71 @@ function message(error: unknown): string {
 const NpxRecord = z.object({ _npx: z.object({ packages: z.array(z.string()) }) });
 const OurPackage = z.object({ name: z.literal('diff-delver') });
 
-/** Why `folder` is not plainly npx's copy of diff delver, or undefined when it is. */
+/** Why `folder` is not plainly npx's copy of diff delver from the release's address, said in full; undefined when it is. */
 async function notPlainlyNpx(folder: string): Promise<string | undefined> {
 	const kind = await lstat(folder).catch(() => undefined);
 	if (kind === undefined || kind.isSymbolicLink() || !kind.isDirectory()) {
-		return 'it is not a folder of its own';
+		return describeNotPlainlyNpx(folder, 'it is not a folder of its own');
 	}
 	const json = async (path: string): Promise<unknown> => {
 		const read: unknown = JSON.parse(await readFile(path, 'utf8'));
 		return read;
 	};
-	const record = await json(join(folder, 'package.json')).catch(() => undefined);
-	if (!NpxRecord.safeParse(record).success) return 'it has no package.json as npx writes it';
+	const record = NpxRecord.safeParse(
+		await json(join(folder, 'package.json')).catch(() => undefined)
+	);
+	if (!record.success) {
+		return describeNotPlainlyNpx(folder, 'it has no package.json as npx writes it');
+	}
 	const ours = await json(join(folder, 'node_modules', 'diff-delver', 'package.json')).catch(
 		() => undefined
 	);
-	if (!OurPackage.safeParse(ours).success) return 'diff delver’s own package.json is not in it';
+	if (!OurPackage.safeParse(ours).success) {
+		return describeNotPlainlyNpx(folder, 'diff delver’s own package.json is not in it');
+	}
+	const { packages } = record.data._npx;
+	if (!packages.includes(RELEASE_ADDRESS)) return describeOtherAddress(folder, packages);
 	return undefined;
+}
+
+/** Whether a process was started by a file inside `folder`, with links resolved; undefined when its arguments cannot be read. */
+async function runsFrom(pid: ProcessId, folder: string): Promise<boolean | undefined> {
+	const args = await processArguments(pid);
+	if (args === undefined) return undefined;
+	const inside = await Promise.all(
+		args
+			.filter((arg) => arg.startsWith('/'))
+			.map(async (arg) => (await realpath(arg).catch(() => arg)).startsWith(`${folder}/`))
+	);
+	return inside.includes(true);
+}
+
+/**
+ * Stops the daemon of `dataDirectory` when it is running from `folder`, as
+ * `diff-delver stop` does: false when it would not stop. A daemon that does
+ * not answer, or runs from elsewhere, is left alone.
+ */
+async function stopDaemonRunningFrom(
+	dataDirectory: AbsolutePath,
+	folder: string,
+	terminal: UpgradeTerminal
+): Promise<boolean> {
+	const content = await readLockfile(dataDirectory);
+	if (content.kind !== 'lock') return true;
+	if ((await probeLock(content.lock)).kind !== 'answering') return true;
+	if ((await runsFrom(content.lock.pid, folder)) !== true) return true;
+	const stopped = await stopDaemon(dataDirectory);
+	switch (stopped.kind) {
+		case 'stopped':
+			terminal.print(STOPPED_DAEMON);
+			return true;
+		case 'not-running':
+		case 'stale':
+			return true;
+		case 'would-not-stop':
+			terminal.printError(describeDaemonWouldNotStop(folder, stopped.pid));
+			return false;
+	}
 }
 
 /** What npx printed and how it ended. */
@@ -75,13 +140,16 @@ function runNpx(): Promise<NpxRun> {
 	return new Promise((resolve) => {
 		const out: Buffer[] = [];
 		const errors: Buffer[] = [];
-		const child = spawn('npx', [...FETCH_NEWEST_ARGUMENTS], {
-			stdio: ['ignore', 'pipe', 'pipe'],
-			timeout: NPX_SECONDS * 1000
-		});
+		const child = spawn('npx', [...FETCH_NEWEST_ARGUMENTS], { stdio: ['ignore', 'pipe', 'pipe'] });
+		let timedOut = false;
+		const limit = setTimeout(() => {
+			timedOut = true;
+			child.kill('SIGTERM');
+		}, NPX_SECONDS * 1000);
 		child.stdout.on('data', (chunk: Buffer) => out.push(chunk));
 		child.stderr.on('data', (chunk: Buffer) => errors.push(chunk));
 		child.on('error', (error: NodeJS.ErrnoException) => {
+			clearTimeout(limit);
 			resolve({
 				ok: false,
 				stdout: '',
@@ -92,6 +160,7 @@ function runNpx(): Promise<NpxRun> {
 			});
 		});
 		child.on('close', (code, signal) => {
+			clearTimeout(limit);
 			const stdout = Buffer.concat(out).toString('utf8');
 			if (code === 0) {
 				resolve({ ok: true, stdout, detail: '' });
@@ -103,10 +172,11 @@ function runNpx(): Promise<NpxRun> {
 				.map((line) => line.trim())
 				.filter((line) => line !== '')
 				.at(-1);
-			const ended =
-				signal === null
+			const ended = timedOut
+				? `npx was stopped after ${String(NPX_SECONDS / 60)} minutes`
+				: signal === null
 					? `npx ended with status ${String(code)}`
-					: `npx was stopped after ${String(NPX_SECONDS / 60)} minutes`;
+					: `npx was ended by ${signal}`;
 			resolve({
 				ok: false,
 				stdout,
@@ -120,6 +190,7 @@ function runNpx(): Promise<NpxRun> {
 export async function upgrade(
 	entry: string,
 	mine: CodeVersion,
+	dataDirectory: AbsolutePath,
 	terminal: UpgradeTerminal
 ): Promise<number> {
 	const real = await realpath(entry).catch(() => entry);
@@ -130,9 +201,10 @@ export async function upgrade(
 	}
 	const why = await notPlainlyNpx(copy.folder);
 	if (why !== undefined) {
-		terminal.printError(describeNotPlainlyNpx(copy.folder, why));
+		terminal.printError(why);
 		return 1;
 	}
+	if (!(await stopDaemonRunningFrom(dataDirectory, copy.folder, terminal))) return 1;
 	try {
 		await rm(copy.folder, { recursive: true });
 	} catch (error) {

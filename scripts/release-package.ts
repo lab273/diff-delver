@@ -168,7 +168,7 @@ export function releaseNotes(version: ReleaseVersion | undefined): string {
 		RUN_COMMAND,
 		'```',
 		'',
-		'That address always gives the newest release. npx asks once whether to install it, and then keeps the copy it installed first; to move to a newer release, run the same command with upgrade after it.',
+		"That address always gives the newest release. npx asks once whether to install it, and then keeps the copy it installed first; to move to a newer release, run the same command with upgrade after it. If it says it does not know upgrade, that copy is older than the command: delete npx's copies with `rm -rf ~/.npm/_npx` and run it again.",
 		...(pinned === undefined
 			? []
 			: ['', 'To run exactly this release:', '', '```', `npx ${pinned}`, '```']),

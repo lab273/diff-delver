@@ -304,7 +304,9 @@ npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.t
 
 It removes the copy npx keeps, has npx download the newest release, and says which
 version that is. The next command runs it, and so does your agent's MCP server the
-next time the agent starts it.
+next time the agent starts it. If it says it does not know `upgrade`, your copy is
+older than that command: delete npx's copies with `rm -rf ~/.npm/_npx` and run the
+command again.
 
 A release asks GitHub once a day whether a newer release is out, with nothing about
 you. When one is, the top right of every page says so, as does the command, with the
