@@ -9,11 +9,16 @@
 	narrows, how long ago the build was made goes first, then the whole of the
 	build. The header keeps what it says of the tailnet on a phone, where it has
 	nothing else that says it; a Delve's bar puts it away with the build, and
-	its More menu says it instead.
+	its More menu says it instead. So too, while a newer release is out and the
+	person lets diff delver ask (`release-notice.svelte.ts`), "diff delver 0.3.0
+	is out", a quiet button that opens the dialog with the command that
+	upgrades (`NewerRelease.svelte`).
 -->
 <script lang="ts">
 	import type { BuildWords } from '#lib/core/build-identity.ts';
 	import { tailnetBarWords } from '#lib/core/tailscale/tailnet-state.ts';
+	import { newerReleaseWords } from '#lib/core/releases/newer-release.ts';
+	import { releaseNotice } from './release-notice.svelte.ts';
 	import { tailnetWatch } from './tailnet-watch.svelte.ts';
 
 	let { build, bar }: { build: BuildWords | undefined; bar: 'app' | 'delve' } = $props();
@@ -21,9 +26,10 @@
 	const tailnet = tailnetWatch();
 	/** What it says of the tailnet, with what its tooltip adds; nothing while it is off. */
 	const onTailnet = $derived(tailnetBarWords(tailnet.state));
+	const release = releaseNotice();
 </script>
 
-{#if build !== undefined || onTailnet !== undefined}
+{#if build !== undefined || onTailnet !== undefined || release.shown !== undefined}
 	<p class="build muted {bar}">
 		{#if onTailnet !== undefined}
 			<button
@@ -34,10 +40,21 @@
 				onclick={() => (tailnet.dialogOpen = true)}
 			>
 				{onTailnet.words}
+			</button>{/if}{#if release.shown !== undefined}{onTailnet === undefined ? '' : ' · '}<button
+				type="button"
+				class="release quiet"
+				aria-haspopup="dialog"
+				onclick={() => (release.dialogOpen = true)}
+			>
+				{newerReleaseWords(release.shown)}
 			</button>{/if}{#if build !== undefined}
 			<!-- Read out as shown, the short commit; the full one and the exact date are its title. -->
 			<span class="named" title={build.full}>
-				{onTailnet === undefined ? '' : ' · '}<span class="visually-hidden">Build:</span>
+				{onTailnet === undefined && release.shown === undefined ? '' : ' · '}<span
+					class="visually-hidden"
+				>
+					Build:
+				</span>
 				{build.named}{#if build.ago !== undefined}<span class="ago">{` · ${build.ago}`}</span>{/if}
 			</span>
 		{/if}
@@ -54,14 +71,16 @@
 	}
 
 	/* Quiet as the words beside it, and still a control: it takes the keyboard and shows its focus. */
-	.tailnet {
+	.tailnet,
+	.release {
 		padding: 0;
 		color: inherit;
 		font-size: inherit;
 		line-height: inherit;
 	}
 
-	.tailnet:hover {
+	.tailnet:hover,
+	.release:hover {
 		text-decoration: underline;
 	}
 

@@ -3,8 +3,12 @@
 	bookmark and the way back to it, the Delve's history, its details, the
 	keyboard shortcuts and all the person's Delves; while diff delver is on for
 	the person's tailnet, opening this page on another device there, or that
-	it is starting there or why it is not on the tailnet now (DESIGN 9.2); on a window too narrow for them in
-	the bar, also opening a file and which build this is.
+	it is starting there or why it is not on the tailnet now (DESIGN 9.2);
+	while a newer release is out, that it is, which opens the dialog with the
+	command that upgrades (`NewerRelease.svelte`), at every width, since the bar
+	puts the words beside the build away on a narrow window or drawn in; on a
+	window too narrow for them in the bar, also opening a file and which build
+	this is.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
@@ -17,6 +21,8 @@
 	} from '#lib/core/tailscale/tailnet-state.ts';
 	import Menu from '#lib/ui/Menu.svelte';
 	import MenuItem from '#lib/ui/MenuItem.svelte';
+	import { newerReleaseWords } from '#lib/core/releases/newer-release.ts';
+	import { releaseNotice } from '#lib/ui/release-notice.svelte.ts';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import { MORE_MENU } from './bar-ids.ts';
 	import type { Bookmark } from './bookmark.ts';
@@ -49,6 +55,7 @@
 	const openTailnet = (): void => {
 		tailnet.dialogOpen = true;
 	};
+	const release = releaseNotice();
 </script>
 
 <Menu label="More" id={MORE_MENU}>
@@ -81,6 +88,11 @@
 			<MenuItem onpick={openTailnet}>{STARTING_ON_YOUR_TAILNET}</MenuItem>
 		{:else if tailnet.state.kind === 'not-serving'}
 			<MenuItem onpick={openTailnet}>{NOT_ON_YOUR_TAILNET}</MenuItem>
+		{/if}
+		{#if release.shown !== undefined}
+			<MenuItem onpick={() => (release.dialogOpen = true)}>
+				{newerReleaseWords(release.shown)}
+			</MenuItem>
 		{/if}
 		<MenuItem key="?" onpick={onshortcuts}>Keyboard shortcuts</MenuItem>
 		<a class="menu-item" role="menuitem" tabindex="-1" href={resolve('/')}>Your Delves</a>

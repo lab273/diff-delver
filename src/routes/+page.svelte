@@ -17,6 +17,7 @@
 	import Notice from '#lib/ui/Notice.svelte';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
+	import { releaseNotice } from '#lib/ui/release-notice.svelte.ts';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -27,6 +28,7 @@
 	let status = $state('');
 	let problem = $state('');
 	const tailnet = tailnetWatch();
+	const release = releaseNotice();
 
 	function nameOf(diff: ListedDiff): string {
 		return diff.kind === 'diff' ? `${diff.title} in ${diff.repository}` : 'this damaged entry';
@@ -105,6 +107,15 @@
 	<p class="storage">
 		<a href={resolve('/storage')}>What your Delves take on disk</a>
 	</p>
+	{#if release.read.running !== null && !release.read.checking}
+		<p class="releases muted">
+			diff delver does not check for new releases.
+			<button type="button" class="quiet" onclick={() => void release.setChecking(true)}>
+				Check once a day
+			</button>
+			{release.problem}
+		</p>
+	{/if}
 	{#if tailnet.state.kind === 'serving'}
 		<p class="another-device">
 			On your tailnet:
@@ -150,11 +161,13 @@
 	}
 
 	.storage,
+	.releases,
 	.another-device {
 		margin: var(--space-12) 0 0;
 	}
 
 	/* A control among words: as near them as a word is. */
+	.releases button,
 	.another-device button {
 		padding-inline: var(--space-4);
 	}

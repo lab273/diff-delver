@@ -45,6 +45,7 @@ import {
 } from '../../src/lib/core/tailscale/tailnet-state.ts';
 import {
 	chooseOutcome,
+	newerReleaseLine,
 	openOutcome,
 	startOutcome,
 	tailnetOnOutcome
@@ -65,6 +66,8 @@ import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
 import { startGitHubStandIn, STAND_IN_TOKEN, type StandInPull } from './github-stand-in.ts';
+import { startReleaseStandIn } from './release-stand-in.ts';
+import { parseReleaseVersion } from '../../src/lib/core/release-version.tiny.ts';
 import { tailscaleStandInIn, type StandInState } from './tailscale-stand-in-core.ts';
 import {
 	buildShopUpstream,
@@ -929,18 +932,43 @@ export interface JourneyWorld {
 	 * until that is done: for a test, never a journey, whose clock stays put.
 	 */
 	tailnetLooksAgain(): Promise<void>;
+	/**
+	 * Has the daemon ask the stand-in for the newest release now, when it is a
+	 * release and it is due, and waits until it has: for a test, never a journey.
+	 */
+	releaseLooksAgain(): Promise<void>;
 	/** Stops the daemon and removes the journey's folder. */
 	close(): Promise<void>;
 }
 
-export async function makeJourneyWorld(): Promise<JourneyWorld> {
+/** What a test may change of the journey's world. */
+export interface JourneyWorldOptions {
+	/**
+	 * The daemon is this release, and the stand-in GitHub names `newest` as the
+	 * newest release (`release-stand-in.ts`): for a test of what the pages say
+	 * of a newer release, never a journey, whose build is no release.
+	 */
+	readonly release?: { readonly running: string; readonly newest: string };
+}
+
+export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promise<JourneyWorld> {
 	app ??= loadAppHandler();
 	const dir = join(root(), 'journeys', randomUUID());
 	const windows: string[] = [];
 	const elsewhere = join(dir, 'elsewhere');
 	await mkdir(elsewhere, { recursive: true });
 	const time = parseTimestamp(JOURNEY_TIME.getTime());
-	const version = parseCodeVersion('journey');
+	const version = parseCodeVersion(
+		options.release === undefined ? 'journey' : `${options.release.running}+journey`
+	);
+	const running =
+		options.release === undefined ? undefined : parseReleaseVersion(options.release.running);
+	if (running?.ok === false) throw new Error('The journey’s release does not parse.');
+	// Never GitHub: the newest release is a stand-in's, asked only by a release.
+	const releases =
+		options.release === undefined
+			? undefined
+			: await startReleaseStandIn({ tag: `v${options.release.newest}` });
 	// The build the header names: fixed, so no screenshot changes with each commit.
 	const builtFrom = parseCommitId('a3f9c21d5e8b4f6071c2e9d3b8a7f5e4c1d0b9a8');
 	const builtAt = parseTimestamp(JOURNEY_TIME.getTime() - 2 * 86_400_000);
@@ -980,9 +1008,10 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 		ids: sequentialIds(),
 		version: version.value,
 		build: {
-			release: undefined,
+			release: running?.value,
 			commit: { commit: builtFrom.value, committedAt: builtAt.value, changes: false }
 		},
+		...(releases === undefined ? {} : { releases: releases.options() }),
 		app: await app,
 		repository: { gitEnv: await reviewerGitEnv() },
 		// The journey's person is signed in to it, so a review can be posted.
@@ -1148,13 +1177,19 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 							: command.kind === 'choose'
 								? await chooseOutcome(client, where)
 								: await openOutcome(client, where, command.source);
+					// As the command says after what it opened: a newer release, from a release's daemon alone.
+					const newer = await newerReleaseLine(client, version.value, '');
+					const after = newer === undefined ? [] : [newer];
 					if (outcome.page === undefined)
-						return { output: [...before, ...outcome.lines].join('\n'), address: '' };
+						return { output: [...before, ...outcome.lines, ...after].join('\n'), address: '' };
 					const address = entryAddress(daemon.origin, outcome.page, daemon.entryCode());
 					return {
-						output: [...before, ...outcome.lines, `Open this in your browser: ${address}`].join(
-							'\n'
-						),
+						output: [
+							...before,
+							...outcome.lines,
+							`Open this in your browser: ${address}`,
+							...after
+						].join('\n'),
 						address
 					};
 				}
@@ -1188,6 +1223,9 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 			return { address: state.address, through: `http://127.0.0.1:${String(serve.reachedAt)}` };
 		},
 		setTailscale: (changes) => tailscale.set(changes),
+		async releaseLooksAgain() {
+			await daemon.releases.checkIfDue();
+		},
 		async tailnetLooksAgain() {
 			clock.advance(TAILNET_RETRY_EVERY_MS);
 			if (check === undefined) throw new Error('The daemon has not started its regular check yet.');
@@ -1198,6 +1236,7 @@ export async function makeJourneyWorld(): Promise<JourneyWorld> {
 			await daemon.stop();
 			for (const stop of stopLeftServes) stop();
 			await github.close();
+			await releases?.close();
 			await rm(dir, { recursive: true, force: true });
 		}
 	};

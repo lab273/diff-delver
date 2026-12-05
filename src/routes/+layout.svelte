@@ -23,7 +23,9 @@
 	import DelveSwitcherPanel from '#lib/ui/DelveSwitcherPanel.svelte';
 	import { provideDelveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import { pageReady } from '#lib/ui/early-input.ts';
+	import NewerRelease from '#lib/ui/NewerRelease.svelte';
 	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
+	import { provideReleaseNotice } from '#lib/ui/release-notice.svelte.ts';
 	import { provideTailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { LayoutProps } from './$types';
@@ -37,6 +39,11 @@
 	// The load runs again, as when review access is asked about: what it read then is the latest.
 	$effect(() => {
 		tailnet.take(data.tailnet);
+	});
+	// Whether a newer release is out, read with the page and again once asking is turned on or off.
+	const release = provideReleaseNotice(untrack(() => data.release));
+	$effect(() => {
+		release.take(data.release);
 	});
 
 	/** Which build is running, by the daemon's clock, so it reads the same on every run of a journey. */
@@ -53,6 +60,7 @@
 	onNavigate(() => {
 		switcher.open = false;
 		tailnet.dialogOpen = false;
+		release.dialogOpen = false;
 	});
 
 	/** A Delve's page has a bar of its own in place of the header, and draws its own main part. */
@@ -89,3 +97,4 @@
 {/if}
 
 <OnAnotherDevice />
+<NewerRelease />

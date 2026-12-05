@@ -306,6 +306,11 @@ It removes the copy npx keeps, has npx download the newest release, and says whi
 version that is. The next command runs it, and so does your agent's MCP server the
 next time the agent starts it.
 
+A release asks GitHub once a day whether a newer release is out, with nothing about
+you. When one is, the top right of every page says so, as does the command, with the
+command above. To stop it asking, untick **Check for new releases** in what that
+opens; **Your Delves** offers to turn it on again.
+
 `pnpm dlx` works with the same address, and behaves the same way, but `upgrade` leaves
 its copies alone: to move to the newest release, delete them, in `~/.cache/pnpm/dlx`.
 

@@ -122,6 +122,7 @@ enough to check a change against. When two pull apart, the earlier one wins.
 | Deployment | Local-first. One daemon on the reviewer's machine, no accounts. |
 | Stack | SvelteKit (Svelte 5, TypeScript, `adapter-node`), as one package. |
 | Distribution | Not published to npm. It is run from a built package attached to a GitHub release, or from a local clone. A release is made only by a workflow a person starts by hand, which runs every test before it packages anything. |
+| Upgrades | Nothing upgrades by itself. A release asks GitHub at most once a day whether a newer release exists, anonymously and only while a setting allows it, and the pages and the command then say so with the one command that upgrades, `diff-delver upgrade`, which replaces the copy npx keeps with the newest release. |
 | Sources in v1 | Local git, Jujutsu (jj), GitHub pull requests. |
 | Agent access | An MCP server plus an Agent Skill. Works with subscription models because the agent calls in; the server never calls an LLM. |
 | Agent loop | Live queue: reviewer requests wait for an attached agent. If none is attached, the request can be copied to the clipboard. |
@@ -1492,6 +1493,7 @@ words are. The verdict (6.3) is not built yet.
   receive the grant on the machine; the tailnet has its own rules, below. A
   cross-site entry commits a local page before continuing to the Delve, so the
   browser can send those cookies. Pages load only the daemon's own resources and scripts.
+- A release asks GitHub for its newest release at most once a day, with no token and nothing about the person, and not at all once the person turns that off.
 - The review cookie's token belongs to the data folder and is kept there, readable
   only by the person, so a browser keeps review access when the daemon restarts.
   Every other token and code is one daemon's and ends with it. Stopping diff
