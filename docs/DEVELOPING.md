@@ -40,7 +40,7 @@ what do they do next?
   git version when it first runs git and says plainly if it is too old.
 - beads (`bd`), the issue tracker, 1.3.4 or newer. It is needed only to track work, not to build or test.
 
-Running diff delver, rather than working on it, needs only Node 26 and git (see
+Running diff delver, rather than working on it, needs only Linux, Node 26 and git (see
 [Use it](../README.md#use-it)): a release is a tarball of the build with no dependencies.
 
 `.nvmrc` pins the Node line and `package.json` pins pnpm (`packageManager`). After
@@ -236,7 +236,7 @@ the terminal or agent that started it. Tests never start one: they set
   Only then is the package pushed. Nothing unreviewed reaches `origin`. A finding
   that names a dependence on the machine, such as the user name, the home folder,
   a tool installed here, a file git ignores, the locale or the time zone, is fixed
-  before the push however minor it is called: CI runs on another machine.
+  before the push, however minor it is called. CI runs on another machine.
 - **Every commit stands alone.** Each commit compiles, passes formatting, linting
   and type checks, and passes the whole test suite. Checking out any commit on
   `main` gives working software. There are no "fix the build" or work-in-progress
@@ -287,7 +287,9 @@ once in the clone's own settings:
   `jj describe --reset-author`).
 - git and beads, for a clone: `git config user.name "Agent Plog"` and `git
   config user.email plog-agents@lab273.com`, without `--global`, which every git
-  command in that clone then uses, as do plain `bd` and beads' hooks there; and
+  command in that clone then uses, as do plain `bd` and beads' hooks there,
+  which record the agent's address but `Agent Plog` where `pnpm bd` records
+  `plog-agents`; and
   for jj, `jj config set --repo user.name "Agent Plog"` and `jj config set --repo
   user.email plog-agents@lab273.com`. Do it only in a clone where you never
   commit as yourself.

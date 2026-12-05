@@ -203,7 +203,7 @@ Other commands and options:
 | `--no-open` | Print the page's address instead of opening a browser. The address works once. |
 | `diff-delver stop` | Stop diff delver. It otherwise keeps running in the background, so pages stay open. It stops the one of its own instance, whichever copy of diff delver started it. |
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
-| `--tailscale` | Also serve diff delver on your [Tailscale](https://tailscale.com) network, so you can review from your tablet or another computer there, until `diff-delver tailscale off`. Anyone who can reach this computer on your tailnet can then read and review your Delves. Linux only for now. |
+| `--tailscale` | Also serve diff delver on your [Tailscale](https://tailscale.com) network, so you can review from your tablet or another computer there, until `diff-delver tailscale off`. Anyone who can reach this computer on your tailnet can then read and review your Delves. |
 | `--instance <name>` | Run a separate diff delver, with its own data, port and pages, beside your usual one, which is `--instance default`. The `DIFF_DELVER_INSTANCE` environment variable does the same. |
 | `diff-delver instances` | List the instances, whether each is running and what it takes on disk. `diff-delver instances remove <name>` stops one and deletes its data. |
 | `--data-directory <folder>` | Keep its data in this folder. The `DIFF_DELVER_DATA_DIRECTORY` environment variable does the same. |
@@ -269,7 +269,7 @@ To take comment access away from every browser, run `diff-delver stop`, delete
 - A reading order within a section: the agent can order a section's code in steps,
   a definition before its use, with a short note on a step. Each step is a part you
   tick on its own; lines no step names come after the steps.
-- Reviewing from another device on your Tailscale network, on Linux: after
+- Reviewing from another device on your Tailscale network: after
   `diff-delver --tailscale`, pages say "On your tailnet", and **Open on another
   device**, in the list of Delves and a Delve's More menu, gives the page's address
   there to type on the other device, which needs no code to get in.
@@ -288,7 +288,7 @@ Not built yet:
 - Each version's size on disk in a Delve's history.
 - An installable Claude Code plugin. `diff-delver setup` gives Claude Code the MCP
   server and the skill instead.
-- macOS and Windows. diff delver supports Linux only for now.
+- macOS and Windows.
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -299,7 +299,7 @@ first, even after a newer release. To move to the newest release, delete npx's c
 (they are only a cache) with `rm -rf ~/.npm/_npx`, and run the same command again.
 
 `pnpm dlx` works with the same address, and behaves the same way; its copies are in
-`~/.cache/pnpm/dlx` on Linux.
+`~/.cache/pnpm/dlx`.
 
 To keep diff delver installed instead, so that `diff-delver` is a command:
 

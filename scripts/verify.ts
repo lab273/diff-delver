@@ -65,8 +65,8 @@ const screenshotVariables = withoutScreenshotVariables(process.env);
 
 /**
  * The release a build is made as (docs/DEVELOPING.md, "Releasing"), taken out
- * too, so a version exported in the shell never reaches verify's build, which
- * is a build that is no release, as on CI.
+ * too, so a version exported in the shell never reaches verify's build: on CI
+ * it is no release's.
  */
 const RELEASE_VARIABLE = 'DIFF_DELVER_RELEASE_VERSION';
 const releaseGiven = process.env[RELEASE_VARIABLE] !== undefined;
@@ -223,8 +223,8 @@ async function main(): Promise<number> {
 	}
 	if (releaseGiven) {
 		console.log(
-			`Notice: ${RELEASE_VARIABLE} is set in this shell. pnpm verify ignores it and builds ` +
-				'as a build that is no release, as CI does.'
+			`Notice: ${RELEASE_VARIABLE} is set in this shell. pnpm verify ignores it and makes ` +
+				'a build that is no release, as CI does.'
 		);
 	}
 	rmSync(reportDir, { recursive: true, force: true });
