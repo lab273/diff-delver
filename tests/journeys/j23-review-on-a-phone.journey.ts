@@ -18,7 +18,7 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectVisible(firstRow);
 	// Under the full bar, whose title has a line of its own, the Sections row and the dock's
 	// line, code starts well within the top half.
-	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.45);
+	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.43);
 	await journey.expectUncovered(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);

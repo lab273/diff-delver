@@ -144,9 +144,7 @@ test('the dock is held under the bars at the top on a phone', async ({ page }) =
 		expect(Math.abs(after.y + after.height - size.height)).toBeLessThanOrEqual(0.5);
 		// What is drawn there is the dock's, so a tap in it lands in it.
 		const hit = await page.evaluate(
-			({ x, y }) =>
-				document.elementFromPoint(x, y)?.closest('[data-footer-body]') !== null &&
-				document.elementFromPoint(x, y) !== null,
+			({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-footer-body]') != null,
 			{ x: body.x + body.width / 2, y: body.y + body.height / 2 }
 		);
 		expect(hit).toBe(true);
@@ -337,6 +335,60 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 			})
 			.toBe(600);
 		expect(await scrollTop()).toBe(40);
+	} finally {
+		await world.close();
+	}
+});
+
+test('on a phone the keyboard reaches the dock under the Sections row, opens and puts it away, and moves clear of it', async ({
+	page
+}) => {
+	const { world, toggle } = await open(page, { width: 390, height: 844 });
+	try {
+		// Tab goes from Sections to the dock's controls, in the order they are drawn, and on
+		// to the diff, never to the place at the foot.
+		await page.getByRole('button', { name: 'Sections', exact: true }).focus();
+		await page.keyboard.press('Tab');
+		await expect(toggle).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.getByRole('button', { name: 'Start reviewing', exact: true })).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(page.locator('main.content :focus')).toHaveCount(1);
+		expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+		// `v` opens it at the overall review's box, and Escape puts it away, the page not moving.
+		const scrollY = () => page.evaluate(() => window.scrollY);
+		await page.evaluate(() => {
+			window.scrollTo(0, 300);
+		});
+		await expect.poll(scrollY).toBe(300);
+		await page.keyboard.press('v');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.getByRole('textbox', { name: /^Your overall review/ })).toBeFocused();
+		expect(await scrollY()).toBe(300);
+		await page.keyboard.press('Escape');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(await scrollY()).toBe(300);
+
+		// `n` takes the reader to the next part, its head below the dock's line, not under it.
+		await page.evaluate(() => {
+			window.scrollTo(0, 0);
+		});
+		await page.getByRole('button', { name: 'src/cart.ts', exact: true }).focus();
+		await page.keyboard.press('n');
+		const next = page.getByRole('button', { name: 'src/checkout.ts', exact: true });
+		await expect(next).toBeFocused();
+		await expect
+			.poll(async () => {
+				const head = await page
+					.getByRole('article', { name: 'src/checkout.ts' })
+					.locator('header')
+					.boundingBox();
+				const dock = await dockBox(page);
+				return head !== null && head.y >= dock.y + dock.height - 0.5;
+			})
+			.toBe(true);
+		await expect.poll(scrollY).toBeGreaterThan(0);
 	} finally {
 		await world.close();
 	}
