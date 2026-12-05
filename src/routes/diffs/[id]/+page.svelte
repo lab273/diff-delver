@@ -3035,18 +3035,52 @@
 	let dockTopSlot = $state<HTMLElement>();
 	let dockFootSlot = $state<HTMLElement>();
 	let dockPlace = $state<HTMLElement>();
+	/** Whether the page has put the dock in its place for the window's width yet. */
+	let dockPlaced = $state(false);
+	/** Counts the times the dock's modal dialogs were all closed, so a move put off for one is made. */
+	let dockDialogsClosed = $state(0);
 	// One dock, moved between its two places as the window's width crosses the outline's,
 	// so nothing typed or under way in it is lost, and the keyboard reaches it in the order
 	// it is drawn: at the foot after the diff, on a narrow window after the Sections row.
-	// Effects run before the page is first drawn, so it is never seen in the wrong place.
+	// The server draws it at the foot, not knowing the width; on a narrow window that place
+	// is hidden, and the place under the Sections row keeps the dock line's room, until the
+	// page has moved it (`dockPlaced`), so nothing moves when it comes.
+	// Moving it takes a modal dialog in it, such as the question before deleting a comment,
+	// out of the browser's top layer, so the move waits until that dialog closes or goes. Its body
+	// scrolls within itself, and a move would take it back to its top, so it is kept.
 	$effect(() => {
+		// Runs again once the dialogs a move waits on are closed.
+		if (dockDialogsClosed < 0) return;
 		const place = dockPlace;
 		const slot = dockAtTop ? dockTopSlot : dockFootSlot;
-		if (place === undefined || slot === undefined || place.parentElement === slot) return;
+		if (place === undefined || slot === undefined) return;
+		if (place.parentElement === slot) {
+			dockPlaced = true;
+			return;
+		}
+		if (place.querySelector('dialog:modal') !== null) {
+			// Closed, or taken out of the page with what asked it.
+			const watch = new MutationObserver(() => {
+				if (place.querySelector('dialog:modal') === null) dockDialogsClosed += 1;
+			});
+			watch.observe(place, {
+				subtree: true,
+				childList: true,
+				attributes: true,
+				attributeFilter: ['open']
+			});
+			return () => {
+				watch.disconnect();
+			};
+		}
 		const focused = document.activeElement;
 		const keep = focused instanceof HTMLElement && place.contains(focused) ? focused : undefined;
+		const body = place.querySelector<HTMLElement>('[data-footer-body]');
+		const scrolled = body?.scrollTop ?? 0;
 		slot.append(place);
+		if (body !== null) body.scrollTop = scrolled;
 		keep?.focus({ preventScroll: true });
+		dockPlaced = true;
 	});
 
 	// What takes the keyboard is scrolled clear of the bar, and the search, at the top, and
@@ -3937,7 +3971,7 @@
 			}}
 			onfile={goToSectionFile}
 		/>
-		<!-- On a narrow window the dock is moved here, under the Sections row (`placeDock`). -->
+		<!-- On a narrow window the page moves the dock here, under the Sections row (see `dockPlace`). -->
 		<div
 			class="dock-top"
 			bind:this={dockTopSlot}
@@ -4132,7 +4166,7 @@
 		</main>
 	</div>
 	<!-- The dock's place along the foot, after the diff; on a narrow window it is moved under the bars. -->
-	<div class="dock-foot" bind:this={dockFootSlot}>
+	<div class="dock-foot" class:unplaced={!dockPlaced} bind:this={dockFootSlot}>
 		<div class="dock-place" bind:this={dockPlace}>
 			<DelveDock
 				{viewer}
@@ -4229,8 +4263,8 @@
 		grid-area: top;
 	}
 
-	/* Neither place ever hides the dock, which would take the keyboard from it as the window
-	   crosses the width, before the page moves it to the other. */
+	/* Once the page has placed it, neither place hides the dock, which would take the keyboard
+	   from it as the window crosses the width, before the page moves it to the other. */
 	.dock-foot,
 	.dock-place,
 	.dock-top {
@@ -4259,6 +4293,16 @@
 			position: sticky;
 			top: var(--dock-top);
 			z-index: 3;
+		}
+
+		/* As the server draws the page, the dock is at the foot: there it is hidden, and its
+		   line's room kept here, its head and the edge under it, until the page moves it. */
+		.dock-top:empty {
+			min-height: calc(2.75rem + 1px);
+		}
+
+		.dock-foot.unplaced {
+			display: none;
 		}
 
 		.content {

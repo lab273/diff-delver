@@ -230,3 +230,114 @@ test('the dock keeps what is typed and the keyboard as the window crosses the wi
 		await world.close();
 	}
 });
+
+test('the page as the server draws it keeps the dock line’s room at the top of a phone', async ({
+	browser
+}) => {
+	const size = { width: 390, height: 844 };
+	const world = await makeJourneyWorld();
+	try {
+		const repo = await world.repository('shop');
+		// Each address lets one browser in.
+		const address = async (): Promise<string> => (await world.command([], repo)).address;
+		// Where the diff starts, and whether the dock's line is drawn anywhere.
+		const place = (page: Page) =>
+			page.evaluate(() => {
+				const content = document.querySelector('main.content');
+				const docks = [...document.querySelectorAll('[data-overall-review]')];
+				return {
+					top: content === null ? null : content.getBoundingClientRect().top,
+					docksShown: docks.filter((dock) => dock.getClientRects().length > 0).length
+				};
+			});
+		const before = await browser.newContext({ viewport: size, javaScriptEnabled: false });
+		const served = await before.newPage();
+		await served.goto(await address());
+		await expect(served.locator('article.part').first()).toBeVisible();
+		const drawn = await place(served);
+		await before.close();
+
+		const after = await browser.newContext({ viewport: size });
+		const page = await after.newPage();
+		await page.goto(await address());
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('main.content tr').first()).toBeVisible();
+		await page.evaluate(() => {
+			window.scrollTo(0, 0);
+		});
+		const started = await place(page);
+		await after.close();
+
+		// Before the page's scripts run the dock at the foot is not shown, and its line's room
+		// is kept at the top, so the diff does not move when it is placed there.
+		expect(drawn.docksShown).toBe(0);
+		expect(started.docksShown).toBe(1);
+		expect(drawn.top).not.toBeNull();
+		expect(drawn.top).toBe(started.top);
+	} finally {
+		await world.close();
+	}
+});
+
+test('the dock waits for a question asked in it, and keeps where its body was scrolled, as the window crosses the width', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 600 });
+	const world = await makeJourneyWorld();
+	try {
+		const repo = await world.repository('reading');
+		await page.goto((await world.command([], repo)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const file = page.getByRole('article', { name: 'src/lexer.ts' });
+		await file
+			.getByRole('button', { name: 'Comment on, flag or ask about line 12, after', exact: true })
+			.click();
+		await file.getByRole('button', { name: 'Comment on After, line 12', exact: true }).click();
+		const box = page.getByRole('form', { name: 'New comment on After, line 12', exact: true });
+		await box.getByRole('textbox', { name: 'Comment' }).fill('Is this safe?');
+		await box.getByRole('button', { name: 'Save comment', exact: true }).click();
+		await expect(file.getByRole('article', { name: 'Your comment on After, line 12' })).toHaveCount(
+			1
+		);
+
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
+		const body = page.locator('[data-footer-body]');
+		await expect(body).toBeVisible();
+		const scrollTop = () => body.evaluate((element) => element.scrollTop);
+		const underSections = async (): Promise<number> => {
+			const sections = await boxOf(page, '[data-sections-bar]');
+			return Math.round((await dockBox(page)).y - (sections.y + sections.height));
+		};
+
+		// The question before deleting the comment, asked in the dock, stays modal while the
+		// window narrows, and the dock moves under the bars once it is answered.
+		await body
+			.getByRole('button', { name: 'Delete your comment on src/lexer.ts, After, line 12' })
+			.click();
+		const question = page.getByRole('dialog', { name: 'Delete this comment?' });
+		await expect(question).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 600 });
+		await expect.poll(() => page.locator('dialog:modal').count()).toBe(1);
+		await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(question).toBeHidden();
+		await expect.poll(underSections).toBe(0);
+
+		// Scrolled within itself, its body is where it was after the dock moves.
+		await expect
+			.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight + 40))
+			.toBe(true);
+		await body.evaluate((element) => {
+			element.scrollTop = 40;
+		});
+		await page.setViewportSize({ width: 1280, height: 600 });
+		await expect
+			.poll(async () => {
+				const dock = await dockBox(page);
+				return dock.y + dock.height;
+			})
+			.toBe(600);
+		expect(await scrollTop()).toBe(40);
+	} finally {
+		await world.close();
+	}
+});
