@@ -789,6 +789,8 @@
 		}
 		const compared = !sameSinceStart(next.since, shown.since);
 		if (next.view === shown.view && !compared) return;
+		// This regroup decides where the reader is: an earlier one's check, still waiting, does not.
+		onScreenChecks += 1;
 		if (compared) next.announcement = describeSinceShown(next);
 		else {
 			next.announcement = [describeTestsShown(next), notRemembered]
@@ -802,27 +804,45 @@
 		}
 	}
 
+	/** Counts the regroups that decide where the reader is, so a later one ends an earlier one's check. */
+	let onScreenChecks = 0;
+
 	/**
 	 * Forgets where the page has the reader, so what the reading line crosses
 	 * says it, unless that is on the screen once drawn again. With nothing kept
 	 * on the screen, as at the top of the page, a part is looked for once the
 	 * diff has settled: while it is still being laid out, a part below the
 	 * screen can look to be on it. Nothing is forgotten when the reader moves
-	 * to another file or another viewer takes over meanwhile.
+	 * to another file or another regroup that decides it comes meanwhile; one
+	 * that does not, as the agent's in the same view, is followed to its viewer
+	 * while it has the reader in the same file.
 	 */
 	async function forgetUnlessOnScreen(shown: Viewer, kept: PartIndex | undefined): Promise<void> {
+		const check = onScreenChecks;
+		let current = shown;
 		const here = shown.here();
 		if (here?.kind === 'part' && kept === undefined) {
+			const path = shown.parts[here.at]?.part.path;
+			let at = here.at;
 			const diff = document.querySelector('main.content') ?? document.body;
 			const until = await keepInPlace({
 				keeping: () => {
-					const now = viewer === shown ? shown.here() : undefined;
-					return now?.kind === 'part' && now.at === here.at;
+					if (onScreenChecks !== check || viewer === undefined) return false;
+					if (viewer !== current) {
+						const moved = viewer.here();
+						if (moved?.kind !== 'part' || viewer.parts[moved.at]?.part.path !== path) {
+							return false;
+						}
+						current = viewer;
+						at = moved.at;
+					}
+					const now = current.here();
+					return now?.kind === 'part' && now.at === at;
 				},
 				place: () => false,
 				waiting: () =>
 					diff.querySelector('[aria-busy="true"]') !== null ||
-					shown.parts.some(
+					current.parts.some(
 						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
 					),
 				onResize: (resized) => {
@@ -840,7 +860,7 @@
 			});
 			if (until === 'stopped') return;
 		}
-		if (!hereOnScreen(shown, kept)) reading.forget();
+		if (!hereOnScreen(current, kept)) reading.forget();
 	}
 
 	/**
