@@ -2418,9 +2418,18 @@
 		await putReaderBack();
 		const back = searchOpenedFrom;
 		searchOpenedFrom = null;
-		(back?.isConnected === true ? back : document.getElementById(DELVE_TITLE))?.focus({
+		(placeToGoBack(back) ?? document.getElementById(DELVE_TITLE))?.focus({
 			preventScroll: true
 		});
+	}
+
+	/** Where focus goes back to from the search: what had it, or, when that is in a dock the
+	 * search put away, the dock's toggle, since a hidden control takes no focus. */
+	function placeToGoBack(back: HTMLElement | null): HTMLElement | null {
+		if (back?.isConnected !== true) return null;
+		if (back.checkVisibility()) return back;
+		const toggle = back.closest('[data-overall-review]')?.querySelector('[aria-expanded]');
+		return toggle instanceof HTMLElement ? toggle : null;
 	}
 
 	async function searchTyped(text: string): Promise<void> {

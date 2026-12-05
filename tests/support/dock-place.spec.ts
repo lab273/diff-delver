@@ -166,6 +166,8 @@ test('the search puts the dock away on a phone, and opening it moves nothing stu
 		await page.evaluate(() => {
 			window.scrollTo(0, 600);
 		});
+		// The parts brought near the screen have their lines first, so nothing moves but by the dock.
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 		const stuckHead = () =>
 			page.evaluate(() => {
 				const heads = [...document.querySelectorAll('article.part > header')];
@@ -177,6 +179,16 @@ test('the search puts the dock away on a phone, and opening it moves nothing stu
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		await expect.poll(stuckHead).toEqual(before);
 
+		// The search opened from something in the dock's body: with nothing in the draft it
+		// has no button, so its heading is given the keyboard.
+		await page
+			.locator('[data-footer-body] h3')
+			.first()
+			.evaluate((heading) => {
+				if (!(heading instanceof HTMLElement)) return;
+				heading.tabIndex = -1;
+				heading.focus();
+			});
 		await page.keyboard.press('/');
 		const search = page.locator('#search-input');
 		await expect(search).toBeFocused();
@@ -190,6 +202,15 @@ test('the search puts the dock away on a phone, and opening it moves nothing stu
 			{ x: box.x + box.width / 2, y: box.y + box.height / 2 }
 		);
 		expect(hit).toBe(true);
+
+		// Closed, it gives the keyboard to the dock's toggle, since the control it came from
+		// was put away with the dock.
+		await page.keyboard.press('Escape');
+		await expect(toggle).toBeFocused();
+		// The dock was put away for this page alone: opened again, it is open as remembered.
+		await page.reload();
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 	} finally {
 		await world.close();
 	}
@@ -315,7 +336,12 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 		const question = page.getByRole('dialog', { name: 'Delete this comment?' });
 		await expect(question).toBeVisible();
 		await page.setViewportSize({ width: 390, height: 600 });
-		await expect.poll(() => page.locator('dialog:modal').count()).toBe(1);
+		// Once the page has taken the narrow width, the question is still modal and the dock
+		// still where it was.
+		await expect(page.locator('[data-sections-bar]')).toBeVisible();
+		await expect(page.locator('.dock-top:empty')).toHaveCount(1);
+		await expect(page.locator('dialog:modal')).toHaveCount(1);
+		await expect(page.locator('.dock-foot [data-overall-review]')).toHaveCount(1);
 		await question.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expect(question).toBeHidden();
 		await expect.poll(underSections).toBe(0);

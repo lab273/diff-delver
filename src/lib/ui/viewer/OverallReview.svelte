@@ -472,8 +472,8 @@
 	/* On a wide window, held at the foot of the window, across it, with nothing showing beneath
 	   it. Fixed, not sticky, so taps land where it is drawn. On a narrow window it is under the
 	   bars at the top instead (below), since Firefox for Android draws what is fixed at the foot
-	   away from it as its toolbar hides and shows (dd-daq.99, Mozilla bug 2007959). Its room in
-	   the page is kept by `.dock-room`, before it, as tall as it. */
+	   away from it as its toolbar hides and shows (dd-daq.99, Mozilla bug 2007959). On a wide
+	   window its room in the page is kept by `.dock-room`, before it, as tall as it. */
 	.bar {
 		position: fixed;
 		right: 0;
