@@ -848,6 +848,24 @@ export type UpdateOutcome =
 	 */
 	| ({ readonly kind: 'nothing-left'; readonly report: ReportSummary } & NothingLeft);
 
+/**
+ * What a page counts a tick's parts, files and groups against, as marking
+ * left them, read in its transaction: the parts of a `LoadedReport` it needs,
+ * so a tick never loads the whole report again.
+ */
+export type MarkedReport = Pick<
+	LoadedReport,
+	| 'summary'
+	| 'sorting'
+	| 'diff'
+	| 'sections'
+	| 'readingOrders'
+	| 'state'
+	| 'reviewed'
+	| 'fresh'
+	| 'unmarked'
+>;
+
 /** What marking did. */
 export interface MarkOutcome {
 	readonly reviewed: ReviewedMarks;
@@ -856,6 +874,8 @@ export interface MarkOutcome {
 	readonly units: UnitCount;
 	/** The files whose marks may have changed. */
 	readonly files: ReadonlySet<RepoPath>;
+	/** The revision as marking left it. */
+	readonly report: MarkedReport;
 }
 
 /** One side of a file, coloured by language: the lines asked for that have colour, or why it is plain. */
@@ -1348,6 +1368,15 @@ function currentAsSeen(
 }
 
 /** The assignment state and reviewed marks of a revision, checked against its diff. */
+/** A change to a revision's assignment state or marks, for `#changeState`. */
+type StateChange<T> = (
+	q: Queries,
+	revision: Revision,
+	diff: Diff,
+	state: AssignmentState,
+	marks: ReviewedMarks
+) => Result<{ result: T; state: AssignmentState; marks: ReviewedMarks }, ReportError>;
+
 function stateOf(
 	q: Queries,
 	revision: Revision,
@@ -3463,51 +3492,88 @@ export class ReportService {
 		/** Only these of the target's units: the changes since a review (`sinceView`). */
 		within?: UnitSet
 	): Promise<Result<MarkOutcome, ReportError>> {
-		return this.#changeState(id, seen, (q, revision, diff, state, marks) => {
-			// BEGIN IMMEDIATE protects this comparison and the mark from other
-			// writers. File ticks always cover the whole file at this revision.
-			if (target.kind !== 'file' && sorting !== this.#sortingOf(revision.id, writesElsewhere(q))) {
-				return err({ kind: 'SortingChanged' });
-			}
-			// Trimmed as read, so no write that skipped the trim can make two steps share a unit.
-			const orders = readingOrdersOf(q, revision.id, diff);
-			if (!orders.ok) return orders;
-			const steps = new StepLookup(effectiveOrders(diff, state, orders.value));
-			const marking = markReviewed(diff, state, marks, target, reviewed, view, steps, within);
-			return andThen(marking, (marked) =>
-				andThen(sectionsOf(q, revision.id), (sections) => {
-					replaceReviewedRows(
-						q,
-						revision.id,
-						marked.files,
-						reviewedRowsOf(marked.marks, marked.files)
-					);
-					// A change the last update unmarked and the reviewer has marked again is
-					// theirs now: unticking it later is not the update's doing, so the page no
-					// longer says it was.
-					if (reviewed) {
-						const unmarked = forgetMarkedAgain(q, revision.id, diff, marked.marks, marked.files);
-						if (!unmarked.ok) return unmarked;
-					}
-					return ok({
-						result: {
-							reviewed: marked.marks,
-							progress: reviewProgress(
+		return this.#changeStateThen(
+			id,
+			seen,
+			(q, revision, diff, state, marks) => {
+				// BEGIN IMMEDIATE protects this comparison and the mark from other
+				// writers. File ticks always cover the whole file at this revision.
+				const stamp = this.#sortingOf(revision.id, writesElsewhere(q));
+				if (target.kind !== 'file' && sorting !== stamp) {
+					return err({ kind: 'SortingChanged' });
+				}
+				// Trimmed as read, so no write that skipped the trim can make two steps share a unit.
+				const orders = readingOrdersOf(q, revision.id, diff);
+				if (!orders.ok) return orders;
+				const readingOrders = effectiveOrders(diff, state, orders.value);
+				const steps = new StepLookup(readingOrders);
+				const marking = markReviewed(diff, state, marks, target, reviewed, view, steps, within);
+				return andThen(marking, (marked) =>
+					andThen(sectionsOf(q, revision.id), (sections) => {
+						replaceReviewedRows(
+							q,
+							revision.id,
+							marked.files,
+							reviewedRowsOf(marked.marks, marked.files)
+						);
+						// A change the last update unmarked and the reviewer has marked again is
+						// theirs now: unticking it later is not the update's doing, so the page no
+						// longer says it was.
+						if (reviewed) {
+							const unmarked = forgetMarkedAgain(q, revision.id, diff, marked.marks, marked.files);
+							if (!unmarked.ok) return unmarked;
+						}
+						return ok({
+							result: {
+								reviewed: marked.marks,
+								progress: reviewProgress(
+									diff,
+									state,
+									marked.marks,
+									view,
+									sections.map((s) => s.id)
+								),
+								units: marked.units,
+								files: marked.files,
 								diff,
 								state,
-								marked.marks,
-								view,
-								sections.map((s) => s.id)
-							),
-							units: marked.units,
-							files: marked.files
-						},
-						state,
-						marks: marked.marks
-					});
-				})
-			);
-		});
+								sections,
+								readingOrders,
+								sorting: stamp
+							},
+							state,
+							marks: marked.marks
+						});
+					})
+				);
+			},
+			(q, now, done): Result<MarkOutcome, ReportError> =>
+				andThen(newUnitRowsFor(q, now.revision.id), (freshRows) =>
+					andThen(unmarkedUnitRowsFor(q, now.revision.id), (unmarkedRows) =>
+						andThen(unitSetFromRows(done.diff, freshRows, 'new changes'), (fresh) =>
+							andThen(unitSetFromRows(done.diff, unmarkedRows, 'unmarked changes'), (unmarked) =>
+								ok({
+									reviewed: done.reviewed,
+									progress: done.progress,
+									units: done.units,
+									files: done.files,
+									report: {
+										summary: summaryOf(now.report, now.revision),
+										sorting: done.sorting,
+										diff: done.diff,
+										sections: done.sections,
+										readingOrders: done.readingOrders,
+										state: done.state,
+										reviewed: done.reviewed,
+										fresh,
+										unmarked
+									}
+								})
+							)
+						)
+					)
+				)
+		);
 	}
 
 	/**
@@ -7123,14 +7189,22 @@ export class ReportService {
 	async #changeState<T>(
 		id: ReportId,
 		seen: RevisionNumber,
-		change: (
-			q: Queries,
-			revision: Revision,
-			diff: Diff,
-			state: AssignmentState,
-			marks: ReviewedMarks
-		) => Result<{ result: T; state: AssignmentState; marks: ReviewedMarks }, ReportError>
+		change: StateChange<T>
 	): Promise<Result<T, ReportError>> {
+		return this.#changeStateThen(id, seen, change, (_q, _now, result) => ok(result));
+	}
+
+	/**
+	 * `#changeState`, with `finish` run in the same transaction once the
+	 * revision's progress and the report's activity are stored, given them as
+	 * they now are.
+	 */
+	async #changeStateThen<T, U>(
+		id: ReportId,
+		seen: RevisionNumber,
+		change: StateChange<T>,
+		finish: (q: Queries, now: Current, result: T) => Result<U, ReportError>
+	): Promise<Result<U, ReportError>> {
 		const found = this.#db.read((q) => currentAsSeen(q, id, seen));
 		if (!found.ok) return found;
 		const { report, revision } = found.value;
@@ -7138,7 +7212,7 @@ export class ReportService {
 		if (!content.ok) return content;
 		const { diff } = content.value;
 		return this.#db.write((q) =>
-			andThen(currentAsSeen(q, id, seen), (now): Result<T, ReportError> => {
+			andThen(currentAsSeen(q, id, seen), (now): Result<U, ReportError> => {
 				// The same number on another revision cannot happen; checked so it never goes unseen.
 				if (now.revision.id !== revision.id) {
 					return err({ kind: 'RevisionChangedWhileSaving', report: id });
@@ -7153,7 +7227,9 @@ export class ReportService {
 						);
 						touchReport(q, id, this.#clock.now());
 						this.#frameVersions.edited(revision.id);
-						return ok(changed.result);
+						return andThen(currentAsSeen(q, id, seen), (stored) =>
+							finish(q, stored, changed.result)
+						);
 					})
 				);
 			})

@@ -34,6 +34,7 @@ export type {
 	LoadedReport,
 	DelveHistory,
 	MarkOutcome,
+	MarkedReport,
 	NotesAdded,
 	RequestAbout,
 	OpenOutcome,

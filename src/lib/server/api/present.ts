@@ -127,6 +127,7 @@ import type {
 	ImageSide,
 	ListedReport,
 	LoadedReport,
+	MarkedReport,
 	OpenOutcome,
 	PartColours,
 	PartContent,
@@ -472,7 +473,7 @@ export function fileView(file: FrameFile): FileView {
 }
 
 /** The sets a loaded report's parts are counted against. */
-export function marksOf(loaded: LoadedReport): PartMarks {
+export function marksOf(loaded: Pick<LoadedReport, 'reviewed' | 'fresh' | 'unmarked'>): PartMarks {
 	return { reviewed: loaded.reviewed, fresh: loaded.fresh, unmarked: loaded.unmarked };
 }
 
@@ -577,7 +578,7 @@ function sectionTitleOf(section: SectionId): SectionTitle {
 
 /** What marking changed, for the page: its summary, and the touched files' parts and files. */
 export function markedView(
-	loaded: LoadedReport,
+	loaded: MarkedReport,
 	view: ViewKind,
 	paths: Iterable<RepoPath>,
 	progress: Progress,

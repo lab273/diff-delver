@@ -57,9 +57,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		within
 	);
 	if (!marked.ok) return serviceFailure(marked.error);
-	const loaded = await service.load(id.value, version);
-	if (!loaded.ok) return serviceFailure(loaded.error);
-	const { files, progress } = marked.value;
-	const answer: Marked = markedView(loaded.value, view, files, progress, within);
+	const { report, files, progress } = marked.value;
+	const answer: Marked = markedView(report, view, files, progress, within);
 	return Response.json(answer);
 };

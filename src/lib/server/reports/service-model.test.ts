@@ -38,7 +38,7 @@ import type { GitRepo } from '../../../../tests/support/git-repo.ts';
 import { carryOver } from '#lib/core/update/carry-over.ts';
 import { sameUnitSet } from '#lib/core/diff/unit-set.ts';
 import { generatedPaths, readTreeDiff } from '../store/index.ts';
-import type { LoadedReport } from './index.ts';
+import type { LoadedReport, MarkOutcome } from './index.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
@@ -47,7 +47,7 @@ import { Database } from '../db/index.ts';
 import { assignmentRowsFor } from '../db/tables/assignments.ts';
 import { reviewedRowsFor } from '../db/tables/reviewed-marks.ts';
 import { ReportService } from './index.ts';
-import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 
 /** The first version of a diff, which changes are made on until it is updated. */
 const FIRST = value(parseRevisionNumber(1));
@@ -277,6 +277,7 @@ describe('the report service against the pure model', () => {
 								);
 								if (expected.ok) {
 									expect(value(outcome).units).toBe(expected.value.units);
+									await checkMarkedAsLoaded(service, id, FIRST, value(outcome));
 									model.marks = expected.value.marks;
 								} else {
 									expect(outcome.ok ? undefined : outcome.error.kind).toBe(expected.error.kind);
@@ -414,8 +415,12 @@ describe('the report service against the pure model', () => {
 									call.view,
 									value(await service.load(id, page.revision.number)).sorting
 								);
-								if (expected.ok) model.marks = expected.value.marks;
-								else expect(outcome.ok ? undefined : outcome.error.kind).toBe(expected.error.kind);
+								if (expected.ok) {
+									await checkMarkedAsLoaded(service, id, page.revision.number, value(outcome));
+									model.marks = expected.value.marks;
+								} else {
+									expect(outcome.ok ? undefined : outcome.error.kind).toBe(expected.error.kind);
+								}
 								break;
 							}
 						}
@@ -433,6 +438,26 @@ describe('the report service against the pure model', () => {
 		service.close();
 	});
 });
+
+/** What marking gives back for the page is what loading the version gives, so a tick need not load it. */
+async function checkMarkedAsLoaded(
+	service: ReportService,
+	id: ReportId,
+	version: RevisionNumber,
+	outcome: MarkOutcome
+): Promise<void> {
+	const loaded = value(await service.load(id, version));
+	const { report } = outcome;
+	expect(report.diff).toBe(loaded.diff);
+	expect(report.summary).toEqual(loaded.summary);
+	expect(report.sorting).toBe(loaded.sorting);
+	expect(report.sections).toEqual(loaded.sections);
+	expect(report.readingOrders).toEqual(loaded.readingOrders);
+	expect(report.state).toEqual(loaded.state);
+	expect(report.reviewed).toEqual(loaded.reviewed);
+	expect(report.fresh).toEqual(loaded.fresh);
+	expect(report.unmarked).toEqual(loaded.unmarked);
+}
 
 const lines = (...text: readonly string[]): string => `${text.join('\n')}\n`;
 
