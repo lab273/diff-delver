@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 import { makeJourneyWorld } from './journey-world.ts';
 
 // The outline marks the file the keyboard is in until the reader scrolls by
@@ -47,6 +47,21 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		);
 		await expect(marked).toHaveAccessibleName(/^src\/new-name\.ts,/);
 
+		// The page's refreshes are held from before the tick until the reader has scrolled, so
+		// none applies the frame the tick changed while the keyboard alone says where they are.
+		// The tick's own answer leaves the page's frame stamp as it was: the first refresh after
+		// it is the one that reads the changed frame, and `data-frame` says when it is applied.
+		const frameBefore = await page.locator('main[data-frame]').getAttribute('data-frame');
+		expect(frameBefore).toBeTruthy();
+		const isRefresh = (url: URL): boolean =>
+			/^\/api\/diffs\/[^/]+$/.test(url.pathname) && url.searchParams.has('since');
+		const held: Route[] = [];
+		let holding = true;
+		await page.route(isRefresh, (route) => {
+			if (holding) held.push(route);
+			else void route.continue();
+		});
+
 		await page.keyboard.press(' ');
 		await expect(tick).toBeChecked();
 		// The file put away, the page grew shorter and the browser scrolled it up; once that
@@ -78,15 +93,18 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		// A key that scrolls the page is the reader's: the outline follows the line. The page's
 		// own refresh, now and then, reads the frame the tick changed again, while the keyboard
 		// is still on the file; the outline stays where the reader scrolled, not on that file.
-		const refreshed = page.waitForResponse(
-			(response) =>
-				/\/api\/diffs\/[^/?]+\?.*\bsince=/.test(response.url()) &&
-				response.request().method() === 'GET' &&
-				response.status() === 200
-		);
 		await page.keyboard.press('PageUp');
 		await expect(marked).not.toHaveAccessibleName(/^src\/new-name\.ts,/);
-		await refreshed;
+		holding = false;
+		await Promise.all(held.map((route) => route.continue()));
+		await page.unroute(isRefresh);
+		// A refresh sent before the tick's answer came is let go unused; the next, five seconds
+		// on, applies the changed frame.
+		await expect(page.locator('main[data-frame]')).not.toHaveAttribute(
+			'data-frame',
+			frameBefore ?? '',
+			{ timeout: 15_000 }
+		);
 		await page.evaluate(
 			() =>
 				new Promise<void>((resolve) => {

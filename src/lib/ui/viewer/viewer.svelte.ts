@@ -502,6 +502,10 @@ export class Viewer {
 		);
 	}
 	#frame: string;
+	/** The stamp of the frame the page applied last, for the page to mark (`data-frame`). */
+	get frame(): string {
+		return this.#frame;
+	}
 	#sorting: string;
 	readonly assignments: DiffPage['assignments'];
 	/** A lazy request found that this frame's assignments are no longer current. */
@@ -625,7 +629,7 @@ export class Viewer {
 		this.view = page.view;
 		this.comparison = page.comparison;
 		this.since = startOf(page.comparison);
-		this.#frame = page.frame;
+		this.#frame = $state(page.frame);
 		this.#sorting = page.sorting;
 		this.assignments = page.assignments;
 		this.sorted = page.sorted;

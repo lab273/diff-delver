@@ -3812,6 +3812,7 @@
 
 		<main
 			class="content"
+			data-frame={viewer.frame}
 			style:--sticky-top="{stickyTop}px"
 			style:--bar-height="{barsHeight}px"
 			onfocusin={onFocusIn}
