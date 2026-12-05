@@ -20,6 +20,10 @@
  *      on standard output must list the tools, so the bundled MCP SDK works;
  *   5. `stop`, which must stop the daemon it started.
  *
+ * A release's daemon asks GitHub once a day for the newest release; its data
+ * folder is given a record that it asked a moment before, so it never does
+ * here, and the check fails if the record shows that it asked all the same.
+ *
  * npm's registry is pointed at the same local server, which answers nothing but
  * the tarball, so a package that needed anything from a registry fails here,
  * and the check works offline. It says how long the first run took and how much
@@ -41,6 +45,7 @@ import {
 	type ReleaseVersion
 } from '../src/lib/core/release-version.tiny.ts';
 import { err, ok, type Result } from '../src/lib/core/result.ts';
+import { RELEASE_FILE } from '../src/lib/server/releases/release-check.ts';
 import { TARBALL_NAME } from './release-package.ts';
 import { versionOfLine } from '../src/lib/core/cli/version-line.ts';
 
@@ -95,7 +100,8 @@ export type CheckError =
 	| { readonly kind: 'StepFailed'; readonly step: string; readonly detail: string }
 	| { readonly kind: 'WrongVersion'; readonly wanted: ReleaseVersion; readonly printed: string }
 	| { readonly kind: 'PageDidNotAnswer'; readonly detail: string }
-	| { readonly kind: 'RegistryAsked'; readonly paths: readonly string[] };
+	| { readonly kind: 'RegistryAsked'; readonly paths: readonly string[] }
+	| { readonly kind: 'ReleasesAsked' };
 
 /** What went wrong and what to do next, for the person releasing. */
 export function describeCheckError(error: CheckError): string {
@@ -113,6 +119,8 @@ export function describeCheckError(error: CheckError): string {
 			return `The packed package says "${error.printed}" when asked its version, not release ${error.wanted}. Build with DIFF_DELVER_RELEASE_VERSION=${error.wanted}, then pack it again. ${nothing}`;
 		case 'PageDidNotAnswer':
 			return `The packed package opened a diff, but its page did not answer: ${error.detail}. ${nothing}`;
+		case 'ReleasesAsked':
+			return `The packed package's daemon asked GitHub for the newest release although its data folder said it had asked a moment before, so it would ask more often than once a day. Fix src/lib/server/releases/release-check.ts, then pack it again. ${nothing}`;
 		case 'RegistryAsked':
 			return `Installing the packed package asked a registry for ${error.paths.join(', ')}, so it would not run exactly what was tested. Make the build bundle it (move it to devDependencies), then pack it again. ${nothing}`;
 	}
@@ -441,6 +449,11 @@ export async function checkPackage(options: {
 		}
 		await writeFile(join(repository, 'greeting.txt'), 'hello, world\n');
 
+		// Asked a moment ago, as far as the daemon can tell: so it does not ask GitHub here.
+		await mkdir(data, { mode: 0o700 });
+		const record = JSON.stringify({ askedAt: Date.now(), newest: null });
+		await writeFile(join(data, RELEASE_FILE), record, { mode: 0o600 });
+
 		const opening = performance.now();
 		const opened = await npx(['--no-open', '--data-directory', data], repository);
 		const laterRun = millisecondsOf(Math.round(performance.now() - opening));
@@ -487,6 +500,8 @@ export async function checkPackage(options: {
 			});
 		}
 		if (served.others.length > 0) return err({ kind: 'RegistryAsked', paths: [...served.others] });
+		const remembered = await readFile(join(data, RELEASE_FILE), 'utf8').catch(() => '');
+		if (remembered !== record) return err({ kind: 'ReleasesAsked' });
 		return ok({
 			version,
 			firstRun,
