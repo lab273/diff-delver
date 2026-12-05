@@ -303,3 +303,52 @@ test('focus handed on as a comment box closes leaves the outline where the reade
 		await world.close();
 	}
 });
+
+// A regroup with the keyboard outside the diff, as from the View menu, keeps
+// the file the reader moved to when it is still on the screen once the page is
+// laid out again, though the page is at its top and keeps nothing in place.
+test('putting tests apart from the menu on a page that does not scroll keeps the file the reader moved to', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await page.setViewportSize({ width: 1280, height: 2400 });
+		const directory = await world.repository('tested');
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		expect(
+			await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)
+		).toBe(true);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const marked = outline.locator('a[href^="#part-"][aria-current="location"]');
+		await page.keyboard.press('j');
+		await page.keyboard.press('j');
+		await expect(marked).toHaveAccessibleName(/^src\/cart\.test\.ts,/);
+
+		const view = page.getByRole('button', { name: 'View', exact: true });
+		await view.click();
+		await page.getByRole('menuitemradio', { name: /Tests apart/ }).click();
+		await expect(page.getByRole('article').first()).toHaveAccessibleName('src/cart.ts');
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		await expect(marked).toHaveAccessibleName(/^src\/cart\.test\.ts,/);
+		// Some frames later, once the page has settled, it stays so.
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					let frames = 0;
+					const next = (): void => {
+						frames += 1;
+						if (frames === 20) resolve();
+						else requestAnimationFrame(next);
+					};
+					requestAnimationFrame(next);
+				})
+		);
+		await expect(marked).toHaveAccessibleName(/^src\/cart\.test\.ts,/);
+	} finally {
+		await world.close();
+	}
+});

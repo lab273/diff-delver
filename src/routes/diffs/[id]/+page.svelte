@@ -797,26 +797,68 @@
 			notRemembered = '';
 		}
 		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
-		if (
-			!byFile &&
-			(held === undefined || held.kind === 'outline') &&
-			!hereOnScreen(next, anchorAt)
-		) {
-			reading.forget();
+		if (!byFile && (held === undefined || held.kind === 'outline')) {
+			void forgetUnlessOnScreen(next, anchorAt);
 		}
 	}
 
 	/**
+	 * Forgets where the page has the reader, so what the reading line crosses
+	 * says it, unless that is on the screen once drawn again. With nothing kept
+	 * on the screen, as at the top of the page, a part is looked for once the
+	 * diff has settled: while it is still being laid out, a part below the
+	 * screen can look to be on it. Nothing is forgotten when the reader moves
+	 * to another file or another viewer takes over meanwhile.
+	 */
+	async function forgetUnlessOnScreen(shown: Viewer, kept: PartIndex | undefined): Promise<void> {
+		const here = shown.here();
+		if (here?.kind === 'part' && kept === undefined) {
+			const diff = document.querySelector('main.content') ?? document.body;
+			const until = await keepInPlace({
+				keeping: () => {
+					const now = viewer === shown ? shown.here() : undefined;
+					return now?.kind === 'part' && now.at === here.at;
+				},
+				place: () => false,
+				waiting: () =>
+					diff.querySelector('[aria-busy="true"]') !== null ||
+					shown.parts.some(
+						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
+					),
+				onResize: (resized) => {
+					const observer = new ResizeObserver(resized);
+					observer.observe(diff);
+					return () => {
+						observer.disconnect();
+					};
+				},
+				// Nothing the reader does ends the wait, as Escape closing the menu would: their
+				// own scroll is the reading line's to hear, and a move to another file stops it.
+				input: new EventTarget(),
+				nextFrame,
+				signal: pageLeft.signal
+			});
+			if (until === 'stopped') return;
+		}
+		if (!hereOnScreen(shown, kept)) reading.forget();
+	}
+
+	/**
 	 * Whether what the page has the reader on, a part or a summary, is on the
-	 * screen once it is drawn again. A part is only when it is the one kept on
-	 * the screen (`kept`): a file whose lines a regroup splits has another part
-	 * there, and the rest of the page is still being laid out.
+	 * screen. A part is, while a part is kept on the screen (`kept`), only when
+	 * it is that one: a file whose lines a regroup splits has another part there,
+	 * and the rest of the page is still being laid out.
 	 */
 	function hereOnScreen(shown: Viewer, kept: PartIndex | undefined): boolean {
 		const here = shown.here();
 		if (here === undefined) return false;
-		if (here.kind === 'part') return here.at === kept;
-		const id = here.kind === 'overview' ? AGENT_OVERVIEW : (shown.groups[here.group]?.anchor ?? '');
+		if (here.kind === 'part' && kept !== undefined) return here.at === kept;
+		const id =
+			here.kind === 'part'
+				? `part-${String(here.at)}`
+				: here.kind === 'overview'
+					? AGENT_OVERVIEW
+					: (shown.groups[here.group]?.anchor ?? '');
 		const element = document.getElementById(id);
 		return element !== null && onScreen(element);
 	}
