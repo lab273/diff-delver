@@ -49,7 +49,7 @@
 	import { drawnSide, sideBySideRows } from '#lib/core/viewer/side-by-side.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
-	import { focusHandedOn } from '#lib/ui/viewer/hand-focus.ts';
+	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
 	import { parsePartIndex, type PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -575,6 +575,22 @@
 		void tick().then(() => {
 			const toggle = document.querySelector('[data-agent-help] button');
 			if (toggle instanceof HTMLElement) toggle.focus();
+		});
+	});
+
+	// Found closed, as when it was closed in another tab, the page takes away
+	// what would change it: the overall review's box, a reply's, a comment's
+	// Edit. Should the keyboard have been on one, it goes to the bar's notice,
+	// which says why, rather than falling to the page.
+	const closed = $derived(viewer?.summary.state.kind === 'closed');
+	$effect.pre(() => {
+		if (!closed) return;
+		const held = untrack(() => document.activeElement);
+		if (held === null || held === document.body) return;
+		void tick().then(() => {
+			const lost = document.activeElement === null || document.activeElement === document.body;
+			if (lost && !held.isConnected)
+				handFocusTo(document.getElementById(NOTICE_WORDS), { preventScroll: true });
 		});
 	});
 

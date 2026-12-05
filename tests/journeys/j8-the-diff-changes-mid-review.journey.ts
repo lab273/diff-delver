@@ -300,11 +300,13 @@ test.describe('J8 The diff changes mid-review', () => {
 			)
 		);
 		// Back on the page, it learns it was closed: the words are kept, as text, and
-		// it says why they cannot be saved until it is reopened.
+		// it says why they cannot be saved until it is reopened. The box had the
+		// keyboard: it goes to the notice that says why the box went.
 		await looks.release();
 		await journey.returnToPage();
 		await journey.expectVisible(closed);
 		await journey.expectHidden(words);
+		await journey.expectFocused(closed);
 		await journey.expectVisible(
 			bar.byText(
 				'What you typed before it was closed, not saved. It can be saved once the Delve is reopened:'
