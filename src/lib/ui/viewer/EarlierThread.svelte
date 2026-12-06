@@ -29,6 +29,7 @@
 	import type { Comments } from './comments.svelte.ts';
 	import { wordsOf, type Said } from './said.ts';
 	import { handFocusTo } from './hand-focus.ts';
+	import { revealInFooter } from './footer-scroll.ts';
 
 	let {
 		thread,
@@ -57,6 +58,8 @@
 
 	let article = $state<HTMLElement>();
 	let input = $state<HTMLTextAreaElement>();
+	let replyLabel = $state<HTMLElement>();
+	let saveButton = $state<HTMLButtonElement>();
 	let busy = $state(false);
 	let refused = $state.raw<Said>();
 	const problem = $derived(wordsOf(refused));
@@ -95,10 +98,34 @@
 		busy = false;
 	}
 
+	/**
+	 * Whether `element` is on the screen with nothing drawn over its top and its foot, at
+	 * its middle, since a hit at a rounded corner misses it.
+	 */
+	function uncovered(element: HTMLElement): boolean {
+		const box = element.getBoundingClientRect();
+		const middle = box.left + box.width / 2;
+		const points: [number, number][] = [
+			[middle, box.top + 1],
+			[middle, box.bottom - 1]
+		];
+		return points.every(([x, y]) => {
+			const at = document.elementFromPoint(x, y);
+			return at !== null && element.contains(at);
+		});
+	}
+
 	async function startReply(): Promise<void> {
 		if (!comments.replying.has(thread.id)) comments.replying.set(thread.id, '');
 		await tick();
-		input?.focus();
+		input?.focus({ preventScroll: true });
+		// The whole box on the screen, Save reply under it too, not only the field, as a
+		// new comment's is: Save reply first, then its top, which wins when it is too tall.
+		// Nothing moves when Save reply is already seen, uncovered, so a short window keeps
+		// the line replied to in sight instead of trading it for the margin above the dock.
+		if (saveButton === undefined || uncovered(saveButton)) return;
+		revealInFooter(saveButton);
+		if (replyLabel !== undefined) revealInFooter(replyLabel);
 	}
 
 	async function saveReply(): Promise<void> {
@@ -167,7 +194,7 @@
 			}}
 		/>
 	{:else if typing !== undefined && act}
-		<label class="from muted" for={inputId}>Your reply</label>
+		<label bind:this={replyLabel} class="from muted" for={inputId}>Your reply</label>
 		<textarea
 			bind:this={input}
 			id={inputId}
@@ -202,7 +229,13 @@
 			{/if}
 			{#if act}
 				{#if reply === undefined && typing !== undefined}
-					<button type="button" class="small primary" disabled={busy} onclick={saveReply}>
+					<button
+						bind:this={saveButton}
+						type="button"
+						class="small primary"
+						disabled={busy}
+						onclick={saveReply}
+					>
 						Save reply
 					</button>
 					<button type="button" class="small quiet" onclick={cancelReply}>
