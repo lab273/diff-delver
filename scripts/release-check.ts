@@ -55,6 +55,7 @@ const ALLOWED = [
 	/^package\/LICENSE$/,
 	/^package\/README\.md$/,
 	/^package\/bin\/[^/]+\.js$/,
+	/^package\/licences\/[^/]+\.txt$/,
 	/^package\/build\/.+$/
 ];
 

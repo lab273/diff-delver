@@ -58,7 +58,7 @@ export default defineConfig({
 			version: { name: codeHash(import.meta.dirname) },
 			// The pages need nothing from anywhere but the daemon, and run only its own
 			// scripts: SvelteKit adds a nonce for the ones it writes into a page. Styles
-			// may be inline, as SvelteKit's own and the bundled fonts' small faces are.
+			// may be inline, as SvelteKit's own are.
 			csp: {
 				mode: 'nonce',
 				directives: {
@@ -76,6 +76,12 @@ export default defineConfig({
 			}
 		})
 	],
+	build: {
+		// Every font a file of its own, never a `data:` address inlined in a style,
+		// so packing the release finds each one and carries its licence
+		// (scripts/release-package.ts).
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined)
+	},
 	test: {
 		expect: { requireAssertions: true },
 		// A committed `.only` would silently skip the other tests, here as in CI.

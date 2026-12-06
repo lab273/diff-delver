@@ -14,7 +14,9 @@
  * The folder (`release/` by default, ignored by git) gets:
  *   diff-delver.tgz         the package: bin, the build without its source maps
  *                           and what else it does not run (`leftOutOfPackage`),
- *                           LICENSE, README.md and a package.json for it
+ *                           LICENSE, README.md, the licences of the fonts the
+ *                           build bundles (`licences/`, `fontLicences`) and a
+ *                           package.json for it
  *   diff-delver.tgz.sha256  its checksum, as `sha256sum -c` reads it
  *   release-notes.md        what the release's page says
  *
@@ -25,7 +27,17 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import {
+	cp,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	stat,
+	writeFile
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -59,6 +71,95 @@ export const RUN_COMMAND = `npx ${LATEST_TARBALL_URL}`;
 
 /** What the package holds, besides package.json: the build is copied without what it does not run. */
 const CONTENTS = ['bin', 'build', 'LICENSE', 'README.md'] as const;
+
+/** The folder of the package that holds the licences of the fonts the build bundles. */
+export const LICENCES_FOLDER = 'licences';
+
+/** A font file of the build, by its format alone. */
+const FONT_FILE = /\.(woff2?|ttf|otf)$/;
+
+/** A font file as Vite names it: the font package's file name, a hash, then its format. */
+const HASHED_FONT = /^(.+)\.[A-Za-z0-9_-]{6,}\.(woff2?|ttf|otf)$/;
+
+/** The font files under `folder`, by their paths relative to `root`, that the package holds. */
+async function packedFonts(root: string, folder: string): Promise<readonly string[]> {
+	const entries = await readdir(join(root, folder), { recursive: true, withFileTypes: true });
+	return entries
+		.filter((entry) => entry.isFile() && FONT_FILE.test(entry.name))
+		.map((entry) => relative(root, join(entry.parentPath, entry.name)))
+		.filter((path) => !leftOutOfPackage(path))
+		.sort();
+}
+
+/** One font's licence, as the package holds it. */
+export interface FontLicence {
+	/** Its name in `licences/`, such as `Inter-OFL-1.1.txt`. */
+	readonly name: string;
+	/** The font package's own licence file, copied as it is. */
+	readonly source: string;
+}
+
+/**
+ * The licence of every font the build bundles, from the Fontsource package
+ * each font file came from (`node_modules/@fontsource/<font>/files/`), so a
+ * font upgraded brings its own licence and a font added brings its own too, or
+ * packing stops. Each is named by the font's family and the licence its
+ * package declares, and copied as the package has it, its copyright with it.
+ */
+export async function fontLicences(
+	root: string
+): Promise<Result<readonly FontLicence[], PackageError>> {
+	const fontsource = join(root, 'node_modules', '@fontsource');
+	const packages = (await readdir(fontsource).catch(() => [])).sort();
+	const licences = new Map<string, FontLicence>();
+	for (const font of await packedFonts(root, 'build')) {
+		// The name the font package gives it: without Vite's hash, or as it is when it has none.
+		const names = [...new Set([basename(font).replace(HASHED_FONT, '$1.$2'), basename(font)])];
+		let found: FontLicence | undefined;
+		for (const name of packages) {
+			const folder = join(fontsource, name);
+			let held = false;
+			for (const file of names) {
+				if ((await stat(join(folder, 'files', file)).catch(() => undefined)) !== undefined)
+					held = true;
+			}
+			if (!held) continue;
+			const manifest = parsedJson(
+				await readFile(join(folder, 'package.json'), 'utf8').catch(() => '')
+			);
+			const metadata = parsedJson(
+				await readFile(join(folder, 'metadata.json'), 'utf8').catch(() => '{}')
+			);
+			const licence = fieldOf(manifest, 'license');
+			const family = fieldOf(metadata, 'family') ?? name;
+			const source = join(folder, 'LICENSE');
+			if (licence === undefined || (await stat(source).catch(() => undefined)) === undefined) {
+				return err({ kind: 'FontWithoutLicence', font, detail: `@fontsource/${name} has none` });
+			}
+			found = { name: `${family.replace(/[^A-Za-z0-9]+/g, '-')}-${licence}.txt`, source };
+			break;
+		}
+		if (found === undefined) {
+			return err({ kind: 'FontWithoutLicence', font, detail: 'no @fontsource package holds it' });
+		}
+		licences.set(found.name, found);
+	}
+	return ok([...licences.values()].sort((a, b) => (a.name < b.name ? -1 : 1)));
+}
+
+function parsedJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+}
+
+function fieldOf(value: unknown, name: string): string | undefined {
+	if (typeof value !== 'object' || value === null || !(name in value)) return undefined;
+	const field: unknown = new Map(Object.entries(value)).get(name);
+	return typeof field === 'string' && field !== '' ? field : undefined;
+}
 
 /**
  * What of the build is left out of the package, by its path under the root:
@@ -95,6 +196,7 @@ export type PackageError =
 	  }
 	| { readonly kind: 'UnreadablePackageJson'; readonly detail: string }
 	| { readonly kind: 'HasDependencies'; readonly names: readonly string[] }
+	| { readonly kind: 'FontWithoutLicence'; readonly font: string; readonly detail: string }
 	| { readonly kind: 'PackFailed'; readonly detail: string };
 
 /** What happened and what to do next, for the person packaging. */
@@ -110,6 +212,8 @@ export function describePackageError(error: PackageError): string {
 			return `package.json could not be read (${error.detail}). Fix it, then try again.`;
 		case 'HasDependencies':
 			return `package.json lists dependencies (${error.names.join(', ')}), but the released package must need nothing from a registry. Move them to devDependencies, so the build bundles them, then build and try again.`;
+		case 'FontWithoutLicence':
+			return `The build bundles the font ${error.font}, but its licence could not be found (${error.detail}). Every font the package holds must carry its licence: bundle fonts from @fontsource packages, which hold a LICENSE, then build and try again.`;
 		case 'PackFailed':
 			return `npm could not pack the package (${error.detail}). Check that npm, which comes with Node, works, then try again.`;
 	}
@@ -146,7 +250,7 @@ export function releasePackageJson(
 		repository: `github:${REPOSITORY}`,
 		type: kept['type'],
 		bin: kept['bin'],
-		files: [...CONTENTS],
+		files: [...CONTENTS, LICENCES_FOLDER],
 		engines: kept['engines'],
 		// The command loads the app from the build by this name (src/build-handler.d.ts).
 		imports: { '#build/handler.js': './build/handler.js' }
@@ -253,6 +357,8 @@ export async function packageRelease(options: {
 	}
 	const manifest = releasePackageJson(source, packageVersion);
 	if (!manifest.ok) return manifest;
+	const licences = await fontLicences(root);
+	if (!licences.ok) return licences;
 
 	const scratch = await mkdtemp(join(tmpdir(), 'diff-delver-package-'));
 	try {
@@ -263,6 +369,10 @@ export async function packageRelease(options: {
 				recursive: true,
 				filter: (path) => !leftOutOfPackage(relative(root, path))
 			});
+		}
+		await mkdir(join(stage, LICENCES_FOLDER));
+		for (const licence of licences.value) {
+			await cp(licence.source, join(stage, LICENCES_FOLDER, licence.name));
 		}
 		await writeFile(join(stage, 'package.json'), `${JSON.stringify(manifest.value, null, '\t')}\n`);
 		await mkdir(out, { recursive: true });
