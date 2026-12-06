@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from './journey-world.ts';
 
@@ -49,6 +49,34 @@ function progressPlace(page: Page): Promise<{ top: number; bottom: number; clear
 			top: progress.top,
 			bottom: progress.bottom,
 			clearOf: Math.max(bar.bottom, news?.bottom ?? 0, outline.top)
+		};
+	});
+}
+
+/**
+ * Where the row of the section being read is in the list of sections: how far its top is
+ * under the list's top edge and its bottom past the list's bottom edge, with the list's
+ * paddings, read from its style, and how far the list is scrolled.
+ */
+function rowInList(sections: Locator): Promise<{
+	top: number;
+	bottom: number;
+	paddingTop: number;
+	paddingBottom: number;
+	scrolled: number;
+}> {
+	return sections.evaluate((nav) => {
+		const row = nav.querySelector('[aria-current]')?.closest('li');
+		if (row == null) throw new Error('No section being read.');
+		const list = nav.getBoundingClientRect();
+		const box = row.getBoundingClientRect();
+		const style = getComputedStyle(nav);
+		return {
+			top: box.top - list.top,
+			bottom: box.bottom - list.bottom,
+			paddingTop: parseFloat(style.paddingTop),
+			paddingBottom: parseFloat(style.paddingBottom),
+			scrolled: nav.scrollTop
 		};
 	});
 }
@@ -202,39 +230,77 @@ test('the outline ends above the dock while the update line pushes it down, and 
 	}
 });
 
-test('opening the dock places the list again, so the section being read starts at its top', async ({
+test('opening the dock places the list again, so the section being read stays inside its padding', async ({
 	page
 }) => {
 	test.setTimeout(60_000);
 	const world = await makeJourneyWorld();
 	try {
-		// The section being read, with its files, fits beside the dock put away, and not
-		// beside it open; only the dock's height changes, not where the outline starts.
+		// Every section fits beside the dock put away, and not beside it open; only the dock's
+		// height changes, not where the outline starts.
 		await page.setViewportSize({ width: 1280, height: 500 });
 		await openUpdatedShop(page, world);
-		await scrollTo(page, 0);
 		const sections = page.getByRole('navigation', { name: 'Sections' });
-		const current = sections.getByRole('link', { name: /^Not sorted yet/ });
-		await expect(current).toHaveAttribute('aria-current', 'location');
-		/** How far the section being read starts under the list's top, and how far it reaches past what shows of it. */
-		const place = (): Promise<{ top: number; past: number }> =>
-			sections.evaluate((nav) => {
-				const row = nav.querySelector('[aria-current]')?.closest('li');
-				if (row == null) throw new Error('No section being read.');
-				const list = nav.getBoundingClientRect();
-				const box = row.getBoundingClientRect();
-				return { top: box.top - list.top, past: box.bottom - list.bottom };
-			});
-		const before = await place();
-		expect(before.past, 'the section being read, beside the dock put away').toBeLessThanOrEqual(0);
-		expect(Math.round(before.top), 'the list not yet scrolled to the section').toBeGreaterThan(0);
-
 		const dock = page.getByRole('button', { name: 'Your review', exact: true });
-		await dock.click();
-		await expect(dock).toHaveAttribute('aria-expanded', 'true');
-		// Its files no longer all show: the list is placed again, the section's row at its top.
-		await expect.poll(async () => (await place()).past).toBeGreaterThan(0);
-		await expect.poll(async () => Math.round((await place()).top)).toBe(0);
+		const toggleDock = async (open: boolean): Promise<void> => {
+			await dock.click();
+			await expect(dock).toHaveAttribute('aria-expanded', String(open));
+		};
+		// The first section's row, with its files, no longer fits beside the dock open: placed
+		// again, it keeps to its top, inside the padding, which stays in sight above it.
+		await expect(sections.getByRole('link', { name: /^Not sorted yet/ })).toHaveAttribute(
+			'aria-current',
+			'location'
+		);
+		await toggleDock(true);
+		await expect.poll(async () => (await rowInList(sections)).bottom).toBeGreaterThan(0);
+		// The list is placed as the dock's height is measured, within a frame or two.
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					requestAnimationFrame(() => {
+						requestAnimationFrame(() => {
+							resolve();
+						});
+					});
+				})
+		);
+		const first = await rowInList(sections);
+		expect(first.paddingTop, 'the top padding of the list').toBeGreaterThan(0);
+		expect(first.top, 'the first section, under the top padding').toBeGreaterThanOrEqual(
+			first.paddingTop - 0.5
+		);
+		await toggleDock(false);
+
+		const last = sections.getByRole('link', { name: /^Ignored/ });
+		await last.click();
+		await expect(last).toHaveAttribute('aria-current', 'location');
+		expect((await rowInList(sections)).scrolled, 'the list, beside the dock put away').toBe(0);
+		await toggleDock(true);
+		// The list is placed again, so the last section's row shows whole, just inside the
+		// padding at the list's foot, and the padding at its top is still there above it.
+		await expect.poll(async () => (await rowInList(sections)).scrolled).toBeGreaterThan(0);
+		await expect
+			.poll(async () => {
+				const after = await rowInList(sections);
+				return Math.round(after.bottom + after.paddingBottom);
+			})
+			.toBe(0);
+		const after = await rowInList(sections);
+		expect(after.top, 'the section being read, under the top padding').toBeGreaterThanOrEqual(
+			after.paddingTop - 0.5
+		);
+
+		// Back to the first section with the dock still open, the list is scrolled back to its
+		// top, the first row under the padding, not against the list's edge.
+		const firstLink = sections.getByRole('link', { name: /^Not sorted yet/ });
+		await firstLink.click();
+		await expect(firstLink).toHaveAttribute('aria-current', 'location');
+		await expect.poll(async () => (await rowInList(sections)).scrolled).toBe(0);
+		const back = await rowInList(sections);
+		expect(back.top, 'the first section again, under the top padding').toBeGreaterThanOrEqual(
+			back.paddingTop - 0.5
+		);
 	} finally {
 		await world.close();
 	}

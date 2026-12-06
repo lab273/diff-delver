@@ -162,12 +162,19 @@
 		readerMoved = false;
 		const at = list.querySelector('[aria-current]')?.closest('li');
 		if (at == null) return;
+		// Measured inside the list's padding, so the row stops just inside it and the padding
+		// stays in sight above and below it.
 		const view = list.getBoundingClientRect();
-		const viewBottom = Math.min(view.bottom, window.innerHeight - foot);
+		const style = getComputedStyle(list);
+		const viewTop = view.top + list.clientTop + parseFloat(style.paddingTop);
+		const viewBottom = Math.min(
+			view.top + list.clientTop + list.clientHeight - parseFloat(style.paddingBottom),
+			window.innerHeight - foot
+		);
 		const box = at.getBoundingClientRect();
 		if (box.bottom > viewBottom) {
-			list.scrollTop += Math.min(box.bottom - viewBottom, box.top - view.top);
-		} else if (box.top < view.top) list.scrollTop -= view.top - box.top;
+			list.scrollTop += Math.min(box.bottom - viewBottom, box.top - viewTop);
+		} else if (box.top < viewTop) list.scrollTop -= viewTop - box.top;
 	}
 
 	$effect(() => {
