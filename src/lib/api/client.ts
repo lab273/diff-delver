@@ -76,6 +76,7 @@ import {
 	DiffPageSchema,
 	DiffRefreshSchema,
 	LinesSchema,
+	MarkdownSidesSchema,
 	FileMatchesSchema,
 	FileReaderSchema,
 	type FileMatch,
@@ -120,6 +121,8 @@ import {
 	type ImageQuery,
 	type LinesQuery,
 	type LinesView,
+	type MarkdownQuery,
+	type MarkdownSidesView,
 	type Marked,
 	type MarkReviewedRequest,
 	type SummaryRead,
@@ -558,7 +561,14 @@ export class ApiClient {
 		});
 		if (image.compare !== undefined) query.set('compare', sinceStartText(image.compare));
 		if (image.apart !== undefined) query.set('apart', image.apart);
+		if (image.tree !== undefined) query.set('tree', image.tree);
 		return `${this.#options.base}/api/diffs/${id}/image?${query.toString()}`;
+	}
+
+	/** Both sides of a changed file, whole, for drawing a Markdown file rendered (DESIGN 8.4). */
+	readMarkdown(id: ReportId, file: MarkdownQuery): Promise<Result<MarkdownSidesView, ApiError>> {
+		const query = new URLSearchParams({ version: String(file.version), path: file.path });
+		return this.#call('GET', `/api/diffs/${id}/markdown?${query.toString()}`, MarkdownSidesSchema);
 	}
 
 	/** Lines of one side of a file, of the version the page shows, for unchanged lines a part opens. */

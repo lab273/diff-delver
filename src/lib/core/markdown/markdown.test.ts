@@ -1,0 +1,311 @@
+import { describe, expect, it } from 'vitest';
+import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
+import { Marked } from 'marked';
+import { markdownBlocks, markdownTokens, openedElements } from './blocks.ts';
+import { isMarkdownPath, otherMarkdownView } from './markdown-file.ts';
+import { HeadingSlugs, pictureProblem, resolveMarkdownUrl } from './markdown-url.ts';
+import { richDiff, type MarkdownSide } from './rich-diff.ts';
+
+function path(text: string): RepoPath {
+	const parsed = parseRepoPath(text);
+	if (!parsed.ok) throw new Error(text);
+	return parsed.value;
+}
+
+function spans(lines: readonly string[]): [number, number, string][] {
+	return markdownBlocks(lines).map((b) => [b.first, b.last, b.tokens.map((t) => t.type).join('+')]);
+}
+
+function side(lines: readonly string[], changed: readonly number[]): MarkdownSide {
+	const set = new Set(changed);
+	return { lines, blocks: markdownBlocks(lines), changed: (line) => set.has(line) };
+}
+
+describe('which files are Markdown', () => {
+	it('knows them by .md and .markdown, in any case', () => {
+		expect(isMarkdownPath('README.md')).toBe(true);
+		expect(isMarkdownPath('docs/Guide.MARKDOWN')).toBe(true);
+		expect(isMarkdownPath('notes.Md')).toBe(true);
+		expect(isMarkdownPath('src/md')).toBe(false);
+		expect(isMarkdownPath('docs/.md')).toBe(false);
+		expect(isMarkdownPath('readme.mdx')).toBe(false);
+		expect(isMarkdownPath('a.md/b.txt')).toBe(false);
+	});
+
+	it('switches between the two ways', () => {
+		expect(otherMarkdownView('source')).toBe('rendered');
+		expect(otherMarkdownView('rendered')).toBe('source');
+	});
+});
+
+describe('the blocks of a file', () => {
+	it('gives each block the lines it was written on, passing over blank lines and definitions', () => {
+		expect(
+			spans([
+				'# Title',
+				'',
+				'A paragraph',
+				'on two lines.',
+				'',
+				'- one',
+				'- two',
+				'',
+				'[home]: https://example.com',
+				'',
+				'```js',
+				'const a = 1;',
+				'',
+				'```',
+				'| a | b |',
+				'|---|---|',
+				'| 1 | 2 |'
+			])
+		).toEqual([
+			[1, 1, 'heading'],
+			[3, 4, 'paragraph'],
+			[6, 7, 'list'],
+			[11, 14, 'code'],
+			[15, 17, 'table']
+		]);
+	});
+
+	it('keeps raw HTML that holds Markdown as one block, to where it closes', () => {
+		expect(
+			spans([
+				'Before.',
+				'',
+				'<details>',
+				'<summary>More</summary>',
+				'',
+				'Hidden *words*.',
+				'</details>',
+				'',
+				'After.'
+			])
+		).toEqual([
+			[1, 1, 'paragraph'],
+			[3, 7, 'html+space+paragraph+html'],
+			[9, 9, 'paragraph']
+		]);
+	});
+
+	it('draws HTML never closed as the blocks it holds', () => {
+		expect(spans(['<div>', '', 'Inside.'])).toEqual([
+			[1, 1, 'html'],
+			[3, 3, 'paragraph']
+		]);
+	});
+
+	it('ends an element whose end tag may be left out with its HTML block, at a blank line', () => {
+		expect(
+			spans([
+				'<p align=center>',
+				'<img src=x>',
+				'',
+				'# Title',
+				'',
+				'para',
+				'',
+				'## Two',
+				'',
+				'more'
+			])
+		).toEqual([
+			[1, 2, 'html'],
+			[4, 4, 'heading'],
+			[6, 6, 'paragraph'],
+			[8, 8, 'heading'],
+			[10, 10, 'paragraph']
+		]);
+	});
+
+	it('draws a footnote and its reference as their own text, not drawn as footnotes yet', () => {
+		expect(spans(['Text[^1]', '', '[^1]: note'])).toEqual([
+			[1, 1, 'paragraph'],
+			[3, 3, 'paragraph']
+		]);
+		const html = new Marked({ gfm: true }).parser(markdownTokens('Text[^1]\n\n[^1]: note'));
+		expect(html).not.toContain('<a');
+		expect(html).toContain('Text[^1]');
+		expect(html).toContain('[^1]: note');
+	});
+
+	it('counts lines whatever their endings', () => {
+		expect(spans(['# One\r', '\r', 'Two\r', 'and\rthree'])).toEqual([
+			[1, 1, 'heading'],
+			[3, 4, 'paragraph']
+		]);
+	});
+
+	it('counts what raw HTML leaves open', () => {
+		expect(openedElements('<details><summary>x</summary>')).toBe(1);
+		expect(openedElements('<p align="center"><img src="a.png"><br/></p>')).toBe(0);
+		expect(openedElements('<!-- <div> -->')).toBe(0);
+		expect(openedElements('</div>')).toBe(-1);
+		expect(openedElements('<p><li><td><tr><dd><dt><option>')).toBe(0);
+		expect(openedElements('<table><tr><td>')).toBe(1);
+	});
+});
+
+describe('the rich diff', () => {
+	const before = ['# Title', '', 'Old words.', '', '## Gone', '', 'Kept.', '', '- a', '- b', '- c'];
+	const after = ['# Title', '', 'New words.', '', 'Kept.', '', '- a', '- c'];
+
+	it('marks added blocks, places removed ones where they were and marks lines removed within', () => {
+		const drawn = richDiff(side(before, [3, 5, 10]), side(after, [3]));
+		expect(drawn.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['new', 1, 'none'],
+			['new', 3, 'added'],
+			['old', 5, 'removed'],
+			['new', 5, 'none'],
+			['new', 7, 'lines-removed']
+		]);
+	});
+
+	it('draws a block rewritten as the block it became, and one put in its place as removed', () => {
+		const renamed = richDiff(
+			side(['## Install', '', 'Text.'], [1]),
+			side(['## Installing', '', 'Text.'], [1])
+		);
+		expect(renamed.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['new', 1, 'added'],
+			['new', 3, 'none']
+		]);
+		const another = richDiff(
+			side(['Words.', '', 'Text.'], [1]),
+			side(['- a list', '', 'Text.'], [1])
+		);
+		expect(another.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['old', 1, 'removed'],
+			['new', 1, 'added'],
+			['new', 3, 'none']
+		]);
+	});
+
+	it('places a block removed from the top, and one from the end', () => {
+		const drawn = richDiff(
+			side(['Top.', '', 'Middle.', '', 'End.'], [1, 2, 4, 5]),
+			side(['Middle.'], [])
+		);
+		expect(drawn.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['old', 1, 'removed'],
+			['new', 1, 'none'],
+			['old', 5, 'removed']
+		]);
+	});
+
+	it('takes no notice of blank lines', () => {
+		// A blank line the diff paired with another inside a code block leaves it removed.
+		const drawn = richDiff(
+			side(['```', 'one', '', 'two', '```', '', 'Text.'], [1, 2, 4, 5, 6]),
+			side(['Text.', '', 'More.', ''], [2, 3, 4])
+		);
+		expect(drawn.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['old', 1, 'removed'],
+			['new', 1, 'none'],
+			['new', 3, 'added']
+		]);
+	});
+
+	it('draws an added file whole, unmarked, and a deleted one whole, removed', () => {
+		expect(richDiff(undefined, side(['# A', '', 'B'], [1, 2, 3])).map((d) => d.mark)).toEqual([
+			'none',
+			'none'
+		]);
+		expect(
+			richDiff(side(['# A', '', 'B'], [1, 2, 3]), undefined).map((d) => [d.side, d.mark])
+		).toEqual([
+			['old', 'removed'],
+			['old', 'removed']
+		]);
+	});
+});
+
+describe('where an address leads', () => {
+	const readme = path('docs/README.md');
+
+	it('reads paths from the file’s folder, or from the top with /', () => {
+		expect(resolveMarkdownUrl('images/logo.png', readme)).toEqual({
+			kind: 'repository',
+			path: 'docs/images/logo.png',
+			line: undefined
+		});
+		expect(resolveMarkdownUrl('./a%20b.png?raw=true', readme)).toEqual({
+			kind: 'repository',
+			path: 'docs/a b.png',
+			line: undefined
+		});
+		expect(resolveMarkdownUrl('../src/app.ts#L12', readme)).toEqual({
+			kind: 'repository',
+			path: 'src/app.ts',
+			line: 12
+		});
+		expect(resolveMarkdownUrl('/LICENSE', readme)).toEqual({
+			kind: 'repository',
+			path: 'LICENSE',
+			line: undefined
+		});
+	});
+
+	it('refuses a path out of the repository, a folder, and other kinds of address', () => {
+		expect(resolveMarkdownUrl('../../secret.png', readme)).toEqual({
+			kind: 'refused',
+			why: 'outside'
+		});
+		expect(resolveMarkdownUrl('/../x.png', readme)).toEqual({ kind: 'refused', why: 'outside' });
+		expect(resolveMarkdownUrl('images/', readme)).toEqual({ kind: 'refused', why: 'folder' });
+		expect(resolveMarkdownUrl('..', readme)).toEqual({ kind: 'refused', why: 'folder' });
+		expect(resolveMarkdownUrl('javascript:alert(1)', readme)).toEqual({
+			kind: 'refused',
+			why: 'scheme'
+		});
+		expect(resolveMarkdownUrl('file:///etc/passwd', readme)).toEqual({
+			kind: 'refused',
+			why: 'scheme'
+		});
+		expect(resolveMarkdownUrl('%E0%A4%A', readme)).toEqual({ kind: 'refused', why: 'unreadable' });
+	});
+
+	it('knows headings, the web and pictures in the address', () => {
+		expect(resolveMarkdownUrl('#Getting-Started', readme)).toEqual({
+			kind: 'heading',
+			slug: 'getting-started'
+		});
+		expect(resolveMarkdownUrl('README.md#usage', readme)).toEqual({
+			kind: 'heading',
+			slug: 'usage'
+		});
+		expect(resolveMarkdownUrl('https://user@img.shields.io:443/badge?x=1', readme)).toEqual({
+			kind: 'web',
+			address: 'https://user@img.shields.io:443/badge?x=1',
+			host: 'img.shields.io'
+		});
+		expect(resolveMarkdownUrl('//cdn.example.com/a.png', readme)).toEqual({
+			kind: 'web',
+			address: 'https://cdn.example.com/a.png',
+			host: 'cdn.example.com'
+		});
+		expect(resolveMarkdownUrl('mailto:me@example.com', readme)).toEqual({
+			kind: 'web',
+			address: 'mailto:me@example.com',
+			host: 'example.com'
+		});
+		expect(resolveMarkdownUrl('data:image/png;base64,AAAA', readme)).toEqual({ kind: 'embedded' });
+	});
+
+	it('says why a picture is not shown', () => {
+		expect(pictureProblem('outside')).toBe('its path leads out of the repository');
+		expect(pictureProblem('PathNotFound')).toBe('there is no such file in this version');
+		expect(pictureProblem('NotAnImage')).toBe('that file is not a picture diff delver shows');
+	});
+});
+
+describe('heading ids', () => {
+	it('gives ids as GitHub does', () => {
+		const slugs = new HeadingSlugs();
+		expect(slugs.slug('Getting Started!')).toBe('getting-started');
+		expect(slugs.slug('Getting Started')).toBe('getting-started-1');
+		expect(slugs.slug('Getting Started')).toBe('getting-started-2');
+		expect(slugs.slug('Über `code` & more')).toBe('über-code--more');
+	});
+});

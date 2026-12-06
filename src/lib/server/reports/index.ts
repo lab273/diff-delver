@@ -45,6 +45,8 @@ export type {
 	PartImage,
 	ImageSide,
 	ImageFile,
+	MarkdownSides,
+	MarkdownSideText,
 	SideColours,
 	ReportServiceOptions,
 	RepositoryBranches,

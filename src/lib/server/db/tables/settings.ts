@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
+import { MARKDOWN_VIEWS } from '#lib/core/markdown/markdown-file.ts';
 import {
 	CODE_FONTS,
 	CODE_SPACINGS,
@@ -49,6 +50,7 @@ const row = z.discriminatedUnion('name', [
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
 	}),
 	z.object({ name: z.literal('image-compare'), value: z.enum(COMPARE_MODES) }),
+	z.object({ name: z.literal('markdown-view'), value: z.enum(MARKDOWN_VIEWS) }),
 	z.object({ name: z.literal('code-font'), value: z.enum(CODE_FONTS) }),
 	z.object({ name: z.literal('code-spacing'), value: z.enum(CODE_SPACINGS) }),
 	z.object({
@@ -102,6 +104,7 @@ function stored(change: SettingChange): string {
 		case 'layout':
 		case 'tests':
 		case 'image-compare':
+		case 'markdown-view':
 		case 'code-font':
 		case 'code-spacing':
 			return change.value;

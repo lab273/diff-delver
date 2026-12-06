@@ -96,6 +96,7 @@ import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { knownByFirstLine, languageOf, type Language } from '#lib/core/highlight/language.ts';
 import { linesOf, looksBinary } from '#lib/core/file-text.ts';
+import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
 import {
 	ColourCache,
 	type FileColours,
@@ -937,6 +938,29 @@ export interface PartImage {
 export interface ImageFile {
 	readonly format: ImageFormat;
 	readonly bytes: Uint8Array;
+}
+
+/** One side of a file as a Markdown file is drawn from it (`readMarkdown`), by that side's own path. */
+export type MarkdownSideText =
+	| {
+			readonly kind: 'text';
+			readonly path: RepoPath;
+			readonly lines: readonly LineText[];
+			/** The lines the diff deletes, on the side before, or adds, on the side after. */
+			readonly changed: RangeSet;
+	  }
+	| {
+			readonly kind: 'large';
+			readonly path: RepoPath;
+			readonly size: ByteSize;
+			readonly limit: ByteSize;
+	  }
+	| { readonly kind: 'binary'; readonly path: RepoPath };
+
+/** Both sides of a file as a Markdown file is drawn from them; a side the file lacks is missing. */
+export interface MarkdownSides {
+	readonly old: MarkdownSideText | undefined;
+	readonly new: MarkdownSideText | undefined;
 }
 
 /** What one part of a revision shows when it is open (`partBlocks`). */
@@ -4304,6 +4328,87 @@ export class ReportService {
 		const format = imageFormatOf(there.path, read.value.bytes);
 		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
 		return ok({ format, bytes: read.value.bytes });
+	}
+
+	/**
+	 * One side of a picture a Markdown file of the version shows, by its path in
+	 * that side's tree, which need not be among the diff's files (DESIGN 8.4),
+	 * from the snapshot store and never the repository. A path that holds no
+	 * file is `PathNotFound`; one that is not a picture diff delver shows is
+	 * `NotAnImage`.
+	 */
+	async readTreeImage(
+		id: ReportId,
+		version: RevisionNumber,
+		side: Side,
+		path: RepoPath
+	): Promise<Result<ImageFile, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
+		if (!snapshot.ok) return snapshot;
+		const entry = await snapshotEntry(snapshot.value, side, path);
+		if (!entry.ok) return entry;
+		if (entry.value.kind === 'missing' || entry.value.kind === 'folder') {
+			return err({ kind: 'PathNotFound', side, path });
+		}
+		if (entry.value.kind !== 'file' || !namedAsImage(path)) {
+			return err({ kind: 'NotAnImage', side, path });
+		}
+		if (entry.value.size > MAX_IMAGE_SIZE) {
+			return err({ kind: 'ImageTooLarge', side, path, size: entry.value.size });
+		}
+		const read = await readSnapshotFile(snapshot.value, side, path);
+		if (!read.ok) return read;
+		const format =
+			read.value.kind === 'symlink' ? undefined : imageFormatOf(path, read.value.bytes);
+		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
+		return ok({ format, bytes: read.value.bytes });
+	}
+
+	/**
+	 * Both sides of a changed file of the version shown, whole, as text, with
+	 * the lines the diff changes on each, for drawing a Markdown file rendered
+	 * (DESIGN 8.4); the repository is not read. A side larger than
+	 * `MOST_MARKDOWN_BYTES` is given only as its size, and a binary one as
+	 * that; a side the file does not have is missing.
+	 */
+	async readMarkdown(
+		id: ReportId,
+		version: RevisionNumber,
+		path: RepoPath
+	): Promise<Result<MarkdownSides, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const file = diff.byPath.get(path);
+		if (file === undefined) return err({ kind: 'FileNotInDiff', path });
+		const sideOf = async (
+			side: Side
+		): Promise<Result<MarkdownSideText | undefined, ReportError>> => {
+			const there = file.file[side];
+			if (there === undefined) return ok(undefined);
+			if (file.file.content.kind !== 'text') return ok({ kind: 'binary', path: there.path });
+			const read = await readSnapshotFileWithin(snapshot, side, there.path, MOST_MARKDOWN_BYTES);
+			if (!read.ok) {
+				return read.error.kind === 'FileTooLarge'
+					? ok({ kind: 'large', path: there.path, size: read.error.size, limit: read.error.limit })
+					: read;
+			}
+			if (read.value.binary) return ok({ kind: 'binary', path: there.path });
+			return ok({
+				kind: 'text',
+				path: there.path,
+				lines: linesOf(read.value.bytes),
+				changed: file.changed[side]
+			});
+		};
+		const [old, now] = await Promise.all([sideOf('old'), sideOf('new')]);
+		if (!old.ok) return old;
+		if (!now.ok) return now;
+		return ok({ old: old.value, new: now.value });
 	}
 
 	/**

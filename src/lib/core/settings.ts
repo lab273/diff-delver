@@ -8,6 +8,7 @@
 
 import type { ViewKind } from './diff/slices.ts';
 import type { CompareMode } from './image/compare-modes.ts';
+import type { MarkdownView } from './markdown/markdown-file.ts';
 
 /** A part's lines one under another, as one column, or old and new side by side. */
 export type Layout = 'unified' | 'side-by-side';
@@ -93,6 +94,8 @@ export interface ViewSettings {
 	readonly agentNotes: boolean;
 	/** How a changed image is compared, the same for every image (`image/compare-modes.ts`). */
 	readonly imageCompare: CompareMode;
+	/** How a changed Markdown file is drawn, the same for every one (`markdown/markdown-file.ts`). */
+	readonly markdownView: MarkdownView;
 	/** The typeface code is drawn in. */
 	readonly codeFont: CodeFont;
 	/** The letter spacing of code. */
@@ -117,6 +120,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	overallReviewOpen: false,
 	agentNotes: true,
 	imageCompare: 'side-by-side',
+	markdownView: 'source',
 	codeFont: 'automatic',
 	codeSpacing: 'automatic',
 	checkReleases: true
@@ -134,6 +138,7 @@ export type SettingChange =
 	| { readonly name: 'overall-review-open'; readonly value: boolean }
 	| { readonly name: 'agent-notes'; readonly value: boolean }
 	| { readonly name: 'image-compare'; readonly value: CompareMode }
+	| { readonly name: 'markdown-view'; readonly value: MarkdownView }
 	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
 	| { readonly name: 'check-releases'; readonly value: boolean };
@@ -161,6 +166,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, agentNotes: change.value };
 		case 'image-compare':
 			return { ...settings, imageCompare: change.value };
+		case 'markdown-view':
+			return { ...settings, markdownView: change.value };
 		case 'code-font':
 			return { ...settings, codeFont: change.value };
 		case 'code-spacing':

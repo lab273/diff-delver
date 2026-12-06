@@ -466,6 +466,7 @@ describe('the tables', () => {
 				writeSetting(q, { name: 'agent-notes', value: false });
 				writeSetting(q, { name: 'tests', value: 'apart' });
 				writeSetting(q, { name: 'image-compare', value: 'pixel-difference' });
+				writeSetting(q, { name: 'markdown-view', value: 'rendered' });
 				writeSetting(q, { name: 'code-font', value: 'jetbrains-mono' });
 				writeSetting(q, { name: 'code-spacing', value: 'normal' });
 				writeSetting(q, { name: 'check-releases', value: false });
@@ -481,6 +482,7 @@ describe('the tables', () => {
 			layout: 'side-by-side',
 			agentNotes: false,
 			imageCompare: 'pixel-difference',
+			markdownView: 'rendered',
 			codeFont: 'jetbrains-mono',
 			codeSpacing: 'normal',
 			checkReleases: false

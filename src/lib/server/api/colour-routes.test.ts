@@ -225,6 +225,7 @@ describe('the person’s settings', () => {
 				overallReviewOpen: false,
 				agentNotes: true,
 				imageCompare: 'side-by-side',
+				markdownView: 'source',
 				codeFont: 'automatic',
 				codeSpacing: 'automatic',
 				checkReleases: true
@@ -237,6 +238,7 @@ describe('the person’s settings', () => {
 			value(await client.changeSetting({ name: 'overall-review-open', value: true }));
 			value(await client.changeSetting({ name: 'agent-notes', value: false }));
 			value(await client.changeSetting({ name: 'image-compare', value: 'onion-skin' }));
+			value(await client.changeSetting({ name: 'markdown-view', value: 'rendered' }));
 			value(await client.changeSetting({ name: 'code-font', value: 'iosevka' }));
 			value(await client.changeSetting({ name: 'code-spacing', value: 'tight' }));
 			value(await client.changeSetting({ name: 'check-releases', value: false }));
@@ -251,6 +253,7 @@ describe('the person’s settings', () => {
 				overallReviewOpen: true,
 				agentNotes: false,
 				imageCompare: 'onion-skin',
+				markdownView: 'rendered',
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
 				checkReleases: false
@@ -271,6 +274,7 @@ describe('the person’s settings', () => {
 				overallReviewOpen: true,
 				agentNotes: false,
 				imageCompare: 'onion-skin',
+				markdownView: 'rendered',
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
 				checkReleases: false

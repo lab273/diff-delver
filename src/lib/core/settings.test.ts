@@ -24,6 +24,16 @@ describe('how changed images are compared', () => {
 	});
 });
 
+describe('how changed Markdown files are drawn', () => {
+	it('is their source until the person chooses rendered', () => {
+		expect(DEFAULT_SETTINGS.markdownView).toBe('source');
+		expect(withSetting(DEFAULT_SETTINGS, { name: 'markdown-view', value: 'rendered' })).toEqual({
+			...DEFAULT_SETTINGS,
+			markdownView: 'rendered'
+		});
+	});
+});
+
 describe('asking for a newer release', () => {
 	it('is on until the person turns it off', () => {
 		expect(DEFAULT_SETTINGS.checkReleases).toBe(true);

@@ -16,6 +16,7 @@ import { parsePullRequestAddress } from '#lib/core/github/pull-request-address.t
 import { z } from 'zod';
 import { IMAGE_FORMATS, NOT_IMAGE_KINDS } from '#lib/core/image/image-format.ts';
 import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
+import { MARKDOWN_VIEWS } from '#lib/core/markdown/markdown-file.ts';
 import { CODE_FONTS, CODE_SPACINGS } from '#lib/core/settings.ts';
 import { FILE_PAGE_LINES, FILE_QUERY_LENGTH } from '#lib/core/viewer/file-reader.ts';
 import { MAX_COMMENT_LENGTH } from '#lib/core/review/draft-comment.ts';
@@ -803,9 +804,18 @@ export const ImageQuerySchema = z
 		 * With `compare`: `path` is a file's path in the changes since, as for one
 		 * they show apart that the diff may not have, and both sides are read from them.
 		 */
-		apart: z.literal('1').optional()
+		apart: z.literal('1').optional(),
+		/**
+		 * `path` is a path in that side's tree, not the diff's, as for a picture
+		 * a Markdown file shows (DESIGN 8.4); never with `compare`.
+		 */
+		tree: z.literal('1').optional()
 	})
-	.refine((q) => q.apart === undefined || q.compare !== undefined, APART_NEEDS_COMPARE);
+	.refine((q) => q.apart === undefined || q.compare !== undefined, APART_NEEDS_COMPARE)
+	.refine(
+		(q) => q.tree === undefined || q.compare === undefined,
+		'a picture of the tree is read from the version shown, never with compare'
+	);
 export type ImageQuery = z.output<typeof ImageQuerySchema>;
 
 /** Where a changed line of a part belongs: here (and whether it is new), or in another group. */
@@ -820,6 +830,38 @@ const LineHomeSchema = z.discriminatedUnion('kind', [
 ]);
 
 const lineText = parsed(z.string(), parseLineText);
+
+/**
+ * GET /api/diffs/:id/markdown?version=N&path=P: both sides of a changed file
+ * of the version the page shows, whole, as text, with the lines the diff
+ * changes on each, for drawing a Markdown file rendered (DESIGN 8.4).
+ */
+export const MarkdownQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	path: escapedPath
+});
+export type MarkdownQuery = z.output<typeof MarkdownQuerySchema>;
+
+/** One side, by that side's own path: its lines, or why they are not given. */
+const MarkdownSideSchema = z.discriminatedUnion('kind', [
+	z.object({
+		kind: z.literal('text'),
+		path: escapedPath,
+		lines: z.array(lineText),
+		/** The runs of lines the diff deletes, on the side before, or adds, on the side after. */
+		changed: z.array(LineSpanSchema)
+	}),
+	z.object({ kind: z.literal('large'), path: escapedPath, size: byteSize, limit: byteSize }),
+	z.object({ kind: z.literal('binary'), path: escapedPath })
+]);
+export type MarkdownSideView = z.output<typeof MarkdownSideSchema>;
+
+/** A side the file does not have, as an added or a deleted file, is null. */
+export const MarkdownSidesSchema = z.object({
+	old: MarkdownSideSchema.nullable(),
+	new: MarkdownSideSchema.nullable()
+});
+export type MarkdownSidesView = z.output<typeof MarkdownSidesSchema>;
 
 const ShownLineSchema = z.discriminatedUnion('kind', [
 	z.object({
@@ -1037,6 +1079,7 @@ export type RepositorySearchView = z.output<typeof RepositorySearchSchema>;
 const LayoutSchema = z.enum(['unified', 'side-by-side']);
 const TestsSchema = z.enum(['with-section', 'apart']);
 const CompareModeSchema = z.enum(COMPARE_MODES);
+const MarkdownViewSchema = z.enum(MARKDOWN_VIEWS);
 const CodeFontSchema = z.enum(CODE_FONTS);
 const CodeSpacingSchema = z.enum(CODE_SPACINGS);
 export const SettingsSchema = z.object({
@@ -1050,6 +1093,7 @@ export const SettingsSchema = z.object({
 	overallReviewOpen: z.boolean(),
 	agentNotes: z.boolean(),
 	imageCompare: CompareModeSchema,
+	markdownView: MarkdownViewSchema,
 	codeFont: CodeFontSchema,
 	codeSpacing: CodeSpacingSchema,
 	checkReleases: z.boolean()
@@ -1068,6 +1112,7 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('overall-review-open'), value: z.boolean() }),
 	z.object({ name: z.literal('agent-notes'), value: z.boolean() }),
 	z.object({ name: z.literal('image-compare'), value: CompareModeSchema }),
+	z.object({ name: z.literal('markdown-view'), value: MarkdownViewSchema }),
 	z.object({ name: z.literal('code-font'), value: CodeFontSchema }),
 	z.object({ name: z.literal('code-spacing'), value: CodeSpacingSchema }),
 	z.object({ name: z.literal('check-releases'), value: z.boolean() })

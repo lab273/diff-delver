@@ -18,14 +18,15 @@ import type { RequestHandler } from './$types';
  * the old side is the file's earlier picture; since a finished review, only
  * for a browser that may read reviews, and never kept. With `apart` too, the
  * path is a file's in the changes since, as one they show apart, and both
- * sides are its pictures in them.
+ * sides are its pictures in them. With `tree`, the path is one of that side's
+ * tree, for a picture a Markdown file shows (DESIGN 8.4), changed or not.
  */
 export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const query = readQuery(url, ImageQuerySchema);
 	if (!query.ok) return query.error;
-	const { version, side, path, compare, apart } = query.value;
+	const { version, side, path, compare, apart, tree } = query.value;
 	const reviewed = compare?.kind === 'review';
 	if (reviewed) {
 		const refused = reviewsRefused(locals.daemon, request);
@@ -33,14 +34,17 @@ export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	}
 	const repoPath = resolveEscapedPath(path);
 	if (repoPath === undefined) return unknownPath();
-	const image = await locals.daemon.service.readImage(
-		id.value,
-		version,
-		side,
-		repoPath,
-		compare,
-		apart === '1'
-	);
+	const image =
+		tree === '1'
+			? await locals.daemon.service.readTreeImage(id.value, version, side, repoPath)
+			: await locals.daemon.service.readImage(
+					id.value,
+					version,
+					side,
+					repoPath,
+					compare,
+					apart === '1'
+				);
 	if (!image.ok) return serviceFailure(image.error);
 	return new Response(Buffer.from(image.value.bytes), {
 		headers: {
