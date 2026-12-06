@@ -1450,7 +1450,10 @@ finishing it, is in one place: "Your draft review", pinned to the foot of a
 Delve's page, or on a narrow window under its bar, so it is at hand wherever they are in the diff. Put away, it is one
 line: the overall review's first words, or that there is none, whether something
 typed there is not saved, what the draft holds ("3 comments, 1 flag and 1 reply",
-and any being written), the agent notes waiting, and "Finish your review". Open,
+and any being written), the agent notes waiting, and "Finish your review". On a
+narrow window that line stays one row: what it counts gives way first, said more
+shortly and then left for the open dock, so the way to finish is never pushed onto
+a row of its own and the bars take as little of the screen as they can. Open,
 never more than about 60% of the window and scrolling within itself, it holds the
 overall review's box, then the draft's comments, flags, replies and questions not
 yet asked, each a way back to its lines, then finishing: Finish and copy, and for

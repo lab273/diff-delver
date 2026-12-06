@@ -112,13 +112,32 @@
 	const unsaved = $derived(comments.overallUnsaved);
 	/** Whether the reviewer's own draft is shown and written here. */
 	const own = $derived(canReview && asOf === undefined);
-	/** What was said before and what the agent left, short. */
+	/** What was said before and what the agent left, in full and, for a narrow window's one row, shorter. */
 	const aside = $derived([
 		...(earlierOpen > 0
-			? [`${countOf(earlierOpen, 'earlier comment', 'earlier comments')} open`]
+			? [
+					{
+						full: `${countOf(earlierOpen, 'earlier comment', 'earlier comments')} open`,
+						short: `${String(earlierOpen)} open`
+					}
+				]
 			: []),
-		...(questions > 0 ? [`${countOf(questions, 'question', 'questions')} on other versions`] : []),
-		...(notesWaiting > 0 ? [`${countOf(notesWaiting, 'agent note', 'agent notes')} waiting`] : [])
+		...(questions > 0
+			? [
+					{
+						full: `${countOf(questions, 'question', 'questions')} on other versions`,
+						short: countOf(questions, 'question', 'questions')
+					}
+				]
+			: []),
+		...(notesWaiting > 0
+			? [
+					{
+						full: `${countOf(notesWaiting, 'agent note', 'agent notes')} waiting`,
+						short: countOf(notesWaiting, 'note', 'notes')
+					}
+				]
+			: [])
 	]);
 	const counted = $derived(
 		describeDraft({
@@ -295,6 +314,7 @@
 					aria-expanded={expanded}
 					aria-controls="{ids}-body"
 					aria-keyshortcuts="v"
+					aria-describedby="{ids}-unsaved {ids}-line-words"
 					bind:this={toggle}
 					onclick={() => {
 						onexpand(!expanded);
@@ -303,19 +323,29 @@
 					<span class="chevron" aria-hidden="true"></span>
 					Your review
 				</button>
-				{#if asOf !== undefined}
-					<span class="muted">As of review {asOf}</span>
-				{:else if !canReview}
-					<span class="muted">Comments are off in this browser</span>
-				{/if}
-				{#if own && loaded}
-					{#if counted !== ''}<span>{counted}</span>{/if}
-					{#if unsaved}<span class="unsaved">Not saved</span>{/if}
-				{/if}
-				<span class="teaser muted">
-					{#if own && loaded && !expanded && teaser !== undefined}<VisibleText text={teaser} />{/if}
+				<!-- "Not saved" stands apart from what the line says, so on a narrow window, where
+					the rest is one row said shortly and cut short at its end, it never gives way. The
+					toggle is described by both, so a reader who Tabs on to the way on has heard them.
+					A wide window draws each part in its place. -->
+				{#if own && loaded && unsaved}<span class="unsaved" id="{ids}-unsaved">Not saved</span>{/if}
+				<span class="line-words" id="{ids}-line-words">
+					{#if asOf !== undefined}
+						<span class="muted">As of review {asOf}</span>
+					{:else if !canReview}
+						<span class="muted">Comments are off in this browser</span>
+					{/if}
+					{#if own && loaded && counted !== ''}<span>{counted}</span>{/if}
+					<span class="teaser muted">
+						{#if own && loaded && !expanded && teaser !== undefined}<VisibleText
+								text={teaser}
+							/>{/if}
+					</span>
+					{#each aside as said (said.full)}<span class="muted aside">
+							<span class="full">{said.full}</span><span class="short" aria-hidden="true">
+								{said.short}
+							</span>
+						</span>{/each}
 				</span>
-				{#each aside as said (said)}<span class="muted">{said}</span>{/each}
 				{#if own && loaded && open && comments.finishable}
 					<button
 						type="button"
@@ -537,6 +567,26 @@
 		font-weight: var(--weight-semibold);
 	}
 
+	/* On a wide window its parts are the line's own, each in its place: "Not saved" after
+	   what the draft holds. */
+	.line-words {
+		display: contents;
+	}
+
+	.head > .unsaved {
+		order: 1;
+	}
+
+	.aside > .short {
+		display: none;
+	}
+
+	.line-words > .teaser,
+	.line-words > .aside,
+	.line-words ~ button {
+		order: 2;
+	}
+
 	/* The whole footer stays under about 60% of the window, so the diff is never swallowed. */
 	.body {
 		max-height: calc(60vh - 2.75rem);
@@ -582,6 +632,45 @@
 		.head :global(*) {
 			scroll-margin-top: calc(-1 * var(--bars-height));
 			scroll-margin-bottom: 0;
+		}
+
+		/* One row, so the bars take as little of the screen as they can: what it says gives
+		   way, cut short at its end, and the toggle and the way on never do. The overall
+		   review's first words are left for its box in the open dock. */
+		.head {
+			flex-wrap: nowrap;
+		}
+
+		.head > :not(.line-words) {
+			flex: none;
+			white-space: nowrap;
+		}
+
+		.line-words {
+			display: block;
+			flex: 1 1 0;
+			min-width: 0;
+			overflow: hidden;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+
+		.line-words > * {
+			margin-inline-end: var(--space-12);
+		}
+
+		/* Still read out in full; the shorter words are only seen. */
+		.aside > .full {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		.aside > .short {
+			display: inline;
 		}
 
 		.body {
@@ -631,6 +720,15 @@
 		.head,
 		.body {
 			padding-inline: var(--space-16);
+		}
+
+		.head {
+			column-gap: var(--space-8);
+		}
+
+		/* A phone has no room for the overall review's first words; they are in its box. */
+		.line-words > .teaser {
+			display: none;
 		}
 	}
 
