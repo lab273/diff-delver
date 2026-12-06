@@ -11,7 +11,7 @@
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
-import { keyHolderOf, keyMayScroll, SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
+import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';
 
 /** A section, by its group's id, or the agent's overview. */
 export interface SectionPlace {
@@ -78,8 +78,8 @@ export class ReadingLine {
 		};
 		/** When the reader last gave input that scrolls, and for a key the key and where the window was, until a scroll starts from it. */
 		let asked:
-			| { readonly at: number }
-			| { readonly at: number; readonly key: KeyboardEvent; readonly y: number }
+			| { readonly at: InputMoment }
+			| { readonly at: InputMoment; readonly key: KeyboardEvent; readonly y: number }
 			| undefined;
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
@@ -87,13 +87,13 @@ export class ReadingLine {
 			if (event instanceof KeyboardEvent) {
 				// A key typed into a field is the field's, and Space on a button or a tick box presses it.
 				asked = keyMayScroll(event.key, keyHolderOf(event.target))
-					? { at: performance.now(), key: event, y: window.scrollY }
+					? { at: new InputMoment(window), key: event, y: window.scrollY }
 					: undefined;
 				return;
 			}
 			// A press on the page itself, not on anything in it, is on its scroll bar.
 			const scrolls = event.type !== 'pointerdown' || event.target === document.documentElement;
-			asked = scrolls ? { at: performance.now() } : undefined;
+			asked = scrolls ? { at: new InputMoment(window) } : undefined;
 		};
 		// Only a scroll that starts just after the reader's input is theirs: the page's own, as when
 		// it keeps their place through a regroup, leaves where they were put. A key's scroll follows
@@ -102,7 +102,7 @@ export class ReadingLine {
 		const scrolled = (): void => {
 			if (asked !== undefined && !('key' in asked && asked.y === window.scrollY)) {
 				const taken = 'key' in asked && asked.key.defaultPrevented;
-				if (!taken && performance.now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
+				if (!taken && asked.at.scrollIsSoon()) theirs = true;
 				asked = undefined;
 			}
 			if (theirs) this.#placed = undefined;

@@ -93,6 +93,22 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		// A key that scrolls the page is the reader's: the outline follows the line. The page's
 		// own refresh, now and then, reads the frame the tick changed again, while the keyboard
 		// is still on the file; the outline stays where the reader scrolled, not on that file.
+		// The page draws no frame for longer than `SCROLL_STARTS_WITHIN_MS` after the key, as on a
+		// busy machine: the key's scroll, which starts only once it draws, is still the reader's.
+		await page.evaluate(() => {
+			const busy = (event: KeyboardEvent): void => {
+				if (event.key !== 'PageUp') return;
+				window.removeEventListener('keydown', busy, true);
+				// Held once the key has reached every listener, whichever was added first.
+				setTimeout(() => {
+					const from = performance.now();
+					while (performance.now() - from < 600) {
+						// The page's main thread held, as a busy machine holds it.
+					}
+				}, 0);
+			};
+			window.addEventListener('keydown', busy, true);
+		});
 		await page.keyboard.press('PageUp');
 		await expect(marked).not.toHaveAccessibleName(/^src\/new-name\.ts,/);
 		// No refresh in flight before the hold, or sent without `since`, applied the changed

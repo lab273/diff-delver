@@ -9,11 +9,64 @@
  */
 
 /**
- * How soon a scroll must start after the reader's input to be theirs; once it
- * has, it is theirs until it ends (`scrollend`), as a wheel's or a flick's
- * goes on for a while. A scroll that starts later is the page's.
+ * How soon a scroll must start after the reader's input to be theirs, unless
+ * the page has not yet drawn `SCROLL_STARTS_WITHIN_FRAMES` frames since; once
+ * it has started, it is theirs until it ends (`scrollend`), as a wheel's or a
+ * flick's goes on for a while. A scroll that starts later is the page's.
  */
 export const SCROLL_STARTS_WITHIN_MS = 500;
+
+/**
+ * How many frames the page draws after the reader's input within which a
+ * scroll that starts is theirs, however long those frames take. A key's scroll
+ * starts a frame or two after the key; a machine too busy to draw a frame for
+ * half a second would otherwise let the time pass first, and the reader's own
+ * Page Up be taken for the page's (tests/support/reading-line.spec.ts). On a
+ * machine that draws in time, the frames pass well within the time, so this
+ * changes nothing there.
+ */
+export const SCROLL_STARTS_WITHIN_FRAMES = 6;
+
+/**
+ * The longest the frames may take, by the clock, and still leave a scroll the
+ * reader's: a hidden tab draws no frames at all, and an input that scrolled
+ * nothing would otherwise make the page's own first scroll, long after, theirs.
+ */
+export const SCROLL_STARTS_AT_MOST_MS = SCROLL_STARTS_WITHIN_MS * 10;
+
+/** What `InputMoment` reads of the window: its clock and its frames. */
+export interface FrameClock {
+	readonly performance: { now(): number };
+	requestAnimationFrame(callback: () => void): unknown;
+}
+
+/** When the reader gave input that may start a scroll: the time, and how many frames the page has drawn since. */
+export class InputMoment {
+	readonly #win: FrameClock;
+	readonly #at: number;
+	#frames = 0;
+
+	constructor(win: FrameClock) {
+		this.#win = win;
+		this.#at = win.performance.now();
+		// A frame's scroll events come before its animation frame callbacks, so a scroll in the
+		// frame that counts the last of them is still within them.
+		const count = (): void => {
+			this.#frames += 1;
+			if (this.#frames < SCROLL_STARTS_WITHIN_FRAMES) win.requestAnimationFrame(count);
+		};
+		win.requestAnimationFrame(count);
+	}
+
+	/** Whether a scroll that starts now starts soon enough after the input to be the reader's. */
+	scrollIsSoon(): boolean {
+		const elapsed = this.#win.performance.now() - this.#at;
+		return (
+			elapsed < SCROLL_STARTS_WITHIN_MS ||
+			(this.#frames < SCROLL_STARTS_WITHIN_FRAMES && elapsed < SCROLL_STARTS_AT_MOST_MS)
+		);
+	}
+}
 
 /** Keys the browser scrolls the page with, when nothing on the page takes them. */
 const SCROLLING_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' ']);

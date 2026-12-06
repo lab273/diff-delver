@@ -13,7 +13,7 @@
  * page makes later, as when it keeps the reader's place, is the page's.
  */
 
-import { keyHolderOf, keyMayScroll, SCROLL_STARTS_WITHIN_MS } from './reader-input.ts';
+import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';
 
 /** Who moved the page: the reader, the page on its own, or the page keeping the reader's place. */
 export type Mover = 'reader' | 'page' | 'kept';
@@ -79,15 +79,14 @@ export class BarFold {
 		let last = win.scrollY;
 		/** The reader's input that may start a scroll, and when; a key, until the page is known not to take it, and where the window was. */
 		let asked:
-			| { readonly at: number }
-			| { readonly at: number; readonly key: KeyboardEvent; readonly y: number }
+			| { readonly at: InputMoment }
+			| { readonly at: InputMoment; readonly key: KeyboardEvent; readonly y: number }
 			| undefined;
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
 		let held = false;
-		const now = (): number => win.performance.now();
 		const ask = (): void => {
-			asked = { at: now() };
+			asked = { at: new InputMoment(win) };
 		};
 		const touched = (): void => {
 			held = true;
@@ -103,7 +102,7 @@ export class BarFold {
 		};
 		const keyed = (event: KeyboardEvent): void => {
 			if (keyMayScroll(event.key, keyHolderOf(event.target)))
-				asked = { at: now(), key: event, y: win.scrollY };
+				asked = { at: new InputMoment(win), key: event, y: win.scrollY };
 		};
 		const scrolled = (): void => {
 			const y = win.scrollY;
@@ -119,7 +118,7 @@ export class BarFold {
 			// or a touch's scroll may come before their events, which the compositor does not wait for.)
 			if (asked !== undefined && !('key' in asked && y === asked.y)) {
 				const taken = 'key' in asked && asked.key.defaultPrevented;
-				if (!taken && now() - asked.at < SCROLL_STARTS_WITHIN_MS) theirs = true;
+				if (!taken && asked.at.scrollIsSoon()) theirs = true;
 				asked = undefined;
 			}
 			const by = theirs || held ? 'reader' : 'kept';

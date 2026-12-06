@@ -5,9 +5,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+	InputMoment,
 	isPlainClick,
 	keyMayScroll,
 	READER_INPUT,
+	SCROLL_STARTS_AT_MOST_MS,
+	SCROLL_STARTS_WITHIN_FRAMES,
+	SCROLL_STARTS_WITHIN_MS,
 	whenReaderMoves,
 	type KeyHolder
 } from './reader-input.ts';
@@ -103,5 +107,62 @@ describe('telling a click that says where the reader is from one that selects te
 			expect(keyMayScroll('Tab', holder)).toBe(false);
 			expect(keyMayScroll('j', holder)).toBe(false);
 		}
+	});
+});
+
+describe('how soon a scroll starts after the reader’s input to be theirs', () => {
+	/** A window whose clock and frames the test moves on. */
+	function frames(): {
+		readonly win: { performance: { now(): number }; requestAnimationFrame(f: () => void): number };
+		pass(ms: number): void;
+		draw(): void;
+	} {
+		let now = 0;
+		let waiting: (() => void)[] = [];
+		return {
+			win: {
+				performance: { now: () => now },
+				requestAnimationFrame: (f) => waiting.push(f)
+			},
+			pass: (ms) => {
+				now += ms;
+			},
+			draw: () => {
+				const due = waiting;
+				waiting = [];
+				for (const f of due) f();
+			}
+		};
+	}
+
+	it('is soon within the time, the page drawing as it should', () => {
+		const page = frames();
+		const moment = new InputMoment(page.win);
+		for (let i = 0; i < SCROLL_STARTS_WITHIN_FRAMES; i += 1) page.draw();
+		page.pass(SCROLL_STARTS_WITHIN_MS - 1);
+		expect(moment.scrollIsSoon()).toBe(true);
+		page.pass(1);
+		expect(moment.scrollIsSoon()).toBe(false);
+	});
+
+	it('is still soon past the time while the page, too busy, has drawn too few frames', () => {
+		const page = frames();
+		const moment = new InputMoment(page.win);
+		page.pass(SCROLL_STARTS_WITHIN_MS * 4);
+		for (let i = 1; i < SCROLL_STARTS_WITHIN_FRAMES; i += 1) {
+			page.draw();
+			expect(moment.scrollIsSoon()).toBe(true);
+		}
+		page.draw();
+		expect(moment.scrollIsSoon()).toBe(false);
+	});
+
+	it('is no longer soon once the most time has passed, however few frames were drawn, as in a hidden tab', () => {
+		const page = frames();
+		const moment = new InputMoment(page.win);
+		page.pass(SCROLL_STARTS_AT_MOST_MS - 1);
+		expect(moment.scrollIsSoon()).toBe(true);
+		page.pass(1);
+		expect(moment.scrollIsSoon()).toBe(false);
 	});
 });
