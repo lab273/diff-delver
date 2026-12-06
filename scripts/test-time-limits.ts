@@ -29,7 +29,7 @@ export const TIME_LIMITS: Readonly<Record<TestLayer, TimeLimit>> = {
 	// 20 times the guidance.
 	integration: { guidance: millisecondsOf(3_000), hangTimeout: millisecondsOf(60_000) },
 	// 15 times the guidance. A journey's own waits (`expect` polling) have their
-	// limit set in playwright.config.ts for the same reason.
+	// limit in `WAIT_HANG_TIMEOUTS` below for the same reason.
 	journey: { guidance: millisecondsOf(20_000), hangTimeout: millisecondsOf(300_000) }
 };
 
@@ -43,6 +43,17 @@ export const WAIT_HANG_TIMEOUTS = {
 	/** How long one `expect` keeps polling for its condition, such as an element becoming visible. */
 	expectPolling: millisecondsOf(60_000)
 } as const;
+
+/**
+ * How long an integration test's `expect.poll` keeps polling for its condition.
+ * Vitest's default of one second is a timing limit a busy machine can reach with
+ * nothing wrong, as when the condition waits on a few programs to start one after
+ * another, so it is raised to a hang timeout here: half the test's own, so the
+ * poll fails first and names the condition it waited on.
+ */
+export const VITEST_POLL_HANG_TIMEOUT: Milliseconds = millisecondsOf(
+	TIME_LIMITS.integration.hangTimeout / 2
+);
 
 /** Where the core Vitest project's tests live (vite.config.ts); every other Vitest test is integration. */
 export const CORE_TEST_DIRECTORY = 'src/lib/core/';

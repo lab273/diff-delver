@@ -115,7 +115,7 @@ describe('asking a remote what it has', () => {
 		const started = (await readFile(pids, 'utf8')).trim().split(' ').map(Number);
 		expect(started).toHaveLength(2);
 		expect(started.every((pid) => Number.isSafeInteger(pid) && pid > 1)).toBe(true);
-		await expect.poll(() => started.filter(isRunning), { timeout: 10_000 }).toEqual([]);
+		await expect.poll(() => started.filter(isRunning)).toEqual([]);
 	});
 
 	it('never asks for a password when a remote over HTTP wants one', async () => {

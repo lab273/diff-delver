@@ -315,7 +315,7 @@ describe('diff-delver --tailscale', () => {
 			}
 		);
 		// Asked again and again, rather than taken for gone.
-		await expect.poll(() => asked, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+		await expect.poll(() => asked).toBeGreaterThanOrEqual(3);
 		expect(done).toBe(false);
 		expect(JSON.parse(await readFile(join(data, TAILNET_FILE), 'utf8'))).toEqual({ on: true });
 		// Gone, it is no daemon, and the command turns it off itself.

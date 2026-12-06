@@ -4,7 +4,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import type { Plugin } from 'vite';
 import { codeHash } from './scripts/code-hash.ts';
 import { prepareTestEnvironment, TEST_ENVIRONMENT } from './scripts/test-environment.ts';
-import { CORE_TEST_DIRECTORY, TIME_LIMITS } from './scripts/test-time-limits.ts';
+import {
+	CORE_TEST_DIRECTORY,
+	TIME_LIMITS,
+	VITEST_POLL_HANG_TIMEOUT
+} from './scripts/test-time-limits.ts';
 
 // Tests are held to time guidance, which `pnpm verify` reports as warnings. The
 // timeouts here are only the hang timeouts, far above the guidance, so that a test
@@ -109,6 +113,7 @@ export default defineConfig({
 					env: TEST_ENVIRONMENT,
 					testTimeout: TIME_LIMITS.integration.hangTimeout,
 					hookTimeout: TIME_LIMITS.integration.hangTimeout,
+					expect: { requireAssertions: true, poll: { timeout: VITEST_POLL_HANG_TIMEOUT } },
 					allowOnly: false
 				}
 			}

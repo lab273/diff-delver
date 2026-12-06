@@ -442,7 +442,7 @@ describe('serving on the tailnet through Tailscale', () => {
 		const client = clientOf(daemon);
 		expect(value(await client.tailnetState())).toEqual({ kind: 'starting' });
 		await expect
-			.poll(async () => value(await client.tailnetState()), { timeout: 10_000 })
+			.poll(async () => value(await client.tailnetState()))
 			.toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
 	});
 
