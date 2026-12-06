@@ -14,7 +14,8 @@
  * touch that ends in a click was a tap, which scrolls nothing itself, so a
  * scroll after it is the page's, however soon, as when the page brings into
  * view a box the tap opened: the browser clicks only for a touch that did not
- * scroll.
+ * scroll. While a finger is on the screen, its drag is the reader's, even
+ * after a fling it stopped has ended.
  */
 
 import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';
@@ -89,12 +90,36 @@ export class BarFold {
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
 		let held = false;
+		/** Whether a finger is on the screen, which a fling's end, while a new touch is down, does not change. */
+		let touching = false;
+		const options = { capture: true, passive: true } as const;
 		const ask = (): void => {
 			asked = { at: new InputMoment(win) };
 		};
-		const touched = (): void => {
+		// A touch's end goes to what it began on, even once that is taken off the page, where the
+		// window no longer hears it; so it is heard there too.
+		let touchedAt: GlobalEventHandlers[] = [];
+		const touched = (event: TouchEvent): void => {
+			touching = true;
 			held = true;
 			asked = { at: new InputMoment(win), touch: true };
+			const target = event.target;
+			if (
+				(target instanceof HTMLElement || target instanceof SVGElement) &&
+				!touchedAt.includes(target)
+			) {
+				const heard: GlobalEventHandlers = target;
+				touchedAt = [...touchedAt, heard];
+				heard.addEventListener('touchend', lifted, options);
+				heard.addEventListener('touchcancel', lifted, options);
+			}
+		};
+		const forgetTargets = (): void => {
+			for (const target of touchedAt) {
+				target.removeEventListener('touchend', lifted, options);
+				target.removeEventListener('touchcancel', lifted, options);
+			}
+			touchedAt = [];
 		};
 		const tapped = (): void => {
 			if (asked !== undefined && 'touch' in asked) asked = undefined;
@@ -107,8 +132,26 @@ export class BarFold {
 				ask();
 			}
 		};
-		const released = (): void => {
+		// A touch's pointer is cancelled as soon as its drag starts to pan the page, with the finger
+		// still down, so only the touch's own end lets go of it.
+		const released = (event: PointerEvent): void => {
+			if (event.pointerType !== 'touch') held = false;
+		};
+		const lifted = (event: TouchEvent): void => {
+			if (event.touches.length > 0) return;
+			touching = false;
 			held = false;
+			forgetTargets();
+		};
+		// A touch whose end never comes, as when what it began on is taken off the page, is let go
+		// of once the page is left.
+		const left = (): void => {
+			touching = false;
+			held = false;
+			forgetTargets();
+		};
+		const hidden = (): void => {
+			if (win.document.visibilityState === 'hidden') left();
 		};
 		const keyed = (event: KeyboardEvent): void => {
 			if (keyMayScroll(event.key, keyHolderOf(event.target)))
@@ -135,16 +178,17 @@ export class BarFold {
 			this.compact = compactAfter(this.compact, last, y, this.past, by);
 			last = y;
 		};
-		// A drag of the scroll bar may end with no pointerup, so the scroll's end lets go too.
+		// A drag of the scroll bar may end with no pointerup, so the scroll's end lets go too. A
+		// finger still down holds on: a touch that stops a fling sees the fling's end, and then the
+		// browser cancels its pointer as its drag starts to pan, and that drag is the reader's still.
 		const ended = (): void => {
 			theirs = false;
-			held = false;
+			held = touching;
 		};
-		const options = { capture: true, passive: true } as const;
 		win.addEventListener('wheel', ask, options);
 		win.addEventListener('touchstart', touched, options);
-		win.addEventListener('touchend', released, options);
-		win.addEventListener('touchcancel', released, options);
+		win.addEventListener('touchend', lifted, options);
+		win.addEventListener('touchcancel', lifted, options);
 		win.addEventListener('pointerdown', pressed, options);
 		win.addEventListener('pointerup', released, options);
 		win.addEventListener('pointercancel', released, options);
@@ -152,11 +196,14 @@ export class BarFold {
 		win.addEventListener('click', tapped, options);
 		win.addEventListener('scroll', scrolled, { passive: true });
 		win.addEventListener('scrollend', ended, { passive: true });
+		win.addEventListener('blur', left);
+		win.addEventListener('pagehide', left);
+		win.document.addEventListener('visibilitychange', hidden);
 		return () => {
 			win.removeEventListener('wheel', ask, options);
 			win.removeEventListener('touchstart', touched, options);
-			win.removeEventListener('touchend', released, options);
-			win.removeEventListener('touchcancel', released, options);
+			win.removeEventListener('touchend', lifted, options);
+			win.removeEventListener('touchcancel', lifted, options);
 			win.removeEventListener('pointerdown', pressed, options);
 			win.removeEventListener('pointerup', released, options);
 			win.removeEventListener('pointercancel', released, options);
@@ -164,6 +211,10 @@ export class BarFold {
 			win.removeEventListener('click', tapped, options);
 			win.removeEventListener('scroll', scrolled);
 			win.removeEventListener('scrollend', ended);
+			win.removeEventListener('blur', left);
+			win.removeEventListener('pagehide', left);
+			win.document.removeEventListener('visibilitychange', hidden);
+			forgetTargets();
 		};
 	}
 }

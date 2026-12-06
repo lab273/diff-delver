@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from './git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from './journey-world.ts';
+import {
+	SCROLL_STARTS_WITHIN_FRAMES,
+	SCROLL_STARTS_WITHIN_MS
+} from '../../src/lib/ui/viewer/reader-input.ts';
 
 // A Delve's bar (DESIGN 8.2): its tools are never cut off however long the
 // title, it draws in as the reader scrolls down and opens out as they scroll up,
@@ -464,6 +468,137 @@ test.describe('on a phone', () => {
 				);
 			});
 			await page.touchscreen.tap(200, 500);
+			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(settled - 150);
+			await settledScroll(page);
+			await expect(compact(page)).toHaveCount(1);
+		} finally {
+			await world.close();
+		}
+	});
+
+	test('a drag that stops a fling is the reader’s after the fling ends', async ({ page }) => {
+		const world = await makeJourneyWorld();
+		// Playwright's touchscreen only taps, so the finger is put down, moved and lifted by real
+		// touch input through the DevTools protocol, as a phone's would be.
+		const cdp = await page.context().newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number): Promise<unknown> =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints: y === undefined ? [] : [{ x: 200, y }]
+			});
+		/** Moves the finger from `from` to `to`, a step a frame, as a finger's moves come. */
+		const drag = async (from: number, to: number): Promise<void> => {
+			const steps = 12;
+			for (let step = 1; step <= steps; step += 1) {
+				await touch('touchMove', from + ((to - from) * step) / steps);
+				await page.evaluate(
+					() =>
+						new Promise<void>((resolve) => {
+							requestAnimationFrame(() => {
+								resolve();
+							});
+						})
+				);
+			}
+		};
+		try {
+			await openLongDelve(page, world);
+			// A quick drag up the screen, let go: a fling down the page, which draws the bar in. The
+			// fling's end is listened for before the finger is lifted, so it is never missed, and
+			// notes whether a finger had come down again by then, as the test needs.
+			await touch('touchStart', 600);
+			await drag(600, 300);
+			await page.evaluate(() => {
+				let downAgain = false;
+				window.addEventListener('touchstart', () => (downAgain = true), {
+					capture: true,
+					once: true
+				});
+				window.addEventListener(
+					'scrollend',
+					() => {
+						document.documentElement.dataset['flingEnded'] = String(downAgain);
+					},
+					{ once: true }
+				);
+			});
+			await touch('touchEnd');
+			// A finger comes down while the fling is under way, which stops it.
+			await touch('touchStart', 300);
+			await expect(page.locator('html[data-fling-ended]')).toHaveCount(1);
+			await expect(page.locator('html')).toHaveAttribute('data-fling-ended', 'true');
+			await expect(compact(page)).toHaveCount(1);
+			// Long enough that the touch no longer counts as input just given: whose the drag is
+			// then rests on the finger still being down.
+			await page.evaluate(
+				({ ms, frames }) =>
+					new Promise<void>((resolve) => {
+						const start = performance.now();
+						let drawn = 0;
+						const look = (): void => {
+							drawn += 1;
+							if (drawn > frames && performance.now() - start > ms) resolve();
+							else requestAnimationFrame(look);
+						};
+						requestAnimationFrame(look);
+					}),
+				{ ms: SCROLL_STARTS_WITHIN_MS, frames: SCROLL_STARTS_WITHIN_FRAMES }
+			);
+			await expect(compact(page)).toHaveCount(1);
+			// The same finger drags down the screen: the reader scrolling up, which opens the bar out.
+			await drag(300, 500);
+			await expect(compact(page)).toHaveCount(0);
+		} finally {
+			await touch('touchEnd').catch(() => undefined);
+			await world.close();
+		}
+	});
+
+	test('a touch on something taken off the page lets go once lifted', async ({ page }) => {
+		const world = await makeJourneyWorld();
+		const cdp = await page.context().newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchEnd', y?: number): Promise<unknown> =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints: y === undefined ? [] : [{ x: 200, y }]
+			});
+		try {
+			await openLongDelve(page, world);
+			await page.mouse.move(200, 500);
+			await page.mouse.wheel(0, 900);
+			await expect(compact(page)).toHaveCount(1);
+			const settled = await settledScroll(page);
+			// Something under the finger goes while it is down, as a menu or a box may, so the
+			// touch's end goes to it alone and never reaches the window.
+			await page.evaluate(() => {
+				const under = document.createElement('div');
+				under.id = 'under-the-finger';
+				under.style.cssText = 'position:fixed;inset:0;z-index:100';
+				document.body.append(under);
+			});
+			await touch('touchStart', 500);
+			await page.evaluate(() => document.getElementById('under-the-finger')?.remove());
+			await touch('touchEnd');
+			// Long enough that the touch no longer counts as input just given.
+			await page.evaluate(
+				({ ms, frames }) =>
+					new Promise<void>((resolve) => {
+						const start = performance.now();
+						let drawn = 0;
+						const look = (): void => {
+							drawn += 1;
+							if (drawn > frames && performance.now() - start > ms) resolve();
+							else requestAnimationFrame(look);
+						};
+						requestAnimationFrame(look);
+					}),
+				{ ms: SCROLL_STARTS_WITHIN_MS, frames: SCROLL_STARTS_WITHIN_FRAMES }
+			);
+			// The page scrolls up on its own: with the finger lifted, that is the page's, which
+			// leaves the bar drawn in.
+			await page.evaluate(() => {
+				window.scrollBy(0, -150);
+			});
 			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(settled - 150);
 			await settledScroll(page);
 			await expect(compact(page)).toHaveCount(1);
