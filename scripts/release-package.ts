@@ -15,8 +15,10 @@
  *   diff-delver.tgz         the package: bin, the build without its source maps
  *                           and what else it does not run (`leftOutOfPackage`),
  *                           LICENSE, README.md, the licences of the fonts the
- *                           build bundles (`licences/`, `fontLicences`) and a
- *                           package.json for it
+ *                           build bundles (`licences/`, `fontLicences`), the
+ *                           notices of the npm packages it bundles
+ *                           (`licences/THIRD-PARTY-NOTICES.txt`,
+ *                           `third-party-notices.ts`) and a package.json for it
  *   diff-delver.tgz.sha256  its checksum, as `sha256sum -c` reads it
  *   release-notes.md        what the release's page says
  *
@@ -52,6 +54,7 @@ import {
 } from '../src/lib/core/release-version.tiny.ts';
 import { err, ok, type Result } from '../src/lib/core/result.ts';
 import { versionOfLine } from '../src/lib/core/cli/version-line.ts';
+import { NOTICES_NAME, thirdPartyNotices, type NoticesError } from './third-party-notices.ts';
 
 const run = promisify(execFile);
 
@@ -166,7 +169,8 @@ function fieldOf(value: unknown, name: string): string | undefined {
  * source maps; the server build's copy of the pages' assets
  * (`build/server/_app`), which SvelteKit writes for styles it would inline, as
  * diff delver has it inline none, while the daemon serves the pages' assets from
- * `build/client`; and Vite's manifests (`.vite/`), which only the build reads.
+ * `build/client`; and the `.vite/` folders, Vite's manifests and the lists of bundled
+ * packages, which only the build and packing read.
  */
 export function leftOutOfPackage(path: string): boolean {
 	const parts = path.split(/[/\\]/);
@@ -197,6 +201,7 @@ export type PackageError =
 	| { readonly kind: 'UnreadablePackageJson'; readonly detail: string }
 	| { readonly kind: 'HasDependencies'; readonly names: readonly string[] }
 	| { readonly kind: 'FontWithoutLicence'; readonly font: string; readonly detail: string }
+	| NoticesError
 	| { readonly kind: 'PackFailed'; readonly detail: string };
 
 /** What happened and what to do next, for the person packaging. */
@@ -214,6 +219,10 @@ export function describePackageError(error: PackageError): string {
 			return `package.json lists dependencies (${error.names.join(', ')}), but the released package must need nothing from a registry. Move them to devDependencies, so the build bundles them, then build and try again.`;
 		case 'FontWithoutLicence':
 			return `The build bundles the font ${error.font}, but its licence could not be found (${error.detail}). Every font the package holds must carry its licence: bundle fonts from @fontsource packages, which hold a LICENSE, then build and try again.`;
+		case 'NoBundledPackages':
+			return `The build does not say which packages it bundled: ${error.missing} is missing or cannot be read. Run pnpm build again, then try again.`;
+		case 'PackageWithoutLicence':
+			return `The build bundles the package ${error.name}, but its licence could not be found (${error.detail}). Every package the build bundles must carry its licence: use a version or another package that carries its licence, then build and try again.`;
 		case 'PackFailed':
 			return `npm could not pack the package (${error.detail}). Check that npm, which comes with Node, works, then try again.`;
 	}
@@ -359,6 +368,8 @@ export async function packageRelease(options: {
 	if (!manifest.ok) return manifest;
 	const licences = await fontLicences(root);
 	if (!licences.ok) return licences;
+	const notices = await thirdPartyNotices(root);
+	if (!notices.ok) return notices;
 
 	const scratch = await mkdtemp(join(tmpdir(), 'diff-delver-package-'));
 	try {
@@ -374,6 +385,7 @@ export async function packageRelease(options: {
 		for (const licence of licences.value) {
 			await cp(licence.source, join(stage, LICENCES_FOLDER, licence.name));
 		}
+		await writeFile(join(stage, LICENCES_FOLDER, NOTICES_NAME), notices.value);
 		await writeFile(join(stage, 'package.json'), `${JSON.stringify(manifest.value, null, '\t')}\n`);
 		await mkdir(out, { recursive: true });
 		let packed: string;

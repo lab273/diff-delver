@@ -23,6 +23,8 @@ const INPUTS = [
 	'scripts/code-hash.ts',
 	// Which worktree a build is made in, which the command's build reads.
 	'scripts/worktree-folder.ts',
+	// What records the packages the build bundled.
+	'scripts/bundled-packages.ts',
 	// The skill, which the command bundles for diff-delver setup.
 	'plugins/claude-code/skills'
 ];

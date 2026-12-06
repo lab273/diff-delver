@@ -24,6 +24,7 @@ export const CODE_FILES = [
 	'vite.cli.config.ts',
 	'scripts/code-hash.ts',
 	'scripts/worktree-folder.ts',
+	'scripts/bundled-packages.ts',
 	'plugins/claude-code/skills/diff-delver/SKILL.md'
 ];
 

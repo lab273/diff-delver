@@ -7,9 +7,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
@@ -29,6 +30,8 @@ import {
 	releasePackageJson,
 	RUN_COMMAND
 } from './release-package.ts';
+import { BUNDLED_PACKAGES_FILE } from './bundled-packages.ts';
+import { NOTICES_NAME, thirdPartyNotices } from './third-party-notices.ts';
 
 const ROOT = absolute(join(import.meta.dirname, '..'));
 
@@ -161,9 +164,12 @@ describe('the released package', () => {
 		expect([...licences.keys()].sort()).toEqual([
 			'Inter-OFL-1.1.txt',
 			'Iosevka-OFL-1.1.txt',
-			'JetBrains-Mono-OFL-1.1.txt'
+			'JetBrains-Mono-OFL-1.1.txt',
+			NOTICES_NAME
 		]);
-		expect(licences.size).toBe(families.size);
+		expect(licences.size).toBe(families.size + 1);
+		const notices = await thirdPartyNotices(ROOT);
+		expect(licences.get(NOTICES_NAME)).toBe(notices.ok ? notices.value : notices.error);
 		// No font inlined in a style, where neither packing nor this test would see it.
 		const styles = (await readdir(join(folder, 'build'), { recursive: true })).filter((path) =>
 			path.endsWith('.css')
@@ -173,6 +179,116 @@ describe('the released package', () => {
 				'data:font/'
 			);
 		}
+	});
+
+	it('carries the notices of the npm packages the build bundles, each with its own licence text', async () => {
+		ensureBuild();
+		const made = await thirdPartyNotices(ROOT);
+		if (!made.ok) throw new Error(describePackageError(made.error));
+		const notices = made.value;
+		const listed = new Set(
+			[...notices.matchAll(/^ {2}(\S+) \S+ \(.+\)$/gm)].map((match) => match[1] ?? '')
+		);
+		// The packages the code imports, each with its licence as its own package holds it.
+		for (const name of ['svelte', '@sveltejs/kit', 'zod', 'marked', '@modelcontextprotocol/sdk']) {
+			expect(listed, name).toContain(name);
+			const folder = await realpath(join(ROOT, 'node_modules', name));
+			const file = (await readdir(folder)).find((entry) => /^licen[cs]e/i.test(entry)) ?? '';
+			const text = (await readFile(join(folder, file), 'utf8')).replace(/\r\n?/g, '\n').trimEnd();
+			expect(text, name).toMatch(/copyright/i);
+			expect(notices, name).toContain(text);
+		}
+		for (const name of [
+			'@shikijs/core',
+			'@shikijs/engine-javascript',
+			'@shikijs/langs',
+			'oniguruma-to-es'
+		]) {
+			expect(listed, name).toContain(name);
+		}
+		// Shiki's grammars, named, with where each one's licence is listed.
+		expect(notices).toMatch(/^Grammars bundled.*tm-grammars.*: .*\brust\b.*\btypescript\b/m);
+		// Nothing of this machine.
+		for (const path of [ROOT, homedir(), 'node_modules/.pnpm']) {
+			expect(notices.includes(path), path).toBe(false);
+		}
+
+		// Found apart from what the build recorded: every package whose code a source map
+		// of the build names (the server's and the command's; the pages' scripts have none).
+		const maps = (await readdir(join(ROOT, 'build'), { recursive: true })).filter((path) =>
+			path.endsWith('.js.map')
+		);
+		expect(maps.length).toBeGreaterThan(10);
+		const mapped = new Set<string>();
+		for (const map of maps) {
+			const parsed: unknown = JSON.parse(await readFile(join(ROOT, 'build', map), 'utf8'));
+			const sources: unknown =
+				typeof parsed === 'object' && parsed !== null && 'sources' in parsed ? parsed.sources : [];
+			for (const source of Array.isArray(sources) ? sources : []) {
+				const parts = String(source).split('/node_modules/');
+				if (parts.length < 2) continue;
+				const rest = (parts.at(-1) ?? '').split('/');
+				mapped.add(rest.slice(0, rest[0]?.startsWith('@') === true ? 2 : 1).join('/'));
+			}
+		}
+		expect(mapped).toContain('@shikijs/langs');
+		expect(mapped).toContain('@modelcontextprotocol/sdk');
+		expect([...mapped].filter((name) => !listed.has(name)).sort()).toEqual([]);
+		// The pages' scripts have no maps, but they are the same code as the server's render:
+		// what they bundle beyond the server's is only the bundler's own.
+		const named = async (output: string): Promise<Set<string>> => {
+			const parsed: unknown = JSON.parse(
+				await readFile(join(ROOT, 'build', output, BUNDLED_PACKAGES_FILE), 'utf8')
+			);
+			const names = new Set<string>();
+			const entries: unknown[] = Array.isArray(parsed) ? parsed : [];
+			for (const entry of entries) {
+				const folder: unknown =
+					typeof entry === 'object' && entry !== null && 'folder' in entry ? entry.folder : '';
+				const rest = String(folder).split('node_modules/').at(-1)?.split('/') ?? [];
+				names.add(rest.slice(0, rest[0]?.startsWith('@') === true ? 2 : 1).join('/'));
+			}
+			return names;
+		};
+		const server = await named('server');
+		const bundlers = new Set(['rolldown', 'vite']);
+		expect(
+			[...(await named('client'))].filter((name) => !server.has(name) && !bundlers.has(name))
+		).toEqual([]);
+	});
+
+	it('refuses a bundled package that carries no licence, and a build that does not say what it bundled', async () => {
+		const root = await tempDirectory();
+		const lacking = await thirdPartyNotices(root);
+		expect(lacking.ok ? undefined : lacking.error).toEqual({
+			kind: 'NoBundledPackages',
+			missing: join('build', 'client', BUNDLED_PACKAGES_FILE)
+		});
+		const folder = 'node_modules/.pnpm/quiet@1.0.0/node_modules/quiet';
+		await mkdir(join(root, folder), { recursive: true });
+		await writeFile(
+			join(root, folder, 'package.json'),
+			JSON.stringify({ name: 'quiet', version: '1.0.0', license: 'MIT' })
+		);
+		for (const output of ['client', 'server', 'cli']) {
+			const list = join(root, 'build', output, BUNDLED_PACKAGES_FILE);
+			await mkdir(dirname(list), { recursive: true });
+			await writeFile(list, JSON.stringify([{ folder, files: ['index.js'] }]));
+		}
+		const unlicensed = await thirdPartyNotices(root);
+		expect(unlicensed.ok ? undefined : unlicensed.error).toEqual({
+			kind: 'PackageWithoutLicence',
+			name: 'quiet@1.0.0',
+			detail: 'it declares MIT but carries no licence file'
+		});
+		if (!unlicensed.ok) {
+			expect(describePackageError(unlicensed.error)).toContain('quiet@1.0.0');
+		}
+		await writeFile(join(root, folder, 'LICENSE'), 'Copyright (c) Quiet\r\n\r\nMIT\r\n');
+		const licensed = await thirdPartyNotices(root);
+		expect(licensed.ok ? licensed.value : licensed.error).toContain(
+			'quiet 1.0.0\nLicence: MIT\n\n----- LICENSE -----\n\nCopyright (c) Quiet\n\nMIT\n'
+		);
 	});
 
 	it('refuses a build of another version than the release asked for', async () => {
@@ -286,6 +402,7 @@ describe('what a released tarball may hold', () => {
 				'package/LICENSE',
 				'package/README.md',
 				'package/licences/Inter-OFL-1.1.txt',
+				'package/licences/THIRD-PARTY-NOTICES.txt',
 				'package/bin/diff-delver.js',
 				'package/build/handler.js',
 				'package/build/client/_app/immutable/a.js',
@@ -312,7 +429,7 @@ describe('what a released tarball may hold', () => {
 });
 
 describe('what of the build is left out of the package', () => {
-	it("is its source maps, the server build's copy of the pages' assets and Vite's manifests", () => {
+	it("is its source maps, the server build's copy of the pages' assets and the .vite folders", () => {
 		for (const path of [
 			'build/cli/diff-delver.js.map',
 			'build/server/_app',

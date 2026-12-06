@@ -46,7 +46,8 @@ import {
 } from '../src/lib/core/release-version.tiny.ts';
 import { err, ok, type Result } from '../src/lib/core/result.ts';
 import { RELEASE_FILE } from '../src/lib/server/releases/release-check.ts';
-import { TARBALL_NAME } from './release-package.ts';
+import { LICENCES_FOLDER, TARBALL_NAME } from './release-package.ts';
+import { NOTICES_NAME } from './third-party-notices.ts';
 import { versionOfLine } from '../src/lib/core/cli/version-line.ts';
 
 /** Paths in the tarball, under npm's `package/`, that a released package may hold. */
@@ -82,6 +83,7 @@ const NEEDED_ENTRIES = [
 	'package/package.json',
 	'package/LICENSE',
 	'package/README.md',
+	`package/${LICENCES_FOLDER}/${NOTICES_NAME}`,
 	'package/bin/diff-delver.js',
 	'package/build/cli/diff-delver.js',
 	'package/build/handler.js'

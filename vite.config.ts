@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import type { Plugin } from 'vite';
+import { bundledPackages, withClientBundledPackages } from './scripts/bundled-packages.ts';
 import { codeHash } from './scripts/code-hash.ts';
 import { prepareTestEnvironment, TEST_ENVIRONMENT } from './scripts/test-environment.ts';
 import {
@@ -41,6 +42,7 @@ function woff2Only(): Plugin {
 export default defineConfig({
 	plugins: [
 		woff2Only(),
+		bundledPackages(import.meta.dirname),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -51,7 +53,10 @@ export default defineConfig({
 			// No compressed copies of the app's files: the tailnet listener compresses what it
 			// serves (src/lib/server/daemon/compression.ts), on the machine nothing crosses a
 			// network, and the copies would only make the release larger.
-			adapter: adapter({ envPrefix: 'DIFF_DELVER_APP_', precompress: false }),
+			adapter: withClientBundledPackages(
+				adapter({ envPrefix: 'DIFF_DELVER_APP_', precompress: false }),
+				'build'
+			),
 			// The app's version, which SvelteKit would otherwise take from the time of the
 			// build: a hash of the code, so two builds of the same code are the same, byte
 			// for byte (scripts/code-hash.ts).

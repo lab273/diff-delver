@@ -37,6 +37,7 @@ import {
 	pathsInStatus
 } from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
+import { bundledPackages } from './scripts/bundled-packages.ts';
 
 const root = import.meta.dirname;
 
@@ -124,6 +125,7 @@ function worktreeFolder(): string | null {
 }
 
 export default defineConfig({
+	plugins: [bundledPackages(root)],
 	define: {
 		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash(root)}`),
 		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),
