@@ -443,6 +443,34 @@ test.describe('on a phone', () => {
 	test('a tap that leaves focus in the bar still lets it draw in', async ({ page }) => {
 		await pressThenRead(page, true);
 	});
+
+	test('the page’s own scroll up just after a tap leaves the bar drawn in', async ({ page }) => {
+		const world = await makeJourneyWorld();
+		try {
+			await openLongDelve(page, world);
+			await page.mouse.move(200, 500);
+			await page.mouse.wheel(0, 900);
+			await expect(compact(page)).toHaveCount(1);
+			const settled = await settledScroll(page);
+			// The page answers the tap by scrolling up on its own, as when it brings a
+			// box the tap opened into view: a tap scrolls nothing, so that is the page's.
+			await page.evaluate(() => {
+				window.addEventListener(
+					'click',
+					() => {
+						window.scrollBy(0, -150);
+					},
+					{ once: true }
+				);
+			});
+			await page.touchscreen.tap(200, 500);
+			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(settled - 150);
+			await settledScroll(page);
+			await expect(compact(page)).toHaveCount(1);
+		} finally {
+			await world.close();
+		}
+	});
 });
 
 test('with reduced motion, a move down the page that draws the bar in lands at once under it', async ({

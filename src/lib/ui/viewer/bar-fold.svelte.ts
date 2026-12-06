@@ -10,7 +10,11 @@
  * scroll bar, or a key that scrolls and that the page did not take for itself.
  * A scroll that starts just after such input is the reader's until it ends
  * (`scrollend`), as a wheel's or a flick's goes on for a while; a scroll the
- * page makes later, as when it keeps the reader's place, is the page's.
+ * page makes later, as when it keeps the reader's place, is the page's. A
+ * touch that ends in a click was a tap, which scrolls nothing itself, so a
+ * scroll after it is the page's, however soon, as when the page brings into
+ * view a box the tap opened: the browser clicks only for a touch that did not
+ * scroll.
  */
 
 import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';
@@ -77,9 +81,9 @@ export class BarFold {
 	/** Follows the window's scrolling until the function returned is called. */
 	watch(win: Window): () => void {
 		let last = win.scrollY;
-		/** The reader's input that may start a scroll, and when; a key, until the page is known not to take it, and where the window was. */
+		/** The reader's input that may start a scroll, and when; a touch, until a click shows it was a tap; a key, until the page is known not to take it, and where the window was. */
 		let asked:
-			| { readonly at: InputMoment }
+			| { readonly at: InputMoment; readonly touch?: true }
 			| { readonly at: InputMoment; readonly key: KeyboardEvent; readonly y: number }
 			| undefined;
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
@@ -90,12 +94,18 @@ export class BarFold {
 		};
 		const touched = (): void => {
 			held = true;
-			ask();
+			asked = { at: new InputMoment(win), touch: true };
+		};
+		const tapped = (): void => {
+			if (asked !== undefined && 'touch' in asked) asked = undefined;
 		};
 		const pressed = (event: PointerEvent): void => {
 			// A press on the scroll bar lands on the root element, outside its client area.
 			const root = win.document.documentElement;
-			if (event.target === root && event.clientX >= root.clientWidth) touched();
+			if (event.target === root && event.clientX >= root.clientWidth) {
+				held = true;
+				ask();
+			}
 		};
 		const released = (): void => {
 			held = false;
@@ -139,6 +149,7 @@ export class BarFold {
 		win.addEventListener('pointerup', released, options);
 		win.addEventListener('pointercancel', released, options);
 		win.addEventListener('keydown', keyed, options);
+		win.addEventListener('click', tapped, options);
 		win.addEventListener('scroll', scrolled, { passive: true });
 		win.addEventListener('scrollend', ended, { passive: true });
 		return () => {
@@ -150,6 +161,7 @@ export class BarFold {
 			win.removeEventListener('pointerup', released, options);
 			win.removeEventListener('pointercancel', released, options);
 			win.removeEventListener('keydown', keyed, options);
+			win.removeEventListener('click', tapped, options);
 			win.removeEventListener('scroll', scrolled);
 			win.removeEventListener('scrollend', ended);
 		};
