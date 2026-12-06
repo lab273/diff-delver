@@ -29,7 +29,7 @@
 	import type { Comments } from './comments.svelte.ts';
 	import { wordsOf, type Said } from './said.ts';
 	import { handFocusTo } from './hand-focus.ts';
-	import { revealInFooter } from './footer-scroll.ts';
+	import { revealAsKeyboardOpens, revealInFooter } from './footer-scroll.ts';
 
 	let {
 		thread,
@@ -200,6 +200,8 @@
 			id={inputId}
 			rows="3"
 			value={typing}
+			use:revealAsKeyboardOpens={() =>
+				[saveButton, replyLabel].filter((element) => element !== undefined)}
 			oninput={(event) => {
 				comments.replying.set(thread.id, event.currentTarget.value);
 			}}

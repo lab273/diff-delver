@@ -11,6 +11,7 @@
 	import { MAX_QUESTION_LENGTH, READY_QUESTIONS } from '#lib/core/review/agent-request.ts';
 	import { formatCount } from '#lib/core/viewer/words.ts';
 	import type { AskDraft } from './comments.svelte.ts';
+	import { revealAsKeyboardOpens } from './footer-scroll.ts';
 	import { Said, wordsOf } from './said.ts';
 	import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 
@@ -129,7 +130,8 @@
 			aria-describedby={over > 0 ? `${ids}-over` : undefined}
 			bind:this={input}
 			bind:value={draft.text}
-			readonly={asking}></textarea>
+			readonly={asking}
+			use:revealAsKeyboardOpens={() => (form === undefined ? [] : [form])}></textarea>
 	</label>
 	{#if over > 0}
 		<p class="problem" id="{ids}-over" role="status">

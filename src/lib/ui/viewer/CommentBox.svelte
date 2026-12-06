@@ -12,7 +12,7 @@
 	version shown, and moves there with its words.
 -->
 <script lang="ts">
-	import { revealInFooter } from './footer-scroll.ts';
+	import { revealAsKeyboardOpens, revealInFooter } from './footer-scroll.ts';
 	import { onMount, tick } from 'svelte';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { MAX_COMMENT_LENGTH, describeCommentLines } from '#lib/core/review/draft-comment.ts';
@@ -177,6 +177,7 @@
 			bind:this={input}
 			bind:value={writing.body}
 			readonly={writing.saving}
+			use:revealAsKeyboardOpens={() => (form === undefined ? [] : [form])}
 			onkeydown={onKey}></textarea>
 	</label>
 	{#if over > 0}
