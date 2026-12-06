@@ -61,6 +61,7 @@ describe('the diff page’s shortcuts', () => {
 		expect(shortcutOf(press('d'))).toBe('other-delves');
 		expect(shortcutOf(press('v'))).toBe('overall-review');
 		expect(shortcutOf(press('?'))).toBe('help');
+		expect(shortcutOf(press('m'))).toBe('markdown-view');
 		expect(shortcutOf(press('/'))).toBe('search');
 		expect(shortcutOf(press('x'))).toBeUndefined();
 		// On a checkbox a letter types nothing, so the shortcut works there too.

@@ -1323,6 +1323,43 @@ says so in each case. An SVG that would be larger than that as drawn is compared
 at its own size instead. The chosen mode is the person's setting, remembered across
 Delves and restarts (1.1, point 9).
 
+**Markdown files** (`.md` and `.markdown`, in any case) can be read as GitHub
+shows them. Above a changed Markdown file's lines, **Source** and **Rendered**
+choose how it is drawn; `m` switches, and one choice holds for every Markdown file
+on the page, remembered as the person's setting, as the image modes are. Source is
+the default, since ticks, comments and flags are on lines.
+
+- **Rendered** draws the file as GitHub-flavoured Markdown: headings, lists, task
+  lists, tables, footnotes, block quotes and fenced code, coloured as the diff's
+  code is. It is a rich diff: the new side is drawn, a block with an added line has
+  a green bar beside it, and a block the change removed is drawn where it was,
+  struck through on red; a changed paragraph marks the words added and removed. A
+  file added is drawn whole, and a file deleted is drawn whole and struck through.
+- Each rendered block leads to its source: pressing it shows Source at its first
+  line, with the keyboard on that line's number, where it is commented on or
+  flagged as any line is. A block with a comment, a flag, an agent note or an
+  earlier thread on its lines shows a marker that goes there the same way.
+  Comments are never written in the rendered view, as on GitHub.
+- **Raw HTML** in the file is drawn only within a safe subset, as GitHub draws it
+  (`details`, `summary`, `img`, `picture`, `br`, `hr`, `sub`, `sup`,
+  `kbd`, `ins`, `del`, `mark`, `abbr`, tables, headings, lists and the like), with
+  every other tag and attribute removed: no `style`, no event handlers, no `id` or
+  `class`, and no address but those below. The page's Content-Security-Policy
+  still lets no script run.
+- **Images** with a relative address, in Markdown or in an `<img>`, are read from
+  the same side of the same version, by their path from the file's folder, through
+  the route that serves an image's sides, so an SVG runs nothing; one that is not
+  there, or is not an image, is drawn as its alt text with why. An image elsewhere
+  on the web is never loaded, since the page loads nothing from outside diff
+  delver: it is drawn as a small box with its alt text and its host, a link that
+  opens it in a new tab.
+- **Links** to a file of the repository open it in the file reader at that
+  version; a link to a heading of the file scrolls to it within the rendered
+  file; any other link opens in a new tab.
+- A side larger than 1 MiB is not rendered: the page says so and shows Source.
+
+**What is built** of Markdown: everything above but footnotes, fenced code coloured by language (it is drawn plain), the words marked in a changed paragraph and the markers for comments on a block.
+
 ### 8.5 Words the reviewer sees
 
 This document uses precise internal terms. The interface does not. This table is
@@ -1785,6 +1822,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J29 | A long title | see a long title cut short in the full bar, which draws in to one line as they scroll down or move to the next file and opens out as they scroll up or open the panel of other Delves |
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
+| J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked, a picture from the repository and a box in place of one from the web, go from a block to its source lines and comment there, and switch back to the source |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the
@@ -1809,7 +1847,7 @@ its journeys passing.
 5. **Revisions.** Change detection, carry-over, thread status across reviews,
    report timeline and "as of this review". J8, J9, J10.
 6. **More sources.** jj, GitHub PRs, posting a GitHub review. J11, J12.
-7. **Visual diffs.** Image viewer and snapshot-image pairing. J13.
+7. **Visual diffs.** Image viewer, snapshot-image pairing and rendered Markdown. J13, J32.
 
 The order is a plan, not a rule: the project owner moves work ahead when it is
 wanted sooner. Finishing a review with comments (step 3) and the image viewer

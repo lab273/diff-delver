@@ -17,6 +17,11 @@
 		nextCompareMode,
 		type CompareMode
 	} from '#lib/core/image/compare-modes.ts';
+	import {
+		markdownViewName,
+		otherMarkdownView,
+		type MarkdownView
+	} from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type {
 		ChangeCheckResponse,
@@ -1215,6 +1220,121 @@
 			});
 	}
 
+	/**
+	 * How changed Markdown files are drawn, the same for every one on the page
+	 * (DESIGN 8.4): the person's setting, saved as the way images are compared is.
+	 */
+	const markdownView = $derived<MarkdownView>(settings.markdownView);
+	let markdownViewSaving = $state(false);
+	let markdownViewToSave: MarkdownView | undefined;
+	/**
+	 * Draws every Markdown file of the page this way and has diff delver
+	 * remember it. The keyboard, in a Markdown file whose lines or blocks go,
+	 * goes to the button of the way now chosen.
+	 */
+	async function setMarkdownView(view: MarkdownView): Promise<void> {
+		const inPart = document.activeElement?.closest<HTMLElement>('article.part') ?? null;
+		settings = withSetting(settings, { name: 'markdown-view', value: view });
+		if (viewer !== undefined) {
+			viewer.markdownRendered = view === 'rendered';
+			viewer.announcement = `Markdown drawn: ${markdownViewName(view)}`;
+		}
+		markdownViewToSave = view;
+		saveMarkdownView();
+		await tick();
+		const focused = document.activeElement;
+		if (
+			inPart !== null &&
+			(focused === null || focused === document.body || !focused.isConnected)
+		) {
+			inPart
+				.querySelector<HTMLElement>(`[id$="-markdown-${view}"]`)
+				?.focus({ preventScroll: true });
+		}
+	}
+	function saveMarkdownView(): void {
+		const view = markdownViewToSave;
+		if (markdownViewSaving || view === undefined) return;
+		markdownViewToSave = undefined;
+		markdownViewSaving = true;
+		void pageClient()
+			.changeSetting({ name: 'markdown-view', value: view })
+			.then((saved) => {
+				markdownViewSaving = false;
+				const latest = markdownViewToSave === undefined && settings.markdownView === view;
+				if (!saved.ok && latest && viewer !== undefined) {
+					viewer.announcement = `Markdown drawn: ${markdownViewName(view)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
+				}
+				saveMarkdownView();
+			});
+	}
+
+	/**
+	 * From a rendered block to its source (DESIGN 8.4): every Markdown file
+	 * drawn as its source, and the keyboard on the number of the block's first
+	 * line, where it is commented on as any line is.
+	 */
+	async function showSource(at: PartIndex, side: Side, line: LineNumber): Promise<void> {
+		const shown = viewer;
+		const part = shown?.parts[at];
+		if (shown === undefined || part === undefined) return;
+		await setMarkdownView('source');
+		await goToLine(
+			part.part.path,
+			{ side, line },
+			(text) => {
+				shown.announcement = text;
+			},
+			(element) => {
+				element
+					.querySelector<HTMLElement>(
+						`button.pick-line[data-reading-line="${side}:${String(line)}"]`
+					)
+					?.focus({ preventScroll: true });
+			}
+		);
+	}
+
+	/**
+	 * Before the page goes to lines of a file that is drawn rendered, which has
+	 * no lines to go to, every Markdown file is drawn as its source, as from a
+	 * block's number: a comment, a flag, a thread, a match, a bookmark or a
+	 * jump from the file reader is then found at its lines (DESIGN 8.4). The
+	 * caller's `stillWanted` says whether its move is still the one wanted once
+	 * the file's sides are read, so a move given up meanwhile changes nothing.
+	 */
+	async function sourceForLines(path: EscapedPath, stillWanted: () => boolean): Promise<void> {
+		const shown = viewer;
+		if (shown === undefined) return;
+		// Read again after the wait, in which the person or another page may have changed them.
+		const mayDraw = (): boolean =>
+			markdownView === 'rendered' &&
+			shown.parts.some((p) => p.part.path === path && shown.mayDrawMarkdown(p));
+		if (!mayDraw()) return;
+		// Whether it is drawn rendered is known once its sides are read: one too large is its source.
+		await shown.readMarkdown(path);
+		if (viewer !== shown || !stillWanted() || !mayDraw()) return;
+		await setMarkdownView('source');
+	}
+
+	/** Opens a file a rendered Markdown file links to in the file reader, as Open file does. */
+	async function openLinkedFile(
+		path: EscapedPath,
+		side: Side,
+		line: LineNumber | undefined
+	): Promise<void> {
+		if (viewer === undefined) return;
+		fileJump = undefined;
+		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+		const query = fileQuery(path, side, viewer.version);
+		if (line !== undefined) query.set('line', String(line));
+		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
+			shallow: true,
+			state: { fileOpenedFromDelve: true },
+			persistState: true
+		});
+	}
+
 	const layout = $derived<Layout>(wide ? settings.layout : 'unified');
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
@@ -1793,6 +1913,9 @@
 				}
 			}
 			const part = destination?.part ?? fallback;
+			// A bookmark goes to its line; a place coming back quietly leaves the way Markdown is drawn.
+			if (!restoring && destination !== undefined) await sourceForLines(place.path, stillReturning);
+			if (!stillReturning()) return;
 			if (!shown.shows(part.index)) {
 				say(`The filters hide the bookmarked line in ${name}. Show everything to return to it.`);
 				return;
@@ -2583,6 +2706,13 @@
 			byFile = false;
 			remember();
 		}
+		// A match is in the file's source, which a file drawn rendered does not draw.
+		// Moves to a match are taken one after another (`stepSearch`), so only the search closing,
+		// or a newer version, gives this one up.
+		const stillMoving = (): boolean => viewer === shown && search.open;
+		const matched = shown.parts[moved.at];
+		if (matched !== undefined) await sourceForLines(matched.part.path, stillMoving);
+		if (!stillMoving()) return;
 		await showMatch(shown, moved);
 	}
 
@@ -2859,6 +2989,8 @@
 		}
 
 		const line: BookmarkLine = { side: jump.side, line: jump.line };
+		await sourceForLines(jump.path, stillGoing);
+		if (!stillGoing()) return;
 		for (const part of parts) {
 			await shown.load(part.index);
 			if (!stillGoing()) return;
@@ -3034,6 +3166,17 @@
 					return;
 				}
 				setImageMode(nextCompareMode(imageMode));
+				return;
+			case 'markdown-view':
+				if (!viewer.canDrawMarkdown()) {
+					viewer.announcement = !viewer.hasMarkdown()
+						? 'There are no changed Markdown files here to draw rendered.'
+						: viewer.since !== undefined
+							? 'Markdown files are drawn rendered only in the whole diff.'
+							: 'None of the changed Markdown files here is text that can be drawn rendered.';
+					return;
+				}
+				void setMarkdownView(otherMarkdownView(markdownView));
 				return;
 			case 'bookmark':
 				markReadingPlace();
@@ -3347,10 +3490,34 @@
 		if (first !== undefined) await goToThread(first);
 	}
 
-	/** Whether a thread is drawn among the lines of the version shown, and not only in the list. */
+	/**
+	 * Whether a thread is open at lines going to brings into view: drawn among
+	 * the lines of the version shown, or in a Markdown file drawn rendered,
+	 * whose source going to it shows.
+	 */
 	function drawnAtLines(shown: Viewer, thread: EarlierThreadView): boolean {
 		const at = thread.at;
-		return at !== null && thread.status !== 'resolved' && shown.drawsAt(at);
+		return at !== null && thread.status !== 'resolved' && shown.reachesAt(at);
+	}
+
+	/**
+	 * Goes from the dock to lines it lists something on, such as an agent note
+	 * in a Markdown file drawn rendered, and puts the keyboard on what `focus`
+	 * finds there.
+	 */
+	async function goToListedLines(anchor: CommentPlace['anchor'], focus: string): Promise<void> {
+		const shown = viewer;
+		if (shown === undefined) return;
+		await goToLine(
+			anchor.path,
+			{ side: anchor.side, line: anchor.last },
+			(text) => {
+				shown.announcement = text;
+			},
+			(element) => {
+				element.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+			}
+		);
 	}
 
 	/** Goes to a saved comment from the list of the draft's comments: a reply, to it in its thread. */
@@ -3421,17 +3588,55 @@
 				'Those lines are ones this version deletes, which the changes since do not draw. Show the whole diff to go to them.';
 			return;
 		}
+		await goToLine(
+			place.anchor.path,
+			{ side: place.anchor.side, line: place.anchor.last },
+			(text) => {
+				comments.said = text;
+			},
+			(element) => {
+				if (what instanceof Writing) {
+					what.focusAsked += 1;
+				} else if ('thread' in what) {
+					element
+						.querySelector<HTMLElement>(`[data-thread="${String(what.thread)}"]`)
+						?.focus({ preventScroll: true });
+				} else {
+					element
+						.querySelector<HTMLElement>(`[data-comment="${String(what.id)}"]`)
+						?.focus({ preventScroll: true });
+				}
+			}
+		);
+	}
+
+	/**
+	 * Goes to a line of the version shown: to the part of the file that owns
+	 * it, opened, with the line drawn, as a bookmark is returned to. A line
+	 * among unchanged lines that are folded away gets a small window opened
+	 * around it. Once its row is at the top, `arrived` is given the part, to
+	 * put the keyboard where it belongs; what went wrong is given to `say`.
+	 */
+	async function goToLine(
+		path: EscapedPath,
+		line: BookmarkLine,
+		say: (text: string) => void,
+		arrived: (element: HTMLElement) => void
+	): Promise<void> {
+		const shown = viewer;
+		if (shown === undefined) return;
 		const jump = {};
 		commentJump = jump;
 		const going = (): boolean => commentJump === jump && viewer === shown;
-		const line: BookmarkLine = { side: place.anchor.side, line: place.anchor.last };
-		const files = shown.parts.filter((part) => part.part.path === place.anchor.path);
-		const name = shownPath(place.anchor.path);
+		await sourceForLines(path, going);
+		if (!going()) return;
+		const files = shown.parts.filter((part) => part.part.path === path);
+		const name = shownPath(path);
 		const destination = await linesHome(shown, files, line, going);
 		if (!going()) return;
 		const part = destination?.part ?? files[0];
 		if (part === undefined) {
-			comments.said = `${name} is not in this version of the Delve.`;
+			say(`${name} is not in this version of the Delve.`);
 			return;
 		}
 		viewportRestore?.stop();
@@ -3443,8 +3648,7 @@
 		try {
 			await goToPart(part.index, true, { stillGoing: going });
 			if (destination === undefined || !going()) {
-				if (going())
-					comments.said = `Those lines could not be shown. This is the start of ${name}.`;
+				if (going()) say(`Those lines could not be shown. This is the start of ${name}.`);
 				return;
 			}
 			const block = destination.block;
@@ -3462,22 +3666,12 @@
 			if (!going()) return;
 			const element = document.getElementById(`part-${String(part.index)}`);
 			const row = element === null ? null : bookmarkedRow(element, line);
-			if (row === null) {
-				comments.said = `Those lines could not be shown. This is the start of ${name}.`;
+			if (element === null || row === null) {
+				say(`Those lines could not be shown. This is the start of ${name}.`);
 				return;
 			}
 			scrollToTop(row);
-			if (what instanceof Writing) {
-				what.focusAsked += 1;
-			} else if ('thread' in what) {
-				element
-					?.querySelector<HTMLElement>(`[data-thread="${String(what.thread)}"]`)
-					?.focus({ preventScroll: true });
-			} else {
-				element
-					?.querySelector<HTMLElement>(`[data-comment="${String(what.id)}"]`)
-					?.focus({ preventScroll: true });
-			}
+			arrived(element);
 		} finally {
 			if (bookmarkTarget === target) bookmarkTarget = undefined;
 			part.measuring = false;
@@ -3616,8 +3810,9 @@
 			return;
 		}
 		const flags = (comments.saved ?? []).filter((c) => c.kind === 'flag');
-		// Only flags drawn among the lines: in the changes since, not in a file not shown or on lines this version deletes.
-		const here = flags.filter((f) => f.version === shown.version && shown.drawsAt(f.anchor));
+		// Only flags going to brings into view: in the changes since, not in a file not shown or on
+		// lines this version deletes; in a Markdown file drawn rendered, its source is shown.
+		const here = flags.filter((f) => f.version === shown.version && shown.reachesAt(f.anchor));
 		if (here.length === 0) {
 			shown.announcement =
 				flags.length === 0
@@ -4175,6 +4370,18 @@
 										{imageMode}
 										{imageModeSaving}
 										onimagemode={setImageMode}
+										{markdownView}
+										{markdownViewSaving}
+										onmarkdownview={(view: MarkdownView) => {
+											void setMarkdownView(view);
+										}}
+										onsource={(at: PartIndex, side: Side, line: LineNumber) => {
+											void showSource(at, side, line);
+										}}
+										onopenfile={(path: EscapedPath, side: Side, line: LineNumber | undefined) => {
+											void openLinkedFile(path, side, line);
+										}}
+										ontop={scrollToTop}
 									/>
 								{/each}
 							</section>
@@ -4212,6 +4419,7 @@
 				onfinish={goToFinish}
 				onlisted={goToListed}
 				onthread={goToThread}
+				onlines={goToListedLines}
 				onfinished={() => void refreshReview(true)}
 				{showNewer}
 				bind:control={draftsControl}

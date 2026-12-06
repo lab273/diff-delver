@@ -9,7 +9,8 @@
  * bookmark; `p` to go to the next open comment from a previous review; `q`
  * to ask the agent about lines; `d` to open another
  * Delve; `v`, for review, to write the overall review; `a` to hide or show
- * the agent's notes; `T` to show tests apart or with their section; `C` to
+ * the agent's notes; `m` to draw Markdown files rendered or as their
+ * source; `T` to show tests apart or with their section; `C` to
  * show only the changes since the last review, or the whole diff; `?` for
  * this list, as on GitHub. They never fire while the person types in a field, nor with
  * Control, Alt or Meta held, so the browser's and the system's own keys still
@@ -35,6 +36,7 @@ export type KeyAction =
 	| 'white-space'
 	| 'agent-notes'
 	| 'compare-images'
+	| 'markdown-view'
 	| 'bookmark'
 	| 'return-to-bookmark'
 	| 'search'
@@ -151,6 +153,12 @@ export const SHORTCUTS: readonly {
 		keys: ['i'],
 		does: 'Compare changed images another way: side by side, with a slider, in onion skin, or by the pixels that changed',
 		action: 'compare-images',
+		purpose: 'view'
+	},
+	{
+		keys: ['m'],
+		does: 'Draw changed Markdown files rendered, as GitHub shows them, or as their source',
+		action: 'markdown-view',
 		purpose: 'view'
 	},
 	{

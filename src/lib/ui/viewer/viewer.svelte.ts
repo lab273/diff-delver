@@ -75,6 +75,8 @@ import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { countOf, describeChanges, formatCount } from '#lib/core/viewer/words.ts';
 import { pageClient } from '#lib/ui/client.ts';
+import { isMarkdownPath } from '#lib/core/markdown/markdown-file.ts';
+import { markdownProblem, type MarkdownRead } from './markdown-sides.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { Layout, ViewSettings } from '#lib/core/settings.ts';
@@ -531,6 +533,8 @@ export class Viewer {
 	earlierNotes = $state.raw<DiffPage['earlierNotes']>(null);
 	/** Whether the agent's notes are drawn at their lines; the person's setting. */
 	showNotes = $state(true);
+	/** Whether Markdown files that may be are drawn rendered, so none of their lines are; the person's setting. */
+	markdownRendered = $state(false);
 	/** The reviewer's questions for the agent, on every version (DESIGN 7.2). */
 	requests = $state.raw<DiffPage['requests']>([]);
 	/** Whether an agent is listening for them now: "Agent connected". */
@@ -622,6 +626,7 @@ export class Viewer {
 		this.colouring = settings.colours;
 		this.hideWhiteSpace = settings.hideWhiteSpace;
 		this.showNotes = settings.agentNotes;
+		this.markdownRendered = settings.markdownView === 'rendered';
 		this.onlyWaiting = $state(onlyWaiting);
 		this.id = page.summary.id;
 		this.version = page.summary.version;
@@ -849,11 +854,27 @@ export class Viewer {
 	 * has a part, and, in the changes since a review, they are on the side that
 	 * is now. The old side there is the earlier code, so nothing of this
 	 * version on the lines it deletes is drawn; the dock lists it instead.
+	 * Nor are the lines of a Markdown file drawn rendered (DESIGN 8.4).
 	 */
 	readonly drawsAt = (anchor: { readonly path: EscapedPath; readonly side: Side }): boolean => {
 		if (this.since !== undefined && anchor.side === 'old') return false;
-		return this.parts.some((p) => p.part.path === anchor.path);
+		return this.parts.some(
+			(p) => p.part.path === anchor.path && !(this.markdownRendered && this.mayDrawMarkdown(p))
+		);
 	};
+
+	/** Whether lines of a file are not drawn because it is drawn rendered as Markdown (DESIGN 8.4). */
+	readonly renderedAt = (path: EscapedPath): boolean =>
+		this.markdownRendered &&
+		this.parts.some((p) => p.part.path === path && this.mayDrawMarkdown(p));
+
+	/**
+	 * Whether going to lines of the version shown can bring them into view:
+	 * they are drawn, or are in a Markdown file drawn rendered, whose source
+	 * going to them shows.
+	 */
+	readonly reachesAt = (anchor: { readonly path: EscapedPath; readonly side: Side }): boolean =>
+		this.drawsAt(anchor) || this.renderedAt(anchor.path);
 
 	/** How many changes the parts under Ignored have: in the changes since, only those since. */
 	get ignoredUnits(): number {
@@ -1017,6 +1038,90 @@ export class Viewer {
 	/** The part shown before the one the person is on (or the last), stopping at the top. */
 	previousShown(): PartIndex | undefined {
 		return previousShown(this.shown, this.current);
+	}
+
+	/** Whether the diff changes a Markdown file, whether or not it can be drawn rendered (DESIGN 8.4). */
+	hasMarkdown(): boolean {
+		return this.parts.some((state) => isMarkdownPath(state.part.path));
+	}
+
+	/** Each Markdown file's sides as read for drawing it rendered, by its path in the diff. */
+	readonly #markdown = new SvelteMap<EscapedPath, MarkdownRead>();
+
+	/** A Markdown file's sides as read for drawing it rendered, if they have been asked for. */
+	markdownOf(path: EscapedPath): MarkdownRead | undefined {
+		return this.#markdown.get(path);
+	}
+
+	/** The reads of Markdown files' sides under way, by path, so a second asker waits on the first. */
+	readonly #markdownReads = new SvelteMap<EscapedPath, Promise<void>>();
+
+	/**
+	 * Reads a Markdown file's sides for drawing it rendered, once for the version
+	 * shown, or again after a read that failed; settles once they are read or
+	 * failed again.
+	 */
+	readMarkdown(path: EscapedPath): Promise<void> {
+		const under = this.#markdownReads.get(path);
+		if (under !== undefined) return under;
+		if (this.#markdown.get(path)?.kind === 'loaded') return Promise.resolve();
+		this.#markdown.set(path, { kind: 'waiting' });
+		const reading = this.client
+			.readMarkdown(this.id, { version: this.version, path })
+			.then((read) => {
+				this.#markdown.set(
+					path,
+					read.ok
+						? { kind: 'loaded', sides: read.value, problem: markdownProblem(read.value) }
+						: { kind: 'failed', message: describeApiError(read.error) }
+				);
+			})
+			.finally(() => this.#markdownReads.delete(path));
+		this.#markdownReads.set(path, reading);
+		return reading;
+	}
+
+	/** Why a Markdown file is drawn as its source although Rendered is chosen, once that is known. */
+	markdownProblem(path: EscapedPath): string | undefined {
+		const read = this.#markdown.get(path);
+		return read?.kind === 'loaded' ? read.problem : undefined;
+	}
+
+	/**
+	 * Whether a part is a changed Markdown file the page offers to draw
+	 * rendered (DESIGN 8.4): text, in the whole diff and not the changes since
+	 * a review, which compare other sides than the diff's, with lines to draw:
+	 * once they have come, lines that are text, and before, some rows.
+	 */
+	#markdownFile(state: PartState): boolean {
+		if (!isMarkdownPath(state.part.path) || state.part.content !== 'text') return false;
+		if (this.since !== undefined) return false;
+		const lines = state.lines;
+		if (lines.kind !== 'loaded') return state.part.rows > 0;
+		return lines.image === null && lines.sizes === null && lines.blocks.length > 0;
+	}
+
+	/** Whether a part offers Source and Rendered: a Markdown file whose lines have come. */
+	offersMarkdown(state: PartState): boolean {
+		return this.#markdownFile(state) && state.lines.kind === 'loaded';
+	}
+
+	/**
+	 * Whether a part may be drawn rendered when Markdown is: offered, and not
+	 * known to be drawn as its source instead, its sides too large or not text.
+	 */
+	mayDrawMarkdown(state: PartState): boolean {
+		return this.#markdownFile(state) && this.markdownProblem(state.part.path) === undefined;
+	}
+
+	/** Whether a part is drawn rendered when Markdown is: it may be, and its lines have come. */
+	drawsMarkdown(state: PartState): boolean {
+		return this.mayDrawMarkdown(state) && state.lines.kind === 'loaded';
+	}
+
+	/** Whether any part is offered rendered, so that choosing Rendered changes what is drawn. */
+	canDrawMarkdown(): boolean {
+		return this.parts.some((state) => this.#markdownFile(state));
 	}
 
 	/**

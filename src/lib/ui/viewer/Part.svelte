@@ -20,6 +20,13 @@
 	import type { Comments } from './comments.svelte.ts';
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
+	import MarkdownView from './MarkdownView.svelte';
+	import {
+		MARKDOWN_VIEWS,
+		markdownViewName,
+		type MarkdownView as MarkdownWay
+	} from '#lib/core/markdown/markdown-file.ts';
+	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import { describeSizes, sideNames } from '#lib/core/viewer/side-names.ts';
 	import { HEAD_TO_HEAD_NOTE, nothingToTickNote } from '#lib/core/since/since-view.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
@@ -28,7 +35,14 @@
 	import TickRefused from './TickRefused.svelte';
 	import { notColouredText } from './not-coloured.ts';
 	import AgentRequest from './AgentRequest.svelte';
-	import { done, partly, showTally, type PartState, type Viewer } from './viewer.svelte.ts';
+	import {
+		done,
+		partly,
+		showTally,
+		type LinesState,
+		type PartState,
+		type Viewer
+	} from './viewer.svelte.ts';
 
 	import type { BookmarkLine } from './bookmark.ts';
 	import type { ReadingLine } from './reading-line.svelte.ts';
@@ -53,7 +67,15 @@
 		readOnly = false,
 		imageMode,
 		imageModeSaving = false,
-		onimagemode
+		onimagemode,
+		markdownView = 'source',
+		markdownViewSaving = false,
+		onmarkdownview = () => {},
+		onsource = () => {},
+		onopenfile = () => {},
+		ontop = (element: HTMLElement) => {
+			element.scrollIntoView({ block: 'start' });
+		}
 	}: {
 		closing?: boolean;
 		bookmarkLine?: BookmarkLine | undefined;
@@ -84,6 +106,17 @@
 		/** Whether that way is being saved as the person's setting. */
 		imageModeSaving?: boolean;
 		onimagemode: (mode: CompareMode) => void;
+		/** How changed Markdown files are drawn, on every part of the page. */
+		markdownView?: MarkdownWay;
+		/** Whether that way is being saved as the person's setting. */
+		markdownViewSaving?: boolean;
+		onmarkdownview?: (view: MarkdownWay) => void;
+		/** Shows a rendered block's source: the source of every Markdown file, at its first line. */
+		onsource?: (at: PartIndex, side: Side, line: LineNumber) => void;
+		/** Opens a file a rendered Markdown file links to, in the file reader. */
+		onopenfile?: (path: EscapedPath, side: Side, line: LineNumber | undefined) => void;
+		/** Brings an element of the part to the top of the screen, through the page's mover. */
+		ontop?: (element: HTMLElement) => void;
 	} = $props();
 
 	const at = $derived(state.index);
@@ -216,6 +249,21 @@
 		viewer.current = at;
 	}
 
+	/** Whether the part is a changed Markdown file offered as its source or rendered (`Viewer.offersMarkdown`). */
+	const markdown = $derived(viewer.offersMarkdown(state));
+	/** Why it is drawn as its source although Rendered is chosen: a side too large or not text. */
+	const fellBack = $derived(
+		markdown && markdownView === 'rendered' ? viewer.markdownProblem(part.path) : undefined
+	);
+	/** The file's first part, which draws it rendered whole, when this is a later one. */
+	const firstPart = $derived(
+		part.position === 1
+			? undefined
+			: viewer.parts.find((p) => p.part.path === part.path && p.part.position === 1)
+	);
+	/** Whether it is drawn rendered here, or, in a later part, there; its source then is not. */
+	const rendered = $derived(viewer.drawsMarkdown(state) && markdownView === 'rendered');
+
 	/** Whether the header offers the file's unchanged lines: only while its changes are drawn and lines are folded away. */
 	const wholeFileOffered = $derived(
 		state.open &&
@@ -223,9 +271,46 @@
 			state.lines.kind === 'loaded' &&
 			state.lines.sizes === null &&
 			state.lines.blocks.length > 0 &&
+			!rendered &&
 			viewer.hasHidden(at)
 	);
 </script>
+
+{#snippet sourceLines(lines: Extract<LinesState, { kind: 'loaded' }>)}
+	{#if viewer.colouring && state.plain !== undefined}
+		<p class="about plain muted">{notColouredText(state.plain)}</p>
+	{/if}
+	{#if lines.tooLarge !== null}
+		<p class="about muted">
+			This file is too large for diff delver to open its unchanged lines: {describeByteSize(
+				lines.tooLarge.size
+			)}, and it reads files of up to {describeByteSize(lines.tooLarge.limit)}. Open it in your
+			editor to read them.
+		</p>
+	{/if}
+	<PartLines
+		canOpenLines={lines.tooLarge === null}
+		{bookmarkLine}
+		{comments}
+		{canComment}
+		{canReview}
+		showNewer={onshownewer}
+		{viewer}
+		{at}
+		blocks={lines.blocks}
+		colours={viewer.colouring ? state.colours : undefined}
+		busy={state.colouring > 0}
+		layout={viewer.layout}
+		{compactGutter}
+		path={part.path}
+		{previousVersion}
+		{onsection}
+		ongo={(place: PlaceView) => {
+			ongo(part.path, place.group, place.step);
+		}}
+		{marks}
+	/>
+{/snippet}
 
 <!-- A click in the part says where the reader is; its controls answer for themselves. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
@@ -492,39 +577,61 @@
 						</p>
 					{/if}
 				{:else if lines.blocks.length > 0}
-					{#if viewer.colouring && state.plain !== undefined}
-						<p class="about plain muted">{notColouredText(state.plain)}</p>
+					{#if markdown}
+						<div class="markdown-ways">
+							<div class="switch" role="group" aria-label="Draw {shown}">
+								{#each MARKDOWN_VIEWS as way (way)}
+									<button
+										type="button"
+										class="small"
+										id="part-{at}-markdown-{way}"
+										aria-pressed={markdownView === way}
+										aria-busy={markdownViewSaving}
+										onclick={() => {
+											viewer.current = at;
+											onmarkdownview(way);
+										}}
+									>
+										{markdownViewName(way)}
+									</button>
+								{/each}
+							</div>
+							<span class="muted keys-hint" aria-hidden="true"><kbd>m</kbd> switches</span>
+						</div>
 					{/if}
-					{#if lines.tooLarge !== null}
+					{#if rendered && firstPart !== undefined}
 						<p class="about muted">
-							This file is too large for diff delver to open its unchanged lines: {describeByteSize(
-								lines.tooLarge.size
-							)}, and it reads files of up to {describeByteSize(lines.tooLarge.limit)}. Open it in
-							your editor to read them.
+							{shown} is drawn rendered, whole, in its first part, in {viewer.groupOfPart(
+								firstPart.index
+							)?.name ?? 'another group'}.
 						</p>
+						<button
+							type="button"
+							class="small"
+							onclick={() => {
+								ongo(part.path, firstPart.part.group);
+							}}
+						>
+							Go to it<span class="visually-hidden">: {shown}</span>
+						</button>
+					{:else if rendered}
+						<MarkdownView
+							{viewer}
+							{at}
+							path={part.path}
+							name={shown}
+							onsource={(side: Side, line: LineNumber) => {
+								onsource(at, side, line);
+							}}
+							{onopenfile}
+							{ontop}
+						/>
+					{:else if fellBack !== undefined && firstPart === undefined}
+						<p class="about muted">{fellBack}</p>
 					{/if}
-					<PartLines
-						canOpenLines={lines.tooLarge === null}
-						{bookmarkLine}
-						{comments}
-						{canComment}
-						{canReview}
-						showNewer={onshownewer}
-						{viewer}
-						{at}
-						blocks={lines.blocks}
-						colours={viewer.colouring ? state.colours : undefined}
-						busy={state.colouring > 0}
-						layout={viewer.layout}
-						{compactGutter}
-						path={part.path}
-						{previousVersion}
-						{onsection}
-						ongo={(place: PlaceView) => {
-							ongo(part.path, place.group, place.step);
-						}}
-						{marks}
-					/>
+				{/if}
+				{#if lines.sizes === null && lines.blocks.length > 0 && !rendered}
+					{@render sourceLines(lines)}
 				{/if}
 			{:else if state.lines.kind === 'failed'}
 				<p class="problem" role="alert">{state.lines.message}</p>
@@ -665,6 +772,15 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
+	.markdown-ways {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-8) var(--space-12);
+		padding: var(--space-8) var(--space-12);
+		border-bottom: 1px solid var(--color-border);
+	}
+
 	.white-space p {
 		margin: 0;
 	}
@@ -721,6 +837,7 @@
 		.about,
 		.body > .problem,
 		.white-space,
+		.markdown-ways,
 		.step-note {
 			padding-inline: var(--page-margin);
 		}

@@ -8,6 +8,8 @@
 	import type { DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
 	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
+	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
+	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import AgentNote from './AgentNote.svelte';
 	import AgentNotes from './AgentNotes.svelte';
 	import AgentRequest from './AgentRequest.svelte';
@@ -34,6 +36,7 @@
 		onfinish,
 		onlisted,
 		onthread,
+		onlines,
 		onfinished,
 		showNewer,
 		control = $bindable(),
@@ -59,6 +62,8 @@
 		/** Goes to what the list of the draft's comments lists. */
 		onlisted: (place: CommentPlace, what: DraftCommentView | Writing) => void;
 		onthread: (thread: EarlierThreadView) => void;
+		/** Goes to lines of the version shown, then puts the keyboard on what the selector finds there. */
+		onlines: (anchor: CommentPlace['anchor'], focus: string) => void;
 		onfinished: () => void;
 		showNewer: () => void;
 		/** The list of comments' heading, which takes the keyboard when what had it is gone. */
@@ -85,18 +90,20 @@
 	const shown = $derived(canReview && viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
 	/**
-	 * In the changes since a review: the agent's notes and the questions for it
-	 * on lines the view does not draw, in a file that did not change since or on
-	 * lines this version deletes, which it draws as earlier code, read only
-	 * (DESIGN 6.5).
+	 * The agent's notes and the questions for it on lines the page does not
+	 * draw: in the changes since a review, in a file that did not change since
+	 * or on lines this version deletes, which it draws as earlier code, read
+	 * only (DESIGN 6.5); and in a Markdown file drawn rendered (DESIGN 8.4),
+	 * whose source going to them shows.
 	 */
+	const listsUndrawn = $derived(viewer.since !== undefined || viewer.markdownRendered);
 	const undrawnNotes = $derived(
-		viewer.since === undefined || !viewer.showNotes
+		!listsUndrawn || !viewer.showNotes
 			? []
 			: viewer.notes.filter((n) => !n.dismissed && !viewer.drawsAt(n.anchor))
 	);
 	const undrawnRequests = $derived(
-		viewer.since === undefined
+		!listsUndrawn
 			? []
 			: viewer.requests.filter(
 					(r) =>
@@ -113,6 +120,21 @@
 		}
 	});
 </script>
+
+{#snippet goTo(anchor: CommentPlace['anchor'], focus: string, what: string)}
+	<p class="go-to">
+		<button
+			type="button"
+			class="small"
+			aria-label="Go to the lines of {what}"
+			onclick={() => {
+				onlines(anchor, focus);
+			}}
+		>
+			Go to its lines
+		</button>
+	</p>
+{/snippet}
 
 {#if drawn}
 	<OverallReview
@@ -149,6 +171,7 @@
 					{showNewer}
 					ongo={onlisted}
 					drawsAt={viewer.drawsAt}
+					reachesAt={viewer.reachesAt}
 					bind:control
 				/>
 			{/key}
@@ -158,6 +181,7 @@
 				<EarlierThreads
 					threads={viewer.threads}
 					drawsAt={viewer.drawsAt}
+					reachesAt={viewer.reachesAt}
 					{comments}
 					shown={viewer.version}
 					act={writable}
@@ -179,12 +203,19 @@
 		{#snippet notes()}
 			{#if undrawnNotes.length > 0 || undrawnRequests.length > 0}
 				<section class="other-requests" aria-labelledby="undrawn-heading">
-					<h3 id="undrawn-heading">Not drawn in the changes since</h3>
-					<p class="muted">
-						Their lines are in a file that did not change since, or are lines this version deletes,
-						which the changes since show as earlier code, read only. Show the whole diff to see them
-						at their lines.
-					</p>
+					{#if viewer.since === undefined}
+						<h3 id="undrawn-heading">Not drawn while Markdown is rendered</h3>
+						<p class="muted">
+							Their lines are in a Markdown file drawn rendered. Go to its lines shows its source.
+						</p>
+					{:else}
+						<h3 id="undrawn-heading">Not drawn in the changes since</h3>
+						<p class="muted">
+							Their lines are in a file that did not change since, or are lines this version
+							deletes, which the changes since show as earlier code, read only. Show the whole diff
+							to see them at their lines.
+						</p>
+					{/if}
 					{#each undrawnNotes as note (note.id)}
 						<AgentNote
 							{note}
@@ -200,9 +231,23 @@
 								return undefined;
 							}}
 						/>
+						{#if viewer.reachesAt(note.anchor)}
+							{@render goTo(
+								note.anchor,
+								`[data-agent-note="${String(note.id)}"]`,
+								`the agent note on ${shownPath(note.anchor.path)}, ${describeCommentLines(note.anchor)}`
+							)}
+						{/if}
 					{/each}
 					{#each undrawnRequests as request (request.id)}
 						<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+						{#if request.anchor.kind === 'lines' && viewer.reachesAt(request.anchor)}
+							{@render goTo(
+								request.anchor,
+								`[data-agent-request="${String(request.id)}"]`,
+								`the question for the agent on ${shownPath(request.anchor.path)}, ${describeCommentLines(request.anchor)}`
+							)}
+						{/if}
 					{/each}
 				</section>
 			{/if}
@@ -238,6 +283,10 @@
 <style>
 	.other-requests {
 		margin-block: var(--space-12);
+	}
+
+	.go-to {
+		margin: 0 var(--space-12) var(--space-12);
 	}
 
 	.asked-on {

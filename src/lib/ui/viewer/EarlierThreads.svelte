@@ -30,6 +30,7 @@
 	let {
 		threads,
 		drawsAt,
+		reachesAt,
 		comments,
 		shown,
 		act,
@@ -43,6 +44,8 @@
 		 * the changes since a review, on the side this version deletes.
 		 */
 		drawsAt: (at: NonNullable<EarlierThreadView['at']>) => boolean;
+		/** Whether going to lines brings them into view, as in a Markdown file drawn rendered, whose source it shows. */
+		reachesAt: (at: NonNullable<EarlierThreadView['at']>) => boolean;
 		comments: Comments;
 		shown: RevisionNumber;
 		/** Whether they can be replied to or resolved here. */
@@ -133,7 +136,20 @@
 		</ul>
 	{/if}
 	{#each here as thread (thread.id)}
-		<EarlierThread {thread} {comments} {shown} {asOf} {act} listed {showNewer} />
+		<EarlierThread
+			{thread}
+			{comments}
+			{shown}
+			{asOf}
+			{act}
+			listed
+			{showNewer}
+			ongo={thread.at !== null && thread.status !== 'resolved' && reachesAt(thread.at)
+				? () => {
+						ongo(thread);
+					}
+				: undefined}
+		/>
 	{/each}
 </section>
 

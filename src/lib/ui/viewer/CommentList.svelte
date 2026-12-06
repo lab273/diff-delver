@@ -25,6 +25,7 @@
 		showNewer,
 		ongo,
 		drawsAt,
+		reachesAt,
 		control = $bindable()
 	}: {
 		comments: Comments;
@@ -43,6 +44,8 @@
 		 * are listed here in full with no way to them.
 		 */
 		drawsAt: (anchor: CommentPlace['anchor']) => boolean;
+		/** Whether going to lines brings them into view, as in a Markdown file drawn rendered, whose source it shows. */
+		reachesAt: (anchor: CommentPlace['anchor']) => boolean;
 		/** The list's heading, which takes the keyboard when what had it is gone. */
 		control?: HTMLElement | undefined;
 	} = $props();
@@ -163,7 +166,7 @@
 		{:else}
 			<ul class="bare">
 				{#each saved as comment (comment.id)}
-					{@const undrawn = comment.version === version && !drawsAt(comment.anchor)}
+					{@const undrawn = comment.version === version && !reachesAt(comment.anchor)}
 					<li>
 						<SavedComment
 							{comments}

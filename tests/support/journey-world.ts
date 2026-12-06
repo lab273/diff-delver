@@ -62,6 +62,7 @@ import { committedRecording, replay } from '../agent-trials/replay.ts';
 import { normaliser } from '../agent-trials/recording.ts';
 import { absolutePath, defineFixture, GitRepo, type Fixture } from './git-repo.ts';
 import { BADGE_BEFORE, buildImages } from './image-fixtures.ts';
+import { buildReadme } from './markdown-fixtures.ts';
 import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
@@ -740,6 +741,8 @@ export const JOURNEY_REPOSITORIES = {
 
 	/** Changed images, uncommitted: one changed in place, one resized, one added, one deleted, and an SVG. */
 	images: defineFixture('images', buildImages),
+	/** A README changed, uncommitted, with pictures from the repository and the web (J32). */
+	readme: defineFixture('readme', buildReadme),
 
 	/**
 	 * A clone of acme/shop on GitHub (J11), with nothing uncommitted: its origin
