@@ -223,6 +223,10 @@ export function describePackageError(error: PackageError): string {
 			return `The build does not say which packages it bundled: ${error.missing} is missing or cannot be read. Run pnpm build again, then try again.`;
 		case 'PackageWithoutLicence':
 			return `The build bundles the package ${error.name}, but its licence could not be found (${error.detail}). Every package the build bundles must carry its licence: use a version or another package that carries its licence, then build and try again.`;
+		case 'GrammarWithoutLicence':
+			return `The build bundles Shiki's grammar ${error.grammar}, but its licence could not be found (${error.detail}). Every grammar the build bundles must carry its licence: if its project states one, add it to LICENCES_FOUND_BY_HAND in scripts/third-party-notices.ts, then try again.`;
+		case 'GrammarListOutOfStep':
+			return `Shiki's grammars were made from tm-grammars ${error.wanted}, but the tm-grammars installed (${error.installed}) does not match them: ${error.detail}. Their sources and licences would not be those of the grammars bundled. Pin the devDependency tm-grammars to the version within ${error.wanted} whose grammars are Shiki's, with pnpm add -D -E tm-grammars@<version>, then try again.`;
 		case 'PackFailed':
 			return `npm could not pack the package (${error.detail}). Check that npm, which comes with Node, works, then try again.`;
 	}
