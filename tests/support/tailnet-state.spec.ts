@@ -106,8 +106,8 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 		const bar = page.getByRole('banner');
 		await expect(bar.getByRole('button', { name: /tailnet/ })).toHaveCount(0);
 
-		// Tailscale takes a few seconds to serve: the command waits, and the daemon says it is starting.
-		await world.setTailscale({ serveSlowMs: 3_000 });
+		// Tailscale waits to serve: the command waits, and the daemon says it is starting.
+		await world.setTailscale({ serveHeld: true });
 		const turning = world.command(['--tailscale'], repo);
 		await expect.poll(() => world.daemon.tailnet.state().kind).toBe('starting');
 		await comeBack(page);
@@ -124,6 +124,7 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 		);
 		await expect(dialog.getByRole('button', { name: 'Copy the address' })).toHaveCount(0);
 		await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused();
+		await world.setTailscale({ serveHeld: false });
 
 		// Once it serves, the page has asked again on its own: the dialog gives the address.
 		const serving = page.getByRole('dialog', { name: 'Open on another device' });

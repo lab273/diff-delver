@@ -25,10 +25,11 @@
  * asks, and one killed outright is gone at once. A `serve` started while
  * `ignoreTerm` is set ignores SIGTERM, a `serve` says what it says on standard
  * error when `saysOn` is, or says nothing at all while serving when `quiet` is,
- * one takes `serveSlowMs` before it serves, `serve status` answers what cannot
- * be read while `garbled` is set, and every call made while `hang` is
- * set says nothing and never ends, as when tailscaled hangs. It touches nothing else and never
- * runs the machine's Tailscale.
+ * one started while `serveHeld` is set waits to serve until it is set false
+ * again, `serve status` answers what cannot be read while `garbled` is set,
+ * and every call made while `hang` is set says nothing and never ends, as when
+ * tailscaled hangs. It touches nothing else and never runs the machine's
+ * Tailscale.
  */
 import {
 	appendFileSync,
@@ -154,8 +155,14 @@ function serve(state: StandInState, port: number, target: string): void {
 				`Available within your tailnet:\n\nhttps://${name}:${String(port)}/\n|-- proxy ${target}\n\nPress Ctrl+C to exit.\n`
 			);
 	};
-	if (state.serveSlowMs > 0) setTimeout(listen, state.serveSlowMs);
-	else listen();
+	if (state.serveHeld) {
+		// Serves once the test lets it, which it says in the state.
+		const held = setInterval(() => {
+			if (readState().serveHeld) return;
+			clearInterval(held);
+			listen();
+		}, 20);
+	} else listen();
 	const stop = (): void => {
 		if (state.lingerMs > 0) {
 			const running = RunningServeSchema.parse(JSON.parse(readFileSync(record, 'utf8')));

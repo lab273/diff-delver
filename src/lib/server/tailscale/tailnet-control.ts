@@ -139,7 +139,7 @@ export interface TailnetControlOptions {
  * stop: the command that replaces a daemon waits five seconds for the whole
  * of its stopping, so this stays well under that, even when tailscaled hangs.
  */
-const STOP_WITHIN_MS = 2_500;
+export const STOP_WITHIN_MS = 2_500;
 
 /** What Tailscale's status may say, while it serves, that means it serves no more. */
 const ENDS_SERVING: ReadonlySet<TailscaleProblem['kind']> = new Set([

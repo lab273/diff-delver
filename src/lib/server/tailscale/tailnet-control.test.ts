@@ -36,9 +36,12 @@ import {
 	type TailscaleStandIn
 } from '../../../../tests/support/tailscale-stand-in.ts';
 import type { RunningDaemon } from '../daemon/daemon.ts';
+import { STOP_WITHIN_MS as REPLACED_STOPS_WITHIN_MS } from '../daemon/launcher.ts';
 import { LOCKFILE_NAME } from '../daemon/lockfile.ts';
 import { daemonAccount } from '../daemon/tailnet-listener.ts';
 import { TAILNET_FILE } from './tailnet-file.ts';
+import { STOP_WITHIN_MS } from './tailnet-control.ts';
+import { ASK_WITHIN_MS } from './tailscale-command.ts';
 
 const edited = defineFixture('tailscale-edited', async (repo) => {
 	await repo.write('src/a.ts', 'export const a = 1;\n');
@@ -128,6 +131,40 @@ function running(pid: number): boolean {
 		return true;
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Every `tailscale` the stand-in was run as has ended: none was left to hang,
+ * so what waited on it was cut short rather than waited out.
+ */
+async function noneLeftHanging(standIn: TailscaleStandIn): Promise<void> {
+	const pids = (await standIn.calls()).map((call) => call.pid);
+	expect(pids).not.toEqual([]);
+	// Polled, as a process killed is gone only once its parent has reaped it, which takes
+	// moments; well before each question's own time limit would have killed it anyway.
+	await expect.poll(() => pids.filter(running), { timeout: ASK_WITHIN_MS / 2 }).toEqual([]);
+}
+
+/**
+ * `work`, which must settle on its own, without the test letting the stand-in
+ * stop hanging: a bound, `ASK_WITHIN_MS - STOP_WITHIN_MS`, three times what
+ * stopping may take, so a busy machine never reaches it, and under
+ * `ASK_WITHIN_MS`, the time limit each question to
+ * Tailscale has of its own, so a stop that waits a question out, rather than
+ * cutting it short, fails here, saying so.
+ */
+async function settlesThoughTailscaleHangs<T>(work: Promise<T>): Promise<T> {
+	let timer: NodeJS.Timeout | undefined;
+	const bound = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			reject(new Error('It waited on a tailscale that hangs, instead of cutting it short.'));
+		}, ASK_WITHIN_MS - STOP_WITHIN_MS);
+	});
+	try {
+		return await Promise.race([work, bound]);
+	} finally {
+		clearTimeout(timer);
 	}
 }
 
@@ -403,7 +440,7 @@ describe('serving on the tailnet through Tailscale', () => {
 
 	it('records its serve as soon as it is started, before Tailscale lists it, and forgets it once a start cut short has ended it', async () => {
 		const { data, standIn, start } = await world();
-		await standIn.set({ serveSlowMs: 60_000 });
+		await standIn.set({ serveHeld: true });
 		const daemon = await start();
 		const turning = clientOf(daemon).changeTailnet(true);
 		// Recorded while it starts, as a daemon killed now would leave it, and still off.
@@ -437,10 +474,15 @@ describe('serving on the tailnet through Tailscale', () => {
 	it('says it is starting, to pages and the command, while a daemon started with it on starts to serve, and where once it serves', async () => {
 		const { data, standIn, start } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
-		await standIn.set({ serveSlowMs: 1_000 });
+		await standIn.set({ serveHeld: true });
 		const daemon = await start();
 		const client = clientOf(daemon);
 		expect(value(await client.tailnetState())).toEqual({ kind: 'starting' });
+		// Still starting once its serve runs and waits to serve, however long that is.
+		await expect.poll(async () => serveCalls(await standIn.calls())).toHaveLength(1);
+		expect(await standIn.serves()).toEqual([]);
+		expect(value(await client.tailnetState())).toEqual({ kind: 'starting' });
+		await standIn.set({ serveHeld: false });
 		await expect
 			.poll(async () => value(await client.tailnetState()))
 			.toEqual({ kind: 'serving', address: STAND_IN_ADDRESS });
@@ -448,7 +490,7 @@ describe('serving on the tailnet through Tailscale', () => {
 
 	it('says it is starting while the command turns it on, and off again when that does not serve', async () => {
 		const { standIn, start } = await world();
-		await standIn.set({ serveSlowMs: 60_000 });
+		await standIn.set({ serveHeld: true });
 		const daemon = await start();
 		const client = clientOf(daemon);
 		const turning = client.changeTailnet(true);
@@ -459,7 +501,7 @@ describe('serving on the tailnet through Tailscale', () => {
 		expect(value(await client.tailnetState())).toEqual({ kind: 'off' });
 
 		// Refused by Tailscale, it is off again, not starting.
-		await standIn.set({ serveSlowMs: 0, backendState: 'NeedsLogin' });
+		await standIn.set({ serveHeld: false, backendState: 'NeedsLogin' });
 		expect(value(await client.changeTailnet(true))).toMatchObject({
 			kind: 'refused',
 			stillOn: false
@@ -472,13 +514,13 @@ describe('serving on the tailnet through Tailscale', () => {
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
 		await standIn.set({ hang: true });
 		const daemon = await start();
-		const began = Date.now();
-		expect(value(await clientOf(daemon).changeTailnet(false))).toEqual({
-			kind: 'off',
-			wasOn: true
-		});
-		await daemon.tailnet.settled();
-		expect(Date.now() - began).toBeLessThan(2_000);
+		// It has asked Tailscale, which hangs.
+		await expect.poll(async () => (await standIn.calls()).length).toBeGreaterThan(0);
+		const off = await settlesThoughTailscaleHangs(clientOf(daemon).changeTailnet(false));
+		expect(value(off)).toEqual({ kind: 'off', wasOn: true });
+		await settlesThoughTailscaleHangs(daemon.tailnet.settled());
+		// What it asked was cut short, not waited out.
+		await noneLeftHanging(standIn);
 		expect(daemon.tailnet.state()).toEqual({ kind: 'off' });
 		expect(await remembered(data)).toEqual({ on: false });
 		await standIn.set({ hang: false });
@@ -491,10 +533,12 @@ describe('serving on the tailnet through Tailscale', () => {
 		const { data, standIn, start } = await world();
 		await writeFile(join(data, TAILNET_FILE), JSON.stringify({ on: true }));
 		await standIn.set({ hang: true });
+		// What it gives Tailscale fits in what the command that replaces it waits for.
+		expect(STOP_WITHIN_MS).toBeLessThan(REPLACED_STOPS_WITHIN_MS);
 		const starting = await start();
-		let began = Date.now();
-		await starting.stop();
-		expect(Date.now() - began).toBeLessThan(2_000);
+		await expect.poll(async () => (await standIn.calls()).length).toBeGreaterThan(0);
+		await settlesThoughTailscaleHangs(starting.stop());
+		await noneLeftHanging(standIn);
 
 		await standIn.set({ hang: false });
 		const serving = await start();
@@ -502,9 +546,11 @@ describe('serving on the tailnet through Tailscale', () => {
 		const [serve] = await standIn.serves();
 		if (serve === undefined) throw new Error('no serve');
 		await standIn.set({ hang: true });
-		began = Date.now();
-		await serving.stop();
-		expect(Date.now() - began).toBeLessThan(4_500);
+		const before = (await standIn.calls()).filter((call) => 'args' in call).length;
+		// It asks Tailscale whether its serve is gone, which hangs, and stops all the same.
+		await settlesThoughTailscaleHangs(serving.stop());
+		expect((await standIn.calls()).filter((call) => 'args' in call).length).toBeGreaterThan(before);
+		await noneLeftHanging(standIn);
 		// Its serve ended, but Tailscale could not say so: the next daemon takes it as its own.
 		expect(await remembered(data)).toEqual({
 			on: true,

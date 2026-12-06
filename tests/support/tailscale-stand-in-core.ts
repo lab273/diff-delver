@@ -89,7 +89,7 @@ export async function tailscaleStandInIn(
 		serveNotEnabled: false,
 		saysOn: 'stdout',
 		quiet: false,
-		serveSlowMs: 0,
+		serveHeld: false,
 		garbled: false
 	};
 	await writeFile(statePath, JSON.stringify(state));

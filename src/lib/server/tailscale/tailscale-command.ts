@@ -45,7 +45,7 @@ import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tin
 import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
 
 /** How long one of `tailscale`'s questions may take. */
-const ASK_WITHIN_MS = 10_000;
+export const ASK_WITHIN_MS = 10_000;
 
 /** How long `serve` has to say it is serving. */
 export const SERVE_STARTS_WITHIN_MS = 15_000;

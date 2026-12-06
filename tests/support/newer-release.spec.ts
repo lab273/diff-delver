@@ -155,8 +155,8 @@ for (const width of [320, 390]) {
 			await page.setViewportSize({ width, height: 800 });
 			await page.goto(opened.address);
 			await expect(page.locator('html[data-ready]')).toHaveCount(1);
-			// Tailscale takes a few seconds to serve, and the daemon says meanwhile that it is starting.
-			await world.setTailscale({ serveSlowMs: 5_000 });
+			// Tailscale waits to serve, and the daemon says meanwhile that it is starting.
+			await world.setTailscale({ serveHeld: true });
 			const turning = world.command(['--tailscale'], repo);
 			await expect.poll(() => world.daemon.tailnet.state().kind).toBe('starting');
 			await page.goto(new URL('/', page.url()).href);
@@ -172,6 +172,7 @@ for (const width of [320, 390]) {
 				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 			);
 			expect(sideways).toBe(0);
+			await world.setTailscale({ serveHeld: false });
 			expect((await turning).output).toContain('diff delver is on your tailnet too');
 		} finally {
 			await world.close();

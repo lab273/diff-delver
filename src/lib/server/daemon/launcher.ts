@@ -120,7 +120,7 @@ export interface Launched {
 export { START_WITHIN_MS } from './ready-files.ts';
 
 /** How long an old daemon has to stop when asked. */
-const STOP_WITHIN_MS = 5_000;
+export const STOP_WITHIN_MS = 5_000;
 
 /** Waits until the lockfile no longer holds `text`, or the time is up. */
 async function lockReleased(
