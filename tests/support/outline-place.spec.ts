@@ -202,6 +202,44 @@ test('the outline ends above the dock while the update line pushes it down, and 
 	}
 });
 
+test('opening the dock places the list again, so the section being read starts at its top', async ({
+	page
+}) => {
+	test.setTimeout(60_000);
+	const world = await makeJourneyWorld();
+	try {
+		// The section being read, with its files, fits beside the dock put away, and not
+		// beside it open; only the dock's height changes, not where the outline starts.
+		await page.setViewportSize({ width: 1280, height: 500 });
+		await openUpdatedShop(page, world);
+		await scrollTo(page, 0);
+		const sections = page.getByRole('navigation', { name: 'Sections' });
+		const current = sections.getByRole('link', { name: /^Not sorted yet/ });
+		await expect(current).toHaveAttribute('aria-current', 'location');
+		/** How far the section being read starts under the list's top, and how far it reaches past what shows of it. */
+		const place = (): Promise<{ top: number; past: number }> =>
+			sections.evaluate((nav) => {
+				const row = nav.querySelector('[aria-current]')?.closest('li');
+				if (row == null) throw new Error('No section being read.');
+				const list = nav.getBoundingClientRect();
+				const box = row.getBoundingClientRect();
+				return { top: box.top - list.top, past: box.bottom - list.bottom };
+			});
+		const before = await place();
+		expect(before.past, 'the section being read, beside the dock put away').toBeLessThanOrEqual(0);
+		expect(Math.round(before.top), 'the list not yet scrolled to the section').toBeGreaterThan(0);
+
+		const dock = page.getByRole('button', { name: 'Your review', exact: true });
+		await dock.click();
+		await expect(dock).toHaveAttribute('aria-expanded', 'true');
+		// Its files no longer all show: the list is placed again, the section's row at its top.
+		await expect.poll(async () => (await place()).past).toBeGreaterThan(0);
+		await expect.poll(async () => Math.round((await place()).top)).toBe(0);
+	} finally {
+		await world.close();
+	}
+});
+
 test('on a short window every section can still be reached in the outline', async ({ page }) => {
 	test.setTimeout(60_000);
 	const world = await makeJourneyWorld();

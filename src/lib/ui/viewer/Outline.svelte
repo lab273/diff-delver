@@ -156,13 +156,14 @@
 
 	// The sections scroll within the outline so what is being read is in it, and never the
 	// page; how much is reviewed and the next step stay above them while the list keeps a
-	// row, as when the dock is open. What the dock covers is not in it.
-	function keepInView(list: HTMLElement): void {
+	// row, as when the dock is open. What the dock covers, `foot` from the window's foot, is
+	// not in it.
+	function keepInView(list: HTMLElement, foot: number): void {
 		readerMoved = false;
 		const at = list.querySelector('[aria-current]')?.closest('li');
 		if (at == null) return;
 		const view = list.getBoundingClientRect();
-		const viewBottom = Math.min(view.bottom, window.innerHeight - untrack(() => bottom));
+		const viewBottom = Math.min(view.bottom, window.innerHeight - foot);
 		const box = at.getBoundingClientRect();
 		if (box.bottom > viewBottom) {
 			list.scrollTop += Math.min(box.bottom - viewBottom, box.top - view.top);
@@ -172,7 +173,11 @@
 	$effect(() => {
 		if (current === undefined) return;
 		const list = outline?.querySelector('nav');
-		if (list != null) keepInView(list);
+		if (list != null)
+			keepInView(
+				list,
+				untrack(() => bottom)
+			);
 	});
 
 	// A wheel, a touch, a key or a press on the list is the reader's own moving of it. The
@@ -192,15 +197,18 @@
 		};
 	});
 
-	// As the outline's top moves, and so its height, the list is placed again unless the
-	// reader has moved it since, or the keyboard is in it: a list scrolled while the update
-	// line made the outline short then shows the section's top once it grows back.
+	// As the outline's top or foot moves, and so its height, the list is placed again unless
+	// the reader has moved it since, or the keyboard is in it: a list scrolled while the update
+	// line made the outline short then shows the section's top once it grows back. Its top and
+	// the dock's height above its foot are each measured as they change, in either order, so
+	// the list is placed by whichever comes last, never by the size the outline had between.
 	$effect(() => {
+		const foot = bottom;
 		if (from === undefined) return;
 		const list = outline?.querySelector('nav');
 		if (list == null || readerMoved || untrack(() => current) === undefined) return;
 		if (list.contains(document.activeElement)) return;
-		keepInView(list);
+		keepInView(list, foot);
 	});
 
 	function shapeOf(state: ReviewState): 'tick' | 'half' | 'ring' {
