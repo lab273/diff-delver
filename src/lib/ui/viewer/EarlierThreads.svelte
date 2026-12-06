@@ -89,7 +89,7 @@
 			: `What you had said by the end of review ${String(asOf)}, at its lines in this version, as it stood then.`}{act
 			? ' A reply, and what you resolve, go in this review.'
 			: ''}
-		<kbd aria-hidden="true">p</kbd> goes to the next one open.
+		<span class="keys-hint"><kbd aria-hidden="true">p</kbd> goes to the next one open.</span>
 	</p>
 	{#if short.length > 0}
 		<ul class="bare">

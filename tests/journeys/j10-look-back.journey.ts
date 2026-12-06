@@ -83,8 +83,7 @@ test.describe('J10 Look back', () => {
 				exact: true
 			})
 		);
-		// Finishing is in the draft at the foot of the page.
-		await journey.activate(toFinish);
+		// The draft is still open from review 1, with finishing beside the overall review.
 		await journey.activate(finishAndCopy);
 		await journey.expectVisible(
 			finish.byText('Review 2 is finished and copied.', { exact: false })

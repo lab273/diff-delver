@@ -5,15 +5,16 @@
 	what it holds, when it holds something: what the draft holds in counts, the
 	first words of the overall review, whether something typed is not saved, the
 	comments of earlier reviews still open, the agent's notes waiting, and the
-	way to finish. Open, it holds, in this order and scrolling within itself, the
-	box the overall review is written in, saved as a comment's words are: with
-	Save or Control+Enter, exactly as typed, on the words the page read, so
-	another tab's change is never overwritten unseen; the draft's comments
-	(`drafts`, the page's `CommentList`), each a way to its lines; what was said
-	before (`earlier`: the threads of earlier reviews and the questions asked on
-	other versions); the agent's notes (`notes`); and finishing the review
-	(`finishing`, the page's `FinishReview`). Escape, on anything in it that is
-	not a box being written, puts it away.
+	way to finish, which, open, it leaves to its body. Open, it holds, in this
+	order and scrolling within itself, the box the overall review is written in,
+	saved after a pause in typing, exactly as typed, on the words the page read,
+	so another tab's change is never overwritten unseen; finishing the review
+	(`finishing`, the page's `FinishReview`); the draft's comments (`drafts`, the
+	page's `CommentList`), each a way to its lines; what was said before
+	(`earlier`: the threads of earlier reviews and the questions asked on other
+	versions); and the agent's notes (`notes`). On a wide window the first two
+	are one column and the rest a second beside it. Escape, on anything in it
+	that is not a box being written, puts it away.
 
 	On a closed Delve nothing is saved or finished: it shows the saved words as
 	text, and what was typed before it was closed with them, and says to reopen
@@ -105,6 +106,39 @@
 
 	let toggle = $state<HTMLButtonElement>();
 	let input = $state<HTMLTextAreaElement>();
+	let body = $state<HTMLDivElement>();
+	/**
+	 * Whether Finish and copy can be seen in the open body: while it can, the line
+	 * leaves Finish review out, one way to it at a time; scrolled past it, the line
+	 * offers it again.
+	 */
+	let finishInView = $state(false);
+	$effect(() => {
+		if (!expanded || body === undefined) {
+			finishInView = false;
+			return;
+		}
+		const scroller = body;
+		const look = (): void => {
+			const button = scroller.querySelector('#finish-and-copy');
+			if (button === null) {
+				finishInView = false;
+				return;
+			}
+			const shown = scroller.getBoundingClientRect();
+			const at = button.getBoundingClientRect();
+			finishInView = at.bottom > shown.top && at.top < shown.bottom;
+		};
+		look();
+		const sizes = new ResizeObserver(look);
+		sizes.observe(scroller);
+		for (const child of scroller.children) sizes.observe(child);
+		scroller.addEventListener('scroll', look, { passive: true });
+		return () => {
+			sizes.disconnect();
+			scroller.removeEventListener('scroll', look);
+		};
+	});
 	const ids = $props.id();
 	const writing = $derived(comments.overallWriting);
 	const loaded = $derived(comments.overall !== undefined);
@@ -346,12 +380,10 @@
 							</span>
 						</span>{/each}
 				</span>
-				{#if own && loaded && open && comments.finishable}
-					<button
-						type="button"
-						class:narrow-secondary={!expanded && next !== undefined}
-						onclick={onfinish}
-					>
+				<!-- Open, finishing is in the body, beside the overall review: one way to it at a time,
+					offered here again once the body is scrolled past it. -->
+				{#if own && loaded && open && comments.finishable && !(expanded && finishInView)}
+					<button type="button" class:narrow-secondary={next !== undefined} onclick={onfinish}>
 						Finish review
 					</button>
 				{/if}
@@ -383,117 +415,131 @@
 			id="{ids}-body"
 			hidden={!expanded || navigationOnly}
 			data-footer-body
+			bind:this={body}
 			bind:offsetHeight={bodyHeight}
 		>
-			{#if asOf !== undefined}
-				<!-- Nothing is written or finished as of a finished review. -->
-			{:else if !canReview}
-				{#if expanded}<ReviewAccess diff={id} what="comments" />{/if}
-			{:else if comments.problem !== '' && !loaded}
-				<p class="problem" role="alert">{comments.problem}</p>
-				<div class="actions">
-					<button type="button" onclick={() => void comments.load()}>Try again</button>
-				</div>
-			{:else if loaded && !open}
-				<h3>Overall review</h3>
-				<div class="closed">
-					<p class="muted">
-						This Delve is closed, so its overall review cannot be changed and the review cannot be
-						finished. Reopen it, at the top of the page, to go on.
-					</p>
-					<div class="other">
-						{#if isWritten(comments.overall?.body ?? '')}<CommentWords
-								words={comments.overall?.body ?? ''}
-							/>{:else}<p>Nothing written yet.</p>{/if}
-					</div>
-					{#if unsaved}
-						<p class="muted">
-							What you typed before it was closed, not saved. It can be saved once the Delve is
-							reopened:
-						</p>
-						<div class="other"><CommentWords words={comments.overallText} /></div>
+			<!-- What the reviewer writes and finishes first, then what they said along the way: on a
+				wide window side by side, in that order, so the keyboard reads it as it is drawn. -->
+			<div class="layout" class:columns={own && loaded}>
+				<div class="main">
+					{#if asOf !== undefined}
+						<!-- Nothing is written or finished as of a finished review. -->
+					{:else if !canReview}
+						{#if expanded}<ReviewAccess diff={id} what="comments" />{/if}
+					{:else if comments.problem !== '' && !loaded}
+						<p class="problem" role="alert">{comments.problem}</p>
 						<div class="actions">
-							<button
-								type="button"
-								onclick={() => {
-									comments.discardOverall();
-								}}
-							>
-								Discard changes
-							</button>
+							<button type="button" onclick={() => void comments.load()}>Try again</button>
 						</div>
-					{/if}
-				</div>
-			{:else if loaded}
-				<h3>Overall review</h3>
-				<form
-					class="reviewer-voice"
-					aria-busy={writing.saving}
-					onsubmit={(event) => {
-						event.preventDefault();
-						void save();
-					}}
-				>
-					<strong class="voice-name">You</strong>
-					<label for="{ids}-words">
-						Your overall review of the change: what you think of it as a whole. It comes first in
-						the review you finish.
-					</label>
-					<!-- No limit on the field itself: it would cut a long paste short without a word. -->
-					<textarea
-						id="{ids}-words"
-						rows="4"
-						aria-describedby={over > 0 ? `${ids}-over` : undefined}
-						bind:this={input}
-						bind:value={() => comments.overallText, (text: string) => (comments.overallText = text)}
-						onkeydown={onKey}></textarea>
-					{#if over > 0}
-						<p class="problem" id="{ids}-over" role="status">
-							{over === 1 ? '1 character' : `${formatCount(over)} characters`} too long: an overall review
-							holds up to {formatCount(MAX_OVERALL_REVIEW_LENGTH)}. Shorten it to save.
-						</p>
-					{/if}
-					{#if writing.changedElsewhere && writing.base !== undefined}
-						<div class="muted">
-							<p>Its words now, as changed elsewhere. Use my words replaces them with yours.</p>
+					{:else if loaded && !open}
+						<h3>Your overall review</h3>
+						<div class="closed">
+							<p class="muted">
+								This Delve is closed, so its overall review cannot be changed and the review cannot
+								be finished. Reopen it, at the top of the page, to go on.
+							</p>
 							<div class="other">
-								{#if writing.base.body === ''}<p>Nothing: it was emptied.</p>{:else}<CommentWords
-										words={writing.base.body}
-									/>{/if}
+								{#if isWritten(comments.overall?.body ?? '')}<CommentWords
+										words={comments.overall?.body ?? ''}
+									/>{:else}<p>Nothing written yet.</p>{/if}
 							</div>
+							{#if unsaved}
+								<p class="muted">
+									What you typed before it was closed, not saved. It can be saved once the Delve is
+									reopened:
+								</p>
+								<div class="other"><CommentWords words={comments.overallText} /></div>
+								<div class="actions">
+									<button
+										type="button"
+										onclick={() => {
+											comments.discardOverall();
+										}}
+									>
+										Discard changes
+									</button>
+								</div>
+							{/if}
 						</div>
+					{:else if loaded}
+						<form
+							class="overall reviewer-voice"
+							aria-busy={writing.saving}
+							onsubmit={(event) => {
+								event.preventDefault();
+								void save();
+							}}
+						>
+							<!-- Headed in the reviewer's own words, which say who speaks, as "You" does on a comment. -->
+							<h3><label for="{ids}-words">Your overall review</label></h3>
+							<!-- No limit on the field itself: it would cut a long paste short without a word. -->
+							<textarea
+								id="{ids}-words"
+								rows="4"
+								aria-describedby={over > 0 ? `${ids}-hint ${ids}-over` : `${ids}-hint`}
+								bind:this={input}
+								bind:value={
+									() => comments.overallText, (text: string) => (comments.overallText = text)
+								}
+								onkeydown={onKey}></textarea>
+							{#if over > 0}
+								<p class="problem" id="{ids}-over" role="status">
+									{over === 1 ? '1 character' : `${formatCount(over)} characters`} too long: an overall
+									review holds up to {formatCount(MAX_OVERALL_REVIEW_LENGTH)}. Shorten it to save.
+								</p>
+							{/if}
+							{#if writing.changedElsewhere && writing.base !== undefined}
+								<div class="muted">
+									<p>Its words now, as changed elsewhere. Use my words replaces them with yours.</p>
+									<div class="other">
+										{#if writing.base.body === ''}<p>
+												Nothing: it was emptied.
+											</p>{:else}<CommentWords words={writing.base.body} />{/if}
+									</div>
+								</div>
+							{/if}
+							{#if writing.problem !== ''}
+								<p class="problem" role="alert">{writing.problem}</p>
+							{/if}
+							<div class="foot">
+								<p class="hint muted" id="{ids}-hint">
+									What you think of the change as a whole. It comes first in the review you finish,
+									and is kept in your private draft as you type.
+								</p>
+								{#if writing.saving || unsaved}
+									<div class="actions">
+										{#if writing.saving}
+											<span class="muted">Saving…</span>
+										{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
+											<button type="submit" class="small" aria-disabled={blocked}>
+												{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}
+											</button>
+										{/if}
+										{#if unsaved && !writing.saving}
+											<button
+												type="button"
+												class="small quiet"
+												aria-disabled={writing.saving}
+												onclick={() => {
+													comments.discardOverall();
+												}}
+											>
+												Discard changes
+											</button>
+										{/if}
+									</div>
+								{/if}
+							</div>
+						</form>
 					{/if}
-					{#if writing.problem !== ''}
-						<p class="problem" role="alert">{writing.problem}</p>
-					{/if}
-					<div class="actions">
-						{#if writing.saving}
-							<span class="muted">Saving…</span>
-						{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
-							<button type="submit" aria-disabled={blocked}>
-								{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}
-							</button>
-						{/if}
-						{#if unsaved && !writing.saving}
-							<button
-								type="button"
-								class="quiet"
-								aria-disabled={writing.saving}
-								onclick={() => {
-									comments.discardOverall();
-								}}
-							>
-								Discard changes
-							</button>
-						{/if}
-						<span class="private muted">Saved automatically in your private draft.</span>
-					</div>
-				</form>
-			{/if}
-			{#if own && loaded}{@render drafts?.()}{/if}
-			{@render earlier?.()}
-			{@render notes?.()}
-			{#if own && loaded}{@render finishing?.()}{/if}
+					{#if own && loaded}{@render finishing?.()}{/if}
+				</div>
+				<div class="side">
+					{#if own && loaded}{@render drafts?.()}{/if}
+					{@render earlier?.()}
+					{@render notes?.()}
+				</div>
+			</div>
 		</div>
 	</div>
 </section>
@@ -596,10 +642,30 @@
 		padding: var(--space-12) var(--space-24) var(--space-16);
 	}
 
-	/* Readable however wide the window is. */
-	.body > :global(*) {
-		box-sizing: border-box;
+	/* One column, readable however wide the window is; with the reviewer's draft, two on a wide
+	   window: the overall review and finishing it, then the comments and what else was said,
+	   each column as wide as the other and their tops in line. */
+	.layout {
+		display: grid;
 		max-width: 60rem;
+	}
+
+	.layout.columns {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: var(--space-16) var(--space-32);
+		align-items: start;
+		max-width: 96rem;
+	}
+
+	.main > :global(*),
+	.side > :global(*) {
+		box-sizing: border-box;
+		max-width: none;
+	}
+
+	.main > :global(:first-child),
+	.side > :global(:first-child) {
+		margin-top: 0;
 	}
 
 	.bar.navigation-only,
@@ -610,6 +676,10 @@
 	@media (max-width: 60rem) {
 		.bar.navigation-only {
 			display: block;
+		}
+
+		.layout.columns {
+			grid-template-columns: minmax(0, 1fr);
 		}
 
 		/* On a narrow window it is under the bars at the top, held there with them by the page
@@ -742,6 +812,33 @@
 		padding-inline-start: var(--space-12);
 	}
 
+	h3 {
+		margin: 0;
+	}
+
+	textarea {
+		width: 100%;
+		box-sizing: border-box;
+	}
+
+	/* What the box is for, and what saving it needs, if anything, side by side under it. */
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4) var(--space-12);
+	}
+
+	.hint {
+		flex: 1 1 16rem;
+		font-size: var(--size-small);
+	}
+
+	.foot .actions {
+		flex: none;
+	}
+
 	p,
 	.actions {
 		margin: 0;
@@ -751,9 +848,5 @@
 		padding-left: var(--space-12);
 		border-left: 3px solid var(--color-border);
 		color: var(--color-text);
-	}
-
-	.private {
-		font-size: var(--size-small);
 	}
 </style>

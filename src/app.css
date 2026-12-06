@@ -597,6 +597,22 @@ kbd {
 	background: var(--color-background);
 }
 
+/* A hint that names keys or a mouse's drag is for a fine pointer; a touch screen is told its own
+   way instead, in a `touch-hint` beside it. Only one is drawn, and only it is read out. */
+.touch-hint {
+	display: none;
+}
+
+@media (pointer: coarse) {
+	.keys-hint {
+		display: none;
+	}
+
+	.touch-hint {
+		display: revert;
+	}
+}
+
 /* Keep the speaker's words recognisable wherever they appear in a review. */
 .reviewer-voice {
 	border-inline-start: 3px solid var(--color-accent);

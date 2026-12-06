@@ -353,13 +353,14 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 		await body.evaluate((element) => {
 			element.scrollTop = 40;
 		});
-		await page.setViewportSize({ width: 1280, height: 600 });
+		// Wide, its draft is in two columns and shorter: a shorter window still scrolls it 40px.
+		await page.setViewportSize({ width: 1280, height: 480 });
 		await expect
 			.poll(async () => {
 				const dock = await dockBox(page);
 				return dock.y + dock.height;
 			})
-			.toBe(600);
+			.toBe(480);
 		expect(await scrollTop()).toBe(40);
 	} finally {
 		await world.close();

@@ -256,9 +256,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		});
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
-			finish.byText(
-				'This Delve is closed, so your 1 comment cannot be finished. Reopen it to finish it as review 1.'
-			)
+			finish.byText('Once it is reopened, your 1 comment can be finished as review 1.')
 		);
 		await journey.expectHidden(finish.byRole('button', { name: 'Show what will be copied' }));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish and copy' }));

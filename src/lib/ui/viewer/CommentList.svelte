@@ -106,7 +106,12 @@
 					<span class="path"><PathText path={ask.place.anchor.path} /></span>
 					<span>{lines}, version {ask.place.version}</span>
 					<span class="words">“<VisibleText text={ask.text.trim()} />”</span>
-					<span class="muted">To ask it, press <kbd>q</kbd> on a line: it moves there.</span>
+					<span class="muted keys-hint">
+						To ask it, press <kbd>q</kbd> on a line: it moves there.
+					</span>
+					<span class="muted touch-hint">
+						To ask it, tap the number of a line and choose Ask: it moves there.
+					</span>
 					<button
 						type="button"
 						class="small quiet"
@@ -144,10 +149,16 @@
 		{:else if saved === undefined}
 			<p role="status">Loading your comments…</p>
 		{:else if saved.length === 0}
-			<p>
-				No comments yet. To write one, press the number of a line in a file, or press
-				<kbd>c</kbd> on a line. Drag over the numbers, or hold Shift with the arrow keys, to take
-				several lines. To flag lines to look at again, press <kbd>f</kbd> on one.
+			<p class="muted">
+				No comments yet.
+				<span class="keys-hint">
+					To write one, press the number of a line in a file, or press <kbd>c</kbd> on a line. Drag
+					over the numbers, or hold Shift with the arrow keys, to take several lines. To flag lines
+					to look at again, press <kbd>f</kbd> on one.
+				</span>
+				<span class="touch-hint">
+					To write one, or to flag lines to look at again, tap the number of a line in a file.
+				</span>
 			</p>
 		{:else}
 			<ul class="bare">

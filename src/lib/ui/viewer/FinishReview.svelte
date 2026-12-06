@@ -376,15 +376,13 @@
 		{/if}
 		{#if drafted && !open}
 			<p class="lead">
-				This Delve is closed, so {contents} cannot be finished. Reopen it to finish
-				{saved.length === 1 || (saved.length === 0 && written) ? 'it' : 'them'} as review {next}.
+				Once it is reopened, {contents} can be finished as review {next}.
 			</p>
 		{:else if drafted && pullRequest !== undefined}
 			<p class="lead">
 				Finishing makes {contents} review {next}. It is posted to {pullRequestShortName(
 					pullRequest
 				)} on GitHub as one review from your GitHub account, and copied, ready to paste to your agent.
-				Your next comment or overall review starts review {next + 1}.
 			</p>
 			<p
 				class="note in-text muted"
@@ -432,17 +430,15 @@
 				>
 					{pressed === 'post' ? 'Posting…' : 'Finish and post to GitHub'}
 				</button>
-				<button
-					type="button"
-					class="quiet"
-					disabled={finishing || overallPending}
-					onclick={() => finish(false)}
-				>
+				<button type="button" disabled={finishing || overallPending} onclick={() => finish(false)}>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish and copy only'}
 				</button>
+			</div>
+			<!-- What finishing hands over, to read first: apart from the actions, since it changes nothing. -->
+			<div class="disclosures">
 				<button
 					type="button"
-					class="quiet"
+					class="small quiet"
 					aria-expanded={postedOpen}
 					aria-controls={postedId}
 					onclick={() => (postedOpen = !postedOpen)}
@@ -451,7 +447,7 @@
 				</button>
 				<button
 					type="button"
-					class="quiet"
+					class="small quiet"
 					aria-expanded={previewOpen}
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
@@ -524,9 +520,8 @@
 			</div>
 		{:else if drafted}
 			<p class="lead">
-				Finishing makes {contents} review {next}. The review is copied, ready to paste to your
-				agent, and your agent can also read it from diff delver. Your next comment or overall review
-				starts review {next + 1}.
+				Finishing makes {contents} review {next}. It is copied, ready to paste to your agent, which
+				can also read it from diff delver.
 			</p>
 			{#if unsaved}
 				<p class="note muted">
@@ -543,9 +538,11 @@
 				>
 					{finishing ? 'Finishing…' : 'Finish and copy'}
 				</button>
+			</div>
+			<div class="disclosures">
 				<button
 					type="button"
-					class="quiet"
+					class="small quiet"
 					aria-expanded={previewOpen}
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
@@ -654,8 +651,21 @@
 <style>
 	.finish {
 		margin-block: var(--space-12);
-		padding: var(--space-12);
-		max-width: 60rem;
+		padding: var(--space-12) var(--space-16);
+	}
+
+	/* One space between its parts, none for what is hidden or says nothing yet. */
+	.finish > :global(*) {
+		margin: 0;
+	}
+
+	.finish > :global(* + *) {
+		margin-top: var(--space-8);
+	}
+
+	.finish > .said:empty + :global(*),
+	.finish > :global([hidden] + *) {
+		margin-top: 0;
 	}
 
 	.lead,
@@ -674,7 +684,6 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-4) var(--space-16);
-		margin: 0 0 var(--space-8);
 		border: none;
 		padding: 0;
 	}
@@ -688,12 +697,13 @@
 		color: var(--color-muted);
 	}
 
-	.draft {
-		margin: 0 0 var(--space-8);
-	}
-
-	.actions {
-		margin: 0;
+	/* Reading what finishing hands over is a lesser thing than finishing: under the actions, quiet,
+	   their words in line with the card's. */
+	.disclosures {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-8);
+		margin-inline-start: calc(-1 * var(--space-8));
 	}
 
 	.text {
@@ -712,7 +722,7 @@
 	}
 
 	h3 {
-		margin: var(--space-12) 0 var(--space-4);
+		margin-top: var(--space-8);
 	}
 
 	h4 {

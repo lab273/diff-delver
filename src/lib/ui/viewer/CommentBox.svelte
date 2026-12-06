@@ -154,8 +154,13 @@
 	{#if waiting}
 		<p class="muted">
 			These lines are in version {writing.place.version}, and this page now shows version {version}.
-			To keep what you wrote, press the number of a line here, or press <kbd>c</kbd> on one: it moves
-			there with your words.
+			<span class="keys-hint">
+				To keep what you wrote, press the number of a line here, or press <kbd>c</kbd> on one: it moves
+				there with your words.
+			</span><span class="touch-hint">
+				To keep what you wrote, tap the number of a line here and choose Comment: it moves there
+				with your words.
+			</span>
 		</p>
 	{:else if where === 'waiting'}
 		<p class="muted">

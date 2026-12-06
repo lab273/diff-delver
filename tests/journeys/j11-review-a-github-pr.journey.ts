@@ -109,9 +109,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(bar.byText('1 comment', { exact: true }));
 		await journey.press('v');
-		await journey.expectFocused(
-			bar.byRole('textbox', { name: /^Your overall review of the change/ })
-		);
+		await journey.expectFocused(bar.byRole('textbox', { name: /^Your overall review/ }));
 		await journey.type('The discount reads well. One question on the coupons.');
 		await journey.press('Control+Enter');
 		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
@@ -170,7 +168,8 @@ test.describe('J11 Review a GitHub PR', () => {
 				.within(journey.byRole('form', { name: 'New comment on After, line 1', exact: true }))
 				.byRole('button', { name: 'Save comment', exact: true })
 		);
-		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		// The draft is still open, with finishing beside the overall review.
+		await journey.tabTo(post);
 		await journey.expectFocused(post);
 		const asDraft = finish.byRole('checkbox', { name: 'Post as a draft on GitHub', exact: true });
 		await journey.activate(asDraft, 'Space');

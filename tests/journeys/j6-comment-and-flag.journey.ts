@@ -123,8 +123,7 @@ test.describe('J6 Comment and flag', () => {
 		);
 		await journey.step('The flag in the list of comments');
 
-		// Finished, the flag is in the review copied, under its own heading.
-		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
+		// Finished from the open draft, the flag is in the review copied, under its own heading.
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
 			finish.byText('Finishing makes your 1 comment and 1 flag review 1.', { exact: false })

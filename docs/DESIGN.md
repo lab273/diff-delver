@@ -1187,7 +1187,7 @@ needed for a first review.
 - **Dock**: the draft review, the full width of the window along its foot (on a
   narrow window, under the bar), everything the reviewer has written in the draft and finishing it (8.6). Put away
   it is one line: "Your review", what it holds, and **Finish review** when there
-  is a draft to finish.
+  is a draft to finish; open, finishing is in it with the overall review, and the line offers it again once that is scrolled out of view.
 - **History**: the report's timeline of revisions and reviews (6.4).
 - **By file**: an alternative to the guided view that lists every file once with
   chips showing where its parts live. This is the direct answer to "is every file
@@ -1454,11 +1454,16 @@ and any being written), the agent notes waiting, and "Finish your review". On a
 narrow window that line stays one row: what it counts gives way first, said more
 shortly and then left for the open dock, so the way to finish is never pushed onto
 a row of its own and the bars take as little of the screen as they can. Open,
-never more than about 60% of the window and scrolling within itself, it holds the
-overall review's box, then the draft's comments, flags, replies and questions not
-yet asked, each a way back to its lines, then finishing: Finish and copy, and for
-a pull request posting it, with what will be handed over and the reviews finished
-before. Putting it away keeps everything in it as it was, a post under way too.
+never more than about 60% of the window and scrolling within itself, it holds
+first the overall review's box and finishing it: Finish and copy, and for a pull
+request posting it, with what will be handed over and the reviews finished
+before; then the draft's comments, flags, replies and questions not yet asked,
+each a way back to its lines, the comments of earlier reviews and the agent's
+notes. On a wide window the two stand side by side as columns of one width; on a
+narrow one they are one column in that order. While it is open its line offers
+Finish review only once finishing is scrolled out of view. Hints that name keys or a drag
+are shown only with a fine pointer; a touch screen is told to tap a line's
+number. Putting it away keeps everything in it as it was, a post under way too.
 `v` opens it at the overall review and Escape puts it away; whether it is open is
 the person's setting, for every Delve. Going to a comment from it shows the
 comment whatever hid it: its part is opened, unchanged lines around it unfolded,

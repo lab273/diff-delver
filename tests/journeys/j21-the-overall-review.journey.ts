@@ -14,7 +14,7 @@ test.describe('J21 The overall review', () => {
 
 		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const toggle = bar.byRole('button', { name: 'Your review', exact: true });
-		const words = bar.byRole('textbox', { name: /^Your overall review of the change/ });
+		const words = bar.byRole('textbox', { name: /^Your overall review/ });
 
 		// Put away at first, it says nothing is written, and that there are no comments yet.
 		await journey.expectState(toggle, { expanded: false });
@@ -80,7 +80,11 @@ test.describe('J21 The overall review', () => {
 		});
 		await journey.step('The overall review changed');
 
-		// From the bar to Finish and copy, which finishes both and copies them.
+		// Put away, from the bar to Finish and copy, which finishes both and copies them. While the
+		// draft is open, finishing is beside the overall review and the line does not offer it.
+		await journey.expectHidden(bar.byRole('button', { name: 'Finish review', exact: true }));
+		await journey.activate(toggle);
+		await journey.expectState(toggle, { expanded: false });
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		const finishAndCopy = finish.byRole('button', { name: 'Finish and copy', exact: true });

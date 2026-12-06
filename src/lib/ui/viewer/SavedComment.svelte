@@ -257,7 +257,9 @@
 		background: var(--color-attention-background);
 	}
 
+	/* In the dock's list, as wide as its column, as the rest of the dock is. */
 	.comment.listed {
+		max-width: none;
 		margin-inline: 0;
 	}
 

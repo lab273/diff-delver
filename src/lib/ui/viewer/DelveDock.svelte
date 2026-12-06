@@ -1,7 +1,7 @@
 <!--
-	What a Delve's dock holds (`OverallReview.svelte`): the draft's comments, the
-	threads of earlier reviews, the questions for the agent asked on another
-	version, the agent's notes and finishing the review. As of a finished review
+	What a Delve's dock holds (`OverallReview.svelte`): finishing the review, the
+	draft's comments, the threads of earlier reviews, the questions for the agent
+	asked on another version and the agent's notes. As of a finished review
 	it is drawn only when something had been said.
 -->
 <script lang="ts">
