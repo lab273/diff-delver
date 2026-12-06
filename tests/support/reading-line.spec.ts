@@ -110,7 +110,10 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 			window.addEventListener('keydown', busy, true);
 		});
 		await page.keyboard.press('PageUp');
-		await expect(marked).not.toHaveAccessibleName(/^src\/new-name\.ts,/);
+		// Off that file, onto another or onto a section's head, where the line may rest on none.
+		await expect(outline.locator('[aria-current="location"][title="src/new-name.ts"]')).toHaveCount(
+			0
+		);
 		// No refresh in flight before the hold, or sent without `since`, applied the changed
 		// frame meanwhile, so what follows is a refresh after the reader scrolled.
 		expect(
