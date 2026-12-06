@@ -1202,8 +1202,9 @@ then draws what is held at the foot away from it, with the code showing between;
 nothing at the top moves with it. Room matters most there, so the compact bar
 is one short line of title and tools, and the full bar, with the title on as many
 as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers give up the side that says least,
-so the code keeps most of the width. For the same reason the page's margins and a file's
-borders and padding are as narrow as still keeps them apart, and a line new since the last
+so the code keeps most of the width. For the same reason each file's lines run the
+window's full width, edge to edge, the page's margins and a file's padding are as narrow as
+still keeps them apart, and a line new since the last
 version, or put back as before, is marked on its line number, in the colour for attention and
 in what is read out, instead of in a column of its own that most lines leave empty.
 
@@ -1775,6 +1776,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J28 | Marking as they read | mark each file reviewed with `r` as they finish it, and move on or go back while diff delver is slow to answer, with nothing marked where they did not mean |
 | J29 | A long title | see a long title cut short in the full bar, which draws in to one line as they scroll down or move to the next file and opens out as they scroll up or open the panel of other Delves |
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
+| J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the

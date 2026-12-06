@@ -2028,11 +2028,11 @@
 
 		.where,
 		.problem {
-			padding-inline: var(--space-8);
+			padding-inline: var(--page-margin);
 		}
 
 		.hidden-row {
-			padding: 0 var(--space-8);
+			padding: 0 var(--page-margin);
 		}
 	}
 </style>

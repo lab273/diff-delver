@@ -359,6 +359,26 @@
 	 * number is marked instead.
 	 */
 	@media (max-width: 60rem) {
+		/* Each file runs the window's full width, as a part does; its words keep the page's margin. */
+		li.card {
+			margin-inline: calc(-1 * var(--page-margin));
+			border-inline: 0;
+			border-radius: 0;
+		}
+
+		.head {
+			padding-inline: var(--page-margin);
+		}
+
+		.note {
+			padding-inline: var(--page-margin);
+		}
+
+		/* The pictures keep their own margin, which is the page's there. */
+		.image {
+			padding-inline: 0;
+		}
+
 		col.as-before-column,
 		.as-before-cell {
 			width: 0;

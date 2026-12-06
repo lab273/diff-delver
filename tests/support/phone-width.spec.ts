@@ -1,6 +1,6 @@
 /**
- * A narrow window gives the code most of its width (DESIGN 8.2): the page's
- * margins, a file's borders and its gutter are narrow, and a line new since the
+ * A narrow window gives the code most of its width (DESIGN 8.2): each file
+ * runs the window's full width, edge to edge, its gutter is narrow, and a line new since the
  * last version, or put back as before, is marked on its number, in the colour
  * for attention and in its button's name, instead of in a column of its own,
  * which a wide window still draws.
@@ -86,9 +86,14 @@ test.describe('on a phone', () => {
 				await background(lineButton(part, 24, 'after', '').locator('xpath=ancestor::td[1]'))
 			).not.toBe(attention);
 
-			// The code keeps most of the window's width.
+			// The file runs the window's full width, and its code keeps most of it.
+			const card = await part.boundingBox();
+			expect(card?.x).toBe(0);
+			expect(card?.width).toBe(390);
+			// Nothing reaches past the window, so the page never scrolls sideways.
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 			const code = await part.locator('td.code').first().boundingBox();
-			expect(code?.width ?? 0).toBeGreaterThan(390 * 0.8);
+			expect(code?.width ?? 0).toBeGreaterThan(390 * 0.85);
 
 			// A line put back as before, in the changes since, is marked on its number too.
 			await page.keyboard.press('C');

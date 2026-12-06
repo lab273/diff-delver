@@ -706,6 +706,13 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
+	/* In a file that runs the window's full width, the pictures keep the page's margin. */
+	@media (max-width: 60rem) {
+		.images {
+			padding-inline: var(--page-margin);
+		}
+	}
+
 	.modes {
 		display: flex;
 		flex-wrap: wrap;

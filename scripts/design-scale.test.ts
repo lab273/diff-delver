@@ -64,6 +64,11 @@ const ALLOWED: readonly { in: RegExp; literal: RegExp; why: string }[] = [
 		literal: /var\(--(?:clear-top|bars-height|dock-room)\b[^()]*\)/g,
 		why: 'a height of the layout'
 	},
+	{
+		in: SPACE,
+		literal: /var\(--page-margin\)/g,
+		why: 'the Delve page’s side margin, a space token, which a file on a narrow window takes back'
+	},
 	{ in: SPACE, literal: /env\(safe-area-inset-[a-z]+\)/g, why: 'the device says' },
 	{ in: /radius$/, literal: /(?<![\w.])2px\b/g, why: 'a mark on a word, too small for a corner' }
 ];

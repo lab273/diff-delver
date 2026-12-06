@@ -696,28 +696,37 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	/* A narrow window gives the code as much of its width as still keeps things apart. */
+	/*
+	 * A narrow window gives the code as much of its width as still keeps things
+	 * apart: the part runs the window's full width, edge to edge, with no border or
+	 * corners at its sides, and its words keep the page's margin.
+	 */
 	@media (max-width: 60rem) {
-		/* Its card reaches halfway into the page's margin, which the words around it keep. */
 		.part {
-			margin-inline: calc(-1 * var(--space-8));
+			margin-inline: calc(-1 * var(--page-margin));
+			border-inline: 0;
+			border-radius: 0;
 		}
 
-		header {
-			padding-inline: var(--space-8);
+		header,
+		.part:has(.body[hidden]) header,
+		.body {
+			border-radius: 0;
 		}
 
+		header,
 		.unmarked,
 		.since-note,
 		.file-change,
 		.about,
 		.body > .problem,
-		.white-space {
-			padding-inline: var(--space-8);
+		.white-space,
+		.step-note {
+			padding-inline: var(--page-margin);
 		}
 
-		.step-note {
-			padding-inline: var(--space-8);
+		.body > button {
+			margin-inline: var(--page-margin);
 		}
 	}
 </style>

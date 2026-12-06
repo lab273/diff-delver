@@ -4304,7 +4304,9 @@
 		grid-area: content;
 		box-sizing: border-box;
 		min-width: 0;
-		padding: var(--space-16) var(--space-24);
+		/* The page's side margin, which a file's part takes back on a narrow window. */
+		--page-margin: var(--space-24);
+		padding: var(--space-16) var(--page-margin);
 		border-left: 1px solid var(--color-border);
 	}
 
@@ -4341,7 +4343,7 @@
 
 	@media (max-width: 48rem) {
 		.content {
-			padding-inline: var(--space-16);
+			--page-margin: var(--space-16);
 		}
 	}
 
