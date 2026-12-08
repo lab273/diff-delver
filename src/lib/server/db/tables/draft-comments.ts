@@ -1,3 +1,11 @@
+/**
+ * The draft's comments and flags (`draft_comments`): each on the revision that
+ * supplied its snapshot, with its path's bytes, side and lines in that tree,
+ * when it was written and when its words last changed, and how many times
+ * they have. Its lines never change; its words can. A reply to a thread of
+ * an earlier review is a comment that names it (`reply_to`). Ids only count
+ * up, so a deleted comment's id is never given to another.
+ */
 import { z } from 'zod';
 import { parseDraftCommentId, type DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
 import { parseEditCount } from '#lib/core/edit-count.tiny.ts';

@@ -8,6 +8,13 @@
  * through SvelteKit's `snapshot` (`capture`, `restore`). The page gives it
  * the viewer it shows, its mover, what covers the window's top and foot, and
  * how to go to a part.
+ *
+ * A page loaded again by a reload, or by Back or Forward from another page,
+ * goes back to the file and line the reader was on quietly, without taking the
+ * keyboard, since the browser's own return to the old offset would land on
+ * parts still arriving; the reader's input stops it. A link opens the page at
+ * its top, and a page given back its own place, as by Back from the file
+ * reader, stays where it is. `tests/support/reading-place.spec.ts` checks it.
  */
 
 import { tick, untrack } from 'svelte';

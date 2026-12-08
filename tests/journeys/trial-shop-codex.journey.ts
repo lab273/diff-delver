@@ -4,7 +4,8 @@ import { expect, test } from '../support/journey.ts';
 // (tests/agent-trials/recordings/shop.codex.json), replayed on the journey's own
 // daemon, as the person then sees it: the sections in reading order, one with
 // part of a file another section also has, what was ignored, and the list of
-// Delves counting the lines the agent said are tests apart.
+// Delves counting the lines the agent said are tests apart. The page is opened
+// before the agent sorts, so the same page must show its writing as it arrives.
 test.describe('Trial shop sorted by Codex', () => {
 	test('the sections in reading order, a split file, and what was ignored', async ({ journey }) => {
 		const shop = await journey.repository('trial-shop');

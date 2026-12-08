@@ -150,54 +150,58 @@ predicate (`v is T`, `asserts v is T`), since either can forge a tiny type. The
 `src/lib/core/result.ts`.
 Comments cannot switch lint rules off (`noInlineConfig`); fix the code instead.
 
-A reply to a thread of an earlier review is a draft comment that names its thread (`reply_to`), drawn with the thread and not among the lines; a thread the draft resolves or opens again is a row of `draft_resolutions`, and finishing records both with the review (`review_comments.reply_to`, `review_resolutions`) and starts a thread for each other comment and flag (`threads`).
+## Draft comments and review access
 
-Draft comments, and flags, which are draft comments of kind `flag` with words
-that may be none, go through the viewer's `comments` HTTP routes and the report
-service: the whole draft with the daemon's time, saving a comment, and, at
-`comments/[comment]`, changing one's words or deleting it. Each row belongs to
-the revision that supplied its snapshot, with the path bytes, side and line
-range in that tree, when it was written and when its words last changed. Its
-lines never change; its words can. A comment's id is never given to another
-once it is deleted (the table's ids only count up), and each comment counts how
-many times its words were changed. The service checks the current version
-again in the transaction that saves the comment, and changes or deletes one
-only from a page that shows the Delve's current version, whichever version the
-comment's lines are in, and that sends the count it read, so a page that is
-behind, or that another tab got ahead of, changes nothing, keeps what was
-typed and says why. The draft's overall review is one row per Delve in
-`draft_summaries`, its words exactly as typed (only white space is stored as
-none), read with the comments and saved at `overall` on the count of changes
-the page read; the count is never reset, so emptying it, as finishing does,
-counts too. A finished review keeps the words it was finished with
-(`reviews.summary`). Every comment route requires a review session cookie. The command's bearer token can issue
-a review entry code. MCP uses a separate bearer token, and the addresses in its
-answers carry entry codes that open the viewer with a separate cookie, which
-cannot read or write drafts. A window the daemon opens itself carries a review
-code of the daemon's own making (`openForReview` in `daemon.ts`): for an
-agent's new report, where the tool names the page and is never given the
-address, and when a page whose browser may only read asks for one
-(`api/review-window`, `ReviewAccess.svelte`), which is told only whether a
-browser could be asked. The page asks again whether its browser may write
-whenever the person comes back to it (`app:review-access`, the layout's
-load), so it turns comments on without a reload. The review cookie is named
-by the data folder's id, not the port, and holds the data folder's token
-(`browser-access.ts`), so it outlasts a daemon; the view cookie is one
-daemon's. A cross-site link commits a local
-page before opening the Delve, so the browser sends its Strict cookies on the
-clean URL. The same review grant protects Delve deletion. The open Delve page
-keeps unsaved comments across viewer replacement, and puts off a regroup
-while the reviewer is taking lines or typing in a box among the lines, which
-it would draw again under them. Gutter movement uses the logical rows of the
-chosen layout and draws the destination chunk when needed. A comment's words
-are kept exactly as typed and drawn as plain text with their line breaks and
-tabs, never as markup, with each character that cannot be seen, or turns text
-round, written as its escape, as in code and paths. The box sets no limit on
-its field, which would cut a long paste short without a word: it says how far
-over the words are, and will not save them. What is
-typed and not saved stays in the tab's memory and is put in no storage. Only
-loading the document again or closing the tab would lose it, and then the
-browser asks first, on whichever of diff delver's pages the tab is.
+The reviewer's draft is their comments, their flags (comments of kind `flag`,
+whose words may be none), their replies to threads of earlier reviews (a
+comment that names its thread, `reply_to`), the threads it resolves or opens
+again (`draft_resolutions`) and the overall review (`draft_summaries`, one row
+per Delve). It goes through the `comments` and `overall` routes and the report
+service, which changes a comment's words, or deletes it, only from a page that
+shows the Delve's current version and read the words as they are, so a page
+that is behind changes nothing and keeps what was typed
+(`editDraftComment`). Finishing records the draft with the review and starts a
+thread for each other comment and flag. What each row holds is said in
+`src/lib/server/db/tables/draft-comments.ts` and in the tables' comments in
+`migrations.ts`. On the page, what is typed and not saved is kept by the tab,
+in memory only, across updates and regroups (`kept-comments.ts`).
+
+A browser is let in with one of two cookies (`request-gate.ts`): a view
+cookie, one daemon's, which the addresses in an agent's answers give, and which
+reads and ticks; or a review cookie, named by the data folder's id and holding
+its token (`browser-access.ts`), so it outlasts a daemon, which also writes the
+person's drafts and deletes Delves. Only the command and windows the daemon
+opens itself give a review cookie (`openForReview` in `daemon.ts`, and
+`api/review-window` for a page that asks). MCP has a bearer token of its own
+and never reads or writes drafts. A page asks again whether its browser may
+write each time the person comes back to it (`app:review-access`, the
+layout's load).
+
+## How the viewer stays in step
+
+The page takes everything it shows, the agent's writing among it, from the
+frame of the version on screen, and checks that frame's stamp before it
+fetches it again (`src/lib/server/reports/frame-versions.ts`). Agent prose is
+drawn so it cannot make the browser request anything
+(`src/lib/ui/viewer/agent-markdown.ts`). A regroup loads the parts again and
+keeps the reader's place and the keyboard (`place-keeping.svelte.ts`,
+`regroup-focus.ts`).
+
+A Delve's page loaded again, by a reload, such as the one it offers when the
+daemon was replaced, or by Back or Forward from another page, goes back to the
+file and line the reader was on. The page records it with the tab's history
+entry, through SvelteKit's `snapshot`, and returns to it as Return to bookmark
+does, but quietly (`place-keeping.svelte.ts`).
+
+## Open file
+
+Open file reads the pinned revision's trees: names are matched from the head
+tree, with the files the diff deletes from the base (the `files` route), and
+the file reader reads a page of `FILE_PAGE_LINES` (200) lines at a time. The
+reader is a shallow history entry over the Delve, so Back restores the Delve
+and its place; Forward reads the revision in the reader's address, and a jump
+from the reader to the file's change opens that revision of the diff if the
+page shows another (`file-reading.svelte.ts`).
 
 ## Running diff delver while developing it
 
@@ -552,38 +556,6 @@ Each type of test has a time limit, as guidance:
 
 ## Agent trials
 
-The viewer takes the agent's overview and section summaries from the frame of
-the version on screen. `src/lib/ui/viewer/agent-markdown.ts` renders Markdown
-with raw HTML escaped and link and image destinations discarded, so agent prose
-cannot make browser requests. The shop trial opens the report before sorting
-and checks that the same page shows the agent's writing when it arrives.
-
-The viewer checks a stamp for the pinned revision before fetching a frame.
-Settings and writes to other Delves on the same connection leave the stamp alone.
-An external SQLite write invalidates it conservatively. Slice and group ticks
-compare the frame's sorting stamp inside the write transaction. Part reads and
-search use a separate assignment stamp, checked in the same read transaction as
-the rows they use. Editing a summary keeps loaded parts. Regrouping loads them
-again, keeping the viewport and keyboard focus by their respective places.
-The part the reader was in goes back to its offset once it and the open parts
-near the screen have their lines, so their loading placeholders, shorter than
-what replaces them, do not move it; if the reader was inside an open large
-part, the viewport waits for its replacement's chunk placeholders. A regroup
-that comes before that is done keeps the place still being restored. Reader
-input or another handover cancels that restoration.
-
-A Delve's page loaded again, by a reload, such as the one it offers when the
-daemon was replaced, or by Back or Forward from another page, goes back to the
-file and line the reader was on. The page records it by the bookmark's rule
-(`placeOnScreen` in `place-keeping.svelte.ts`, `bookmark.ts`) with the tab's
-history entry, through SvelteKit's `snapshot`, which keeps it in session
-storage across a reload. It opens at its top and returns to that line as
-Return to bookmark does (`returnTo`), waiting for the lines it needs, but
-quietly and without taking the keyboard; the browser's return to the old
-offset would land on parts still arriving. The reader's input stops it. A link opens the page at its top, and a
-page given back its own place, as by Back from the file reader, stays where it
-is. `tests/support/reading-place.spec.ts` checks it.
-
 The agent trials (`tests/agent-trials/`) put real coding agents, Claude Code and
 Codex, in front of our MCP server and the skill, on fixture repositories, and record
 what they do. A trial is the test of the agent interface that no scripted test can be:
@@ -662,14 +634,6 @@ hairline, are listed at its top with why. It also checks that text keeps a contr
 of 4.5 to 1 in both themes on the grounds it lists.
 
 ## Checking the experience
-
-**Open file** uses the pinned revision’s trees. The daemon matches names from
-the head tree and includes deleted files from the base. The file route returns
-at most 200 lines per request and the colours route can colour an exact path on
-either side. The reader uses a shallow history entry so Back restores the Delve
-and its current place. Forward reads the revision in the file address. A jump
-from that reader opens the matching revision of the diff if it differs from
-the one already on screen.
 
 The first principle is checked, not assumed.
 

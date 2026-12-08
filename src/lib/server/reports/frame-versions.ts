@@ -1,3 +1,14 @@
+/**
+ * The stamps by which a page knows that what it shows is still current, for
+ * one connection to the database. A page checks its pinned revision's stamp
+ * before it fetches a frame again. The person's settings and writes to other
+ * Delves on the same connection leave it as it is; a write by another
+ * connection (SQLite's `data_version`, `db/data-version.ts`) changes every
+ * stamp, to be safe. Ticks of a slice or a group compare the frame's sorting
+ * stamp inside their write transaction; reading a part and searching use a
+ * separate stamp of which lines the sections hold, checked in the same read
+ * transaction as the rows they read.
+ */
 import { randomUUID } from 'node:crypto';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { Report } from '#lib/core/reports/report.ts';

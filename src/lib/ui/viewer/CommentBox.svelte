@@ -10,6 +10,9 @@
 	than the page shows, offers the way to it. A new comment whose lines are in
 	a version no longer shown waits here until the reviewer chooses lines of the
 	version shown, and moves there with its words.
+
+	The box sets no limit on its field, which would cut a long paste short
+	without a word: it says how far over the words are, and will not save them.
 -->
 <script lang="ts">
 	import { revealAsKeyboardOpens, revealInFooter } from './footer-scroll.ts';

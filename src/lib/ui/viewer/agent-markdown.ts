@@ -1,3 +1,10 @@
+/**
+ * The agent's prose as the page draws it: its overview, section summaries,
+ * notes and answers, which the page takes from the frame of the version on
+ * screen. Markdown, with raw HTML escaped and the destinations of links and
+ * pictures discarded, so nothing an agent writes can make the browser
+ * request anything.
+ */
 import { Marked } from 'marked';
 import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 
