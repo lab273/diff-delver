@@ -33,8 +33,7 @@ import type { BinaryFiles, DiffSize } from './diff-size.ts';
 export type { DiffSize } from './diff-size.ts';
 
 /**
- * What a report follows: a local git source, or a GitHub pull request. Later:
- * jj changes.
+ * What a report follows: a local git source, or a GitHub pull request.
  *
  * For git, `run` is what its title is made of when the source is a run of
  * commits or one commit, read when the report was opened, and for one commit

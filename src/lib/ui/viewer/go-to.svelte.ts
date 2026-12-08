@@ -1,15 +1,15 @@
 /**
  * Going from a Delve's page to what the reviewer and the agent said on its
  * lines: a comment, a flag (`F`), a thread of an earlier review (`p`), an
- * agent's note or question listed in the dock, and what a rendered Markdown
- * block's marker names, each at its lines in the version shown, with the
- * keyboard on it. A Markdown file drawn rendered, which has no lines to go
+ * agent's note or question listed in the dock, a section's cross-reference,
+ * and what a rendered Markdown block's marker names, each at its lines in the
+ * version shown, with the keyboard on it. A Markdown file drawn rendered, which has no lines to go
  * to, is drawn as its source first (DESIGN 8.4). The page gives it the viewer
  * it shows, the comments, its settings and how to go to a part.
  */
 
 import { tick } from 'svelte';
-import type { DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
+import type { CrossReferenceView, DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -318,6 +318,37 @@ export class GoTo {
 			},
 			(element) => {
 				element.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+			}
+		);
+	};
+
+	/**
+	 * Goes from a section's "See also" to the lines a cross-reference names,
+	 * in the part that owns them (DESIGN 4.3), with the keyboard on the number
+	 * of its first line where lines take it, and otherwise on the part; to the
+	 * change to a file itself, to the part that holds it.
+	 */
+	goToReference = async (reference: CrossReferenceView): Promise<void> => {
+		const shown = this.#how.viewer();
+		if (shown === undefined) return;
+		const lines = reference.lines;
+		if (lines === null) {
+			const at = shown.partOf(reference.home.group, reference.path, reference.home.step);
+			if (at !== undefined) await this.#how.goToPart(at, true, { stillGoing: () => true });
+			return;
+		}
+		await this.#goToLine(
+			reference.path,
+			{ side: lines.side, line: lines.first },
+			(text) => {
+				shown.announcement = text;
+			},
+			(element) => {
+				element
+					.querySelector<HTMLElement>(
+						`button.pick-line[data-reading-line="${lines.side}:${String(lines.first)}"]`
+					)
+					?.focus({ preventScroll: true });
 			}
 		);
 	};

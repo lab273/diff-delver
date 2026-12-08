@@ -75,7 +75,6 @@ import {
 import { replaceReviewedRows } from '../db/tables/reviewed-marks.ts';
 import { insertRevisionUpdate } from '../db/tables/revision-updates.ts';
 import { insertRevision } from '../db/tables/revisions.ts';
-import { replaceReferenceRows } from '../db/tables/section-references.ts';
 import { sectionsOf } from '../db/tables/sections.ts';
 import { insertUnmarkedUnitRows } from '../db/tables/unmarked-units.ts';
 import {
@@ -1062,7 +1061,7 @@ export class OpenUpdate {
 						insertRevision(q, revision);
 						this.#disk.storeChanged(revision.store);
 						this.#sorting.replaceSections(q, revision.id, sections);
-						replaceReferenceRows(
+						this.#sorting.replaceReferenceRows(
 							q,
 							revision.id,
 							referenceRowsOf(carryUnitSets(input, references.value))

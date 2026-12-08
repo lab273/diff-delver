@@ -34,7 +34,7 @@ import {
 	inQuery,
 	sinceStartText
 } from './fields.ts';
-import { GroupKeySchema, orderStep, sectionId } from './places.ts';
+import { GroupKeySchema, orderStep, PlaceSchema, sectionId } from './places.ts';
 import { DiffSummarySchema, UpdateViewSchema } from './delves.ts';
 import { MovementSchema, sinceBase, SinceFileSchema } from './since.ts';
 
@@ -223,6 +223,30 @@ export const EarlierThreadSchema = z.strictObject({
 });
 export type EarlierThreadView = z.output<typeof EarlierThreadSchema>;
 
+/** Where a cross-reference is read, and whether this page draws that place. */
+const referencePlace = {
+	path: escapedPath,
+	home: PlaceSchema,
+	/** False when this page does not draw that place, as the changes since a review may not. */
+	shown: z.boolean()
+};
+
+/**
+ * One of a section's cross-references (DESIGN 4.3), listed under "See also":
+ * a file's lines, or the change to the file itself (`lines` null), with what
+ * that change is (`itself`: "renamed from src/old.ts"), and the place they
+ * are read in.
+ */
+export const CrossReferenceSchema = z.union([
+	z.strictObject({
+		...referencePlace,
+		lines: z.strictObject({ side, first: lineNumber, last: lineNumber }),
+		itself: z.null()
+	}),
+	z.strictObject({ ...referencePlace, lines: z.null(), itself: message })
+]);
+export type CrossReferenceView = z.output<typeof CrossReferenceSchema>;
+
 export const writingToken = parsed(z.string(), parseWritingToken);
 /** A piece of the agent's writing: what names its words, and whether the reviewer read them. */
 const WritingReadSchema = z.object({ token: writingToken, read: z.boolean() });
@@ -319,6 +343,8 @@ export const DiffPageSchema = z.object({
 			lookFor: parsed(z.string(), parseLookFor).nullable(),
 			/** The summary it shows with what to look for; null with neither. */
 			writing: WritingReadSchema.nullable(),
+			/** A section's cross-references, on the group that shows its summary; empty elsewhere. */
+			references: z.array(CrossReferenceSchema),
 			parts: z.array(PartSchema)
 		})
 	),

@@ -203,6 +203,8 @@ export interface GroupInfo {
 	readonly lookFor: DiffPageGroup['lookFor'];
 	/** Names its section's summary and what to look for, when it has either. */
 	readonly writing: WritingToken | undefined;
+	/** Its section's cross-references, listed under "See also", on the group that shows its summary. */
+	readonly references: DiffPageGroup['references'];
 	/** Its parts' places in reading order: `first` to `first + count - 1`. */
 	readonly first: PartIndex;
 	readonly count: number;
@@ -585,6 +587,7 @@ export class Viewer {
 				summary: group.summary,
 				lookFor: group.lookFor,
 				writing: group.writing?.token,
+				references: group.references,
 				first: partIndexOf(parts.length),
 				count: group.parts.length
 			};

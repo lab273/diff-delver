@@ -9,7 +9,9 @@ import {
 	fileTally,
 	fileLineCounts
 } from '#lib/core/viewer/parts.ts';
-import type { PartView, FileView, DiffPage, Marked } from '#lib/api/schemas.ts';
+import type { PartView, FileView, DiffPage, Marked, CrossReferenceView } from '#lib/api/schemas.ts';
+import { crossReferencesOf } from '#lib/core/viewer/cross-references.ts';
+import { placeId } from '#lib/core/diff/slices.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 import type { LoadedReport, SinceViewContent, MarkedReport } from '../../reports/index.ts';
@@ -91,16 +93,40 @@ export function pageView(
 ): DiffPage {
 	const update = loaded.update;
 	const sections = new Map(loaded.sections.map((section) => [section.id, section]));
+	const steps = new StepLookup(loaded.readingOrders);
 	const frame = frameOf(
 		loaded.diff,
 		loaded.state,
 		marksOf(loaded),
 		view,
 		loaded.sections.map((s) => s.id),
-		new StepLookup(loaded.readingOrders),
+		steps,
 		since?.content.units
 	);
 	const listed = new Set(frame.groups.map((g) => groupKeyId(g.key)));
+	// Where each part is read, to say which cross-references this page can go to.
+	const drawn = new Set(
+		frame.groups.flatMap((g) =>
+			g.parts.map((p) => `${placeId({ group: p.group, step: p.step })}\u0000${p.file.file.path}`)
+		)
+	);
+	const referencesOf = (section: SectionId): CrossReferenceView[] => {
+		const set = loaded.references.get(section);
+		if (set === undefined) return [];
+		return crossReferencesOf(loaded.diff, loaded.state, view, steps, set).map((r) => {
+			const place = {
+				path: escapedRepoPath(r.path),
+				home: { group: r.home.group, step: r.home.step ?? null },
+				// The changes since a review draw no lines this version deletes.
+				shown:
+					drawn.has(`${placeId(r.home)}\u0000${r.path}`) &&
+					!(since !== undefined && r.lines?.side === 'old')
+			};
+			return r.lines === undefined
+				? { ...place, lines: null, itself: r.itself }
+				: { ...place, lines: r.lines, itself: null };
+		});
+	};
 	return {
 		now,
 		asOf:
@@ -156,6 +182,7 @@ export function pageView(
 				summary: written?.summary ?? null,
 				lookFor: written?.lookFor ?? null,
 				writing: read ?? null,
+				references: writes === undefined ? [] : referencesOf(writes),
 				parts: parts.map(partView)
 			};
 		}),

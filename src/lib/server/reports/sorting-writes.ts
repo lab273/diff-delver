@@ -1,19 +1,21 @@
 /**
- * Writing a revision's sorting, its sections, which lines are in them and the
- * sections' reading orders, and counting each write: the count is part of a
- * search index's key, so an index is never used once what it was made from
- * has changed. The only code that calls the tables' writes of sections,
- * assignment rows and reading steps; lint keeps every other module from
- * importing them, so no write can skip the count.
+ * Writing a revision's sorting, its sections, which lines are in them, the
+ * sections' cross-references and reading orders, and counting each write:
+ * the count is part of a search index's key, so an index is never used once
+ * what it was made from has changed, and of a frame's stamp, so a page
+ * fetches the sorting again. The only code that calls the tables' writes of
+ * sections, assignment rows, cross-references and reading steps; lint keeps
+ * every other module from importing them, so no write can skip the count.
  */
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { Section } from '#lib/core/reports/report.ts';
-import type { AssignmentRow } from '#lib/core/storage/stored-units.ts';
+import type { AssignmentRow, UnitRow } from '#lib/core/storage/stored-units.ts';
 import type { Queries } from '../db/index.ts';
 import { replaceAssignmentRows } from '../db/tables/assignments.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
 import { replaceReadingSteps, type StoredStep } from '../db/tables/reading-steps.ts';
+import { replaceReferenceRows } from '../db/tables/section-references.ts';
 import { replaceSections } from '../db/tables/sections.ts';
 
 export class SortingWrites {
@@ -34,6 +36,16 @@ export class SortingWrites {
 	replaceSections(q: Queries, revision: RevisionId, sections: readonly Section[]): void {
 		this.#count(revision);
 		replaceSections(q, revision, sections);
+	}
+
+	/** Replaces a revision's cross-references (see `replaceReferenceRows`), counted. */
+	replaceReferenceRows(
+		q: Queries,
+		revision: RevisionId,
+		rows: ReadonlyMap<SectionId, readonly UnitRow[]>
+	): void {
+		this.#count(revision);
+		replaceReferenceRows(q, revision, rows);
 	}
 
 	/** Replaces a revision's assignment rows (see `replaceAssignmentRows`), counted. */

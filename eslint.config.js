@@ -68,15 +68,20 @@ const LABEL_MAKERS = LABEL_MAKER_RULES.map((maker) => maker.pattern);
 
 /**
  * The tables' writes of a revision's sorting, which only the report service's
- * `SortingWrites` calls, counting each one, so a search index is never used
- * once its sorting has changed.
+ * `SortingWrites` calls, counting each one, so neither a search index nor
+ * the frame's stamp is used once its sorting has changed.
  */
 const SORTING_WRITES = [
 	{
-		regex: 'db/tables/(?:sections|assignments|reading-steps)(?:\\.ts)?$',
-		importNames: ['replaceSections', 'replaceAssignmentRows', 'replaceReadingSteps'],
+		regex: 'db/tables/(?:sections|assignments|reading-steps|section-references)(?:\\.ts)?$',
+		importNames: [
+			'replaceSections',
+			'replaceAssignmentRows',
+			'replaceReadingSteps',
+			'replaceReferenceRows'
+		],
 		message:
-			'Write sections, assignment rows and reading steps through SortingWrites (src/lib/server/reports/sorting-writes.ts), which counts each write for the search index.'
+			'Write sections, assignment rows, cross-references and reading steps through SortingWrites (src/lib/server/reports/sorting-writes.ts), which counts each write for the search index and the frame’s stamp.'
 	}
 ];
 

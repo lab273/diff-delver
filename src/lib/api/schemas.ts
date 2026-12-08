@@ -49,7 +49,8 @@ export type {
 	AgentRequestView,
 	EarlierThreadView,
 	DiffPage,
-	DiffPageGroup
+	DiffPageGroup,
+	CrossReferenceView
 } from './schemas/frame.ts';
 export {
 	PartQuerySchema,

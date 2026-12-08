@@ -15,7 +15,7 @@
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
 	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type { NextSourceOffer } from '#lib/api/schemas.ts';
+	import type { CrossReferenceView, NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -1520,6 +1520,9 @@
 									ontick={ticking.tickGroup}
 									ongroup={(to: GroupInfo) => {
 										void goToGroupHeading(to.anchor);
+									}}
+									onreference={(reference: CrossReferenceView) => {
+										void toLines.goToReference(reference);
 									}}
 									onshownewer={changes.showNewer}
 								/>

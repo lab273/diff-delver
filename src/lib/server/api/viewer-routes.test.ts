@@ -18,6 +18,7 @@ import { settableClock } from '#lib/core/clock.ts';
 import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
 import { parseSectionId } from '#lib/core/section-id.tiny.ts';
 import { parseSearchText } from '#lib/core/search/search-text.tiny.ts';
+import type { SinceStart } from '#lib/core/since/since-files.ts';
 import { ReportService } from '#lib/server/reports/index.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { ApiErrorBodySchema, DiffPageSchema } from '#lib/api/schemas.ts';
@@ -827,6 +828,161 @@ describe('the viewer’s routes', () => {
 		expect(value(await search(restored.assignments)).parts.map((part) => part.group)).toEqual([
 			group
 		]);
+	});
+
+	it('gives a section’s cross-references on the group that shows its summary, and a new frame when they change', async () => {
+		const repo = await useFixture(viewed);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const version = revision(1);
+		const agent = await mcpOverHttp({ origin: daemon.origin, token: daemon.mcpToken });
+		onTestFinished(() => agent.close());
+		const write = async (tool: string, args: Readonly<Record<string, unknown>>) => {
+			const answer = await agent.call(tool, { ...args, report: id, version });
+			expect(answer.refused, answer.text).toBe(false);
+		};
+		await write('upsert_sections', {
+			sections: [
+				{ id: 'first', title: 'First', summary: 'Reads the long file.' },
+				{ id: 'second', title: 'Second' }
+			]
+		});
+		await write('assign', {
+			items: [
+				{ file: 'src/long.ts', lines: '+10,-10', section: 'first' },
+				{ file: 'src/long.ts', lines: '-50', section: 'second' },
+				{ file: 'src/new.ts', section: 'second' },
+				{ file: 'logo.png', section: 'second' }
+			]
+		});
+		const before = value(await client.loadDiff(id));
+		expect(before.groups.map((g) => g.references)).toEqual(before.groups.map(() => []));
+
+		await write('upsert_sections', {
+			sections: [
+				{
+					id: 'first',
+					references: [
+						{ file: 'src/long.ts', lines: '-50' },
+						{ file: 'src/new.ts', lines: '+1' },
+						{ file: 'logo.png', lines: 'file' }
+					]
+				}
+			]
+		});
+		expect(value(await client.refreshDiff(id, 'sections', version, before.frame))).not.toBeNull();
+		const after = value(await client.loadDiff(id));
+		const second = { group: { kind: 'section', section: 'second' }, step: null };
+		const byGroup = new Map(after.groups.map((g) => [String(groupKeyId(g.key)), g.references]));
+		expect(byGroup.get('section:first')).toEqual([
+			{
+				path: path('logo.png'),
+				lines: null,
+				itself: 'changed, binary file',
+				home: second,
+				shown: true
+			},
+			{
+				path: path('src/long.ts'),
+				lines: { side: 'old', first: 50, last: 50 },
+				itself: null,
+				home: second,
+				shown: true
+			},
+			{
+				path: path('src/new.ts'),
+				lines: { side: 'new', first: 1, last: 1 },
+				itself: null,
+				home: second,
+				shown: true
+			}
+		]);
+		expect(byGroup.get('section:second')).toEqual([]);
+	});
+
+	it('in the changes since a version, links only the cross-references whose lines it draws', async () => {
+		const repo = await useFixture(viewed);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		// Version 2 changes line 30 as well; since version 1, only it has changed.
+		await repo.write(
+			'src/long.ts',
+			numbered(1, 9) +
+				'line ten\n' +
+				numbered(11, 29) +
+				'line thirty\n' +
+				numbered(31, 49) +
+				numbered(51, 60)
+		);
+		value(await client.updateDiff(id));
+		const version = revision(2);
+		const agent = await mcpOverHttp({ origin: daemon.origin, token: daemon.mcpToken });
+		onTestFinished(() => agent.close());
+		const write = async (tool: string, args: Readonly<Record<string, unknown>>) => {
+			const answer = await agent.call(tool, { ...args, report: id, version });
+			expect(answer.refused, answer.text).toBe(false);
+		};
+		await write('upsert_sections', {
+			sections: [
+				{
+					id: 'first',
+					title: 'First',
+					summary: 'Rewrites line 30.',
+					references: [
+						{ file: 'src/new.ts', lines: '+1' },
+						{ file: 'src/long.ts', lines: '-30' },
+						{ file: 'src/long.ts', lines: '+10' }
+					]
+				},
+				{ id: 'second', title: 'Second' }
+			]
+		});
+		await write('assign', {
+			items: [
+				{ file: 'src/long.ts', lines: '+30', section: 'first' },
+				{ file: 'src/long.ts', lines: '-30,+10,-10,-50', section: 'second' },
+				{ file: 'src/new.ts', section: 'second' },
+				{ file: 'logo.png', section: 'second' }
+			]
+		});
+		const since: SinceStart = { kind: 'version', version: revision(1) };
+		const page = value(await client.loadDiff(id, 'sections', version, undefined, since));
+		const second = { group: { kind: 'section', section: 'second' }, step: null };
+		const first = page.groups.find((g) => String(groupKeyId(g.key)) === 'section:first');
+		expect(first?.references).toEqual([
+			// The changes since leave out src/new.ts, which has not changed since.
+			{
+				path: path('src/long.ts'),
+				lines: { side: 'old', first: 30, last: 30 },
+				itself: null,
+				home: second,
+				// They draw no lines this version deletes, though they draw their part.
+				shown: false
+			},
+			// An added line unchanged since, in a part they draw, which holds it.
+			{
+				path: path('src/long.ts'),
+				lines: { side: 'new', first: 10, last: 10 },
+				itself: null,
+				home: second,
+				shown: true
+			},
+			{
+				path: path('src/new.ts'),
+				lines: { side: 'new', first: 1, last: 1 },
+				itself: null,
+				home: second,
+				shown: false
+			}
+		]);
+		const parts = page.groups.flatMap((g) => g.parts.map((p) => String(p.path)));
+		expect(parts).not.toContain('src/new.ts');
 	});
 
 	it('keeps a pinned frame unchanged through settings and writes to another Delve', async () => {

@@ -3,18 +3,28 @@
 	of all of it; for a section's tests shown apart, the way to its code; why a
 	tick of it did not happen, and then the agent's summary and, set apart from
 	it, what it says to look for, where it says so (DESIGN
-	7.4); or what the group is and, for what is not sorted, how to have an agent sort
+	7.4), and its cross-references under "See also", each a link to its lines
+	where they are read (DESIGN 4.3); or what the group is and, for what is not sorted, how to have an agent sort
 	it; and the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
-	import type { TallyView } from '#lib/api/schemas.ts';
+	import type { CrossReferenceView, TallyView } from '#lib/api/schemas.ts';
+	import { shownPath } from '#lib/core/shown-path.tiny.ts';
+	import { describeNotShown, describeReference } from '#lib/core/viewer/cross-references.ts';
 	import { countOf, describeTally } from '#lib/core/viewer/words.ts';
 	import AgentMarkdown from './AgentMarkdown.svelte';
 	import AgentRequest from './AgentRequest.svelte';
 	import type { Comments } from './comments.svelte.ts';
 	import SortWithAgent from './SortWithAgent.svelte';
 	import TickRefused from './TickRefused.svelte';
-	import { done, partly, showTally, type GroupInfo, type Viewer } from './viewer.svelte.ts';
+	import {
+		done,
+		groupName,
+		partly,
+		showTally,
+		type GroupInfo,
+		type Viewer
+	} from './viewer.svelte.ts';
 
 	let {
 		viewer,
@@ -28,6 +38,7 @@
 		helpOpen = $bindable(),
 		ontick,
 		ongroup,
+		onreference,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -47,6 +58,8 @@
 		ontick: (group: GroupInfo, reviewed: boolean) => Promise<void>;
 		/** Goes to a group's heading. */
 		ongroup: (group: GroupInfo) => void;
+		/** Goes to the lines of one of its cross-references. */
+		onreference: (reference: CrossReferenceView) => void;
 		onshownewer: () => void;
 	} = $props();
 
@@ -66,6 +79,21 @@
 			? viewer.groupWithKey({ kind: 'section', section: group.key.section })
 			: undefined
 	);
+
+	/** Where a cross-reference's lines are read, as the page names it. */
+	function homeOf(reference: CrossReferenceView): string {
+		const home = reference.home.group;
+		const title =
+			home.kind === 'section' || home.kind === 'tests' ? viewer.sectionTitle(home.section) : null;
+		return viewer.groupWithKey(home)?.name ?? groupName(home, title);
+	}
+
+	/** The address of the part a cross-reference goes to, or of its group. */
+	function anchorOf(reference: CrossReferenceView): string {
+		const { group, step } = reference.home;
+		const part = viewer.partOf(group, reference.path, step);
+		return part === undefined ? (viewer.groupWithKey(group)?.anchor ?? '') : `part-${String(part)}`;
+	}
 
 	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
 	function groupProgress(of: TallyView): string {
@@ -140,6 +168,36 @@
 		<AgentMarkdown markdown={group.lookFor} kind="look for" />
 	</div>
 {/if}
+{#if group.references.length > 0}
+	<div class="see-also">
+		<p class="label" id="{group.anchor}-see-also">See also</p>
+		<ul class="bare" aria-labelledby="{group.anchor}-see-also">
+			{#each group.references as reference, i (i)}
+				{@const words = describeReference(
+					shownPath(reference.path),
+					reference.lines === null ? reference.itself : reference.lines
+				)}
+				{@const home = homeOf(reference)}
+				<li>
+					{#if reference.shown}
+						<a
+							href="#{anchorOf(reference)}"
+							aria-label="Go to {words}, in {home}"
+							onclick={(event) => {
+								event.preventDefault();
+								onreference(reference);
+							}}
+						>
+							{words}, in <em>{home}</em>
+						</a>
+					{:else}
+						{words}, in <em>{home}</em><span class="muted">{describeNotShown(viewer.since)}</span>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
+{/if}
 {#if group.key.kind === 'uncategorised'}
 	<div class="unsorted" class:can-sort={writable}>
 		<p class="muted">
@@ -188,6 +246,23 @@
 	/* Clear of the heading's focus ring. */
 	.group-head + .group-summary {
 		margin-top: var(--space-8);
+	}
+
+	/* Under the agent's writing, in line with its words, which stand clear of the agent's bar. */
+	.see-also {
+		max-width: var(--measure);
+		margin-block: var(--space-8) var(--space-12);
+		padding-inline-start: calc(var(--space-12) + 3px);
+		overflow-wrap: anywhere;
+	}
+
+	.see-also p {
+		margin: 0 0 var(--space-4);
+		font-size: var(--size-small);
+	}
+
+	.see-also li + li {
+		margin-top: var(--space-4);
 	}
 
 	.explain {

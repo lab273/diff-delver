@@ -282,6 +282,17 @@ export function fileSlices(
 	return slicesOfFile(file, state, (assignment) => groupOf(view, assignment), steps);
 }
 
+/** Where a unit with this assignment is read in a view: its group, and its step there. */
+export function placeOfUnit(
+	view: ViewKind,
+	steps: StepsOf,
+	assignment: Assignment,
+	path: RepoPath,
+	unit: { readonly side: Side; readonly line: number } | 'file'
+): Place {
+	return { group: groupOf(view, assignment), step: stepOf(steps, assignment, path, unit) };
+}
+
 /** The step of its section a unit with this assignment is in. */
 function stepOf(
 	steps: StepsOf,

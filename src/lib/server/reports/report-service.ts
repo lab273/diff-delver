@@ -91,7 +91,7 @@ import {
 } from '#lib/core/review/agent-writing.tiny.ts';
 import type { SummariesRead, SummaryPlace, WritingRead } from '#lib/core/review/summary-read.ts';
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
-import { referenceRowsFor, replaceReferenceRows } from '../db/tables/section-references.ts';
+import { referenceRowsFor } from '../db/tables/section-references.ts';
 import { readingStepsFor, type StoredStep } from '../db/tables/reading-steps.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 import {
@@ -1001,7 +1001,11 @@ export class ReportService {
 							);
 							if (!next.ok) return err({ kind: 'SectionsRefused', problems: next.error });
 							this.#sorting.replaceSections(q, revision.id, next.value.sections);
-							replaceReferenceRows(q, revision.id, referenceRowsOf(next.value.references));
+							this.#sorting.replaceReferenceRows(
+								q,
+								revision.id,
+								referenceRowsOf(next.value.references)
+							);
 							touchReport(q, id, this.#clock.now());
 							return ok(next.value.sections);
 						})
