@@ -1,12 +1,12 @@
 /**
  * What the report service shares with the collaborators it is made of
  * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts`,
- * `colours.ts`, `housekeeping.ts`, `changes-since.ts`, `finish-review.ts` and
- * `threads.ts`): its database, data folder, clock, ids and log, how GitHub is
- * reached, the most of a diff it reads, its reads of a revision's snapshot
- * and of a snapshot's diff, whose cache it keeps, and of a report's
- * repository, and its frames' and sorting's stamps. Each field is here
- * because one of them reads it.
+ * `colours.ts`, `housekeeping.ts`, `changes-since.ts`, `finish-review.ts`,
+ * `threads.ts` and `open-update.ts`): its database, data folder, clock, ids
+ * and log, how GitHub and the reviewed repositories are reached, the most of
+ * a diff it reads, its reads of a revision's snapshot and of a snapshot's
+ * diff, whose cache it keeps, and of a report's repository, and its frames'
+ * and sorting's stamps. Each field is here because one of them reads it.
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
@@ -18,7 +18,7 @@ import type { Result } from '#lib/core/result.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { Database } from '../db/index.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';
-import type { LocalRepository } from '../sources/git/index.ts';
+import type { LocalRepository, RepositoryOptions } from '../sources/git/index.ts';
 import type { Snapshot } from '../store/index.ts';
 import type { FrameVersions } from './frame-versions.ts';
 import type { ReportError } from './report-error.ts';
@@ -32,6 +32,8 @@ export interface ServiceContext {
 	readonly dataDirectory: AbsolutePath;
 	/** How GitHub is reached. */
 	readonly github: GitHubAccess;
+	/** How the reviewed repositories are read, such as the git config tests give. */
+	readonly repository: RepositoryOptions;
 	/** The daemon's log, for details only a bug report needs. */
 	readonly log: (line: string) => void;
 	/** The daemon's log, each line once, so a failure is not logged on every read. */

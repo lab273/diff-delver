@@ -35,7 +35,6 @@ import type { FileMatch, FileReaderView } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
-import type { CommitRun } from '#lib/core/history/commit-run.ts';
 import type { BranchRef } from '#lib/core/history/branch-ref.tiny.ts';
 import {
 	assign,
@@ -48,7 +47,7 @@ import { autoIgnore } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
 import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
-import { filePaths, type FileVersion } from '#lib/core/diff/file-diff.ts';
+import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import { imageFormatOf, MAX_IMAGE_SIZE, namedAsImage } from '#lib/core/image/image-format.ts';
 import { fileSlices, placeId, type GroupKey, type ViewKind } from '#lib/core/diff/slices.ts';
@@ -64,40 +63,13 @@ import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
 import { DEFAULT_SETTINGS, type SettingChange, type ViewSettings } from '#lib/core/settings.ts';
 import { readSettings, writeSetting } from '../db/tables/settings.ts';
 import { initialState, type AssignmentState } from '#lib/core/diff/state.ts';
-import type { IdSource } from '#lib/core/ids.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
-import type { ReportIdentity } from '#lib/core/report-identity.tiny.ts';
-import {
-	describeNothingToReview,
-	reportTitle,
-	repositoryLabel
-} from '#lib/core/reports/describe-report.ts';
-import {
-	binaryBlobsOf,
-	binaryFilesOf,
-	diffSizeOf,
-	type BinaryFiles
-} from '#lib/core/reports/diff-size.ts';
-import {
-	nothingLeft,
-	type CommitsSince,
-	type NothingLeft
-} from '#lib/core/reports/nothing-left.ts';
-import { gitReportIdentity, pullRequestReportIdentity } from '#lib/core/reports/report-identity.ts';
-import {
-	sourceSpecOf,
-	type Report,
-	type ReportState,
-	type Revision,
-	type Section
-} from '#lib/core/reports/report.ts';
-import {
-	applySectionChange,
-	type SectionReferences,
-	type SectionRequest
-} from '#lib/core/reports/section-requests.ts';
+import { reportTitle, repositoryLabel } from '#lib/core/reports/describe-report.ts';
+import { diffSizeOf } from '#lib/core/reports/diff-size.ts';
+import type { Report, ReportState, Revision, Section } from '#lib/core/reports/report.ts';
+import { applySectionChange, type SectionRequest } from '#lib/core/reports/section-requests.ts';
 import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import { overviewOf, setOverview as storeOverview } from '../db/tables/overviews.ts';
 import {
@@ -117,9 +89,7 @@ import { referenceRowsFor, replaceReferenceRows } from '../db/tables/section-ref
 import { readingStepsFor, type StoredStep } from '../db/tables/reading-steps.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 import {
-	asUnitSets,
 	effectiveOrders,
-	fromUnitSets,
 	orderSection,
 	StepLookup,
 	type ReadingStep,
@@ -156,7 +126,6 @@ import {
 	agentNotesOf,
 	notesLeftBehind,
 	insertAgentNote,
-	insertCarriedNote,
 	removeWaitingNotes,
 	restoreDismissedNotes,
 	setNoteState
@@ -180,7 +149,7 @@ import type { FinishedReview } from '#lib/core/review/review-export.ts';
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { markReviewed, type ReviewTarget } from '#lib/core/review/mark-reviewed.ts';
 import { reviewProgress, unitProgressOf } from '#lib/core/review/progress.ts';
-import { NO_MARKS, type ReviewedMarks } from '#lib/core/review/reviewed-marks.ts';
+import type { ReviewedMarks } from '#lib/core/review/reviewed-marks.ts';
 import { andThen, err, map, ok, type Result } from '#lib/core/result.ts';
 import { agentRequestsOf } from '../db/tables/agent-requests.ts';
 import {
@@ -189,38 +158,20 @@ import {
 	type RequestExcerpt
 } from '#lib/core/review/agent-request.ts';
 import type { AgentRequestId } from '#lib/core/agent-request-id.tiny.ts';
-import { repositoryNameOf, type RepositoryName } from '#lib/core/repository-name.tiny.ts';
+import type { RepositoryName } from '#lib/core/repository-name.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
-import {
-	FIRST_REVISION,
-	nextRevisionNumber,
-	type RevisionNumber
-} from '#lib/core/revision-number.tiny.ts';
-import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
-import type { SourceIdentity } from '#lib/core/source-identity.tiny.ts';
+import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import type { SourceSpec } from '#lib/core/sources/source-spec.ts';
-import { preferredGitHubRemote, sameGitHubRepository } from '#lib/core/github/github-repository.ts';
-import {
-	describePullRequest,
-	describePullRequestNothingToReview,
-	pullRequestNothingLeft,
-	type PullRequestChange,
-	type PullRequestRef
-} from '#lib/core/github/pull-request.ts';
-import { pullRequestTitleOf } from '#lib/core/github/pull-request-title.tiny.ts';
+import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
 import {
 	fetchKey,
 	forgetPullRequestFetches,
 	gitHubRemoteOf,
-	gitHubRemotesOf,
 	listOpenPullRequests,
 	machineGitHubAccess,
-	pullRequestFingerprint,
-	snapshotPullRequest,
 	type GitHubAccess
 } from '../sources/github/index.ts';
-import { writePullRequestText } from '../db/tables/pull-requests.ts';
 import {
 	assignmentRowsOf,
 	assignmentStateFromRows,
@@ -235,40 +186,28 @@ import {
 	type UnitRow
 } from '#lib/core/storage/stored-units.ts';
 import { withoutUnits, type UnitSet } from '#lib/core/diff/unit-set.ts';
-import { carryNotes } from '#lib/core/update/carry-notes.ts';
-import { carryOver, carryUnitSets } from '#lib/core/update/carry-over.ts';
 import { coverage } from '#lib/core/diff/coverage.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
-import type { TreeChanges } from '#lib/core/update/line-map.ts';
 import type { UpdateSummary } from '#lib/core/update/update-summary.ts';
 import type { StoreId } from '#lib/core/store-id.tiny.ts';
-import { fileCountOf, type FileCount } from '#lib/core/file-count.tiny.ts';
 import { NO_UNITS } from '#lib/core/unit-count.tiny.ts';
 import { Database, type DatabaseError, type Queries } from '../db/index.ts';
 import { assignmentRowsFor } from '../db/tables/assignments.ts';
 import {
 	deleteReportRow,
 	everyReport,
-	insertReport,
 	openReportFor,
 	reportById,
 	reportExists,
-	setReportRepository,
 	setReportState,
 	touchReport
 } from '../db/tables/reports.ts';
-import { insertNewUnitRows, newUnitRowsFor } from '../db/tables/new-units.ts';
-import {
-	insertUnmarkedUnitRows,
-	replaceUnmarkedUnitRows,
-	unmarkedUnitRowsFor
-} from '../db/tables/unmarked-units.ts';
+import { newUnitRowsFor } from '../db/tables/new-units.ts';
+import { replaceUnmarkedUnitRows, unmarkedUnitRowsFor } from '../db/tables/unmarked-units.ts';
 import { replaceReviewedRows, reviewedRowsFor } from '../db/tables/reviewed-marks.ts';
-import { insertRevisionUpdate, revisionUpdateFor } from '../db/tables/revision-updates.ts';
-import { insertCommitRun, replaceCommitRun } from '../db/tables/commit-runs.ts';
+import { revisionUpdateFor } from '../db/tables/revision-updates.ts';
 import {
 	currentRevisions,
-	insertRevision,
 	revisionsOf,
 	revisionsWithoutBinary,
 	setRevisionBinary,
@@ -284,9 +223,7 @@ import { FrameVersions } from './frame-versions.ts';
 import { checkedRevision, isToCheck, revisionsToCheck } from '../db/tables/revisions-to-check.ts';
 import {
 	checkRemote,
-	commitsSince,
 	headCommit,
-	readCommitRun,
 	lastFetch,
 	listBranches,
 	listCommits,
@@ -299,30 +236,22 @@ import {
 	type PageStart,
 	type RemoteOutcome,
 	locateRepository,
-	snapshotGitSource,
-	sourceHasChanges,
-	sourceIdentity,
 	suggestSource,
-	type GitSnapshot,
-	type LocalRepository,
 	type RepositoryOptions,
 	type SuggestedSource
 } from '../sources/git/index.ts';
 import {
-	checkStoreUsable,
 	generatedPaths,
 	snapshotEntry,
 	snapshotLineCountWithin,
 	snapshotLinesReach,
 	openSnapshotRef,
 	openStore,
-	readBlobSizes,
 	readSnapshotDiff,
 	readSnapshotFile,
 	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
-	readTreeDiffAround,
 	type Snapshot,
 	type SnapshotLines
 } from '../store/index.ts';
@@ -332,6 +261,10 @@ import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
 import { stateOf } from './revision-state.ts';
+import { OpenUpdate } from './open-update.ts';
+import { binaryOf, worktreeOf } from './source-reads.ts';
+import { summaryOf } from './report-summary.ts';
+import { referenceRowsOf, referencesFromRows, referencesOf } from './cross-references.ts';
 import { Searches } from './searches.ts';
 import {
 	ordersForFile,
@@ -342,9 +275,9 @@ import {
 } from './reading-orders.ts';
 import { AgentRequests } from './agent-requests.ts';
 import { asOf, current, currentAsSeen, currentOpen, type Current } from './current-revision.ts';
-import { PullRequestChecks, type GitHubAsking } from './pull-request-checks.ts';
+import { PullRequestChecks } from './pull-request-checks.ts';
 import type { ServiceContext } from './service-context.ts';
-import { asComparison, Comparisons } from './changes-since.ts';
+import { Comparisons } from './changes-since.ts';
 import { imageSideOf, isPlainFile } from './image-sides.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import { sincePartBlocks } from '#lib/core/since/since-view.ts';
@@ -380,7 +313,6 @@ import type {
 	SincePartContent,
 	RepositoryMatches,
 	PartMatches,
-	SourceCheck,
 	ChangeCheck,
 	Deleted,
 	StoredSnapshot,
@@ -406,9 +338,6 @@ const NEWLINE = 0x0a;
 /** How many diffs to keep in memory: the reports a reviewer has open at once. */
 const CACHED_DIFFS = 8;
 
-/** How many times a write is tried again when a new revision appeared while its diff was read. */
-const RETRIES = 3;
-
 /** A revision's stored rows, before they are checked against its diff. */
 interface Stored {
 	readonly sections: readonly Section[];
@@ -430,95 +359,6 @@ interface StoredFrame extends Stored {
 	readonly shown: Current;
 	readonly sorting: string;
 	readonly assignments: string;
-}
-
-/** A new snapshot of a report's source and what carrying over to it needs, read from the store. */
-interface Prepared {
-	readonly taken: GitSnapshot;
-	readonly diff: Diff;
-	/**
-	 * The paths of the files of the current version's diff and of this one,
-	 * which `heads` and `bases` are limited to (`readTreeDiffAround`): all the
-	 * carry-over looks up.
-	 */
-	readonly paths: ReadonlySet<RepoPath>;
-	readonly heads: TreeChanges;
-	readonly bases: TreeChanges;
-	readonly generated: ReadonlySet<RepoPath>;
-	readonly binary: BinaryFiles;
-}
-
-/** What a look at the source found, against the report's current revision. */
-type Probe =
-	| { readonly kind: 'unchanged' }
-	| ({ readonly kind: 'nothing-left' } & NothingLeft)
-	| { readonly kind: 'changed'; readonly prepared: Prepared };
-
-/**
- * The last check of a report's source, for its current revision and the
- * fingerprint it saw. For a change it keeps the snapshot it took, so the
- * update that follows uses it instead of taking another.
- */
-interface Remembered {
-	readonly revision: Revision['id'];
-	readonly fingerprint: SourceIdentity;
-	readonly outcome: SourceCheck;
-	readonly prepared: Prepared | undefined;
-}
-
-/** A diff's binary files with their sizes, read from the store in one call. */
-async function binaryOf(snapshot: Snapshot, diff: Diff): Promise<Result<BinaryFiles, ReportError>> {
-	const sizes = await readBlobSizes(snapshot, binaryBlobsOf(diff));
-	return sizes.ok ? ok(binaryFilesOf(diff, sizes.value)) : sizes;
-}
-
-/** What a look at a report's source before any snapshot found: its fingerprint, or that nothing is left. */
-type Look =
-	| { readonly kind: 'fingerprint'; readonly fingerprint: SourceIdentity }
-	| ({ readonly kind: 'nothing-left' } & NothingLeft);
-
-function worktreeOf(repo: LocalRepository): AbsolutePath {
-	return repo.workTree ?? repo.gitDir;
-}
-
-/**
- * Whether the repository is a clone of the pull request's repository on
- * GitHub, whose objects opening it may borrow; `NotACloneOf` when it is not.
- */
-async function cloneOf(
-	repo: LocalRepository,
-	pullRequest: PullRequestRef
-): Promise<Result<void, ReportError>> {
-	const remotes = await gitHubRemotesOf(repo);
-	if (!remotes.ok) return remotes;
-	if (remotes.value.some((r) => sameGitHubRepository(r.repository, pullRequest.repository))) {
-		return ok(undefined);
-	}
-	return err({
-		kind: 'NotACloneOf',
-		directory: worktreeOf(repo),
-		wanted: pullRequest.repository,
-		found: preferredGitHubRemote(remotes.value)?.repository
-	});
-}
-
-function summaryOf(report: Report, revision: Revision, disk?: DelveDiskUsage): ReportSummary {
-	return {
-		id: report.id,
-		title: reportTitle(report.source),
-		repository: repositoryLabel(report.repositoryPath),
-		repositoryPath: report.repositoryPath,
-		state: report.state,
-		createdAt: report.createdAt,
-		lastActivityAt: report.lastActivityAt,
-		revision: revision.number,
-		size: revision.size,
-		binary: revision.binary,
-		progress: revision.progress,
-		leftOut: fileCountOf(revision.leftOut.length),
-		pullRequest: report.source.kind === 'github' ? report.source.pullRequest : undefined,
-		disk
-	};
 }
 
 /** A store with no Delve, named by the repository it was made for, if that was kept. */
@@ -568,61 +408,6 @@ type StateChange<T> = (
 	marks: ReviewedMarks
 ) => Result<{ result: T; state: AssignmentState; marks: ReviewedMarks }, ReportError>;
 
-/** Each section's cross-references, as rows to store. */
-function referenceRowsOf(
-	references: SectionReferences
-): ReadonlyMap<SectionId, readonly UnitRow[]> {
-	return new Map([...references].map(([section, set]) => [section, unitRowsOf(set)]));
-}
-
-/** The cross-references the rows describe, checked against the diff. */
-function referencesFromRows(
-	diff: Diff,
-	rows: ReadonlyMap<SectionId, readonly UnitRow[]>
-): Result<SectionReferences, ReportError> {
-	const references = new Map<SectionId, UnitSet>();
-	for (const [section, list] of rows) {
-		const set = unitSetFromRows(diff, list, 'cross-references');
-		if (!set.ok) return set;
-		references.set(section, set.value);
-	}
-	return ok(references);
-}
-
-/** A revision's cross-references, read and checked against its diff. */
-function referencesOf(
-	q: Queries,
-	revision: RevisionId,
-	diff: Diff
-): Result<SectionReferences, ReportError> {
-	return andThen(referenceRowsFor(q, revision), (rows) => referencesFromRows(diff, rows));
-}
-
-/** What writing an update did: made the next revision, or found the current one had changed. */
-type Written =
-	| 'stale'
-	| {
-			readonly report: ReportSummary;
-			readonly revision: Revision;
-			readonly summary: UpdateSummary;
-	  };
-
-/** What `carryOver` needs, from the current revision and the snapshot prepared for the next. */
-function carryOverInput(
-	diff: Diff,
-	state: AssignmentState,
-	marks: ReviewedMarks,
-	prepared: Prepared
-): Parameters<typeof carryOver>[0] {
-	return {
-		previous: { diff, state, marks },
-		diff: prepared.diff,
-		heads: prepared.heads,
-		bases: prepared.bases,
-		autoIgnore: { markedGenerated: prepared.generated }
-	};
-}
-
 /** Why a comment is not in the draft: finished as part of a review, or deleted. */
 function notInDraft(
 	q: Queries,
@@ -642,12 +427,8 @@ export class ReportService {
 	readonly #db: Database;
 	readonly #dataDirectory: AbsolutePath;
 	readonly #clock: Clock;
-	readonly #ids: IdSource;
 	readonly #repository: RepositoryOptions;
 	readonly #diffs = new Map<string, Promise<Result<Diff, ReportError>>>();
-	readonly #checks = new Map<ReportId, Remembered>();
-	/** Checks under way, by report and revision, so callers at the same time share one. */
-	readonly #checking = new Map<string, Promise<Result<SourceCheck, ReportError>>>();
 	readonly #log: (line: string) => void;
 	/** What has been logged already, so a damaged entry is logged once, not on every listing. */
 	readonly #logged = new Set<string>();
@@ -679,12 +460,13 @@ export class ReportService {
 	readonly #threads: Threads;
 	/** Finishing the draft as a review, copied or posted to GitHub. */
 	readonly #reviewFinishing: ReviewFinishing;
+	/** Opening sources and bringing reports up to date, with the checks of their sources. */
+	readonly #openUpdate: OpenUpdate;
 
 	private constructor(db: Database, options: ReportServiceOptions) {
 		this.#db = db;
 		this.#dataDirectory = options.dataDirectory;
 		this.#clock = options.clock;
-		this.#ids = options.ids;
 		this.#repository = options.repository ?? {};
 		this.#github = options.github ?? machineGitHubAccess();
 		this.#mostDiffBytes = options.mostDiffBytes ?? MOST_DIFF_BYTES;
@@ -699,6 +481,7 @@ export class ReportService {
 			clock: options.clock,
 			dataDirectory: options.dataDirectory,
 			github: this.#github,
+			repository: this.#repository,
 			log: this.#log,
 			logOnce: (line) => {
 				this.#logOnce(line);
@@ -708,7 +491,7 @@ export class ReportService {
 			snapshotOf: (report, revision) => this.#snapshotOf(report, revision),
 			diffOf: (snapshot) => this.#diffOf(snapshot),
 			contentOf: (report, revision) => this.#contentOf(report, revision),
-			repositoryOf: (report) => this.#repositoryOf(report),
+			repositoryOf: (report) => this.#openUpdate.repositoryOf(report),
 			frameVersions: this.#frameVersions,
 			sortingOf: (revision, elsewhere) => this.#sortingOf(revision, elsewhere),
 			assignmentsOf: (revision, elsewhere) => this.#assignmentsOf(revision, elsewhere)
@@ -730,6 +513,14 @@ export class ReportService {
 		this.#housekeeping = new Housekeeping(this.#context, this.#disk, (store, snapshot) => {
 			this.#diffs.delete(`${store}/${snapshot}`);
 		});
+		this.#openUpdate = new OpenUpdate(
+			this.#context,
+			this.#sorting,
+			this.#disk,
+			this.#pullRequestChecks,
+			this.#housekeeping,
+			this.#threads
+		);
 	}
 
 	/** Opens the service on a data directory, making its database if there is none. */
@@ -759,42 +550,9 @@ export class ReportService {
 		this.#db.close();
 	}
 
-	/**
-	 * The no-argument start (DESIGN 3): opens what a person most plausibly wants
-	 * to review in `directory`, or says what to choose between, or why there is
-	 * nothing.
-	 */
-	async start(directory: AbsolutePath): Promise<Result<StartOutcome, ReportError>> {
-		const suggested = await suggestSource(directory, this.#repository);
-		if (!suggested.ok) return suggested;
-		const { repository, suggestion } = suggested.value;
-		switch (suggestion.kind) {
-			case 'one': {
-				const opened = await this.#openIn(repository, suggestion.candidate.spec);
-				return ok(
-					opened.ok
-						? { kind: 'opened', opened: opened.value, others: suggestion.others }
-						: {
-								kind: 'failed',
-								tried: suggestion.candidate,
-								problem: opened.error,
-								others: suggestion.others
-							}
-				);
-			}
-			case 'choose':
-				return ok({
-					kind: 'choose',
-					repository: repositoryLabel(worktreeOf(repository)),
-					candidates: suggestion.candidates
-				});
-			case 'nothing':
-				return ok({
-					kind: 'nothing',
-					reason: suggestion.reason,
-					candidates: suggestion.candidates
-				});
-		}
+	/** The no-argument start (DESIGN 3): opens what a person most plausibly wants to review. */
+	start(directory: AbsolutePath): Promise<Result<StartOutcome, ReportError>> {
+		return this.#openUpdate.start(directory);
 	}
 
 	/**
@@ -805,26 +563,12 @@ export class ReportService {
 		return suggestSource(directory, this.#repository);
 	}
 
-	/**
-	 * Whether a source can be opened in the repository at `directory`, without
-	 * making a report: for the page that says why it could not be opened, which
-	 * may be reloaded any number of times. Says what is wrong as `open` would,
-	 * such as a branch git does not know, or else whether the source has changes
-	 * to review. Cheap: no snapshot is taken, nothing is written to the store, and
-	 * the repository is only read (`sourceHasChanges`).
-	 */
-	async checkSource(
+	/** Whether a source can be opened in the repository at `directory`, without making a report. */
+	checkSource(
 		directory: AbsolutePath,
 		spec: GitSourceSpec
 	): Promise<Result<'changes' | 'nothing', ReportError>> {
-		const repo = await locateRepository(directory, this.#repository);
-		if (!repo.ok) return repo;
-		const changes = await sourceHasChanges(repo.value, spec);
-		if (!changes.ok) return changes;
-		// Opening it would also need its store: say so if that cannot be made.
-		const usable = await checkStoreUsable(this.#dataDirectory, repo.value.storeId);
-		if (!usable.ok) return usable;
-		return ok(changes.value ? 'changes' : 'nothing');
+		return this.#openUpdate.checkSource(directory, spec);
 	}
 
 	/**
@@ -929,20 +673,9 @@ export class ReportService {
 		);
 	}
 
-	/**
-	 * Opens a source in the repository at `directory`: resumes its open report,
-	 * or takes a snapshot and makes a new report with revision 1, everything
-	 * uncategorised except what the built-in rules ignore.
-	 */
-	async open(directory: AbsolutePath, spec: SourceSpec): Promise<Result<OpenOutcome, ReportError>> {
-		const repo = await locateRepository(directory, this.#repository);
-		if (!repo.ok) return repo;
-		if (spec.kind === 'pull-request') {
-			// A pull request is opened from a clone of its repository, whose objects it borrows.
-			const clone = await cloneOf(repo.value, spec.pullRequest);
-			if (!clone.ok) return clone;
-		}
-		return this.#openIn(repo.value, spec);
+	/** Opens a source in the repository at `directory`: resumes its open report, or makes one. */
+	open(directory: AbsolutePath, spec: SourceSpec): Promise<Result<OpenOutcome, ReportError>> {
+		return this.#openUpdate.open(directory, spec);
 	}
 
 	/**
@@ -2625,7 +2358,7 @@ export class ReportService {
 			})
 		);
 		// A closed report is not followed, so a snapshot kept for its update is not needed.
-		if (closed.ok) void this.#forget(id);
+		if (closed.ok) void this.#openUpdate.forget(id);
 		return closed;
 	}
 
@@ -2670,7 +2403,7 @@ export class ReportService {
 			return ok(snapshots.filter((s) => !snapshotInUse(q, s)));
 		});
 		if (!removed.ok) return removed;
-		await this.#forget(id);
+		await this.#openUpdate.forget(id);
 		// A pull request's downloads go with its Delve, collected with its
 		// snapshots; only its own, since another pull request's may be a moment
 		// old, for a Delve not recorded yet, and tidying sees to the rest.
@@ -2682,57 +2415,14 @@ export class ReportService {
 		return ok(await this.#housekeeping.freeDeleted(removed.value, stores));
 	}
 
-	/**
-	 * Whether the report's source has moved on since its current revision
-	 * (DESIGN 6.2). The fingerprint is checked first; only when it differs is a
-	 * snapshot taken, and its trees compared, before saying yes. A source with
-	 * nothing left to review is reported with where its changes most likely
-	 * went; the report is not closed, so it never closes under its reader
-	 * (DESIGN 6.1). The repository is only read.
-	 */
-	async checkForChanges(
-		id: ReportId,
-		seen?: RevisionNumber
-	): Promise<Result<ChangeCheck, ReportError>> {
-		const found = this.#db.read((q) => current(q, id));
-		if (!found.ok) return found;
-		const { report, revision } = found.value;
-		// A page showing an older revision must say so before anything else.
-		if (seen !== undefined && seen !== revision.number) {
-			return ok({ kind: 'updated', revision: revision.number });
-		}
-		if (report.state.kind === 'closed') return ok({ kind: 'report-closed' });
-		// Several pages, or one that got the focus and became visible at once, share one look.
-		const key = `${report.id}/${revision.id}`;
-		const under = this.#checking.get(key);
-		if (under !== undefined) return under;
-		const checking = (async (): Promise<Result<SourceCheck, ReportError>> => {
-			const repo = await this.#repositoryOf(report);
-			return repo.ok ? this.#check(found.value, repo.value) : repo;
-		})();
-		this.#checking.set(key, checking);
-		try {
-			return await checking;
-		} finally {
-			this.#checking.delete(key);
-		}
+	/** Whether the report's source has moved on since its current revision (DESIGN 6.2). */
+	checkForChanges(id: ReportId, seen?: RevisionNumber): Promise<Result<ChangeCheck, ReportError>> {
+		return this.#openUpdate.checkForChanges(id, seen);
 	}
 
-	/**
-	 * Brings an open report up to date with its source, when asked (DESIGN 6.2):
-	 * takes a new snapshot, or uses the one `checkForChanges` took when it is
-	 * still the one needed, and when its trees differ from the current
-	 * revision's, makes the next revision with the sections, the sorting and the
-	 * reviewed marks carried over, in one transaction. Makes nothing when the
-	 * source has not changed, or has nothing left to review. A closed report is
-	 * not updated. The repository is only read.
-	 */
-	async update(id: ReportId): Promise<Result<UpdateOutcome, ReportError>> {
-		const found = this.#db.read((q) => currentOpen(q, id));
-		if (!found.ok) return found;
-		const repo = await this.#repositoryOf(found.value.report);
-		if (!repo.ok) return repo;
-		return this.#update(id, repo.value);
+	/** Brings an open report up to date with its source, when asked (DESIGN 6.2). */
+	update(id: ReportId): Promise<Result<UpdateOutcome, ReportError>> {
+		return this.#openUpdate.update(id);
 	}
 
 	/** Removes snapshots nothing has referred to for the grace period, then collects their stores. */
@@ -2817,127 +2507,10 @@ export class ReportService {
 
 	// --- Inside -------------------------------------------------------------------
 
-	/**
-	 * Takes a snapshot of a source, held from tidying until a revision refers to
-	 * it or it is discarded. A git source's goes into its repository's store; a
-	 * pull request's into `store`, its Delve's own, which may be another clone's
-	 * (`#pullRequestRepository`), so every version of the Delve is in one store.
-	 */
-	async #takeSnapshot(
-		repo: LocalRepository,
-		spec: SourceSpec,
-		store: StoreId
-	): Promise<Result<GitSnapshot, ReportError>> {
-		let take: (id: SnapshotId) => Promise<Result<GitSnapshot, ReportError>>;
-		let into = repo.storeId;
-		if (spec.kind === 'pull-request') {
-			// Of what GitHub said just before, which every caller has asked.
-			const details = await this.#pullRequestChecks.details(spec.pullRequest, 'just-asked');
-			if (!details.ok) return details;
-			into = store;
-			take = (id) =>
-				snapshotPullRequest(this.#dataDirectory, repo, store, details.value, this.#github, id);
-		} else {
-			take = (id) => snapshotGitSource(this.#dataDirectory, repo, spec, id);
-		}
-		const id = this.#ids.snapshotId();
-		this.#housekeeping.hold(into, id);
-		const taken = await take(id);
-		if (!taken.ok) this.#housekeeping.release(into, id);
-		return taken;
-	}
-
-	/**
-	 * The source of a new report of `spec`, with what it is named by; `head` is
-	 * the commit its snapshot took, which names one commit.
-	 */
-	async #reportSourceOf(
-		repo: LocalRepository,
-		spec: SourceSpec,
-		head: CommitId | undefined
-	): Promise<Report['source']> {
-		if (spec.kind !== 'pull-request') {
-			return { kind: 'git', spec, run: await readCommitRun(repo, spec, head) };
-		}
-		const kept = this.#pullRequestChecks.kept(spec.pullRequest);
-		return {
-			kind: 'github',
-			pullRequest: spec.pullRequest,
-			title: kept?.title ?? pullRequestTitleOf(''),
-			description: kept?.description
-		};
-	}
-
-	/**
-	 * A look at the report's source before any snapshot: its fingerprint now,
-	 * or, for a pull request that has been merged or closed, that nothing is
-	 * left. A pull request is asked of GitHub as `asking` says; a new title or
-	 * description is kept.
-	 */
-	async #lookAt(
-		report: Report,
-		repo: LocalRepository,
-		asking: GitHubAsking
-	): Promise<Result<Look, ReportError>> {
-		const { source } = report;
-		if (source.kind === 'git') {
-			const fingerprint = await sourceIdentity(repo, source.spec);
-			return fingerprint.ok
-				? ok({ kind: 'fingerprint', fingerprint: fingerprint.value })
-				: fingerprint;
-		}
-		const details = await this.#pullRequestChecks.details(source.pullRequest, asking);
-		if (!details.ok) return details;
-		const { title, description, state } = details.value;
-		if (title !== source.title || description !== source.description) {
-			const kept = this.#db.write((q) => {
-				writePullRequestText(q, report.id, { title, description });
-				return ok(undefined);
-			});
-			if (!kept.ok) return kept;
-		}
-		if (state !== 'open')
-			return ok({ kind: 'nothing-left', ...pullRequestNothingLeft(source.pullRequest, state) });
-		return ok({ kind: 'fingerprint', fingerprint: pullRequestFingerprint(details.value) });
-	}
-
 	#logOnce(line: string): void {
 		if (this.#logged.has(line)) return;
 		this.#logged.add(line);
 		this.#log(line);
-	}
-
-	async #openIn(
-		repo: LocalRepository,
-		spec: SourceSpec
-	): Promise<Result<OpenOutcome, ReportError>> {
-		const identity =
-			spec.kind === 'pull-request'
-				? pullRequestReportIdentity(spec.pullRequest)
-				: gitReportIdentity({ store: repo.storeId, spec, worktree: worktreeOf(repo) });
-		const existing = this.#db.read((q) =>
-			andThen(openReportFor(q, identity), (report) =>
-				report === undefined ? ok(undefined) : current(q, report.id)
-			)
-		);
-		if (!existing.ok) return existing;
-		if (existing.value === undefined) return this.#create(repo, spec, identity, undefined);
-		const { report, revision } = existing.value;
-		const readable = await this.#snapshotOf(report, revision);
-		if (readable.ok) {
-			if (report.source.kind === 'git') return this.#resume(existing.value, repo);
-			const own = await this.#pullRequestRepository(report, repo);
-			return own.ok ? this.#resume(own.value.found ?? existing.value, own.value.repo) : own;
-		}
-		if (readable.error.kind !== 'SnapshotGone') return readable;
-		// Its snapshot is gone, so it can never be shown: close it and start again.
-		const closed = this.#db.write((q) => {
-			setReportState(q, report.id, { kind: 'closed', reason: 'snapshot-gone' }, this.#clock.now());
-			return ok(undefined);
-		});
-		if (!closed.ok) return closed;
-		await this.#forget(report.id);
-		return this.#create(repo, spec, identity, report.id);
 	}
 
 	/** The revision's snapshot, or `SnapshotGone` when its store or snapshot is no longer there. */
@@ -2956,605 +2529,6 @@ export class ReportService {
 			source: reportTitle(report.source),
 			open: report.state.kind === 'open'
 		});
-	}
-
-	/**
-	 * Resumes the source's open report, bringing it up to date first, since
-	 * opening a source is a request to see its files as they are now (DESIGN
-	 * 6.2); when its source has nothing left to review, closes it instead
-	 * (DESIGN 6.1: it closes when its source is next opened and has nothing to
-	 * review) and says so.
-	 */
-	async #resume(found: Current, repo: LocalRepository): Promise<Result<OpenOutcome, ReportError>> {
-		const updated = await this.#update(found.report.id, repo);
-		if (!updated.ok) return updated;
-		switch (updated.value.kind) {
-			case 'unchanged':
-				return ok({ kind: 'resumed', report: updated.value.report, update: undefined });
-			case 'updated':
-				return ok({
-					kind: 'resumed',
-					report: updated.value.report,
-					update: updated.value.summary
-				});
-			case 'nothing-left': {
-				const { next } = updated.value;
-				const closed = this.#db.write((q) =>
-					andThen(reportById(q, found.report.id), (report): Result<void, ReportError> => {
-						if (report?.state.kind === 'open') {
-							setReportState(
-								q,
-								found.report.id,
-								{ kind: 'closed', reason: 'source-empty' },
-								this.#clock.now()
-							);
-						}
-						return ok(undefined);
-					})
-				);
-				if (!closed.ok) return closed;
-				await this.#forget(found.report.id);
-				return ok({
-					kind: 'nothing-to-review',
-					source: reportTitle(found.report.source),
-					reason:
-						found.report.source.kind === 'git'
-							? describeNothingToReview(found.report.source.spec)
-							: updated.value.reason,
-					leftOut: [],
-					closed: found.report.id,
-					next
-				});
-			}
-		}
-	}
-
-	/** A new report of the source; `replacing` is the open report just closed for it, if any. */
-	async #create(
-		repo: LocalRepository,
-		spec: SourceSpec,
-		identity: ReportIdentity,
-		replacing: ReportId | undefined
-	): Promise<Result<OpenOutcome, ReportError>> {
-		if (spec.kind === 'pull-request') {
-			// Asked now, since opening it is a request to see it as it is.
-			const details = await this.#pullRequestChecks.details(spec.pullRequest, 'person');
-			if (!details.ok) return details;
-			const { state, title } = details.value;
-			if (state !== 'open') {
-				return ok({
-					kind: 'nothing-to-review',
-					source: describePullRequest(spec.pullRequest, title),
-					reason: describePullRequestNothingToReview(state),
-					leftOut: [],
-					closed: replacing,
-					next: undefined
-				});
-			}
-		}
-		const taken = await this.#takeSnapshot(repo, spec, repo.storeId);
-		if (!taken.ok) return taken;
-		const { snapshot } = taken.value;
-		const discard = async <T>(result: Result<T, ReportError>): Promise<Result<T, ReportError>> => {
-			await this.#housekeeping.discard(snapshot.store, snapshot.id);
-			return result;
-		};
-		const diff = await this.#diffOf(snapshot);
-		if (!diff.ok) return discard(diff);
-		// A run of commits, or one commit, is named by its commits, read now and kept with the report.
-		const source = await this.#reportSourceOf(repo, spec, taken.value.headCommit);
-		if (diff.value.files.length === 0) {
-			return discard(
-				ok({
-					kind: 'nothing-to-review',
-					source: reportTitle(source),
-					reason:
-						spec.kind === 'pull-request'
-							? describePullRequestNothingToReview('open')
-							: describeNothingToReview(spec),
-					leftOut: taken.value.leftOut,
-					closed: replacing,
-					next: undefined
-				})
-			);
-		}
-		const generated = await generatedPaths(
-			snapshot,
-			diff.value.files.map((f) => f.file.path)
-		);
-		if (!generated.ok) return discard(generated);
-		const sorted = autoIgnore(diff.value, initialState(diff.value), {
-			markedGenerated: generated.value
-		});
-		const binary = await binaryOf(snapshot, diff.value);
-		if (!binary.ok) return discard(binary);
-		const now = this.#clock.now();
-		const report: Report = {
-			id: this.#ids.reportId(),
-			identity,
-			source,
-			store: repo.storeId,
-			repositoryName: repositoryNameOf(repo.commonDir),
-			repositoryPath: worktreeOf(repo),
-			state: { kind: 'open' },
-			createdAt: now,
-			lastActivityAt: now
-		};
-		const revision: Revision = {
-			id: this.#ids.revisionId(),
-			report: report.id,
-			number: FIRST_REVISION,
-			store: snapshot.store.id,
-			snapshot: snapshot.id,
-			baseTree: snapshot.base,
-			headTree: snapshot.head,
-			fingerprint: taken.value.identity,
-			baseCommit: taken.value.baseCommit,
-			headCommit: taken.value.headCommit,
-			baseRef: taken.value.baseRef,
-			leftOut: taken.value.leftOut,
-			takenAt: now,
-			size: diffSizeOf(diff.value, sorted.state),
-			binary: binary.value,
-			progress: unitProgressOf(reviewProgress(diff.value, sorted.state, NO_MARKS, 'sections'))
-		};
-		const written = this.#db.write((q) =>
-			andThen(openReportFor(q, identity), (raced): Result<ReportId | undefined, ReportError> => {
-				// Another copy of diff delver opened the same source first: use its report.
-				if (raced !== undefined) return ok(raced.id);
-				insertReport(q, report);
-				insertRevision(q, revision);
-				this.#disk.storeChanged(revision.store);
-				this.#sorting.replaceAssignmentRows(
-					q,
-					revision.id,
-					'all',
-					assignmentRowsOf(diff.value, sorted.state)
-				);
-				return ok(undefined);
-			})
-		);
-		if (!written.ok) return discard(written);
-		if (written.value !== undefined) {
-			const other = written.value;
-			const found = this.#db.read((q) => current(q, other));
-			if (!found.ok) return discard(found);
-			return discard(await this.#resume(found.value, repo));
-		}
-		// Its revision refers to it now.
-		this.#housekeeping.release(snapshot.store.id, snapshot.id);
-		return ok({
-			kind: 'created',
-			report: summaryOf(report, revision),
-			autoIgnored: sorted.ignored,
-			closed: replacing
-		});
-	}
-
-	/**
-	 * The report's repository, if it is still the one the report was opened in:
-	 * for a git source, the same repository; for a pull request, still a clone
-	 * of its repository on GitHub.
-	 */
-	async #repositoryOf(report: Report): Promise<Result<LocalRepository, ReportError>> {
-		const repo = await locateRepository(report.repositoryPath, this.#repository);
-		if (!repo.ok) return repo;
-		const same =
-			report.source.kind === 'github'
-				? (await cloneOf(repo.value, report.source.pullRequest)).ok
-				: repo.value.storeId === report.store;
-		return same ? repo : err({ kind: 'RepositoryReplaced', path: report.repositoryPath });
-	}
-
-	/**
-	 * The clone a pull request's Delve is updated through when it is opened from
-	 * `opened`: its own repository while that is there, so the page's checks and
-	 * every update use the same one; or else `opened`, which it then moves to,
-	 * with `found` its report as moved. The snapshots stay in the Delve's store
-	 * either way, so what was sorted and ticked is carried over.
-	 */
-	async #pullRequestRepository(
-		report: Report,
-		opened: LocalRepository
-	): Promise<Result<{ repo: LocalRepository; found: Current | undefined }, ReportError>> {
-		const own = await this.#repositoryOf(report);
-		if (own.ok) return ok({ repo: own.value, found: undefined });
-		const moved = this.#db.write((q) => {
-			setReportRepository(q, report.id, {
-				name: repositoryNameOf(opened.commonDir),
-				path: worktreeOf(opened)
-			});
-			return current(q, report.id);
-		});
-		return moved.ok ? ok({ repo: opened, found: moved.value }) : moved;
-	}
-
-	async #check(found: Current, repo: LocalRepository): Promise<Result<SourceCheck, ReportError>> {
-		const { report, revision } = found;
-		const look = await this.#lookAt(report, repo, 'check');
-		if (!look.ok) return look;
-		if (look.value.kind === 'nothing-left') return ok(look.value);
-		const { fingerprint } = look.value;
-		if (fingerprint === revision.fingerprint) return ok({ kind: 'unchanged' });
-		const remembered = this.#checks.get(report.id);
-		if (remembered?.revision === revision.id && remembered.fingerprint === fingerprint) {
-			return ok(remembered.outcome);
-		}
-		const probe = await this.#probe(found, repo, fingerprint);
-		if (!probe.ok) return probe;
-		const remember = async (
-			outcome: SourceCheck,
-			prepared: Prepared | undefined
-		): Promise<Result<SourceCheck, ReportError>> => {
-			await this.#remember(report.id, {
-				revision: revision.id,
-				fingerprint,
-				outcome,
-				prepared
-			});
-			return ok(outcome);
-		};
-		switch (probe.value.kind) {
-			case 'unchanged':
-				return remember({ kind: 'unchanged' }, undefined);
-			case 'nothing-left':
-				return remember(probe.value, undefined);
-			case 'changed': {
-				const { prepared } = probe.value;
-				const files = await this.#filesChanged(found, prepared);
-				if (!files.ok) {
-					await this.#housekeeping.discard(
-						prepared.taken.snapshot.store,
-						prepared.taken.snapshot.id
-					);
-					return files;
-				}
-				const pullRequest: PullRequestChange | undefined =
-					report.source.kind === 'git'
-						? undefined
-						: prepared.taken.headCommit === revision.headCommit
-							? 'base'
-							: 'pushed';
-				return remember(
-					{
-						kind: 'changed',
-						files: files.value,
-						...(pullRequest === undefined ? {} : { pullRequest })
-					},
-					prepared
-				);
-			}
-		}
-	}
-
-	/**
-	 * Looks at the source against the current revision, with a new snapshot or
-	 * the one the last check kept when it is still the one needed (which it
-	 * then hands over): unchanged, nothing left to review, or changed, with what
-	 * carrying over needs. A snapshot that is not handed over is deleted.
-	 */
-	async #probe(
-		found: Current,
-		repo: LocalRepository,
-		fingerprint: SourceIdentity
-	): Promise<Result<Probe, ReportError>> {
-		const { report, revision } = found;
-		const kept = await this.#keptProbe(report.id, revision.id, fingerprint);
-		if (kept !== undefined) return ok({ kind: 'changed', prepared: kept });
-		const spec = sourceSpecOf(report.source);
-		const taken = await this.#takeSnapshot(repo, spec, report.store);
-		if (!taken.ok) return taken;
-		const { snapshot } = taken.value;
-		const discard = async <T>(result: Result<T, ReportError>): Promise<Result<T, ReportError>> => {
-			await this.#housekeeping.discard(snapshot.store, snapshot.id);
-			return result;
-		};
-		if (snapshot.base === revision.baseTree && snapshot.head === revision.headTree) {
-			return discard(ok({ kind: 'unchanged' }));
-		}
-		const diff = await this.#diffOf(snapshot);
-		if (!diff.ok) return discard(diff);
-		if (diff.value.files.length === 0) {
-			if (spec.kind === 'pull-request') {
-				return discard(
-					ok({ kind: 'nothing-left', ...pullRequestNothingLeft(spec.pullRequest, 'open') })
-				);
-			}
-			const uncommitted = spec.kind === 'working-tree' || spec.kind === 'staged';
-			const since: CommitsSince = uncommitted
-				? await commitsSince(repo, revision.baseCommit)
-				: { kind: 'unknown' };
-			return discard(ok({ kind: 'nothing-left', ...nothingLeft(spec, since) }));
-		}
-		// The carry-over looks up only the files of the two versions' diffs, so
-		// only theirs are read, however far the main branch moved elsewhere.
-		const previous = await this.#contentOf(report, revision);
-		if (!previous.ok) return discard(previous);
-		const paths = new Set<RepoPath>();
-		for (const version of [previous.value.diff, diff.value]) {
-			for (const file of version.files) for (const path of filePaths(file.file)) paths.add(path);
-		}
-		const related = revision.store === snapshot.store.id;
-		const changes = async (from: Revision['headTree'], to: Revision['headTree']) => {
-			if (!related) return ok<TreeChanges>({ kind: 'unrelated' });
-			const files = await readTreeDiffAround(snapshot.store, from, to, paths, this.#mostDiffBytes);
-			return files.ok ? ok<TreeChanges>({ kind: 'diff', files: files.value }) : files;
-		};
-		const heads = await changes(revision.headTree, snapshot.head);
-		if (!heads.ok) return discard(asComparison(heads, 'update', report.id));
-		const bases = await changes(revision.baseTree, snapshot.base);
-		if (!bases.ok) return discard(asComparison(bases, 'update', report.id));
-		const generated = await generatedPaths(
-			snapshot,
-			diff.value.files.map((f) => f.file.path)
-		);
-		if (!generated.ok) return discard(generated);
-		const binary = await binaryOf(snapshot, diff.value);
-		if (!binary.ok) return discard(binary);
-		return ok({
-			kind: 'changed',
-			prepared: {
-				taken: taken.value,
-				diff: diff.value,
-				paths,
-				heads: heads.value,
-				bases: bases.value,
-				generated: generated.value,
-				binary: binary.value
-			}
-		});
-	}
-
-	/** How many files an update to `prepared` would change, from the current revision's state. */
-	async #filesChanged(found: Current, prepared: Prepared): Promise<Result<FileCount, ReportError>> {
-		const previous = await this.#contentOf(found.report, found.revision);
-		if (!previous.ok) return previous;
-		const { diff } = previous.value;
-		return this.#db.read((q) =>
-			andThen(stateOf(q, found.revision, diff), ({ state, marks }) =>
-				ok(carryOver(carryOverInput(diff, state, marks, prepared)).summary.filesChanged)
-			)
-		);
-	}
-
-	/**
-	 * The snapshot the last check kept for this revision and fingerprint, taken
-	 * out of the memory so nothing else uses or deletes it; undefined when there
-	 * is none, or it has gone from the store since.
-	 */
-	async #keptProbe(
-		id: ReportId,
-		revision: Revision['id'],
-		fingerprint: SourceIdentity
-	): Promise<Prepared | undefined> {
-		const remembered = this.#checks.get(id);
-		const prepared = remembered?.prepared;
-		if (
-			remembered?.revision !== revision ||
-			remembered.fingerprint !== fingerprint ||
-			prepared === undefined
-		) {
-			return undefined;
-		}
-		this.#checks.set(id, { ...remembered, prepared: undefined });
-		const still = await openSnapshotRef(this.#dataDirectory, {
-			store: prepared.taken.snapshot.store.id,
-			snapshot: prepared.taken.snapshot.id
-		});
-		return still.ok ? prepared : undefined;
-	}
-
-	/** Remembers a check, deleting the snapshot an earlier one kept unless it is the same. */
-	async #remember(id: ReportId, entry: Remembered): Promise<void> {
-		const earlier = this.#checks.get(id)?.prepared;
-		this.#checks.set(id, entry);
-		if (earlier !== undefined && earlier.taken.snapshot.id !== entry.prepared?.taken.snapshot.id) {
-			await this.#housekeeping.discard(earlier.taken.snapshot.store, earlier.taken.snapshot.id);
-		}
-	}
-
-	/** Forgets a report's last check, deleting the snapshot it kept. */
-	async #forget(id: ReportId): Promise<void> {
-		const prepared = this.#checks.get(id)?.prepared;
-		this.#checks.delete(id);
-		if (prepared !== undefined) {
-			await this.#housekeeping.discard(prepared.taken.snapshot.store, prepared.taken.snapshot.id);
-		}
-	}
-
-	/** See `update`; the repository is the report's, already checked. */
-	async #update(id: ReportId, repo: LocalRepository): Promise<Result<UpdateOutcome, ReportError>> {
-		const titled = await this.#keepCommitTitle(id, repo);
-		if (!titled.ok) return titled;
-		for (let attempt = 0; ; attempt += 1) {
-			const found = this.#db.read((q) => currentOpen(q, id));
-			if (!found.ok) return found;
-			const { report, revision } = found.value;
-			const unchanged = (): Result<UpdateOutcome, ReportError> =>
-				ok({ kind: 'unchanged', report: summaryOf(report, revision) });
-			// Asked for by a person, so GitHub is asked again.
-			const look = await this.#lookAt(report, repo, 'person');
-			if (!look.ok) return look;
-			if (look.value.kind === 'nothing-left') {
-				const { reason, next } = look.value;
-				return ok({ kind: 'nothing-left', report: summaryOf(report, revision), reason, next });
-			}
-			const { fingerprint } = look.value;
-			if (fingerprint === revision.fingerprint) return unchanged();
-			const probe = await this.#probe(found.value, repo, fingerprint);
-			if (!probe.ok) return probe;
-			if (probe.value.kind === 'unchanged') {
-				await this.#remember(id, {
-					revision: revision.id,
-					fingerprint,
-					outcome: { kind: 'unchanged' },
-					prepared: undefined
-				});
-				return unchanged();
-			}
-			if (probe.value.kind === 'nothing-left') {
-				const { reason, next } = probe.value;
-				return ok({ kind: 'nothing-left', report: summaryOf(report, revision), reason, next });
-			}
-			const { prepared } = probe.value;
-			const { snapshot } = prepared.taken;
-			// One commit opened by a name now means another, read for its title.
-			const source = report.source;
-			const run =
-				source.kind === 'git' && source.spec.kind === 'commit'
-					? { run: await readCommitRun(repo, source.spec, prepared.taken.headCommit) }
-					: undefined;
-			const written = await this.#writeUpdate(found.value, prepared, run);
-			if (!written.ok || written.value === 'stale') {
-				await this.#housekeeping.discard(snapshot.store, snapshot.id);
-				if (!written.ok) return written;
-				if (attempt + 1 >= RETRIES) return err({ kind: 'RevisionChangedWhileSaving', report: id });
-				continue;
-			}
-			const made = written.value;
-			await this.#threads.followOrLog(found.value.report, made.revision, {
-				from: revision.id,
-				paths: prepared.paths,
-				heads: prepared.heads,
-				bases: prepared.bases
-			});
-			// Its revision refers to it now.
-			this.#housekeeping.release(snapshot.store.id, snapshot.id);
-			await this.#remember(id, {
-				revision: made.revision.id,
-				fingerprint: prepared.taken.identity,
-				outcome: { kind: 'unchanged' },
-				prepared: undefined
-			});
-			return ok({ kind: 'updated', report: made.report, summary: made.summary });
-		}
-	}
-
-	/**
-	 * Gives a report of one commit opened by an earlier diff delver, which kept
-	 * nothing to title it by, the commit its current version shows: one short
-	 * read of the repository, once, so it is titled as one opened now is. Says
-	 * nothing when it cannot be read: the report keeps the words of its source.
-	 */
-	async #keepCommitTitle(id: ReportId, repo: LocalRepository): Promise<Result<void, ReportError>> {
-		const found = this.#db.read((q) => currentOpen(q, id));
-		if (!found.ok) return found;
-		const { report, revision } = found.value;
-		const { source } = report;
-		if (source.kind !== 'git' || source.spec.kind !== 'commit' || source.run !== undefined) {
-			return ok(undefined);
-		}
-		const run = await readCommitRun(repo, source.spec, revision.headCommit);
-		if (run === undefined) return ok(undefined);
-		return this.#db.write((q) =>
-			andThen(currentOpen(q, id), (now): Result<void, ReportError> => {
-				// Only on what was read: another call may have kept one, or made a version, since.
-				const still = now.report.source;
-				if (still.kind === 'git' && still.run === undefined && now.revision.id === revision.id) {
-					insertCommitRun(q, id, run);
-				}
-				return ok(undefined);
-			})
-		);
-	}
-
-	/**
-	 * Makes the next revision from `prepared`, in one transaction: reads the
-	 * current revision's sections, state and marks, carries them over, and
-	 * stores the new revision with them. `stale` when the current revision is
-	 * no longer the one the update started from.
-	 */
-	async #writeUpdate(
-		found: Current,
-		prepared: Prepared,
-		retitled: { readonly run: CommitRun | undefined } | undefined
-	): Promise<Result<Written, ReportError>> {
-		const previous = await this.#contentOf(found.report, found.revision);
-		if (!previous.ok) return previous;
-		const before = previous.value.diff;
-		const { taken, diff } = prepared;
-		const id = found.report.id;
-		return this.#db.write((q) =>
-			andThen(currentOpen(q, id), (now): Result<Written, ReportError> => {
-				if (now.revision.id !== found.revision.id) return ok('stale');
-				return andThen(sectionsOf(q, now.revision.id), (sections) =>
-					andThen(stateOf(q, now.revision, before), ({ state, marks }) => {
-						const references = referencesOf(q, now.revision.id, before);
-						if (!references.ok) return references;
-						const orders = readingOrdersOf(q, now.revision.id, before);
-						if (!orders.ok) return orders;
-						const overview = overviewOf(q, now.revision.id);
-						if (!overview.ok) return overview;
-						const notes = agentNotesOf(q, now.revision.id);
-						if (!notes.ok) return notes;
-						const input = carryOverInput(before, state, marks, prepared);
-						const carried = carryOver(input);
-						const at = this.#clock.now();
-						const revision: Revision = {
-							id: this.#ids.revisionId(),
-							report: id,
-							number: nextRevisionNumber(now.revision.number),
-							store: taken.snapshot.store.id,
-							snapshot: taken.snapshot.id,
-							baseTree: taken.snapshot.base,
-							headTree: taken.snapshot.head,
-							fingerprint: taken.identity,
-							baseCommit: taken.baseCommit,
-							headCommit: taken.headCommit,
-							baseRef: taken.baseRef,
-							leftOut: taken.leftOut,
-							takenAt: at,
-							size: diffSizeOf(diff, carried.state),
-							binary: prepared.binary,
-							progress: unitProgressOf(
-								reviewProgress(diff, carried.state, carried.marks, 'sections')
-							)
-						};
-						insertRevision(q, revision);
-						this.#disk.storeChanged(revision.store);
-						this.#sorting.replaceSections(q, revision.id, sections);
-						replaceReferenceRows(
-							q,
-							revision.id,
-							referenceRowsOf(carryUnitSets(input, references.value))
-						);
-						if (orders.value.size > 0) {
-							const carriedOrders = effectiveOrders(
-								diff,
-								carried.state,
-								fromUnitSets(orders.value, carryUnitSets(input, asUnitSets(orders.value)))
-							);
-							this.#sorting.replaceReadingSteps(q, revision.id, stepsToStore(carriedOrders));
-						}
-						if (overview.value !== undefined) storeOverview(q, revision.id, overview.value);
-						for (const { note, anchor } of carryNotes(input, notes.value)) {
-							insertCarriedNote(q, revision.id, { ...note, anchor });
-						}
-						this.#sorting.replaceAssignmentRows(
-							q,
-							revision.id,
-							'all',
-							assignmentRowsOf(diff, carried.state)
-						);
-						replaceReviewedRows(q, revision.id, 'all', reviewedRowsOf(carried.marks));
-						insertNewUnitRows(q, revision.id, unitRowsOf(carried.fresh));
-						insertUnmarkedUnitRows(q, revision.id, unitRowsOf(carried.unmarked));
-						insertRevisionUpdate(q, revision.id, carried.summary);
-						touchReport(q, id, at);
-						let source = now.report.source;
-						if (retitled !== undefined && source.kind === 'git') {
-							replaceCommitRun(q, id, retitled.run);
-							source = { ...source, run: retitled.run };
-						}
-						return ok({
-							report: summaryOf({ ...now.report, source, lastActivityAt: at }, revision),
-							revision,
-							summary: carried.summary
-						});
-					})
-				);
-			})
-		);
 	}
 
 	/**
