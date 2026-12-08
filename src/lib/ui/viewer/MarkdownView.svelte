@@ -12,6 +12,17 @@
 	leads to its source, as does a plain press on the block; the arrow keys move
 	among the numbers, which are one stop for Tab. When a side cannot be drawn,
 	the page draws the file's source instead, with why.
+
+	A file is drawn rendered whole in its first part, and only in the whole
+	diff, never the changes since. Source or Rendered is the setting
+	`markdownView`, and `m` switches it. While a file is drawn rendered its
+	lines are not (`Viewer.drawsAt`, `renderedAt`): the dock lists what is on
+	them in full, and every way to them, Go to, `F` and `p`, draws the source
+	first (`sourceForLines` in `go-to.svelte.ts`).
+	`tests/support/rendered-markdown-lines.spec.ts` checks both,
+	`markdown-render.test.ts` holds the sanitising to its rules in jsdom, and
+	`tests/support/markdown-fixtures.ts` is the README the route's tests and J32
+	draw.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
