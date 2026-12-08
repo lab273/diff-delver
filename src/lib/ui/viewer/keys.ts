@@ -204,6 +204,25 @@ export interface KeyPress {
 	} | null;
 }
 
+/** A key press as the shortcuts read it. */
+export function keyPressOf(event: KeyboardEvent): KeyPress {
+	const target = event.target instanceof HTMLElement ? event.target : null;
+	return {
+		key: event.key,
+		ctrlKey: event.ctrlKey,
+		altKey: event.altKey,
+		metaKey: event.metaKey,
+		target:
+			target === null
+				? null
+				: {
+						tagName: target.tagName,
+						...(target instanceof HTMLInputElement ? { type: target.type } : {}),
+						isContentEditable: target.isContentEditable
+					}
+	};
+}
+
 /** Inputs that take no typing, where a letter key means nothing to the control. */
 const NOT_TYPED = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range']);
 
