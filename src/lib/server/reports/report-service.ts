@@ -26,6 +26,12 @@
  * agent's sorting and the reviewer's marks over to it (`#lib/core/update`),
  * and makes the next revision in one transaction. Earlier revisions stay
  * stored, with their snapshots.
+ *
+ * It is made of collaborators that share a `ServiceContext`
+ * (`service-context.ts`), one for each concern; what each method takes and
+ * gives is in `service-types.ts`. Every error has a message for the reviewer
+ * (`describeReportError`), and details only a bug report needs go to the
+ * daemon's log, once.
  */
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
 import { isUtf8 } from 'node:buffer';
