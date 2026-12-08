@@ -24,23 +24,19 @@
 	} from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
-	import { parseEscapedPath, type EscapedPath } from '#lib/core/path-bytes.ts';
-	import { parseSide, type Side } from '#lib/core/side.tiny.ts';
-	import { parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
+	import type { EscapedPath } from '#lib/core/path-bytes.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
+	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import FileOpener from '#lib/ui/viewer/FileOpener.svelte';
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
-	import type { ChangesSinceView, FileMatch } from '#lib/api/schemas.ts';
-	import { ReaderSearchSchema, type ReaderSearch } from '#lib/api/schemas.ts';
+	import type { ChangesSinceView } from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
-	import {
-		parseRevisionNumber,
-		previousRevisionNumber,
-		type RevisionNumber
-	} from '#lib/core/revision-number.tiny.ts';
+	import { previousRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { ChangeChecks, type Shown } from '#lib/ui/change-checks.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
+	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
@@ -70,7 +66,7 @@
 	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
-	import { DELVE_TITLE, NOTICE_WORDS, OPEN_FILE, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
+	import { DELVE_TITLE, NOTICE_WORDS, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
 	import { focusNow, heldFocus } from '#lib/ui/viewer/regroup-focus.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
@@ -241,7 +237,7 @@
 
 	/** Shows the version the page now has and moves focus to what the update did. */
 	async function showNewVersion(): Promise<void> {
-		if (readerUrl.searchParams.has('version')) {
+		if (files.address.searchParams.has('version')) {
 			await goto(resolve('/diffs/[id]', { id: data.id }), {
 				replace: true,
 				reset: false,
@@ -1213,24 +1209,6 @@
 		await shown.readMarkdown(path);
 		if (viewer !== shown || !stillWanted() || !mayDraw()) return;
 		await prefs.setMarkdownView('source');
-	}
-
-	/** Opens a file a rendered Markdown file links to in the file reader, as Open file does. */
-	async function openLinkedFile(
-		path: EscapedPath,
-		side: Side,
-		line: LineNumber | undefined
-	): Promise<void> {
-		if (viewer === undefined) return;
-		fileJump = undefined;
-		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-		const query = fileQuery(path, side, viewer.version);
-		if (line !== undefined) query.set('line', String(line));
-		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
-			shallow: true,
-			state: { fileOpenedFromDelve: true },
-			persistState: true
-		});
 	}
 
 	const layout = $derived<Layout>(wide ? prefs.settings.layout : 'unified');
@@ -2529,32 +2507,34 @@
 		await showMatch(shown, moved);
 	}
 
-	let fileOpener = $state(false);
+	/** Searches the diff or the whole repository, for what is in the box, and puts back what moving to matches did. */
+	async function chooseSearchScope(scope: SearchScope): Promise<void> {
+		if (viewer === undefined) return;
+		await viewer.search.choose(scope);
+		if (scope === 'repository') await putReaderBack();
+	}
+
+	/** The file opener and the file reader (`file-reading.svelte.ts`). */
+	const files = new FileReading({
+		viewer: () => viewer,
+		id: () => data.id,
+		requestedVersion: () => data.requestedVersion,
+		url: () => shownPage.url,
+		shallowUrl: () => shownPage.shallow?.url,
+		pageState: () => shownPage.state,
+		hideWhiteSpace: () => prefs.settings.hideWhiteSpace,
+		goToPart,
+		sourceForLines,
+		stopRestoring: () => viewportRestore?.stop(),
+		lineTarget: () => bookmarkTarget,
+		setLineTarget: (target) => {
+			bookmarkTarget = target;
+		},
+		scrollToTop
+	});
 	/** The panel that opens another Delve, which the layout draws. */
 	const switcher = delveSwitcher();
 	const daemon = daemonWatch();
-	let fileFocus: HTMLElement | undefined;
-	const readerUrl = $derived(shownPage.shallow?.url ?? shownPage.url);
-	const readerPath = $derived(parseEscapedPath(readerUrl.searchParams.get('file') ?? ''));
-	const readerSide = $derived(parseSide(readerUrl.searchParams.get('side') ?? 'new'));
-	const readerVersion = $derived(
-		parseRevisionNumber(Number(readerUrl.searchParams.get('version') ?? viewer?.version))
-	);
-	const fileReaderOpen = $derived(readerPath.ok && readerSide.ok && readerVersion.ok);
-	/** The line the reader opens at, when a search of the repository chose one. */
-	const readerLine = $derived.by(() => {
-		const line = parseLineNumber(Number(readerUrl.searchParams.get('line') ?? ''));
-		return line.ok ? line.value : undefined;
-	});
-	/** What that search looked for, which the reader marks in its lines. */
-	const readerSearch = $derived.by(() => {
-		const read = ReaderSearchSchema.safeParse({
-			search: readerUrl.searchParams.get('search'),
-			matchCase: readerUrl.searchParams.get('matchCase') ?? 'false'
-		});
-		return read.success ? read.data : undefined;
-	});
-
 	/**
 	 * Whether a dialog is open over the diff: the shortcuts, the file opener or
 	 * reader, the switcher, or one that asks first, such as before deleting a comment.
@@ -2564,8 +2544,8 @@
 			helpOpen ||
 			detailsOpen ||
 			tailnet.dialogOpen ||
-			fileOpener ||
-			fileReaderOpen ||
+			files.openerOpen ||
+			files.readerOpen ||
 			switcher.open ||
 			sectionsOpen ||
 			document.querySelector('dialog[open]') !== null
@@ -2586,232 +2566,9 @@
 	$effect(() => {
 		if (dialogOpen()) dropMarks();
 	});
-	interface FileJump {
-		readonly id: ReportId;
-		readonly version: RevisionNumber;
-		readonly path: EscapedPath;
-		readonly side: Side;
-		readonly line: LineNumber | undefined;
-	}
-	let fileJump: FileJump | undefined;
-	let hadFileReader = false;
-
-	function openFileMenu(): void {
-		fileJump = undefined;
-		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-		fileOpener = true;
-	}
-
-	function focusAfterFile(): void {
-		const from = fileFocus;
-		fileFocus = undefined;
-		(from?.isConnected === true ? from : document.getElementById(OPEN_FILE))?.focus({
-			preventScroll: true
-		});
-	}
-
-	async function cancelFileMenu(): Promise<void> {
-		fileOpener = false;
-		await tick();
-		focusAfterFile();
-	}
-
-	function fileQuery(path: EscapedPath, side: Side, version: RevisionNumber): URLSearchParams {
-		const query = new URL(readerUrl.href).searchParams;
-		query.set('file', path);
-		query.set('side', side);
-		query.set('version', String(version));
-		forgetSearchResult(query);
-		return query;
-	}
-
-	/** Takes out of a reader's address the line a search of the repository chose, and what it looked for. */
-	function forgetSearchResult(query: URLSearchParams): void {
-		query.delete('line');
-		query.delete('search');
-		query.delete('matchCase');
-	}
-
-	/** Opens a matching line of a search of the repository in the reader, as Open file does. */
-	async function openSearchResult(
-		path: EscapedPath,
-		side: Side,
-		line: LineNumber,
-		searched: ReaderSearch
-	): Promise<void> {
-		if (viewer === undefined) return;
-		fileJump = undefined;
-		fileFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-		const query = fileQuery(path, side, viewer.version);
-		query.set('line', String(line));
-		query.set('search', searched.search);
-		query.set('matchCase', String(searched.matchCase));
-		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
-			shallow: true,
-			state: { fileOpenedFromDelve: true },
-			persistState: true
-		});
-	}
-
-	/** Searches the diff or the whole repository, for what is in the box, and puts back what moving to matches did. */
-	async function chooseSearchScope(scope: SearchScope): Promise<void> {
-		if (viewer === undefined) return;
-		await viewer.search.choose(scope);
-		if (scope === 'repository') await putReaderBack();
-	}
-
-	async function pickFile(file: FileMatch): Promise<void> {
-		if (viewer === undefined) return;
-		fileOpener = false;
-		const query = fileQuery(file.path, file.side, viewer.version);
-		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
-			shallow: true,
-			state: { fileOpenedFromDelve: true },
-			persistState: true
-		});
-	}
-
-	async function switchFile(path: EscapedPath, side: Side): Promise<void> {
-		if (!readerVersion.ok) return;
-		const query = fileQuery(path, side, readerVersion.value);
-		await goto(resolve(`/diffs/[id]?${query}`, { id: data.id }), {
-			shallow: true,
-			replace: true,
-			state: shownPage.state,
-			persistState: true
-		});
-	}
-
-	function addressWithoutFile(): URLSearchParams {
-		const query = new URL(readerUrl.href).searchParams;
-		query.delete('file');
-		query.delete('side');
-		forgetSearchResult(query);
-		return query;
-	}
-
-	async function closeFile(): Promise<void> {
-		if (shownPage.state.fileOpenedFromDelve === true) {
-			history.back();
-		} else {
-			const query = addressWithoutFile();
-			await goto(
-				resolve(query.size === 0 ? '/diffs/[id]' : `/diffs/[id]?${query}`, { id: data.id }),
-				{
-					shallow: true,
-					replace: true
-				}
-			);
-		}
-	}
-
-	async function jumpFromFile(path: EscapedPath, side: Side, line?: LineNumber): Promise<void> {
-		if (!readerVersion.ok || viewer === undefined || fileJump !== undefined) return;
-		const version = readerVersion.value;
-		fileJump = { id: viewer.id, version, path, side, line };
-		if (
-			version === viewer.version &&
-			data.requestedVersion === null &&
-			!shownPage.url.searchParams.has('file')
-		) {
-			await closeFile();
-			return;
-		}
-
-		// Forward can restore the pinned page that opened the reader, even
-		// after the preceding history entry was replaced with the latest Delve.
-		// Navigate to the pinned diff so it still shows this version on reload.
-		const query = addressWithoutFile();
-		query.set('version', String(version));
-		await goto(resolve(`/diffs/[id]?${query}`, { id: viewer.id }), { reset: false });
-	}
-
 	$effect(() => {
-		const open = fileReaderOpen;
-		if (open && !hadFileReader) fileJump = undefined;
-		if (!open && hadFileReader) {
-			const jump = fileJump;
-			void tick().then(async () => {
-				const address = new URL(window.location.href);
-				const stillHere = (): boolean => !fileOpener && window.location.href === address.href;
-				if (address.searchParams.has('file') || !stillHere()) return;
-				if (jump === undefined) {
-					// A shallow Back can reuse data from the reader's original page
-					// even when that earlier history entry now asks for another version.
-					if (data.requestedVersion !== address.searchParams.get('version')) {
-						await invalidate('app:diff', true);
-						if (!stillHere()) return;
-					}
-					focusAfterFile();
-				} else if (fileJump === jump) {
-					try {
-						await showFileChange(jump);
-					} finally {
-						if (fileJump === jump) fileJump = undefined;
-					}
-				}
-			});
-		}
-		hadFileReader = open;
+		files.watch();
 	});
-
-	async function showFileChange(jump: FileJump): Promise<void> {
-		const shown = viewer;
-		if (shown?.id !== jump.id || shown.version !== jump.version) return;
-		const stillGoing = (): boolean =>
-			fileJump === jump &&
-			viewer === shown &&
-			!fileReaderOpen &&
-			!new URLSearchParams(window.location.search).has('file');
-		if (!stillGoing()) return;
-		const parts = shown.parts.filter(({ part }) => part.path === jump.path);
-		const fallback = parts[0];
-		if (fallback === undefined) {
-			focusAfterFile();
-			return;
-		}
-		if (jump.line === undefined) {
-			await goToPart(fallback.index, true, { stillGoing });
-			return;
-		}
-
-		const line: BookmarkLine = { side: jump.side, line: jump.line };
-		await sourceForLines(jump.path, stillGoing);
-		if (!stillGoing()) return;
-		for (const part of parts) {
-			await shown.load(part.index);
-			if (!stillGoing()) return;
-			const destination = bookmarkDestination(part, line);
-			if (destination?.priority !== 3 || destination.block.kind !== 'hunk') continue;
-			const block = destination.block;
-			viewportRestore?.stop();
-			part.showLarge = true;
-			part.measuring = true;
-			if (prefs.settings.hideWhiteSpace) block.showWhiteSpace = true;
-			const target = { part, line };
-			try {
-				await goToPart(part.index, true, { stillGoing });
-				if (!stillGoing()) return;
-				bookmarkTarget = target;
-				await tick();
-				await tick();
-				if (!stillGoing()) return;
-				const element = document.getElementById(`part-${part.index}`);
-				const row = element === null ? null : bookmarkedRow(element, line);
-				if (row !== null) {
-					row.tabIndex = -1;
-					row.focus({ preventScroll: true });
-					scrollToTop(row);
-				}
-			} finally {
-				if (bookmarkTarget === target) bookmarkTarget = undefined;
-				part.measuring = false;
-			}
-			return;
-		}
-		await goToPart(fallback.index, true, { stillGoing });
-	}
-
 	/** A key press as the shortcuts read it. */
 	function keyPress(event: KeyboardEvent): KeyPress {
 		const target = event.target instanceof HTMLElement ? event.target : null;
@@ -2925,7 +2682,7 @@
 			'return-to-bookmark': () => void returnToBookmark(),
 			search: () => void openSearch(),
 			'open-file': () => {
-				openFileMenu();
+				files.openOpener();
 			},
 			'other-delves': () => {
 				switcher.open = true;
@@ -3805,7 +3562,7 @@
 			switcher.open = true;
 		}}
 		onsearch={openSearch}
-		onopenfile={openFileMenu}
+		onopenfile={files.openOpener}
 		{fold}
 		held={switcher.open}
 		bind:height={barHeight}
@@ -3859,7 +3616,7 @@
 				{bookmark}
 				history={data.canReview && (summary.version > 1 || viewer.latestReview !== null)}
 				{build}
-				onopenfile={openFileMenu}
+				onopenfile={files.openOpener}
 				onbookmark={markReadingPlace}
 				onreturn={returnToBookmark}
 				ondetails={() => (detailsOpen = true)}
@@ -3989,7 +3746,7 @@
 					onclose={closeSearch}
 					onoption={prefs.setSearchOption}
 					onscope={chooseSearchScope}
-					onresult={openSearchResult}
+					onresult={files.openSearchResult}
 				/>
 			{/if}
 			{#if reviewTurnedOn}
@@ -4148,7 +3905,7 @@
 											void goToBlockThing(thing);
 										}}
 										onopenfile={(path: EscapedPath, side: Side, line: LineNumber | undefined) => {
-											void openLinkedFile(path, side, line);
+											void files.openLinkedFile(path, side, line);
 										}}
 										ontop={scrollToTop}
 									/>
@@ -4213,27 +3970,27 @@
 	</div>
 	<div class="visually-hidden" aria-live="polite">{viewer.announcement}</div>
 	<div class="visually-hidden" aria-live="polite">{commentsFor(viewer.id).said}</div>
-	{#if fileOpener}
+	{#if files.openerOpen}
 		<FileOpener
 			id={viewer.id}
 			version={viewer.version}
-			onpick={pickFile}
-			onclose={cancelFileMenu}
+			onpick={files.pick}
+			onclose={files.cancelOpener}
 		/>
 	{/if}
-	{#if readerPath.ok && readerSide.ok && readerVersion.ok}
-		{#key `${viewer.id}:${readerVersion.value}:${readerSide.value}:${readerPath.value}:${String(readerLine)}`}
+	{#if files.path.ok && files.side.ok && files.version.ok}
+		{#key `${viewer.id}:${files.version.value}:${files.side.value}:${files.path.value}:${String(files.line)}`}
 			<FileReader
 				id={viewer.id}
-				version={readerVersion.value}
-				path={readerPath.value}
-				side={readerSide.value}
-				line={readerLine}
-				search={readerSearch}
+				version={files.version.value}
+				path={files.path.value}
+				side={files.side.value}
+				line={files.line}
+				search={files.search}
 				colour={prefs.settings.colours}
-				onclose={closeFile}
-				onswitch={switchFile}
-				onjump={jumpFromFile}
+				onclose={files.close}
+				onswitch={files.switchFile}
+				onjump={files.jumpFromFile}
 			/>
 		{/key}
 	{/if}
