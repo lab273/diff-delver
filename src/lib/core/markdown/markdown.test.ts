@@ -383,6 +383,36 @@ describe('the rich diff', () => {
 		expect(drawn.map((d) => [d.side, d.mark, d.replaces?.first])).toEqual([['new', 'added', 1]]);
 	});
 
+	it('pairs two paragraphs joined with the first and has it stand for the second', () => {
+		const drawn = richDiff(
+			side(['Tea is hot.', 'Gone one.', '', 'Gone two.', 'Cake is sweet.'], [2, 3, 4]),
+			side(['Tea is hot.', 'Cake is sweet.'], [])
+		);
+		expect(
+			drawn.map((d) => [d.side, d.mark, d.replaces?.first, d.joined?.map((b) => b.first)])
+		).toEqual([['new', 'lines-removed', 1, [4]]]);
+	});
+
+	it('pairs two lists joined with the first and has it stand for the other', () => {
+		// The paragraph between them is removed whole, and the list gained an item.
+		const lists = richDiff(
+			side(['- tea', '- gone', '', 'Text.', '', '- cake', '- gone too'], [2, 3, 4, 5, 7]),
+			side(['- tea', '- cake', '- new'], [3])
+		);
+		expect(
+			lists.map((d) => [
+				d.side,
+				d.block.first,
+				d.mark,
+				d.replaces?.first,
+				d.joined?.map((b) => b.first)
+			])
+		).toEqual([
+			['new', 1, 'added', 1, [6]],
+			['old', 4, 'removed', undefined, undefined]
+		]);
+	});
+
 	it('places a block removed from the top, and one from the end', () => {
 		const drawn = richDiff(
 			side(['Top.', '', 'Middle.', '', 'End.'], [1, 2, 4, 5]),

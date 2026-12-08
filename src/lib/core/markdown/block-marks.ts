@@ -6,7 +6,8 @@
  *
  * A block added that took a removed block's place, and was drawn with its
  * words marked, also stands for the block removed, so what is on that
- * block's lines, on the side before, is on it too.
+ * block's lines, on the side before, is on it too, as does a block that
+ * blocks before which lost lines go on in, for each of them.
  */
 import type { Side } from '../side.tiny.ts';
 import { inWords } from '../review/overall-review.ts';
@@ -25,11 +26,11 @@ export interface OnLines {
 	readonly last: number;
 }
 
-/** A block as drawn, with the block removed it stands for, if any. */
+/** A block as drawn, with the blocks before, not drawn themselves, it stands for, if any. */
 export interface DrawnBlock {
 	readonly side: Side;
 	readonly block: MarkdownBlock;
-	readonly standsFor?: MarkdownBlock | undefined;
+	readonly standsFor?: readonly MarkdownBlock[] | undefined;
 }
 
 function within(block: MarkdownBlock, thing: OnLines): boolean {
@@ -39,7 +40,7 @@ function within(block: MarkdownBlock, thing: OnLines): boolean {
 /** Whether something is on lines of a block as drawn. */
 export function isOnBlock(drawn: DrawnBlock, thing: OnLines): boolean {
 	if (thing.side === drawn.side && within(drawn.block, thing)) return true;
-	return thing.side === 'old' && drawn.standsFor !== undefined && within(drawn.standsFor, thing);
+	return thing.side === 'old' && (drawn.standsFor ?? []).some((block) => within(block, thing));
 }
 
 /** The things on lines of a block as drawn, in the order of the kinds and then of their lines. */

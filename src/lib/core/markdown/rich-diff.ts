@@ -16,11 +16,16 @@
  * the blocks added after the same line, it takes the next of its kind, or
  * one a little further on that shares clearly more of its words. A block
  * that lost some lines, such as a list with one item reworded, is paired
- * with what it was too, so what is on the lines it lost is on it.
+ * with what it was too, so what is on the lines it lost is on it. When
+ * several blocks that each lost some lines go on in one block, as two
+ * paragraphs joined, or two lists, it is paired with the first and stands
+ * for the others too (`joined`): each is drawn as it, never on its own.
  *
  * Blank lines change nothing a reader sees, so they mark no block: a block
- * is removed when every line of it with something on it was deleted, and a
- * block is marked added when a line with something on it was added.
+ * is removed when every line of it with something on it was deleted, or
+ * when none of its lines left falls in a block after, as a line kept that
+ * is a link definition after the change; and a block is marked added when
+ * a line with something on it was added.
  */
 import type { Side } from '../side.tiny.ts';
 import type { MarkdownBlock } from './blocks.ts';
@@ -51,6 +56,16 @@ export interface RichBlock {
 	 * drawn as this one, of the same kind when this one also gained lines.
 	 */
 	readonly replaces?: MarkdownBlock;
+	/**
+	 * For a block after, the blocks before that lost lines and whose lines
+	 * left go on in it, as when two paragraphs are joined, in order, but the
+	 * one in `replaces`: all of them when none is of its kind and it gained
+	 * lines, and then there is no such `replaces`. None is drawn on its own,
+	 * so it stands for them all. Its words are never marked while there are
+	 * any, compared with none of them nor with `replaces`, so a block removed
+	 * whole that it took the place of is drawn on its own beside it.
+	 */
+	readonly joined?: readonly MarkdownBlock[];
 	/** For a block removed, the block added that took its place. */
 	readonly becomes?: MarkdownBlock;
 }
@@ -125,29 +140,46 @@ export function richDiff(
 	const marks: BlockMark[] = after.blocks.map((block) =>
 		written(after, block).some((line) => after.changed(line)) ? 'added' : 'none'
 	);
-	/** Each block after that is a block before that lost lines, with that block. */
-	const changedFrom = new Map<MarkdownBlock, MarkdownBlock>();
+	/** For each block after, by its index, the blocks before that lost lines and go on in it, in order. */
+	const lostInto = new Map<number, MarkdownBlock[]>();
 	/** Each removed block, by the line after the change it follows (0 for the top). */
 	const removed: { readonly after: number; readonly block: MarkdownBlock }[] = [];
 	for (const block of before.blocks) {
 		const lines = written(before, block);
 		const deleted = lines.filter((line) => before.changed(line));
 		if (deleted.length === 0) continue;
-		if (deleted.length === lines.length) {
+		// Some of its lines are left: the block after that holds the first of them that is in one is
+		// what it became. With none in a block after, it is drawn as removed.
+		let at: number | undefined;
+		for (const line of lines) {
+			if (before.changed(line)) continue;
+			at = blockAt(after.blocks, pairedLine(countBelow(oldKept, line) + 1));
+			if (at !== undefined) break;
+		}
+		if (at === undefined) {
 			removed.push({ after: pairedLine(countBelow(oldKept, block.first)), block });
 			continue;
 		}
-		// Some of its lines are left: the block after that holds the first of them is what it became.
-		const kept = lines.find((line) => !before.changed(line));
-		if (kept === undefined) continue;
-		const at = blockAt(after.blocks, pairedLine(countBelow(oldKept, kept) + 1));
-		if (at === undefined) continue;
 		if (marks[at] === 'none') marks[at] = 'lines-removed';
+		const into = lostInto.get(at);
+		if (into === undefined) lostInto.set(at, [block]);
+		else into.push(block);
+	}
+	/** Each block after that is a block before that lost lines, with that block. */
+	const changedFrom = new Map<MarkdownBlock, MarkdownBlock>();
+	/** Each block after with the other blocks before that lost lines and go on in it. */
+	const joined = new Map<MarkdownBlock, readonly MarkdownBlock[]>();
+	for (const [at, blocks] of lostInto) {
 		const became = after.blocks[at];
+		if (became === undefined) continue;
 		// It is drawn as the block it became: one that only lost lines, or, as a list with an item
 		// reworded, one of its kind that also gained some, whose words can be marked.
-		if (became !== undefined && (marks[at] === 'lines-removed' || kindOf(became) === kindOf(block)))
-			if (!changedFrom.has(became)) changedFrom.set(became, block);
+		const was = blocks.find(
+			(block) => marks[at] === 'lines-removed' || kindOf(became) === kindOf(block)
+		);
+		if (was !== undefined) changedFrom.set(became, was);
+		const others = blocks.filter((block) => block !== was);
+		if (others.length > 0) joined.set(became, others);
 	}
 
 	// A block that is a block before that lost lines stands for that one; no block removed takes it.
@@ -163,11 +195,13 @@ export function richDiff(
 			next += 1;
 		}
 		const replacing = replacedBy.get(block);
+		const others = joined.get(block);
 		drawn.push({
 			side: 'new',
 			block,
 			mark: marks[at] ?? 'none',
-			...(replacing === undefined ? {} : { replaces: replacing })
+			...(replacing === undefined ? {} : { replaces: replacing }),
+			...(others === undefined ? {} : { joined: others })
 		});
 	});
 	for (const gone of removed.slice(next))

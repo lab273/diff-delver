@@ -122,7 +122,7 @@ describe('what is on a block', () => {
 			'note'
 		]);
 		expect(
-			thingsOnBlock({ side: 'new', block: block(3, 5), standsFor: block(2, 2) }, things).map(
+			thingsOnBlock({ side: 'new', block: block(3, 5), standsFor: [block(2, 2)] }, things).map(
 				(t) => t.kind
 			)
 		).toEqual(['comment', 'flag', 'note']);
@@ -134,10 +134,29 @@ describe('what is on a block', () => {
 		const lost: OnLines[] = [{ kind: 'thread', side: 'old', first: 2, last: 2 }];
 		expect(thingsOnBlock({ side: 'new', block: block(1, 2) }, lost)).toEqual([]);
 		expect(
-			thingsOnBlock({ side: 'new', block: block(1, 2), standsFor: block(1, 3) }, lost).map(
+			thingsOnBlock({ side: 'new', block: block(1, 2), standsFor: [block(1, 3)] }, lost).map(
 				(t) => t.kind
 			)
 		).toEqual(['thread']);
+	});
+
+	it('finds what was on the lines of every block before it stands for', () => {
+		// Two paragraphs joined: lines 1 to 2 and 4 to 5 before, each losing a line, now lines 1 to 2.
+		const lost: OnLines[] = [
+			{ kind: 'flag', side: 'old', first: 2, last: 2 },
+			{ kind: 'note', side: 'old', first: 4, last: 4 }
+		];
+		expect(
+			thingsOnBlock(
+				{ side: 'new', block: block(1, 2), standsFor: [block(1, 2), block(4, 5)] },
+				lost
+			).map((t) => t.kind)
+		).toEqual(['flag', 'note']);
+		expect(
+			thingsOnBlock({ side: 'new', block: block(1, 2), standsFor: [block(1, 2)] }, lost).map(
+				(t) => t.kind
+			)
+		).toEqual(['flag']);
 	});
 
 	it('says what is there', () => {

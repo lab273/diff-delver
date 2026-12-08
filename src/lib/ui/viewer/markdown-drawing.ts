@@ -11,7 +11,10 @@
  *
  * A block added stands for the block removed it was paired with whenever
  * that block is not drawn on its own, words marked or not, so what is on
- * the lines it lost is on its marker.
+ * the lines it lost is on its marker, and for every other block before
+ * that lost lines and goes on in it (`RichBlock.joined`). Its words are not
+ * marked then: they come from several blocks, and compared with one of them
+ * the others' words would read as added.
  *
  * Footnotes are gathered at the end, under Footnotes, as GitHub draws them:
  * those of the side after the change in the order they are numbered, those
@@ -29,8 +32,8 @@ import type { RenderContext, WordChange, markdownRenderer } from './markdown-ren
 export interface DrawnItem {
 	readonly item: RichBlock;
 	readonly html: string;
-	/** The block removed whose lines it also stands for, when that is not drawn itself. */
-	readonly standsFor: MarkdownBlock | undefined;
+	/** The blocks before whose lines it also stands for, those not drawn themselves, if any. */
+	readonly standsFor: readonly MarkdownBlock[] | undefined;
 	/** Whether it is the first footnote, which Footnotes is drawn above. */
 	readonly firstFootnote: boolean;
 }
@@ -88,6 +91,7 @@ export function drawnBlocks(
 	for (const item of items) {
 		const was = item.replaces;
 		if (item.side !== 'new' || item.mark !== 'added' || was === undefined) continue;
+		if (item.joined !== undefined) continue;
 		if (item.block.tokens[0]?.type === 'code') continue;
 		const removed = contextOf({ side: 'old', block: was, mark: 'removed' });
 		const added = contextOf(item);
@@ -114,8 +118,11 @@ export function drawnBlocks(
 		if (item.side === 'old' && !drawnOld.has(item.block)) continue;
 		const firstFootnote = index >= footnotesFrom && !footnotesDrawn;
 		if (firstFootnote) footnotesDrawn = true;
-		const standsFor =
-			item.replaces !== undefined && !drawnOld.has(item.replaces) ? item.replaces : undefined;
+		const standing = [
+			...(item.replaces !== undefined && !drawnOld.has(item.replaces) ? [item.replaces] : []),
+			...(item.joined ?? [])
+		];
+		const standsFor = standing.length === 0 ? undefined : standing;
 		const context = contextOf(item);
 		let html: string | undefined;
 		const words = worded.get(item.block);
