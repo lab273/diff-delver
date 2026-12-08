@@ -10,6 +10,14 @@ import { keptView } from '#lib/ui/viewer/page-view.ts';
 import { pageNow } from '#lib/ui/viewer/said.ts';
 import type { PageLoad } from './$types';
 
+/**
+ * A Delve's page: its frame and the person's settings. The address may pin
+ * a version (`?version=N`), show the Delve as it stood when a review was
+ * finished, read-only (`?review=N`), or show only the changes since a review
+ * or a version (`?since=review-1`, `?since=version-2`, DESIGN 6.5), which a
+ * reload keeps; an address that cannot be compared is answered with the whole
+ * diff and why.
+ */
 export const load: PageLoad = async ({ fetch, params, depends, url }) => {
 	depends('app:diff');
 	const id = parseReportId(params.id);

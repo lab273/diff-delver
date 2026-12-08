@@ -1,3 +1,15 @@
+<!--
+	What every page has: on every page but a Delve's, the header
+	(`AppHeader.svelte`) and what says the daemon was replaced; on a Delve's
+	page, which draws its own bar and main part, the panel that opens another
+	Delve (`DelveSwitcherPanel.svelte`), with each Delve given a page of its
+	own, so nothing of one Delve's page is carried to the next; and, drawn once
+	for every page, the dialogs Open on another device and the newer release.
+	The watches it makes (the daemon, the tailnet, the newer release and the
+	Delve switcher) are handed down as context. Every page is sent with a
+	Content-Security-Policy (`csp` in `vite.config.ts`): nothing loads from
+	outside the daemon and only its own scripts run.
+-->
 <script lang="ts">
 	// The bundled fonts, served with the app: no network requests at run time.
 	// Regular and semibold, upright and italic, for text and for code: with
