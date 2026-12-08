@@ -1,3 +1,8 @@
+/**
+ * Whether a request's browser may write the person's drafts (`canReview`),
+ * and what a browser that may not is told. On the tailnet every browser may
+ * (`tailnetContextOf` in `#lib/server/daemon/tailnet-listener.ts`).
+ */
 import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import type { DaemonContext } from '#lib/server/daemon/context.ts';
 import { failure } from './present.ts';

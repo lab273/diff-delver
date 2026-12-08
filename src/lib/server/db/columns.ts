@@ -47,7 +47,7 @@ export function nullable<T>(schema: z.ZodType<T>): z.ZodType<T | undefined> {
 /** A moment, stored as whole milliseconds since 1970 UTC. */
 export const timestamp: z.ZodType<Timestamp> = whole(parseTimestamp);
 
-/** A path inside a tree, stored as a BLOB of git's exact bytes. */
+/** A path inside a tree, stored as a BLOB of git's exact bytes, since a TEXT column would merge paths that are not UTF-8. */
 export const repoPath: z.ZodType<RepoPath> = parsed(z.instanceof(Uint8Array), repoPathFromBytes);
 
 /** The row parsed with the table's schema, or `StoredRowInvalid` naming the table. */
