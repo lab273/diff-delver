@@ -14,12 +14,6 @@
 
 export type { ViewName } from './schemas/fields.ts';
 export {
-	DiffSizeSchema,
-	BinaryFilesSchema,
-	DiffSummarySchema,
-	UpdateViewSchema,
-	CandidateSchema,
-	NextSourceSchema,
 	DiffListSchema,
 	StorageSchema,
 	StartRequestSchema,
@@ -46,14 +40,7 @@ export type {
 } from './schemas/delves.ts';
 export { GroupKeySchema, OrderStepSchema } from './schemas/places.ts';
 export type { GroupKeyView, PlaceView } from './schemas/places.ts';
-export {
-	AgentNoteSchema,
-	AgentRequestSchema,
-	EarlierThreadSchema,
-	DiffPageSchema,
-	DiffRefreshSchema,
-	PageQuerySchema
-} from './schemas/frame.ts';
+export { DiffPageSchema, DiffRefreshSchema, PageQuerySchema } from './schemas/frame.ts';
 export type {
 	TallyView,
 	PartView,
@@ -62,8 +49,7 @@ export type {
 	AgentRequestView,
 	EarlierThreadView,
 	DiffPage,
-	DiffPageGroup,
-	PageQuery
+	DiffPageGroup
 } from './schemas/frame.ts';
 export {
 	PartQuerySchema,
@@ -115,7 +101,6 @@ export type {
 	ColoursQuery,
 	SideColoursView,
 	ColoursView,
-	FenceColoursView,
 	MarkdownColoursView
 } from './schemas/colours.ts';
 export {
@@ -125,7 +110,6 @@ export {
 	SummaryReadRequestSchema,
 	SummaryReadSchema,
 	MarkedSchema,
-	AssignRequestSchema,
 	StateChangeSchema,
 	DeletedSchema
 } from './schemas/changes.ts';
@@ -136,7 +120,6 @@ export type {
 	SummaryReadRequest,
 	SummaryRead,
 	Marked,
-	AssignHttpRequest,
 	StateChange,
 	DeletedResponse
 } from './schemas/changes.ts';
@@ -155,13 +138,11 @@ export {
 export type {
 	DaemonInfo,
 	EntryCodeResponse,
-	ReviewWindowRequest,
 	ReviewWindow,
 	StopRequest,
 	Stopping,
 	NewerReleaseView,
 	TailnetStateView,
-	TailnetChangeRequest,
 	TailnetChangeView
 } from './schemas/daemon.ts';
 export {
@@ -188,8 +169,7 @@ export type {
 	RemoteCheckRequest,
 	RemoteCheckView,
 	PullRequestsRequest,
-	PullRequestsView,
-	PullRequestView
+	PullRequestsView
 } from './schemas/choose.ts';
 export { ApiErrorBodySchema } from './schemas/api-error.ts';
 export type { ApiErrorBody } from './schemas/api-error.ts';
@@ -233,7 +213,6 @@ export {
 	ReviewPreviewQuerySchema,
 	ReviewPreviewSchema,
 	FinishReviewSchema,
-	FinishedReviewSchema,
 	JustFinishedSchema,
 	FinishedReviewsSchema
 } from './schemas/finishing.ts';
@@ -265,6 +244,5 @@ export type {
 	ChangesSinceView,
 	SinceLineView,
 	SinceFileLines,
-	SincePartQuery,
 	SincePartLines
 } from './schemas/since.ts';

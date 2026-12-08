@@ -105,23 +105,6 @@ export const MarkedSchema = z.object({
 });
 export type Marked = z.output<typeof MarkedSchema>;
 
-/** POST /api/diffs/:id/assign: the agent's `assign` items, on the version it read. */
-export const AssignRequestSchema = z.object({
-	version,
-	items: z.array(
-		z.object({
-			file: z.string().optional(),
-			glob: z.string().optional(),
-			hunks: z.array(z.string()).optional(),
-			lines: z.string().optional(),
-			section: z.string().optional(),
-			reason: z.string().optional(),
-			role: z.string().optional()
-		})
-	)
-});
-export type AssignHttpRequest = z.input<typeof AssignRequestSchema>;
-
 /** POST /api/diffs/:id/close and /reopen. */
 export const StateChangeSchema = z.object({ diff: DiffSummarySchema });
 export type StateChange = z.output<typeof StateChangeSchema>;
