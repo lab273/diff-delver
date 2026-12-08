@@ -15,13 +15,7 @@
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
 	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type {
-		ChangeCheckResponse,
-		DiffPage,
-		DraftCommentView,
-		EarlierThreadView,
-		NextSourceOffer
-	} from '#lib/api/schemas.ts';
+	import type { ChangeCheckResponse, DiffPage, NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -37,10 +31,10 @@
 	import { pageClient } from '#lib/ui/client.ts';
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
+	import { GoTo, linesHome } from '#lib/ui/viewer/go-to.svelte.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
-	import { drawnSide, sideBySideRows } from '#lib/core/viewer/side-by-side.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
 	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
@@ -70,7 +64,7 @@
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
 	import { focusNow, heldFocus } from '#lib/ui/viewer/regroup-focus.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
-	import { Comments, Writing, type CommentPlace } from '#lib/ui/viewer/comments.svelte.ts';
+	import { Comments } from '#lib/ui/viewer/comments.svelte.ts';
 	import { keptComments } from '#lib/ui/viewer/kept-comments.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import AgentMarkdown from '#lib/ui/viewer/AgentMarkdown.svelte';
@@ -86,9 +80,6 @@
 		bookmarkDestination,
 		bookmarkedRow,
 		lineInView,
-		markedLine,
-		readingLines,
-		rowInView,
 		parsePlaceLeft,
 		readBookmark,
 		saveBookmark,
@@ -1163,55 +1154,25 @@
 			query.removeEventListener('change', changed);
 		};
 	});
-	/**
-	 * From a rendered block to its source (DESIGN 8.4): every Markdown file
-	 * drawn as its source, and the keyboard on the number of the block's first
-	 * line, where it is commented on as any line is.
-	 */
-	async function showSource(at: PartIndex, side: Side, line: LineNumber): Promise<void> {
-		const shown = viewer;
-		const part = shown?.parts[at];
-		if (shown === undefined || part === undefined) return;
-		await prefs.setMarkdownView('source');
-		await goToLine(
-			part.part.path,
-			{ side, line },
-			(text) => {
-				shown.announcement = text;
-			},
-			(element) => {
-				element
-					.querySelector<HTMLElement>(
-						`button.pick-line[data-reading-line="${side}:${String(line)}"]`
-					)
-					?.focus({ preventScroll: true });
-			}
-		);
-	}
-
-	/**
-	 * Before the page goes to lines of a file that is drawn rendered, which has
-	 * no lines to go to, every Markdown file is drawn as its source, as from a
-	 * block's number: a comment, a flag, a thread, a match, a bookmark or a
-	 * jump from the file reader is then found at its lines (DESIGN 8.4). The
-	 * caller's `stillWanted` says whether its move is still the one wanted once
-	 * the file's sides are read, so a move given up meanwhile changes nothing.
-	 */
-	async function sourceForLines(path: EscapedPath, stillWanted: () => boolean): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		// Read again after the wait, in which the person or another page may have changed them.
-		const mayDraw = (): boolean =>
-			prefs.markdownView === 'rendered' &&
-			shown.parts.some((p) => p.part.path === path && shown.mayDrawMarkdown(p));
-		if (!mayDraw()) return;
-		// Whether it is drawn rendered is known once its sides are read: one too large is its source.
-		await shown.readMarkdown(path);
-		if (viewer !== shown || !stillWanted() || !mayDraw()) return;
-		await prefs.setMarkdownView('source');
-	}
-
 	const layout = $derived<Layout>(wide ? prefs.settings.layout : 'unified');
+	/** Going to comments, flags, threads and what else is said on lines (`go-to.svelte.ts`). */
+	const toLines = new GoTo({
+		viewer: () => viewer,
+		comments: commentsFor,
+		noComments,
+		settings: prefs,
+		byFile: () => byFile,
+		layout: () => layout,
+		stickyTop: () => stickyTop,
+		currentPart,
+		goToPart,
+		stopRestoring: () => viewportRestore?.stop(),
+		lineTarget: () => bookmarkTarget,
+		setLineTarget: (target) => {
+			bookmarkTarget = target;
+		},
+		scrollToTop
+	});
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
 		if (viewer !== undefined) viewer.layout = layout;
@@ -1705,7 +1666,8 @@
 			}
 			const part = destination?.part ?? fallback;
 			// A bookmark goes to its line; a place coming back quietly leaves the way Markdown is drawn.
-			if (!restoring && destination !== undefined) await sourceForLines(place.path, stillReturning);
+			if (!restoring && destination !== undefined)
+				await toLines.sourceForLines(place.path, stillReturning);
 			if (!stillReturning()) return;
 			if (!shown.shows(part.index)) {
 				say(`The filters hide the bookmarked line in ${name}. Show everything to return to it.`);
@@ -2502,7 +2464,7 @@
 		// or a newer version, gives this one up.
 		const stillMoving = (): boolean => viewer === shown && search.open;
 		const matched = shown.parts[moved.at];
-		if (matched !== undefined) await sourceForLines(matched.part.path, stillMoving);
+		if (matched !== undefined) await toLines.sourceForLines(matched.part.path, stillMoving);
 		if (!stillMoving()) return;
 		await showMatch(shown, moved);
 	}
@@ -2524,7 +2486,7 @@
 		pageState: () => shownPage.state,
 		hideWhiteSpace: () => prefs.settings.hideWhiteSpace,
 		goToPart,
-		sourceForLines,
+		sourceForLines: toLines.sourceForLines,
 		stopRestoring: () => viewportRestore?.stop(),
 		lineTarget: () => bookmarkTarget,
 		setLineTarget: (target) => {
@@ -2610,8 +2572,8 @@
 			comment: () => void commentKey('comment'),
 			flag: () => void commentKey('flag'),
 			ask: () => void commentKey('ask'),
-			'next-flag': () => void nextFlag(),
-			'next-thread': () => void nextThread(),
+			'next-flag': () => void toLines.nextFlag(),
+			'next-thread': () => void toLines.nextThread(),
 			'whole-file': () => {
 				const at = currentPart();
 				if (byFile || at === undefined) return;
@@ -2954,492 +2916,6 @@
 			window.removeEventListener('focus', read);
 		};
 	});
-
-	/** The thread of an earlier review last gone to with `p`, by id. */
-	let lastThread: number | undefined;
-
-	/**
-	 * Goes to a thread of an earlier review: among the lines of the version
-	 * shown when it is drawn there, else to where the list above the diff
-	 * draws it in full, as for one whose file is not in this version's diff.
-	 */
-	async function goToThread(thread: EarlierThreadView): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		lastThread = Number(thread.id);
-		const at = thread.at;
-		if (at !== null && drawnAtLines(shown, thread)) {
-			await goToComment({ version: shown.version, anchor: at }, { thread: Number(thread.id) });
-			return;
-		}
-		// In the dock, which is opened for it.
-		if (!prefs.settings.overallReviewOpen) prefs.setOverallOpen(true);
-		await tick();
-		const card = document.querySelector<HTMLElement>(`[data-listed-thread="${String(thread.id)}"]`);
-		if (card === null) return;
-		card.focus({ preventScroll: true });
-		revealInFooter(card);
-	}
-
-	/** In the changes since a review: goes to the first thread whose code changed since (DESIGN 6.5). */
-	async function firstChangedThread(): Promise<void> {
-		const first = viewer?.threads.find((t) => t.status === 'changed');
-		if (first !== undefined) await goToThread(first);
-	}
-
-	/**
-	 * Whether a thread is open at lines going to brings into view: drawn among
-	 * the lines of the version shown, or in a Markdown file drawn rendered,
-	 * whose source going to it shows.
-	 */
-	function drawnAtLines(shown: Viewer, thread: EarlierThreadView): boolean {
-		const at = thread.at;
-		return at !== null && thread.status !== 'resolved' && shown.reachesAt(at);
-	}
-
-	/**
-	 * Goes from the dock to lines it lists something on, such as an agent note
-	 * in a Markdown file drawn rendered, and puts the keyboard on what `focus`
-	 * finds there.
-	 */
-	async function goToListedLines(anchor: CommentPlace['anchor'], focus: string): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		await goToLine(
-			anchor.path,
-			{ side: anchor.side, line: anchor.last },
-			(text) => {
-				shown.announcement = text;
-			},
-			(element) => {
-				element.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
-			}
-		);
-	}
-
-	/**
-	 * Goes from a rendered Markdown block's marker to what is on its lines,
-	 * in the file's source, with the keyboard on it, as the review's lists go to it.
-	 */
-	async function goToBlockThing(thing: BlockThing): Promise<void> {
-		switch (thing.kind) {
-			case 'comment':
-			case 'flag':
-				await goToComment(thing.comment, thing.comment);
-				return;
-			case 'note':
-				await goToListedLines(thing.note.anchor, `[data-agent-note="${String(thing.note.id)}"]`);
-				return;
-			case 'question':
-				if (thing.request.anchor.kind !== 'lines') return;
-				await goToListedLines(
-					thing.request.anchor,
-					`[data-agent-request="${String(thing.request.id)}"]`
-				);
-				return;
-			case 'thread':
-				await goToThread(thing.thread);
-				return;
-		}
-	}
-
-	/** Goes to a saved comment from the list of the draft's comments: a reply, to it in its thread. */
-	async function goToListed(place: CommentPlace, what: DraftCommentView | Writing): Promise<void> {
-		const reply = what instanceof Writing || what.replyTo === null ? undefined : what;
-		const thread =
-			reply === undefined ? undefined : viewer?.threads.find((t) => t.id === reply.replyTo);
-		if (reply === undefined || thread === undefined) {
-			await goToComment(place, what);
-			return;
-		}
-		await goToThread(thread);
-		document
-			.querySelector<HTMLElement>(`[data-comment="${String(reply.id)}"]`)
-			?.focus({ preventScroll: true });
-	}
-
-	/**
-	 * Goes to the next thread of an earlier review still open among the lines,
-	 * after the one last gone to, in the order they were started, back to the
-	 * first after the last; says so when there is none.
-	 */
-	async function nextThread(): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		const unresolved = shown.threads.filter((t) => t.status !== 'resolved');
-		// In the changes since a review, those whose code changed come first (DESIGN 6.5).
-		const open =
-			shown.since === undefined
-				? unresolved
-				: [
-						...unresolved.filter((t) => t.status === 'changed'),
-						...unresolved.filter((t) => t.status !== 'changed')
-					];
-		if (open.length === 0) {
-			commentsFor(shown.id).said = 'No comment from an earlier review is open on this version.';
-			return;
-		}
-		const after = open.findIndex((t) => Number(t.id) === lastThread);
-		const next = open[after + 1] ?? open[0];
-		if (next === undefined) return;
-		if (after >= 0 && after + 1 >= open.length && open.length > 1) {
-			commentsFor(shown.id).said = 'Back to the first comment from an earlier review.';
-		}
-		await goToThread(next);
-	}
-
-	/** The jump to a comment's lines under way, which a later one, or another viewer, replaces. */
-	let commentJump: object | undefined;
-
-	/**
-	 * Goes to lines of the version shown that a comment is on, saved or being
-	 * written: to the part of the file that owns them, opened, with the lines
-	 * drawn, as a bookmark is returned to. A line among unchanged lines that
-	 * are folded away gets a small window opened around it. The comment, or
-	 * its box, then takes the keyboard.
-	 */
-	async function goToComment(
-		place: CommentPlace,
-		what: DraftCommentView | Writing | { readonly thread: number }
-	): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined || place.version !== shown.version) return;
-		const comments = commentsFor(shown.id);
-		// In the changes since, lines this version deletes are the earlier code's, read only: not drawn.
-		if (shown.since !== undefined && place.anchor.side === 'old') {
-			comments.said =
-				'Those lines are ones this version deletes, which the changes since do not draw. Show the whole diff to go to them.';
-			return;
-		}
-		await goToLine(
-			place.anchor.path,
-			{ side: place.anchor.side, line: place.anchor.last },
-			(text) => {
-				comments.said = text;
-			},
-			(element) => {
-				if (what instanceof Writing) {
-					what.focusAsked += 1;
-				} else if ('thread' in what) {
-					element
-						.querySelector<HTMLElement>(`[data-thread="${String(what.thread)}"]`)
-						?.focus({ preventScroll: true });
-				} else {
-					element
-						.querySelector<HTMLElement>(`[data-comment="${String(what.id)}"]`)
-						?.focus({ preventScroll: true });
-				}
-			}
-		);
-	}
-
-	/**
-	 * Goes to a line of the version shown: to the part of the file that owns
-	 * it, opened, with the line drawn, as a bookmark is returned to. A line
-	 * among unchanged lines that are folded away gets a small window opened
-	 * around it. Once its row is at the top, `arrived` is given the part, to
-	 * put the keyboard where it belongs; what went wrong is given to `say`.
-	 */
-	async function goToLine(
-		path: EscapedPath,
-		line: BookmarkLine,
-		say: (text: string) => void,
-		arrived: (element: HTMLElement) => void
-	): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		const jump = {};
-		commentJump = jump;
-		const going = (): boolean => commentJump === jump && viewer === shown;
-		await sourceForLines(path, going);
-		if (!going()) return;
-		const files = shown.parts.filter((part) => part.part.path === path);
-		const name = shownPath(path);
-		const destination = await linesHome(shown, files, line, going);
-		if (!going()) return;
-		const part = destination?.part ?? files[0];
-		if (part === undefined) {
-			say(`${name} is not in this version of the Delve.`);
-			return;
-		}
-		viewportRestore?.stop();
-		if (destination !== undefined) {
-			part.showLarge = true;
-			part.measuring = true;
-		}
-		const target = { part, line };
-		try {
-			await goToPart(part.index, true, { stillGoing: going });
-			if (destination === undefined || !going()) {
-				if (going()) say(`Those lines could not be shown. This is the start of ${name}.`);
-				return;
-			}
-			const block = destination.block;
-			if (block.kind === 'hidden') {
-				await shown.openBookmarkContext(part.index, destination.index, line);
-				if (!going()) return;
-			}
-			if (block.kind === 'elsewhere') block.shown = true;
-			if (block.kind === 'hunk' && wholeHunkHidden(shown.drawnLines(block)) !== undefined) {
-				block.showWhiteSpace = true;
-			}
-			bookmarkTarget = target;
-			await tick();
-			await tick();
-			if (!going()) return;
-			const element = document.getElementById(`part-${String(part.index)}`);
-			const row = element === null ? null : bookmarkedRow(element, line);
-			if (element === null || row === null) {
-				say(`Those lines could not be shown. This is the start of ${name}.`);
-				return;
-			}
-			scrollToTop(row);
-			arrived(element);
-		} finally {
-			if (bookmarkTarget === target) bookmarkTarget = undefined;
-			part.measuring = false;
-		}
-	}
-
-	/**
-	 * Where a line of the version shown is drawn: in the part of its file that
-	 * owns it, else where it is drawn as context, with the parts' lines loaded.
-	 */
-	async function linesHome(
-		shown: Viewer,
-		files: readonly PartState[],
-		line: BookmarkLine,
-		going: () => boolean
-	): Promise<BookmarkDestination | undefined> {
-		let destination: BookmarkDestination | undefined;
-		for (const part of files) {
-			await shown.load(part.index);
-			if (!going()) return undefined;
-			const found = bookmarkDestination(part, line);
-			if (
-				found !== undefined &&
-				(destination === undefined || found.priority > destination.priority)
-			)
-				destination = found;
-			if (destination?.priority === 3) break;
-		}
-		return destination;
-	}
-
-	/** A place in reading order: the part, then the block and the row it is drawn in, in the layout shown. */
-	type ReadingPlace = readonly [part: number, block: number, row: number];
-
-	function comparePlaces(a: ReadingPlace, b: ReadingPlace): number {
-		return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-	}
-
-	/** Each hunk's lines as drawn, by the row each is drawn in side by side. */
-	const SIDE_BY_SIDE_ROWS = new WeakMap<readonly unknown[], readonly number[]>();
-
-	/**
-	 * The row a line found in a block is drawn in, in the layout shown: side by
-	 * side, an added line is beside the removed line it replaces, so it can be
-	 * above a removed line the unified view draws before it.
-	 */
-	function drawnRow(shown: Viewer, found: BookmarkDestination): number {
-		const block = found.block;
-		if (block.kind === 'hidden') return found.row;
-		const line = block.lines[found.row];
-		const drawn = shown.drawnLines(block);
-		const at = drawn.findIndex((item) =>
-			item.kind === 'line' ? item.line === line : item.removed === line || item.added === line
-		);
-		if (at < 0) return found.row;
-		if (layout !== 'side-by-side') return at;
-		let rows = SIDE_BY_SIDE_ROWS.get(drawn);
-		if (rows === undefined) {
-			rows = sideBySideRows(drawn, drawnSide);
-			SIDE_BY_SIDE_ROWS.set(drawn, rows);
-		}
-		return rows[at] ?? at;
-	}
-
-	/** Where a line is drawn in a part whose lines are loaded; the earliest, of several. */
-	function earliestPlace(
-		shown: Viewer,
-		part: PartState,
-		lines: readonly BookmarkLine[]
-	): ReadingPlace | undefined {
-		let earliest: ReadingPlace | undefined;
-		for (const line of lines) {
-			const found = bookmarkDestination(part, line);
-			if (found === undefined) continue;
-			const place: ReadingPlace = [part.index, found.index, drawnRow(shown, found)];
-			if (earliest === undefined || comparePlaces(place, earliest) < 0) earliest = place;
-		}
-		return earliest;
-	}
-
-	/**
-	 * Where the reader is, for `F`: the line whose number the keyboard is on;
-	 * the line drawn above what else in the lines has it; or else the first
-	 * line of the part they are on that is on the screen; or else the start of
-	 * that part. A row side by side draws a line of each side: the earlier counts.
-	 */
-	function readingPlace(shown: Viewer): ReadingPlace | undefined {
-		const at = currentPart();
-		const part = at === undefined ? undefined : shown.parts[at];
-		if (part === undefined) return undefined;
-		const start: ReadingPlace = [part.index, -1, -1];
-		const element = document.getElementById(`part-${String(part.index)}`);
-		if (element === null || part.lines.kind !== 'loaded') return start;
-		const active = document.activeElement;
-		if (active !== null && element.contains(active)) {
-			const own = active.closest('[data-reading-line]');
-			const line = own === null ? null : markedLine(own);
-			if (line !== null) return earliestPlace(shown, part, [line]) ?? start;
-			// A comment is drawn under its last line: the row above it says which.
-			let row = active.closest('tr');
-			while (row !== null) {
-				const lines = readingLines(row);
-				if (lines.length > 0) return earliestPlace(shown, part, lines) ?? start;
-				row =
-					row.previousElementSibling instanceof HTMLTableRowElement
-						? row.previousElementSibling
-						: null;
-			}
-		}
-		const box = element.getBoundingClientRect();
-		if (box.bottom <= stickyTop || box.top >= window.innerHeight) return start;
-		const header = element.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-		const row = rowInView(element, Math.max(stickyTop, box.top, header), window.innerHeight);
-		return row === null ? start : (earliestPlace(shown, part, readingLines(row)) ?? start);
-	}
-
-	/** The `F` press under way, which a later one, or another viewer, replaces. */
-	let flagJump: object | undefined;
-	/** The flag `F` last went to and could not show, so the next press goes past it. */
-	let unshownFlag: { readonly id: number; readonly part: number } | undefined;
-
-	/**
-	 * `F`: to the next flag on the version shown, in reading order, after the
-	 * place the reader is on: by the part that draws its lines, then where they
-	 * are drawn in it. After the last, back to the first. A flag on an earlier
-	 * version is in the list of comments, which says so. Only a file split
-	 * between parts, and the parts it must compare within, have their lines loaded.
-	 */
-	async function nextFlag(): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		// As of a finished review, today's draft is not shown, so its flags are not walked.
-		const comments = shown.asOf === undefined ? commentsFor(shown.id) : noComments(shown.id);
-		if (byFile) {
-			shown.announcement = 'Flags are drawn at their lines. Choose By section to see them.';
-			return;
-		}
-		const flags = (comments.saved ?? []).filter((c) => c.kind === 'flag');
-		// Only flags going to brings into view: in the changes since, not in a file not shown or on
-		// lines this version deletes; in a Markdown file drawn rendered, its source is shown.
-		const here = flags.filter((f) => f.version === shown.version && shown.reachesAt(f.anchor));
-		if (here.length === 0) {
-			shown.announcement =
-				flags.length === 0
-					? 'No lines are flagged yet. Press f on a line to flag it.'
-					: flags.some((f) => f.version === shown.version)
-						? 'Your flags are on lines the changes since do not draw. Open Draft comments to see them.'
-						: 'Your flags are on lines of an earlier version. Open Draft comments to see them.';
-			return;
-		}
-		const jump = {};
-		flagJump = jump;
-		const going = (): boolean => flagJump === jump && viewer === shown;
-		// Where the reader is, taken before any lines are loaded.
-		const from = readingPlace(shown);
-		const focused = document.activeElement?.closest('[data-comment]')?.getAttribute('data-comment');
-		// The flag last gone to and not shown counts as where the reader is only
-		// while they have not put the keyboard on a line since.
-		const onLine = document.activeElement?.closest('[data-reading-line]') != null;
-		const unshown =
-			unshownFlag !== undefined && unshownFlag.part === currentPart() && !onLine
-				? unshownFlag.id
-				: undefined;
-		const on = focused == null ? unshown : Number(focused);
-
-		// The part of each flag: its file's one part, or the one that owns its lines.
-		const parted: { flag: DraftCommentView; part: PartState }[] = [];
-		for (const flag of here) {
-			const files = shown.parts.filter((part) => part.part.path === flag.anchor.path);
-			const first = files[0];
-			if (first === undefined) continue;
-			if (files.length === 1) {
-				parted.push({ flag, part: first });
-				continue;
-			}
-			const line = { side: flag.anchor.side, line: flag.anchor.last };
-			const home = await linesHome(shown, files, line, going);
-			if (!going()) return;
-			parted.push({ flag, part: home?.part ?? first });
-		}
-
-		/** The flags of one part, in the order they are drawn, with where each is. */
-		type Placed = { flag: DraftCommentView; place: ReadingPlace };
-		const placedIn = async (index: number): Promise<Placed[] | undefined> => {
-			const inPart = parted.filter((p) => p.part.index === index);
-			const part = inPart[0]?.part;
-			if (part === undefined) return [];
-			await shown.load(part.index);
-			if (!going()) return undefined;
-			return inPart
-				.map(({ flag }) => ({
-					flag,
-					// A flag whose lines are not found is at the start of its part.
-					place: earliestPlace(shown, part, [
-						{ side: flag.anchor.side, line: flag.anchor.last }
-					]) ?? [part.index, -1, -1]
-				}))
-				.sort((a, b) => comparePlaces(a.place, b.place) || Number(a.flag.id) - Number(b.flag.id));
-		};
-		const parts = [...new Set(parted.map((p) => p.part.index))].sort((a, b) => a - b);
-
-		let target: DraftCommentView | undefined;
-		if (from !== undefined) {
-			const same = await placedIn(from[0]);
-			if (same === undefined) return;
-			const after = (p: Placed): boolean => {
-				const order = comparePlaces(p.place, from);
-				if (on === undefined) return order >= 0;
-				// From a flag: past it, and past the flags drawn with it that come before it.
-				const at = same.find((q) => Number(q.flag.id) === on);
-				if (at === undefined) return order >= 0;
-				return (
-					comparePlaces(p.place, at.place) > 0 ||
-					(comparePlaces(p.place, at.place) === 0 && Number(p.flag.id) > on)
-				);
-			};
-			target = same.find(after)?.flag;
-			const later = parts.find((index) => index > from[0]);
-			if (target === undefined && later !== undefined) {
-				const next = await placedIn(later);
-				if (next === undefined) return;
-				target = next[0]?.flag;
-			}
-		}
-		if (target === undefined) {
-			const first = parts[0];
-			if (first === undefined) return;
-			const wrapped = await placedIn(first);
-			if (wrapped === undefined) return;
-			target = wrapped[0]?.flag;
-			if (from !== undefined && parted.length > 1) comments.said = 'Back to the first flag.';
-		}
-		if (target === undefined) return;
-		const flag = target;
-		await goToComment(flag, flag);
-		if (!going()) return;
-		const shownNow = document.activeElement
-			?.closest('[data-comment]')
-			?.getAttribute('data-comment');
-		const part = parted.find((p) => p.flag.id === flag.id)?.part.index;
-		unshownFlag =
-			shownNow === String(flag.id) || part === undefined
-				? undefined
-				: { id: Number(flag.id), part };
-	}
 
 	/**
 	 * The `c`, `f` and `q` keys. On a line's number, `c` comments on that line, or on
@@ -3802,7 +3278,7 @@
 					onwhole={() => {
 						setSince(undefined);
 					}}
-					onthread={() => void firstChangedThread()}
+					onthread={() => void toLines.firstChangedThread()}
 					oncompare={setSince}
 				/>
 			{/if}
@@ -3899,10 +3375,10 @@
 											void prefs.setMarkdownView(view);
 										}}
 										onsource={(at: PartIndex, side: Side, line: LineNumber) => {
-											void showSource(at, side, line);
+											void toLines.showSource(at, side, line);
 										}}
 										onthing={(thing: BlockThing) => {
-											void goToBlockThing(thing);
+											void toLines.goToBlockThing(thing);
 										}}
 										onopenfile={(path: EscapedPath, side: Side, line: LineNumber | undefined) => {
 											void files.openLinkedFile(path, side, line);
@@ -3943,9 +3419,9 @@
 				{next}
 				onnext={nextFromDock}
 				onfinish={goToFinish}
-				onlisted={goToListed}
-				onthread={goToThread}
-				onlines={goToListedLines}
+				onlisted={toLines.goToListed}
+				onthread={toLines.goToThread}
+				onlines={toLines.goToListedLines}
 				onfinished={() => void refreshReview(true)}
 				{showNewer}
 				bind:control={draftsControl}
