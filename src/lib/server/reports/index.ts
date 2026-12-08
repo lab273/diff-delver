@@ -66,7 +66,7 @@ export type {
 	FinishOptions,
 	JustFinished,
 	ReviewPreview
-} from './report-service.ts';
+} from './service-types.ts';
 export type { SinceStart } from '#lib/core/since/since-files.ts';
 export {
 	PULL_REQUEST_CHECK_EVERY_MS,
