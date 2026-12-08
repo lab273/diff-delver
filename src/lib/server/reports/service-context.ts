@@ -1,12 +1,12 @@
 /**
  * What the report service shares with the collaborators it is made of
  * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts`,
- * `colours.ts`, `housekeeping.ts`, `changes-since.ts` and `finish-review.ts`):
- * its database, data folder, clock, ids and log, how GitHub is reached, the
- * most of a diff it reads, its reads of a revision's snapshot and of a
- * snapshot's diff, whose cache it keeps, and of a report's repository, and
- * its frames' and sorting's stamps. Each field is here because one of them
- * reads it.
+ * `colours.ts`, `housekeeping.ts`, `changes-since.ts`, `finish-review.ts` and
+ * `threads.ts`): its database, data folder, clock, ids and log, how GitHub is
+ * reached, the most of a diff it reads, its reads of a revision's snapshot
+ * and of a snapshot's diff, whose cache it keeps, and of a report's
+ * repository, and its frames' and sorting's stamps. Each field is here
+ * because one of them reads it.
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
@@ -34,6 +34,8 @@ export interface ServiceContext {
 	readonly github: GitHubAccess;
 	/** The daemon's log, for details only a bug report needs. */
 	readonly log: (line: string) => void;
+	/** The daemon's log, each line once, so a failure is not logged on every read. */
+	readonly logOnce: (line: string) => void;
 	/** The most of git's diff output read before it is too large. */
 	readonly mostDiffBytes: ByteSize;
 	/** A revision's snapshot, or `SnapshotGone` when the store no longer has it. */
