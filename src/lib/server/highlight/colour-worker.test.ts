@@ -7,7 +7,7 @@
  * whose worker ended for another reason, or that was slow taking turns with
  * another, is tried again; the worker names each file it turns to; one that
  * cannot start is given up on; a message the worker cannot read does not end it; and the
- * built worker colours as the sources do.
+ * built worker colours as the sources do, a grammar the build leaves out among them.
  */
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -360,5 +360,9 @@ describe('colouring off the daemon’s thread', () => {
 		});
 		const packed = coloured(await built.colour(CPP, 'cpp'));
 		expect(packed.line(lineNumberOf(2))).toEqual((await colourLines(CPP, 'cpp'))[1]);
+		// Without the GLSL grammar the build leaves out (left-out-grammars.ts), as the sources colour it.
+		const raw = linesOf('auto s = R"glsl(void main() {})glsl";');
+		const plain = coloured(await built.colour(raw, 'cpp'));
+		expect(plain.line(lineNumberOf(1))).toEqual((await colourLines(raw, 'cpp'))[0]);
 	});
 });

@@ -24,7 +24,8 @@
  * grammar's patterns are still compiled only when first used. The regular
  * expressions are made for one fixed version of JavaScript, not whatever the
  * runtime offers, and a grammar the engine cannot run fails the same way each
- * time, so its file is plain every time.
+ * time, so its file is plain every time. GLSL, which Shiki's C++ grammars
+ * embed, is left out of the build (`left-out-grammars.ts`).
  *
  * Colours come from Shiki's CSS-variables theme, whose colour names are the
  * kinds of code it found; those are mapped to the page's few kinds
@@ -78,6 +79,7 @@ import type { ColourRun, TokenKind } from '#lib/core/highlight/colour-run.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
 import { LONGEST_LINE_TO_COLOUR, longestLineToColour } from '#lib/core/highlight/limits.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
+import { withoutLeftOutGrammars } from './left-out-grammars.ts';
 
 /** The grammar of each language `languageOf` names, with the grammars it embeds. */
 const GRAMMARS: Readonly<Record<Language, readonly LanguageRegistration[]>> = {
@@ -174,7 +176,7 @@ function highlighter(): Promise<HighlighterCore> {
 		});
 		for (const grammars of Object.values(GRAMMARS)) {
 			await nextTurn();
-			made.loadLanguageSync(...grammars);
+			made.loadLanguageSync(...withoutLeftOutGrammars(grammars));
 		}
 		return made;
 	})();

@@ -1,7 +1,8 @@
 /**
  * Colouring whole files with the bundled grammars: what is inside a comment or
  * a string that opened many lines before is coloured as such, however the
- * work was sliced, and a CRLF file is coloured as any other.
+ * work was sliced, a CRLF file is coloured as any other, and a C++ raw string
+ * delimited glsl, whose grammar is left out of the build, as any other raw string.
  */
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '#lib/core/highlight/language.ts';
@@ -33,6 +34,25 @@ describe('colouring a whole file', () => {
 		const plain = await colourLines(linesOf('const a = "x";'), 'typescript');
 		const crlf = await colourLines(linesOf('const a = "x";\r'), 'typescript');
 		expect(crlf).toEqual(plain);
+	});
+
+	it('colours a C++ raw string delimited glsl as any other raw string, its grammar left out', async () => {
+		const literal = 'R"glsl(void main() { float x = 1.0; })glsl"';
+		const coloured = await colourLines(
+			linesOf(`auto s = ${literal};`, 'int main() { return 0; }'),
+			'cpp'
+		);
+		expect(coloured[0]?.find((run) => run.kind === 'string')).toEqual({
+			start: 9,
+			length: literal.length,
+			kind: 'string'
+		});
+		expect(coloured[1]?.map((run) => run.kind)).toEqual([
+			'keyword',
+			'function',
+			'keyword',
+			'constant'
+		]);
 	});
 
 	it('has a grammar for every language it names', async () => {

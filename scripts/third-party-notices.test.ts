@@ -74,7 +74,7 @@ describe('sameGrammar', () => {
 	const listed = { name: 'cpp', patterns: [{ include: '#a' }] };
 
 	it("takes Shiki's copy with fields of its own added", () => {
-		expect(sameGrammar({ ...listed, embeddedLangs: ['glsl'] }, listed)).toBe(true);
+		expect(sameGrammar({ ...listed, embeddedLangs: ['regexp'] }, listed)).toBe(true);
 	});
 
 	it('refuses a copy that differs, lacks a field or is not there', () => {

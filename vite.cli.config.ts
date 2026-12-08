@@ -23,6 +23,8 @@
  * records the worktree folder's name, which it makes into the instance it
  * defaults to (DESIGN 3.3), so trying a change never touches the person's own
  * diff delver; the main checkout's build and every release record none.
+ *
+ * Shiki's GLSL grammar is left out of it (`scripts/left-out-grammars.ts`).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -38,6 +40,7 @@ import {
 } from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
 import { bundledPackages } from './scripts/bundled-packages.ts';
+import { leftOutGrammars } from './scripts/left-out-grammars.ts';
 
 const root = import.meta.dirname;
 
@@ -125,7 +128,7 @@ function worktreeFolder(): string | null {
 }
 
 export default defineConfig({
-	plugins: [bundledPackages(root)],
+	plugins: [leftOutGrammars(root), bundledPackages(root)],
 	define: {
 		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash(root)}`),
 		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),

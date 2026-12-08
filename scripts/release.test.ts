@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
+import { LEFT_OUT_GRAMMARS } from '../src/lib/server/highlight/left-out-grammars.ts';
 import { ensureBuild } from '../tests/support/build.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import { codeHash } from './code-hash.ts';
@@ -225,8 +226,14 @@ describe('the released package', () => {
 		}
 		expect([...covered.keys()].sort()).toEqual(grammars.map((grammar) => grammar.name).sort());
 		// Every grammar a bundled file of @shikijs/langs defines, embedded ones too.
-		for (const name of ['rust', 'typescript', 'cpp', 'cpp-macro', 'glsl', 'regexp']) {
+		for (const name of ['rust', 'typescript', 'cpp', 'cpp-macro', 'regexp']) {
 			expect(covered.has(name), name).toBe(true);
+		}
+		// But not a grammar left out (src/lib/server/highlight/left-out-grammars.ts), nor its file.
+		const bundled = await readFile(join(ROOT, 'build', 'cli', BUNDLED_PACKAGES_FILE), 'utf8');
+		for (const { name } of LEFT_OUT_GRAMMARS) {
+			expect(covered.has(name), name).toBe(false);
+			expect(bundled, name).not.toContain(`dist/${name}.mjs`);
 		}
 		for (const name of ['rust', 'typescript']) {
 			expect(grammars.find((grammar) => grammar.name === name)?.licence, name).toBe('MIT');

@@ -66,14 +66,6 @@ const LICENCES_FOUND_BY_HAND = new Map<
 	{ readonly project: string; readonly licence: string; readonly text: string }
 >([
 	[
-		'glsl',
-		{
-			project: 'https://github.com/polym0rph/GLSL.tmbundle/',
-			licence: 'none stated',
-			text: 'Its project states no licence, in its files or its README.'
-		}
-	],
-	[
 		'toml',
 		{
 			project: 'https://github.com/textmate/toml.tmbundle/',
