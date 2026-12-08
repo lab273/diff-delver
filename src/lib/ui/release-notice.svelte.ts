@@ -7,6 +7,10 @@
  * quietly beside the build and in a Delve's More menu, only while asking is
  * on and a newer release is known; each opens one dialog (`NewerRelease.svelte`),
  * with the command that upgrades and the switch that stops the asking.
+ *
+ * `tests/support/newer-release.spec.ts` checks what the pages say, with
+ * `makeJourneyWorld`'s `release` option, which makes the daemon a release whose
+ * newest release is a stand-in's.
  */
 import { getContext, setContext } from 'svelte';
 import { invalidate } from '$app/navigation';
