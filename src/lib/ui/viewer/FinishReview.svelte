@@ -42,9 +42,9 @@
 	import {
 		describePostedAs,
 		gitHubReviewKindName,
-		GITHUB_REVIEW_KINDS,
-		type GitHubReviewKind
+		GITHUB_REVIEW_KINDS
 	} from '#lib/core/github/github-review.ts';
+	import type { GitHubReviewKind } from '#lib/core/github/posted-as.ts';
 	import { pullRequestShortName, type PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { revealInFooter } from './footer-scroll.ts';

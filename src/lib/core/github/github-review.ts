@@ -54,9 +54,7 @@ import {
 	type SubmittedComment
 } from '../review/review-export.ts';
 import { countOf } from '../viewer/words.ts';
-
-/** What a review posted to GitHub says of the pull request, the reviewer's choice. */
-export type GitHubReviewKind = 'comment' | 'approve' | 'request-changes';
+import type { GitHubReviewKind, PostedAs } from './posted-as.ts';
 
 /** The kinds in the order the page offers them, Comment first, as it starts. */
 export const GITHUB_REVIEW_KINDS: readonly GitHubReviewKind[] = [
@@ -74,9 +72,6 @@ export interface GitHubPosting {
 	readonly kind: GitHubReviewKind;
 	readonly draft: boolean;
 }
-
-/** What a posted review was on GitHub: published as one of the kinds, or a draft. */
-export type PostedAs = GitHubReviewKind | 'draft';
 
 export function postedAs(posting: GitHubPosting): PostedAs {
 	return posting.draft ? 'draft' : posting.kind;

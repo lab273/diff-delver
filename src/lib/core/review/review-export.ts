@@ -39,7 +39,7 @@ import { textForAgent, type TextForAgent } from '../text-for-agent.tiny.ts';
 import type { Timestamp } from '../timestamp.tiny.ts';
 import type { CommentCount } from '../comment-count.tiny.ts';
 import type { GitHubReviewAddress } from '../github/github-review-address.tiny.ts';
-import type { PostedAs } from '../github/github-review.ts';
+import type { PostedAs } from '../github/posted-as.ts';
 import { countOf, formatCount } from '../viewer/words.ts';
 import type { CommentAnchor, ThreadKind } from './draft-comment.ts';
 import { isWritten } from './overall-review.ts';

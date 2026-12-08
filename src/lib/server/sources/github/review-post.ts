@@ -13,10 +13,9 @@ import type { CommitId } from '#lib/core/commit-id.tiny.ts';
 import {
 	gitHubEvent,
 	GITHUB_TEXT_LIMIT,
-	type GitHubLineComment,
-	type GitHubReviewKind,
-	type PostedAs
+	type GitHubLineComment
 } from '#lib/core/github/github-review.ts';
+import type { GitHubReviewKind, PostedAs } from '#lib/core/github/posted-as.ts';
 import {
 	parseGitHubReviewId,
 	type GitHubReviewId

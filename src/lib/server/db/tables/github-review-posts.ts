@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { parseCommentCount, type CommentCount } from '#lib/core/comment-count.tiny.ts';
 import { parseDraftCommentId, type DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
 import { parseEditCount, type EditCount } from '#lib/core/edit-count.tiny.ts';
-import type { PostedAs } from '#lib/core/github/github-review.ts';
+import type { PostedAs } from '#lib/core/github/posted-as.ts';
 import { parseReviewMark, type ReviewMark } from '#lib/core/github/review-mark.tiny.ts';
 import { repoPathBytes } from '#lib/core/path-bytes.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
