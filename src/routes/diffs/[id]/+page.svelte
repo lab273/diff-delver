@@ -48,6 +48,7 @@
 	} from '#lib/core/revision-number.tiny.ts';
 	import { ChangeChecks, type Shown } from '#lib/ui/change-checks.ts';
 	import { pageClient } from '#lib/ui/client.ts';
+	import { LatestSave } from '#lib/ui/viewer/latest-save.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
@@ -1190,35 +1191,26 @@
 	const imageMode = $derived<CompareMode>(settings.imageCompare);
 	/** Whether the way images are compared is being saved; the images say they are busy meanwhile. */
 	let imageModeSaving = $state(false);
-	/** The way chosen while an earlier one was being saved, sent once that is answered. */
-	let imageModeToSave: CompareMode | undefined;
+	/**
+	 * Saves the way chosen last, one save at a time, so pressing `i` several
+	 * times in a row leaves the last way remembered.
+	 */
+	const imageModeSave = new LatestSave({
+		send: (mode: CompareMode) => pageClient().changeSetting({ name: 'image-compare', value: mode }),
+		busy: (saving) => {
+			imageModeSaving = saving;
+		},
+		answered: (mode, saved, latest) => {
+			if (!saved.ok && latest && settings.imageCompare === mode && viewer !== undefined) {
+				viewer.announcement = `Images compared: ${compareModeName(mode)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
+			}
+		}
+	});
 	/** Compares every image of the page in this way at once, and has diff delver remember it. */
 	function setImageMode(mode: CompareMode): void {
 		settings = withSetting(settings, { name: 'image-compare', value: mode });
 		if (viewer !== undefined) viewer.announcement = `Images compared: ${compareModeName(mode)}`;
-		imageModeToSave = mode;
-		saveImageMode();
-	}
-	/**
-	 * Saves the way chosen last, one save at a time, so pressing `i` several
-	 * times in a row leaves the last way remembered, not whichever save the
-	 * daemon happened to answer last.
-	 */
-	function saveImageMode(): void {
-		const mode = imageModeToSave;
-		if (imageModeSaving || mode === undefined) return;
-		imageModeToSave = undefined;
-		imageModeSaving = true;
-		void pageClient()
-			.changeSetting({ name: 'image-compare', value: mode })
-			.then((saved) => {
-				imageModeSaving = false;
-				const latest = imageModeToSave === undefined && settings.imageCompare === mode;
-				if (!saved.ok && latest && viewer !== undefined) {
-					viewer.announcement = `Images compared: ${compareModeName(mode)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
-				}
-				saveImageMode();
-			});
+		imageModeSave.save(mode);
 	}
 
 	/**
@@ -1227,7 +1219,18 @@
 	 */
 	const markdownView = $derived<MarkdownView>(settings.markdownView);
 	let markdownViewSaving = $state(false);
-	let markdownViewToSave: MarkdownView | undefined;
+	const markdownViewSave = new LatestSave({
+		send: (view: MarkdownView) =>
+			pageClient().changeSetting({ name: 'markdown-view', value: view }),
+		busy: (saving) => {
+			markdownViewSaving = saving;
+		},
+		answered: (view, saved, latest) => {
+			if (!saved.ok && latest && settings.markdownView === view && viewer !== undefined) {
+				viewer.announcement = `Markdown drawn: ${markdownViewName(view)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
+			}
+		}
+	});
 	/**
 	 * Draws every Markdown file of the page this way and has diff delver
 	 * remember it. The keyboard, in a Markdown file whose lines or blocks go,
@@ -1240,8 +1243,7 @@
 			viewer.markdownRendered = view === 'rendered';
 			viewer.announcement = `Markdown drawn: ${markdownViewName(view)}`;
 		}
-		markdownViewToSave = view;
-		saveMarkdownView();
+		markdownViewSave.save(view);
 		await tick();
 		const focused = document.activeElement;
 		if (
@@ -1253,23 +1255,6 @@
 				?.focus({ preventScroll: true });
 		}
 	}
-	function saveMarkdownView(): void {
-		const view = markdownViewToSave;
-		if (markdownViewSaving || view === undefined) return;
-		markdownViewToSave = undefined;
-		markdownViewSaving = true;
-		void pageClient()
-			.changeSetting({ name: 'markdown-view', value: view })
-			.then((saved) => {
-				markdownViewSaving = false;
-				const latest = markdownViewToSave === undefined && settings.markdownView === view;
-				if (!saved.ok && latest && viewer !== undefined) {
-					viewer.announcement = `Markdown drawn: ${markdownViewName(view)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
-				}
-				saveMarkdownView();
-			});
-	}
-
 	/**
 	 * From a rendered block to its source (DESIGN 8.4): every Markdown file
 	 * drawn as its source, and the keyboard on the number of the block's first
