@@ -7,6 +7,7 @@
  */
 import { Marked } from 'marked';
 import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+import { safeHtml, type SafeHtml } from '#lib/core/safe-html.tiny.ts';
 
 function escapeHtml(text: string): string {
 	return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -30,10 +31,10 @@ const markdown = new Marked({
 });
 
 /** The only HTML used for agent prose; raw HTML and resource URLs stay inert. */
-export function renderAgentMarkdown(text: AgentMarkdown): string {
+export function renderAgentMarkdown(text: AgentMarkdown): SafeHtml {
 	try {
-		return markdown.parse(text, { async: false });
+		return safeHtml(markdown.parse(text, { async: false }));
 	} catch {
-		return `<p>${escapeHtml(text)}</p>`;
+		return safeHtml(`<p>${escapeHtml(text)}</p>`);
 	}
 }

@@ -421,7 +421,6 @@
 						</button>
 					{/if}
 					{#if item.mark !== 'none'}<span class="visually-hidden">{markWords(item)}</span>{/if}
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by markdownRenderer -->
 					{@html html}
 				</div>
 			</div>

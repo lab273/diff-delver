@@ -41,15 +41,30 @@ const NO_TYPE_PREDICATES = {
 /**
  * Tiny types that check nothing, made only where that kind of value comes from.
  * `gitStderr` labels what git wrote to stderr, so only the module that runs git
- * may make one; anything else could pass its own text off as git's.
+ * may make one; anything else could pass its own text off as git's. `safeHtml`
+ * labels what a sanitising renderer made, the only HTML the page draws with
+ * `{@html}`. Each maker lists the files that may use it besides tests.
  */
-const LABEL_MAKERS = [
+const LABEL_MAKER_RULES = [
 	{
-		regex: 'git-stderr\\.tiny(?:\\.ts)?$',
-		importNames: ['gitStderr'],
-		message: 'Only src/lib/server/git/run-git.ts makes a GitStderr, from what git wrote.'
+		files: ['src/lib/server/git/run-git.ts'],
+		pattern: {
+			regex: 'git-stderr\\.tiny(?:\\.ts)?$',
+			importNames: ['gitStderr'],
+			message: 'Only src/lib/server/git/run-git.ts makes a GitStderr, from what git wrote.'
+		}
+	},
+	{
+		files: ['src/lib/ui/viewer/agent-markdown.ts', 'src/lib/ui/viewer/markdown-render.ts'],
+		pattern: {
+			regex: 'safe-html\\.tiny(?:\\.ts)?$',
+			importNames: ['safeHtml'],
+			message:
+				'Only the sanitising renderers, src/lib/ui/viewer/agent-markdown.ts and markdown-render.ts, make a SafeHtml.'
+		}
 	}
 ];
+const LABEL_MAKERS = LABEL_MAKER_RULES.map((maker) => maker.pattern);
 
 /**
  * The tables' writes of a revision's sorting, which only the report service's
@@ -68,8 +83,8 @@ const SORTING_WRITES = [
 /** Files that may write a revision's sorting directly: `SortingWrites`, the tables, and tests. */
 const SORTING_WRITE_FILES = ['src/lib/server/reports/sorting-writes.ts', 'src/lib/server/db/**'];
 
-/** Files that may use a label maker: the module that makes the value, and tests. */
-const LABEL_MAKER_FILES = ['src/lib/server/git/run-git.ts', '**/*.test.ts'];
+/** Files that may use a label maker: the modules that make the values, and tests. */
+const LABEL_MAKER_FILES = [...LABEL_MAKER_RULES.flatMap((maker) => maker.files), '**/*.test.ts'];
 
 const IMPURE = 'Core is pure: pass this in from the edge.';
 
@@ -189,6 +204,37 @@ export default defineConfig(
 		ignores: LABEL_MAKER_FILES,
 		rules: { 'no-restricted-imports': ['error', { patterns: LABEL_MAKERS }] }
 	},
+	{
+		// Markup comments cannot switch rules off either: without this rule,
+		// eslint-plugin-svelte reads no eslint-disable comment in a template.
+		files: ['**/*.svelte'],
+		rules: { 'svelte/comment-directive': 'off' }
+	},
+	{
+		// The two places that draw HTML, each a SafeHtml, which only the
+		// sanitising renderers make (LABEL_MAKER_RULES). {@html} anywhere else fails.
+		files: ['src/lib/ui/viewer/AgentMarkdown.svelte', 'src/lib/ui/viewer/MarkdownView.svelte'],
+		rules: { 'svelte/no-at-html-tags': 'off' }
+	},
+	// Each maker's own files may make its label, and no other's.
+	...LABEL_MAKER_RULES.map((maker) => {
+		/** @type {import('eslint').Linter.Config} */
+		const config = {
+			files: maker.files,
+			rules: {
+				'no-restricted-imports': [
+					'error',
+					{
+						patterns: [
+							...LABEL_MAKERS.filter((pattern) => pattern !== maker.pattern),
+							...SORTING_WRITES
+						]
+					}
+				]
+			}
+		};
+		return config;
+	}),
 	{
 		// A tiny type's parse function checks a value and then brands it.
 		files: TINY_TYPE_FILES,

@@ -35,6 +35,7 @@ import {
 	resolveMarkdownUrl,
 	type HeadingSlugs
 } from '#lib/core/markdown/markdown-url.ts';
+import { safeHtml, type SafeHtml } from '#lib/core/safe-html.tiny.ts';
 
 /** The elements of the file's own HTML that are kept, as GitHub keeps them. */
 export const ALLOWED_TAGS: readonly string[] = [
@@ -285,10 +286,10 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 	};
 	return {
 		/** A block's HTML. */
-		render: (tokens: readonly Token[], context: RenderContext): string => {
+		render: (tokens: readonly Token[], context: RenderContext): SafeHtml => {
 			const { body, addBackLinks } = draw(tokens, context);
 			addBackLinks();
-			return body.innerHTML;
+			return safeHtml(body.innerHTML);
 		},
 		/**
 		 * A block that took a removed block's place, with the words it added
@@ -299,24 +300,24 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 		compareChanged: (
 			before: { readonly tokens: readonly Token[]; readonly context: RenderContext },
 			after: { readonly tokens: readonly Token[]; readonly context: RenderContext }
-		): { readonly change: WordChange; readonly html: string } | undefined => {
+		): { readonly change: WordChange; readonly html: SafeHtml } | undefined => {
 			const { body, addBackLinks } = draw(after.tokens, after.context);
 			const change = wordChange(draw(before.tokens, before.context).body, body);
 			if (change === undefined) return undefined;
 			applyWords(change, body);
 			addBackLinks();
-			return { change, html: body.innerHTML };
+			return { change, html: safeHtml(body.innerHTML) };
 		},
 		/** The block drawn again, as for other headings counted, with the words found before marked. */
 		renderMarked: (
 			tokens: readonly Token[],
 			context: RenderContext,
 			change: WordChange
-		): string | undefined => {
+		): SafeHtml | undefined => {
 			const { body, addBackLinks } = draw(tokens, context);
 			if (!applyWords(change, body)) return undefined;
 			addBackLinks();
-			return body.innerHTML;
+			return safeHtml(body.innerHTML);
 		}
 	};
 }

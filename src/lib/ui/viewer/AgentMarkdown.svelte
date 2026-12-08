@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { AgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
+	import type { SafeHtml } from '#lib/core/safe-html.tiny.ts';
 	import { renderAgentMarkdown } from './agent-markdown.ts';
 
 	let {
@@ -10,7 +11,7 @@
 		/** What it is, said above it; left out where what is round it says so. */
 		kind?: 'overview' | 'summary' | 'step note' | 'look for';
 	} = $props();
-	const html = $derived(renderAgentMarkdown(markdown));
+	const html: SafeHtml = $derived(renderAgentMarkdown(markdown));
 </script>
 
 <div
@@ -26,7 +27,6 @@
 	{:else if kind !== undefined}
 		<p class="label muted"><strong class="voice-name">Agent</strong> {kind}</p>
 	{/if}
-	<!-- eslint-disable-next-line svelte/no-at-html-tags -- The renderer escapes raw HTML and discards resource URLs. -->
 	{@html html}
 </div>
 

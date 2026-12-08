@@ -27,11 +27,12 @@ import type { MarkdownBlock } from '#lib/core/markdown/blocks.ts';
 import { footnoteDefinitionOf } from '#lib/core/markdown/footnotes.ts';
 import { HeadingSlugs } from '#lib/core/markdown/markdown-url.ts';
 import type { RichBlock } from '#lib/core/markdown/rich-diff.ts';
+import { NO_HTML, type SafeHtml } from '#lib/core/safe-html.tiny.ts';
 import type { RenderContext, WordChange, markdownRenderer } from './markdown-render.ts';
 
 export interface DrawnItem {
 	readonly item: RichBlock;
-	readonly html: string;
+	readonly html: SafeHtml;
 	/** The blocks before whose lines it also stands for, those not drawn themselves, if any. */
 	readonly standsFor: readonly MarkdownBlock[] | undefined;
 	/** Whether it is the first footnote, which Footnotes is drawn above. */
@@ -124,7 +125,7 @@ export function drawnBlocks(
 		];
 		const standsFor = standing.length === 0 ? undefined : standing;
 		const context = contextOf(item);
-		let html: string | undefined;
+		let html: SafeHtml | undefined;
 		const words = worded.get(item.block);
 		if (words !== undefined && context !== undefined) {
 			// Its HTML is the same unless it has a heading, whose id counts the headings drawn before it.
@@ -141,7 +142,7 @@ export function drawnBlocks(
 		}
 		html ??=
 			context === undefined
-				? ''
+				? NO_HTML
 				: renderer.render(item.block.tokens, { ...context, slugs: slugs[item.side] });
 		drawn.push({ item, html, standsFor, firstFootnote });
 	}
@@ -151,7 +152,7 @@ export function drawnBlocks(
 /** A block after drawn with its words marked, from the first pass. */
 interface Worded {
 	readonly change: WordChange;
-	readonly html: string;
+	readonly html: SafeHtml;
 	readonly replaces: MarkdownBlock;
 }
 
