@@ -82,13 +82,8 @@
 	import type { BlockThing } from '#lib/ui/viewer/block-thing.ts';
 	import TickRefused from '#lib/ui/viewer/TickRefused.svelte';
 	import Shortcuts from '#lib/ui/viewer/Shortcuts.svelte';
-	import {
-		actsOnRepeat,
-		HeldShortcut,
-		isFindKey,
-		shortcutOf,
-		type KeyPress
-	} from '#lib/ui/viewer/keys.ts';
+	import { HeldShortcut, shortcutOf, type KeyPress } from '#lib/ui/viewer/keys.ts';
+	import { pressKey, type KeyCommands } from '#lib/ui/viewer/key-commands.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
 	import type { CurrentMatch, SearchScope } from '#lib/ui/viewer/search.svelte.ts';
 	import {
@@ -2836,95 +2831,52 @@
 		};
 	}
 
-	/** The keys that change the Delve, which do nothing as of a finished review. */
-	const CHANGES: ReadonlySet<string> = new Set([
-		'mark-reviewed',
-		'comment',
-		'flag',
-		'ask',
-		'overall-review'
-	]);
-
 	/** The shortcut whose key is held down, so its repeats are not typed into the field it opened. */
 	const heldShortcut = new HeldShortcut();
 
-	function onKey(event: KeyboardEvent): void {
-		if (heldShortcut.drops({ ...keyPress(event), repeat: event.repeat })) {
-			event.preventDefault();
-			return;
-		}
-		if (viewer === undefined || dialogOpen()) return;
-		const target = event.target instanceof HTMLElement ? event.target : null;
-		if (isFindKey(event, target?.id === SEARCH_INPUT)) {
-			event.preventDefault();
-			void openSearch();
-			return;
-		}
-		const action = shortcutOf(keyPress(event));
-		if (action === undefined) return;
-		event.preventDefault();
-		if (event.repeat && !actsOnRepeat(action)) return;
-		if (!event.repeat) heldShortcut.done(event.key);
-		const at = action === 'toggle-open' || action === 'whole-file' ? currentPart() : undefined;
-		const state = at === undefined ? undefined : viewer.parts[at];
-		if (viewer.asOf !== undefined && CHANGES.has(action)) {
-			viewer.announcement = `This is the Delve as of review ${String(viewer.asOf)}, which cannot be changed. Go back to the current version to change it.`;
-			return;
-		}
-		switch (action) {
-			case 'next-unread':
-				void nextUnread();
-				return;
-			case 'next-part':
-				void step(true);
-				return;
-			case 'previous-part':
-				void step(false);
-				return;
-			case 'mark-reviewed':
+	/** What each shortcut does on the Delve `shown`. */
+	function keyCommands(shown: Viewer): KeyCommands {
+		return {
+			'next-unread': () => void nextUnread(),
+			'next-part': () => void step(true),
+			'previous-part': () => void step(false),
+			'mark-reviewed': () => {
 				markReviewedByKey();
-				return;
-			case 'toggle-open':
+			},
+			'toggle-open': () => {
+				const at = currentPart();
+				const state = at === undefined ? undefined : shown.parts[at];
 				if (byFile || at === undefined || state === undefined) return;
 				state.open = !state.open;
 				void goToPart(at, false);
-				return;
-			case 'comment':
-				void commentKey('comment');
-				return;
-			case 'flag':
-				void commentKey('flag');
-				return;
-			case 'ask':
-				void commentKey('ask');
-				return;
-			case 'next-flag':
-				void nextFlag();
-				return;
-			case 'next-thread':
-				void nextThread();
-				return;
-			case 'whole-file':
+			},
+			comment: () => void commentKey('comment'),
+			flag: () => void commentKey('flag'),
+			ask: () => void commentKey('ask'),
+			'next-flag': () => void nextFlag(),
+			'next-thread': () => void nextThread(),
+			'whole-file': () => {
+				const at = currentPart();
 				if (byFile || at === undefined) return;
-				void goToPart(at, true).then(() => viewer.wholeFile(at));
-				return;
-			case 'only-unreviewed':
+				void goToPart(at, true).then(() => viewer?.wholeFile(at));
+			},
+			'only-unreviewed': () => {
 				setOnlyWaiting(!onlyWaiting);
-				return;
-			case 'tests-apart':
-				if (!viewer.hasTests) {
-					viewer.announcement = 'This diff has no tests to show apart.';
+			},
+			'tests-apart': () => {
+				if (!shown.hasTests) {
+					shown.announcement = 'This diff has no tests to show apart.';
 					return;
 				}
 				prefs.setTests(prefs.settings.tests === 'apart' ? 'with-section' : 'apart');
-				return;
-			case 'changes-since': {
-				const start = compare === undefined ? defaultSince(viewer) : undefined;
+			},
+			'changes-since': () => {
+				const start = compare === undefined ? defaultSince(shown) : undefined;
 				if (compare === undefined && start === undefined) {
 					// Said in place, as other refusals are, in the card, which is a live region of its own.
 					sinceProblem = {
 						text:
-							viewer.asOf === undefined
+							shown.asOf === undefined
 								? 'This Delve has no earlier version to compare with yet. Once it is updated, C shows what changed since.'
 								: 'The changes since are shown only on the Delve as it is now.',
 						offer: 'nothing'
@@ -2932,66 +2884,75 @@
 					return;
 				}
 				setSince(start);
-				return;
-			}
-			case 'white-space':
+			},
+			'white-space': () => {
 				prefs.setHideWhiteSpace(!prefs.settings.hideWhiteSpace);
-				return;
-			case 'agent-notes':
-				if (viewer.notes.length === 0) {
-					viewer.announcement = 'The agent left no notes on this version.';
+			},
+			'agent-notes': () => {
+				if (shown.notes.length === 0) {
+					shown.announcement = 'The agent left no notes on this version.';
 					return;
 				}
-				{
-					// A note's button with the keyboard is about to go: the toggle takes it.
-					const inNote = document.activeElement?.closest('[data-agent-note]') ?? null;
-					prefs.setShowNotes(!prefs.settings.agentNotes);
-					if (inNote !== null) void tick().then(() => document.getElementById(VIEW_MENU)?.focus());
-				}
-				return;
-			case 'side-by-side':
+				// A note's button with the keyboard is about to go: the toggle takes it.
+				const inNote = document.activeElement?.closest('[data-agent-note]') ?? null;
+				prefs.setShowNotes(!prefs.settings.agentNotes);
+				if (inNote !== null) void tick().then(() => document.getElementById(VIEW_MENU)?.focus());
+			},
+			'side-by-side': () => {
 				prefs.setLayout(prefs.settings.layout === 'side-by-side' ? 'unified' : 'side-by-side');
-				return;
-			case 'compare-images':
-				if (!viewer.hasImagesToCompare()) {
-					viewer.announcement = 'There are no changed images here to compare.';
+			},
+			'compare-images': () => {
+				if (!shown.hasImagesToCompare()) {
+					shown.announcement = 'There are no changed images here to compare.';
 					return;
 				}
 				prefs.setImageMode(nextCompareMode(prefs.imageMode));
-				return;
-			case 'markdown-view':
-				if (!viewer.canDrawMarkdown()) {
-					viewer.announcement = !viewer.hasMarkdown()
+			},
+			'markdown-view': () => {
+				if (!shown.canDrawMarkdown()) {
+					shown.announcement = !shown.hasMarkdown()
 						? 'There are no changed Markdown files here to draw rendered.'
-						: viewer.since !== undefined
+						: shown.since !== undefined
 							? 'Markdown files are drawn rendered only in the whole diff.'
 							: 'None of the changed Markdown files here is text that can be drawn rendered.';
 					return;
 				}
 				void prefs.setMarkdownView(otherMarkdownView(prefs.markdownView));
-				return;
-			case 'bookmark':
+			},
+			bookmark: () => {
 				markReadingPlace();
-				return;
-			case 'return-to-bookmark':
-				void returnToBookmark();
-				return;
-			case 'search':
-				void openSearch();
-				return;
-			case 'open-file':
+			},
+			'return-to-bookmark': () => void returnToBookmark(),
+			search: () => void openSearch(),
+			'open-file': () => {
 				openFileMenu();
-				return;
-			case 'other-delves':
+			},
+			'other-delves': () => {
 				switcher.open = true;
-				return;
-			case 'overall-review':
+			},
+			'overall-review': () => {
 				overallKey();
-				return;
-			case 'help':
+			},
+			help: () => {
 				helpOpen = true;
-				return;
-		}
+			}
+		};
+	}
+
+	function onKey(event: KeyboardEvent): void {
+		const target = event.target instanceof HTMLElement ? event.target : null;
+		const taken = pressKey(
+			{ ...keyPress(event), repeat: event.repeat, inSearchBox: target?.id === SEARCH_INPUT },
+			{
+				held: heldShortcut,
+				commands: () => (viewer === undefined || dialogOpen() ? undefined : keyCommands(viewer)),
+				asOf: () => viewer?.asOf,
+				say: (words) => {
+					if (viewer !== undefined) viewer.announcement = words;
+				}
+			}
+		);
+		if (taken) event.preventDefault();
 	}
 
 	let dockTopSlot = $state<HTMLElement>();
