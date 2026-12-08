@@ -49,6 +49,12 @@
 	import { PageMover } from '#lib/ui/viewer/page-mover.ts';
 	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
+	import {
+		PageSearch,
+		readerPlace,
+		SEARCH_INPUT,
+		type ReaderPlace
+	} from '#lib/ui/viewer/page-search.svelte.ts';
 	import { PageRoom } from '#lib/ui/viewer/page-room.svelte.ts';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -86,7 +92,6 @@
 	import { HeldShortcut, shortcutOf, type KeyPress } from '#lib/ui/viewer/keys.ts';
 	import { pressKey, type KeyCommands } from '#lib/ui/viewer/key-commands.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
-	import type { CurrentMatch, SearchScope } from '#lib/ui/viewer/search.svelte.ts';
 	import { lineInView, type PlaceLeft } from '#lib/ui/viewer/bookmark.ts';
 	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
 	import { whenReaderMoves } from '#lib/ui/viewer/reader-input.ts';
@@ -223,9 +228,7 @@
 		goToPart,
 		sourceForLines: (path, stillWanted): Promise<void> => toLines.sourceForLines(path, stillWanted),
 		leaveSearch: (shown) => {
-			shown.search.close();
-			beforeSearch = undefined;
-			searchOpenedFrom = null;
+			searching.leave(shown);
 		},
 		forgetReading: () => {
 			reading.forget();
@@ -1216,12 +1219,12 @@
 			if (inputAt !== undefined && window.scrollY !== inputAt) scrolled = true;
 		};
 		window.addEventListener('scroll', recordScroll);
-		let kept: ReturnType<typeof readerPlace> | undefined;
+		let kept: ReaderPlace | undefined;
 		const keepPlace = (): void => {
 			recordScroll();
 			if (!scrolled || byFile || !onlyWaiting || viewer !== shown) return;
 			// Anchor surviving code before the filter removes the reviewed parts.
-			kept = readerPlace((element) => {
+			kept = readerPlace(room.stickyTop, (element) => {
 				const state = partAtElement(shown, element);
 				if (state === undefined || !shown.shows(state.index) || !places.onScreen(element))
 					return false;
@@ -1304,20 +1307,23 @@
 
 	// ── Searching the diff ──────────────────────────────────────────────────────
 
-	const SEARCH_INPUT = 'search-input';
-	/** What had focus when the search was opened, to go back to when it closes. */
-	let searchOpenedFrom: HTMLElement | null = null;
-	/** Where the reader was before the search first moved them, to put them back. */
-	let beforeSearch:
-		| {
-				readonly anchor: string;
-				readonly top: number;
-				readonly y: number;
-				readonly byFile: boolean;
-		  }
-		| undefined;
-	/** Moving to a match is under way: the search says it is busy. */
-	let movingToMatch = $state(false);
+	/** Searching the diff, and moving from match to match (`page-search.svelte.ts`). */
+	const searching = new PageSearch({
+		viewer: () => viewer,
+		byFile: () => byFile,
+		setByFile: (files) => {
+			byFile = files;
+			remember();
+		},
+		dockAtTop: () => room.dockAtTop,
+		settings: prefs,
+		stickyTop: () => room.stickyTop,
+		dockFoot: () => room.dockFoot,
+		mover,
+		topOf: (element) => places.topOf(element),
+		sourceForLines: (path, stillWanted) => toLines.sourceForLines(path, stillWanted),
+		pageLeft: pageLeft.signal
+	});
 
 	// A newer version keeps the search open, with what is in the box, searched
 	// again; where it moved the reader was in the older one, so is forgotten.
@@ -1325,10 +1331,7 @@
 		const shown = viewer;
 		if (shown === undefined) return;
 		untrack(() => {
-			beforeSearch = undefined;
-			// What had focus when it opened was drawn for the older version, and is gone.
-			if (searchOpenedFrom?.isConnected !== true) searchOpenedFrom = null;
-			if (shown.search.open && shown.search.text !== '') void shown.search.search();
+			searching.newViewer(shown);
 		});
 	});
 
@@ -1371,234 +1374,6 @@
 		if (viewer !== undefined && at?.writing !== undefined) {
 			viewer.atSummary = { kind: 'summary', group: index };
 		}
-	}
-
-	/** Where the reader is: the part at the top of the screen and how far down it is. */
-	function readerPlace(accepts: (element: HTMLElement) => boolean = () => true): {
-		readonly anchor: string;
-		readonly top: number;
-		readonly y: number;
-	} {
-		const parts = [...document.querySelectorAll<HTMLElement>('article.part')];
-		const anchor = parts.find(
-			(p) => p.getBoundingClientRect().bottom > room.stickyTop && accepts(p)
-		);
-		return {
-			anchor: anchor?.id ?? '',
-			top: anchor?.getBoundingClientRect().top ?? 0,
-			y: window.scrollY
-		};
-	}
-
-	async function openSearch(): Promise<void> {
-		if (viewer === undefined) return;
-		const active = document.activeElement;
-		// Where focus goes back to when the search closes: what had it when the search
-		// opened, or, when that went with an older version, what has it now.
-		if (!viewer.search.open || (searchOpenedFrom === null && active?.id !== SEARCH_INPUT)) {
-			searchOpenedFrom = active instanceof HTMLElement && active !== document.body ? active : null;
-			viewer.search.open = true;
-		}
-		// On a narrow window the dock's body opens down over the page, where the search is
-		// drawn: it is put away for now, and whether it is open for the next Delve is left
-		// as it was remembered.
-		if (room.dockAtTop && prefs.settings.overallReviewOpen) {
-			prefs.apply({ name: 'overall-review-open', value: false });
-		}
-		await tick();
-		const input = document.getElementById(SEARCH_INPUT);
-		if (input instanceof HTMLInputElement) {
-			input.focus();
-			input.select();
-		}
-	}
-
-	/** Puts the reader back where they were before the search moved them, in the view they were in. */
-	async function putReaderBack(): Promise<void> {
-		const place = beforeSearch;
-		beforeSearch = undefined;
-		if (place === undefined) return;
-		if (place.byFile !== byFile) {
-			byFile = place.byFile;
-			remember();
-		}
-		await tick();
-		const anchor = place.anchor === '' ? null : document.getElementById(place.anchor);
-		mover.move(() =>
-			anchor?.isConnected === true
-				? window.scrollY + anchor.getBoundingClientRect().top - place.top
-				: place.y
-		);
-	}
-
-	async function closeSearch(): Promise<void> {
-		if (viewer === undefined) return;
-		viewer.search.close();
-		await putReaderBack();
-		const back = searchOpenedFrom;
-		searchOpenedFrom = null;
-		(placeToGoBack(back) ?? document.getElementById(DELVE_TITLE))?.focus({
-			preventScroll: true
-		});
-	}
-
-	/** Where focus goes back to from the search: what had it, or, when that is in a dock the
-	 * search put away, the dock's toggle, since a hidden control takes no focus. */
-	function placeToGoBack(back: HTMLElement | null): HTMLElement | null {
-		if (back?.isConnected !== true) return null;
-		if (back.checkVisibility()) return back;
-		const toggle = back.closest('[data-overall-review]')?.querySelector('[aria-expanded]');
-		return toggle instanceof HTMLElement ? toggle : null;
-	}
-
-	async function searchTyped(text: string): Promise<void> {
-		if (viewer === undefined) return;
-		if (text !== '') {
-			viewer.search.typed(text);
-			return;
-		}
-		viewer.search.text = '';
-		await viewer.search.search();
-		await putReaderBack();
-	}
-
-	/**
-	 * Scrolls the current match to the middle of the screen once it is drawn,
-	 * and keeps it there while what is above it settles: parts coming near the
-	 * screen are laid out and their lines come, which moves everything below.
-	 * Nothing, once a newer version's viewer has replaced the one moved in.
-	 */
-	async function showMatch(shown: Viewer, match: CurrentMatch): Promise<void> {
-		if (viewer !== shown) return;
-		// The search has the part's lines already: one turn draws them, and another
-		// the chunk of a long hunk that holds the match.
-		await tick();
-		await tick();
-		if (viewer !== shown || !shown.search.open) return;
-		const element =
-			match.place.kind === 'path'
-				? document.getElementById(`part-${String(match.at)}-name`)
-				: document.querySelector<HTMLElement>(`#part-${String(match.at)} [data-current-match]`);
-		if (element === null) {
-			// Never silently: the search box says so, the part at least is shown, and
-			// the error is seen.
-			console.error(`The match moved to in part ${String(match.at)} was not drawn.`);
-			shown.search.notShown(match);
-			const part = document.getElementById(`part-${String(match.at)}`);
-			if (part !== null) mover.move(() => (part.isConnected ? places.topOf(part) : undefined));
-			return;
-		}
-		const part = element.closest('article.part');
-		const header = part?.querySelector('header');
-		const searchBar = document.querySelector('[role="search"]');
-		/** Where the window's scroll puts the match in the middle, or nowhere new. */
-		const middleOf = (): number | undefined => {
-			if (!element.isConnected) return undefined;
-			const box = element.getBoundingClientRect();
-			const head = header?.getBoundingClientRect();
-			const pathMatch = match.place.kind === 'path';
-			const top = room.stickyTop + (pathMatch ? 0 : (head?.height ?? 0));
-			const bottom = window.innerHeight - room.dockFoot;
-			const middle = Math.max(top + box.height / 2, (top + bottom) / 2);
-			// A sticky path's place in the document is the start of its article.
-			const matchTop =
-				pathMatch && head !== undefined && part !== null
-					? part.getBoundingClientRect().top + box.top - head.top
-					: box.top;
-			const distance = matchTop + box.height / 2 - middle;
-			return Math.abs(distance) >= 1 ? window.scrollY + distance : window.scrollY;
-		};
-		const move = mover.move(middleOf);
-		// Centred again while what is above it settles (`keep-in-place.ts`), until
-		// no part above still fetches its lines, or the reader moves on: by their
-		// own input or to another part, as with j or k.
-		const diff = element.closest('.content') ?? document.body;
-		await keepInPlace({
-			keeping: () =>
-				element.isConnected &&
-				movesAsked <= 1 &&
-				viewer === shown &&
-				shown.search.open &&
-				shown.current === match.at,
-			place: () => {
-				// While the move eases, its frames follow the match themselves.
-				if (move.running) return true;
-				const before = window.scrollY;
-				mover.follow(middleOf);
-				return window.scrollY !== before;
-			},
-			waiting: () => shown.parts.some((p) => p.index < match.at && p.lines.kind === 'loading'),
-			onResize: (resized) => {
-				const observer = new ResizeObserver(resized);
-				observer.observe(diff);
-				if (header != null) observer.observe(header);
-				if (searchBar !== null) observer.observe(searchBar);
-				return () => {
-					observer.disconnect();
-				};
-			},
-			input: window,
-			nextFrame,
-			signal: pageLeft.signal
-		});
-	}
-
-	/** Moves under way and asked for, one after another, so a quick Enter is never lost. */
-	let searchMoves: Promise<void> = Promise.resolve();
-	let movesAsked = 0;
-
-	function stepSearch(forward: boolean): Promise<void> {
-		movesAsked += 1;
-		movingToMatch = true;
-		searchMoves = searchMoves.then(async () => {
-			try {
-				await moveToMatch(forward);
-			} finally {
-				movesAsked -= 1;
-				if (movesAsked === 0) movingToMatch = false;
-			}
-		});
-		return searchMoves;
-	}
-
-	/** Moves to the next match, or the previous; nothing once a newer version replaces the viewer. */
-	async function moveToMatch(forward: boolean): Promise<void> {
-		if (viewer === undefined) return;
-		const shown = viewer;
-		const search = shown.search;
-		// Enter pressed before the search that typing started: search now.
-		const found = search.found;
-		if (search.text !== '' && (found.kind !== 'found' || found.text !== search.text)) {
-			await search.search();
-		}
-		if (viewer !== shown || search.found.kind !== 'found') return;
-		if (search.totals.matches === 0) {
-			shown.announcement = 'No matches.';
-			return;
-		}
-		beforeSearch ??= { ...readerPlace(), byFile };
-		const moved = await search.step(forward);
-		// The part numbers of an older version are not this one's: show nothing.
-		if (moved === undefined || viewer !== shown || !search.open) return;
-		if (byFile) {
-			byFile = false;
-			remember();
-		}
-		// A match is in the file's source, which a file drawn rendered does not draw.
-		// Moves to a match are taken one after another (`stepSearch`), so only the search closing,
-		// or a newer version, gives this one up.
-		const stillMoving = (): boolean => viewer === shown && search.open;
-		const matched = shown.parts[moved.at];
-		if (matched !== undefined) await toLines.sourceForLines(matched.part.path, stillMoving);
-		if (!stillMoving()) return;
-		await showMatch(shown, moved);
-	}
-
-	/** Searches the diff or the whole repository, for what is in the box, and puts back what moving to matches did. */
-	async function chooseSearchScope(scope: SearchScope): Promise<void> {
-		if (viewer === undefined) return;
-		await viewer.search.choose(scope);
-		if (scope === 'repository') await putReaderBack();
 	}
 
 	/** The file opener and the file reader (`file-reading.svelte.ts`). */
@@ -1755,7 +1530,7 @@
 				places.markReadingPlace();
 			},
 			'return-to-bookmark': () => void places.returnToBookmark(),
-			search: () => void openSearch(),
+			search: () => void searching.open(),
 			'open-file': () => {
 				files.openOpener();
 			},
@@ -2061,7 +1836,7 @@
 		onswitch={() => {
 			switcher.open = true;
 		}}
-		onsearch={openSearch}
+		onsearch={searching.open}
 		onopenfile={files.openOpener}
 		{fold}
 		held={switcher.open}
@@ -2240,12 +2015,12 @@
 				<SearchBar
 					search={viewer.search}
 					bind:height={room.searchHeight}
-					busy={movingToMatch}
-					ontext={searchTyped}
-					onstep={stepSearch}
-					onclose={closeSearch}
+					busy={searching.moving}
+					ontext={searching.typed}
+					onstep={searching.step}
+					onclose={searching.close}
 					onoption={prefs.setSearchOption}
-					onscope={chooseSearchScope}
+					onscope={searching.chooseScope}
 					onresult={files.openSearchResult}
 				/>
 			{/if}
