@@ -28,7 +28,7 @@
  * stored, with their snapshots.
  */
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
-import { isUtf8 } from 'node:buffer';
+import { Buffer, isUtf8 } from 'node:buffer';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import {
 	byFile,
@@ -59,7 +59,7 @@ import {
 	type FilesBesideDiff
 } from '#lib/core/diff/assign.ts';
 import { autoIgnore, type AutoIgnored } from '#lib/core/diff/auto-ignore.ts';
-import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
+import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
 import {
 	comparisonTooLarge,
@@ -97,12 +97,14 @@ import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { knownByFirstLine, languageOf, type Language } from '#lib/core/highlight/language.ts';
 import { linesOf, looksBinary } from '#lib/core/file-text.ts';
 import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
+import { colouredFences } from '#lib/core/markdown/fences.ts';
+import { parseLineText } from '#lib/core/line-text.tiny.ts';
 import {
 	ColourCache,
 	type FileColours,
 	type PlainReason
 } from '#lib/server/highlight/file-colours.ts';
-import { ColourWorker } from '#lib/server/highlight/colour-worker.ts';
+import { ColourWorker, MOST_AT_ONCE } from '#lib/server/highlight/colour-worker.ts';
 import { DEFAULT_SETTINGS, type SettingChange, type ViewSettings } from '#lib/core/settings.ts';
 import { readSettings, writeSetting } from '../db/tables/settings.ts';
 import { initialState, type AssignmentState } from '#lib/core/diff/state.ts';
@@ -956,6 +958,22 @@ export type MarkdownSideText =
 			readonly limit: ByteSize;
 	  }
 	| { readonly kind: 'binary'; readonly path: RepoPath };
+
+/** The colours of one fenced code block of a Markdown file, by its number in the file (`readMarkdownColours`). */
+export interface FenceColours {
+	readonly fence: number;
+	readonly colours: SideColours;
+}
+
+/**
+ * The colours of the fenced code blocks of each side of a Markdown file that
+ * name a language diff delver colours; a side the file lacks, or that is not
+ * drawn rendered, is missing.
+ */
+export interface MarkdownColours {
+	readonly old: readonly FenceColours[] | undefined;
+	readonly new: readonly FenceColours[] | undefined;
+}
 
 /** Both sides of a file as a Markdown file is drawn from them; a side the file lacks is missing. */
 export interface MarkdownSides {
@@ -4407,6 +4425,74 @@ export class ReportService {
 		};
 		const [old, now] = await Promise.all([sideOf('old'), sideOf('new')]);
 		if (!old.ok) return old;
+		if (!now.ok) return now;
+		return ok({ old: old.value, new: now.value });
+	}
+
+	/**
+	 * The colours of the fenced code blocks of both sides of a changed file of
+	 * the version shown, each by the language its fence names, for drawing a
+	 * Markdown file rendered (DESIGN 8.4): each block coloured as a file of its
+	 * own, within the limits on colouring, and kept by the side's blob and the
+	 * block's number, so a file's blocks are coloured once. Only the first
+	 * `MOST_FENCES_COLOURED` of a side are; a side that is not drawn rendered,
+	 * too large or not text, has none. The code is read from the snapshot,
+	 * never sent by the page.
+	 */
+	async readMarkdownColours(
+		id: ReportId,
+		version: RevisionNumber,
+		path: RepoPath
+	): Promise<Result<MarkdownColours, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const file = diff.byPath.get(path);
+		if (file === undefined) return err({ kind: 'FileNotInDiff', path });
+		const sideOf = async (
+			side: Side
+		): Promise<Result<readonly FenceColours[] | undefined, ReportError>> => {
+			const there = file.file[side];
+			if (there === undefined || file.file.content.kind !== 'text') return ok(undefined);
+			const read = await readSnapshotFileWithin(snapshot, side, there.path, MOST_MARKDOWN_BYTES);
+			if (!read.ok) return read.error.kind === 'FileTooLarge' ? ok(undefined) : read;
+			if (read.value.binary) return ok(undefined);
+			const blob = read.value.blob;
+			const fences = colouredFences(linesOf(read.value.bytes));
+			const coloured: FenceColours[] = [];
+			// A few at a time, as the highlighting worker takes them, so one file never fills its queue.
+			for (let at = 0; at < fences.length; at += MOST_AT_ONCE) {
+				const some = await Promise.all(
+					fences.slice(at, at + MOST_AT_ONCE).map(async (fence): Promise<FenceColours> => {
+						const lines = fence.lines.flatMap((line) => {
+							const text = parseLineText(line);
+							return text.ok ? [text.value] : [];
+						});
+						const size = parseByteSize(Buffer.byteLength(fence.lines.join('\n')));
+						const plain: FileColours = { kind: 'plain', reason: 'language' };
+						const colours =
+							fence.language === undefined || !size.ok
+								? plain
+								: await this.#colours.snippetColours(
+										blob,
+										`fence ${String(fence.fence)}`,
+										fence.language,
+										size.value,
+										lines
+									);
+						const all = { first: lineNumberOf(1), last: lineNumberOf(Math.max(1, lines.length)) };
+						return { fence: fence.fence, colours: pickColours(colours, [all]) };
+					})
+				);
+				coloured.push(...some);
+			}
+			return ok(coloured);
+		};
+		const old = await sideOf('old');
+		if (!old.ok) return old;
+		const now = await sideOf('new');
 		if (!now.ok) return now;
 		return ok({ old: old.value, new: now.value });
 	}

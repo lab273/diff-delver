@@ -666,7 +666,7 @@ function lineView(line: ShownLine): ShownLineView {
 	}
 }
 
-function sideColoursView(side: SideColours | undefined): SideColoursView {
+export function sideColoursView(side: SideColours | undefined): SideColoursView {
 	if (side === undefined) return null;
 	switch (side.kind) {
 		case 'plain':

@@ -732,29 +732,29 @@ mark.match.current {
 	border: 0;
 }
 
-/* Code coloured by language; comments are in italics too, so they stand apart without colour. */
-:is(.lines .code, .reader-code) .code-keyword {
+/* Code coloured by language, in the diff, the file reader and a Markdown file's fenced code drawn rendered; comments are in italics too, so they stand apart without colour. */
+:is(.lines .code, .reader-code, .fenced-code) .code-keyword {
 	color: var(--color-code-keyword);
 }
 
-:is(.lines .code, .reader-code) .code-string {
+:is(.lines .code, .reader-code, .fenced-code) .code-string {
 	color: var(--color-code-string);
 }
 
-:is(.lines .code, .reader-code) .code-comment {
+:is(.lines .code, .reader-code, .fenced-code) .code-comment {
 	color: var(--color-code-comment);
 	font-style: italic;
 }
 
-:is(.lines .code, .reader-code) .code-function {
+:is(.lines .code, .reader-code, .fenced-code) .code-function {
 	color: var(--color-code-function);
 }
 
-:is(.lines .code, .reader-code) .code-constant {
+:is(.lines .code, .reader-code, .fenced-code) .code-constant {
 	color: var(--color-code-constant);
 }
 
-:is(.lines .code, .reader-code) .code-parameter {
+:is(.lines .code, .reader-code, .fenced-code) .code-parameter {
 	color: var(--color-code-parameter);
 }
 

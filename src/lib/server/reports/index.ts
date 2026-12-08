@@ -46,6 +46,8 @@ export type {
 	ImageSide,
 	ImageFile,
 	MarkdownSides,
+	MarkdownColours,
+	FenceColours,
 	MarkdownSideText,
 	SideColours,
 	ReportServiceOptions,

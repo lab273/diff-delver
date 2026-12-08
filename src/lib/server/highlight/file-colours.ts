@@ -93,10 +93,42 @@ export class ColourCache {
 		size: ByteSize,
 		lines: readonly LineText[]
 	): Promise<FileColours> {
+		return this.#coloursOf(blob, blob, language, size, lines);
+	}
+
+	/**
+	 * The colours of a snippet of a file, such as a fenced code block of a
+	 * Markdown file (DESIGN 8.4), by the file's blob and which snippet of it
+	 * it is, of `size` bytes and these lines, in `language`: coloured as a
+	 * file of its own, within the same limits, and kept the same way.
+	 */
+	snippetColours(
+		blob: BlobId,
+		snippet: string,
+		language: Language,
+		size: ByteSize,
+		lines: readonly LineText[]
+	): Promise<FileColours> {
+		return this.#coloursOf(
+			`${blob}\u0000${snippet}`,
+			`${snippet} of ${blob}`,
+			language,
+			size,
+			lines
+		);
+	}
+
+	#coloursOf(
+		what: string,
+		named: string,
+		language: Language | undefined,
+		size: ByteSize,
+		lines: readonly LineText[]
+	): Promise<FileColours> {
 		if (language === undefined) return Promise.resolve({ kind: 'plain', reason: 'language' });
 		const tooMuch = tooMuchToColour(size, lineCountOf(lines.length));
 		if (tooMuch !== undefined) return Promise.resolve({ kind: 'plain', reason: tooMuch });
-		const key = `${blob}\u0000${language}`;
+		const key = `${what}\u0000${language}`;
 		if (this.#tooLong.has(key)) return Promise.resolve({ kind: 'plain', reason: 'failed' });
 		const found = this.#kept.get(key);
 		if (found !== undefined) {
@@ -111,7 +143,7 @@ export class ColourCache {
 				const failure = result.error;
 				// Said once by the worker for every file, not again for each.
 				if (failure.kind !== 'unavailable' || failure.why !== 'off') {
-					this.#log(`Could not colour ${blob} as ${language}: ${describeColourFailure(failure)}`);
+					this.#log(`Could not colour ${named} as ${language}: ${describeColourFailure(failure)}`);
 				}
 				// Not the file's fault: coloured again when next asked for.
 				if (failure.kind === 'unavailable' && kept?.colours === colours) this.#kept.delete(key);

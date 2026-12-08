@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { markdownBlocks } from '#lib/core/markdown/blocks.ts';
 import { HeadingSlugs } from '#lib/core/markdown/markdown-url.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
-import { markdownRenderer, type RenderContext } from './markdown-render.ts';
+import { colourFences, markdownRenderer, type RenderContext } from './markdown-render.ts';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
 const { render, compareChanged } = markdownRenderer(window);
@@ -23,7 +23,8 @@ function context(headings = true): RenderContext {
 		fileAddress: (path, line) =>
 			`/diffs/r1?file=${path}&side=new&version=1${line === undefined ? '' : `&line=${String(line)}`}`,
 		headingId: headings ? (slug) => `markdown-3:${slug}` : undefined,
-		slugs: new HeadingSlugs()
+		slugs: new HeadingSlugs(),
+		footnoteId: headings ? (name) => `markdown-3:${name}` : undefined
 	};
 }
 
@@ -302,5 +303,161 @@ describe('the words a block changed', () => {
 				'A slow red cat sleeps under a busy bench tonight.'
 			)
 		).toBeUndefined();
+	});
+});
+
+describe('footnotes', () => {
+	const text = [
+		'Tea[^tea] and cake[^Cake], and tea again[^tea], and [^none].',
+		'',
+		'[^tea]: Green or black.',
+		'[^cake]: Baked',
+		'    daily.'
+	].join('\n');
+
+	it('draws a reference as its number, a link to the footnote, whose ids are in the part’s own space', () => {
+		const html = drawn(text);
+		const links = [...html.querySelectorAll('sup.footnote-ref a')].map((a) => [
+			a.textContent,
+			a.getAttribute('id'),
+			a.getAttribute('href'),
+			a.getAttribute('aria-label')
+		]);
+		expect(links).toEqual([
+			['1', 'markdown-3:fnref:tea', '#markdown-3:fn:tea', 'Footnote 1'],
+			['2', 'markdown-3:fnref:cake', '#markdown-3:fn:cake', 'Footnote 2'],
+			['1', 'markdown-3:fnref:tea:2', '#markdown-3:fn:tea', 'Footnote 1']
+		]);
+		// A reference to a label with no footnote is its own text.
+		expect(html.querySelector('p')?.textContent).toContain('and [^none].');
+	});
+
+	it('draws a footnote with its number and a way back to each reference to it', () => {
+		const html = drawn(text);
+		const footnotes = [...html.querySelectorAll('div.footnote')];
+		expect(footnotes.map((f) => f.getAttribute('id'))).toEqual([
+			'markdown-3:fn:tea',
+			'markdown-3:fn:cake'
+		]);
+		expect(footnotes.map((f) => [f.getAttribute('role'), f.getAttribute('aria-label')])).toEqual([
+			['group', 'Footnote 1'],
+			['group', 'Footnote 2']
+		]);
+		expect(footnotes.map((f) => f.querySelector('.footnote-number')?.textContent)).toEqual([
+			'1.',
+			'2.'
+		]);
+		expect(footnotes[1]?.querySelector('.footnote-body')?.textContent).toContain('Baked\ndaily.');
+		const back = [...(footnotes[0]?.querySelectorAll('a.footnote-back') ?? [])].map((a) => [
+			a.getAttribute('href'),
+			a.getAttribute('aria-label')
+		]);
+		expect(back).toEqual([
+			['#markdown-3:fnref:tea', 'Back to reference 1'],
+			['#markdown-3:fnref:tea:2', 'Back to reference 1-2']
+		]);
+	});
+
+	it('gives a removed footnote, and references in removed blocks, no ids or links', () => {
+		const html = drawn(text, context(false));
+		expect(html.querySelectorAll('[id]')).toHaveLength(0);
+		expect(html.querySelectorAll('a')).toHaveLength(0);
+		expect([...html.querySelectorAll('sup.footnote-ref')].map((s) => s.textContent)).toEqual([
+			'1',
+			'2',
+			'1'
+		]);
+	});
+
+	it('draws a reference inside a link as its number, never a link within a link', () => {
+		const html = drawn('[see [^1]](https://example.com)\n\n[^1]: A note.');
+		const reference = html.querySelector('sup.footnote-ref');
+		expect(reference?.textContent).toBe('1');
+		expect(reference?.querySelector('a')).toBeNull();
+		expect(html.querySelectorAll('a a')).toHaveLength(0);
+		// The footnote's way back still leads to it, and the keyboard can be put on it.
+		const back = html.querySelector('a.footnote-back')?.getAttribute('href');
+		expect(back).toBeDefined();
+		expect(reference?.getAttribute('id')).toBe(back?.slice(1));
+		expect(reference?.getAttribute('tabindex')).toBe('-1');
+	});
+
+	it('keeps the file’s own HTML from passing for a footnote', () => {
+		const html = drawn(
+			'<sup lang="marked-0 0">1</sup> <div lang="x" id="fn:tea" class="footnote">x</div>'
+		);
+		expect(attributesOf(html)).toEqual(['sup lang=marked-0 0', 'div lang=x']);
+	});
+});
+
+describe('fenced code', () => {
+	const code = ['```ts', 'const a = "<b>";', 'go();', '```'].join('\n');
+
+	it('is drawn plain until its colours come', () => {
+		const html = drawn(code);
+		const element = html.querySelector('pre > code');
+		expect(element?.getAttribute('class')).toBe('fenced-code');
+		expect(element?.children).toHaveLength(0);
+		expect(element?.textContent).toBe('const a = "<b>";\ngo();\n');
+	});
+
+	it('is drawn with its colours, each run as text in an element of its kind', () => {
+		const colours = new Map([
+			[
+				0,
+				new Map([
+					[
+						0,
+						[
+							{ start: 0, length: 5, kind: 'keyword' as const },
+							{ start: 10, length: 5, kind: 'string' as const }
+						]
+					],
+					[1, [{ start: 0, length: 2, kind: 'function' as const }]]
+				])
+			]
+		]);
+		const html = drawn(code);
+		colourFences(html, (fence) => colours.get(fence));
+		const element = html.querySelector('pre > code');
+		expect(element?.textContent).toBe('const a = "<b>";\ngo();\n');
+		expect(
+			[...(element?.querySelectorAll('span') ?? [])].map((s) => [s.className, s.textContent])
+		).toEqual([
+			['code-keyword', 'const'],
+			['code-string', '"<b>"'],
+			['code-function', 'go']
+		]);
+		// Its text is text: the string's angle brackets made no element.
+		expect(element?.querySelector('b')).toBeNull();
+		expect(attributesOf(html).filter((a) => !a.startsWith('span class=code-'))).toEqual([
+			'code class=fenced-code',
+			'code data-fence=0',
+			'code data-coloured='
+		]);
+		// Colouring again changes nothing; with no colours, it is plain again.
+		colourFences(html, (fence) => colours.get(fence));
+		expect(element?.querySelectorAll('span')).toHaveLength(3);
+		colourFences(html, () => undefined);
+		expect(element?.children).toHaveLength(0);
+		expect(element?.textContent).toBe('const a = "<b>";\ngo();\n');
+		expect(element?.hasAttribute('data-coloured')).toBe(false);
+	});
+
+	it('colours code in place, leaving what else is drawn as it is', () => {
+		const html = drawn(['<details>', '', '```ts', 'go();', '```', '', '</details>'].join('\n'));
+		const details = html.querySelector('details');
+		details?.setAttribute('open', '');
+		colourFences(html, () => new Map([[0, [{ start: 0, length: 2, kind: 'function' as const }]]]));
+		expect(html.querySelector('details')).toBe(details);
+		expect(details?.hasAttribute('open')).toBe(true);
+		expect(details?.querySelector('code span')?.textContent).toBe('go');
+	});
+
+	it('leaves code the file wrote in its own HTML alone', () => {
+		const html = drawn('<pre lang="marked-0 0"><code data-fence="0">x</code></pre>');
+		colourFences(html, () => new Map([[0, [{ start: 0, length: 1, kind: 'keyword' as const }]]]));
+		expect(html.querySelector('code')?.getAttribute('class')).toBeNull();
+		expect(html.querySelector('code span')).toBeNull();
 	});
 });

@@ -28,7 +28,30 @@ import {
 const RENAMED_BEFORE = '# Notes\n\nKept as they were.\n\nAnd this.\n';
 const RENAMED_AFTER = '# Notes\n\nKept as they were.\n\nAnd this, and more.\n';
 
+const CODE_BEFORE = '# Code\n\n```py\nprint("old")\n```\n';
+const CODE_AFTER = [
+	'# Code',
+	'',
+	'```ts',
+	'const total = 1;',
+	'```',
+	'',
+	'```klingon',
+	'Qapla!',
+	'```',
+	'',
+	'```',
+	'plain',
+	'```',
+	'',
+	'```json',
+	`{"a": "${'x'.repeat(400)}"}`,
+	'```',
+	''
+].join('\n');
+
 const readme = defineFixture('readme-route', async (repo) => {
+	await repo.write('CODE.md', CODE_BEFORE);
 	// Committed with the README: one to rename, one to delete and one to make binary.
 	await repo.write('docs/notes.md', RENAMED_BEFORE);
 	await repo.write('GONE.md', '# Gone\n\nNothing of this stays.\n');
@@ -41,6 +64,7 @@ const readme = defineFixture('readme-route', async (repo) => {
 	await repo.write('docs/kept-notes.md', RENAMED_AFTER);
 	await repo.remove('GONE.md');
 	await repo.write('binary.md', new Uint8Array([0, 1, 2, 3, 0, 255]));
+	await repo.write('CODE.md', CODE_AFTER);
 });
 
 /** The kind of error an answer of the daemon's says. */
@@ -130,6 +154,55 @@ describe('a Markdown file to draw rendered', () => {
 		const { daemon, id } = await opened();
 		const stranger = await rawRequest(daemon.port, {
 			path: `/api/diffs/${id}/markdown?version=1&path=README.md`
+		});
+		expect(stranger.status).toBe(403);
+	});
+});
+
+describe('the colours of a Markdown file’s fenced code', () => {
+	it('colours each fenced block by the language its fence names, on both sides, within the limits', async () => {
+		const { client, id } = await opened();
+		const colours = value(await client.readMarkdownColours(id, { version, path: path('CODE.md') }));
+		// The side before: its one block, in Python.
+		expect(colours.old?.map((f) => [f.fence, f.colours.kind])).toEqual([[0, 'coloured']]);
+		// The side after: TypeScript coloured, the block too long a line on average plain, and the
+		// blocks in a language diff delver does not colour, or none, not listed: they are drawn plain.
+		expect(colours.new?.map((f) => [f.fence, f.colours])).toEqual([
+			[0, expect.objectContaining({ kind: 'coloured' })],
+			[3, { kind: 'plain', reason: 'minified' }]
+		]);
+		const typescript = colours.new?.[0]?.colours;
+		const lines = typescript?.kind === 'coloured' ? typescript.lines : [];
+		expect(lines.map((l) => l.number)).toEqual([1]);
+		expect(lines[0]?.runs).toContainEqual({ start: 0, length: 5, kind: 'keyword' });
+	});
+
+	it('gives none for a side not drawn rendered, or a file not in the diff', async () => {
+		const { client, id } = await opened();
+		const large = value(await client.readMarkdownColours(id, { version, path: path('large.md') }));
+		expect(large).toEqual({ old: null, new: null });
+		const binary = value(
+			await client.readMarkdownColours(id, { version, path: path('binary.md') })
+		);
+		expect(binary).toEqual({ old: null, new: null });
+		const readmeColours = value(
+			await client.readMarkdownColours(id, { version, path: path('README.md') })
+		);
+		expect(readmeColours.old).toEqual([]);
+		expect(readmeColours.new?.map((f) => f.fence)).toEqual([0]);
+		const notChanged = await client.readMarkdownColours(id, {
+			version,
+			path: path('docs/guide.md')
+		});
+		expect(
+			notChanged.ok || notChanged.error.kind !== 'refused' ? 'read' : notChanged.error.reason
+		).toBe('FileNotInDiff');
+	});
+
+	it('is read only by a browser let in', async () => {
+		const { daemon, id } = await opened();
+		const stranger = await rawRequest(daemon.port, {
+			path: `/api/diffs/${id}/markdown/colours?version=1&path=CODE.md`
 		});
 		expect(stranger.status).toBe(403);
 	});

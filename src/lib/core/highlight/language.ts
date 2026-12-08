@@ -216,3 +216,50 @@ export function knownByFirstLine(path: RepoPath | EscapedPath): boolean {
 export function whereWhiteSpaceMatters(language: Language | undefined): string | undefined {
 	return language === undefined ? undefined : WHITE_SPACE_MATTERS[language];
 }
+
+/** Names a fenced code block gives its language by, beyond the languages' own names and extensions. */
+const BY_FENCE_NAME: ReadonlyMap<string, Language> = new Map<string, Language>([
+	['c++', 'cpp'],
+	['c#', 'csharp'],
+	['console', 'shellscript'],
+	['dockerfile', 'docker'],
+	['golang', 'go'],
+	['js', 'javascript'],
+	['makefile', 'make'],
+	['node', 'javascript'],
+	['patch', 'diff'],
+	['shell', 'shellscript'],
+	['bash', 'shellscript'],
+	['sh', 'shellscript'],
+	['zsh', 'shellscript'],
+	['svg', 'xml'],
+	['ts', 'typescript'],
+	['yml', 'yaml']
+]);
+
+/** Each language by its own name. */
+const BY_LANGUAGE_NAME: ReadonlyMap<string, Language> = new Map(
+	LANGUAGES.map((language) => [language, language])
+);
+
+/**
+ * The language a fenced code block of Markdown is in, from its info string,
+ * the words after its opening fence, as GitHub reads it: the first word, in
+ * any case, a language's own name (`typescript`), a name it is often given
+ * (`ts`, `sh`, `c++`) or an extension of its files (`py`, `rs`), with a
+ * `{…}` after it left out. Undefined when it names none of `LANGUAGES`, or
+ * there is none, and the block is shown plain.
+ */
+export function languageOfFence(info: string | undefined): Language | undefined {
+	const word =
+		(info ?? '')
+			.trim()
+			.split(/[\s{,]/)[0]
+			?.toLowerCase() ?? '';
+	if (word === '') return undefined;
+	return (
+		BY_LANGUAGE_NAME.get(word) ??
+		BY_FENCE_NAME.get(word) ??
+		BY_EXTENSION.get(word.replace(/^\./, ''))
+	);
+}

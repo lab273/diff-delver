@@ -2,8 +2,9 @@
  * A repository whose README changed (DESIGN 8.4), built by real git, for the
  * Markdown route's tests and journey J32: a heading, a paragraph and a list
  * item changed, a section removed, a row added to a table, a fenced code
- * block, a `<details>` and pictures from the repository and from the web, and
- * a link to another file, uncommitted on top of a commit with the earlier one.
+ * block, a `<details>`, pictures from the repository and from the web, a link
+ * to another file, and footnotes, one of two lines, uncommitted on top of a
+ * commit with the earlier one.
  */
 import { drawn, encodePng, type Colour } from './png.ts';
 import type { GitRepo } from './git-repo.ts';
@@ -87,6 +88,12 @@ export const README_AFTER = [
 	'</details>',
 	'',
 	'![The old map](images/map.png)',
+	'',
+	'Prices include tax.[^tax] Cake is baked daily.[^cake]',
+	'',
+	'[^tax]: At the rate of the day.',
+	'[^cake]: But not on Sunday,',
+	'    when the shop is shut.',
 	''
 ].join('\n');
 

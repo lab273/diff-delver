@@ -305,9 +305,9 @@ offered as the Delve's next version, with your ticks kept.
   slider, in onion skin, or with the changed pixels marked. An SVG shows its text
   too.
 - Changed Markdown files rendered as GitHub shows them (`m`), with the repository's
-  pictures, added blocks marked, the words a changed block added and removed, and
-  removed ones struck through, each block leading to its source, with a marker for
-  what is on its lines.
+  pictures, added blocks marked, the words a changed block added and removed,
+  removed ones struck through, footnotes and fenced code coloured by its language,
+  each block leading to its source, with a marker for what is on its lines.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, and an overall review, finished as a numbered review that is copied for
@@ -344,8 +344,6 @@ Not built yet:
 - A pull request with no clone of its repository on this machine, and GitHub
   Enterprise.
 - Snapshot-test images shown beside their tests.
-- In rendered Markdown: footnotes, and fenced code coloured by language (it is
-  drawn plain).
 - Each version's size on disk in a Delve's history.
 - An installable Claude Code plugin. `diff-delver setup` gives Claude Code the MCP
   server and the skill instead.

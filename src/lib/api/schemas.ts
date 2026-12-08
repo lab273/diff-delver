@@ -1173,6 +1173,26 @@ export const ColoursSchema = z.object({ old: SideColoursSchema, new: SideColours
 export type ColoursView = z.output<typeof ColoursSchema>;
 
 /**
+ * GET /api/diffs/:id/markdown/colours?version=N&path=P: the colours of the
+ * fenced code blocks of each side of a changed Markdown file, of the version
+ * the page shows, by the language each fence names (DESIGN 8.4), each by its
+ * number in the side; a block not listed is drawn plain. A side the file
+ * lacks, or that is not drawn rendered, is null. Asked as `MarkdownQuerySchema`.
+ */
+const FenceColoursSchema = z
+	.array(
+		z.object({
+			fence: z.number().int().nonnegative(),
+			colours: SideColoursSchema.unwrap()
+		})
+	)
+	.nullable();
+export type FenceColoursView = z.output<typeof FenceColoursSchema>;
+
+export const MarkdownColoursSchema = z.object({ old: FenceColoursSchema, new: FenceColoursSchema });
+export type MarkdownColoursView = z.output<typeof MarkdownColoursSchema>;
+
+/**
  * GET /api/diffs/:id/changes?seen=N: whether the diff has a newer version than
  * the one a page shows, and if not, whether its source has moved on.
  */

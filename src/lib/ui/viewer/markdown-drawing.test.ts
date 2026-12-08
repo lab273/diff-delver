@@ -27,7 +27,8 @@ const contextOf: ContextOf = (item) => {
 		filePath: filePath.value,
 		pictureAddress: (path) => `/image?path=${path}`,
 		fileAddress: (path) => `/file?path=${path}`,
-		headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-1:${slug}`
+		headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-1:${slug}`,
+		footnoteId: item.mark === 'removed' ? undefined : (name) => `markdown-1:${name}`
 	};
 };
 
@@ -145,3 +146,56 @@ function changedLines(before: readonly string[], after: readonly string[]): [num
 	}
 	return [removed, added];
 }
+
+describe('footnotes drawn', () => {
+	it('gathers them at the end, by their numbers, each removed one after the one it followed', () => {
+		const before = [
+			'See[^b] and[^a] and[^gone].',
+			'',
+			'[^a]: Alpha.',
+			'[^gone]: Gone.',
+			'[^b]: Beta.'
+		];
+		const after = [
+			'See[^b] and[^a].',
+			'',
+			'[^a]: Alpha.',
+			'[^b]: Beta.',
+			'[^lone]: Never referred to.',
+			'',
+			'The end.'
+		];
+		const blocks = drawn(side(before, [1, 4]), side(after, [1, 5, 6, 7]));
+		expect(
+			blocks.map(({ item, firstFootnote }) => [
+				item.side,
+				item.block.first,
+				item.mark,
+				firstFootnote
+			])
+		).toEqual([
+			['new', 1, 'added', false],
+			['new', 7, 'added', false],
+			['new', 4, 'none', true],
+			['new', 3, 'none', false],
+			['old', 4, 'removed', false],
+			['new', 5, 'added', false]
+		]);
+	});
+	it('marks a reworded footnote’s words, never its way back to its reference', () => {
+		const blocks = drawn(
+			side(['See[^a].', '', '[^a]: Alpha old.'], [3]),
+			side(['See[^a].', '', '[^a]: Alpha new.'], [3])
+		);
+		const footnote = blocks.find(({ item }) => item.side === 'new' && item.block.first === 3);
+		const fragment = window.document.createRange().createContextualFragment(footnote?.html ?? '');
+		const marked = (kind: string) =>
+			[...fragment.querySelectorAll(`.word-${kind}`)].map((m) => m.textContent.trim());
+		expect(marked('added')).toEqual(['(added: new)']);
+		expect(marked('removed')).toEqual(['(removed: old)']);
+		const back = fragment.querySelector('a.footnote-back');
+		expect(back?.getAttribute('aria-label')).toBe('Back to reference 1');
+		expect(back?.querySelector('.word-added, .word-removed')).toBeNull();
+		expect(back?.closest('.word-added, .word-removed')).toBeNull();
+	});
+});

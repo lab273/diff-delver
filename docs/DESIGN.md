@@ -1358,8 +1358,6 @@ the default, since ticks, comments and flags are on lines.
   file; any other link opens in a new tab.
 - A side larger than 1 MiB is not rendered: the page says so and shows Source.
 
-**What is built** of Markdown: everything above but footnotes and fenced code coloured by language (it is drawn plain).
-
 ### 8.5 Words the reviewer sees
 
 This document uses precise internal terms. The interface does not. This table is
@@ -1822,7 +1820,7 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J29 | A long title | see a long title cut short in the full bar, which draws in to one line as they scroll down or move to the next file and opens out as they scroll up or open the panel of other Delves |
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
-| J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
+| J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the

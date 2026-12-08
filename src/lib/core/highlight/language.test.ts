@@ -10,6 +10,7 @@ import {
 	couldBeColoured,
 	knownByFirstLine,
 	languageOf,
+	languageOfFence,
 	whereWhiteSpaceMatters
 } from './language.ts';
 import { tooMuchToColour } from './limits.ts';
@@ -122,5 +123,27 @@ describe('the languages where white space can change what a line means', () => {
 	it('are all languages diff delver colours', () => {
 		const known: readonly string[] = LANGUAGES;
 		for (const language of Object.keys(WHITE_SPACE_MATTERS)) expect(known).toContain(language);
+	});
+});
+
+describe('the language a fenced code block names', () => {
+	it('reads the first word of the info string, by name, a usual name or an extension', () => {
+		expect(languageOfFence('typescript')).toBe('typescript');
+		expect(languageOfFence('ts')).toBe('typescript');
+		expect(languageOfFence('TS title="a.ts"')).toBe('typescript');
+		expect(languageOfFence('sh')).toBe('shellscript');
+		expect(languageOfFence('console')).toBe('shellscript');
+		expect(languageOfFence('json')).toBe('json');
+		expect(languageOfFence('py')).toBe('python');
+		expect(languageOfFence('c++')).toBe('cpp');
+		expect(languageOfFence('rust{.numbered}')).toBe('rust');
+	});
+
+	it('names none for no info string or a language diff delver does not colour', () => {
+		expect(languageOfFence(undefined)).toBeUndefined();
+		expect(languageOfFence('')).toBeUndefined();
+		expect(languageOfFence('  ')).toBeUndefined();
+		expect(languageOfFence('klingon')).toBeUndefined();
+		expect(languageOfFence('text')).toBeUndefined();
 	});
 });

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
-import { Marked } from 'marked';
+import { Marked, type Token } from 'marked';
+import { colouredFences, fenceLines } from './fences.ts';
+import { footnoteDefinitionOf, footnoteReferenceOf } from './footnotes.ts';
 import { markdownBlocks, markdownTokens, openedElements } from './blocks.ts';
 import { isMarkdownPath, otherMarkdownView } from './markdown-file.ts';
 import { HeadingSlugs, pictureProblem, resolveMarkdownUrl } from './markdown-url.ts';
@@ -119,15 +121,128 @@ describe('the blocks of a file', () => {
 		]);
 	});
 
-	it('draws a footnote and its reference as their own text, not drawn as footnotes yet', () => {
-		expect(spans(['Text[^1]', '', '[^1]: note'])).toEqual([
+	it('reads the definition of a footnote as a block of its own lines, with its further lines', () => {
+		expect(
+			spans([
+				'Text[^1] and more[^note].',
+				'',
+				'[^1]: A note',
+				'that carries on.',
+				'',
+				'[^note]: Another,',
+				'    indented.',
+				'',
+				'    With a second paragraph.',
+				'',
+				'After.'
+			])
+		).toEqual([
 			[1, 1, 'paragraph'],
-			[3, 3, 'paragraph']
+			[3, 4, 'footnote'],
+			[6, 9, 'footnote'],
+			[11, 11, 'paragraph']
 		]);
-		const html = new Marked({ gfm: true }).parser(markdownTokens('Text[^1]\n\n[^1]: note'));
+	});
+
+	it('numbers footnotes in the order they are first referred to, in any case', () => {
+		const tokens = markdownTokens(
+			['B[^b] then A[^A] and B again[^B].', '', '[^a]: First defined.', '[^b]: Second.'].join('\n')
+		);
+		const all: Token[] = [];
+		void new Marked().walkTokens(tokens, (t) => {
+			all.push(t);
+		});
+		expect(all.flatMap((t) => footnoteReferenceOf(t) ?? [])).toEqual([
+			{ key: 'b', number: 1, occurrence: 1 },
+			{ key: 'a', number: 2, occurrence: 1 },
+			{ key: 'b', number: 1, occurrence: 2 }
+		]);
+		expect(all.flatMap((t) => footnoteDefinitionOf(t) ?? [])).toEqual([
+			{ key: 'a', number: 2, references: 1 },
+			{ key: 'b', number: 1, references: 2 }
+		]);
+	});
+
+	it('keeps as its own text a reference to a label with no definition, and a definition no reference names', () => {
+		const tokens = markdownTokens('Text[^none] here.\n\n[^lone]: Never referred to.');
+		const all: Token[] = [];
+		void new Marked().walkTokens(tokens, (t) => {
+			all.push(t);
+		});
+		expect(all.some((t) => t.type === 'footnoteRef')).toBe(false);
+		expect(all.flatMap((t) => footnoteDefinitionOf(t) ?? [])).toEqual([
+			{ key: 'lone', number: undefined, references: 0 }
+		]);
+		const html = new Marked({ gfm: true }).parser([tokens[0] ?? { type: 'space', raw: '' }]);
+		expect(html).toContain('Text[^none] here.');
+	});
+
+	it('takes a second definition of a label as its own text', () => {
+		expect(spans(['A[^1].', '', '[^1]: One.', '', '[^1]: Again.'])).toEqual([
+			[1, 1, 'paragraph'],
+			[3, 3, 'footnote'],
+			[5, 5, 'paragraph']
+		]);
+	});
+
+	it('counts no reference written inside a second definition of a label', () => {
+		const tokens = markdownTokens(['x [^z]', '', '[^z]: a', '', '[^z]: dup [^z]'].join('\n'));
+		const all: Token[] = [];
+		void new Marked().walkTokens(tokens, (t) => {
+			all.push(t);
+		});
+		expect(all.flatMap((t) => footnoteReferenceOf(t) ?? [])).toEqual([
+			{ key: 'z', number: 1, occurrence: 1 }
+		]);
+		expect(all.flatMap((t) => footnoteDefinitionOf(t) ?? [])).toEqual([
+			{ key: 'z', number: 1, references: 1 }
+		]);
+	});
+
+	it('ends a definition at a line that starts a block of its own', () => {
+		expect(spans(['A[^1].', '', '[^1]: One.', '# Heading', '[^2]: Two.'])).toEqual([
+			[1, 1, 'paragraph'],
+			[3, 3, 'footnote'],
+			[4, 4, 'heading'],
+			[5, 5, 'footnote']
+		]);
+	});
+
+	it('draws text that only looks like a footnote as its own text, never a link', () => {
+		const html = new Marked({ gfm: true }).parser(markdownTokens('Text[^a b]\n\n[^a b]: note'));
 		expect(html).not.toContain('<a');
-		expect(html).toContain('Text[^1]');
-		expect(html).toContain('[^1]: note');
+		expect(html).toContain('Text[^a b]');
+		expect(html).toContain('[^a b]: note');
+	});
+
+	it('numbers fenced code blocks, and names the language of each that diff delver colours', () => {
+		const lines = [
+			'```ts',
+			'const a = 1;',
+			'```',
+			'',
+			'    indented();',
+			'',
+			'- a list',
+			'',
+			'  ~~~Python {.numbers}',
+			'  print(1)',
+			'  ~~~',
+			'',
+			'```',
+			'plain',
+			'```',
+			'',
+			'```klingon',
+			'Qapla!',
+			'```'
+		];
+		expect(colouredFences(lines)).toEqual([
+			{ fence: 0, language: 'typescript', lines: ['const a = 1;'] },
+			{ fence: 1, language: 'python', lines: ['print(1)'] }
+		]);
+		expect(fenceLines('one\ntwo\n')).toEqual(['one', 'two']);
+		expect(fenceLines('')).toEqual(['']);
 	});
 
 	it('counts lines whatever their endings', () => {

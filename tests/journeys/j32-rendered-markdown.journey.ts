@@ -4,7 +4,9 @@ import { test } from '../support/journey.ts';
 // keyboard only. `m` draws it rendered: the blocks added are marked, a block
 // reworded shows the words it added and removed, the block removed is drawn
 // where it was, struck through, a picture from the
-// repository is shown and one from the web is a box in its place. A link to a
+// repository is shown and one from the web is a box in its place, fenced code
+// is coloured by its language, and footnotes are gathered at the end, each
+// reference a link to its footnote and each footnote a way back. A link to a
 // heading goes to it; a block's number leads to its source, where the
 // keyboard is on its first line's number and a comment is written there, the
 // source chosen again for every Markdown file, as it is when the comment is
@@ -58,7 +60,20 @@ test.describe('J32 Rendered Markdown', () => {
 		await journey.tabTo(hours);
 		await journey.press('Enter');
 		await journey.expectVisible(page.byText('Every day but', { exact: false }));
+		await journey.expectVisible(page.byText('const price = basket.total();'));
 		await journey.step('A block removed, a table, code and details');
+
+		// Footnotes are gathered at the end: a reference goes to its footnote, which leads back.
+		await journey.tabTo(page.byRole('link', { name: 'Footnote 2' }));
+		await journey.press('Enter');
+		await journey.expectVisible(page.byRole('heading', { name: 'Footnotes', level: 2 }));
+		await journey.expectFocused(page.byRole('group', { name: 'Footnote 2' }));
+		await journey.expectVisible(page.byText('But not on Sunday', { exact: false }));
+		await journey.step('A footnote gone to from its reference');
+
+		await journey.tabTo(page.byRole('link', { name: 'Back to reference 2' }));
+		await journey.press('Enter');
+		await journey.expectFocused(page.byRole('link', { name: 'Footnote 2' }));
 
 		// A link to a heading of the file goes to it.
 		await journey.tabBackTo(page.byRole('link', { name: 'Usage' }));

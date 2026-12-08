@@ -6,7 +6,9 @@
 	its place is drawn with the words it added and removed marked. A block with
 	something on its lines, a comment, a flag, an agent note, a question for the
 	agent or an earlier comment, has a marker that says so and goes to it in the
-	source. Each block's line number
+	source. Footnotes are gathered at the end, under Footnotes, and fenced
+	code is coloured by its fence's language once its colours come, drawn plain
+	until then. Each block's line number
 	leads to its source, as does a plain press on the block; the arrow keys move
 	among the numbers, which are one stop for Tab. When a side cannot be drawn,
 	the page draws the file's source instead, with why.
@@ -15,6 +17,7 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import type { MarkdownSideView } from '#lib/api/schemas.ts';
+	import { fencesIn } from '#lib/core/markdown/fences.ts';
 	import {
 		describeBlockMarks,
 		thingsOnBlock,
@@ -32,9 +35,9 @@
 	import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 	import { RangeSet } from '#lib/core/range-set.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
-	import { MARKS, markdownRenderer, missingPicture } from './markdown-render.ts';
+	import { MARKS, colourFences, markdownRenderer, missingPicture } from './markdown-render.ts';
 	import { isPlainClick, ownControlAt, textSelected } from './reader-input.ts';
-	import type { MarkdownRead } from './markdown-sides.ts';
+	import { fencesOf, type MarkdownRead, type SideFences } from './markdown-sides.ts';
 	import type { BlockThing } from './block-thing.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import type { Viewer } from './viewer.svelte.ts';
@@ -90,12 +93,64 @@
 		};
 	}
 
+	/** Both sides as drawn, read once each time they are read. */
+	const sides = $derived.by(() => {
+		if (loading.kind !== 'loaded' || loading.problem !== undefined) return undefined;
+		return { before: sideOf(loading.sides.old), after: sideOf(loading.sides.new) };
+	});
+
+	/** Whether a side has a fenced code block that names a language, whose colours are asked for. */
+	function hasColouredFence(side: MarkdownSide | undefined): boolean {
+		return (side?.blocks ?? []).some((block) =>
+			fencesIn(block.tokens).some((fence) => fence.language !== undefined)
+		);
+	}
+
+	/** Each side's fenced code blocks' colours, by their numbers, for the version and file they were asked for. */
+	let fenceColours = $state<
+		{ readonly key: string; readonly sides: Record<Side, SideFences> | undefined } | undefined
+	>();
+	const coloursWanted = $derived(
+		sides !== undefined &&
+			viewer.colouring &&
+			(hasColouredFence(sides.before) || hasColouredFence(sides.after))
+	);
+	const coloursKey = $derived(`${String(viewer.version)} ${path}`);
+
+	// The fenced code's colours are asked for once its blocks are drawn, so they never hold them up.
+	$effect(() => {
+		if (!coloursWanted) return;
+		const key = coloursKey;
+		const file = path;
+		untrack(() => {
+			if (fenceColours?.key === key) return;
+			fenceColours = { key, sides: undefined };
+			void viewer.client
+				.readMarkdownColours(viewer.id, { version: viewer.version, path: file })
+				.then((read) => {
+					if (fenceColours?.key !== key) return;
+					// Code whose colours could not be had is drawn plain.
+					fenceColours = {
+						key,
+						sides: read.ok
+							? { old: fencesOf(read.value.old), new: fencesOf(read.value.new) }
+							: { old: new Map(), new: new Map() }
+					};
+				});
+		});
+	});
+	const colouringFences = $derived(
+		coloursWanted && (fenceColours?.key !== coloursKey || fenceColours.sides === undefined)
+	);
+	const shownColours = $derived(
+		coloursWanted && fenceColours?.key === coloursKey ? fenceColours.sides : undefined
+	);
+
 	const drawn = $derived.by((): readonly DrawnItem[] => {
-		if (loading.kind !== 'loaded' || loading.problem !== undefined) return [];
+		if (sides === undefined) return [];
 		if (typeof window === 'undefined') return [];
 		const renderer = markdownRenderer(window);
-		const before = sideOf(loading.sides.old);
-		const after = sideOf(loading.sides.new);
+		const { before, after } = sides;
 		const contextOf: ContextOf = (item) => {
 			const filePath = item.side === 'old' ? before?.path : after?.path;
 			if (filePath === undefined) return undefined;
@@ -113,7 +168,9 @@
 					return resolve(`/diffs/[id]?${query}`, { id: viewer.id });
 				},
 				// Only the side shown has headings to go to: a removed block's are gone.
-				headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-${String(at)}:${slug}`
+				headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-${String(at)}:${slug}`,
+				// Footnotes are in the same space as the headings, whose slugs have no colon.
+				footnoteId: item.mark === 'removed' ? undefined : (name) => `markdown-${String(at)}:${name}`
 			};
 		};
 		return drawnBlocks(renderer, richDiff(before, after), contextOf);
@@ -163,6 +220,18 @@
 	/** The block whose number Tab stops at. */
 	let stop = $state(0);
 	let container = $state<HTMLElement>();
+
+	// The fenced code's colours are drawn on the blocks already drawn, so their
+	// coming leaves an opened `<details>` open and the keyboard where it was.
+	$effect(() => {
+		const colours = shownColours;
+		// Drawn again, the blocks are coloured again.
+		if (container === undefined || drawn.length === 0) return;
+		for (const block of container.querySelectorAll('.block[data-side]')) {
+			const side = block.getAttribute('data-side') === 'old' ? 'old' : 'new';
+			colourFences(block, (fence) => colours?.[side].get(fence));
+		}
+	});
 
 	function numberAt(index: number): HTMLButtonElement | null {
 		return container?.querySelector(`button.to-source[data-block="${String(index)}"]`) ?? null;
@@ -291,6 +360,7 @@
 		class="rendered"
 		role="region"
 		aria-label="{name}, rendered"
+		aria-busy={colouringFences}
 		bind:this={container}
 		onpointerdown={() => {
 			selectedAtPress = textSelected();
@@ -298,7 +368,10 @@
 		onclick={onClick}
 		onerrorcapture={onPictureError}
 	>
-		{#each drawn as { item, html }, index (index)}
+		{#each drawn as { item, html, firstFootnote }, index (index)}
+			{#if firstFootnote}
+				<div class="footnotes"><h2>Footnotes</h2></div>
+			{/if}
 			<div class="block {item.mark}" data-side={item.side} data-block-index={index}>
 				<button
 					type="button"
@@ -509,6 +582,52 @@
 		height: auto;
 	}
 
+	/* Footnotes, gathered under Footnotes at the end, as GitHub draws them. */
+	/* Laid out as a block is, its words in the column of the blocks' words. */
+	.footnotes {
+		display: grid;
+		grid-template-columns: 3.5rem minmax(0, 1fr);
+		margin-top: var(--space-16);
+		border-left: 4px solid transparent;
+	}
+
+	.footnotes h2 {
+		grid-column: 2;
+		margin: 0 var(--space-16) var(--space-4) 0;
+		padding-top: var(--space-8);
+		color: var(--color-muted);
+		font-size: var(--size-body);
+		font-weight: var(--weight-semibold);
+		border-top: 1px solid var(--color-border);
+	}
+
+	.content :global(sup.footnote-ref a) {
+		padding: 0 var(--space-2);
+	}
+
+	.content :global(.footnote) {
+		display: grid;
+		grid-template-columns: 1.5rem minmax(0, 1fr);
+		margin: var(--space-8) 0;
+		font-size: var(--size-small);
+	}
+
+	.content :global(.footnote-number) {
+		color: var(--color-muted);
+	}
+
+	.content :global(.footnote-body > :first-child) {
+		margin-top: 0;
+	}
+
+	.content :global(.footnote-body > :last-child) {
+		margin-bottom: 0;
+	}
+
+	.content :global(.footnote-back) {
+		text-decoration: none;
+	}
+
 	.content :global(summary) {
 		cursor: pointer;
 	}
@@ -532,6 +651,14 @@
 	@media (max-width: 60rem) {
 		.block {
 			grid-template-columns: 2.5rem minmax(0, 1fr);
+		}
+
+		.footnotes {
+			grid-template-columns: 2.5rem minmax(0, 1fr);
+		}
+
+		.footnotes h2 {
+			margin-right: var(--page-margin);
 		}
 
 		.content {

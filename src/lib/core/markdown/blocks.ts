@@ -11,8 +11,9 @@
  * does, is one block with everything up to where it closes, so it is drawn
  * whole; one never closed is no such block.
  */
-import { Lexer, Marked, type Token } from 'marked';
+import { Marked, type Token } from 'marked';
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
+import { footnoteExtension, numberFootnotes } from './footnotes.ts';
 
 /** One block as drawn: its tokens, and the first and last line it was written on. */
 export interface MarkdownBlock {
@@ -76,17 +77,26 @@ function newlines(text: string): number {
 	return count;
 }
 
-const walker = new Marked();
+const reader = new Marked({ gfm: true, breaks: false }).use(footnoteExtension());
 
 /**
  * The tokens of GitHub-flavoured Markdown, as GitHub reads a file: no line
- * breaks of its own. Footnotes are not drawn yet, so a footnote's reference,
- * `[^1]`, and its definition, `[^1]: …`, are their own text, never a link to
- * what the definition names.
+ * breaks of its own, and footnotes (`footnotes.ts`), numbered in the order
+ * they are first referred to. Each fenced code block is given its number in
+ * the file, from 0 in the order they are met (`fenceOf`), by which its
+ * colours are asked for and found. Text that only looks like a footnote,
+ * such as a definition whose label has a space, is its own text, never a
+ * link to what it names.
  */
 export function markdownTokens(source: string): Token[] {
-	const tokens = Lexer.lex(source, { gfm: true, breaks: false });
-	void walker.walkTokens(tokens, (token) => {
+	const tokens = reader.lexer(source);
+	const all: Token[] = [];
+	void reader.walkTokens(tokens, (token) => {
+		all.push(token);
+	});
+	numberFootnotes(all);
+	let fences = 0;
+	for (const token of all) {
 		if (token.type === 'def' && String(token['tag']).startsWith('^')) {
 			const text = token.raw.replace(/\n+$/, '');
 			Object.assign(token, {
@@ -96,8 +106,11 @@ export function markdownTokens(source: string): Token[] {
 			});
 		} else if (token.type === 'link' && /\[\^[^\]]*\]$/.test(token.raw)) {
 			Object.assign(token, { type: 'text', text: token.raw, tokens: undefined });
+		} else if (token.type === 'code' && token['codeBlockStyle'] !== 'indented') {
+			Object.assign(token, { fence: fences });
+			fences += 1;
 		}
-	});
+	}
 	return tokens;
 }
 

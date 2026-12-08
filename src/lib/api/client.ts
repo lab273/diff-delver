@@ -77,6 +77,7 @@ import {
 	DiffRefreshSchema,
 	LinesSchema,
 	MarkdownSidesSchema,
+	MarkdownColoursSchema,
 	FileMatchesSchema,
 	FileReaderSchema,
 	type FileMatch,
@@ -123,6 +124,7 @@ import {
 	type LinesView,
 	type MarkdownQuery,
 	type MarkdownSidesView,
+	type MarkdownColoursView,
 	type Marked,
 	type MarkReviewedRequest,
 	type SummaryRead,
@@ -569,6 +571,19 @@ export class ApiClient {
 	readMarkdown(id: ReportId, file: MarkdownQuery): Promise<Result<MarkdownSidesView, ApiError>> {
 		const query = new URLSearchParams({ version: String(file.version), path: file.path });
 		return this.#call('GET', `/api/diffs/${id}/markdown?${query.toString()}`, MarkdownSidesSchema);
+	}
+
+	/** The colours of a changed Markdown file's fenced code blocks, for drawing it rendered (DESIGN 8.4). */
+	readMarkdownColours(
+		id: ReportId,
+		file: MarkdownQuery
+	): Promise<Result<MarkdownColoursView, ApiError>> {
+		const query = new URLSearchParams({ version: String(file.version), path: file.path });
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/markdown/colours?${query.toString()}`,
+			MarkdownColoursSchema
+		);
 	}
 
 	/** Lines of one side of a file, of the version the page shows, for unchanged lines a part opens. */

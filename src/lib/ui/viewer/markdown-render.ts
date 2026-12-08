@@ -18,6 +18,14 @@
  */
 import createDOMPurify, { type WindowLike } from 'dompurify';
 import { Marked, type Token } from 'marked';
+import type { TokenKind } from '#lib/core/highlight/colour-run.ts';
+import { fenceLines, fenceOf } from '#lib/core/markdown/fences.ts';
+import {
+	FOOTNOTE,
+	FOOTNOTE_REFERENCE,
+	footnoteDefinitionOf,
+	footnoteReferenceOf
+} from '#lib/core/markdown/footnotes.ts';
 import { escapedRepoPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -141,7 +149,23 @@ export interface RenderContext {
 	readonly headingId: ((slug: string) => string) | undefined;
 	/** The headings of the file drawn so far, so two that read the same get different ids. */
 	readonly slugs: HeadingSlugs;
+	/**
+	 * The id of a footnote or a reference to one, by its name (`fn:…`,
+	 * `fnref:…`), in the same space as the headings', or undefined where
+	 * there is nothing to go to, as in a removed block.
+	 */
+	readonly footnoteId: ((name: string) => string) | undefined;
 }
+
+/** A run of colour on a line of code: from `start`, `length` characters, of a kind. */
+export interface FenceRun {
+	readonly start: number;
+	readonly length: number;
+	readonly kind: TokenKind;
+}
+
+/** Each line of a fenced code block's runs, by its index from 0; a line not there is plain. */
+export type FenceRuns = ReadonlyMap<number, readonly FenceRun[]>;
 
 /** Marks the page reads on what it drew, to answer a press. */
 export const MARKS = {
@@ -151,20 +175,92 @@ export const MARKS = {
 	/** On a link to a heading: the heading's id. */
 	heading: 'data-heading',
 	/** On a picture of the repository: its words, for when it cannot be shown. */
-	picture: 'data-picture'
+	picture: 'data-picture',
+	/** On a fenced code block's `code`: its number in the side, by which `colourFences` colours it. */
+	fence: 'data-fence',
+	/** On a fenced code block's `code` once `colourFences` coloured it. */
+	coloured: 'data-coloured'
 } as const;
 
-const markdown = new Marked({ async: false, gfm: true, breaks: false });
+/**
+ * What a block being drawn marks for drawing once it is sanitised: footnotes
+ * and fenced code, each written as an element whose `lang` holds a word made
+ * for this drawing and its place here. The file's own HTML cannot guess the
+ * word, so it cannot pass for one of these.
+ */
+let marking: { readonly word: string; readonly tokens: Token[] } | undefined;
+
+function marked(tag: string, token: Token, inside: string): string {
+	if (marking === undefined) return inside;
+	marking.tokens.push(token);
+	return `<${tag} lang="${marking.word} ${String(marking.tokens.length - 1)}">${inside}</${tag}>`;
+}
+
+/** Text as HTML, as `marked` writes code. */
+function escaped(text: string): string {
+	return text
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;')
+		.replaceAll("'", '&#39;');
+}
+
+const markdown = new Marked({ async: false, gfm: true, breaks: false }).use({
+	extensions: [
+		{
+			name: FOOTNOTE_REFERENCE,
+			renderer(token) {
+				return marked('sup', token, '');
+			}
+		},
+		{
+			name: FOOTNOTE,
+			renderer(token) {
+				return marked('div', token, this.parser.parse(token.tokens ?? []));
+			}
+		},
+		{
+			name: 'code',
+			renderer(token) {
+				if (fenceOf(token) === undefined) return false;
+				const text = String(Reflect.get(token, 'text')).replace(/\n$/, '');
+				return `${marked('pre', token, `<code>${escaped(text)}\n</code>`)}\n`;
+			}
+		}
+	]
+});
+
+/** A word that names this drawing's marks, which nothing in the file can know. */
+function markingWord(): string {
+	const values = globalThis.crypto.getRandomValues(new Uint32Array(4));
+	return `marked-${[...values].map((n) => n.toString(36)).join('')}`;
+}
 
 /** Makes the renderer for a window, the page's or, in tests, one of their own. */
 export function markdownRenderer(window: WindowLike & { readonly document: Document }) {
 	const purify = createDOMPurify(window);
-	const draw = (tokens: readonly Token[], context: RenderContext): HTMLElement => {
+	/**
+	 * A block drawn, and the ways back from its footnotes to their
+	 * references, which `addBackLinks` adds once any words are marked, so
+	 * they are never taken for words the block changed.
+	 */
+	const draw = (
+		tokens: readonly Token[],
+		context: RenderContext
+	): { readonly body: HTMLElement; readonly addBackLinks: () => void } => {
 		let html: string;
+		const marks: { readonly word: string; readonly tokens: Token[] } = {
+			word: markingWord(),
+			tokens: []
+		};
+		marking = marks;
 		try {
 			html = markdown.parser([...tokens]);
 		} catch {
 			html = '';
+		} finally {
+			marking = undefined;
 		}
 		const clean = purify.sanitize(html, {
 			ALLOWED_TAGS: [...ALLOWED_TAGS],
@@ -179,12 +275,21 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 		const body = inert.body;
 		body.innerHTML = clean;
 		madeSafe(inert, body, context);
-		return body;
+		const later = drawMarked(inert, body, context, marks);
+		return {
+			body,
+			addBackLinks: () => {
+				for (const add of later) add();
+			}
+		};
 	};
 	return {
 		/** A block's HTML. */
-		render: (tokens: readonly Token[], context: RenderContext): string =>
-			draw(tokens, context).innerHTML,
+		render: (tokens: readonly Token[], context: RenderContext): string => {
+			const { body, addBackLinks } = draw(tokens, context);
+			addBackLinks();
+			return body.innerHTML;
+		},
 		/**
 		 * A block that took a removed block's place, with the words it added
 		 * marked and the words removed shown where they were, and the words it
@@ -195,10 +300,11 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 			before: { readonly tokens: readonly Token[]; readonly context: RenderContext },
 			after: { readonly tokens: readonly Token[]; readonly context: RenderContext }
 		): { readonly change: WordChange; readonly html: string } | undefined => {
-			const body = draw(after.tokens, after.context);
-			const change = wordChange(draw(before.tokens, before.context), body);
+			const { body, addBackLinks } = draw(after.tokens, after.context);
+			const change = wordChange(draw(before.tokens, before.context).body, body);
 			if (change === undefined) return undefined;
 			applyWords(change, body);
+			addBackLinks();
 			return { change, html: body.innerHTML };
 		},
 		/** The block drawn again, as for other headings counted, with the words found before marked. */
@@ -207,8 +313,10 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 			context: RenderContext,
 			change: WordChange
 		): string | undefined => {
-			const body = draw(tokens, context);
-			return applyWords(change, body) ? body.innerHTML : undefined;
+			const { body, addBackLinks } = draw(tokens, context);
+			if (!applyWords(change, body)) return undefined;
+			addBackLinks();
+			return body.innerHTML;
 		}
 	};
 }
@@ -505,6 +613,208 @@ function madeSafe(inert: Document, body: HTMLElement, context: RenderContext): v
 				break;
 		}
 	}
+}
+
+/** Classes of what is drawn for footnotes and fenced code, which the page's styles lay out. */
+export const FOOTNOTE_CLASSES = {
+	reference: 'footnote-ref',
+	definition: 'footnote',
+	number: 'footnote-number',
+	body: 'footnote-body',
+	back: 'footnote-back',
+	code: 'fenced-code'
+} as const;
+
+/** A footnote's or a reference's name, made of its label so that no two are alike. */
+function footnoteName(kind: 'fn' | 'fnref', key: string, occurrence = 1): string {
+	const label = encodeURIComponent(key);
+	return occurrence === 1 ? `${kind}:${label}` : `${kind}:${label}:${String(occurrence)}`;
+}
+
+/**
+ * Draws what the block marked, once sanitised: a reference as its footnote's
+ * number, a link to it; a footnote with its number and a way back to each
+ * reference, which it gives back to be added later; and fenced code, marked
+ * with its number for `colourFences`.
+ */
+function drawMarked(
+	inert: Document,
+	body: HTMLElement,
+	context: RenderContext,
+	marks: { readonly word: string; readonly tokens: readonly Token[] }
+): (() => void)[] {
+	const later: (() => void)[] = [];
+	const prefix = `${marks.word} `;
+	for (const element of body.querySelectorAll('[lang]')) {
+		const lang = element.getAttribute('lang') ?? '';
+		if (!lang.startsWith(prefix)) continue;
+		element.removeAttribute('lang');
+		const token = marks.tokens[Number(lang.slice(prefix.length))];
+		if (token === undefined) continue;
+		const reference = footnoteReferenceOf(token);
+		if (reference !== undefined) {
+			drawReference(inert, element, reference, context);
+			continue;
+		}
+		const definition = footnoteDefinitionOf(token);
+		if (definition !== undefined) {
+			const backLinks = drawDefinition(inert, element, definition, context);
+			if (backLinks !== undefined) later.push(backLinks);
+			continue;
+		}
+		const fence = fenceOf(token);
+		if (fence !== undefined) {
+			const code = element.querySelector('code');
+			if (code === null) continue;
+			code.setAttribute('class', FOOTNOTE_CLASSES.code);
+			code.setAttribute(MARKS.fence, String(fence.fence));
+		}
+	}
+	return later;
+}
+
+function drawReference(
+	inert: Document,
+	element: Element,
+	reference: { readonly key: string; readonly number: number; readonly occurrence: number },
+	context: RenderContext
+): void {
+	element.setAttribute('class', FOOTNOTE_CLASSES.reference);
+	const number = String(reference.number);
+	if (context.footnoteId === undefined) {
+		element.textContent = number;
+		return;
+	}
+	// Within a link, as in `[see [^1]](…)`, a link of its own would be inside another: the number
+	// alone is drawn, still the place its footnote's back-link goes to, so it takes the keyboard.
+	if (element.closest('a') !== null) {
+		element.setAttribute(
+			'id',
+			context.footnoteId(footnoteName('fnref', reference.key, reference.occurrence))
+		);
+		element.setAttribute('tabindex', '-1');
+		element.textContent = number;
+		return;
+	}
+	const target = context.footnoteId(footnoteName('fn', reference.key));
+	const link = inert.createElement('a');
+	link.setAttribute(
+		'id',
+		context.footnoteId(footnoteName('fnref', reference.key, reference.occurrence))
+	);
+	link.setAttribute('href', `#${target}`);
+	link.setAttribute(MARKS.heading, target);
+	link.setAttribute('aria-label', `Footnote ${number}`);
+	link.textContent = number;
+	element.append(link);
+}
+
+function drawDefinition(
+	inert: Document,
+	element: Element,
+	definition: {
+		readonly key: string;
+		readonly number: number | undefined;
+		readonly references: number;
+	},
+	context: RenderContext
+): (() => void) | undefined {
+	element.setAttribute('class', FOOTNOTE_CLASSES.definition);
+	const inside = inert.createElement('div');
+	inside.setAttribute('class', FOOTNOTE_CLASSES.body);
+	inside.append(...element.childNodes);
+	const number = inert.createElement('span');
+	number.setAttribute('class', FOOTNOTE_CLASSES.number);
+	number.textContent = definition.number === undefined ? '' : `${String(definition.number)}.`;
+	element.append(number, inside);
+	const footnoteId = context.footnoteId;
+	if (footnoteId === undefined || definition.number === undefined) return undefined;
+	const shown = definition.number;
+	element.setAttribute('id', footnoteId(footnoteName('fn', definition.key)));
+	element.setAttribute('tabindex', '-1');
+	element.setAttribute('role', 'group');
+	element.setAttribute('aria-label', `Footnote ${String(shown)}`);
+	return () => {
+		const last = inside.lastElementChild;
+		const into = last?.tagName === 'P' ? last : inside.appendChild(inert.createElement('p'));
+		for (let occurrence = 1; occurrence <= definition.references; occurrence += 1) {
+			into.append(' ', backLink(inert, footnoteId, definition.key, shown, occurrence));
+		}
+	};
+}
+
+/** The way back from footnote `number` to its `occurrence`th reference. */
+function backLink(
+	inert: Document,
+	footnoteId: (name: string) => string,
+	key: string,
+	number: number,
+	occurrence: number
+): Element {
+	const target = footnoteId(footnoteName('fnref', key, occurrence));
+	const back = inert.createElement('a');
+	back.setAttribute('class', FOOTNOTE_CLASSES.back);
+	back.setAttribute('href', `#${target}`);
+	back.setAttribute(MARKS.heading, target);
+	const which = occurrence === 1 ? String(number) : `${String(number)}-${String(occurrence)}`;
+	back.setAttribute('aria-label', `Back to reference ${which}`);
+	back.textContent = '↑';
+	if (occurrence > 1) {
+		const count = inert.createElement('sup');
+		count.textContent = String(occurrence);
+		back.append(count);
+	}
+	return back;
+}
+
+/**
+ * Colours the fenced code drawn in `within`, in place, so nothing else drawn
+ * there changes, as a `<details>` opened or a link with the keyboard: each
+ * block's lines by `runsOf` its number, each run as text in an element of its
+ * kind's class, while its text is still the block's own (code whose words are
+ * marked stays plain), and back to plain text where `runsOf` gives none.
+ */
+export function colourFences(
+	within: ParentNode,
+	runsOf: (fence: number) => FenceRuns | undefined
+): void {
+	for (const code of within.querySelectorAll(`code[${MARKS.fence}]`)) {
+		const runs = runsOf(Number(code.getAttribute(MARKS.fence)));
+		const coloured = code.hasAttribute(MARKS.coloured);
+		if (runs === undefined) {
+			if (coloured) {
+				code.replaceChildren(code.textContent);
+				code.removeAttribute(MARKS.coloured);
+			}
+			continue;
+		}
+		if (coloured || code.childNodes.length !== 1 || code.firstChild?.nodeType !== TEXT_NODE)
+			continue;
+		colourCode(code, runs);
+	}
+}
+
+const TEXT_NODE = 3;
+
+function colourCode(code: Element, runs: FenceRuns): void {
+	const document = code.ownerDocument;
+	const lines = fenceLines(code.textContent);
+	const fragment = document.createDocumentFragment();
+	lines.forEach((line, index) => {
+		let at = 0;
+		for (const run of runs.get(index) ?? []) {
+			if (run.start < at || run.start + run.length > line.length) continue;
+			if (run.start > at) fragment.append(line.slice(at, run.start));
+			const piece = document.createElement('span');
+			piece.setAttribute('class', `code-${run.kind}`);
+			piece.textContent = line.slice(run.start, run.start + run.length);
+			fragment.append(piece);
+			at = run.start + run.length;
+		}
+		fragment.append(`${line.slice(at)}\n`);
+	});
+	code.replaceChildren(fragment);
+	code.setAttribute(MARKS.coloured, '');
 }
 
 /**

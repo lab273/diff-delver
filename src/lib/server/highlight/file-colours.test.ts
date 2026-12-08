@@ -98,4 +98,26 @@ describe('the colour cache', () => {
 		await cache.colours(blob(2), 'typescript', bytes(2_000), file(2));
 		expect(cache.bytesKept).toBe(single);
 	});
+
+	it('keeps a snippet of a file apart from the file and from its other snippets, within the same limits', async () => {
+		const cache = new ColourCache(colour, () => undefined);
+		const whole = cache.colours(blob(1), 'typescript', bytes(2_000), file(1));
+		const first = cache.snippetColours(blob(1), 'fence 0', 'typescript', bytes(30), [
+			line('const a = 1;')
+		]);
+		const second = cache.snippetColours(blob(1), 'fence 1', 'typescript', bytes(30), [
+			line('let b = 2;')
+		]);
+		expect(first).not.toBe(whole);
+		expect(second).not.toBe(first);
+		expect(
+			cache.snippetColours(blob(1), 'fence 0', 'typescript', bytes(30), [line('const a = 1;')])
+		).toBe(first);
+		expect((await first).kind).toBe('coloured');
+		// A snippet that looks minified is plain, as a file is.
+		const long = cache.snippetColours(blob(1), 'fence 2', 'json', bytes(400), [
+			line('x'.repeat(400))
+		]);
+		expect(await long).toEqual({ kind: 'plain', reason: 'minified' });
+	});
 });
