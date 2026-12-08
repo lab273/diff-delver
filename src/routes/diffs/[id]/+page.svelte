@@ -41,10 +41,10 @@
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
-	import { PageMover, type Move } from '#lib/ui/viewer/page-mover.ts';
+	import { PageMover } from '#lib/ui/viewer/page-mover.ts';
 	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
-	import { parsePartIndex, type PartIndex } from '#lib/core/part-index.tiny.ts';
+	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
 	import FileList from '#lib/ui/viewer/FileList.svelte';
 	import Outline from '#lib/ui/viewer/Outline.svelte';
@@ -81,19 +81,8 @@
 	import { pressKey, type KeyCommands } from '#lib/ui/viewer/key-commands.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
 	import type { CurrentMatch, SearchScope } from '#lib/ui/viewer/search.svelte.ts';
-	import {
-		bookmarkDestination,
-		bookmarkedRow,
-		lineInView,
-		parsePlaceLeft,
-		readBookmark,
-		saveBookmark,
-		type Bookmark,
-		type PlaceLeft,
-		type BookmarkDestination,
-		type BookmarkLine
-	} from '#lib/ui/viewer/bookmark.ts';
-	import { wholeHunkHidden } from '#lib/ui/viewer/white-space-notice.ts';
+	import { lineInView, type PlaceLeft } from '#lib/ui/viewer/bookmark.ts';
+	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
 	import { whenReaderMoves } from '#lib/ui/viewer/reader-input.ts';
 	import { keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
 	import {
@@ -214,6 +203,28 @@
 	const AGENT_OVERVIEW = 'agent-overview';
 	/** Where in the diff the reader is, for the outline. */
 	const reading = new ReadingLine();
+	/** Fires when the page is left, ending at once what it keeps in place: a hidden tab never gets a frame. */
+	const pageLeft = new AbortController();
+	/** Keeping the reader's place, and going back to it (`place-keeping.svelte.ts`). */
+	const places: PlaceKeeping = new PlaceKeeping({
+		viewer: (): Viewer | undefined => viewer,
+		id: () => data.id,
+		mover,
+		stickyTop: () => stickyTop,
+		dockFoot: () => dockFoot,
+		byFile: () => byFile,
+		goToPart,
+		sourceForLines: (path, stillWanted): Promise<void> => toLines.sourceForLines(path, stillWanted),
+		leaveSearch: (shown) => {
+			shown.search.close();
+			beforeSearch = undefined;
+			searchOpenedFrom = null;
+		},
+		forgetReading: () => {
+			reading.forget();
+		},
+		pageLeft: pageLeft.signal
+	});
 
 	/** Read from the address once, when the page opens: by file, and only what waits. */
 	const startByFile = untrack(() => shownPage.url.searchParams.get('view') === 'files');
@@ -229,7 +240,7 @@
 		{
 			viewer: (): Viewer | undefined => viewer,
 			wide: () => wide,
-			keepingPlace,
+			keepingPlace: places.keepingPlace,
 			describeTestsShown,
 			client: () => pageClient()
 		}
@@ -316,29 +327,6 @@
 		/** What waits: tests put apart or back, or the agent's sections. */
 		tests: boolean;
 	}>();
-	/**
-	 * A return to a place under way, which reader input or another return stops:
-	 * with the part and offset a regroup is keeping, which a regroup that comes
-	 * before it is done keeps in turn, since the page is not settled enough yet
-	 * to measure.
-	 */
-	let viewportRestore:
-		| {
-				viewer: Viewer;
-				stop: () => void;
-				place?: KeptPlace;
-		  }
-		| undefined;
-	/**
-	 * Where a part is to be on the screen: `top` pixels down the window, or, kept
-	 * at the top (`keepAtTop`), `top` less what stays at the top then, worked out
-	 * again against what stays there as the bar draws in or opens out.
-	 */
-	interface KeptPlace {
-		readonly part: PartState;
-		readonly top: number;
-		readonly atTop?: boolean;
-	}
 	/**
 	 * What the page loaded of the Delve. Kept apart from `data`, which is made
 	 * anew whenever anything in it is asked for again, such as whether this
@@ -447,7 +435,7 @@
 	$effect(() => {
 		const shown = viewer;
 		return () => {
-			if (viewportRestore?.viewer === shown) viewportRestore?.stop();
+			places.stopRestoringOn(shown);
 		};
 	});
 
@@ -508,7 +496,7 @@
 					? undefined
 					: { viewer: shown, doing: putOff, tests: true };
 			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
-			await keepingPlace(() => {
+			await places.keepingPlace(() => {
 				shown.applyFrame(read);
 			});
 			// What to look for, removed while it had the keyboard: what is left of the section takes it.
@@ -538,10 +526,9 @@
 		const focused = partAtElement(shown, active);
 		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
 		const held = shows(shown.view, shown.since) ? undefined : heldFocus(shown, active);
-		const keeping =
-			viewportRestore?.viewer === shown ? viewportRestore.place : placeKeptAtTop(shown);
+		const keeping = places.placeToKeep(shown);
 		const atTop = keeping === undefined && window.scrollY === 0;
-		const anchor = atTop || keeping !== undefined ? undefined : viewportPart(shown);
+		const anchor = atTop || keeping !== undefined ? undefined : places.viewportPart(shown);
 		const before = keeping?.part ?? partAtElement(shown, anchor);
 		const top = keeping?.top ?? anchor?.getBoundingClientRect().top;
 		// The line the reader was in, so its new part is found by what it holds: a
@@ -588,7 +575,7 @@
 			if (top !== undefined) {
 				// A large part's placeholder cannot hold a deep offset at all.
 				waitingForHeight = top < 0 && before.showLarge && destination.open;
-				void restorePlace(next, destination, top, keeping?.atTop === true);
+				void places.restorePlace(next, destination, top, keeping?.atTop === true);
 			}
 		}
 		if (anchorAt !== undefined) next.drawUpTo(anchorAt);
@@ -604,8 +591,8 @@
 			if (destination?.part.path === before?.part.path) {
 				if (keeping?.atTop === true) {
 					// As the move that kept it there, so the bar draws in when this alone goes down past it.
-					const below = top - scrollPadding().top;
-					mover.follow(() => keptPlaceTop(anchorNow, below));
+					const below = top - places.scrollPadding().top;
+					mover.follow(() => places.keptPlaceTop(anchorNow, below));
 				} else {
 					window.scrollBy(0, anchorNow.getBoundingClientRect().top - top);
 				}
@@ -720,18 +707,7 @@
 					? AGENT_OVERVIEW
 					: (shown.groups[here.group]?.anchor ?? '');
 		const element = document.getElementById(id);
-		return element !== null && onScreen(element);
-	}
-
-	/**
-	 * Where the window's scroll puts a part kept at the top `below` pixels under
-	 * what stays at the top, as far as the page goes; none once it is gone.
-	 */
-	function keptPlaceTop(element: HTMLElement, below: number): number | undefined {
-		if (!element.isConnected) return undefined;
-		const bottom = document.documentElement.scrollHeight - window.innerHeight;
-		const to = window.scrollY + element.getBoundingClientRect().top - (scrollPadding().top + below);
-		return Math.max(0, Math.min(to, bottom));
+		return element !== null && places.onScreen(element);
 	}
 
 	/** How the page shows tests, in words, said once it does. */
@@ -873,104 +849,6 @@
 		remember();
 	}
 
-	/**
-	 * Puts the part the reader was in back at its offset once it, and the open
-	 * parts near the screen, have their lines: until then their loading
-	 * placeholders are shorter than they will be, so an offset kept against them
-	 * drifts as those above fill, and the page may be too short to scroll to it
-	 * until those below do. A large part's table and its chunk placeholders are
-	 * laid out for it. User input and further handovers cancel the restoration
-	 * without cancelling the parts' ordinary loads.
-	 */
-	async function restorePlace(
-		shown: Viewer,
-		part: PartState,
-		top: number,
-		atTop = false
-	): Promise<void> {
-		viewportRestore?.stop();
-		part.measuring = true;
-		const attempt = { stopped: false };
-		const stop = (): void => {
-			attempt.stopped = true;
-			part.measuring = false;
-			stopListening();
-			if (viewportRestore?.stop === stop) viewportRestore = undefined;
-		};
-		const stopListening = whenReaderMoves(window, stop);
-		viewportRestore = { viewer: shown, stop, place: { part, top, atTop } };
-		// Kept at the top, it goes as far under what stays at the top as it was, however that changes.
-		const below = top - scrollPadding().top;
-		/**
-		 * Puts the part `offset` pixels down the window, or, kept at the top, as
-		 * far under what stays at the top as it was (`below`), as the move it was.
-		 */
-		const putBack = (destination: HTMLElement, offset: number): void => {
-			if (!atTop) {
-				window.scrollBy(0, destination.getBoundingClientRect().top - offset);
-				return;
-			}
-			// Carried on as the move that kept it there, so the bar draws in once it goes down past it.
-			mover.follow(() => keptPlaceTop(destination, below));
-		};
-		let keptForNext = false;
-		try {
-			const filling = (): PartState[] =>
-				shown.parts.filter(
-					(p) =>
-						p.open &&
-						!shown.isLarge(p) &&
-						(p === part || p.near) &&
-						(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-				);
-			for (let waiting = filling(); waiting.length > 0; waiting = filling()) {
-				await Promise.all(waiting.map((p) => shown.load(p.index)));
-				await tick();
-				if (attempt.stopped || viewer !== shown) return;
-			}
-			if (attempt.stopped || viewer !== shown) return;
-			const destination = document.getElementById(`part-${part.index}`);
-			if (destination === null || !shown.shows(part.index)) return;
-			const box = destination.getBoundingClientRect();
-			if (box.height === 0) return;
-			if (part.open && !shown.isLarge(part) && part.lines.kind !== 'loaded') {
-				// Its lines were refused, most often because the sorting moved on
-				// again: the regroup that follows keeps this place, which the short
-				// notice in their stead cannot show.
-				putBack(destination, top);
-				keptForNext = true;
-				return;
-			}
-			// The same offset, unless the part would then be above the screen; a
-			// large part, or one shorter now, keeps its end in reach.
-			const exact = !part.showLarge && box.height + top > 0;
-			const offset = exact ? top : Math.max(top, Math.min(0, window.innerHeight - box.height));
-			putBack(destination, offset);
-		} finally {
-			if (!keptForNext) stop();
-		}
-	}
-
-	function onScreen(element: HTMLElement): boolean {
-		const box = element.getBoundingClientRect();
-		return box.bottom > stickyTop && box.top < window.innerHeight;
-	}
-
-	function viewportPart(shown: Viewer | undefined): HTMLElement | undefined {
-		const current = shown?.current;
-		const reading =
-			current === undefined ? null : document.getElementById(`part-${String(current)}`);
-		if (reading !== null && onScreen(reading)) return reading;
-		return [...document.querySelectorAll<HTMLElement>('article.part')].find(onScreen);
-	}
-
-	function partAtElement(shown: Viewer, element: Element | null | undefined) {
-		const part = element?.closest('article.part');
-		if (part === null || part === undefined) return undefined;
-		const index = parsePartIndex(Number(part.id.replace(/^part-/, '')));
-		return index.ok ? shown.parts[index.value] : undefined;
-	}
-
 	/** Whether the window is wide enough for two sides; a narrower one shows one column, nothing lost. */
 	let wide = $state(true);
 	$effect(() => {
@@ -996,12 +874,12 @@
 		stickyTop: () => stickyTop,
 		currentPart,
 		goToPart,
-		stopRestoring: () => viewportRestore?.stop(),
-		lineTarget: () => bookmarkTarget,
+		stopRestoring: places.stopRestoring,
+		lineTarget: () => places.lineTarget,
 		setLineTarget: (target) => {
-			bookmarkTarget = target;
+			places.lineTarget = target;
 		},
-		scrollToTop
+		scrollToTop: places.scrollToTop
 	});
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
@@ -1038,27 +916,6 @@
 			}
 		});
 	});
-
-	/**
-	 * Changes how the diff is drawn without moving the reader: the part at the
-	 * top of the screen (or the one they are on, when it is on the screen) stays
-	 * where it was, however much taller or shorter its lines are drawn now.
-	 */
-	async function keepingPlace(change: () => void): Promise<void> {
-		// A move under way is where the reader is going: keep that place.
-		mover.settle();
-		const atTop = window.scrollY === 0;
-		const anchor = atTop ? undefined : viewportPart(viewer);
-		const before = anchor?.getBoundingClientRect().top;
-		change();
-		await tick();
-		if (atTop) {
-			window.scrollTo(0, 0);
-			return;
-		}
-		if (anchor === undefined || before === undefined || !anchor.isConnected) return;
-		window.scrollBy(0, anchor.getBoundingClientRect().top - before);
-	}
 
 	let helpOpen = $state(false);
 	let detailsOpen = $state(false);
@@ -1126,7 +983,7 @@
 		if (stillGoing?.() === false) return;
 		if (focus) document.getElementById(`part-${String(at)}-toggle`)?.focus({ preventScroll: true });
 		const part = document.getElementById(`part-${String(at)}`);
-		if (part !== null && scroll) scrollToTop(part);
+		if (part !== null && scroll) places.scrollToTop(part);
 	}
 
 	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
@@ -1167,13 +1024,13 @@
 		if (group === undefined) {
 			const overview = document.getElementById(AGENT_OVERVIEW);
 			overview?.focus({ preventScroll: true });
-			if (overview !== null) scrollToTop(overview);
+			if (overview !== null) places.scrollToTop(overview);
 			return;
 		}
 		const summary = document.getElementById(`${group.anchor}-summary`);
 		summary?.focus({ preventScroll: true });
 		const heading = document.getElementById(`${group.anchor}-heading`);
-		if (heading !== null) scrollToTop(heading);
+		if (heading !== null) places.scrollToTop(heading);
 	}
 
 	/**
@@ -1188,7 +1045,7 @@
 		mover.move(() => {
 			if (!element.isConnected) return undefined;
 			const box = element.getBoundingClientRect();
-			const { top, bottom: below } = scrollPadding();
+			const { top, bottom: below } = places.scrollPadding();
 			const bottom = window.innerHeight - below;
 			if (box.top >= top && box.bottom <= bottom) return window.scrollY;
 			const middle = window.scrollY + box.top + box.height / 2 - (top + (bottom - top) / 2);
@@ -1197,131 +1054,12 @@
 		});
 	}
 
-	/** What is kept at the top of the screen while the diff settles, if anything: stopped by the next. */
-	let keptAtTop:
-		| { readonly viewer: Viewer; readonly element: HTMLElement; readonly stop: AbortController }
-		| undefined;
-	/** Fires when the page is left, ending at once what it keeps in place: a hidden tab never gets a frame. */
-	const pageLeft = new AbortController();
-
-	/**
-	 * Keeps what was scrolled to the top of the screen there while the diff
-	 * settles (`keep-in-place.ts`). Moved to before the page has its parts' lines
-	 * and images, as soon after it opens, it goes only as far as the page then
-	 * goes, and the page grows as they come: where it came to rest depended on
-	 * how soon they came. Settled once no open part near the screen waits for its
-	 * lines, nothing in the diff is busy and the page is as long as it gets; it
-	 * also ends when the page scrolls something else to the top, a tick starts
-	 * (`stopKeepingAtTop`), or the page is left.
-	 */
-	async function keepAtTop(element: HTMLElement, move: Move): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		keptAtTop?.stop.abort();
-		const kept = { viewer: shown, element, stop: new AbortController() };
-		keptAtTop = kept;
-		const diff = element.closest('.content') ?? document.body;
-		/** Where the window's scroll puts it at the top, or where it is when that is under a pixel away. */
-		const there = (): number | undefined => {
-			if (!element.isConnected) return undefined;
-			const to = topOf(element);
-			return Math.abs(to - window.scrollY) >= 1 ? to : window.scrollY;
-		};
-		try {
-			await keepInPlace({
-				keeping: () => viewer === shown && element.isConnected,
-				place: () => {
-					// While the move eases, its frames follow the element themselves.
-					if (move.running) return true;
-					const before = window.scrollY;
-					// Carried on as the move it is, so the bar draws in once it goes down past it.
-					mover.follow(there);
-					return window.scrollY !== before;
-				},
-				waiting: () => {
-					const fetching = shown.parts.some(
-						(p) =>
-							p.open &&
-							p.near &&
-							!shown.isLarge(p) &&
-							(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-					);
-					const busy = diff.querySelector('[aria-busy="true"]') !== null;
-					// A page too short to put it at the top may still grow while parts after it
-					// are drawn or fetch their lines; once they are, it is as long as it gets.
-					const last = shown.parts.at(-1);
-					const growing =
-						(last !== undefined && !shown.drawn(last.index)) ||
-						shown.parts.some(
-							(p) => p.open && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-						);
-					const short = growing && unclampedTopOf(element) > window.scrollY + 1;
-					return fetching || busy || short;
-				},
-				onResize: (resized) => {
-					const observer = new ResizeObserver(resized);
-					observer.observe(diff);
-					return () => {
-						observer.disconnect();
-					};
-				},
-				input: window,
-				nextFrame,
-				signal: AbortSignal.any([kept.stop.signal, pageLeft.signal])
-			});
-		} finally {
-			kept.stop.abort();
-			if (keptAtTop === kept) keptAtTop = undefined;
-		}
-	}
-
-	/**
-	 * Where the part kept at the top is to be, for a regroup to keep: where it
-	 * goes at the top, not where it may have slipped to meanwhile, as the parts
-	 * above it fetched their lines. A group's heading or the overview kept at
-	 * the top is in no part, and a regroup may change it, so the regroup
-	 * measures where the reader is instead.
-	 */
-	function placeKeptAtTop(shown: Viewer): KeptPlace | undefined {
-		const kept = keptAtTop;
-		if (kept === undefined || kept.stop.signal.aborted || kept.viewer !== shown) return undefined;
-		const { element } = kept;
-		const article = element.closest('article.part');
-		const part = partAtElement(shown, article);
-		if (article === null || part === undefined || !element.isConnected) return undefined;
-		const within = element.getBoundingClientRect().top - article.getBoundingClientRect().top;
-		return { part, top: placeAtTop(element) - within, atTop: true };
-	}
-
-	/**
-	 * Stops keeping anything at the top of the screen. A tick moves the page
-	 * itself, putting a part reviewed away and opening one unticked again, and
-	 * where the reader stays is then the tick's to keep (`tickTarget`). `r`
-	 * moves to its part first, which keeps it at the top; kept on, whether the
-	 * part opened again was scrolled back to the top would depend on whether the
-	 * tick's answer came before the diff had been still for two frames.
-	 */
-	function stopKeepingAtTop(): void {
-		keptAtTop?.stop.abort();
-	}
-
-	let bookmark = $state.raw<Bookmark>();
-	let bookmarkMessage = $state('');
-	let bookmarkTarget = $state.raw<{ part: PartState; line: BookmarkLine }>();
 	const bookmarkReport = $derived(viewer?.id);
 
 	$effect(() => {
-		const id = bookmarkReport;
-		bookmark = id === undefined ? undefined : readBookmark(id);
-		bookmarkMessage = '';
+		places.showBookmarkOf(bookmarkReport);
 	});
 
-	/** This page, told apart from every other, in this document or one before it in the tab: by chance, since journeys fix the clock. */
-	const thisPage = crypto.getRandomValues(new Uint32Array(4)).join('-');
-	/** Where the page was left, to go back to once the Delve is drawn. */
-	let placeToRestore = $state.raw<Bookmark>();
-	/** That place while the page is going back to it, which is still where the reader is. */
-	let placeReturning: Bookmark | undefined;
 	// Where the reader was is kept with the tab's history entry, so a reload, and Back or
 	// Forward to this page from another, go back to the same file and line: the browser's
 	// own return to a scroll offset would land on parts still arriving (`$effect.pre`
@@ -1329,231 +1067,14 @@
 	// never left: it stays where it is. A new entry, as a link makes, has no place.
 	snapshot<PlaceLeft | null>({
 		id: 'delve-reading-place',
-		capture: () => {
-			const shown = viewer;
-			if (shown === undefined) return null;
-			const place =
-				placeReturning ??
-				placeToRestore ??
-				(byFile || window.scrollY < 1 ? undefined : placeOnScreen(shown));
-			return place === undefined ? null : { report: shown.id, page: thisPage, place };
-		},
+		capture: () => places.capture(),
 		restore: (value) => {
-			const saved = parsePlaceLeft(value);
-			if (saved === undefined || saved.page === thisPage || saved.report !== data.id) return;
-			placeToRestore = saved.place;
+			places.restore(value);
 		}
 	});
 	$effect(() => {
-		const place = placeToRestore;
-		if (viewer === undefined || place === undefined) return;
-		placeToRestore = undefined;
-		untrack(() => void returnTo(place, 'restoring'));
+		places.returnToPlaceLeft();
 	});
-
-	/**
-	 * The file and line at the top of what the reader sees: the first line of
-	 * code below the bar and its file's header, or a file's start when none
-	 * shows. Nothing when no file of By section is on the screen.
-	 */
-	function placeOnScreen(shown: Viewer): Bookmark | undefined {
-		const top = stickyTop;
-		const bottom = window.innerHeight - dockFoot;
-		let element: HTMLElement | undefined;
-		let line: BookmarkLine | null = null;
-		for (const visible of document.querySelectorAll<HTMLElement>('article.part')) {
-			const box = visible.getBoundingClientRect();
-			if (box.bottom <= top || box.top >= bottom) continue;
-			const headerBottom = visible.querySelector('header')?.getBoundingClientRect().bottom ?? top;
-			const row = lineInView(visible, Math.max(top, box.top, headerBottom), bottom);
-			element ??= visible;
-			if (row === null) continue;
-			line = row;
-			element = visible;
-			break;
-		}
-		const part = partAtElement(shown, element);
-		if (part === undefined) return undefined;
-		return {
-			path: part.part.path,
-			group: part.part.group,
-			step: part.part.step,
-			version: shown.version,
-			line,
-			open: part.open
-		};
-	}
-
-	function markReadingPlace(): void {
-		const shown = viewer;
-		if (shown === undefined) return;
-		const place = placeOnScreen(shown);
-		if (place === undefined) {
-			bookmarkMessage = 'Move to a file in By section to bookmark your place.';
-			return;
-		}
-		const { line } = place;
-		bookmark = place;
-		saveBookmark(shown.id, place);
-		const name = shownPath(place.path);
-		if (line === null) {
-			bookmarkMessage = `Bookmarked the start of ${name}. No code line was visible.`;
-			return;
-		}
-		const said = `Bookmarked ${name}, line ${String(line.line)}. Shift+B returns to it.`;
-		bookmarkMessage = said;
-		// Said until the reader goes on: there is nothing to do about it.
-		whenReaderMoves(window, () => {
-			if (bookmarkMessage === said) bookmarkMessage = '';
-		});
-	}
-
-	async function returnToBookmark(): Promise<void> {
-		if (viewer === undefined) return;
-		if (bookmark === undefined) {
-			bookmarkMessage = 'Use Bookmark this spot to save your place first.';
-			return;
-		}
-		await returnTo(bookmark, 'bookmark');
-	}
-
-	/**
-	 * Goes back to a place: to the bookmark, said and with the keyboard on its
-	 * line; or, `restoring`, to where the reader was when the page was left
-	 * (the page's `snapshot`), quietly, the keyboard left where it is, and only as far
-	 * as the page still has it: no filter is changed and nothing is said when
-	 * it cannot. Either waits for the lines it needs and keeps the line at the
-	 * top while the parts around it fill (`scrollToTop`), and stops at the
-	 * reader's own input.
-	 */
-	async function returnTo(place: Bookmark, how: 'bookmark' | 'restoring'): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined) return;
-		const restoring = how === 'restoring';
-		const say = (words: string): void => {
-			if (!restoring) bookmarkMessage = words;
-		};
-
-		const at = shown.partOf(place.group, place.path, place.step);
-		const same = at === undefined ? undefined : shown.parts[at];
-		const files = shown.parts.filter((part) => part.part.path === place.path);
-		const name = shownPath(place.path);
-		const fallback =
-			(same !== undefined && shown.shows(same.index) ? same : undefined) ??
-			files.find((part) => shown.shows(part.index));
-		if (fallback === undefined) {
-			say(
-				files.length > 0
-					? `The filters hide ${name}. Show everything to return to it.`
-					: `${name} is no longer in this diff. Bookmark another spot to replace it.`
-			);
-			return;
-		}
-
-		viewportRestore?.stop();
-		let measuring: PartState | undefined;
-		const stop = (): void => {
-			stopListening();
-			if (viewportRestore?.stop === stop) {
-				if (measuring !== undefined) measuring.measuring = false;
-				bookmarkTarget = undefined;
-				viewportRestore = undefined;
-			}
-			if (placeReturning === place) placeReturning = undefined;
-		};
-		// Stopped by the reader before it is there, a place coming back leaves the page
-		// where it has the reader, so the outline marks what is on the screen.
-		const { current, atSummary } = shown;
-		const stopListening = whenReaderMoves(window, () => {
-			if (restoring && viewportRestore?.stop === stop) {
-				shown.current = current;
-				shown.atSummary = atSummary;
-				if (shown.here() === undefined) reading.forget();
-			}
-			stop();
-		});
-		viewportRestore = { viewer: shown, stop };
-		if (restoring) placeReturning = place;
-		const stillReturning = (): boolean => viewportRestore?.stop === stop && viewer === shown;
-		try {
-			const line = shown.version === place.version ? place.line : null;
-			let destination: BookmarkDestination | undefined;
-			if (line !== null) {
-				const candidates =
-					same === undefined ? files : [same, ...files.filter((part) => part !== same)];
-				for (const part of candidates) {
-					await shown.load(part.index);
-					if (!stillReturning()) return;
-					const found = bookmarkDestination(part, line);
-					if (
-						found !== undefined &&
-						(destination === undefined || found.priority > destination.priority)
-					) {
-						destination = found;
-					}
-					if (destination?.priority === 3) break;
-				}
-			}
-			const part = destination?.part ?? fallback;
-			// A bookmark goes to its line; a place coming back quietly leaves the way Markdown is drawn.
-			if (!restoring && destination !== undefined)
-				await toLines.sourceForLines(place.path, stillReturning);
-			if (!stillReturning()) return;
-			if (!shown.shows(part.index)) {
-				say(`The filters hide the bookmarked line in ${name}. Show everything to return to it.`);
-				return;
-			}
-
-			// Returning is a new destination. Closing search here leaves its former place behind.
-			shown.search.close();
-			beforeSearch = undefined;
-			searchOpenedFrom = null;
-			say('');
-			if (shown.version !== place.version) {
-				say(`This diff has a newer or different version. Showing the start of ${name}.`);
-			} else if (line !== null && destination === undefined) {
-				say(`The bookmarked line is unavailable. Showing the start of ${name}.`);
-			}
-			if (destination !== undefined) {
-				measuring = part;
-				part.showLarge = true;
-				part.measuring = true;
-			}
-			await goToPart(part.index, destination !== undefined || place.open, {
-				stillGoing: () => !restoring || stillReturning(),
-				focus: !restoring
-			});
-			if (line === null || destination === undefined || !stillReturning()) return;
-
-			const block = destination.block;
-			if (block.kind === 'hidden')
-				await shown.openBookmarkContext(part.index, destination.index, line);
-			if (!stillReturning() || !shown.shows(part.index)) return;
-			if (block.kind === 'elsewhere') block.shown = true;
-			if (block.kind === 'hunk' && wholeHunkHidden(shown.drawnLines(block)) !== undefined) {
-				block.showWhiteSpace = true;
-			}
-			bookmarkTarget = { part, line };
-			await tick();
-			await tick();
-			if (!stillReturning() || !shown.shows(part.index)) return;
-			const element = document.getElementById(`part-${String(part.index)}`);
-			const row = element === null ? null : bookmarkedRow(element, line);
-			if (row === null) {
-				say(`The bookmarked line is unavailable. Showing the start of ${name}.`);
-				if (element !== null) scrollToTop(element);
-				return;
-			}
-			if (!restoring) {
-				row.tabIndex = -1;
-				row.focus({ preventScroll: true });
-			}
-			scrollToTop(row);
-			if (!restoring) shown.announcement = `Returned to ${name}, line ${String(line.line)}.`;
-		} finally {
-			stop();
-		}
-	}
 
 	/**
 	 * Goes to the next part waiting, saying first what `said` says, if anything,
@@ -1699,7 +1220,7 @@
 		if (
 			part !== null &&
 			toggle !== null &&
-			onScreen(toggle) &&
+			places.onScreen(toggle) &&
 			part.getBoundingClientRect().top < stuckTop
 		) {
 			// The sticky header is already in view while reading deep in the file.
@@ -1798,7 +1319,9 @@
 				// to the part shown after where it was, or before it when it was the last.
 				const place = target.kind === 'part' ? target.at : viewer.current;
 				const shown = viewer.shown;
-				const reading = readerMoved ? partAtElement(viewer, viewportPart(undefined)) : undefined;
+				const reading = readerMoved
+					? partAtElement(viewer, places.viewportPart(undefined))
+					: undefined;
 				const next = reading?.index ?? nextShown(shown, place) ?? previousShown(shown, place);
 				if (next !== undefined) await goToPart(next, false, { scroll: !readerMoved });
 				else focusAndShow(document.getElementById(EVERYTHING_REVIEWED), !readerMoved);
@@ -1816,7 +1339,7 @@
 		const shown = viewer;
 		if (shown === undefined || shown.asOf !== undefined) return;
 		staleTick = undefined;
-		stopKeepingAtTop();
+		places.stopKeepingAtTop();
 		// A move under way to the part ticked arrives first, so what the tick
 		// keeps in place is measured where the reader is going.
 		mover.settle();
@@ -1842,7 +1365,8 @@
 			// Anchor surviving code before the filter removes the reviewed parts.
 			kept = readerPlace((element) => {
 				const state = partAtElement(shown, element);
-				if (state === undefined || !shown.shows(state.index) || !onScreen(element)) return false;
+				if (state === undefined || !shown.shows(state.index) || !places.onScreen(element))
+					return false;
 				switch (target.kind) {
 					case 'part':
 						return state.index !== target.at;
@@ -1983,14 +1507,6 @@
 		});
 	});
 
-	function nextFrame(): Promise<void> {
-		return new Promise((resolve) => {
-			requestAnimationFrame(() => {
-				resolve();
-			});
-		});
-	}
-
 	/** Draws a group's head, showing everything when the filter hides it, which is said. */
 	async function drawHead(group: GroupInfo): Promise<void> {
 		viewer?.drawUpTo(group.first);
@@ -2020,7 +1536,7 @@
 		if (group !== undefined) await drawHead(group);
 		const heading = document.getElementById(`${anchor}-heading`);
 		if (heading === null) return;
-		scrollToTop(heading);
+		places.scrollToTop(heading);
 		heading.focus({ preventScroll: true });
 		const section = viewer?.groups.find((g) => g.anchor === anchor)?.id;
 		if (section !== undefined) reading.goTo({ section });
@@ -2030,54 +1546,6 @@
 		if (viewer !== undefined && at?.writing !== undefined) {
 			viewer.atSummary = { kind: 'summary', group: index };
 		}
-	}
-
-	/**
-	 * Scrolls an element to the top of the screen, as far as the page goes, below
-	 * the bar, and the search when it is open, and keeps it there while the diff
-	 * settles (`keepAtTop`).
-	 */
-	function scrollToTop(element: HTMLElement): void {
-		const move = mover.move(() => (element.isConnected ? topOf(element) : undefined));
-		void keepAtTop(element, move);
-	}
-
-	/**
-	 * Where the window's scroll puts an element at the top of the screen, as far
-	 * as the page goes: below its margin, the bar and the search when it is open,
-	 * which stay at the top of the screen and would otherwise be drawn over it,
-	 * and its part's sticky header when it is inside a part.
-	 */
-	function topOf(element: HTMLElement): number {
-		const bottom = document.documentElement.scrollHeight - window.innerHeight;
-		return Math.max(0, Math.min(unclampedTopOf(element), bottom));
-	}
-
-	/** Where the window's scroll would put an element at the top of the screen, were the page long enough. */
-	function unclampedTopOf(element: HTMLElement): number {
-		return Math.max(0, window.scrollY + element.getBoundingClientRect().top - placeAtTop(element));
-	}
-
-	/**
-	 * How far down the window an element is at the top of the screen: below its
-	 * margin, the bar, the search when it is open and its part's sticky header.
-	 */
-	function placeAtTop(element: HTMLElement): number {
-		const part = element.closest('article.part');
-		const header = part === element ? null : part?.querySelector('header');
-		const clearance = header?.getBoundingClientRect().height ?? 0;
-		const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
-		return margin + scrollPadding().top + clearance;
-	}
-
-	/**
-	 * The page's scroll padding, which a scroll to an element keeps clear: at
-	 * the top the bar and the search when it is open, at the bottom the draft
-	 * review pinned there.
-	 */
-	function scrollPadding(): { top: number; bottom: number } {
-		const style = getComputedStyle(document.documentElement);
-		return { top: stickyTop, bottom: parseFloat(style.scrollPaddingBottom) || 0 };
 	}
 
 	/** Where the reader is: the part at the top of the screen and how far down it is. */
@@ -2190,7 +1658,7 @@
 			console.error(`The match moved to in part ${String(match.at)} was not drawn.`);
 			shown.search.notShown(match);
 			const part = document.getElementById(`part-${String(match.at)}`);
-			if (part !== null) mover.move(() => (part.isConnected ? topOf(part) : undefined));
+			if (part !== null) mover.move(() => (part.isConnected ? places.topOf(part) : undefined));
 			return;
 		}
 		const part = element.closest('article.part');
@@ -2317,12 +1785,12 @@
 		hideWhiteSpace: () => prefs.settings.hideWhiteSpace,
 		goToPart,
 		sourceForLines: toLines.sourceForLines,
-		stopRestoring: () => viewportRestore?.stop(),
-		lineTarget: () => bookmarkTarget,
+		stopRestoring: places.stopRestoring,
+		lineTarget: () => places.lineTarget,
 		setLineTarget: (target) => {
-			bookmarkTarget = target;
+			places.lineTarget = target;
 		},
-		scrollToTop
+		scrollToTop: places.scrollToTop
 	});
 	/** The panel that opens another Delve, which the layout draws. */
 	const switcher = delveSwitcher();
@@ -2469,9 +1937,9 @@
 				void prefs.setMarkdownView(otherMarkdownView(prefs.markdownView));
 			},
 			bookmark: () => {
-				markReadingPlace();
+				places.markReadingPlace();
 			},
-			'return-to-bookmark': () => void returnToBookmark(),
+			'return-to-bookmark': () => void places.returnToBookmark(),
 			search: () => void openSearch(),
 			'open-file': () => {
 				files.openOpener();
@@ -2922,12 +2390,12 @@
 			/>
 			<MoreMenu
 				id={summary.id}
-				{bookmark}
+				bookmark={places.bookmark}
 				history={data.canReview && (summary.version > 1 || viewer.latestReview !== null)}
 				{build}
 				onopenfile={files.openOpener}
-				onbookmark={markReadingPlace}
-				onreturn={returnToBookmark}
+				onbookmark={places.markReadingPlace}
+				onreturn={places.returnToBookmark}
 				ondetails={() => (detailsOpen = true)}
 				onshortcuts={() => (helpOpen = true)}
 			/>
@@ -3188,7 +2656,9 @@
 										{reading}
 										compactGutter={compactGutter.current}
 										closing={closingParts.has(state)}
-										bookmarkLine={bookmarkTarget?.part === state ? bookmarkTarget.line : undefined}
+										bookmarkLine={places.lineTarget?.part === state
+											? places.lineTarget.line
+											: undefined}
 										{previousVersion}
 										canComment={writable}
 										readOnly={pastView !== null}
@@ -3216,7 +2686,7 @@
 										onopenfile={(path: EscapedPath, side: Side, line: LineNumber | undefined) => {
 											void files.openLinkedFile(path, side, line);
 										}}
-										ontop={scrollToTop}
+										ontop={places.scrollToTop}
 									/>
 								{/each}
 							</section>
@@ -3268,10 +2738,10 @@
 			<div class="said card" style:bottom="{dockFoot + 8}px">
 				{waitingWords(waitingForComment)}
 			</div>
-		{:else if bookmarkMessage !== ''}
+		{:else if places.bookmarkMessage !== ''}
 			<div class="said card" style:bottom="{dockFoot + 8}px">
-				<span>{bookmarkMessage}</span>
-				<button type="button" class="small quiet" onclick={() => (bookmarkMessage = '')}>
+				<span>{places.bookmarkMessage}</span>
+				<button type="button" class="small quiet" onclick={() => (places.bookmarkMessage = '')}>
 					Put away
 				</button>
 			</div>
