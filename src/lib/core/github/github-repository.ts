@@ -1,7 +1,9 @@
 /**
  * A repository on GitHub, and finding it among a local repository's remotes:
- * the remote whose address points at GitHub, `origin` first (DESIGN 3.1, the
- * GitHub PR row). Only github.com so far; GitHub Enterprise would add its hosts.
+ * the remote whose address points at GitHub, in any of git's forms (DESIGN
+ * 3.1, the GitHub PR row): `upstream` first, as a clone of a fork names the
+ * repository it was forked from, then `origin`. Only github.com so far; GitHub
+ * Enterprise would add its hosts.
  */
 import type { RemoteName } from '../history/remote-name.tiny.ts';
 import { GITHUB_COM, parseGitHubHost, type GitHubHost } from './github-host.tiny.ts';
