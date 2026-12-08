@@ -37,6 +37,14 @@
  * what each Delve takes on disk in the stores that changed since it last did
  * (`ReportService.measureDiskUsage`), so the list of Delves says it a few
  * seconds after a snapshot is added or removed.
+ *
+ * A named instance's daemon is given a port of its own from its name
+ * (`namedInstancePort`); tests give one they found free, never 12321. Its log
+ * (`daemon-log.ts`) says when it starts, with its version, and why it stops
+ * (`core/daemon/stop-reason.ts`). Its starter tells it what it knows of the
+ * machine (`MachineFacts`), from which it works out the command that gives an
+ * agent this very daemon (`agentSetupOf`). It remembers, in memory only, the
+ * agents heard from on `/mcp` (`core/daemon/agent-activity.ts`).
  */
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';

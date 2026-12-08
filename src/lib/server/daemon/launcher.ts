@@ -33,6 +33,9 @@
  * or, as a service, which has none, in a file the command names, so the command
  * waits for exactly that and no longer, and for what it says when it could not
  * listen on its preferred port, which the command says too.
+ *
+ * There is no `--port`: where a daemon listens is decided here and in
+ * `daemon.ts`.
  */
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, open, readFile, rm, type FileHandle } from 'node:fs/promises';

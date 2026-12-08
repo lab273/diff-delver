@@ -21,6 +21,9 @@
  * account on the machine cannot pose as the tailnet by connecting to the
  * listener itself. Where the tables cannot be read, as on any other system,
  * nothing is served.
+ *
+ * Its log says when it starts and stops, and each kind of refusal at most every
+ * ten minutes.
  */
 import { readFile } from 'node:fs/promises';
 import { endianness } from 'node:os';

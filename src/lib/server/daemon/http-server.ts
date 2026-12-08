@@ -3,6 +3,8 @@
  * request-gate.ts`) before the app sees it. A refused page says in plain words
  * how to open diff delver; a refused API call answers with the same message as
  * JSON.
+ *
+ * It hands `/mcp` to the MCP server (`#lib/server/mcp/`) instead of the app.
  */
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
