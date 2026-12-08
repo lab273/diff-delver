@@ -8,14 +8,14 @@
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { goto, invalidate, snapshot } from '$app/navigation';
+	import { snapshot } from '$app/navigation';
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page as shownPage } from '$app/state';
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
 	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type { ChangeCheckResponse, DiffPage, NextSourceOffer } from '#lib/api/schemas.ts';
+	import type { DiffPage, NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -27,7 +27,12 @@
 	import type { ChangesSinceView } from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { previousRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
-	import { ChangeChecks, type Shown } from '#lib/ui/change-checks.ts';
+	import type { Shown } from '#lib/ui/change-checks.ts';
+	import {
+		ChangeCheck,
+		EVERYTHING_REVIEWED,
+		UPDATED_HEADING
+	} from '#lib/ui/viewer/change-check.svelte.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
@@ -121,181 +126,32 @@
 
 	let { data }: PageProps = $props();
 
-	type Check =
-		| { readonly kind: 'checking' }
-		| ChangeCheckResponse
-		| { readonly kind: 'failed'; readonly message: string };
-	let check: Check = $state({ kind: 'checking' });
-	let problem = $state('');
-	let busy = $state(false);
-
 	/** Wide enough for two sides of code next to each other, with the outline beside them. */
 	const WIDE_ENOUGH = '(min-width: 50rem)';
-
-	/** Once a minute while the page is in view, besides whenever the person comes back to it. */
-	const LOOK_AGAIN_EVERY = 60_000;
-	const REFRESH_REVIEW_EVERY = 5_000;
-	const UPDATED_HEADING = 'updated-heading';
-
-	const checks = new ChangeChecks();
-	/** Why a check the page waits on ended without an answer. */
-	const NO_ANSWER =
-		'diff delver did not answer within a minute. This page asks again every minute while it is open, and whenever you come back to it.';
 
 	function shown(): Shown {
 		return { id: data.id, version: data.loaded.ok ? data.loaded.value.summary.version : undefined };
 	}
 
-	/**
-	 * Asks whether this diff has a newer version than the page shows, and if not,
-	 * whether its files have changed. Looking again in the background keeps what
-	 * is shown when the answer cannot be had, rather than flickering, and is not
-	 * done while a check is under way. An answer for a diff or version the page
-	 * no longer shows is dropped (`change-checks.ts`).
-	 */
-	async function checkForChanges(quietly = false): Promise<void> {
-		// As of a finished review the page shows the past: nothing is checked, GitHub included.
-		if (data.requestedReview !== null) return;
-		const asked = shown();
-		// One the page waits on says so when no answer comes; one in the background keeps what is shown.
-		const ticket = checks.start(
-			asked,
-			quietly,
-			quietly
-				? undefined
-				: () => {
-						if (asked.id === shown().id && asked.version === shown().version) {
-							check = { kind: 'failed', message: NO_ANSWER };
-						}
-					}
-		);
-		if (ticket === undefined) return;
-		const checked = await pageClient().checkForChanges(ticket.shown.id, ticket.shown.version);
-		if (!checks.finish(ticket, shown())) return;
-		if (checked.ok) check = checked.value;
-		// In the background, a failure replaces only words that say a check failed, which may no longer be true.
-		else if (!quietly || check.kind === 'failed')
-			check = { kind: 'failed', message: describeApiError(checked.error) };
-	}
+	/** Checking the Delve's source for changes, and what the notices offer (`change-check.svelte.ts`). */
+	const changes = new ChangeCheck({
+		shown,
+		asOfReview: () => data.requestedReview !== null,
+		addressNamesVersion: () => files.address.searchParams.has('version'),
+		refreshReview: () => void refreshReview(),
+		forgetReading: () => {
+			reading.forget();
+		}
+	});
 
 	// Again for each diff and version this page shows: opening another one reuses the page.
 	$effect(() => {
-		void shown();
-		check = { kind: 'checking' };
-		void checkForChanges();
+		changes.checkShown();
 	});
 
 	// Changes to the source are offered to the reader. Agent writing, sorting
 	// and ticks from another page appear on the version the reader already sees.
-	$effect(() => {
-		const refresh = (): void => {
-			if (document.visibilityState === 'visible' && !busy) void refreshReview();
-		};
-		const again = (): void => {
-			if (document.visibilityState !== 'visible' || busy) return;
-			void checkForChanges(true);
-			refresh();
-		};
-		window.addEventListener('focus', again);
-		document.addEventListener('visibilitychange', again);
-		const checkTimer = setInterval(again, LOOK_AGAIN_EVERY);
-		const reviewTimer = setInterval(refresh, REFRESH_REVIEW_EVERY);
-		return () => {
-			window.removeEventListener('focus', again);
-			document.removeEventListener('visibilitychange', again);
-			clearInterval(checkTimer);
-			clearInterval(reviewTimer);
-		};
-	});
-
-	/**
-	 * Does what a notice's button asks. The buttons stay usable while it runs, so
-	 * focus stays on them, and a press meanwhile does nothing. When the button has
-	 * gone with its notice, focus goes to the notice that took its place, or to
-	 * the Delve's title, never to nowhere.
-	 */
-	async function act(action: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {
-		if (busy) return;
-		busy = true;
-		problem = '';
-		const done = await action();
-		busy = false;
-		if (!done.ok) problem = done.message ?? '';
-		await tick();
-		if (document.activeElement !== null && document.activeElement !== document.body) return;
-		(document.getElementById(NOTICE_WORDS) ?? document.getElementById(DELVE_TITLE))?.focus();
-	}
-
-	/** Shows the version the page now has and moves focus to what the update did. */
-	async function showNewVersion(): Promise<void> {
-		if (files.address.searchParams.has('version')) {
-			await goto(resolve('/diffs/[id]', { id: data.id }), {
-				replace: true,
-				reset: false,
-				invalidate: ['app:diff']
-			});
-		} else {
-			await invalidate('app:diff');
-		}
-		await tick();
-		reading.forget();
-		const news = document.getElementById(UPDATED_HEADING);
-		(
-			news ??
-			document.getElementById(EVERYTHING_REVIEWED) ??
-			document.getElementById(DELVE_TITLE)
-		)?.focus();
-	}
-
-	async function showNewer(): Promise<void> {
-		await act(async () => {
-			await showNewVersion();
-			return { ok: true };
-		});
-	}
-
-	async function update(): Promise<void> {
-		await act(async () => {
-			const updated = await pageClient().updateDiff(data.id);
-			if (!updated.ok) return { ok: false, message: describeApiError(updated.error) };
-			switch (updated.value.kind) {
-				case 'updated':
-					await showNewVersion();
-					return { ok: true };
-				case 'unchanged':
-					check = { kind: 'unchanged' };
-					return { ok: true };
-				case 'nothing-left':
-					check = {
-						kind: 'nothing-left',
-						reason: updated.value.reason,
-						next: updated.value.next
-					};
-					return { ok: true };
-			}
-		});
-	}
-
-	async function setOpen(open: boolean): Promise<void> {
-		await act(async () => {
-			const client = pageClient();
-			const changed = open ? await client.reopenDiff(data.id) : await client.closeDiff(data.id);
-			if (!changed.ok) return { ok: false, message: describeApiError(changed.error) };
-			await invalidate('app:diff');
-			await checkForChanges();
-			return { ok: true };
-		});
-	}
-
-	async function openNext(next: NextSourceOffer, directory: string): Promise<void> {
-		await act(async () => {
-			const opened = await pageClient().open({ directory, source: next.source });
-			if (!opened.ok) return { ok: false, message: describeApiError(opened.error) };
-			if (opened.value.kind === 'nothing') return { ok: false, message: opened.value.reason };
-			await goto(resolve('/diffs/[id]', { id: opened.value.diff.id }));
-			return { ok: true };
-		});
-	}
+	$effect(() => changes.watch());
 
 	/** Whether the Delve follows a GitHub pull request, so its banners speak of it and not of files. */
 	function followsPullRequest(source: string): boolean {
@@ -307,31 +163,6 @@
 	function pullRequestOf(source: string): PullRequestRef | undefined {
 		const spec = parseSourceSpec(source);
 		return spec.ok && spec.value.kind === 'pull-request' ? spec.value.pullRequest : undefined;
-	}
-
-	/** What the last check for changes found, or what is under way, in words; nothing where nothing is checked. */
-	function checkedWords(open: boolean, pull: boolean, version: number): string {
-		if (!open) return '';
-		if (busy && check.kind === 'changed') {
-			return pull
-				? 'Updating to the pull request as it is now on GitHub…'
-				: 'Updating to your files as they are now…';
-		}
-		switch (check.kind) {
-			case 'checking':
-				return pull
-					? 'Checking GitHub for new commits to the pull request…'
-					: 'Checking for changes in the repository…';
-			case 'unchanged':
-				return `No changes ${pull ? 'to the pull request' : 'in the repository'} since ${version === 1 ? 'you opened it' : 'this version was taken'}.`;
-			case 'failed':
-				return `Could not check for changes: ${check.message}`;
-			case 'updated':
-			case 'changed':
-			case 'closed':
-			case 'nothing-left':
-				return '';
-		}
 	}
 
 	/** The version whose update the person put away, so it is said once. */
@@ -366,7 +197,6 @@
 		};
 	});
 
-	const EVERYTHING_REVIEWED = 'everything-reviewed';
 	/** Every move the page makes on its own, eased into place (`page-mover.ts`). */
 	const mover = new PageMover((from, to) => {
 		fold.pageMoves(from, to);
@@ -1924,7 +1754,7 @@
 				await refreshReview(true);
 				return;
 			case 'refused':
-				if (outcome.outOfDate) await checkForChanges();
+				if (outcome.outOfDate) await changes.checkForChanges();
 				return;
 			case 'marked': {
 				const beforeRefresh = viewer;
@@ -3018,17 +2848,20 @@
 		staleTick?.id === viewer.id && staleTick.version === viewer.version ? staleTick : undefined}
 	{@const staleAt = stale?.part === undefined ? undefined : viewer.nearestPart(stale.part)}
 	{@const staleGroup = stale?.group === undefined ? undefined : viewer.groupWithKey(stale.group)}
-	{@const checked = checkedWords(writable, pull, summary.version)}
+	{@const checked = changes.words(writable, pull, summary.version)}
 	{@const noticesShown = delveNotices({
-		problem: problem !== '',
+		problem: changes.problem !== '',
 		daemon: daemon.state,
 		asOf: pastView?.review,
-		newer: check.kind === 'updated' ? check.version : undefined,
+		newer: changes.check.kind === 'updated' ? changes.check.version : undefined,
 		closed: summary.state.kind === 'closed',
-		changed: check.kind === 'changed' ? { files: check.files, pullRequest: pull } : undefined,
-		nothingLeft: check.kind === 'nothing-left',
+		changed:
+			changes.check.kind === 'changed'
+				? { files: changes.check.files, pullRequest: pull }
+				: undefined,
+		nothingLeft: changes.check.kind === 'nothing-left',
 		commentsOff: pastView === null && !data.canReview,
-		checkFailed: check.kind === 'failed',
+		checkFailed: changes.check.kind === 'failed',
 		leftOut: page.leftOut.length
 	})}
 	<DelveBar
@@ -3048,17 +2881,17 @@
 			<DelveNotices
 				notices={noticesShown}
 				{page}
-				{check}
+				check={changes.check}
 				status={checked === '' ? (noticesShown[0]?.words ?? '') : checked}
-				{problem}
-				{busy}
+				problem={changes.problem}
+				busy={changes.busy}
 				{daemon}
 				pullRequest={pull}
-				onshownewer={showNewer}
-				onupdate={update}
-				onsetopen={setOpen}
-				onopennext={(next: NextSourceOffer) => openNext(next, summary.directory)}
-				oncheck={() => checkForChanges()}
+				onshownewer={changes.showNewer}
+				onupdate={changes.update}
+				onsetopen={changes.setOpen}
+				onopennext={(next: NextSourceOffer) => changes.openNext(next, summary.directory)}
+				oncheck={() => changes.checkForChanges()}
 			/>
 		{/snippet}
 		{#snippet menus()}
@@ -3210,7 +3043,7 @@
 			onfocusin={onFocusIn}
 		>
 			{#if stale !== undefined && (byFile || (staleAt === undefined && staleGroup === undefined))}
-				<TickRefused message={stale.message} behind={false} onshownewer={showNewer} />
+				<TickRefused message={stale.message} behind={false} onshownewer={changes.showNewer} />
 			{/if}
 			{#if viewer.search.open}
 				<SearchBar
@@ -3305,7 +3138,7 @@
 							readOnly={pastView !== null}
 							ontick={tickFile}
 							ongo={goTo}
-							onshownewer={showNewer}
+							onshownewer={changes.showNewer}
 						/>
 					</div>
 				{/if}
@@ -3346,7 +3179,7 @@
 									ongroup={(to: GroupInfo) => {
 										void goToGroupHeading(to.anchor);
 									}}
-									onshownewer={showNewer}
+									onshownewer={changes.showNewer}
 								/>
 								{#each shown as state (state.key)}
 									<Part
@@ -3365,7 +3198,7 @@
 										ontick={tickPart}
 										ongo={goTo}
 										onsection={drawSectionHead}
-										onshownewer={showNewer}
+										onshownewer={changes.showNewer}
 										imageMode={prefs.imageMode}
 										imageModeSaving={prefs.imageModeSaving}
 										onimagemode={prefs.setImageMode}
@@ -3423,7 +3256,7 @@
 				onthread={toLines.goToThread}
 				onlines={toLines.goToListedLines}
 				onfinished={() => void refreshReview(true)}
-				{showNewer}
+				showNewer={changes.showNewer}
 				bind:control={draftsControl}
 				bind:height={overallHeight}
 				bind:bodyHeight={overallBodyHeight}
