@@ -24,7 +24,6 @@
 	import FileOpener from '#lib/ui/viewer/FileOpener.svelte';
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
-	import type { ChangesSinceView } from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { previousRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import type { Shown } from '#lib/ui/change-checks.ts';
@@ -37,6 +36,12 @@
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
 	import { GoTo, linesHome } from '#lib/ui/viewer/go-to.svelte.ts';
+	import {
+		ChangesSince,
+		defaultSince,
+		describeSinceShown,
+		problemOf
+	} from '#lib/ui/viewer/changes-since.svelte.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
@@ -107,7 +112,6 @@
 		sinceStartText
 	} from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
-	import { reviewUpdatedSince } from '#lib/core/since/since-choices.ts';
 	import { describeUpdateAfterSince } from '#lib/core/update/update-summary.ts';
 	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
 	import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
@@ -255,40 +259,18 @@
 	});
 	/** The view this page shows, by how it shows tests (`PageSettings.view`). */
 	const view = $derived(prefs.view);
-	/**
-	 * Where the changes since a review this page shows start (DESIGN 6.5), as
-	 * its address says (`?since=review-1`); undefined for the whole diff. A
-	 * change of it draws the same version again, as tests put apart do.
-	 */
-	let compare = $state<SinceStart | undefined>(
-		untrack(() => (data.loaded.ok ? startOf(data.loaded.value.comparison) : undefined))
-	);
-	/**
-	 * Why the changes since could not be shown, said in place while the whole
-	 * diff is, with what the person can do about it: turn on review access,
-	 * or go to the current version.
-	 */
-	interface SinceProblem {
-		readonly text: string;
-		readonly offer: 'nothing' | 'review-access' | 'current-version';
-	}
-	let sinceProblem = $state<SinceProblem | undefined>(
+	/** The changes since a review this page shows, if any (`changes-since.svelte.ts`). */
+	const changesSince = new ChangesSince(
+		{
+			viewer: () => viewer,
+			canReview: () => data.canReview,
+			newsPutAway: () => newsPutAway,
+			remember,
+			client: () => pageClient()
+		},
+		untrack(() => (data.loaded.ok ? startOf(data.loaded.value.comparison) : undefined)),
 		untrack(() => (data.sinceRefused === undefined ? undefined : problemOf(data.sinceRefused)))
 	);
-	/** What the page says, and offers, when the changes since were refused for this reason. */
-	function problemOf(refused: { readonly message: string; readonly reason: string }): SinceProblem {
-		switch (refused.reason) {
-			case 'BrowserSessionRequired':
-				return { text: refused.message, offer: 'review-access' };
-			case 'VersionOutOfDate':
-				return {
-					text: 'The changes since are shown only for this Delve’s current version, and this page shows an older one.',
-					offer: 'current-version'
-				};
-			default:
-				return { text: refused.message, offer: 'nothing' };
-		}
-	}
 	/** The query of the current version's address, showing the changes since: what a page of an older one offers. */
 	function currentVersionQuery(start: SinceStart | undefined): string {
 		// The page's own address, which the server has too, as it draws this card.
@@ -297,19 +279,13 @@
 		if (start !== undefined) url.searchParams.set('since', sinceStartText(start));
 		return url.search;
 	}
-	$effect(() => keepView(data.id, view, compare, shownPage.url.href));
+	$effect(() => keepView(data.id, view, changesSince.compare, shownPage.url.href));
 	// Loaded again, as for a new version, without the changes since they were asked for.
 	$effect(() => {
 		const refused = data.sinceRefused;
 		const loaded = data.loaded;
 		untrack(() => {
-			if (refused !== undefined) {
-				compare = undefined;
-				sinceProblem = problemOf(refused);
-				remember();
-			} else if (loaded.ok && loaded.value.comparison !== null) {
-				compare = startOf(loaded.value.comparison);
-			}
+			changesSince.loaded(refused, loaded.ok ? loaded.value.comparison : null);
 		});
 	});
 	/** The viewer made last, whose search a newer version's takes over. */
@@ -424,7 +400,7 @@
 	// once no tick is under way, whose answer is for the view it was made in.
 	$effect(() => {
 		if (viewer === undefined) return;
-		if (viewer.view === view && sameSinceStart(viewer.since, compare)) {
+		if (viewer.view === view && sameSinceStart(viewer.since, changesSince.compare)) {
 			// Nothing waits any more, also when it was asked to be shown as it is again.
 			untrack(() => {
 				if (waitingForComment?.tests === true) waitingForComment = undefined;
@@ -459,11 +435,11 @@
 				? 'Finish choosing lines to see the updated sections.'
 				: 'The sections were updated. They show here once you leave the comment you are writing.';
 		}
-		if (!sameSinceStart(waiting.viewer.since, compare)) {
+		if (!sameSinceStart(waiting.viewer.since, changesSince.compare)) {
 			const what =
-				compare === undefined
+				changesSince.compare === undefined
 					? 'the whole diff'
-					: `the changes since ${describeSinceStart(compare)}`;
+					: `the changes since ${describeSinceStart(changesSince.compare)}`;
 			return waiting.doing === 'choosing'
 				? `Finish choosing lines to see ${what}.`
 				: `The page shows ${what} once you leave the comment you are writing.`;
@@ -479,12 +455,12 @@
 		if (shown === undefined || !data.loaded.ok) return;
 		const initial = data.loaded.value;
 		// While the reviewer is in a comment or taking lines, tests stay as they are shown.
-		const switching = shown.view !== view || !sameSinceStart(shown.since, compare);
+		const switching = shown.view !== view || !sameSinceStart(shown.since, changesSince.compare);
 		const putOff = switching ? inLines() : undefined;
-		const asked = putOff === undefined ? compare : shown.since;
+		const asked = putOff === undefined ? changesSince.compare : shown.since;
 		const read = await shown.readRefresh(force, putOff === undefined ? view : shown.view, asked);
 		if (shown.sinceRefused !== undefined && viewer === shown) {
-			sinceCannot(shown, asked);
+			changesSince.cannot(shown, asked);
 			return;
 		}
 		if (read === undefined || viewer !== shown) return;
@@ -492,10 +468,11 @@
 		const shows = (inView: typeof view, since: SinceStart | undefined): boolean =>
 			frame.view === inView && sameSinceStart(startOf(frame.comparison), since);
 		// Asked to be shown as they are again, meanwhile.
-		if (!shows(shown.view, shown.since) && !shows(view, compare)) return;
+		if (!shows(shown.view, shown.since) && !shows(view, changesSince.compare)) return;
 		if (shown.sameLayout(frame)) {
 			waitingForComment =
-				putOff === undefined || (shown.view === view && sameSinceStart(shown.since, compare))
+				putOff === undefined ||
+				(shown.view === view && sameSinceStart(shown.since, changesSince.compare))
 					? undefined
 					: { viewer: shown, doing: putOff, tests: true };
 			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
@@ -724,133 +701,8 @@
 			: 'Tests are in path order, with the other files.';
 	}
 
-	/** What the page shows once the changes since are shown, or the whole diff again, said once it does. */
-	function describeSinceShown(shown: Viewer): string {
-		if (shown.since === undefined) return 'The whole diff is shown.';
-		const units = shown.overall.units;
-		return `The changes since ${describeSinceStart(shown.since)} are shown: ${describeChanges(units)}.`;
-	}
-
-	/**
-	 * The earlier version or finished review the changes since start from when
-	 * asked for: the last review, else the version before. None while the
-	 * Delve has no earlier version (DESIGN 6.5).
-	 */
-	function defaultSince(shown: Viewer): SinceStart | undefined {
-		if (shown.asOf !== undefined) return undefined;
-		const before = previousRevisionNumber(shown.version);
-		if (before === null) return undefined;
-		if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
-		return { kind: 'version', version: before };
-	}
-
-	/**
-	 * The last finished review, when the Delve was updated since it was
-	 * finished: what the line under the bar speaks of (DESIGN 6.5). Only on the
-	 * Delve as it is, for a browser that may read reviews.
-	 */
-	const reviewBefore = $derived(
-		viewer === undefined || !data.canReview || viewer.asOf !== undefined
-			? undefined
-			: reviewUpdatedSince(viewer.sinceChoices, viewer.latestReview)
-	);
-
-	/**
-	 * What the comparison since that review says of itself, for the line under
-	 * the bar, asked only while the line is to be shown, and only once the
-	 * lines on the screen have come and the browser is idle, so a first load
-	 * never waits for a comparison and a large Delve's comparison does not
-	 * compete with its first screen; the daemon keeps the comparison, so
-	 * showing it after costs nothing more. `said` is null when it could not be
-	 * worked out: for good when the daemon refused it, and, with `again`, until
-	 * it is asked again, when no answer came.
-	 */
-	let sinceSaid = $state<{
-		readonly key: string;
-		readonly said: ChangesSinceView | null;
-		readonly again: boolean;
-	}>();
-	/** The key whose comparison is being asked, so showing the whole diff again or a regroup meanwhile does not ask it twice. */
-	let sinceAsking: string | undefined;
-	const sinceSaidKey = $derived(
-		viewer === undefined || reviewBefore === undefined
-			? undefined
-			: `${viewer.id}:${String(viewer.version)}:${String(reviewBefore.review)}`
-	);
-	$effect(() => {
-		const key = sinceSaidKey;
-		const shown = viewer;
-		const review = reviewBefore;
-		if (key === undefined || shown === undefined || review === undefined) return;
-		if (!sinceLineWanted(shown)) return;
-		// Read on every run, so the effect runs again once the lines being fetched have come.
-		if (shown.parts.some((p) => p.lines.kind === 'loading')) return;
-		const had = untrack(() => sinceSaid);
-		if ((had?.key === key && !had.again) || sinceAsking === key) return;
-		return whenIdle(() => {
-			sinceAsking = key;
-			void pageClient()
-				.changesSince(shown.id, shown.version, { kind: 'review', review: review.review })
-				.then((said) => {
-					if (sinceAsking === key) sinceAsking = undefined;
-					if (sinceSaidKey !== key) return;
-					if (said.ok) sinceSaid = { key, said: said.value, again: false };
-					else sinceSaid = { key, said: null, again: said.error.kind !== 'refused' };
-				});
-		});
-	});
-
-	/** Runs `work` once the browser is idle, or a moment later at most; gives back what calls it off. */
-	function whenIdle(work: () => void): () => void {
-		if (typeof requestIdleCallback === 'function') {
-			const handle = requestIdleCallback(work, { timeout: 2000 });
-			return () => {
-				cancelIdleCallback(handle);
-			};
-		}
-		const timer = setTimeout(work, 0);
-		return () => {
-			clearTimeout(timer);
-		};
-	}
-
-	/** Whether the line under the bar would show what happened since the last review now. */
-	function sinceLineWanted(shown: Viewer): boolean {
-		const overall = shown.overall;
-		const allDone = overall.units > 0 && overall.reviewed === overall.units;
-		return shown.since === undefined && !allDone && newsPutAway !== Number(shown.version);
-	}
-
-	/** Shows the changes since `start`, or, with none, the whole diff, keeping the reader's place. */
-	function setSince(start: SinceStart | undefined): void {
-		sinceProblem = undefined;
-		compare = start;
-		remember();
-	}
-
-	/**
-	 * The changes since could not be shown: the page stays on the whole diff and
-	 * says why in place. When nothing changed since the last review, the changes
-	 * since the version before are shown instead, if there is one.
-	 */
-	function sinceCannot(shown: Viewer, asked: SinceStart | undefined): void {
-		const refused = shown.sinceRefused;
-		shown.sinceRefused = undefined;
-		if (refused === undefined || !sameSinceStart(asked, compare)) return;
-		const before = previousRevisionNumber(shown.version);
-		if (refused.reason === 'NothingSince' && asked?.kind === 'review' && before !== null) {
-			setSince({ kind: 'version', version: before });
-			sinceProblem = {
-				text: `Nothing changed since review ${String(asked.review)}, so the changes since version ${String(before)} are shown.`,
-				offer: 'nothing'
-			};
-			return;
-		}
-		compare = undefined;
-		// Said in place, in the card, which is a live region of its own.
-		sinceProblem = problemOf(refused);
-		remember();
-	}
+	// What the comparison since the last review says, for the line under the bar, once the browser is idle.
+	$effect(() => changesSince.watchSaid());
 
 	/** Whether the window is wide enough for two sides; a narrower one shows one column, nothing lost. */
 	let wide = $state(true);
@@ -936,7 +788,8 @@
 		else url.searchParams.delete('view');
 		if (onlyWaiting) url.searchParams.set('only', 'unreviewed');
 		else url.searchParams.delete('only');
-		if (compare !== undefined) url.searchParams.set('since', sinceStartText(compare));
+		if (changesSince.compare !== undefined)
+			url.searchParams.set('since', sinceStartText(changesSince.compare));
 		else url.searchParams.delete('since');
 		history.replaceState(history.state, '', url);
 	}
@@ -1862,19 +1715,7 @@
 				prefs.setTests(prefs.settings.tests === 'apart' ? 'with-section' : 'apart');
 			},
 			'changes-since': () => {
-				const start = compare === undefined ? defaultSince(shown) : undefined;
-				if (compare === undefined && start === undefined) {
-					// Said in place, as other refusals are, in the card, which is a live region of its own.
-					sinceProblem = {
-						text:
-							shown.asOf === undefined
-								? 'This Delve has no earlier version to compare with yet. Once it is updated, C shows what changed since.'
-								: 'The changes since are shown only on the Delve as it is now.',
-						offer: 'nothing'
-					};
-					return;
-				}
-				setSince(start);
+				changesSince.toggle(shown);
 			},
 			'white-space': () => {
 				prefs.setHideWhiteSpace(!prefs.settings.hideWhiteSpace);
@@ -2252,14 +2093,14 @@
 				{wide}
 				hasNotes={viewer.notes.length > 0}
 				hasTests={viewer.hasTests}
-				since={compare ?? defaultSince(viewer)}
-				comparing={compare !== undefined}
+				since={changesSince.compare ?? defaultSince(viewer)}
+				comparing={changesSince.compare !== undefined}
 				choices={viewer.sinceChoices}
 				now={page.now}
 				onsince={() => {
-					setSince(compare === undefined ? defaultSince(viewer) : undefined);
+					changesSince.set(changesSince.compare === undefined ? defaultSince(viewer) : undefined);
 				}}
-				oncompare={setSince}
+				oncompare={changesSince.set}
 				onbyfile={showByFile}
 				ontests={prefs.setTests}
 				ononlywaiting={setOnlyWaiting}
@@ -2285,9 +2126,9 @@
 	</DelveBar>
 	<div class="viewer">
 		<div class="top">
-			{#if reviewBefore !== undefined && viewer.since === undefined && !allDone && newsPutAway !== Number(summary.version)}
-				{@const review = reviewBefore.review}
-				{@const said = sinceSaid?.key === sinceSaidKey ? sinceSaid?.said : undefined}
+			{#if changesSince.reviewBefore !== undefined && viewer.since === undefined && !allDone && newsPutAway !== Number(summary.version)}
+				{@const review = changesSince.reviewBefore.review}
+				{@const said = changesSince.said}
 				<DelveNews
 					headingId={UPDATED_HEADING}
 					heading={updated === null
@@ -2317,14 +2158,14 @@
 							type="button"
 							class="small"
 							onclick={() => {
-								setSince({ kind: 'review', review });
+								changesSince.set({ kind: 'review', review });
 							}}
 						>
 							Show changes since review {review}
 						</button>
 					{/snippet}
 				</DelveNews>
-			{:else if updated !== null && !allDone && pastView === null && newsPutAway !== Number(summary.version) && reviewBefore === undefined}
+			{:else if updated !== null && !allDone && pastView === null && newsPutAway !== Number(summary.version) && changesSince.reviewBefore === undefined}
 				<DelveNews
 					headingId={UPDATED_HEADING}
 					heading="Updated to version {updated.version} {describeTimeAgo(updated.at, page.now)}"
@@ -2411,28 +2252,28 @@
 			{#if reviewTurnedOn}
 				<p class="visually-hidden" role="status">Comments are on in this browser now.</p>
 			{/if}
-			{#if sinceProblem !== undefined}
+			{#if changesSince.problem !== undefined}
 				{@const before = previousRevisionNumber(viewer.version)}
 				<div class="since-problem card" role="status">
-					<p>{sinceProblem.text}</p>
-					{#if sinceProblem.offer === 'review-access'}
+					<p>{changesSince.problem.text}</p>
+					{#if changesSince.problem.offer === 'review-access'}
 						<ReviewAccess diff={viewer.id} what="comments" plain />
 					{/if}
 					<div class="actions">
-						{#if sinceProblem.offer === 'current-version'}
+						{#if changesSince.problem.offer === 'current-version'}
 							<a
 								href="{resolve('/diffs/[id]', { id: viewer.id })}{currentVersionQuery(
-									compare ?? defaultSince(viewer)
+									changesSince.compare ?? defaultSince(viewer)
 								)}"
 							>
 								Show the current version
 							</a>
-						{:else if sinceProblem.offer === 'review-access' && before !== null}
+						{:else if changesSince.problem.offer === 'review-access' && before !== null}
 							<button
 								type="button"
 								class="small"
 								onclick={() => {
-									setSince({ kind: 'version', version: before });
+									changesSince.set({ kind: 'version', version: before });
 								}}
 							>
 								Show the changes since version {before}
@@ -2442,7 +2283,7 @@
 							type="button"
 							class="small quiet"
 							onclick={() => {
-								sinceProblem = undefined;
+								changesSince.problem = undefined;
 							}}
 						>
 							Put away
@@ -2459,10 +2300,10 @@
 					choices={viewer.sinceChoices}
 					now={page.now}
 					onwhole={() => {
-						setSince(undefined);
+						changesSince.set(undefined);
 					}}
 					onthread={() => void toLines.firstChangedThread()}
-					oncompare={setSince}
+					oncompare={changesSince.set}
 				/>
 			{/if}
 
