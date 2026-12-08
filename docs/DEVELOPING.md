@@ -21,6 +21,14 @@ not, is in the README under [What works today](../README.md#what-works-today).
 is not there, or the README shows a picture that is not a journey's, or shows it in
 the wrong theme.
 
+## Glossary
+
+What the page calls a Delve is a **report** in the report service, the database
+and the MCP tools (`ReportService`, `ReportId`, `create_report`), and a **diff** in
+the routes and the API's schemas (`/diffs/[id]`, `DiffPage`). The code's
+**revision** is a **version** in the API and to the agent. The words a person sees
+are in [Words the reviewer sees](DESIGN.md#85-words-the-reviewer-sees).
+
 ## User experience comes first
 
 Ease of use is the first principle of the project. It wins over features,
@@ -36,12 +44,21 @@ what do they do next?
 
 - Node 26, the current LTS line. Newer LTS lines are fine.
 - pnpm.
-- git 2.45 or newer, and jj for the jj source and its tests. diff delver checks the
-  git version when it first runs git and says plainly if it is too old.
+- git 2.45 or newer. diff delver checks the git version when it first runs git and
+  says plainly if it is too old.
+- jj, for the test that makes jj workspaces (`scripts/worktree-folder.test.ts`), since
+  a build made in one names its instance after the workspace's folder.
 - beads (`bd`), the issue tracker, 1.3.4 or newer. It is needed only to track work, not to build or test.
 
 Running diff delver, rather than working on it, needs only Linux, Node 26 and git (see
 [Use it](../README.md#use-it)): a release is a tarball of the build with no dependencies.
+
+A clone is large, because git keeps the history of every journey screenshot. `git
+clone --filter=blob:none <address>` downloads no old images; git fetches one when a
+command needs it. diff delver itself never fetches a missing file, so to review
+commits that change screenshots in such a clone, have git fetch their images first
+(`git log -p --binary <base>..<head> -- tests/journeys/screenshots > /dev/null`), or
+make a full clone.
 
 `.nvmrc` pins the Node line and `package.json` pins pnpm (`packageManager`). After
 cloning: `pnpm install`, then `pnpm exec playwright install chromium` once. `pnpm
@@ -91,7 +108,7 @@ github:` does when it fetches diff delver.
 | `src/lib/core/agent-setup/`, `core/daemon/agent-activity.ts` | Having an agent sort a Delve, pure: the command that gives an agent this copy of diff delver (`agent-server.ts`), the sentence a person pastes to it (`sort-request.ts`), what `diff-delver setup` writes and says (`codex-config.ts`, `skill-file.ts`, `setup-words.ts`), and what a daemon remembers of agents, with which Delves one listens to (`core/daemon/agent-activity.ts`). |
 | `src/lib/ui/` | What the pages share: the typed client for pages (`client.ts`), the header, notices, dialogs, menus and the watches the layout hands down as context. `viewer/` is a Delve's page, drawn by `src/routes/diffs/[id]/+page.svelte`: start from `viewer/viewer.svelte.ts`, what the page holds while a person reads; each module's header says what it does, and the specs in `tests/support/` are named for what they check in the browser. |
 | `src/**/*.test.ts` outside core, and `scripts/**/*.test.ts` | The `integration` Vitest project, with `src/lib/scale.test.ts`, which measures the pure diff model at full size, and `src/lib/work-growth.test.ts`, which counts its work at two sizes so a quadratic slowdown fails on any machine. |
-| `tests/journeys/` | One Playwright file per journey, `j<N>-<name>.journey.ts`, with the journey's name as its `describe` and one test, written with the journey helper's steps. They run in Chromium against one production build, each with a daemon of its own (`tests/support/journey-world.ts`). `playwright.config.ts` fixes what could vary: viewport, locale, timezone, colour scheme, motion, and the browser's text rendering and fonts. `screenshots/` holds every step's committed images, `<journey>.<step number>.<step name>.<light or dark>.png`; never edit them by hand. |
+| `tests/journeys/` | The journeys' Playwright files, named as [Testing](#testing) says, each with one test named for its journey and written with the journey helper's steps. They run in Chromium against one production build, each with a daemon of its own (`tests/support/journey-world.ts`). `playwright.config.ts` fixes what could vary: viewport, locale, timezone, colour scheme, motion, and the browser's text rendering and fonts. `screenshots/` holds every step's committed images, `<journey>.<step number>.<step name>.<light or dark>.png`; never edit them by hand. |
 | `tests/speed/` | The viewer's speed on a large diff and on one very large change, in the journey browser (`viewer.speed.ts`), timed in the page and recorded as Playwright annotations, which `pnpm verify` warns about when over their guidance. |
 | `src/lib/server/mcp/` | MCP over streamable HTTP (DESIGN 7.1): `mcp-server.ts` answers each request to `/mcp`, stateless, and `tools.ts` lists the tools and the server's instructions; the tools are in `tools/`, by what they do, with what they share in `tool.ts`, each a thin layer over the report service with one strict Zod schema. `agent-surface.ts` is what an agent sees of it, committed as `fixtures/agent-surface.json` by `pnpm mcp:surface`; never edit that by hand. |
 | `src/lib/core/agent/` | The tools' answers, pure, each starting with the report and its version and never longer than `MAX_ANSWER_LENGTH` (`answer.ts`): the manifest, the labelled diff in pages, coverage, sections, notes, reading orders, files, a finished review and the person's requests, one module each. |
@@ -148,7 +165,12 @@ Those are the only files where lint allows a type assertion (`as`) or a type
 predicate (`v is T`, `asserts v is T`), since either can forge a tiny type. The
 `Tiny` brand itself is in `src/lib/core/tiny.ts` and `Result` in
 `src/lib/core/result.ts`.
-Comments cannot switch lint rules off (`noInlineConfig`); fix the code instead.
+Comments cannot switch lint rules off, in code (`noInlineConfig`) or in a Svelte
+template (`svelte/comment-directive` is off); fix the code instead. A
+`svelte-ignore` comment is not lint: it silences the Svelte compiler's
+accessibility warnings it names on the element after it, and is used only where
+the keyboard reaches what the element does another way: through the controls
+inside it, or, for a list's option, through its combobox.
 
 ## Draft comments and review access
 
@@ -426,35 +448,40 @@ boundary.
 declare const brand: unique symbol;
 type Tiny<T, Name extends string> = T & { readonly [brand]: Name };
 
-export type ReportId   = Tiny<string, "ReportId">;
-export type ReviewNo   = Tiny<number, "ReviewNo">;     // 1, 2, 3 within a report
-export type TreeId     = Tiny<string, "TreeId">;       // git tree hash
-export type RepoPath   = Tiny<string, "RepoPath">;     // path inside a tree
-export type LineNumber = Tiny<number, "LineNumber">;   // 1-based
-export type ByteSize   = Tiny<number, "ByteSize">;
+export type ReportId     = Tiny<string, "ReportId">;
+export type ReviewNumber = Tiny<number, "ReviewNumber">; // 1, 2, 3 within a report
+export type TreeId       = Tiny<string, "TreeId">;       // git tree hash
+export type RepoPath     = Tiny<string, "RepoPath">;     // path inside a tree
+export type LineNumber   = Tiny<number, "LineNumber">;   // 1-based
+export type ByteSize     = Tiny<number, "ByteSize">;
 export type AgentMarkdown = Tiny<string, "AgentMarkdown">; // unsanitised
 export type SafeHtml      = Tiny<string, "SafeHtml">;      // sanitised, renderable
 
 export function parseLineNumber(n: number): Result<LineNumber, InvalidLineNumber>;
 ```
 
-- A tiny type is made only by its parse function, which checks the value. Code
-  that holds a `LineNumber` knows it is a positive integer.
+- A tiny type is made only by its parse function, which checks the value, or,
+  for a label (below), only where that kind of value comes from. Code that holds
+  a `LineNumber` knows it is a positive integer.
 - Parsing happens once, at the edge: MCP tool input, HTTP request, database row,
   git output, CLI argument.
 - Compound values are small read-only objects built from tiny types: `LineRange`,
-  `Anchor`, `SliceKey`, `SnapshotRef`.
+  `CommentAnchor`, `RequestAnchor`, `SnapshotRef`.
 - The types carry the safety rules. Agent text is `AgentMarkdown` and can only
-  reach the page by passing through the sanitiser, which returns `SafeHtml`.
+  reach the page by passing through a sanitising renderer, which returns
+  `SafeHtml`, the only thing the page draws with `{@html}`.
   A `Side` is `"old" | "new"`, never a boolean.
 - `TextForAgent` and `ReviewerMessage` are labels, not checked values: any code
-  may make one, and the type only records who the text is for. `GitStderr` is a
-  label too, and lint lets only `run-git.ts` (and tests) make one.
+  may make one, and the type only records who the text is for. `GitStderr` and
+  `SafeHtml` are labels too, and lint lets only the modules that make them (and
+  tests) do so: `run-git.ts` for `GitStderr`, and the two sanitising renderers,
+  `agent-markdown.ts` and `markdown-render.ts`, for `SafeHtml`.
 
-Expected to exist from the start: ids for report, revision, snapshot, review,
-section, thread, message and request; `TreeId`, `BlobId`, `CommitId`; `RepoPath`,
-`Side`, `LineNumber`, `HunkId`; `Role`, `Bucket`; `ByteSize`, `Timestamp`;
-`AgentMarkdown`, `HumanMarkdown`, `SafeHtml`; `DaemonToken`.
+Among the tiny types are the ids of a report (`ReportId`), a revision, a
+snapshot, a section, a thread, a draft comment, an agent note and an agent
+request, and a review's number (`ReviewNumber`); `TreeId`, `BlobId`, `CommitId`;
+`RepoPath`, `Side`, `LineNumber`, `HunkId`; `Role`; `ByteSize`, `Timestamp`;
+`AgentMarkdown`, `SafeHtml`; `DaemonToken`.
 
 ## Strong typing
 
@@ -464,11 +491,11 @@ section, thread, message and request; `TreeId`, `BlobId`, `CommitId`; `RepoPath`
 - One schema per boundary, written once with Zod, and the static type is inferred
   from it. The same schema validates an MCP tool's input and produces
   the tool's published JSON schema.
-- Variants are discriminated unions: `SourceSpec`, `Bucket`, `ThreadKind`,
-  `RequestKind`, `ReportEvent`. Every `switch` over one is exhaustive, enforced
-  with a `never` check.
+- Variants are discriminated unions, such as `SourceSpec`, `Bucket` and
+  `RequestAnchor`, or unions of words, such as `ThreadKind`. Every `switch` over
+  one is exhaustive, enforced with a `never` check.
 - Expected failures are values, not exceptions: `Result<T, E>` with a typed error
-  union such as `SourceNotFound | NotARepository | AuthRequired`.
+  union such as `GitSourceError`, `UnknownRevision | NoCommitsYet | …`.
 - Every error variant must map to a message for the reviewer: what happened and
   what to do next. The mapping is an exhaustive `switch`, so adding an error
   without writing its message does not compile.
@@ -480,16 +507,22 @@ section, thread, message and request; `TreeId`, `BlobId`, `CommitId`; `RepoPath`
 ## Testing
 
 **Journeys.** The design lists the
-[user journeys](DESIGN.md#10-user-journeys). Each one has one end-to-end test
-with the same name. A feature is done when its journey passes. New behaviour starts
-with a new or changed journey.
+[user journeys](DESIGN.md#10-user-journeys). Each has an end-to-end test file
+named after it, `j<N>-<name>.journey.ts`, except J3, J4 and J12, which have none
+yet. A journey checked in more than one way has a file for each, named after the
+journey with what it adds, as `j5-tests-apart-on-a-phone.journey.ts` is beside
+`j5-tests-with-or-apart.journey.ts`. A journey file not in the design's list
+checks one behaviour end to end in the journey browser, as
+`regroup-large-change.journey.ts` does, or replays an agent trial (see
+[Agent trials](#agent-trials)). A feature is done when its journey passes. New
+behaviour starts with a new or changed journey.
 
 **Real tests.** Tests use the real thing wherever it can run on a developer's
 machine.
 
 | Real | How |
 |---|---|
-| git and jj | Fixture builders run the actual commands to create repositories in temporary directories. |
+| git and jj | Fixture builders run the actual commands to create repositories and workspaces in temporary directories. |
 | SQLite and the snapshot store | Real files in a temporary data directory. |
 | The daemon | Started on a free port and called over HTTP. |
 | The agent | The MCP SDK's client, connected through the real stdio shim, running a scripted categorisation; and recordings of real agents, replayed the same way (see [Agent trials](#agent-trials)). |

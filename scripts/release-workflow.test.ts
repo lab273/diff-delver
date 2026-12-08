@@ -186,7 +186,7 @@ describe('the release workflow', () => {
 });
 
 describe('every workflow that runs pnpm verify', () => {
-	it('installs jj first, which the tests of the jj source need and GitHub does not have', async () => {
+	it('installs jj first, which the test of a build in a jj workspace needs and GitHub does not have', async () => {
 		let verifying = 0;
 		for (const name of ['verify.yml', 'release.yml']) {
 			for (const [job, body] of jobs(code(await workflow(name)))) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs jj for CI, before `pnpm verify`, which tests the jj source and a
-# build's jj workspace with real jj (docs/DEVELOPING.md, "Requirements"). One
+# Installs jj for CI, before `pnpm verify`, which tests a build in a jj
+# workspace with real jj (docs/DEVELOPING.md, "Requirements"). One
 # release, checked against its SHA-256 before it is unpacked, so every run
 # tests against the same jj. To move to another release, change both lines
 # below: the checksum is that of the release's x86_64 Linux musl tarball.

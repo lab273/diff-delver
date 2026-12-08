@@ -96,7 +96,8 @@ jobs:
 
       - run: pnpm exec playwright install --with-deps chromium
 
-      # jj is not on GitHub's runners; the tests of the jj source need it.
+      # jj is not on GitHub's runners; the test of a build in a jj workspace
+      # (scripts/worktree-folder.test.ts) needs it.
       - name: Install jj
         run: scripts/ci-install-jj.sh
 
