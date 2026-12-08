@@ -68,11 +68,11 @@ export type {
 	ReviewPreview
 } from './service-types.ts';
 export type { SinceStart } from '#lib/core/since/since-files.ts';
+export { ReportService } from './report-service.ts';
 export {
 	PULL_REQUEST_CHECK_EVERY_MS,
-	PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS,
-	ReportService
-} from './report-service.ts';
+	PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS
+} from './pull-request-checks.ts';
 export type {
 	AnotherReportOpen,
 	RepositoryReplaced,
