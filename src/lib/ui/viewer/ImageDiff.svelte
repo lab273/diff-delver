@@ -23,7 +23,7 @@
 	its sides are named as the lines' are, "Review 1" and "Now"
 	(`core/viewer/side-names.ts`).
 
-	`tests/support/image-place.spec.ts` checks where its pictures are placed
+	`tests/browser/image-place.spec.ts` checks where its pictures are placed
 	before they load, and the scale an SVG is compared at.
 -->
 <script lang="ts">

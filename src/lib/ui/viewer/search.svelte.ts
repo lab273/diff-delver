@@ -14,7 +14,7 @@
  *
  * `search.test.ts` tests it against a real daemon. A match moved to is kept in
  * the middle until the reader moves by their own input, which
- * `tests/support/search-reader-input.spec.ts` checks while the parts above it
+ * `tests/browser/search-reader-input.spec.ts` checks while the parts above it
  * still fetch their lines.
  */
 import { describeApiError } from '#lib/api/client.ts';

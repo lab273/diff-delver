@@ -7,7 +7,7 @@
 
 	Only the sections scroll, within it, so progress and the next step stay in
 	sight; its foot always ends above the dock, and when even a row does not fit
-	the whole outline scrolls (`tests/support/outline-place.spec.ts`). On a
+	the whole outline scrolls (`tests/browser/outline-place.spec.ts`). On a
 	narrow window it keeps only the progress and a Sections button, which opens
 	the same list in a dialog.
 -->

@@ -21,7 +21,7 @@ export const SCROLL_STARTS_WITHIN_MS = 500;
  * scroll that starts is theirs, however long those frames take. A key's scroll
  * starts a frame or two after the key; a machine too busy to draw a frame for
  * half a second would otherwise let the time pass first, and the reader's own
- * Page Up be taken for the page's (tests/support/reading-line.spec.ts). On a
+ * Page Up be taken for the page's (tests/browser/reading-line.spec.ts). On a
  * machine that draws in time, the frames pass well within the time, so this
  * changes nothing there.
  */
@@ -73,7 +73,7 @@ const SCROLLING_KEYS = new Set(['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'H
 
 /**
  * What a key was pressed in, as far as it keeps keys for itself, as Chromium
- * keeps them (tests/support/key-holder.spec.ts):
+ * keeps them (tests/browser/key-holder.spec.ts):
  * - `page`: nothing that keeps a key, such as a link;
  * - `field`: a field that keeps every key, a text area, a list to choose from
  *   or anything editable (at a text area's or an editable element's very top

@@ -19,7 +19,7 @@
 	lines are not (`Viewer.drawsAt`, `renderedAt`): the dock lists what is on
 	them in full, and every way to them, Go to, `F` and `p`, draws the source
 	first (`sourceForLines` in `go-to.svelte.ts`).
-	`tests/support/rendered-markdown-lines.spec.ts` checks both,
+	`tests/browser/rendered-markdown-lines.spec.ts` checks both,
 	`markdown-render.test.ts` holds the sanitising to its rules in jsdom, and
 	`tests/support/markdown-fixtures.ts` is the README the route's tests and J32
 	draw.

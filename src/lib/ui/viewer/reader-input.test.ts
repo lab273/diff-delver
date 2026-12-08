@@ -88,7 +88,7 @@ describe('telling a click that says where the reader is from one that selects te
 
 	it('takes a key as scrolling the page only when what it was pressed in leaves it to the page', () => {
 		const keys = ['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '];
-		// The keys each holder leaves to the page; tests/support/key-holder.spec.ts holds
+		// The keys each holder leaves to the page; tests/browser/key-holder.spec.ts holds
 		// them to what the browser does.
 		const scrolling: Readonly<Record<KeyHolder, readonly string[]>> = {
 			page: keys,

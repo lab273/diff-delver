@@ -17,7 +17,7 @@
  * scroll. While a finger is on the screen, its drag is the reader's, even
  * after a fling it stopped has ended.
  *
- * `tests/support/delve-bar.spec.ts` checks it in the browser.
+ * `tests/browser/delve-bar.spec.ts` checks it in the browser.
  */
 
 import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';

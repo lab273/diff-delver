@@ -18,7 +18,7 @@
  * A move begun on a page still too short to reach its place is told where it
  * ends up, not only where it could go at first.
  *
- * `tests/support/page-easing.spec.ts` checks it without reduced motion.
+ * `tests/browser/page-easing.spec.ts` checks it without reduced motion.
  */
 import { whenReaderMoves } from './reader-input.ts';
 

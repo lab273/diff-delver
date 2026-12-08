@@ -9,7 +9,7 @@
  * since (`C`) load the same version's frame in the other view and regroup in
  * place, keeping what is open, where the reader is and the keyboard
  * (`regroup-focus.ts`). `tests-apart.test.ts` checks it, and in the browser
- * `tests/support/tests-apart.spec.ts`.
+ * `tests/browser/tests-apart.spec.ts`.
  */
 import type { ViewName } from '#lib/api/schemas.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';

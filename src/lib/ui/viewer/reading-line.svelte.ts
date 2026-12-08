@@ -9,8 +9,8 @@
  * when it starts just after their input (`reader-input.ts`), never the page's
  * own later on.
  *
- * `tests/support/reading-line.spec.ts` checks it in the browser, and
- * `tests/support/key-holder.spec.ts` the keys a control keeps, which never move
+ * `tests/browser/reading-line.spec.ts` checks it in the browser, and
+ * `tests/browser/key-holder.spec.ts` the keys a control keeps, which never move
  * the reader (`keyMayScroll` in `reader-input.ts`).
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';

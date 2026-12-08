@@ -28,8 +28,8 @@
 	room kept at the end of the page; on a narrow window the page moves it under
 	the Sections row, since Firefox for Android draws what is fixed at the foot
 	away from it as its toolbar hides and shows.
-	`tests/support/dock-place.spec.ts` checks both places and the moves, and
-	`tests/support/dock-line.spec.ts` its line on a phone.
+	`tests/browser/dock-place.spec.ts` checks both places and the moves, and
+	`tests/browser/dock-line.spec.ts` its line on a phone.
 -->
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
