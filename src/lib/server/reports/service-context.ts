@@ -1,9 +1,10 @@
 /**
  * What the report service shares with the collaborators it is made of
- * (`pull-request-checks.ts`, `agent-requests.ts` and `searches.ts`): its
- * database and clock, how GitHub is reached, its reads of a revision's snapshot
- * and of a snapshot's diff, whose cache it keeps, and its frames' and sorting's
- * stamps. Each field is here because one of them reads it.
+ * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts` and
+ * `colours.ts`): its database, clock and log, how GitHub is reached, its reads
+ * of a revision's snapshot and of a snapshot's diff, whose cache it keeps, and
+ * its frames' and sorting's stamps. Each field is here because one of them
+ * reads it.
  */
 import type { Clock } from '#lib/core/clock.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
@@ -21,6 +22,8 @@ export interface ServiceContext {
 	readonly clock: Clock;
 	/** How GitHub is reached. */
 	readonly github: GitHubAccess;
+	/** The daemon's log, for details only a bug report needs. */
+	readonly log: (line: string) => void;
 	/** A revision's snapshot, or `SnapshotGone` when the store no longer has it. */
 	readonly snapshotOf: (
 		report: Report,
