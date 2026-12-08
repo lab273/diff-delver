@@ -160,7 +160,7 @@ export class Colours {
 	 * `FileNotInDiff` unless the caller asks for the exact path on both sides.
 	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
 	 * earlier code, the comparison's old tree, coloured from its blob, which is
-	 * written again when collection took it (`#earlierBlob`).
+	 * written again when collection took it (`Comparisons.earlierBlob`).
 	 * With `apart`, `path` is a file's path in the changes since, as for one
 	 * they show apart that the diff may not have, and both sides are coloured
 	 * from their blobs in them.
@@ -229,7 +229,7 @@ export class Colours {
 	 * The colours of lines of both sides of a file of the changes since, by its
 	 * path in them (`readColours` with `apart`), each side coloured from its
 	 * blob in them, the earlier side's written again when collection took it,
-	 * as a merged tree's may be (`#earlierBlob`).
+	 * as a merged tree's may be (`Comparisons.earlierBlob`).
 	 */
 	async #sinceFileColours(
 		id: ReportId,
@@ -279,7 +279,7 @@ export class Colours {
 
 	/**
 	 * The colours of lines of the earlier side of a file of the changes since,
-	 * read through `#earlierBlob`, so a merged tree's blob that collection took
+	 * read through `Comparisons.earlierBlob`, so a merged tree's blob that collection took
 	 * is written again; undefined only when even that cannot have it.
 	 */
 	async #earlierColours(

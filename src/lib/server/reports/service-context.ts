@@ -1,16 +1,18 @@
 /**
  * What the report service shares with the collaborators it is made of
  * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts`,
- * `colours.ts`, `housekeeping.ts` and `changes-since.ts`): its database, data
- * folder, clock and log, how GitHub is reached, the most of a diff it reads,
- * its reads of a revision's snapshot and of a snapshot's diff, whose cache it
- * keeps, and of a report's repository, and its frames' and sorting's stamps. Each field is here because one of them
+ * `colours.ts`, `housekeeping.ts`, `changes-since.ts` and `finish-review.ts`):
+ * its database, data folder, clock, ids and log, how GitHub is reached, the
+ * most of a diff it reads, its reads of a revision's snapshot and of a
+ * snapshot's diff, whose cache it keeps, and of a report's repository, and
+ * its frames' and sorting's stamps. Each field is here because one of them
  * reads it.
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
+import type { IdSource } from '#lib/core/ids.ts';
 import type { Report, Revision } from '#lib/core/reports/report.ts';
 import type { Result } from '#lib/core/result.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
@@ -24,6 +26,8 @@ import type { ReportError } from './report-error.ts';
 export interface ServiceContext {
 	readonly db: Database;
 	readonly clock: Clock;
+	/** Where ids come from, as a review's mark on GitHub. */
+	readonly ids: IdSource;
 	/** The data folder, which holds the stores. */
 	readonly dataDirectory: AbsolutePath;
 	/** How GitHub is reached. */

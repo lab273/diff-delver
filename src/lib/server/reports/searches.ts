@@ -63,7 +63,7 @@ const CACHED_SEARCH_INDEXES = 4;
 
 export class Searches {
 	readonly #context: ServiceContext;
-	/** The comparison of the changes since, which the service keeps. */
+	/** The comparison of the changes since, which `Comparisons` keeps. */
 	readonly #compare: (
 		id: ReportId,
 		version: RevisionNumber,
@@ -120,7 +120,7 @@ export class Searches {
 		/**
 		 * The index kept for this search, or, when there is none, `undefined`
 		 * until `compared` is given, or made from it. The changes since are only
-		 * of the current version, so another is refused as `#compare` refuses it
+		 * of the current version, so another is refused as `Comparisons.compare` refuses it
 		 * before any index is looked up, and a kept index is given without the
 		 * comparison, which another Delve's may have pushed out.
 		 */
