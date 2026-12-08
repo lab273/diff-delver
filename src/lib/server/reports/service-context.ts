@@ -1,13 +1,14 @@
 /**
  * What the report service shares with the collaborators it is made of
  * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts`,
- * `colours.ts` and `housekeeping.ts`): its database, data folder, clock and
- * log, how GitHub is reached, its reads of a revision's snapshot and of a
- * snapshot's diff, whose cache it keeps, and its frames' and sorting's
- * stamps. Each field is here because one of them
+ * `colours.ts`, `housekeeping.ts` and `changes-since.ts`): its database, data
+ * folder, clock and log, how GitHub is reached, the most of a diff it reads,
+ * its reads of a revision's snapshot and of a snapshot's diff, whose cache it
+ * keeps, and of a report's repository, and its frames' and sorting's stamps. Each field is here because one of them
  * reads it.
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
 import type { Report, Revision } from '#lib/core/reports/report.ts';
@@ -15,6 +16,7 @@ import type { Result } from '#lib/core/result.ts';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { Database } from '../db/index.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';
+import type { LocalRepository } from '../sources/git/index.ts';
 import type { Snapshot } from '../store/index.ts';
 import type { FrameVersions } from './frame-versions.ts';
 import type { ReportError } from './report-error.ts';
@@ -28,6 +30,8 @@ export interface ServiceContext {
 	readonly github: GitHubAccess;
 	/** The daemon's log, for details only a bug report needs. */
 	readonly log: (line: string) => void;
+	/** The most of git's diff output read before it is too large. */
+	readonly mostDiffBytes: ByteSize;
 	/** A revision's snapshot, or `SnapshotGone` when the store no longer has it. */
 	readonly snapshotOf: (
 		report: Report,
@@ -43,6 +47,11 @@ export interface ServiceContext {
 		report: Report,
 		revision: Revision
 	) => Promise<Result<{ snapshot: Snapshot; diff: Diff; revision: Revision }, ReportError>>;
+	/**
+	 * The repository a report's source is read from, or why it cannot be:
+	 * gone, or another repository at its path now.
+	 */
+	readonly repositoryOf: (report: Report) => Promise<Result<LocalRepository, ReportError>>;
 	/** The stamps of the frames the service gives, which an edit changes. */
 	readonly frameVersions: FrameVersions;
 	/** The stamp of a revision's sorting, which every write of it changes. */

@@ -38,9 +38,9 @@ import type { SinceFile, SinceStart } from '#lib/core/since/since-files.ts';
 import type { ReportError } from './report-error.ts';
 import type { SideColours, PartColours, FenceColours, MarkdownColours } from './service-types.ts';
 
-/** The service's reads of the changes since that colouring them takes. */
+/** The reads of the changes since that colouring them takes (`Comparisons`). */
 export interface SinceReads {
-	/** The comparison of the changes since, which the service keeps. */
+	/** The comparison of the changes since, kept for each pair of versions. */
 	readonly compare: (
 		id: ReportId,
 		version: RevisionNumber,

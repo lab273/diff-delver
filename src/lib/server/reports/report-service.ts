@@ -47,17 +47,10 @@ import {
 import { autoIgnore } from '#lib/core/diff/auto-ignore.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { makeDiff, type Diff, type DiffFile } from '#lib/core/diff/diff.ts';
-import {
-	comparisonTooLarge,
-	MOST_DIFF_BYTES,
-	type ComparedFor
-} from '#lib/core/diff/diff-too-large.ts';
+import { MOST_DIFF_BYTES } from '#lib/core/diff/diff-too-large.ts';
 import { filePaths, type FileVersion } from '#lib/core/diff/file-diff.ts';
-import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
-import { fileModeKind } from '#lib/core/file-mode.tiny.ts';
 import { imageFormatOf, MAX_IMAGE_SIZE, namedAsImage } from '#lib/core/image/image-format.ts';
-import { bytesToKnowDimensions, imageDimensionsOf } from '#lib/core/image/image-dimensions.ts';
 import { fileSlices, placeId, type GroupKey, type ViewKind } from '#lib/core/diff/slices.ts';
 import { lineCountOf, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -66,7 +59,7 @@ import { partBlocks, type LineSpan } from '#lib/core/viewer/part-lines.ts';
 import type { DiffSearchOptions } from '#lib/core/search/diff-search.ts';
 import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
 import { knownByFirstLine, languageOf, type Language } from '#lib/core/highlight/language.ts';
-import { linesOf, looksBinary } from '#lib/core/file-text.ts';
+import { linesOf } from '#lib/core/file-text.ts';
 import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
 import { DEFAULT_SETTINGS, type SettingChange, type ViewSettings } from '#lib/core/settings.ts';
 import { readSettings, writeSetting } from '../db/tables/settings.ts';
@@ -391,20 +384,15 @@ import {
 	openSnapshotRef,
 	openStore,
 	readBlobSizes,
-	readBlobStart,
 	readSnapshotDiff,
 	readSnapshotFile,
-	readBlobWithin,
 	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
 	readTreeDiff,
 	readTreeDiffAround,
-	ancestryIn,
 	type Snapshot,
-	type SnapshotLines,
-	type Store,
-	type StoreError
+	type SnapshotLines
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
@@ -421,18 +409,10 @@ import { AgentRequests } from './agent-requests.ts';
 import { asOf, current, currentAsSeen, currentOpen, type Current } from './current-revision.ts';
 import { PullRequestChecks, type GitHubAsking } from './pull-request-checks.ts';
 import type { ServiceContext } from './service-context.ts';
-import { authorChanged, compareVersions, type Comparison } from './changes-since.ts';
-import {
-	baseNameOf,
-	describeMovement,
-	isUncommitted,
-	movementOf,
-	type Ancestry,
-	type SinceFile,
-	type SinceStart
-} from '#lib/core/since/since-files.ts';
-import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
-import { sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
+import { asComparison, Comparisons } from './changes-since.ts';
+import { imageSideOf, isPlainFile } from './image-sides.ts';
+import type { SinceStart } from '#lib/core/since/since-files.ts';
+import { sincePartBlocks } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -485,10 +465,6 @@ import type {
 	JustFinished
 } from './service-types.ts';
 
-/** How many comparisons are kept, the most recently used. */
-const KEPT_COMPARISONS = 4;
-
-const FIRST_LINE = lineNumberOf(1);
 /** How much of a file is read to know its language by its first line. */
 const FIRST_LINE_BYTES = 1024;
 const NEWLINE = 0x0a;
@@ -719,21 +695,6 @@ interface KnownTreeChanges {
 	readonly paths: ReadonlySet<RepoPath>;
 	readonly heads: TreeChanges;
 	readonly bases: TreeChanges;
-}
-
-/**
- * A diff too large read to compare two versions of a Delve, as that
- * comparison's error, whose words fit where it was wanted, with, for an
- * update, the Delve that keeps its last version; any other result as it is.
- */
-function asComparison<T>(
-	result: Result<T, ReportError>,
-	comparing: ComparedFor,
-	report?: ReportId
-): Result<T, ReportError> {
-	return result.ok || result.error.kind !== 'DiffTooLarge'
-		? result
-		: err(comparisonTooLarge(result.error, comparing, report));
 }
 
 /** What `carryOver` needs, from the current revision and the snapshot prepared for the next. */
@@ -1046,8 +1007,6 @@ export class ReportService {
 	readonly #logged = new Set<string>();
 	/** What each Delve takes on disk, measured in the background (`measureDiskUsage`). */
 	readonly #disk: DiskUsage;
-	/** The comparisons between two versions made last, by the two revisions' ids. */
-	readonly #comparisons = new Map<string, Promise<Result<Comparison, ReportError>>>();
 	/**
 	 * Every write of a revision's sorting, its sections and which lines are in
 	 * them, counted: the count is part of a search index's key.
@@ -1065,6 +1024,8 @@ export class ReportService {
 	readonly #following = new Map<string, Promise<Result<void, ReportError>>>();
 	/** What it shares with the collaborators below. */
 	readonly #context: ServiceContext;
+	/** The changes since an earlier version, with the comparisons made last. */
+	readonly #comparisons: Comparisons;
 	/** What GitHub last said of each pull request, and its refusals. */
 	readonly #pullRequestChecks: PullRequestChecks;
 	/** The reviewer's requests to the agent, and the agent's waits for them. */
@@ -1096,23 +1057,22 @@ export class ReportService {
 			dataDirectory: options.dataDirectory,
 			github: this.#github,
 			log: this.#log,
+			mostDiffBytes: this.#mostDiffBytes,
 			snapshotOf: (report, revision) => this.#snapshotOf(report, revision),
 			diffOf: (snapshot) => this.#diffOf(snapshot),
 			contentOf: (report, revision) => this.#contentOf(report, revision),
+			repositoryOf: (report) => this.#repositoryOf(report),
 			frameVersions: this.#frameVersions,
 			sortingOf: (revision, elsewhere) => this.#sortingOf(revision, elsewhere),
 			assignmentsOf: (revision, elsewhere) => this.#assignmentsOf(revision, elsewhere)
 		};
 		this.#pullRequestChecks = new PullRequestChecks(this.#context);
 		this.#agentRequests = new AgentRequests(this.#context);
+		this.#comparisons = new Comparisons(this.#context);
 		this.#search = new Searches(this.#context, (id, version, start) =>
-			this.#compare(id, version, start)
+			this.#comparisons.compare(id, version, start)
 		);
-		this.#colours = new Colours(this.#context, {
-			compare: (id, version, start) => this.#compare(id, version, start),
-			earlierBlob: (id, version, start, compared, file, read) =>
-				this.#earlierBlob(id, version, start, compared, file, read)
-		});
+		this.#colours = new Colours(this.#context, this.#comparisons);
 		this.#housekeeping = new Housekeeping(this.#context, this.#disk, (store, snapshot) => {
 			this.#diffs.delete(`${store}/${snapshot}`);
 		});
@@ -2511,107 +2471,32 @@ export class ReportService {
 		});
 	}
 
-	/**
-	 * The changes since an earlier version of the Delve (DESIGN 6.5): the files
-	 * the author changed between that version and the current one, which must be
-	 * `version`, the one the page shows, and how the source moved. `start` names
-	 * the earlier version, or a finished review whose version it is. Reads the
-	 * store, and, only to tell new commits from a rebase, the repository's
-	 * commits without writing to it; writes nothing but the merged tree's
-	 * objects into the store (`compareVersions`).
-	 */
-	async changesSince(
+	/** The changes since an earlier version of the Delve (DESIGN 6.5); see `Comparisons.changesSince`. */
+	changesSince(
 		id: ReportId,
 		version: RevisionNumber,
 		start: SinceStart
 	): Promise<Result<ChangesSince, ReportError>> {
-		const compared = await this.#compare(id, version, start);
-		if (!compared.ok) return compared;
-		return ok({ ...compared.value.since, files: compared.value.files });
+		return this.#comparisons.changesSince(id, version, start);
 	}
 
-	/**
-	 * One file of the changes since an earlier version, by its path in the
-	 * comparison, as it draws: its hunks with each changed line's change of the
-	 * current version, if any (`sinceBlocks`), and, as a part's, a binary file's
-	 * sizes and an image's sides, each read by its blob in the comparison
-	 * (`#sinceSides`).
-	 */
-	async readSinceFile(
+	/** One file of the changes since an earlier version, by its path in the comparison. */
+	readSinceFile(
 		id: ReportId,
 		version: RevisionNumber,
 		start: SinceStart,
 		path: RepoPath
 	): Promise<Result<SinceFileContent, ReportError>> {
-		const compared = await this.#compare(id, version, start);
-		if (!compared.ok) return compared;
-		const file = compared.value.files.find((f) => f.change.path === path);
-		if (file === undefined) {
-			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
-		}
-		const lines = await this.#sinceLines(compared.value, file);
-		if (!lines.ok) return lines;
-		const sides = await this.#sinceSides(id, version, start, compared.value, file);
-		if (!sides.ok) return sides;
-		return ok({ since: compared.value.since, file, ...lines.value, ...sides.value });
+		return this.#comparisons.readSinceFile(id, version, start, path);
 	}
 
-	/** A file's blocks, with the unchanged lines below its last hunk, read from the current head. */
-	async #sinceLines(
-		compared: Comparison,
-		file: SinceFile
-	): Promise<
-		Result<
-			{ readonly blocks: readonly SinceBlock[]; readonly tooLarge: SinceFileContent['tooLarge'] },
-			ReportError
-		>
-	> {
-		const { current, currentDiff } = compared;
-		const { change } = file;
-		let headLines: LineCount | undefined;
-		let tooLarge: SinceFileContent['tooLarge'];
-		if (change.content.kind === 'text' && change.old !== undefined && change.new !== undefined) {
-			const read = await readSnapshotLinesWithin(
-				current,
-				'new',
-				change.new.path,
-				FIRST_LINE,
-				FIRST_LINE,
-				MOST_FILE_BYTES
-			);
-			if (read.ok) headLines = read.value.lineCount;
-			else if (read.error.kind === 'FileTooLarge')
-				tooLarge = { size: read.error.size, limit: read.error.limit };
-			else if (read.error.kind !== 'FileIsBinary') return read;
-		}
-		const inDiff = file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff);
-		return ok({
-			blocks:
-				headLines === undefined
-					? (compared.blocks.get(change.path) ?? [])
-					: sinceBlocks(change, inDiff, compared.oldToBase(file), headLines),
-			tooLarge
-		});
-	}
-
-	/**
-	 * The changes since as a view of the Delve (DESIGN 6.5): the current
-	 * version's changes the comparison shows, which the view's frame counts and
-	 * its ticks mark, and the files it shows apart, those the author put back
-	 * as they were on the main branch and those the base alone changed.
-	 */
-	async sinceView(
+	/** The changes since as a view of the Delve (DESIGN 6.5); see `Comparisons.sinceView`. */
+	sinceView(
 		id: ReportId,
 		version: RevisionNumber,
 		start: SinceStart
 	): Promise<Result<SinceViewContent, ReportError>> {
-		const compared = await this.#compare(id, version, start);
-		if (!compared.ok) return compared;
-		return ok({
-			since: compared.value.since,
-			files: compared.value.files,
-			units: compared.value.units
-		});
+		return this.#comparisons.sinceView(id, version, start);
 	}
 
 	/**
@@ -2620,7 +2505,7 @@ export class ReportService {
 	 * it, as `readPart` gives a part's. Its unchanged lines are opened from the
 	 * current version, as a part's are. A binary file gives its sizes and an
 	 * image its sides, as a part's do, its earlier side as it was then
-	 * (`#sinceSides`).
+	 * (`Comparisons.partFile`).
 	 */
 	async readSincePart(
 		id: ReportId,
@@ -2632,363 +2517,35 @@ export class ReportService {
 		assignments?: string,
 		step?: OrderStep
 	): Promise<Result<SincePartContent, ReportError>> {
-		const compared = await this.#compare(id, version, start);
-		if (!compared.ok) return compared;
-		const file = compared.value.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
-		if (file === undefined) {
-			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
-		}
-		const lines = await this.#sinceLines(compared.value, file);
-		if (!lines.ok) return lines;
-		const sides = await this.#sinceSides(id, version, start, compared.value, file);
-		if (!sides.ok) return sides;
+		const since = await this.#comparisons.partFile(id, version, start, path);
+		if (!since.ok) return since;
+		const { compared, file, lines, sides } = since.value;
 		const part = await this.#partContext(id, version, view, group, path, assignments, step);
 		if (!part.ok) return part;
 		const { snapshot, diffFile, state, fresh, steps, sections } = part.value;
 		const drawn = sincePartBlocks(
-			{ file, blocks: lines.value.blocks },
+			{ file, blocks: lines.blocks },
 			diffFile,
 			{ group, step },
 			state,
 			view,
 			fresh,
-			compared.value.units,
+			compared.units,
 			sections,
 			steps
 		);
 		return ok({
 			file,
 			blocks: drawn.blocks,
-			tooLarge: lines.value.tooLarge,
+			tooLarge: lines.tooLarge,
 			nothingToTick: drawn.nothingToTick,
-			sizes: sides.value.sizes,
-			image: sides.value.image,
+			sizes: sides.sizes,
+			image: sides.image,
 			language:
 				diffFile.file.content.kind === 'text'
 					? await this.#languageOfText(snapshot, diffFile)
 					: undefined
 		});
-	}
-
-	/**
-	 * A binary file's sizes and an image's sides in the changes since, as
-	 * `readPart` gives them, each side read by its blob in the comparison: the
-	 * earlier side is the file's old tree's, the earlier head's or, after a
-	 * rebase, the merged tree's (`#earlierBlob`).
-	 */
-	async #sinceSides(
-		id: ReportId,
-		version: RevisionNumber,
-		start: SinceStart,
-		compared: Comparison,
-		file: SinceFile
-	): Promise<
-		Result<
-			{ readonly sizes: PartContent['sizes']; readonly image: PartContent['image'] },
-			ReportError
-		>
-	> {
-		const { change } = file;
-		const { old, new: now, content: kind } = change;
-		if (kind.kind === 'submodule') return ok({ sizes: undefined, image: undefined });
-		const mayBeImage = (there: FileVersion | undefined): boolean =>
-			there !== undefined && namedAsImage(there.path) && isPlainFile(there);
-		const images = mayBeImage(old) || mayBeImage(now);
-		if (kind.kind !== 'binary' && !images) return ok({ sizes: undefined, image: undefined });
-		const read = async (
-			side: Side,
-			there: FileVersion | undefined
-		): Promise<
-			Result<{ readonly size: ByteSize; readonly start: Uint8Array } | undefined, ReportError>
-		> => {
-			if (there === undefined) return ok(undefined);
-			const length = bytesToKnowDimensions(there.path);
-			if (side === 'old') {
-				return this.#earlierBlob(id, version, start, compared, file, async (snapshot, blob) => {
-					const found = await readBlobStart(snapshot, blob, length);
-					if (!found.ok) return found;
-					return ok(found.value.kind === 'missing' ? undefined : found.value);
-				});
-			}
-			return this.#nowBlob(compared, there.blob, async (snapshot, blob) => {
-				const found = await readBlobStart(snapshot, blob, length);
-				if (!found.ok) return found;
-				return ok(found.value.kind === 'missing' ? undefined : found.value);
-			});
-		};
-		const before = await read('old', old);
-		if (!before.ok) return before;
-		const after = await read('new', now);
-		if (!after.ok) return after;
-		const sizes: PartContent['sizes'] =
-			kind.kind === 'binary' ? { old: before.value?.size, new: after.value?.size } : undefined;
-		if (!images) return ok({ sizes, image: undefined });
-		const side = (
-			there: FileVersion | undefined,
-			bytes: { readonly size: ByteSize; readonly start: Uint8Array } | undefined
-		): ImageSide | undefined =>
-			there === undefined || bytes === undefined
-				? undefined
-				: imageSideFrom(there, bytes.size, bytes.start);
-		const oldSide = side(old, before.value);
-		const newSide = side(now, after.value);
-		const shown = (s: ImageSide | undefined): boolean => s !== undefined && s.kind !== 'other';
-		if (!shown(oldSide) && !shown(newSide)) return ok({ sizes, image: undefined });
-		const allImages = [oldSide, newSide].every((s) => s === undefined || s.kind !== 'other');
-		return ok({
-			sizes,
-			image: {
-				old: oldSide,
-				new: newSide,
-				sameBytes: old !== undefined && now !== undefined && old.blob === now.blob,
-				change:
-					kind.kind === 'binary' && allImages
-						? describeFileChange(change, { withMode: false, image: true })
-						: undefined
-			}
-		});
-	}
-
-	/**
-	 * Reads the side of a file of the changes since that is now by its blob: the
-	 * current head's, which its snapshot pins, so a blob gone is a damaged store.
-	 */
-	async #nowBlob<T>(
-		compared: Comparison,
-		blob: BlobId,
-		read: (snapshot: Snapshot, blob: BlobId) => Promise<Result<T | undefined, StoreError>>
-	): Promise<Result<T, ReportError>> {
-		const found = await read(compared.current, blob);
-		if (!found.ok) return found;
-		if (found.value !== undefined) return ok(found.value);
-		return err({
-			kind: 'StoreDamaged',
-			store: compared.current.store.id,
-			detail: `the store has no blob ${blob}`
-		});
-	}
-
-	/**
-	 * Reads the earlier side of a file of the changes since by its blob. After
-	 * a rebase that blob is the merged tree's, which no ref pins: a binary file
-	 * the base did not change keeps the earlier head's blob there, and one only
-	 * the base changed the current base's, both pinned by their snapshots, but
-	 * an SVG both changed is merged into a blob of its own, which collection
-	 * may take once `GRACE_PERIOD` has passed, while the comparison is kept
-	 * longer. When the store no longer has it, the comparison is made again,
-	 * which writes the merged tree's objects again, and the blob read once
-	 * more; `EarlierFileGone` only when even that cannot have it.
-	 */
-	async #earlierBlob<T>(
-		id: ReportId,
-		version: RevisionNumber,
-		start: SinceStart,
-		compared: Comparison,
-		file: SinceFile,
-		read: (snapshot: Snapshot, blob: BlobId) => Promise<Result<T | undefined, StoreError>>
-	): Promise<Result<T, ReportError>> {
-		const before = file.change.old;
-		const path = file.inDiff ?? file.change.path;
-		if (before === undefined) return err({ kind: 'PathNotFound', side: 'old', path });
-		const first = await read(compared.current, before.blob);
-		if (!first.ok) return first;
-		if (first.value !== undefined) return ok(first.value);
-		// Only the merged tree's blobs are no snapshot's; any other gone is a damaged store.
-		if (file.oldTree !== 'merged') {
-			return err({
-				kind: 'StoreDamaged',
-				store: compared.current.store.id,
-				detail: `the store has no blob ${before.blob}`
-			});
-		}
-		const again = await this.#compare(id, version, start, compared);
-		if (!again.ok) return again;
-		const second = await read(again.value.current, before.blob);
-		if (!second.ok) return second;
-		if (second.value !== undefined) return ok(second.value);
-		return err({ kind: 'EarlierFileGone', path, from: again.value.since.from });
-	}
-
-	async #compare(
-		id: ReportId,
-		version: RevisionNumber,
-		start: SinceStart,
-		stale?: Comparison
-	): Promise<Result<Comparison, ReportError>> {
-		const found = this.#db.read((q) =>
-			andThen(
-				current(q, id),
-				(
-					now
-				): Result<
-					{ now: Current; earlier: Revision; review: ReviewNumber | undefined },
-					ReportError
-				> => {
-					const latest = now.revision.number;
-					if (version !== latest) {
-						return err({
-							kind: version > latest ? 'VersionNotFound' : 'VersionOutOfDate',
-							report: id,
-							seen: version,
-							current: latest
-						});
-					}
-					const from = (
-						number: RevisionNumber,
-						review: ReviewNumber | undefined
-					): Result<
-						{ now: Current; earlier: Revision; review: ReviewNumber | undefined },
-						ReportError
-					> => {
-						if (number === latest)
-							return err({ kind: 'NothingSince', report: id, from: number, review });
-						return andThen(revisionAt(q, id, number), (earlier) =>
-							earlier === undefined
-								? err({ kind: 'VersionNotFound', report: id, seen: number, current: latest })
-								: ok({ now, earlier, review })
-						);
-					};
-					switch (start.kind) {
-						case 'version':
-							return from(start.version, undefined);
-						case 'review':
-							return andThen(reviewOf(q, id, start.review), (review) =>
-								review === undefined
-									? err({ kind: 'ReviewNotFound', number: start.review })
-									: from(review.version, review.number)
-							);
-					}
-				}
-			)
-		);
-		if (!found.ok) return found;
-		const { now, earlier, review } = found.value;
-		if (earlier.store !== now.revision.store) {
-			return err({
-				kind: 'VersionsApart',
-				report: id,
-				from: earlier.number,
-				current: now.revision.number
-			});
-		}
-		const key = `${now.revision.id}\u0000${earlier.id}`;
-		// Made again when what it wrote into the store may have been collected
-		// (`#earlierBlob`), unless another caller has already put a new one in its place.
-		if (stale !== undefined) {
-			const kept = this.#comparisons.get(key);
-			if (kept !== undefined) {
-				const settled = await kept;
-				if (
-					settled.ok &&
-					settled.value.files === stale.files &&
-					this.#comparisons.get(key) === kept
-				) {
-					this.#comparisons.delete(key);
-				}
-			}
-		}
-		let comparing = this.#comparisons.get(key);
-		if (comparing === undefined) {
-			const made = this.#compareRevisions(now.report, earlier, now.revision);
-			comparing = made;
-			// A comparison that failed, or threw, is made again next time; the caller sees a throw.
-			const forget = (): void => {
-				if (this.#comparisons.get(key) === made) this.#comparisons.delete(key);
-			};
-			void made.then((result) => {
-				if (!result.ok) forget();
-			}, forget);
-		}
-		this.#comparisons.delete(key);
-		this.#comparisons.set(key, comparing);
-		while (this.#comparisons.size > KEPT_COMPARISONS) {
-			const oldest = this.#comparisons.keys().next();
-			if (oldest.done === true) break;
-			this.#comparisons.delete(oldest.value);
-		}
-		const compared = await comparing;
-		if (!compared.ok) return compared;
-		return ok({ ...compared.value, since: { ...compared.value.since, review } });
-	}
-
-	/** The comparison between an earlier revision and the current one, made once for each pair. */
-	async #compareRevisions(
-		report: Report,
-		earlier: Revision,
-		now: Revision
-	): Promise<Result<Comparison, ReportError>> {
-		const content = await this.#contentOf(report, now);
-		if (!content.ok) return content;
-		const earlierSnapshot = await this.#snapshotOf(report, earlier);
-		if (!earlierSnapshot.ok) return earlierSnapshot;
-		const earlierDiff = await this.#diffOf(earlierSnapshot.value);
-		if (!earlierDiff.ok) return earlierDiff;
-		const compared = await compareVersions(
-			{
-				earlier: earlierSnapshot.value,
-				earlierDiff: earlierDiff.value,
-				current: content.value.snapshot,
-				currentDiff: content.value.diff
-			},
-			this.#mostDiffBytes
-		);
-		if (!compared.ok) return asComparison(compared, 'since');
-		const ancestry = await this.#ancestry(report, earlier, now, content.value.snapshot.store);
-		const movement = movementOf(compared.value.sameBase, ancestry, isUncommitted(report.source));
-		const base = baseNameOf(report.source, now.baseRef);
-		const currentDiff = content.value.diff;
-		const blocks = new Map<RepoPath, readonly SinceBlock[]>();
-		for (const file of compared.value.files) {
-			const inDiff = file.inDiff === undefined ? undefined : currentDiff.byPath.get(file.inDiff);
-			blocks.set(
-				file.change.path,
-				sinceBlocks(file.change, inDiff, compared.value.oldToBase(file), undefined)
-			);
-		}
-		const units = sinceUnits(
-			compared.value.files
-				.filter((file) => file.kind !== 'base-only')
-				.map((file) => ({ file, blocks: blocks.get(file.change.path) ?? [] })),
-			currentDiff
-		);
-		return ok({
-			since: {
-				version: now.number,
-				from: earlier.number,
-				review: undefined,
-				movement,
-				base,
-				movementWords: describeMovement(movement, authorChanged(compared.value.files), base)
-			},
-			files: compared.value.files,
-			blocks,
-			oldToBase: compared.value.oldToBase,
-			units,
-			current: content.value.snapshot,
-			currentDiff
-		});
-	}
-
-	/**
-	 * How the commits that hold the author's work in two versions are related:
-	 * their heads' commits, or, for uncommitted changes, which have none, their
-	 * bases'. Asked in the store with the repository's objects borrowed, read
-	 * only, since a local source's commits are kept there alone; a pull
-	 * request's downloads are in the store. Unknown when either has no commit
-	 * or git cannot tell.
-	 */
-	async #ancestry(
-		report: Report,
-		earlier: Revision,
-		now: Revision,
-		store: Store
-	): Promise<Ancestry> {
-		const heads = earlier.headCommit !== undefined || now.headCommit !== undefined;
-		const from = heads ? earlier.headCommit : earlier.baseCommit;
-		const to = heads ? now.headCommit : now.baseCommit;
-		if (from === undefined || to === undefined) return 'unknown';
-		const repo = await this.#repositoryOf(report);
-		return ancestryIn(store, from, to, repo.ok ? repo.value.objects : undefined);
 	}
 
 	/**
@@ -2998,7 +2555,7 @@ export class ReportService {
 	 * `PathNotFound`; one that is not an image the page shows, `NotAnImage`;
 	 * one larger than `MAX_IMAGE_SIZE`, `ImageTooLarge`, from its size alone.
 	 * In the changes since `since` (DESIGN 6.5), the old side is the file's
-	 * earlier picture, read by its blob in the comparison (`#earlierBlob`).
+	 * earlier picture, read by its blob in the comparison (`Comparisons.earlierBlob`).
 	 * With `apart`, `path` is a file's path in the changes since, as for one
 	 * they show apart that the diff may not have, and both sides are read by
 	 * their blobs in them.
@@ -3012,7 +2569,7 @@ export class ReportService {
 		apart = false
 	): Promise<Result<ImageFile, ReportError>> {
 		if (since !== undefined && (side === 'old' || apart))
-			return this.#readSinceImage(id, version, since, side, path, apart);
+			return this.#comparisons.readSinceImage(id, version, since, side, path, apart);
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
@@ -3127,54 +2684,6 @@ export class ReportService {
 		path: RepoPath
 	): Promise<Result<MarkdownColours, ReportError>> {
 		return this.#colours.readMarkdownColours(id, version, path);
-	}
-
-	/**
-	 * A side of an image of the changes since, read by its blob in them: the
-	 * old side as it was in the earlier version, and, for a file they show
-	 * apart (`apart`, by its path in them), the side that is now too.
-	 */
-	async #readSinceImage(
-		id: ReportId,
-		version: RevisionNumber,
-		since: SinceStart,
-		side: Side,
-		path: RepoPath,
-		apart: boolean
-	): Promise<Result<ImageFile, ReportError>> {
-		const compared = await this.#compare(id, version, since);
-		if (!compared.ok) return compared;
-		const file = compared.value.files.find((f) =>
-			apart ? f.change.path === path : f.inDiff === path && f.kind !== 'base-only'
-		);
-		if (file === undefined) {
-			return err({ kind: 'FileNotChangedSince', path, from: compared.value.since.from });
-		}
-		const there = file.change[side];
-		if (there === undefined) return err({ kind: 'PathNotFound', side, path });
-		if (
-			file.change.content.kind === 'submodule' ||
-			!namedAsImage(there.path) ||
-			!isPlainFile(there)
-		) {
-			return err({ kind: 'NotAnImage', side, path });
-		}
-		const within = async (snapshot: Snapshot, blob: BlobId) => {
-			const found = await readBlobWithin(snapshot, blob, MAX_IMAGE_SIZE);
-			if (!found.ok) return found;
-			return ok(found.value.kind === 'missing' ? undefined : found.value);
-		};
-		const read =
-			side === 'old'
-				? await this.#earlierBlob(id, version, since, compared.value, file, within)
-				: await this.#nowBlob(compared.value, there.blob, within);
-		if (!read.ok) return read;
-		if (read.value.kind === 'large') {
-			return err({ kind: 'ImageTooLarge', side, path, size: read.value.size });
-		}
-		const format = imageFormatOf(there.path, read.value.bytes);
-		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
-		return ok({ format, bytes: read.value.bytes });
 	}
 
 	/** Searches the revision numbered `version` for `query` (DESIGN 8.3). */
@@ -5672,57 +5181,4 @@ function forgetMarkedAgain(
 		unitRowsOf(withoutUnits(unmarked.value, marks), files)
 	);
 	return ok(undefined);
-}
-
-/** Whether a side of a file is a file of its own, and not a link or a submodule. */
-function isPlainFile(version: FileVersion): boolean {
-	const kind = fileModeKind(version.mode);
-	return kind === 'regular' || kind === 'executable';
-}
-
-/**
- * A side of a file as a part shows it beside an image, read from the snapshot
- * by the path it has on that side, of which only the start is read: undefined
- * when the file does not have it; its format, its size and, when its start
- * says it, its width and height when it is an image,
- * marked when it is larger than the page shows; and what it is when it is no
- * picture.
- */
-async function imageSideOf(
-	snapshot: Snapshot,
-	side: Side,
-	version: FileVersion | undefined
-): Promise<Result<ImageSide | undefined, ReportError>> {
-	if (version === undefined) return ok(undefined);
-	const entry = await snapshotEntry(snapshot, side, version.path);
-	if (!entry.ok) return entry;
-	if (entry.value.kind !== 'file') return err({ kind: 'PathNotFound', side, path: version.path });
-	const size = entry.value.size;
-	if (!isPlainFile(version)) return ok({ kind: 'other', what: 'link', size });
-	// Only its start: enough to know its format, or whether it is binary, and its size in pixels.
-	const read = await readSnapshotFileStart(
-		snapshot,
-		side,
-		version.path,
-		bytesToKnowDimensions(version.path)
-	);
-	if (!read.ok) return read;
-	return ok(imageSideFrom(version, size, read.value.start));
-}
-
-/**
- * A side of a plain file as a part shows it beside an image, from its size
- * and the start of its bytes (`bytesToKnowDimensions`): an image, marked
- * when it is larger than the page shows, or what it is when it is no picture.
- */
-function imageSideFrom(version: FileVersion, size: ByteSize, start: Uint8Array): ImageSide {
-	if (!isPlainFile(version)) return { kind: 'other', what: 'link', size };
-	const format = imageFormatOf(version.path, start);
-	if (format === undefined) {
-		return { kind: 'other', what: looksBinary(start) ? 'binary' : 'text', size };
-	}
-	const dimensions = imageDimensionsOf(format, start);
-	return size > MAX_IMAGE_SIZE
-		? { kind: 'too-large', format, size, dimensions }
-		: { kind: 'image', format, size, dimensions };
 }
