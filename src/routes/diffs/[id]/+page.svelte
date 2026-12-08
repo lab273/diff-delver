@@ -12,16 +12,8 @@
 	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page as shownPage } from '$app/state';
-	import {
-		compareModeName,
-		nextCompareMode,
-		type CompareMode
-	} from '#lib/core/image/compare-modes.ts';
-	import {
-		markdownViewName,
-		otherMarkdownView,
-		type MarkdownView
-	} from '#lib/core/markdown/markdown-file.ts';
+	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
+	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type {
 		ChangeCheckResponse,
@@ -48,7 +40,7 @@
 	} from '#lib/core/revision-number.tiny.ts';
 	import { ChangeChecks, type Shown } from '#lib/ui/change-checks.ts';
 	import { pageClient } from '#lib/ui/client.ts';
-	import { LatestSave } from '#lib/ui/viewer/latest-save.ts';
+	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
@@ -127,17 +119,7 @@
 		type PartState,
 		type TickTarget
 	} from '#lib/ui/viewer/viewer.svelte.ts';
-	import {
-		describeCodeFont,
-		describeCodeSpacing,
-		viewShowing,
-		withSetting,
-		type CodeFont,
-		type CodeSpacing,
-		type Layout,
-		type SettingChange,
-		type TestsShown
-	} from '#lib/core/settings.ts';
+	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
@@ -430,17 +412,23 @@
 	let fileListMade = $state(startByFile);
 	let onlyWaiting = $state(startOnlyWaiting);
 	/** How the person likes diffs shown, remembered by diff delver for every diff. */
-	let settings = $state(untrack(() => data.settings));
+	const prefs = new PageSettings(
+		untrack(() => data.settings),
+		{
+			viewer: (): Viewer | undefined => viewer,
+			wide: () => wide,
+			keepingPlace,
+			describeTestsShown,
+			client: () => pageClient()
+		}
+	);
 	// Code in the person's typeface and letter spacing, as read with this page or chosen since, on every page of this tab.
 	$effect(() => {
-		showCodeFont(settings.codeFont);
-		showCodeSpacing(settings.codeSpacing);
+		showCodeFont(prefs.settings.codeFont);
+		showCodeSpacing(prefs.settings.codeSpacing);
 	});
-	/**
-	 * The view this page shows, by how it shows tests: its own, whatever another
-	 * tab shows, so a version loaded again is loaded in it.
-	 */
-	const view = $derived(viewShowing(settings.tests));
+	/** The view this page shows, by how it shows tests (`PageSettings.view`). */
+	const view = $derived(prefs.view);
 	/**
 	 * Where the changes since a review this page shows start (DESIGN 6.5), as
 	 * its address says (`?since=review-1`); undefined for the whole diff. A
@@ -557,7 +545,7 @@
 				new Viewer(
 					again ?? { frame: initial, sentAt: data.sentAt },
 					onlyWaiting,
-					settings,
+					prefs.settings,
 					pageClient(),
 					lastViewer?.search.handOver(),
 					again === undefined ? undefined : lastViewer
@@ -677,7 +665,7 @@
 				? `Finish choosing lines to see ${what}.`
 				: `The page shows ${what} once you leave the comment you are writing.`;
 		}
-		const where = settings.tests === 'apart' ? 'apart' : 'with their section';
+		const where = prefs.settings.tests === 'apart' ? 'apart' : 'with their section';
 		return waiting.doing === 'choosing'
 			? `Finish choosing lines to see tests ${where}.`
 			: `Tests are shown ${where} once you leave the comment you are writing.`;
@@ -833,10 +821,10 @@
 		onScreenChecks += 1;
 		if (compared) next.announcement = describeSinceShown(next);
 		else {
-			next.announcement = [describeTestsShown(next), notRemembered]
+			next.announcement = [describeTestsShown(next), prefs.notRemembered]
 				.filter((w) => w !== '')
 				.join(' ');
-			notRemembered = '';
+			prefs.notRemembered = '';
 		}
 		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
 		if (!byFile && (held === undefined || held.kind === 'outline')) {
@@ -1185,77 +1173,6 @@
 		};
 	});
 	/**
-	 * How changed images are compared, the same on every image of the page: the
-	 * person's setting, so it lasts across Delves and restarts.
-	 */
-	const imageMode = $derived<CompareMode>(settings.imageCompare);
-	/** Whether the way images are compared is being saved; the images say they are busy meanwhile. */
-	let imageModeSaving = $state(false);
-	/**
-	 * Saves the way chosen last, one save at a time, so pressing `i` several
-	 * times in a row leaves the last way remembered.
-	 */
-	const imageModeSave = new LatestSave({
-		send: (mode: CompareMode) => pageClient().changeSetting({ name: 'image-compare', value: mode }),
-		busy: (saving) => {
-			imageModeSaving = saving;
-		},
-		answered: (mode, saved, latest) => {
-			if (!saved.ok && latest && settings.imageCompare === mode && viewer !== undefined) {
-				viewer.announcement = `Images compared: ${compareModeName(mode)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
-			}
-		}
-	});
-	/** Compares every image of the page in this way at once, and has diff delver remember it. */
-	function setImageMode(mode: CompareMode): void {
-		settings = withSetting(settings, { name: 'image-compare', value: mode });
-		if (viewer !== undefined) viewer.announcement = `Images compared: ${compareModeName(mode)}`;
-		imageModeSave.save(mode);
-	}
-
-	/**
-	 * How changed Markdown files are drawn, the same for every one on the page
-	 * (DESIGN 8.4): the person's setting, saved as the way images are compared is.
-	 */
-	const markdownView = $derived<MarkdownView>(settings.markdownView);
-	let markdownViewSaving = $state(false);
-	const markdownViewSave = new LatestSave({
-		send: (view: MarkdownView) =>
-			pageClient().changeSetting({ name: 'markdown-view', value: view }),
-		busy: (saving) => {
-			markdownViewSaving = saving;
-		},
-		answered: (view, saved, latest) => {
-			if (!saved.ok && latest && settings.markdownView === view && viewer !== undefined) {
-				viewer.announcement = `Markdown drawn: ${markdownViewName(view)}. It could not be remembered for next time: ${describeApiError(saved.error)}`;
-			}
-		}
-	});
-	/**
-	 * Draws every Markdown file of the page this way and has diff delver
-	 * remember it. The keyboard, in a Markdown file whose lines or blocks go,
-	 * goes to the button of the way now chosen.
-	 */
-	async function setMarkdownView(view: MarkdownView): Promise<void> {
-		const inPart = document.activeElement?.closest<HTMLElement>('article.part') ?? null;
-		settings = withSetting(settings, { name: 'markdown-view', value: view });
-		if (viewer !== undefined) {
-			viewer.markdownRendered = view === 'rendered';
-			viewer.announcement = `Markdown drawn: ${markdownViewName(view)}`;
-		}
-		markdownViewSave.save(view);
-		await tick();
-		const focused = document.activeElement;
-		if (
-			inPart !== null &&
-			(focused === null || focused === document.body || !focused.isConnected)
-		) {
-			inPart
-				.querySelector<HTMLElement>(`[id$="-markdown-${view}"]`)
-				?.focus({ preventScroll: true });
-		}
-	}
-	/**
 	 * From a rendered block to its source (DESIGN 8.4): every Markdown file
 	 * drawn as its source, and the keyboard on the number of the block's first
 	 * line, where it is commented on as any line is.
@@ -1264,7 +1181,7 @@
 		const shown = viewer;
 		const part = shown?.parts[at];
 		if (shown === undefined || part === undefined) return;
-		await setMarkdownView('source');
+		await prefs.setMarkdownView('source');
 		await goToLine(
 			part.part.path,
 			{ side, line },
@@ -1294,13 +1211,13 @@
 		if (shown === undefined) return;
 		// Read again after the wait, in which the person or another page may have changed them.
 		const mayDraw = (): boolean =>
-			markdownView === 'rendered' &&
+			prefs.markdownView === 'rendered' &&
 			shown.parts.some((p) => p.part.path === path && shown.mayDrawMarkdown(p));
 		if (!mayDraw()) return;
 		// Whether it is drawn rendered is known once its sides are read: one too large is its source.
 		await shown.readMarkdown(path);
 		if (viewer !== shown || !stillWanted() || !mayDraw()) return;
-		await setMarkdownView('source');
+		await prefs.setMarkdownView('source');
 	}
 
 	/** Opens a file a rendered Markdown file links to in the file reader, as Open file does. */
@@ -1321,7 +1238,7 @@
 		});
 	}
 
-	const layout = $derived<Layout>(wide ? settings.layout : 'unified');
+	const layout = $derived<Layout>(wide ? prefs.settings.layout : 'unified');
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
 		if (viewer !== undefined) viewer.layout = layout;
@@ -1379,91 +1296,6 @@
 		window.scrollBy(0, anchor.getBoundingClientRect().top - before);
 	}
 
-	/** Changes a setting on the page at once, and has diff delver remember it for every diff. */
-	async function changeSetting(change: SettingChange, said: string): Promise<void> {
-		await keepingPlace(() => {
-			settings = withSetting(settings, change);
-		});
-		if (viewer !== undefined) {
-			viewer.colouring = settings.colours;
-			viewer.hideWhiteSpace = settings.hideWhiteSpace;
-			viewer.showNotes = settings.agentNotes;
-			viewer.announcement = said;
-		}
-		const saved = await pageClient().changeSetting(change);
-		if (!saved.ok && viewer !== undefined) {
-			viewer.announcement = `${said} It could not be remembered for next time: ${describeApiError(saved.error)}`;
-		}
-	}
-
-	function setLayout(chosen: Layout): void {
-		void changeSetting(
-			{ name: 'layout', value: chosen },
-			chosen === 'side-by-side'
-				? wide
-					? 'Changes are shown side by side: before on the left, after on the right.'
-					: 'Changes will be shown side by side when the window is wider; it is too narrow now.'
-				: 'Changes are shown in one column.'
-		);
-	}
-
-	/** Why how tests are shown will not be remembered, to say once they are shown so. */
-	let notRemembered = '';
-
-	/**
-	 * Puts tests apart, or with their sections, once their parts are drawn again
-	 * (`readReview`), which says so then.
-	 */
-	function setTests(tests: TestsShown): void {
-		const shown = viewer;
-		if (shown?.hasTests !== true || tests === settings.tests) return;
-		const change: SettingChange = { name: 'tests', value: tests };
-		settings = withSetting(settings, change);
-		notRemembered = '';
-		// Asked before the last change was shown: they are shown so already.
-		if (shown.view === viewShowing(tests)) shown.announcement = describeTestsShown(shown);
-		void pageClient()
-			.changeSetting(change)
-			.then((saved) => {
-				if (saved.ok || settings.tests !== tests || viewer === undefined) return;
-				const words = `It could not be remembered for next time: ${describeApiError(saved.error)}`;
-				if (viewer.view === view) viewer.announcement = `${describeTestsShown(viewer)} ${words}`;
-				else notRemembered = words;
-			});
-	}
-
-	function setHideWhiteSpace(hide: boolean): void {
-		void changeSetting(
-			{ name: 'hide-white-space', value: hide },
-			hide
-				? 'Changes that only change white space are drawn as unchanged lines. They are still counted, and marking a file reviewed covers them.'
-				: 'Changes that only change white space are shown.'
-		);
-	}
-
-	function setShowNotes(shown: boolean): void {
-		void changeSetting(
-			{ name: 'agent-notes', value: shown },
-			shown
-				? 'Agent notes are shown at their lines.'
-				: 'Agent notes are hidden. They are still counted; press a to show them again.'
-		);
-	}
-
-	function setCodeFont(font: CodeFont): void {
-		void changeSetting({ name: 'code-font', value: font }, describeCodeFont(font));
-	}
-
-	function setCodeSpacing(spacing: CodeSpacing): void {
-		void changeSetting({ name: 'code-spacing', value: spacing }, describeCodeSpacing(spacing));
-	}
-
-	function setColours(colours: boolean): void {
-		void changeSetting(
-			{ name: 'colours', value: colours },
-			colours ? 'Code is coloured by language.' : 'Code is shown plain.'
-		);
-	}
 	let helpOpen = $state(false);
 	let detailsOpen = $state(false);
 	/** The tailnet's dialog, drawn by the layout, is one of the page's dialogs too. */
@@ -2510,8 +2342,8 @@
 		// On a narrow window the dock's body opens down over the page, where the search is
 		// drawn: it is put away for now, and whether it is open for the next Delve is left
 		// as it was remembered.
-		if (dockAtTop && settings.overallReviewOpen) {
-			settings = withSetting(settings, { name: 'overall-review-open', value: false });
+		if (dockAtTop && prefs.settings.overallReviewOpen) {
+			prefs.apply({ name: 'overall-review-open', value: false });
 		}
 		await tick();
 		const input = document.getElementById(SEARCH_INPUT);
@@ -2700,32 +2532,6 @@
 		if (matched !== undefined) await sourceForLines(matched.part.path, stillMoving);
 		if (!stillMoving()) return;
 		await showMatch(shown, moved);
-	}
-
-	function setSearchOption(
-		option: 'match-case' | 'changed-only' | 'skip-closed',
-		on: boolean
-	): void {
-		if (viewer === undefined) return;
-		const search = viewer.search;
-		const change: SettingChange =
-			option === 'match-case'
-				? { name: 'search-match-case', value: on }
-				: option === 'changed-only'
-					? { name: 'search-changed-only', value: on }
-					: { name: 'search-skip-closed', value: on };
-		settings = withSetting(settings, change);
-		search.matchCase = settings.searchMatchCase;
-		search.changedOnly = settings.searchChangedOnly;
-		search.skipClosed = settings.searchSkipClosed;
-		if (search.text !== '') void search.search();
-		void pageClient()
-			.changeSetting(change)
-			.then((saved) => {
-				if (!saved.ok) {
-					viewer.announcement = `The option could not be remembered for next time: ${describeApiError(saved.error)}`;
-				}
-			});
 	}
 
 	let fileOpener = $state(false);
@@ -2986,7 +2792,7 @@
 			viewportRestore?.stop();
 			part.showLarge = true;
 			part.measuring = true;
-			if (settings.hideWhiteSpace) block.showWhiteSpace = true;
+			if (prefs.settings.hideWhiteSpace) block.showWhiteSpace = true;
 			const target = { part, line };
 			try {
 				await goToPart(part.index, true, { stillGoing });
@@ -3110,7 +2916,7 @@
 					viewer.announcement = 'This diff has no tests to show apart.';
 					return;
 				}
-				setTests(settings.tests === 'apart' ? 'with-section' : 'apart');
+				prefs.setTests(prefs.settings.tests === 'apart' ? 'with-section' : 'apart');
 				return;
 			case 'changes-since': {
 				const start = compare === undefined ? defaultSince(viewer) : undefined;
@@ -3129,7 +2935,7 @@
 				return;
 			}
 			case 'white-space':
-				setHideWhiteSpace(!settings.hideWhiteSpace);
+				prefs.setHideWhiteSpace(!prefs.settings.hideWhiteSpace);
 				return;
 			case 'agent-notes':
 				if (viewer.notes.length === 0) {
@@ -3139,19 +2945,19 @@
 				{
 					// A note's button with the keyboard is about to go: the toggle takes it.
 					const inNote = document.activeElement?.closest('[data-agent-note]') ?? null;
-					setShowNotes(!settings.agentNotes);
+					prefs.setShowNotes(!prefs.settings.agentNotes);
 					if (inNote !== null) void tick().then(() => document.getElementById(VIEW_MENU)?.focus());
 				}
 				return;
 			case 'side-by-side':
-				setLayout(settings.layout === 'side-by-side' ? 'unified' : 'side-by-side');
+				prefs.setLayout(prefs.settings.layout === 'side-by-side' ? 'unified' : 'side-by-side');
 				return;
 			case 'compare-images':
 				if (!viewer.hasImagesToCompare()) {
 					viewer.announcement = 'There are no changed images here to compare.';
 					return;
 				}
-				setImageMode(nextCompareMode(imageMode));
+				prefs.setImageMode(nextCompareMode(prefs.imageMode));
 				return;
 			case 'markdown-view':
 				if (!viewer.canDrawMarkdown()) {
@@ -3162,7 +2968,7 @@
 							: 'None of the changed Markdown files here is text that can be drawn rendered.';
 					return;
 				}
-				void setMarkdownView(otherMarkdownView(markdownView));
+				void prefs.setMarkdownView(otherMarkdownView(prefs.markdownView));
 				return;
 			case 'bookmark':
 				markReadingPlace();
@@ -3283,23 +3089,10 @@
 		};
 	});
 
-	/** Opens or puts away the overall review's bar, and has diff delver remember it for every Delve. */
-	function setOverallOpen(open: boolean): void {
-		const change: SettingChange = { name: 'overall-review-open', value: open };
-		settings = withSetting(settings, change);
-		void pageClient()
-			.changeSetting(change)
-			.then((saved) => {
-				if (!saved.ok && viewer !== undefined) {
-					viewer.announcement = `Whether the overall review is open could not be remembered for next time: ${describeApiError(saved.error)}`;
-				}
-			});
-	}
-
 	/** Make room for the diff before moving on from an expanded dock. */
 	async function nextFromDock(collapseDock: boolean): Promise<void> {
-		if (collapseDock && settings.overallReviewOpen) {
-			setOverallOpen(false);
+		if (collapseDock && prefs.settings.overallReviewOpen) {
+			prefs.setOverallOpen(false);
 			await tick();
 		}
 		await nextUnread();
@@ -3315,12 +3108,12 @@
 		const bar = document.querySelector('[data-overall-review]');
 		const inBar =
 			bar !== null && document.activeElement !== null && bar.contains(document.activeElement);
-		if (settings.overallReviewOpen && inBar) {
-			setOverallOpen(false);
+		if (prefs.settings.overallReviewOpen && inBar) {
+			prefs.setOverallOpen(false);
 			void tick().then(() => bar.querySelector<HTMLElement>('[aria-expanded]')?.focus());
 			return;
 		}
-		if (!settings.overallReviewOpen) setOverallOpen(true);
+		if (!prefs.settings.overallReviewOpen) prefs.setOverallOpen(true);
 		comments.overallWriting.focusAsked += 1;
 	}
 
@@ -3330,7 +3123,7 @@
 	 * With nothing drafted yet, to the overall review's box.
 	 */
 	async function goToFinish(): Promise<void> {
-		if (!settings.overallReviewOpen) setOverallOpen(true);
+		if (!prefs.settings.overallReviewOpen) prefs.setOverallOpen(true);
 		await tick();
 		const target =
 			document.getElementById('finish-and-copy') ?? document.getElementById('finish-review');
@@ -3462,7 +3255,7 @@
 			return;
 		}
 		// In the dock, which is opened for it.
-		if (!settings.overallReviewOpen) setOverallOpen(true);
+		if (!prefs.settings.overallReviewOpen) prefs.setOverallOpen(true);
 		await tick();
 		const card = document.querySelector<HTMLElement>(`[data-listed-thread="${String(thread.id)}"]`);
 		if (card === null) return;
@@ -4078,7 +3871,7 @@
 			<ViewMenu
 				{byFile}
 				{onlyWaiting}
-				{settings}
+				settings={prefs.settings}
 				{wide}
 				hasNotes={viewer.notes.length > 0}
 				hasTests={viewer.hasTests}
@@ -4091,14 +3884,14 @@
 				}}
 				oncompare={setSince}
 				onbyfile={showByFile}
-				ontests={setTests}
+				ontests={prefs.setTests}
 				ononlywaiting={setOnlyWaiting}
-				onlayout={setLayout}
-				onwhitespace={setHideWhiteSpace}
-				oncolours={setColours}
-				onnotes={setShowNotes}
-				oncodefont={setCodeFont}
-				oncodespacing={setCodeSpacing}
+				onlayout={prefs.setLayout}
+				onwhitespace={prefs.setHideWhiteSpace}
+				oncolours={prefs.setColours}
+				onnotes={prefs.setShowNotes}
+				oncodefont={prefs.setCodeFont}
+				oncodespacing={prefs.setCodeSpacing}
 			/>
 			<MoreMenu
 				id={summary.id}
@@ -4233,7 +4026,7 @@
 					ontext={searchTyped}
 					onstep={stepSearch}
 					onclose={closeSearch}
-					onoption={setSearchOption}
+					onoption={prefs.setSearchOption}
 					onscope={chooseSearchScope}
 					onresult={openSearchResult}
 				/>
@@ -4379,13 +4172,13 @@
 										ongo={goTo}
 										onsection={drawSectionHead}
 										onshownewer={showNewer}
-										{imageMode}
-										{imageModeSaving}
-										onimagemode={setImageMode}
-										{markdownView}
-										{markdownViewSaving}
+										imageMode={prefs.imageMode}
+										imageModeSaving={prefs.imageModeSaving}
+										onimagemode={prefs.setImageMode}
+										markdownView={prefs.markdownView}
+										markdownViewSaving={prefs.markdownViewSaving}
 										onmarkdownview={(view: MarkdownView) => {
-											void setMarkdownView(view);
+											void prefs.setMarkdownView(view);
 										}}
 										onsource={(at: PartIndex, side: Side, line: LineNumber) => {
 											void showSource(at, side, line);
@@ -4407,9 +4200,9 @@
 							{viewer}
 							since={viewer.since}
 							comparison={viewer.comparison}
-							{imageMode}
-							{imageModeSaving}
-							onimagemode={setImageMode}
+							imageMode={prefs.imageMode}
+							imageModeSaving={prefs.imageModeSaving}
+							onimagemode={prefs.setImageMode}
 						/>
 					{/if}
 				</div>
@@ -4426,9 +4219,9 @@
 				canReview={data.canReview}
 				{writable}
 				asOf={pastView?.review}
-				expanded={settings.overallReviewOpen}
+				expanded={prefs.settings.overallReviewOpen}
 				{byFile}
-				onexpand={setOverallOpen}
+				onexpand={prefs.setOverallOpen}
 				{next}
 				onnext={nextFromDock}
 				onfinish={goToFinish}
@@ -4476,7 +4269,7 @@
 				side={readerSide.value}
 				line={readerLine}
 				search={readerSearch}
-				colour={settings.colours}
+				colour={prefs.settings.colours}
 				onclose={closeFile}
 				onswitch={switchFile}
 				onjump={jumpFromFile}
