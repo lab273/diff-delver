@@ -14,6 +14,12 @@
  * are shown, the colours of the lines it shows are asked for, a few parts at a
  * time, and drawn when they come; until then the lines are plain, in the same
  * place. Lines opened later are coloured the same way.
+ *
+ * Parts' lines are fetched at most `PART_REQUESTS_AT_ONCE` at a time
+ * (`requests.ts`), and a large diff is drawn a batch a frame after its first
+ * screen. The stamp of the frame applied last is the page's `data-frame`, on
+ * its main content, which a spec waits on to know a refresh was applied, since
+ * a tick's answer leaves it as it was.
  */
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';

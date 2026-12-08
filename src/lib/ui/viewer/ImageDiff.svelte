@@ -22,6 +22,9 @@
 	what the chosen way shows is drawn, or has failed. In the changes since,
 	its sides are named as the lines' are, "Review 1" and "Now"
 	(`core/viewer/side-names.ts`).
+
+	`tests/support/image-place.spec.ts` checks where its pictures are placed
+	before they load, and the scale an SVG is compared at.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';

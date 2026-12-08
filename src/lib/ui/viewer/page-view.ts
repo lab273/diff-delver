@@ -4,6 +4,12 @@
  * changed how tests are shown: how tests are shown, and whether it shows the
  * changes since a review (DESIGN 6.5), and since when. Only a page in the
  * browser keeps one.
+ *
+ * Putting tests apart or back (`T`, the View menu) and showing the changes
+ * since (`C`) load the same version's frame in the other view and regroup in
+ * place, keeping what is open, where the reader is and the keyboard
+ * (`regroup-focus.ts`). `tests-apart.test.ts` checks it, and in the browser
+ * `tests/support/tests-apart.spec.ts`.
  */
 import type { ViewName } from '#lib/api/schemas.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';

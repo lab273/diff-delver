@@ -23,6 +23,13 @@
 	What is typed is held by the tab (`comments.svelte.ts`), so nothing is lost
 	to an update, a regroup or a look at another Delve. Whether it is open is the
 	person's setting, the same on every Delve.
+
+	On a wide window it is fixed at the window's foot, never sticky, with its
+	room kept at the end of the page; on a narrow window the page moves it under
+	the Sections row, since Firefox for Android draws what is fixed at the foot
+	away from it as its toolbar hides and shows.
+	`tests/support/dock-place.spec.ts` checks both places and the moves, and
+	`tests/support/dock-line.spec.ts` its line on a phone.
 -->
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';

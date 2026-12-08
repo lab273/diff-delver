@@ -17,6 +17,8 @@
  * it on at once after it has arrived (`follow`), as the page grows under it.
  * A move begun on a page still too short to reach its place is told where it
  * ends up, not only where it could go at first.
+ *
+ * `tests/support/page-easing.spec.ts` checks it without reduced motion.
  */
 import { whenReaderMoves } from './reader-input.ts';
 
