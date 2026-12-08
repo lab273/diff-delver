@@ -156,7 +156,7 @@ export function describeReviewContents(
 }
 
 /** Things in words, as a list is said: "a", "a and b", "a, b and c". */
-function inWords(things: readonly (string | undefined)[]): string {
+export function inWords(things: readonly (string | undefined)[]): string {
 	const said = things.filter((t) => t !== undefined);
 	const last = said.at(-1) ?? '';
 	return said.length <= 1 ? last : `${said.slice(0, -1).join(', ')} and ${last}`;

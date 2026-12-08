@@ -128,12 +128,13 @@ draft.
 </picture>
 
 **Markdown rendered, as GitHub shows it.** Press `m` to read a changed Markdown
-file rendered, with the repository's pictures, added blocks marked and removed ones struck
-through. Each block leads back to its source lines.
+file rendered, with the repository's pictures, added blocks marked, the words a
+block changed marked, and removed ones struck through. Each block leads back to its
+source lines, and says when a comment or a note is on them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j32-rendered-markdown.02.the-readme-rendered.dark.png">
-  <img src="tests/journeys/screenshots/j32-rendered-markdown.02.the-readme-rendered.light.png" alt="A changed README drawn rendered: headings, a picture from the repository, a link and a list, with green bars beside added blocks and a removed section struck through on red" width="800">
+  <img src="tests/journeys/screenshots/j32-rendered-markdown.02.the-readme-rendered.light.png" alt="A changed README drawn rendered: headings, a picture from the repository, a link and a list, with green bars beside added blocks, the words a heading, a paragraph and a list item changed marked, and a removed section struck through on red" width="800">
 </picture>
 
 **Changed images as pictures.** PNG, JPEG, GIF, WebP and SVG files are compared
@@ -304,8 +305,9 @@ offered as the Delve's next version, with your ticks kept.
   slider, in onion skin, or with the changed pixels marked. An SVG shows its text
   too.
 - Changed Markdown files rendered as GitHub shows them (`m`), with the repository's
-  pictures, added blocks marked and removed ones struck through, each block leading
-  to its source.
+  pictures, added blocks marked, the words a changed block added and removed, and
+  removed ones struck through, each block leading to its source, with a marker for
+  what is on its lines.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, and an overall review, finished as a numbered review that is copied for
@@ -342,9 +344,8 @@ Not built yet:
 - A pull request with no clone of its repository on this machine, and GitHub
   Enterprise.
 - Snapshot-test images shown beside their tests.
-- In rendered Markdown: footnotes, fenced code coloured by language (it is drawn
-  plain), the words marked in a changed paragraph, and markers for comments on a
-  block.
+- In rendered Markdown: footnotes, and fenced code coloured by language (it is
+  drawn plain).
 - Each version's size on disk in a Delve's history.
 - An installable Claude Code plugin. `diff-delver setup` gives Claude Code the MCP
   server and the skill instead.

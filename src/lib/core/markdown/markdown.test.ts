@@ -155,6 +155,7 @@ describe('the rich diff', () => {
 		const drawn = richDiff(side(before, [3, 5, 10]), side(after, [3]));
 		expect(drawn.map((d) => [d.side, d.block.first, d.mark])).toEqual([
 			['new', 1, 'none'],
+			['old', 3, 'removed'],
 			['new', 3, 'added'],
 			['old', 5, 'removed'],
 			['new', 5, 'none'],
@@ -162,15 +163,19 @@ describe('the rich diff', () => {
 		]);
 	});
 
-	it('draws a block rewritten as the block it became, and one put in its place as removed', () => {
+	it('pairs a block rewritten with the block it became, and draws one put in its place as removed', () => {
 		const renamed = richDiff(
 			side(['## Install', '', 'Text.'], [1]),
 			side(['## Installing', '', 'Text.'], [1])
 		);
 		expect(renamed.map((d) => [d.side, d.block.first, d.mark])).toEqual([
+			['old', 1, 'removed'],
 			['new', 1, 'added'],
 			['new', 3, 'none']
 		]);
+		expect(renamed[0]?.becomes).toBe(renamed[1]?.block);
+		expect(renamed[1]?.replaces).toBe(renamed[0]?.block);
+		expect(renamed[2]?.replaces).toBeUndefined();
 		const another = richDiff(
 			side(['Words.', '', 'Text.'], [1]),
 			side(['- a list', '', 'Text.'], [1])
@@ -180,6 +185,87 @@ describe('the rich diff', () => {
 			['new', 1, 'added'],
 			['new', 3, 'none']
 		]);
+		expect(another.some((d) => d.becomes !== undefined || d.replaces !== undefined)).toBe(false);
+	});
+
+	it('pairs a block rewritten with the block of its kind that shares most words', () => {
+		const drawn = richDiff(
+			side(['# A', '', 'A shop that sells tea.'], [3]),
+			side(['# A', '', 'A badge.', '', 'A shop that sells tea and cake.'], [3, 4, 5])
+		);
+		expect(
+			drawn.map((d) => [d.side, d.block.first, d.becomes?.first ?? d.replaces?.first])
+		).toEqual([
+			['new', 1, undefined],
+			['old', 3, 5],
+			['new', 3, undefined],
+			['new', 5, 3]
+		]);
+	});
+
+	it('pairs a block rewritten with the next of its kind when a later one shares only common words', () => {
+		const drawn = richDiff(
+			side(['# A', '', 'The cat sat quietly on the warm mat today.'], [3]),
+			side(['# A', '', 'The dog ran.', '', 'A bird sat on the wire.'], [3, 4, 5])
+		);
+		expect(
+			drawn.map((d) => [d.side, d.block.first, d.becomes?.first ?? d.replaces?.first])
+		).toEqual([
+			['new', 1, undefined],
+			['old', 3, 3],
+			['new', 3, 3],
+			['new', 5, undefined]
+		]);
+	});
+
+	it('never pairs two removed blocks with one block', () => {
+		const drawn = richDiff(
+			side(['## Install', '', '## Usage'], [1, 3]),
+			side(['## Intro', '', '## Install now'], [1, 3])
+		);
+		const became = drawn.flatMap((d) => (d.becomes === undefined ? [] : [d.becomes.first]));
+		expect(new Set(became).size).toBe(became.length);
+		expect(
+			drawn.map((d) => [d.side, d.block.first, d.becomes?.first ?? d.replaces?.first])
+		).toEqual([
+			['old', 1, 3],
+			['new', 1, undefined],
+			['old', 3, undefined],
+			['new', 3, 1]
+		]);
+	});
+
+	it('pairs no block removed with a block after a kept line, even one inside a block', () => {
+		const drawn = richDiff(
+			side(['# P', '# Why', '- a', '', 'Q.', '', '- b'], [1, 2, 5]),
+			side(['# X', '- a', '', '- NEW', '', '- b', '', '# Why now', '', 'Z new.'], [1, 4, 8, 10])
+		);
+		const gone = drawn.find((d) => d.side === 'old' && d.block.first === 5);
+		expect(gone).toBeDefined();
+		expect(gone?.becomes).toBeUndefined();
+		// Nor `# Why`, across the kept `- a` inside the list the run reads first.
+		const why = drawn.find((d) => d.side === 'old' && d.block.first === 2);
+		expect(why?.becomes).toBeUndefined();
+	});
+
+	it('lets no block removed take a block that is a block before that lost lines', () => {
+		const drawn = richDiff(side(['- a', '- b', '', '- c'], [2, 4]), side(['- a', '- d'], [2]));
+		expect(drawn.filter((d) => d.side === 'new').map((d) => d.replaces?.first)).toEqual([1]);
+	});
+
+	it('pairs a block that only lost lines with what it was', () => {
+		const drawn = richDiff(side(['- a', '- b', '- c'], [2]), side(['- a', '- c'], []));
+		expect(drawn.map((d) => [d.side, d.mark, d.replaces?.first])).toEqual([
+			['new', 'lines-removed', 1]
+		]);
+	});
+
+	it('pairs a block that lost lines and gained some with what it was', () => {
+		const drawn = richDiff(
+			side(['- a', '- b', '- c'], [2]),
+			side(['- a', '- b and more', '- c'], [2])
+		);
+		expect(drawn.map((d) => [d.side, d.mark, d.replaces?.first])).toEqual([['new', 'added', 1]]);
 	});
 
 	it('places a block removed from the top, and one from the end', () => {
@@ -307,5 +393,14 @@ describe('heading ids', () => {
 		expect(slugs.slug('Getting Started')).toBe('getting-started-1');
 		expect(slugs.slug('Getting Started')).toBe('getting-started-2');
 		expect(slugs.slug('Über `code` & more')).toBe('über-code--more');
+	});
+
+	it('counts on a copy without changing what it was copied from', () => {
+		const slugs = new HeadingSlugs();
+		expect(slugs.slug('Usage')).toBe('usage');
+		const tried = slugs.copy();
+		expect(tried.slug('Usage')).toBe('usage-1');
+		expect(slugs.slug('Usage')).toBe('usage-1');
+		expect(tried.slug('Usage')).toBe('usage-2');
 	});
 });

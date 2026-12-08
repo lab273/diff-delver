@@ -21,6 +21,7 @@
 	import PartLines from './PartLines.svelte';
 	import ImageDiff from './ImageDiff.svelte';
 	import MarkdownView from './MarkdownView.svelte';
+	import type { BlockThing } from './block-thing.ts';
 	import {
 		MARKDOWN_VIEWS,
 		markdownViewName,
@@ -72,6 +73,7 @@
 		markdownViewSaving = false,
 		onmarkdownview = () => {},
 		onsource = () => {},
+		onthing = () => {},
 		onopenfile = () => {},
 		ontop = (element: HTMLElement) => {
 			element.scrollIntoView({ block: 'start' });
@@ -113,6 +115,8 @@
 		onmarkdownview?: (view: MarkdownWay) => void;
 		/** Shows a rendered block's source: the source of every Markdown file, at its first line. */
 		onsource?: (at: PartIndex, side: Side, line: LineNumber) => void;
+		/** Shows the source where something on a rendered block's lines is, with the keyboard on it. */
+		onthing?: (thing: BlockThing) => void;
 		/** Opens a file a rendered Markdown file links to, in the file reader. */
 		onopenfile?: (path: EscapedPath, side: Side, line: LineNumber | undefined) => void;
 		/** Brings an element of the part to the top of the screen, through the page's mover. */
@@ -620,9 +624,11 @@
 							{at}
 							path={part.path}
 							name={shown}
+							{comments}
 							onsource={(side: Side, line: LineNumber) => {
 								onsource(at, side, line);
 							}}
+							{onthing}
 							{onopenfile}
 							{ontop}
 						/>

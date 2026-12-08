@@ -12,7 +12,7 @@ import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { markdownRenderer, type RenderContext } from './markdown-render.ts';
 
 const { window } = new JSDOM('<!doctype html><html><body></body></html>');
-const render = markdownRenderer(window);
+const { render, compareChanged } = markdownRenderer(window);
 
 function context(headings = true): RenderContext {
 	const filePath = parseRepoPath('docs/README.md');
@@ -213,5 +213,94 @@ describe('addresses', () => {
 	it('give headings of a block removed no id, so nothing leads to them', () => {
 		const html = drawn('## Gone', context(false));
 		expect(html.querySelector('h2')?.hasAttribute('id')).toBe(false);
+	});
+});
+
+describe('the words a block changed', () => {
+	/** A block's HTML from one block of Markdown before and one after. */
+	function changed(before: string, after: string): string | undefined {
+		const [old] = markdownBlocks([before]);
+		const [now] = markdownBlocks([after]);
+		if (old === undefined || now === undefined) throw new Error('a block');
+		return compareChanged(
+			{ tokens: old.tokens, context: context(false) },
+			{ tokens: now.tokens, context: context() }
+		)?.html;
+	}
+
+	/** What is drawn, with each mark written [-removed-] and {+added+}, and what is read out apart. */
+	function seen(html: string | undefined): string {
+		if (html === undefined) return 'not marked';
+		const fragment = window.document.createRange().createContextualFragment(html);
+		for (const hidden of fragment.querySelectorAll('.visually-hidden')) hidden.remove();
+		for (const mark of fragment.querySelectorAll('ins.word-added'))
+			mark.replaceWith(`{+${mark.textContent}+}`);
+		for (const mark of fragment.querySelectorAll('del.word-removed'))
+			mark.replaceWith(`[-${mark.textContent}-]`);
+		return fragment.textContent.trim();
+	}
+
+	it('marks the words added and shows the words removed where they were', () => {
+		expect(seen(changed('Pay at the till.', 'Pay at the till or online.'))).toBe(
+			'Pay at the till{+ or online+}.'
+		);
+		expect(seen(changed('# Shop', '# Tea shop'))).toBe('[-Shop-]{+Tea shop+}');
+		expect(seen(changed('- Ask for a receipt', '- Ask for no receipt'))).toBe(
+			'Ask for [-a-]{+no+} receipt'
+		);
+	});
+
+	it('keeps the words removed after a link or code out of it', () => {
+		expect(seen(changed('Read [guide](docs/guide.md) now.', 'Read [guide](docs/guide.md).'))).toBe(
+			'Read guide[- now-].'
+		);
+		const html = changed('Run `make` now.', 'Run `make`.');
+		const fragment = window.document.createRange().createContextualFragment(html ?? '');
+		expect(fragment.querySelector('code del')).toBeNull();
+		expect(fragment.querySelector('code + del.word-removed')?.textContent).toContain(' now');
+		const atEnd = changed('See [the guide](docs/guide.md) today', 'See [the guide](docs/guide.md)');
+		expect(seen(atEnd)).toBe('See the guide[- today-]');
+		expect(
+			window.document
+				.createRange()
+				.createContextualFragment(atEnd ?? '')
+				.querySelector('a del')
+		).toBeNull();
+	});
+
+	it('keeps links and code whole, marking the words within them', () => {
+		const html = changed(
+			'Read [the guide](docs/guide.md) and run `make`.',
+			'Read [the new guide](docs/guide.md) and run `make all`.'
+		);
+		const fragment = window.document.createRange().createContextualFragment(html ?? '');
+		expect(fragment.querySelector('a ins.word-added')?.textContent).toContain('new');
+		expect(fragment.querySelector('a')?.getAttribute('href')).toContain('docs/guide.md');
+		expect(fragment.querySelector('code ins.word-added')?.textContent).toContain('all');
+		expect(seen(html)).toBe('Read the {+new +}guide and run make{+ all+}.');
+	});
+
+	it('says the marks in words for a screen reader', () => {
+		const fragment = window.document
+			.createRange()
+			.createContextualFragment(changed('Tea.', 'Tea and cake.') ?? '');
+		expect(fragment.textContent.trim()).toBe('Tea (added:  and cake) .');
+	});
+
+	it('puts the words removed in as text, never as HTML', () => {
+		expect(seen(changed('A &lt;b&gt;bold&lt;/b&gt; word here', 'A word here'))).toBe(
+			'A [-<b>bold</b> -]word here'
+		);
+		const html = changed('A &lt;b&gt;bold&lt;/b&gt; word here', 'A word here') ?? '';
+		expect(html).not.toContain('<b>');
+	});
+
+	it('gives up on a block rewritten', () => {
+		expect(
+			changed(
+				'The quick brown fox jumps over the lazy dog today.',
+				'A slow red cat sleeps under a busy bench tonight.'
+			)
+		).toBeUndefined();
 	});
 });

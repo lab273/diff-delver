@@ -21,6 +21,7 @@ import { Marked, type Token } from 'marked';
 import { escapedRepoPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
+import { wordDiff, wordTokens, type WordStep } from '#lib/core/markdown/word-diff.ts';
 import {
 	pictureProblem,
 	resolveMarkdownUrl,
@@ -158,7 +159,7 @@ const markdown = new Marked({ async: false, gfm: true, breaks: false });
 /** Makes the renderer for a window, the page's or, in tests, one of their own. */
 export function markdownRenderer(window: WindowLike & { readonly document: Document }) {
 	const purify = createDOMPurify(window);
-	return (tokens: readonly Token[], context: RenderContext): string => {
+	const draw = (tokens: readonly Token[], context: RenderContext): HTMLElement => {
 		let html: string;
 		try {
 			html = markdown.parser([...tokens]);
@@ -178,8 +179,252 @@ export function markdownRenderer(window: WindowLike & { readonly document: Docum
 		const body = inert.body;
 		body.innerHTML = clean;
 		madeSafe(inert, body, context);
-		return body.innerHTML;
+		return body;
 	};
+	return {
+		/** A block's HTML. */
+		render: (tokens: readonly Token[], context: RenderContext): string =>
+			draw(tokens, context).innerHTML,
+		/**
+		 * A block that took a removed block's place, with the words it added
+		 * marked and the words removed shown where they were, and the words it
+		 * changed, which `renderMarked` marks again; undefined when the two are
+		 * too different to mark word by word.
+		 */
+		compareChanged: (
+			before: { readonly tokens: readonly Token[]; readonly context: RenderContext },
+			after: { readonly tokens: readonly Token[]; readonly context: RenderContext }
+		): { readonly change: WordChange; readonly html: string } | undefined => {
+			const body = draw(after.tokens, after.context);
+			const change = wordChange(draw(before.tokens, before.context), body);
+			if (change === undefined) return undefined;
+			applyWords(change, body);
+			return { change, html: body.innerHTML };
+		},
+		/** The block drawn again, as for other headings counted, with the words found before marked. */
+		renderMarked: (
+			tokens: readonly Token[],
+			context: RenderContext,
+			change: WordChange
+		): string | undefined => {
+			const body = draw(tokens, context);
+			return applyWords(change, body) ? body.innerHTML : undefined;
+		}
+	};
+}
+
+/** Classes of the marks on words, which the page's styles colour. */
+export const WORD_MARKS = { added: 'word-added', removed: 'word-removed' } as const;
+
+interface PlacedToken {
+	readonly text: string;
+	readonly node: Node;
+	readonly start: number;
+	readonly end: number;
+}
+
+/**
+ * The words of a block's text, each in the text node it is in, so no word
+ * crosses an element. Text of white space alone, as between a list's items,
+ * is passed over.
+ */
+function placedTokens(body: HTMLElement): PlacedToken[] {
+	const tokens: PlacedToken[] = [];
+	const walker = body.ownerDocument.createTreeWalker(body, SHOW_TEXT);
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		const data = node.textContent ?? '';
+		if (data.trim() === '') continue;
+		let at = 0;
+		for (const text of wordTokens(data)) {
+			tokens.push({ text, node, start: at, end: at + text.length });
+			at += text.length;
+		}
+	}
+	return tokens;
+}
+
+/** `NodeFilter.SHOW_TEXT`, which a test's window may not have as a global. */
+const SHOW_TEXT = 4;
+
+/** What is done to one text node: ranges of it marked added, and words removed put in at a place. */
+interface NodeMarks {
+	readonly added: [number, number][];
+	readonly removed: { readonly at: number; readonly text: string }[];
+}
+
+/** The words of a block before, and the steps from them to the words of the block after. */
+export interface WordChange {
+	readonly old: readonly string[];
+	readonly now: readonly string[];
+	readonly steps: readonly WordStep[];
+}
+
+/** The words two blocks differ by, or undefined when they are too different to mark word by word. */
+function wordChange(before: HTMLElement, after: HTMLElement): WordChange | undefined {
+	const old = placedTokens(before).map((t) => t.text);
+	const now = placedTokens(after).map((t) => t.text);
+	const steps = wordDiff(old, now);
+	return steps === undefined ? undefined : { old, now, steps };
+}
+
+/**
+ * Marks in the block after the words it added, and puts the words the block
+ * before had and it has not where they were, as text; false, changing
+ * nothing, when its words are not those the change was found on.
+ */
+function applyWords(change: WordChange, after: HTMLElement): boolean {
+	const old = change.old;
+	const now = placedTokens(after);
+	if (now.length !== change.now.length || now.some((t, at) => t.text !== change.now[at]))
+		return false;
+	const steps = change.steps;
+	const marks = new Map<Node, NodeMarks>();
+	const marksOf = (node: Node): NodeMarks => {
+		const found = marks.get(node);
+		if (found !== undefined) return found;
+		const made: NodeMarks = { added: [], removed: [] };
+		marks.set(node, made);
+		return made;
+	};
+	let removed = '';
+	let last: PlacedToken | undefined;
+	const putRemoved = (node: Node, at: number): void => {
+		if (removed === '') return;
+		marksOf(node).removed.push({ at, text: removed });
+		removed = '';
+	};
+	/** Words removed after the element they followed, put there once the text is marked. */
+	const afterElements: { readonly element: Element; readonly text: string }[] = [];
+	/** Puts the words removed after the token they followed, outside every element it is in that the next is not. */
+	const putAfter = (previous: PlacedToken, next: PlacedToken | undefined): void => {
+		if (removed === '') return;
+		const outside = outermostAround(previous.node, next?.node, after);
+		if (outside === undefined) putRemoved(previous.node, previous.end);
+		else {
+			afterElements.push({ element: outside, text: removed });
+			removed = '';
+		}
+	};
+	for (const step of steps) {
+		if (step.kind === 'removed') {
+			removed += old[step.old] ?? '';
+			continue;
+		}
+		const token = now[step.new];
+		if (token === undefined) continue;
+		if (step.kind === 'added') {
+			putRemoved(token.node, token.start);
+			const ranges = marksOf(token.node).added;
+			const previous = ranges.at(-1);
+			if (previous !== undefined && previous[1] === token.start) previous[1] = token.end;
+			else ranges.push([token.start, token.end]);
+		} else if (last === undefined) putRemoved(token.node, token.start);
+		else putAfter(last, token);
+		last = token;
+	}
+	if (removed !== '') {
+		if (last !== undefined) putAfter(last, undefined);
+		else {
+			const into = after.firstElementChild ?? after;
+			into.append(wordMark(after.ownerDocument, 'removed', removed));
+		}
+	}
+	const document = after.ownerDocument;
+	for (const [node, { added, removed: words }] of marks) {
+		const data = node.textContent ?? '';
+		const fragment = document.createDocumentFragment();
+		let at = 0;
+		let next = 0;
+		for (const [start, end] of added) {
+			for (; next < words.length && (words[next]?.at ?? 0) <= start; next += 1) {
+				const word = words[next];
+				if (word === undefined) continue;
+				fragment.append(data.slice(at, word.at), wordMark(document, 'removed', word.text));
+				at = word.at;
+			}
+			fragment.append(data.slice(at, start), wordMark(document, 'added', data.slice(start, end)));
+			at = end;
+		}
+		for (const word of words.slice(next)) {
+			fragment.append(data.slice(at, word.at), wordMark(document, 'removed', word.text));
+			at = word.at;
+		}
+		fragment.append(data.slice(at));
+		node.parentNode?.replaceChild(fragment, node);
+	}
+	const placedAfter = new Map<Element, Element>();
+	for (const { element, text } of afterElements) {
+		const mark = wordMark(document, 'removed', text);
+		(placedAfter.get(element) ?? element).after(mark);
+		placedAfter.set(element, mark);
+	}
+	return true;
+}
+
+/** Elements words sit within, which words removed after them are kept out of. */
+const INLINE = new Set([
+	'A',
+	'ABBR',
+	'B',
+	'BDI',
+	'BDO',
+	'CITE',
+	'CODE',
+	'DEL',
+	'DFN',
+	'EM',
+	'I',
+	'INS',
+	'KBD',
+	'MARK',
+	'Q',
+	'S',
+	'SAMP',
+	'SMALL',
+	'SPAN',
+	'STRIKE',
+	'STRONG',
+	'SUB',
+	'SUP',
+	'TIME',
+	'TT',
+	'U',
+	'VAR'
+]);
+
+/**
+ * The outermost element of words, such as a link or code, that holds the
+ * node and not the next one, within the block; undefined when the node is
+ * in none, so words removed after it go straight after its text.
+ */
+function outermostAround(node: Node, next: Node | undefined, within: Element): Element | undefined {
+	let outside: Element | undefined;
+	for (
+		let parent = node.parentElement;
+		parent !== null && parent !== within;
+		parent = parent.parentElement
+	) {
+		if (!INLINE.has(parent.tagName) || (next !== undefined && parent.contains(next))) break;
+		outside = parent;
+	}
+	return outside;
+}
+
+/**
+ * Words marked added or removed, with what a screen reader says of them in
+ * words, since the colours say it only to the eye.
+ */
+function wordMark(document: Document, kind: 'added' | 'removed', text: string): Element {
+	const mark = document.createElement(kind === 'added' ? 'ins' : 'del');
+	mark.setAttribute('class', WORD_MARKS[kind]);
+	const opening = document.createElement('span');
+	opening.setAttribute('class', 'visually-hidden');
+	opening.textContent = ` (${kind}: `;
+	const closing = document.createElement('span');
+	closing.setAttribute('class', 'visually-hidden');
+	closing.textContent = ') ';
+	mark.append(opening, text, closing);
+	return mark;
 }
 
 function madeSafe(inert: Document, body: HTMLElement, context: RenderContext): void {

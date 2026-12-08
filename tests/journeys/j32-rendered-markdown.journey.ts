@@ -1,13 +1,15 @@
 import { test } from '../support/journey.ts';
 
 // J32 Rendered Markdown: a changed README read as GitHub shows it, with the
-// keyboard only. `m` draws it rendered: the blocks added are marked, the
-// block removed is drawn where it was, struck through, a picture from the
+// keyboard only. `m` draws it rendered: the blocks added are marked, a block
+// reworded shows the words it added and removed, the block removed is drawn
+// where it was, struck through, a picture from the
 // repository is shown and one from the web is a box in its place. A link to a
 // heading goes to it; a block's number leads to its source, where the
 // keyboard is on its first line's number and a comment is written there, the
 // source chosen again for every Markdown file, as it is when the comment is
-// gone to from the review. A link to another file opens it in the file reader.
+// gone to from the review, or from the marker the block then shows. A link
+// to another file opens it in the file reader.
 // An agent note on its lines, not drawn while it is rendered, is listed in the
 // review, from where going to it draws the source.
 test.describe('J32 Rendered Markdown', () => {
@@ -34,6 +36,9 @@ test.describe('J32 Rendered Markdown', () => {
 		const page = journey.within(journey.byRole('region', { name: 'README.md, rendered' }));
 		await journey.expectVisible(page.byRole('heading', { name: 'Tea shop', level: 1 }));
 		await journey.expectVisible(page.byRole('img', { name: "The shop's logo" }));
+		// A paragraph and a list item reworded show the words they added, and those they removed.
+		await journey.expectVisible(page.byText('and cake, open every day', { exact: false }));
+		await journey.expectVisible(page.byText('counter', { exact: false }));
 		await journey.expectText(
 			journey.byRole('region', { name: 'README.md, rendered' }),
 			'Build status picture on img.shields.io, not loaded'
@@ -88,6 +93,21 @@ test.describe('J32 Rendered Markdown', () => {
 		await journey.expectVisible(part.byText('Say what paying online needs.'));
 		await journey.step('A comment on the source of a block');
 
+		// Drawn rendered, the block says it has a comment, and its marker goes to it in the source.
+		await journey.press('m');
+		await journey.expectState(rendered, { pressed: true });
+		const marker = page.byRole('button', {
+			name: '1 comment: go to it in the source',
+			exact: true
+		});
+		await journey.tabTo(marker);
+		await journey.step('A block’s marker for its comment', { refusals: missingMap });
+
+		await journey.press('Enter');
+		await journey.expectState(source, { pressed: true });
+		await journey.expectFocused(part.byRole('article', { name: 'Your comment on After, line 15' }));
+		await journey.step('The marker goes to the comment in the source');
+
 		// Drawn rendered again, the comment is gone to from the review's list, at its lines in the source.
 		await journey.press('m');
 		await journey.expectState(rendered, { pressed: true });
@@ -124,7 +144,8 @@ test.describe('J32 Rendered Markdown', () => {
 		// A link to another file of the repository opens it in the file reader.
 		await journey.press('m');
 		await journey.expectState(rendered, { pressed: true });
-		await journey.tabTo(page.byRole('link', { name: 'guide', exact: true }));
+		// Its words are new, which what is read out of the link says too.
+		await journey.tabTo(page.byRole('link', { name: 'added: guide' }));
 		await journey.press('Enter');
 		const guide = journey.byRole('dialog', { name: 'docs/guide.md' });
 		await journey.expectText(guide, 'How to run the shop.');

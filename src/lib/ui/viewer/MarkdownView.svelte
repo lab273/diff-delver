@@ -2,7 +2,11 @@
 	A changed Markdown file drawn rendered, as GitHub shows it (DESIGN 8.4): the
 	side after the change, a block with an added line marked by a green bar and
 	one with only lines removed by a red one, and each block the change removed
-	whole drawn where it was, struck through on red. Each block's line number
+	whole drawn where it was, struck through on red, unless the block that took
+	its place is drawn with the words it added and removed marked. A block with
+	something on its lines, a comment, a flag, an agent note, a question for the
+	agent or an earlier comment, has a marker that says so and goes to it in the
+	source. Each block's line number
 	leads to its source, as does a plain press on the block; the arrow keys move
 	among the numbers, which are one stop for Tab. When a side cannot be drawn,
 	the page draws the file's source instead, with why.
@@ -11,9 +15,16 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import type { MarkdownSideView } from '#lib/api/schemas.ts';
+	import {
+		describeBlockMarks,
+		thingsOnBlock,
+		type MarkedKind,
+		type OnLines
+	} from '#lib/core/markdown/block-marks.ts';
 	import { markdownBlocks } from '#lib/core/markdown/blocks.ts';
-	import { HeadingSlugs, pictureProblem } from '#lib/core/markdown/markdown-url.ts';
+	import { pictureProblem } from '#lib/core/markdown/markdown-url.ts';
 	import { richDiff, type MarkdownSide, type RichBlock } from '#lib/core/markdown/rich-diff.ts';
+	import { drawnBlocks, type ContextOf, type DrawnItem } from './markdown-drawing.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
@@ -24,6 +35,8 @@
 	import { MARKS, markdownRenderer, missingPicture } from './markdown-render.ts';
 	import { isPlainClick, ownControlAt, textSelected } from './reader-input.ts';
 	import type { MarkdownRead } from './markdown-sides.ts';
+	import type { BlockThing } from './block-thing.ts';
+	import type { Comments } from './comments.svelte.ts';
 	import type { Viewer } from './viewer.svelte.ts';
 
 	let {
@@ -31,7 +44,9 @@
 		at,
 		path,
 		name,
+		comments,
 		onsource,
+		onthing,
 		onopenfile,
 		ontop
 	}: {
@@ -41,8 +56,12 @@
 		path: EscapedPath;
 		/** Its path as a person is shown it, in what is read out. */
 		name: string;
+		/** The reviewer's comments, whose markers the blocks show. */
+		comments: Comments;
 		/** Shows the source at a block's first line, with the keyboard on its number. */
 		onsource: (side: Side, line: LineNumber) => void;
+		/** Shows the source where something on a block's lines is, with the keyboard on it. */
+		onthing: (thing: BlockThing) => void;
 		/** Opens a file of the repository in the file reader, at a line when the link names one. */
 		onopenfile: (path: EscapedPath, side: Side, line: LineNumber | undefined) => void;
 		/** Brings an element to the top of the screen, as the page moves to anything of its own. */
@@ -58,11 +77,6 @@
 	});
 	const loading = $derived<MarkdownRead>(viewer.markdownOf(path) ?? { kind: 'waiting' });
 
-	interface Drawn {
-		readonly item: RichBlock;
-		readonly html: string;
-	}
-
 	function sideOf(view: MarkdownSideView | null): (MarkdownSide & { path: RepoPath }) | undefined {
 		if (view?.kind !== 'text') return undefined;
 		const filePath = resolveEscapedPath(view.path);
@@ -76,17 +90,16 @@
 		};
 	}
 
-	const drawn = $derived.by((): readonly Drawn[] => {
+	const drawn = $derived.by((): readonly DrawnItem[] => {
 		if (loading.kind !== 'loaded' || loading.problem !== undefined) return [];
 		if (typeof window === 'undefined') return [];
-		const render = markdownRenderer(window);
+		const renderer = markdownRenderer(window);
 		const before = sideOf(loading.sides.old);
 		const after = sideOf(loading.sides.new);
-		const slugs = { old: new HeadingSlugs(), new: new HeadingSlugs() };
-		return richDiff(before, after).map((item) => {
+		const contextOf: ContextOf = (item) => {
 			const filePath = item.side === 'old' ? before?.path : after?.path;
-			if (filePath === undefined) return { item, html: '' };
-			const html = render(item.block.tokens, {
+			if (filePath === undefined) return undefined;
+			return {
 				filePath,
 				pictureAddress: (picture) =>
 					viewer.client.imageAddress(viewer.id, {
@@ -100,12 +113,52 @@
 					return resolve(`/diffs/[id]?${query}`, { id: viewer.id });
 				},
 				// Only the side shown has headings to go to: a removed block's are gone.
-				headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-${String(at)}:${slug}`,
-				slugs: slugs[item.side]
-			});
-			return { item, html };
-		});
+				headingId: item.mark === 'removed' ? undefined : (slug) => `markdown-${String(at)}:${slug}`
+			};
+		};
+		return drawnBlocks(renderer, richDiff(before, after), contextOf);
 	});
+
+	/** What is on the file's lines in the version shown, that a block's marker counts. */
+	const things = $derived.by((): readonly (OnLines & { readonly thing: BlockThing })[] => {
+		const all: (OnLines & { readonly thing: BlockThing })[] = [];
+		const on = (kind: MarkedKind, anchor: AnchorLines, thing: BlockThing): void => {
+			if (anchor.path !== path) return;
+			all.push({ kind, side: anchor.side, first: anchor.first, last: anchor.last, thing });
+		};
+		for (const comment of comments.on(viewer.version, path).saved) {
+			const kind = comment.kind === 'flag' ? 'flag' : 'comment';
+			on(kind, comment.anchor, { kind, comment });
+		}
+		if (viewer.showNotes) {
+			for (const note of viewer.notes) {
+				if (!note.dismissed) on('note', note.anchor, { kind: 'note', note });
+			}
+		}
+		for (const request of viewer.requests) {
+			if (request.version === viewer.version && request.anchor.kind === 'lines')
+				on('question', request.anchor, { kind: 'question', request });
+		}
+		for (const thread of viewer.threads) {
+			if (thread.at !== null && thread.status !== 'resolved')
+				on('thread', thread.at, { kind: 'thread', thread });
+		}
+		return all;
+	});
+
+	/** For each block drawn, what is on its lines, in the order its marker goes to them. */
+	const marked = $derived(
+		drawn.map(({ item, standsFor }) =>
+			thingsOnBlock({ side: item.side, block: item.block, standsFor }, things)
+		)
+	);
+
+	interface AnchorLines {
+		readonly path: EscapedPath;
+		readonly side: Side;
+		readonly first: number;
+		readonly last: number;
+	}
 
 	/** The block whose number Tab stops at. */
 	let stop = $state(0);
@@ -268,6 +321,21 @@
 					{item.block.first}
 				</button>
 				<div class="content">
+					{#if (marked[index]?.length ?? 0) > 0}
+						{@const here = marked[index] ?? []}
+						{@const words = describeBlockMarks(here)}
+						<button
+							type="button"
+							class="marker small"
+							aria-label="{words}: go to {here.length === 1 ? 'it' : 'the first'} in the source"
+							onclick={() => {
+								const first = here[0];
+								if (first !== undefined) onthing(first.thing);
+							}}
+						>
+							{words}
+						</button>
+					{/if}
 					{#if item.mark !== 'none'}<span class="visually-hidden">{markWords(item)}</span>{/if}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by markdownRenderer -->
 					{@html html}
@@ -336,6 +404,29 @@
 	.content {
 		padding: 0 var(--space-16) 0 0;
 		min-width: 0;
+	}
+
+	/* What is on a block's lines, at its top right, clear of its words. */
+	.marker {
+		float: right;
+		margin: var(--space-8) 0 var(--space-4) var(--space-8);
+	}
+
+	/* The words a block that took a removed one's place added and removed. */
+	.content :global(ins.word-added) {
+		text-decoration: none;
+		background: var(--color-diff-added-gutter);
+		border-radius: var(--radius-small);
+	}
+
+	.content :global(del.word-removed) {
+		background: var(--color-diff-removed-gutter);
+		border-radius: var(--radius-small);
+	}
+
+	/* Words removed and the words put in their place, apart. */
+	.content :global(del.word-removed:has(+ ins.word-added)) {
+		margin-right: var(--space-2);
 	}
 
 	/* The file's own HTML: its look is GitHub's, within the design scale. */

@@ -36,7 +36,7 @@ export const README_BEFORE = [
 	'## Usage',
 	'',
 	'- Add an item to the basket',
-	'- Pay at the till',
+	'- Pay at the counter',
 	'- Ask for a receipt',
 	'',
 	'## Old notes',

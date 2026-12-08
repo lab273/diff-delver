@@ -168,4 +168,11 @@ export class HeadingSlugs {
 		this.#seen.set(slug, 0);
 		return slug;
 	}
+
+	/** A copy that goes on from here on its own, to try drawing a block without counting its headings. */
+	copy(): HeadingSlugs {
+		const made = new HeadingSlugs();
+		for (const [slug, count] of this.#seen) made.#seen.set(slug, count);
+		return made;
+	}
 }

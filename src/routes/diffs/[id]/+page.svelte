@@ -86,6 +86,7 @@
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import AgentMarkdown from '#lib/ui/viewer/AgentMarkdown.svelte';
 	import Part from '#lib/ui/viewer/Part.svelte';
+	import type { BlockThing } from '#lib/ui/viewer/block-thing.ts';
 	import TickRefused from '#lib/ui/viewer/TickRefused.svelte';
 	import Shortcuts from '#lib/ui/viewer/Shortcuts.svelte';
 	import {
@@ -3520,6 +3521,32 @@
 		);
 	}
 
+	/**
+	 * Goes from a rendered Markdown block's marker to what is on its lines,
+	 * in the file's source, with the keyboard on it, as the review's lists go to it.
+	 */
+	async function goToBlockThing(thing: BlockThing): Promise<void> {
+		switch (thing.kind) {
+			case 'comment':
+			case 'flag':
+				await goToComment(thing.comment, thing.comment);
+				return;
+			case 'note':
+				await goToListedLines(thing.note.anchor, `[data-agent-note="${String(thing.note.id)}"]`);
+				return;
+			case 'question':
+				if (thing.request.anchor.kind !== 'lines') return;
+				await goToListedLines(
+					thing.request.anchor,
+					`[data-agent-request="${String(thing.request.id)}"]`
+				);
+				return;
+			case 'thread':
+				await goToThread(thing.thread);
+				return;
+		}
+	}
+
 	/** Goes to a saved comment from the list of the draft's comments: a reply, to it in its thread. */
 	async function goToListed(place: CommentPlace, what: DraftCommentView | Writing): Promise<void> {
 		const reply = what instanceof Writing || what.replyTo === null ? undefined : what;
@@ -4377,6 +4404,9 @@
 										}}
 										onsource={(at: PartIndex, side: Side, line: LineNumber) => {
 											void showSource(at, side, line);
+										}}
+										onthing={(thing: BlockThing) => {
+											void goToBlockThing(thing);
 										}}
 										onopenfile={(path: EscapedPath, side: Side, line: LineNumber | undefined) => {
 											void openLinkedFile(path, side, line);

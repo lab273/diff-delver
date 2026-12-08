@@ -21,6 +21,8 @@ const { updateAtScale } = await import('../../tests/support/update-scale.ts');
 const { carryOver } = await import('./core/update/carry-over.ts');
 const { carryNotes } = await import('./core/update/carry-notes.ts');
 const { notesAtScale } = await import('../../tests/support/update-scale.ts');
+const { markdownBlocks } = await import('./core/markdown/blocks.ts');
+const { richDiff } = await import('./core/markdown/rich-diff.ts');
 
 /** Most the count may grow when the input grows four times. */
 const SIX = 6;
@@ -48,7 +50,97 @@ function refuseEmptyRanges(size: number): () => string {
 	};
 }
 
+/**
+ * A Markdown file whose first `size` headings became `size` others, one line
+ * apart, while a paragraph after each of the blank lines kept was removed: the
+ * first group of removed blocks takes every heading after, and each later
+ * group starts inside what it took.
+ */
+function rewrittenMarkdown(size: number): () => number {
+	const before: string[] = [];
+	const removed = new Set<number>();
+	for (let n = 1; n <= size; n += 1) {
+		before.push(`# Old ${String(n)}`);
+		removed.add(before.length);
+	}
+	for (let n = 1; n <= size; n += 1) {
+		before.push('', `Gone ${String(n)}.`);
+		removed.add(before.length);
+	}
+	const after: string[] = [];
+	const added = new Set<number>();
+	for (let n = 1; n <= size; n += 1) {
+		after.push(`# New ${String(n)}`);
+		added.add(after.length);
+		after.push('');
+	}
+	const oldSide = {
+		lines: before,
+		blocks: markdownBlocks(before),
+		changed: (l: number) => removed.has(l)
+	};
+	const newSide = {
+		lines: after,
+		blocks: markdownBlocks(after),
+		changed: (l: number) => added.has(l)
+	};
+	return () => richDiff(oldSide, newSide).filter((block) => block.becomes !== undefined).length;
+}
+
+/**
+ * A Markdown file whose `size` paragraphs, each after a blank line kept, were
+ * removed, while `size` lists, alternating `*` and `-` so each is its own
+ * block, each kept one item and reworded another: every list is a block that
+ * lost lines, and each group of removed blocks stops at the first list's
+ * kept item instead of reading them all.
+ */
+function listsRewordedMarkdown(size: number): () => number {
+	const before: string[] = [];
+	const removed = new Set<number>();
+	for (let n = 1; n <= size; n += 1) {
+		const bullet = n % 2 === 0 ? '-' : '*';
+		before.push(`Gone ${String(n)}.`);
+		removed.add(before.length);
+		before.push('', `${bullet} kept ${String(n)}`, `${bullet} old ${String(n)}`);
+		removed.add(before.length);
+		before.push('');
+	}
+	const after: string[] = [];
+	const added = new Set<number>();
+	for (let n = 1; n <= size; n += 1) {
+		const bullet = n % 2 === 0 ? '-' : '*';
+		after.push('', `${bullet} kept ${String(n)}`, `${bullet} new ${String(n)}`);
+		added.add(after.length);
+		after.push('');
+	}
+	const oldSide = {
+		lines: before,
+		blocks: markdownBlocks(before),
+		changed: (l: number) => removed.has(l)
+	};
+	const newSide = {
+		lines: after,
+		blocks: markdownBlocks(after),
+		changed: (l: number) => added.has(l)
+	};
+	return () => richDiff(oldSide, newSide).length;
+}
+
 describe('the work the diff model does grows in proportion to its input', () => {
+	it('pairing the blocks of a Markdown file of 4,000 lists reworded is about four times 1,000', async () => {
+		const small = await counter.count(listsRewordedMarkdown(1_000));
+		const large = await counter.count(listsRewordedMarkdown(4_000));
+		expect(large.result).toBeGreaterThan(4_000);
+		expect(large.blocks / small.blocks).toBeLessThan(SIX);
+	});
+
+	it('pairing the blocks of a Markdown file of 4,000 headings rewritten is about four times 1,000', async () => {
+		const small = await counter.count(rewrittenMarkdown(1_000));
+		const large = await counter.count(rewrittenMarkdown(4_000));
+		expect(large.result).toBe(4_000);
+		expect(large.blocks / small.blocks).toBeLessThan(SIX);
+	});
+
 	it('refusing 5,000 empty line ranges is about four times refusing 1,250', async () => {
 		const small = await counter.count(refuseEmptyRanges(1_250));
 		const large = await counter.count(refuseEmptyRanges(5_000));
