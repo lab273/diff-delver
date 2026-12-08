@@ -30,16 +30,7 @@
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
 import { Buffer, isUtf8 } from 'node:buffer';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
-import {
-	byFile,
-	MOST_MATCHING_LINES,
-	pathspecBatches,
-	MOST_OUTPUT_BYTES,
-	SEARCH_TIME_LIMIT_SECONDS,
-	shownMatchLine,
-	type GrepLine
-} from '#lib/core/search/repository-search.ts';
-import { FILE_MATCHES, MOST_FILE_BYTES, fileMatchScore } from '#lib/core/viewer/file-reader.ts';
+import { MOST_FILE_BYTES } from '#lib/core/viewer/file-reader.ts';
 import { MOST_BYTES_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import type { FileMatch, FileReaderView } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -72,15 +63,9 @@ import { fileSlices, placeId, type GroupKey, type ViewKind } from '#lib/core/dif
 import { lineCountOf, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
-import { partBlocks, type LineSpan, type PartBlock } from '#lib/core/viewer/part-lines.ts';
-import { frameOf, NO_PART_MARKS } from '#lib/core/viewer/parts.ts';
-import {
-	DiffSearchIndex,
-	searchedLines,
-	type DiffSearchOptions
-} from '#lib/core/search/diff-search.ts';
+import { partBlocks, type LineSpan } from '#lib/core/viewer/part-lines.ts';
+import type { DiffSearchOptions } from '#lib/core/search/diff-search.ts';
 import type { SearchText } from '#lib/core/search/search-text.tiny.ts';
-import { shownRepoPath } from '#lib/core/shown-path.tiny.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { knownByFirstLine, languageOf, type Language } from '#lib/core/highlight/language.ts';
 import { linesOf, looksBinary } from '#lib/core/file-text.ts';
@@ -147,14 +132,12 @@ import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import { referenceRowsFor, replaceReferenceRows } from '../db/tables/section-references.ts';
 import { readingStepsFor, type StoredStep } from '../db/tables/reading-steps.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
-import { RangeSet } from '#lib/core/range-set.ts';
 import {
 	asUnitSets,
 	effectiveOrders,
 	fromUnitSets,
 	orderSection,
 	StepLookup,
-	type ReadingOrders,
 	type ReadingStep,
 	type StepRequest
 } from '#lib/core/reports/reading-order.ts';
@@ -421,9 +404,7 @@ import {
 	describeStoreError,
 	generatedPaths,
 	GRACE_PERIOD,
-	grepSnapshot,
 	listSnapshots,
-	listSnapshotPaths,
 	snapshotEntry,
 	snapshotLineCountWithin,
 	snapshotLinesReach,
@@ -449,11 +430,19 @@ import {
 	type StoreError
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
+import { Searches } from './searches.ts';
+import {
+	ordersForFile,
+	ordersFromSteps,
+	readingOrdersOf,
+	sameOrders,
+	stepsToStore
+} from './reading-orders.ts';
 import { AgentRequests } from './agent-requests.ts';
 import { asOf, current, currentAsSeen, currentOpen, type Current } from './current-revision.ts';
 import { PullRequestChecks, type GitHubAsking } from './pull-request-checks.ts';
 import type { ServiceContext } from './service-context.ts';
-import { authorChanged, compareVersions, type Compared } from './changes-since.ts';
+import { authorChanged, compareVersions, type Comparison } from './changes-since.ts';
 import {
 	baseNameOf,
 	describeMovement,
@@ -464,7 +453,7 @@ import {
 	type SinceStart
 } from '#lib/core/since/since-files.ts';
 import { sinceBlocks, type SinceBlock } from '#lib/core/since/since-lines.ts';
-import { sincePartBlocks, sinceStartText, sinceUnits } from '#lib/core/since/since-view.ts';
+import { sincePartBlocks, sinceUnits } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
 import { databaseSizeOf } from '../db/tables/database-size.ts';
 import { delveSizesOf, everyDelveSize, type StoredDelveSize } from '../db/tables/delve-sizes.ts';
@@ -525,35 +514,8 @@ import type {
  */
 const COLLECT_FREED_MARGIN_MS = 60_000;
 
-/**
- * The comparison between two versions that `changesSince`, `readSinceFile`
- * and the view of it share (DESIGN 6.5), kept for each pair of versions, as a
- * diff search's index is: the two versions' snapshots never change.
- */
-interface Comparison {
-	readonly since: Omit<ChangesSince, 'files'>;
-	readonly files: readonly SinceFile[];
-	/** Each file's blocks, by its path in the comparison, without the unchanged lines below its last hunk. */
-	readonly blocks: ReadonlyMap<RepoPath, readonly SinceBlock[]>;
-	readonly oldToBase: Compared['oldToBase'];
-	/** The current version's changes the comparison shows (`sinceUnits`). */
-	readonly units: UnitSet;
-	readonly current: Snapshot;
-	readonly currentDiff: Diff;
-}
-
 /** How many comparisons are kept, the most recently used. */
 const KEPT_COMPARISONS = 4;
-
-/** Every part of a revision as a search reads it, in reading order, with its group and path. */
-interface SearchIndex {
-	readonly parts: readonly {
-		readonly group: GroupKey;
-		readonly path: RepoPath;
-		readonly step: OrderStep | undefined;
-	}[];
-	readonly index: DiffSearchIndex;
-}
 
 const FIRST_LINE = lineNumberOf(1);
 /** How much of a file is read to know its language by its first line. */
@@ -562,9 +524,6 @@ const NEWLINE = 0x0a;
 
 /** How many diffs to keep in memory: the reports a reviewer has open at once. */
 const CACHED_DIFFS = 8;
-
-/** How many diffs' search indexes to keep in memory, most recently searched last. */
-const CACHED_SEARCH_INDEXES = 4;
 
 /** How many times a write is tried again when a new revision appeared while its diff was read. */
 const RETRIES = 3;
@@ -783,103 +742,6 @@ function referencesOf(
 	diff: Diff
 ): Result<SectionReferences, ReportError> {
 	return andThen(referenceRowsFor(q, revision), (rows) => referencesFromRows(diff, rows));
-}
-
-/**
- * The reading orders the stored steps describe, checked against the diff.
- * Stored steps are kept as the version reads them (`effectiveOrders`) by every
- * write of the sorting, so their places are the steps' numbers.
- */
-function ordersFromSteps(
-	diff: Diff,
-	stored: ReadonlyMap<SectionId, readonly StoredStep[]>
-): Result<ReadingOrders, ReportError> {
-	const orders = new Map<SectionId, readonly ReadingStep[]>();
-	for (const [section, steps] of stored) {
-		const read: ReadingStep[] = [];
-		for (const step of steps) {
-			const set = unitSetFromRows(diff, step.rows, 'reading order');
-			if (!set.ok) return set;
-			const units = set.value.files.get(step.path);
-			if (units === undefined) continue;
-			read.push({ path: step.path, units, note: step.note });
-		}
-		if (read.length > 0) orders.set(section, read);
-	}
-	return ok(orders);
-}
-
-/** Reading orders as the steps to store. */
-function stepsToStore(orders: ReadingOrders): ReadonlyMap<SectionId, readonly StoredStep[]> {
-	return new Map(
-		[...orders].map(([section, steps]) => [
-			section,
-			steps.map((step) => ({
-				path: step.path,
-				note: step.note,
-				rows: unitRowsOf({ files: new Map([[step.path, step.units]]) })
-			}))
-		])
-	);
-}
-
-/**
- * The reading orders as one file's part reads them: that file's steps checked
- * against `one`, a diff of that file alone, and every other step kept in its
- * place with no units, so the steps keep their numbers.
- */
-function ordersForFile(
-	one: Diff,
-	path: RepoPath,
-	stored: ReadonlyMap<SectionId, readonly StoredStep[]>
-): Result<ReadingOrders, ReportError> {
-	const none = { old: RangeSet.empty, new: RangeSet.empty, file: false };
-	const orders = new Map<SectionId, readonly ReadingStep[]>();
-	for (const [section, steps] of stored) {
-		const read: ReadingStep[] = [];
-		for (const step of steps) {
-			if (step.path !== path) {
-				read.push({ path: step.path, units: none, note: step.note });
-				continue;
-			}
-			const set = unitSetFromRows(one, step.rows, 'reading order');
-			if (!set.ok) return set;
-			read.push({ path, units: set.value.files.get(path) ?? none, note: step.note });
-		}
-		orders.set(section, read);
-	}
-	return ok(orders);
-}
-
-/** A revision's reading orders, read and checked against its diff. */
-function readingOrdersOf(
-	q: Queries,
-	revision: RevisionId,
-	diff: Diff
-): Result<ReadingOrders, ReportError> {
-	return andThen(readingStepsFor(q, revision), (stored) => ordersFromSteps(diff, stored));
-}
-
-/** Whether two sets of reading orders are the same steps with the same notes. */
-function sameOrders(a: ReadingOrders, b: ReadingOrders): boolean {
-	if (a.size !== b.size) return false;
-	for (const [section, steps] of a) {
-		const other = b.get(section);
-		if (other === undefined || other.length !== steps.length) return false;
-		for (const [at, step] of steps.entries()) {
-			const that = other[at];
-			if (
-				that === undefined ||
-				that.path !== step.path ||
-				that.note !== step.note ||
-				that.units.file !== step.units.file ||
-				!that.units.old.equals(step.units.old) ||
-				!that.units.new.equals(step.units.new)
-			)
-				return false;
-		}
-	}
-	return true;
 }
 
 /** What writing an update did: made the next revision, or found the current one had changed. */
@@ -1242,11 +1104,6 @@ export class ReportService {
 	readonly #colourWorker: ColourWorker;
 	/** What each Delve takes on disk, measured in the background (`measureDiskUsage`). */
 	readonly #disk: DiskUsage;
-	/**
-	 * Search indexes of the diffs searched last, by revision, view and how the
-	 * revision's lines are sorted, so sorting them again makes a new one.
-	 */
-	readonly #searchIndexes = new Map<string, SearchIndex>();
 	/** The comparisons between two versions made last, by the two revisions' ids. */
 	readonly #comparisons = new Map<string, Promise<Result<Comparison, ReportError>>>();
 	/**
@@ -1270,6 +1127,8 @@ export class ReportService {
 	readonly #pullRequestChecks: PullRequestChecks;
 	/** The reviewer's requests to the agent, and the agent's waits for them. */
 	readonly #agentRequests: AgentRequests;
+	/** Searches of a diff, its files and the whole repository, with the diff's indexes. */
+	readonly #search: Searches;
 
 	private constructor(db: Database, options: ReportServiceOptions) {
 		this.#db = db;
@@ -1291,11 +1150,18 @@ export class ReportService {
 			db,
 			clock: options.clock,
 			github: this.#github,
+			snapshotOf: (report, revision) => this.#snapshotOf(report, revision),
+			diffOf: (snapshot) => this.#diffOf(snapshot),
 			contentOf: (report, revision) => this.#contentOf(report, revision),
-			frameVersions: this.#frameVersions
+			frameVersions: this.#frameVersions,
+			sortingOf: (revision, elsewhere) => this.#sortingOf(revision, elsewhere),
+			assignmentsOf: (revision, elsewhere) => this.#assignmentsOf(revision, elsewhere)
 		};
 		this.#pullRequestChecks = new PullRequestChecks(this.#context);
 		this.#agentRequests = new AgentRequests(this.#context);
+		this.#search = new Searches(this.#context, (id, version, start) =>
+			this.#compare(id, version, start)
+		);
 	}
 
 	/** Opens the service on a data directory, making its database if there is none. */
@@ -3416,21 +3282,8 @@ export class ReportService {
 		return ok({ format, bytes: read.value.bytes });
 	}
 
-	/**
-	 * Searches the revision numbered `version` for `query` (DESIGN 8.3): each
-	 * part of `view`, in reading order, with how many matches it has in its path
-	 * and its hunks' lines (`core/search/diff-search.ts`); parts with none are
-	 * left out. The answer is one entry per part, never one per match, so it is
-	 * bounded by the size of the diff's frame; where each match is, the page
-	 * finds in the part's lines when it has them. What a revision's parts read
-	 * is worked out once and kept while its sorting stays the same.
-	 *
-	 * With `compare`, it searches the changes since (DESIGN 6.5) as the view
-	 * shows them: only the parts the view shows, each read as
-	 * `readSincePart` draws its lines (`sincePartBlocks`), from the comparison
-	 * the view keeps. The files it shows apart are not searched.
-	 */
-	async searchDiff(
+	/** Searches the revision numbered `version` for `query` (DESIGN 8.3). */
+	searchDiff(
 		id: ReportId,
 		version: RevisionNumber,
 		view: ViewKind,
@@ -3439,253 +3292,28 @@ export class ReportService {
 		assignments?: string,
 		compare?: SinceStart
 	): Promise<Result<readonly PartMatches[], ReportError>> {
-		const shown = this.#db.read((q) => asOf(q, id, version));
-		if (!shown.ok) return shown;
-		const content = await this.#contentOf(shown.value.report, shown.value.revision);
-		if (!content.ok) return content;
-		const { diff, revision } = content.value;
-		/**
-		 * The index kept for this search, or, when there is none, `undefined`
-		 * until `compared` is given, or made from it. The changes since are only
-		 * of the current version, so another is refused as `#compare` refuses it
-		 * before any index is looked up, and a kept index is given without the
-		 * comparison, which another Delve's may have pushed out.
-		 */
-		const indexOf = (
-			compared: Comparison | undefined
-		): Result<SearchIndex | undefined, ReportError> =>
-			this.#db.read((q): Result<SearchIndex | undefined, ReportError> => {
-				if (compare !== undefined) {
-					const now = current(q, id);
-					if (!now.ok) return now;
-					const latest = now.value.revision.number;
-					if (version !== latest) {
-						return err({
-							kind: version > latest ? 'VersionNotFound' : 'VersionOutOfDate',
-							report: id,
-							seen: version,
-							current: latest
-						});
-					}
-				}
-				const elsewhere = writesElsewhere(q);
-				if (
-					assignments !== undefined &&
-					assignments !== this.#assignmentsOf(revision.id, elsewhere)
-				) {
-					return err({ kind: 'AssignmentsChanged' });
-				}
-				// The stamp, the cached index and its inputs belong to the same snapshot.
-				const since = compare === undefined ? '' : `\u0000${sinceStartText(compare)}`;
-				const key = `${this.#sortingOf(revision.id, elsewhere)}\u0000${view}${since}`;
-				const cached = this.#searchIndexes.get(key);
-				if (cached !== undefined) {
-					this.#keepSearchIndex(key, cached);
-					return ok(cached);
-				}
-				if (compare !== undefined && compared === undefined) return ok(undefined);
-				const sections = sectionsOf(q, revision.id);
-				if (!sections.ok) return sections;
-				const rows = assignmentRowsFor(q, revision.id);
-				if (!rows.ok) return rows;
-				const state = assignmentStateFromRows(diff, rows.value);
-				if (!state.ok) return state;
-				const orders = readingOrdersOf(q, revision.id, diff);
-				if (!orders.ok) return orders;
-				const steps = new StepLookup(effectiveOrders(diff, state.value, orders.value));
-				const sectionIds = sections.value.map((s) => s.id);
-				const frame = frameOf(
-					diff,
-					state.value,
-					NO_PART_MARKS,
-					view,
-					sectionIds,
-					steps,
-					compared?.units
-				);
-				const parts = frame.groups.flatMap((g) => g.parts);
-				const blocksOf = (part: (typeof parts)[number]): readonly PartBlock[] => {
-					const place = { group: part.group, step: part.step };
-					if (compared === undefined) {
-						return partBlocks(
-							part.file,
-							place,
-							state.value,
-							view,
-							NO_PART_MARKS.fresh,
-							undefined,
-							steps
-						);
-					}
-					const path = part.file.file.path;
-					const file = compared.files.find((f) => f.inDiff === path && f.kind !== 'base-only');
-					if (file === undefined) return [];
-					// The hunks `readSincePart` draws; only the unchanged lines below the last differ, which are not searched.
-					const blocks = compared.blocks.get(file.change.path) ?? [];
-					return sincePartBlocks(
-						{ file, blocks },
-						part.file,
-						place,
-						state.value,
-						view,
-						NO_PART_MARKS.fresh,
-						compared.units,
-						sectionIds,
-						steps
-					).blocks;
-				};
-				const found = {
-					parts: parts.map((p) => ({ group: p.group, path: p.file.file.path, step: p.step })),
-					index: new DiffSearchIndex(
-						parts.map((p) => ({
-							path: shownRepoPath(p.file.file.path),
-							lines: searchedLines(blocksOf(p))
-						}))
-					)
-				};
-				this.#keepSearchIndex(key, found);
-				return ok(found);
-			});
-		let indexed = indexOf(undefined);
-		if (indexed.ok && indexed.value === undefined && compare !== undefined) {
-			const made = await this.#compare(id, version, compare);
-			if (!made.ok) return made;
-			indexed = indexOf(made.value);
-		}
-		if (!indexed.ok) return indexed;
-		const found = indexed.value;
-		if (found === undefined) throw new Error('A search index was neither kept nor made.');
-		const counts = found.index.counts(query, options);
-		const matches: PartMatches[] = [];
-		for (const [i, part] of found.parts.entries()) {
-			const count = counts[i];
-			if (count !== undefined && count > 0) matches.push({ ...part, matches: count });
-		}
-		return ok(matches);
+		return this.#search.searchDiff(id, version, view, query, options, assignments, compare);
 	}
 
-	/** Keeps a search index, as the most recently used, and lets the oldest go. */
-	#keepSearchIndex(key: string, found: SearchIndex): void {
-		this.#searchIndexes.delete(key);
-		this.#searchIndexes.set(key, found);
-		while (this.#searchIndexes.size > CACHED_SEARCH_INDEXES) {
-			const oldest = this.#searchIndexes.keys().next();
-			if (oldest.done === true) break;
-			this.#searchIndexes.delete(oldest.value);
-		}
-	}
-
-	#headPaths: { key: string; rows: ReturnType<typeof listSnapshotPaths> } | undefined;
-
-	async searchFiles(
+	/** The files of the revision numbered `version` whose paths match `name`, for Open file. */
+	searchFiles(
 		id: ReportId,
 		version: RevisionNumber,
 		name: string
 	): Promise<Result<FileMatch[], ReportError>> {
-		const shown = this.#db.read((q) => asOf(q, id, version));
-		if (!shown.ok) return shown;
-		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
-		if (!snapshot.ok) return snapshot;
-		const key = `${snapshot.value.store.id}/${snapshot.value.head}`;
-		const cached =
-			this.#headPaths?.key === key
-				? this.#headPaths
-				: { key, rows: listSnapshotPaths(snapshot.value, 'new') };
-		this.#headPaths = cached;
-		const [paths, diff] = await Promise.all([cached.rows, this.#diffOf(snapshot.value)]);
-		if (!paths.ok) {
-			if (this.#headPaths === cached) this.#headPaths = undefined;
-			return paths;
-		}
-		if (!diff.ok) return diff;
-		const query = name.trim().toLowerCase();
-		const ranked: { match: FileMatch; score: number }[] = [];
-		const include = (path: RepoPath, side: Side, changed: boolean): void => {
-			const escaped = escapedRepoPath(path);
-			const score = fileMatchScore(escaped.toLowerCase(), query);
-			if (score !== Infinity) ranked.push({ match: { path: escaped, side, changed }, score });
-		};
-		for (const entry of paths.value) {
-			include(entry.path, 'new', diff.value.byPath.get(entry.path)?.file.new !== undefined);
-		}
-		for (const { file } of diff.value.files) {
-			if (file.status === 'deleted') include(file.path, 'old', true);
-		}
-		ranked.sort((a, b) => Number(b.match.changed) - Number(a.match.changed) || a.score - b.score);
-		return ok(ranked.slice(0, FILE_MATCHES).map(({ match }) => match));
+		return this.#search.searchFiles(id, version, name);
 	}
 
-	/**
-	 * Searches the whole repository as the revision numbered `version` has it
-	 * (DESIGN 8.3), from the store alone: every file of its head tree, and the
-	 * files its diff deletes from its base tree, as Open file finds them. Lines
-	 * are given in git's order, the head tree's then the deleted files', each
-	 * shortened around its match (`core/search/repository-search.ts`), at
-	 * most `MOST_MATCHING_LINES` of them and within `timeLimitMs` between both
-	 * trees; `stopped` says when a limit cut the search short. `stopWhen` stops
-	 * git at once, as when the page that asked has gone.
-	 */
-	async searchRepository(
+	/** Searches the whole repository as the revision numbered `version` has it (DESIGN 8.3). */
+	searchRepository(
 		id: ReportId,
 		version: RevisionNumber,
 		text: SearchText,
 		matchCase: boolean,
 		limits: { readonly timeLimitMs?: number; readonly stopWhen?: AbortSignal } = {}
 	): Promise<Result<RepositoryMatches, ReportError>> {
-		const shown = this.#db.read((q) => asOf(q, id, version));
-		if (!shown.ok) return shown;
-		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
-		if (!snapshot.ok) return snapshot;
-		const diff = await this.#diffOf(snapshot.value);
-		if (!diff.ok) return diff;
-		const deleted = diff.value.files.flatMap(({ file }) =>
-			file.status === 'deleted' ? [file.path] : []
-		);
-		const timeLimitMs = limits.timeLimitMs ?? SEARCH_TIME_LIMIT_SECONDS * 1000;
-		const began = performance.now();
-		const request = {
-			text,
-			matchCase,
-			mostLines: MOST_MATCHING_LINES,
-			mostBytes: MOST_OUTPUT_BYTES,
-			timeLimitMs,
-			...(limits.stopWhen === undefined ? {} : { stopWhen: limits.stopWhen })
-		};
-		const head = await grepSnapshot(snapshot.value, 'new', request);
-		if (!head.ok) return head;
-		const found: { path: RepoPath; side: Side; line: GrepLine }[] = head.value.lines.map(
-			(line) => ({ path: line.path, side: 'new', line })
-		);
-		let stopped = head.value.stopped;
-		// A batch of deleted files at a time, so a large deleted folder never makes too long a command line.
-		for (const batch of pathspecBatches(deleted)) {
-			if (stopped !== undefined) break;
-			// With none left, git still says whether there was one more, so the search is said to be cut short.
-			const left = MOST_MATCHING_LINES - found.length;
-			const base = await grepSnapshot(snapshot.value, 'old', {
-				...request,
-				paths: batch,
-				mostLines: left,
-				timeLimitMs: Math.max(0, timeLimitMs - (performance.now() - began))
-			});
-			if (!base.ok) return base;
-			for (const line of base.value.lines) found.push({ path: line.path, side: 'old', line });
-			stopped = base.value.stopped;
-		}
-		return ok({
-			files: byFile(found).map((file) => ({
-				path: file.path,
-				side: file.side,
-				lines: file.lines.map(({ line }) => ({
-					number: line.number,
-					...shownMatchLine(line.text, text, matchCase)
-				}))
-			})),
-			lines: found.length,
-			stopped
-		});
+		return this.#search.searchRepository(id, version, text, matchCase, limits);
 	}
-
 	async readFile(
 		id: ReportId,
 		version: RevisionNumber,

@@ -1,13 +1,15 @@
 /**
  * What the report service shares with the collaborators it is made of
- * (`pull-request-checks.ts` and `agent-requests.ts`): its database and clock,
- * how GitHub is reached, its read of a revision's snapshot and diff, and its
- * frames' stamps. Each field is here because one of them reads it.
+ * (`pull-request-checks.ts`, `agent-requests.ts` and `searches.ts`): its
+ * database and clock, how GitHub is reached, its reads of a revision's snapshot
+ * and of a snapshot's diff, whose cache it keeps, and its frames' and sorting's
+ * stamps. Each field is here because one of them reads it.
  */
 import type { Clock } from '#lib/core/clock.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
 import type { Report, Revision } from '#lib/core/reports/report.ts';
 import type { Result } from '#lib/core/result.ts';
+import type { RevisionId } from '#lib/core/revision-id.tiny.ts';
 import type { Database } from '../db/index.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';
 import type { Snapshot } from '../store/index.ts';
@@ -19,6 +21,13 @@ export interface ServiceContext {
 	readonly clock: Clock;
 	/** How GitHub is reached. */
 	readonly github: GitHubAccess;
+	/** A revision's snapshot, or `SnapshotGone` when the store no longer has it. */
+	readonly snapshotOf: (
+		report: Report,
+		revision: Revision
+	) => Promise<Result<Snapshot, ReportError>>;
+	/** A snapshot's diff, read once and kept for the snapshots read last. */
+	readonly diffOf: (snapshot: Snapshot) => Promise<Result<Diff, ReportError>>;
 	/**
 	 * A revision's snapshot and diff, with the revision as an earlier diff
 	 * delver saved it brought up to date first.
@@ -29,4 +38,8 @@ export interface ServiceContext {
 	) => Promise<Result<{ snapshot: Snapshot; diff: Diff; revision: Revision }, ReportError>>;
 	/** The stamps of the frames the service gives, which an edit changes. */
 	readonly frameVersions: FrameVersions;
+	/** The stamp of a revision's sorting, which every write of it changes. */
+	readonly sortingOf: (revision: RevisionId, elsewhere: number | undefined) => string;
+	/** The stamp of which lines a revision's sections hold. */
+	readonly assignmentsOf: (revision: RevisionId, elsewhere: number | undefined) => string;
 }

@@ -31,6 +31,9 @@ import {
 	type SnapshotDiffError,
 	type StoreError
 } from '../store/index.ts';
+import type { UnitSet } from '#lib/core/diff/unit-set.ts';
+import type { SinceBlock } from '#lib/core/since/since-lines.ts';
+import type { ChangesSince } from './service-types.ts';
 
 /** The two versions compared: their snapshots, in one store, and their diffs. */
 export interface ComparedVersions {
@@ -141,4 +144,21 @@ export function compareVersions(
 /** Whether the author changed anything beyond what the base brought. */
 export function authorChanged(files: readonly SinceFile[]): boolean {
 	return files.some((f) => f.kind !== 'base-only');
+}
+
+/**
+ * The comparison between two versions that `changesSince`, `readSinceFile`
+ * and the view of it share (DESIGN 6.5), kept for each pair of versions, as a
+ * diff search's index is: the two versions' snapshots never change.
+ */
+export interface Comparison {
+	readonly since: Omit<ChangesSince, 'files'>;
+	readonly files: readonly SinceFile[];
+	/** Each file's blocks, by its path in the comparison, without the unchanged lines below its last hunk. */
+	readonly blocks: ReadonlyMap<RepoPath, readonly SinceBlock[]>;
+	readonly oldToBase: Compared['oldToBase'];
+	/** The current version's changes the comparison shows (`sinceUnits`). */
+	readonly units: UnitSet;
+	readonly current: Snapshot;
+	readonly currentDiff: Diff;
 }
