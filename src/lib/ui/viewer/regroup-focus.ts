@@ -7,7 +7,8 @@
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import { parsePartIndex } from '#lib/core/part-index.tiny.ts';
 import { markedLine, type BookmarkLine } from './bookmark.ts';
-import type { GroupInfo, PartState, Viewer } from './viewer.svelte.ts';
+import type { GroupInfo, Viewer } from './viewer.svelte.ts';
+import type { PartState } from './part-state.ts';
 
 export type HeldFocus =
 	/** A control of a part: a line's number, its Reviewed box, or any other. */

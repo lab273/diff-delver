@@ -17,8 +17,18 @@
  * `tests/browser/search-reader-input.spec.ts` checks while the parts above it
  * still fetch their lines.
  */
-import { describeApiError } from '#lib/api/client.ts';
-import type { DiffSearchView, ShownLineView } from '#lib/api/schemas.ts';
+import { describeApiError, type ApiError } from '#lib/api/client.ts';
+import type {
+	DiffPage,
+	DiffSearchView,
+	GroupKeyView,
+	ShownLineView,
+	SinceFileView,
+	ViewName
+} from '#lib/api/schemas.ts';
+import type { OrderStep } from '#lib/core/order-step.tiny.ts';
+import type { SinceStart } from '#lib/core/since/since-files.ts';
+import type { Quieted } from '#lib/core/viewer/white-space.ts';
 import { partIndexOf, type PartIndex } from '#lib/core/part-index.tiny.ts';
 import type { DiffSearchOptions } from '#lib/core/search/diff-search.ts';
 import { searchedQuery } from '#lib/core/search/find-text.ts';
@@ -34,8 +44,12 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { openedMatches, placesIn, type MatchPlace } from './search-places.ts';
 import type { EscapedPath } from '#lib/core/path-bytes.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
-import type { BlockState, OpenLine, PartState, Viewer } from './viewer.svelte.ts';
-import { RepositorySearch, type RepositoryFound } from './repository-search.svelte.ts';
+import type { BlockState, OpenLine, PartState } from './part-state.ts';
+import {
+	RepositorySearch,
+	type RepositoryFound,
+	type RepositorySearchTarget
+} from './repository-search.svelte.ts';
 
 /** How long typing pauses before the diff is searched, so a search is not sent for every key. */
 export const SEARCH_PAUSE_MS = 150;
@@ -237,8 +251,36 @@ function nothingChanged(): Changed {
 	return { opened: new SvelteSet(), large: new SvelteSet(), whiteSpace: new SvelteSet() };
 }
 
+/**
+ * What the search reads and drives of the page's viewer (`viewer.svelte.ts`),
+ * which hands itself over: what to ask the daemon, its parts, and the moves
+ * that open and draw them.
+ */
+export interface DiffSearchTarget extends RepositorySearchTarget {
+	readonly assignments: DiffPage['assignments'];
+	readonly view: ViewName;
+	readonly since: SinceStart | undefined;
+	readonly parts: readonly PartState[];
+	current: PartIndex | undefined;
+	readonly hideWhiteSpace: boolean;
+	/** The files the changes since show apart, which are not searched. */
+	readonly filesApart: {
+		readonly untickable: readonly SinceFileView[];
+		readonly baseOnly: readonly SinceFileView[];
+	};
+	partOf(group: GroupKeyView, path: EscapedPath, step?: OrderStep | null): PartIndex | undefined;
+	shows(at: PartIndex): boolean;
+	isLarge(part: PartState): boolean;
+	load(at: PartIndex): Promise<void>;
+	drawUpTo(at: PartIndex): void;
+	noteReadRefusal(error: ApiError): void;
+	drawnLines(
+		block: Extract<BlockState, { kind: 'hunk' | 'elsewhere' }>
+	): readonly Quieted<ShownLineView>[];
+}
+
 export class DiffSearch {
-	readonly #viewer: Viewer;
+	readonly #viewer: DiffSearchTarget;
 	/** Whether the search box is shown. */
 	open = $state(false);
 	/** What is in the box. */
@@ -265,7 +307,7 @@ export class DiffSearch {
 	#handedOver = false;
 
 	constructor(
-		viewer: Viewer,
+		viewer: DiffSearchTarget,
 		options: { matchCase: boolean; changedOnly: boolean; skipClosed: boolean },
 		carried?: CarriedSearch
 	) {

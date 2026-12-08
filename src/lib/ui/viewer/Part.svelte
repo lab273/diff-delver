@@ -36,14 +36,8 @@
 	import TickRefused from './TickRefused.svelte';
 	import { notColouredText } from './not-coloured.ts';
 	import AgentRequest from './AgentRequest.svelte';
-	import {
-		done,
-		partly,
-		showTally,
-		type LinesState,
-		type PartState,
-		type Viewer
-	} from './viewer.svelte.ts';
+	import { done, partly, showTally, type Viewer } from './viewer.svelte.ts';
+	import type { LinesState, PartState } from './part-state.ts';
 
 	import type { BookmarkLine } from './bookmark.ts';
 	import type { ReadingLine } from './reading-line.svelte.ts';

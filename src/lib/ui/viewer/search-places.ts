@@ -10,7 +10,7 @@
 import type { ShownLineView } from '#lib/api/schemas.ts';
 import { findIn } from '#lib/core/search/find-text.ts';
 import { readsLine, type DiffSearchOptions } from '#lib/core/search/diff-search.ts';
-import type { BlockState, OpenLine } from './viewer.svelte.ts';
+import type { BlockState, OpenLine } from './part-state.ts';
 import { openedContext } from './bookmark.ts';
 
 /** Where a match is in a part. */

@@ -1,7 +1,7 @@
 /** A tab-local reading place, using file identity and line numbers within one version. */
 import { z } from 'zod';
 import { GroupKeySchema, OrderStepSchema, PartQuerySchema } from '#lib/api/schemas.ts';
-import type { BlockState, OpenLine, PartState } from './viewer.svelte.ts';
+import type { BlockState, OpenLine, PartState } from './part-state.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 
 const lineSchema = z.object({ side: z.enum(['old', 'new']), line: z.number().int().positive() });

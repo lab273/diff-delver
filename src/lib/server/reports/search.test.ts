@@ -7,7 +7,7 @@
  * folded away.
  */
 import { describe, expect, it } from 'vitest';
-import type { BlockState } from '#lib/ui/viewer/viewer.svelte.ts';
+import type { BlockState } from '#lib/ui/viewer/part-state.ts';
 import { settableClock } from '#lib/core/clock.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';

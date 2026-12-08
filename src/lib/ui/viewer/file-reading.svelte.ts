@@ -20,7 +20,8 @@ import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import { OPEN_FILE } from './bar-ids.ts';
 import { bookmarkDestination, bookmarkedRow, type BookmarkLine } from './bookmark.ts';
 import { readerQuery, shownAddress, withoutReader, type Address } from './reader-address.ts';
-import type { PartState, Viewer } from './viewer.svelte.ts';
+import type { Viewer } from './viewer.svelte.ts';
+import type { PartState } from './part-state.ts';
 
 /** A line the page goes to, drawn marked while it does. */
 export interface LineTarget {

@@ -32,7 +32,8 @@ import { Writing, type CommentPlace, type Comments } from './comments.svelte.ts'
 import type { LineTarget } from './file-reading.svelte.ts';
 import { revealInFooter } from './footer-scroll.ts';
 import type { PageSettings } from './page-settings.svelte.ts';
-import type { PartState, Viewer } from './viewer.svelte.ts';
+import type { Viewer } from './viewer.svelte.ts';
+import type { PartState } from './part-state.ts';
 import { wholeHunkHidden } from './white-space-notice.ts';
 
 /** What the page tells its going to things on lines. */

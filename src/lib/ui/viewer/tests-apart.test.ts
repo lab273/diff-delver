@@ -12,7 +12,8 @@ import { clientOf, testDaemon } from '../../../../tests/support/daemons.ts';
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
-import { Viewer, type PartState } from './viewer.svelte.ts';
+import { Viewer } from './viewer.svelte.ts';
+import type { PartState } from './part-state.ts';
 import { pageNow } from './said.ts';
 
 const tested = defineFixture('viewer-tests-apart', async (repo) => {

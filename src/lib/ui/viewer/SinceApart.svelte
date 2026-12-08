@@ -28,7 +28,8 @@
 	import AsBefore from './AsBefore.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { drawLine } from './draw-line.ts';
-	import type { PlainBecause, Viewer } from './viewer.svelte.ts';
+	import type { Viewer } from './viewer.svelte.ts';
+	import type { PlainBecause } from './part-state.ts';
 	import { describeSizes, sideNames } from '#lib/core/viewer/side-names.ts';
 
 	let {

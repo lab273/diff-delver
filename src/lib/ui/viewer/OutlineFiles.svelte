@@ -8,7 +8,8 @@
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { reviewState, shortNames } from '#lib/core/viewer/outline.ts';
 	import Mark from '#lib/ui/Mark.svelte';
-	import type { GroupInfo, PartState, Viewer } from './viewer.svelte.ts';
+	import type { GroupInfo, Viewer } from './viewer.svelte.ts';
+	import type { PartState } from './part-state.ts';
 
 	let {
 		viewer,

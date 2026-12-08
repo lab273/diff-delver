@@ -20,7 +20,8 @@
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
-	import type { BlockState, LineColours, OpenLine, Viewer } from './viewer.svelte.ts';
+	import type { Viewer } from './viewer.svelte.ts';
+	import type { BlockState, LineColours, OpenLine } from './part-state.ts';
 	import { hiddenCount, nextStep } from './viewer.svelte.ts';
 	import { drawLine } from './draw-line.ts';
 	import { isPutBackDrawn, wholeHunkHidden } from './white-space-notice.ts';

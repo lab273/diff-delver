@@ -32,9 +32,7 @@ import type {
 	Marked,
 	NoteAction,
 	RequestAction,
-	PartLines,
 	PartView,
-	PlaceView,
 	ShownLineView,
 	SideColoursView,
 	TallyView,
@@ -46,7 +44,6 @@ import { resolveEscapedPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
 import { namedAsImage } from '#lib/core/image/image-format.ts';
 import { shownPath } from '#lib/core/shown-path.tiny.ts';
-import type { LineText } from '#lib/core/line-text.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { unitCountOf } from '#lib/core/unit-count.tiny.ts';
@@ -58,6 +55,7 @@ import {
 	type Opened
 } from '#lib/core/viewer/expansion.ts';
 import { bookmarkContext, openedContext, type BookmarkLine } from './bookmark.ts';
+import type { BlockState, LineColours, OpenLine, PartState } from './part-state.ts';
 import type { LineSpan } from '#lib/core/viewer/part-lines.ts';
 import {
 	nextShown,
@@ -84,7 +82,6 @@ import { pageClient } from '#lib/ui/client.ts';
 import { isMarkdownPath } from '#lib/core/markdown/markdown-file.ts';
 import { markdownProblem, type MarkdownRead } from './markdown-sides.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { Layout, ViewSettings } from '#lib/core/settings.ts';
 import { spansOf } from '#lib/core/viewer/line-spans.ts';
 import { couldBeColoured } from '#lib/core/highlight/language.ts';
@@ -125,64 +122,6 @@ export const NEXT_BATCH = 30;
 
 /** A part with more rows than this waits behind "Show this large change". */
 export const LARGE_PART_ROWS = 800;
-
-/** An unchanged line opened in a part, numbered on both sides. */
-export interface OpenLine {
-	readonly old: LineNumber;
-	readonly new: LineNumber;
-	readonly text: LineText;
-}
-
-export type BlockState =
-	| {
-			readonly kind: 'hidden';
-			readonly old: LineSpan;
-			readonly new: LineSpan;
-			/** Opened at the top, below the hunk above, in order. */
-			top: OpenLine[];
-			/** Opened at the bottom, above the hunk below, in order. */
-			bottom: OpenLine[];
-			/** A bounded stretch opened around a bookmark, between the two edges. */
-			bookmark: OpenLine[];
-			busy: boolean;
-			problem: string;
-	  }
-	| {
-			readonly kind: 'hunk';
-			readonly heading: LineText;
-			readonly lines: readonly ShownLineView[];
-			/** Its white-space changes shown although the person hides them elsewhere. */
-			showWhiteSpace: boolean;
-	  }
-	| {
-			readonly kind: 'elsewhere';
-			readonly places: readonly PlaceView[];
-			readonly lines: readonly ShownLineView[];
-			/** Whether its lines are shown here too. */
-			shown: boolean;
-	  };
-
-export type LinesState =
-	| { readonly kind: 'waiting' }
-	| { readonly kind: 'loading' }
-	| { readonly kind: 'failed'; readonly message: string }
-	| {
-			readonly kind: 'loaded';
-			readonly blocks: BlockState[];
-			readonly sizes: PartLines['sizes'];
-			readonly image: PartLines['image'];
-			readonly tooLarge: PartLines['tooLarge'];
-			readonly language: PartLines['language'];
-	  };
-
-/** The colours of a part's lines that have come, by side and line number. */
-export interface LineColours {
-	readonly old: SvelteMap<number, readonly ColourRun[]>;
-	readonly new: SvelteMap<number, readonly ColourRun[]>;
-}
-
-/** Why a part's file is shown plain although colours were asked for, when it is worth saying. */
-export type PlainBecause = 'large' | 'minified' | 'failed';
 
 /**
  * Each hunk's lines as drawn, with white space shown and hidden, worked out
@@ -246,40 +185,6 @@ export function shownLineNumbers(blocks: readonly BlockState[]): {
 		}
 	}
 	return { old, new: now };
-}
-
-export interface PartState {
-	/** Its place in reading order, which its element's id uses. */
-	readonly index: PartIndex;
-	/** The same for the same part of the same file in any answer: group, step and path. */
-	readonly key: string;
-	/** The view measures this part while restoring the reader's place. */
-	measuring: boolean;
-	part: PartView;
-	open: boolean;
-	/** Whether it is on the screen or near it, so its lines are wanted when open. */
-	near: boolean;
-	/** For a large part: whether the person asked to see it. */
-	showLarge: boolean;
-	lines: LinesState;
-	/** A tick being saved. */
-	busy: boolean;
-	/** Why the last tick did not happen, in place. */
-	problem: string;
-	/** The tick was refused because the diff has a newer version than the page shows. */
-	behind: boolean;
-	/** The colours of its lines that have come. */
-	colours: LineColours;
-	/** How many requests for its colours are under way: while any is, its lines say they are busy. */
-	colouring: number;
-	/** Why it is shown plain although colours were asked for, if it is worth saying. */
-	plain: PlainBecause | undefined;
-	/**
-	 * In the changes since a review: how many of its file's changed lines are no
-	 * change of the current version, such as one put back as it was, with
-	 * nothing to tick.
-	 */
-	nothingToTick: number;
 }
 
 export interface GroupInfo {

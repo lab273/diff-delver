@@ -92,9 +92,9 @@
 		Viewer,
 		type FrameRead,
 		type GroupInfo,
-		type PartState,
 		type TickTarget
 	} from '#lib/ui/viewer/viewer.svelte.ts';
+	import type { PartState } from '#lib/ui/viewer/part-state.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';

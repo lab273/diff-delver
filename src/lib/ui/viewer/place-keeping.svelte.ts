@@ -39,7 +39,8 @@ import { keepInPlace } from './keep-in-place.ts';
 import { cannotReturnWords, restoredOffset, scrollWithin } from './kept-place.ts';
 import type { Move, PageMover } from './page-mover.ts';
 import { whenReaderMoves } from './reader-input.ts';
-import type { PartState, Viewer } from './viewer.svelte.ts';
+import type { Viewer } from './viewer.svelte.ts';
+import type { PartState } from './part-state.ts';
 import { wholeHunkHidden } from './white-space-notice.ts';
 
 /**

@@ -1,5 +1,5 @@
 /** What a part, or a file the changes since show apart, says when its code is not coloured. */
-import type { PlainBecause } from './viewer.svelte.ts';
+import type { PlainBecause } from './part-state.ts';
 
 /** Why a file's code is shown plain although colours were asked for. */
 export function notColouredText(because: PlainBecause): string {
