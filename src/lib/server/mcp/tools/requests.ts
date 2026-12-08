@@ -16,12 +16,11 @@ import { parseAgentRequestId } from '#lib/core/agent-request-id.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import { headingLine, quotedAgentText, counted } from '#lib/core/agent/answer.ts';
-import type { LoadedReport } from '../../reports/index.ts';
+import type { LoadedReport, ReportService } from '../../reports/index.ts';
 import { agentPathReadings, mayReadManyWays } from '#lib/core/path-bytes.ts';
 import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 import { sendAsWritten } from '#lib/core/diff/assign.ts';
 import { sideInWords, bytesInWords } from '#lib/core/agent/file-answer.ts';
-import { readSnapshotLinesWithin } from '../../store/index.ts';
 import { agentPath } from '#lib/core/diff/agent-text.ts';
 import {
 	tool,
@@ -157,7 +156,7 @@ export const answerRequest = tool({
 		const excerpts: RequestExcerpt[] = [];
 		const problems: string[] = [];
 		for (const [at, reference] of (input.references ?? []).entries()) {
-			const read = await excerptOf(page.value, reference);
+			const read = await excerptOf(context.service, page.value, reference);
 			if (read.ok) excerpts.push(read.value);
 			else problems.push(`Reference ${String(at)}: ${read.error}`);
 		}
@@ -186,6 +185,7 @@ export const answerRequest = tool({
 
 /** The lines a reference names, read from the report's snapshot, or what is wrong with it. */
 async function excerptOf(
+	service: ReportService,
 	page: LoadedReport,
 	reference: { file: string; side?: 'new' | 'old' | undefined; lines: string }
 ): Promise<Result<RequestExcerpt, string>> {
@@ -198,7 +198,7 @@ async function excerptOf(
 	}
 	const shownLast = parseLineNumber(Math.min(last, first + MAX_EXCERPT_LINES - 1));
 	if (!shownLast.ok) return err('"lines" must run from a line to a later one.');
-	const meant = await meantPath(page, side, reference.file, readings);
+	const meant = await meantPath(service, page, side, reference.file, readings);
 	switch (meant.kind) {
 		case 'refused':
 			return err(meant.text);
@@ -212,7 +212,7 @@ async function excerptOf(
 			break;
 	}
 	const { path } = meant;
-	const read = await readSnapshotLinesWithin(
+	const read = await service.snapshotLines(
 		page.snapshot,
 		side,
 		path,

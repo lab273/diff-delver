@@ -5,7 +5,13 @@
 import { z } from 'zod';
 import { manifestPosition, renderManifest } from '#lib/core/agent/manifest.ts';
 import { ok, type Result, err } from '#lib/core/result.ts';
-import { type LoadedReport, describeReportError } from '../../reports/index.ts';
+import {
+	type LinesError,
+	type LoadedReport,
+	type ReportService,
+	type SnapshotEntry,
+	describeReportError
+} from '../../reports/index.ts';
 import {
 	type FilesBesideDiff,
 	NO_FILES_BESIDE,
@@ -16,13 +22,6 @@ import {
 } from '#lib/core/diff/assign.ts';
 import { type RepoPath, parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { agentPathReadings, choosePathReading, mayReadManyWays } from '#lib/core/path-bytes.ts';
-import {
-	snapshotEntries,
-	readSnapshotLinesWithin,
-	type SnapshotEntry,
-	listSnapshotPaths,
-	type LinesError
-} from '../../store/index.ts';
 import {
 	namesListed,
 	counted,
@@ -104,6 +103,7 @@ export const getManifest = tool({
  * reading in the diff is looked up, with one `cat-file` call for each side.
  */
 export async function filesBesideDiff(
+	service: ReportService,
 	page: LoadedReport,
 	texts: readonly (string | undefined)[]
 ): Promise<Result<FilesBesideDiff, string>> {
@@ -118,7 +118,7 @@ export async function filesBesideDiff(
 	if (asked.size === 0) return ok(NO_FILES_BESIDE);
 	const beside = new Set<RepoPath>();
 	for (const side of ['old', 'new'] as const) {
-		const entries = await snapshotEntries(page.snapshot, side, [...asked]);
+		const entries = await service.snapshotEntries(page.snapshot, side, [...asked]);
 		if (!entries.ok) {
 			return err(
 				`Nothing was done: diff delver could not check whether ${namesListed([...asked].map(agentPath), 10)} ${asked.size === 1 ? 'is a file' : 'are files'} of the repository, which a path you sent may name. ${describeReportError(entries.error)}`
@@ -160,7 +160,7 @@ export const getDiff = tool({
 	run: async (input, context) => {
 		const page = await reportFor(context, input.report);
 		if (!page.ok) return page;
-		const beside = await filesBesideDiff(page.value, input.files ?? []);
+		const beside = await filesBesideDiff(context.service, page.value, input.files ?? []);
 		if (!beside.ok) return beside;
 		const selected = selectFiles(
 			page.value,
@@ -288,7 +288,8 @@ export const getFile = tool({
 		const range = linesWanted(input.lines, input.side);
 		if (!range.ok) return range;
 		const { side } = range.value;
-		if (ROOT_NAMES.has(input.path)) return ok(await folderListing(page.value, side, undefined));
+		if (ROOT_NAMES.has(input.path))
+			return ok(await folderListing(context.service, page.value, side, undefined));
 		const readings = agentPathReadings(input.path);
 		if (readings.length === 0) {
 			return err(
@@ -296,18 +297,19 @@ export const getFile = tool({
 			);
 		}
 		const heading = headingOf(page.value);
-		const meant = await meantPath(page.value, side, input.path, readings);
+		const meant = await meantPath(context.service, page.value, side, input.path, readings);
 		switch (meant.kind) {
 			case 'refused':
 				return err(`${headingLine(heading)}\n${meant.text}`);
 			case 'none':
-				return err(await notFound(page.value, side, input.path, readings));
+				return err(await notFound(context.service, page.value, side, input.path, readings));
 			case 'found':
 				break;
 		}
 		const { path } = meant;
-		if (meant.entry.kind === 'folder') return ok(await folderListing(page.value, side, path));
-		const read = await readSnapshotLinesWithin(
+		if (meant.entry.kind === 'folder')
+			return ok(await folderListing(context.service, page.value, side, path));
+		const read = await context.service.snapshotLines(
 			page.value.snapshot,
 			side,
 			path,
@@ -327,7 +329,7 @@ export const getFile = tool({
 			);
 		}
 		if (read.error.kind === 'PathIsDirectory')
-			return ok(await folderListing(page.value, side, path));
+			return ok(await folderListing(context.service, page.value, side, path));
 		if (read.error.kind === 'FileTooLarge') {
 			return err(
 				`${headingLine(heading)}\n${agentPath(path)} is ${bytesInWords(read.error.size)} on ${sideInWords(side)}, larger than the ${bytesInWords(read.error.limit)} get_file reads, so none of it was read. get_diff shows its changed lines with the unchanged lines around them.`
@@ -353,12 +355,13 @@ type MeantPath =
  * send instead, when more than one is there.
  */
 export async function meantPath(
+	service: ReportService,
 	page: LoadedReport,
 	side: Side,
 	text: string,
 	readings: readonly RepoPath[]
 ): Promise<MeantPath> {
-	const entries = await snapshotEntries(page.snapshot, side, readings);
+	const entries = await service.snapshotEntries(page.snapshot, side, readings);
 	if (!entries.ok) {
 		return {
 			kind: 'refused',
@@ -440,11 +443,12 @@ const MAX_FOLDER_ENTRIES = 300;
  * anything odd, so no name can add a line to the answer.
  */
 async function folderListing(
+	service: ReportService,
 	page: LoadedReport,
 	side: Side,
 	folder: RepoPath | undefined
 ): Promise<string> {
-	const listed = await listSnapshotPaths(page.snapshot, side);
+	const listed = await service.snapshotPaths(page.snapshot, side);
 	const out = [headingLine(headingOf(page))];
 	if (!listed.ok) return [...out, describeReportError(listed.error)].join('\n');
 	const prefix = folder === undefined ? '' : `${folder}/`;
@@ -481,6 +485,7 @@ async function folderListing(
  * to send a path that may be read more than one way.
  */
 async function notFound(
+	service: ReportService,
 	page: LoadedReport,
 	side: Side,
 	text: string,
@@ -488,7 +493,7 @@ async function notFound(
 ): Promise<string> {
 	const exactly = mayReadManyWays(text) ? ` ${sendAsWritten(false)}` : '';
 	const other: Side = side === 'new' ? 'old' : 'new';
-	const there = await snapshotEntries(page.snapshot, other, readings);
+	const there = await service.snapshotEntries(page.snapshot, other, readings);
 	const onOther = there.ok
 		? readings.filter((path) => (there.value.get(path)?.kind ?? 'missing') !== 'missing')
 		: [];
@@ -500,7 +505,7 @@ async function notFound(
 		return `${quotedAgentText(text, 120)} is not on ${sideInWords(side)}, and on ${sideInWords(other)} it names more than one file, read one way and another: ${onOther.map(agentPath).join(' and ')}. ${sendAsWritten(true)}`;
 	}
 	const [primary] = readings;
-	const listed = await listSnapshotPaths(page.snapshot, side);
+	const listed = await service.snapshotPaths(page.snapshot, side);
 	const name = primary === undefined ? text : (primary.split('/').at(-1) ?? primary);
 	const similar = listed.ok
 		? listed.value

@@ -258,8 +258,15 @@ import {
 	readSnapshotFileWithin,
 	readSnapshotFileStart,
 	readSnapshotLinesWithin,
+	listSnapshotPaths,
+	snapshotEntries,
+	type FileTooLarge,
+	type LinesError,
 	type Snapshot,
-	type SnapshotLines
+	type SnapshotEntry,
+	type SnapshotLines,
+	type StoreError,
+	type TreeEntry
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
@@ -2027,6 +2034,40 @@ export class ReportService {
 		const snapshot = await this.#snapshotOf(shown.value.report, shown.value.revision);
 		if (!snapshot.ok) return snapshot;
 		return readSnapshotLinesWithin(snapshot.value, side, path, first, last, MOST_FILE_BYTES);
+	}
+
+	/**
+	 * What is at each of some paths of one side of a loaded report's snapshot,
+	 * from one `cat-file` call, without reading a file's bytes: for the MCP
+	 * tools, to find which way of reading a path an agent meant.
+	 */
+	snapshotEntries(
+		snapshot: Snapshot,
+		side: Side,
+		paths: readonly RepoPath[]
+	): Promise<Result<ReadonlyMap<RepoPath, SnapshotEntry>, StoreError>> {
+		return snapshotEntries(snapshot, side, paths);
+	}
+
+	/** Every file, symbolic link and submodule of one side of a loaded report's snapshot. */
+	snapshotPaths(snapshot: Snapshot, side: Side): Promise<Result<readonly TreeEntry[], StoreError>> {
+		return listSnapshotPaths(snapshot, side);
+	}
+
+	/**
+	 * Lines `first` to `last` of one side of a loaded report's snapshot at that
+	 * side's own path, any file of the tree, for the MCP tools; a file larger
+	 * than `maxBytes` is `FileTooLarge`, from its size alone.
+	 */
+	snapshotLines(
+		snapshot: Snapshot,
+		side: Side,
+		path: RepoPath,
+		first: LineNumber,
+		last: LineNumber,
+		maxBytes: ByteSize
+	): Promise<Result<SnapshotLines, LinesError | FileTooLarge>> {
+		return readSnapshotLinesWithin(snapshot, side, path, first, last, maxBytes);
 	}
 
 	/** Reads the one private draft, including comments anchored to earlier versions. */

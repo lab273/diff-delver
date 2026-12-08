@@ -170,6 +170,7 @@ export const upsertSections = tool({
 		const version = parseRevisionNumber(input.version);
 		if (!version.ok) return err('"version" must be a whole number, 1 or more.');
 		const beside = await filesBesideDiff(
+			context.service,
 			page.value,
 			input.sections.flatMap((s) => (s.references ?? []).map((r) => r.file))
 		);
@@ -299,6 +300,7 @@ export const assignTool = tool({
 			...(item.role === undefined ? {} : { role: item.role })
 		}));
 		const beside = await filesBesideDiff(
+			context.service,
 			page.value,
 			input.items.map((item) => item.file)
 		);
@@ -395,6 +397,7 @@ export const setReadingOrder = tool({
 		const version = parseRevisionNumber(input.version);
 		if (!version.ok) return err('"version" must be a whole number, 1 or more.');
 		const beside = await filesBesideDiff(
+			context.service,
 			page.value,
 			input.steps.map((s) => s.file)
 		);
@@ -482,6 +485,7 @@ export const addNotes = tool({
 			);
 		}
 		const beside = await filesBesideDiff(
+			context.service,
 			page.value,
 			input.notes.map((n) => n.file)
 		);

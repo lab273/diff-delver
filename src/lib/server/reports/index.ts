@@ -88,6 +88,7 @@ export type {
 	SnapshotGone
 } from './report-error.ts';
 export { describeReportError } from './report-error.ts';
+export type { LinesError, SnapshotEntry } from '../store/index.ts';
 export type { ReviewTarget } from '#lib/core/review/mark-reviewed.ts';
 export type { FileProgress, GroupProgress, Progress, Tally } from '#lib/core/review/progress.ts';
 export { reviewProgress } from '#lib/core/review/progress.ts';
