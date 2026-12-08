@@ -21,6 +21,12 @@
  * or without its quotes, which can read as different paths: `agentPathReadings`
  * gives each reading and `choosePathReading` the one path meant, or why there is
  * none, and every tool that takes a path goes through both.
+ *
+ * A file's lines are decoded by the same rule (`linesOf` in `file-text.ts`), so
+ * a line that is not UTF-8 keeps its bytes, and such a byte is written `\xHH`
+ * wherever code is shown (`escapeCharacter` in `hidden-characters.ts`). Stored
+ * quotes of code are JSON, which keeps a lone surrogate as an escape; a TEXT
+ * column of node:sqlite would not.
  */
 import { readCharacterEscape } from './hidden-characters.ts';
 import { decodePathBytes, encodePathText, ESCAPE_BASE, hasOddBytes } from './path-codec.ts';
