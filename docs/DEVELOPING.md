@@ -208,8 +208,8 @@ frame of the version on screen, and checks that frame's stamp before it
 fetches it again (`src/lib/server/reports/frame-versions.ts`). Agent prose is
 drawn so it cannot make the browser request anything
 (`src/lib/ui/viewer/agent-markdown.ts`). A regroup loads the parts again and
-keeps the reader's place and the keyboard (`place-keeping.svelte.ts`,
-`regroup-focus.ts`).
+keeps the reader's place and the keyboard (`regroup.svelte.ts`, with
+`place-keeping.svelte.ts` and `regroup-focus.ts`).
 
 A Delve's page loaded again, by a reload, such as the one it offers when the
 daemon was replaced, or by Back or Forward from another page, goes back to the

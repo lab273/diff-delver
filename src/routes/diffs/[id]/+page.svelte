@@ -15,7 +15,7 @@
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
 	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type { DiffPage, NextSourceOffer } from '#lib/api/schemas.ts';
+	import type { NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -35,13 +35,8 @@
 	import { pageClient } from '#lib/ui/client.ts';
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
-	import { GoTo, linesHome } from '#lib/ui/viewer/go-to.svelte.ts';
-	import {
-		ChangesSince,
-		defaultSince,
-		describeSinceShown,
-		problemOf
-	} from '#lib/ui/viewer/changes-since.svelte.ts';
+	import { GoTo } from '#lib/ui/viewer/go-to.svelte.ts';
+	import { ChangesSince, defaultSince, problemOf } from '#lib/ui/viewer/changes-since.svelte.ts';
 	import type { GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown } from '#lib/core/viewer/reading-order.ts';
@@ -49,6 +44,7 @@
 	import { PageMover } from '#lib/ui/viewer/page-mover.ts';
 	import { focusHandedOn, focusLost, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
+	import { describeTestsShown, Regroup } from '#lib/ui/viewer/regroup.svelte.ts';
 	import { Ticking } from '#lib/ui/viewer/ticking.svelte.ts';
 	import { PageSearch, SEARCH_INPUT } from '#lib/ui/viewer/page-search.svelte.ts';
 	import { PageRoom } from '#lib/ui/viewer/page-room.svelte.ts';
@@ -72,9 +68,8 @@
 	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
-	import { DELVE_TITLE, NOTICE_WORDS, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
+	import { AGENT_OVERVIEW, DELVE_TITLE, NOTICE_WORDS, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
-	import { focusNow, heldFocus } from '#lib/ui/viewer/regroup-focus.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
 	import { Comments } from '#lib/ui/viewer/comments.svelte.ts';
 	import { keptComments } from '#lib/ui/viewer/kept-comments.ts';
@@ -88,25 +83,13 @@
 	import { pressKey, type KeyCommands } from '#lib/ui/viewer/key-commands.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
 	import { lineInView, type PlaceLeft } from '#lib/ui/viewer/bookmark.ts';
-	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
-	import { keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
-	import {
-		NEXT_BATCH,
-		startOf,
-		Viewer,
-		type FrameRead,
-		type GroupInfo
-	} from '#lib/ui/viewer/viewer.svelte.ts';
+	import { partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
+	import { NEXT_BATCH, startOf, Viewer, type GroupInfo } from '#lib/ui/viewer/viewer.svelte.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
-	import {
-		describeSince,
-		describeSinceStart,
-		sameSinceStart,
-		sinceStartText
-	} from '#lib/core/since/since-view.ts';
+	import { describeSince, describeSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
 	import { describeUpdateAfterSince } from '#lib/core/update/update-summary.ts';
 	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
@@ -128,7 +111,7 @@
 		shown,
 		asOfReview: () => data.requestedReview !== null,
 		addressNamesVersion: () => files.address.searchParams.has('version'),
-		refreshReview: () => void refreshReview(),
+		refreshReview: () => void regroup.refreshReview(),
 		forgetReading: () => {
 			reading.forget();
 		}
@@ -203,7 +186,6 @@
 	$effect.pre(() => {
 		window.scrollTo(0, 0);
 	});
-	const AGENT_OVERVIEW = 'agent-overview';
 	/** Where in the diff the reader is, for the outline. */
 	const reading = new ReadingLine();
 	/** Fires when the page is left, ending at once what it keeps in place: a hidden tab never gets a frame. */
@@ -254,9 +236,9 @@
 	/** The view this page shows, by how it shows tests (`PageSettings.view`). */
 	const view = $derived(prefs.view);
 	/** The changes since a review this page shows, if any (`changes-since.svelte.ts`). */
-	const changesSince = new ChangesSince(
+	const changesSince: ChangesSince = new ChangesSince(
 		{
-			viewer: () => viewer,
+			viewer: (): Viewer | undefined => viewer,
 			canReview: () => data.canReview,
 			newsPutAway: () => newsPutAway,
 			remember,
@@ -284,15 +266,22 @@
 	});
 	/** The viewer made last, whose search a newer version's takes over. */
 	let lastViewer: Viewer | undefined;
-	let refreshed = $state.raw<{ initial: DiffPage; read: FrameRead }>();
-	let reviewRefresh: Promise<void> | undefined;
-	/** A regroup waits for the reviewer to finish choosing lines, or typing a comment. */
-	let waitingForComment = $state.raw<{
-		viewer: Viewer;
-		doing: 'choosing' | 'writing';
-		/** What waits: tests put apart or back, or the agent's sections. */
-		tests: boolean;
-	}>();
+	/** Reading the review again, and the regroups that follow (`regroup.svelte.ts`). */
+	const regroup: Regroup = new Regroup({
+		viewer: (): Viewer | undefined => viewer,
+		loaded: () => (data.loaded.ok ? data.loaded.value : undefined),
+		view: () => view,
+		since: changesSince,
+		settings: prefs,
+		places,
+		mover,
+		byFile: () => byFile,
+		stickyTop: () => room.stickyTop,
+		forgetReading: () => {
+			reading.forget();
+		},
+		pageLeft: pageLeft.signal
+	});
 	/**
 	 * What the page loaded of the Delve. Kept apart from `data`, which is made
 	 * anew whenever anything in it is asked for again, such as whether this
@@ -305,7 +294,7 @@
 	const viewer = $derived.by(() => {
 		if (!loadedDelve.ok) return undefined;
 		const initial = loadedDelve.value;
-		const again = refreshed?.initial === initial ? refreshed.read : undefined;
+		const again = regroup.refreshed?.initial === initial ? regroup.refreshed.read : undefined;
 		const made = untrack(
 			() =>
 				new Viewer(
@@ -372,30 +361,13 @@
 		});
 	});
 
-	async function refreshReview(force = false): Promise<void> {
-		if (reviewRefresh !== undefined && !force) return;
-		if (reviewRefresh !== undefined) await reviewRefresh;
-		reviewRefresh ??= readReview(force).finally(() => (reviewRefresh = undefined));
-		await reviewRefresh;
-	}
-
 	$effect(() => {
-		if (viewer?.assignmentsChanged) void refreshReview(true);
+		if (viewer?.assignmentsChanged) void regroup.refreshReview(true);
 	});
 
-	// Tests put apart, or back: the same version is drawn again in the other view,
-	// once no tick is under way, whose answer is for the view it was made in.
+	// Tests put apart, or back, or the changes since asked for: the same version is drawn again.
 	$effect(() => {
-		if (viewer === undefined) return;
-		if (viewer.view === view && sameSinceStart(viewer.since, changesSince.compare)) {
-			// Nothing waits any more, also when it was asked to be shown as it is again.
-			untrack(() => {
-				if (waitingForComment?.tests === true) waitingForComment = undefined;
-			});
-			return;
-		}
-		if (viewer.parts.some((part) => part.busy)) return;
-		void refreshReview(true);
+		regroup.followView();
 	});
 
 	$effect(() => {
@@ -404,289 +376,6 @@
 			places.stopRestoringOn(shown);
 		};
 	});
-
-	/** What the reviewer is doing among the lines that a regroup, drawing them again, would end. */
-	function inLines(): 'choosing' | 'writing' | undefined {
-		if (document.querySelector('[data-selecting-comment]:not([hidden] *)') !== null) {
-			return 'choosing';
-		}
-		return document.activeElement?.closest('article.part [data-writing-comment]') == null
-			? undefined
-			: 'writing';
-	}
-
-	/** What waits for the reviewer to leave the lines, in words. */
-	function waitingWords(waiting: NonNullable<typeof waitingForComment>): string {
-		if (!waiting.tests) {
-			return waiting.doing === 'choosing'
-				? 'Finish choosing lines to see the updated sections.'
-				: 'The sections were updated. They show here once you leave the comment you are writing.';
-		}
-		if (!sameSinceStart(waiting.viewer.since, changesSince.compare)) {
-			const what =
-				changesSince.compare === undefined
-					? 'the whole diff'
-					: `the changes since ${describeSinceStart(changesSince.compare)}`;
-			return waiting.doing === 'choosing'
-				? `Finish choosing lines to see ${what}.`
-				: `The page shows ${what} once you leave the comment you are writing.`;
-		}
-		const where = prefs.settings.tests === 'apart' ? 'apart' : 'with their section';
-		return waiting.doing === 'choosing'
-			? `Finish choosing lines to see tests ${where}.`
-			: `Tests are shown ${where} once you leave the comment you are writing.`;
-	}
-
-	async function readReview(force: boolean): Promise<void> {
-		const shown = viewer;
-		if (shown === undefined || !data.loaded.ok) return;
-		const initial = data.loaded.value;
-		// While the reviewer is in a comment or taking lines, tests stay as they are shown.
-		const switching = shown.view !== view || !sameSinceStart(shown.since, changesSince.compare);
-		const putOff = switching ? inLines() : undefined;
-		const asked = putOff === undefined ? changesSince.compare : shown.since;
-		const read = await shown.readRefresh(force, putOff === undefined ? view : shown.view, asked);
-		if (shown.sinceRefused !== undefined && viewer === shown) {
-			changesSince.cannot(shown, asked);
-			return;
-		}
-		if (read === undefined || viewer !== shown) return;
-		const frame = read.frame;
-		const shows = (inView: typeof view, since: SinceStart | undefined): boolean =>
-			frame.view === inView && sameSinceStart(startOf(frame.comparison), since);
-		// Asked to be shown as they are again, meanwhile.
-		if (!shows(shown.view, shown.since) && !shows(view, changesSince.compare)) return;
-		if (shown.sameLayout(frame)) {
-			waitingForComment =
-				putOff === undefined ||
-				(shown.view === view && sameSinceStart(shown.since, changesSince.compare))
-					? undefined
-					: { viewer: shown, doing: putOff, tests: true };
-			const lookFor = document.activeElement?.closest('[data-look-for]') ?? null;
-			await places.keepingPlace(() => {
-				shown.applyFrame(read);
-			});
-			// What to look for, removed while it had the keyboard: what is left of the section takes it.
-			if (lookFor?.isConnected === false && focusLost()) {
-				const anchor = lookFor.getAttribute('data-look-for') ?? '';
-				const left =
-					document.getElementById(`${anchor}-summary`) ??
-					document.getElementById(`${anchor}-heading`);
-				left?.focus({ preventScroll: true });
-			}
-			return;
-		}
-		// A same-version regroup draws every file again. It waits while the
-		// reviewer is taking lines, whose numbers would be replaced under them,
-		// and while they type a comment among the lines, whose box would be too.
-		// The old snapshot still accepts a comment on those lines.
-		const doing = inLines();
-		if (doing !== undefined) {
-			waitingForComment = { viewer: shown, doing, tests: switching };
-			return;
-		}
-		waitingForComment = undefined;
-
-		// A move under way is where the reader is going: keep that place.
-		mover.settle();
-		const active = document.activeElement;
-		const focused = partAtElement(shown, active);
-		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
-		const held = shows(shown.view, shown.since) ? undefined : heldFocus(shown, active);
-		const keeping = places.placeToKeep(shown);
-		const atTop = keeping === undefined && window.scrollY === 0;
-		const anchor = atTop || keeping !== undefined ? undefined : places.viewportPart(shown);
-		const before = keeping?.part ?? partAtElement(shown, anchor);
-		const top = keeping?.top ?? anchor?.getBoundingClientRect().top;
-		// The line the reader was in, so its new part is found by what it holds: a
-		// regroup can move a file's lines into another part of it, as a reading order does.
-		const seen =
-			anchor === undefined
-				? null
-				: lineInView(
-						anchor,
-						Math.max(
-							room.stickyTop,
-							anchor.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-						),
-						window.innerHeight
-					);
-		refreshed = { initial, read };
-		const next = viewer;
-		let anchorAt = before === undefined ? undefined : next.nearestPart(before);
-		if (before !== undefined && seen !== null) {
-			const files = next.parts.filter((p) => p.part.path === before.part.path);
-			if (files.length > 1) {
-				const home = await linesHome(next, files, seen, () => viewer === next);
-				if (viewer !== next) return;
-				if (home?.priority === 3) anchorAt = home.part.index;
-			}
-		}
-		let focusAt =
-			focused === undefined || focused === before ? anchorAt : next.nearestPart(focused);
-		// With tests shown another way, the part that has the same box, or draws the same line.
-		if (held?.kind === 'part') {
-			focusAt = next.nearestPart(held.part);
-			if (held.line !== null) {
-				const files = next.parts.filter((p) => p.part.path === held.part.part.path);
-				const home = await linesHome(next, files, held.line, () => viewer === next);
-				if (viewer !== next) return;
-				focusAt = home?.part.index ?? focusAt;
-			}
-		}
-		const destination = anchorAt === undefined ? undefined : next.parts[anchorAt];
-		let waitingForHeight = false;
-		if (before !== undefined && destination?.part.path === before.part.path) {
-			destination.open = before.open;
-			destination.showLarge = before.showLarge;
-			if (top !== undefined) {
-				// A large part's placeholder cannot hold a deep offset at all.
-				waitingForHeight = top < 0 && before.showLarge && destination.open;
-				void places.restorePlace(next, destination, top, keeping?.atTop === true);
-			}
-		}
-		if (anchorAt !== undefined) next.drawUpTo(anchorAt);
-		if (focusAt !== undefined) next.drawUpTo(focusAt);
-		await tick();
-		if (viewer !== next) return;
-		const anchorNow = anchorAt === undefined ? null : document.getElementById(`part-${anchorAt}`);
-		if (atTop) {
-			window.scrollTo(0, 0);
-		} else if (anchorNow !== null && top !== undefined && !waitingForHeight) {
-			// A neighbouring file gives focus somewhere to go when the old one is
-			// gone. Its contents cannot stand in for the old viewport offset.
-			if (destination?.part.path === before?.part.path) {
-				if (keeping?.atTop === true) {
-					// As the move that kept it there, so the bar draws in when this alone goes down past it.
-					const below = top - places.scrollPadding().top;
-					mover.follow(() => places.keptPlaceTop(anchorNow, below));
-				} else {
-					window.scrollBy(0, anchorNow.getBoundingClientRect().top - top);
-				}
-			}
-		}
-		if (focusLost() && (focused !== undefined || heading !== undefined || held !== undefined)) {
-			const headingNow = heading === undefined ? null : document.getElementById(heading);
-			const target =
-				(held === undefined
-					? focused === undefined
-						? headingNow
-						: null
-					: focusNow(shown, next, held, focusAt)) ??
-				(held?.kind === 'part' && held.control === 'tick'
-					? null
-					: focusAt === undefined
-						? null
-						: document.getElementById(`part-${focusAt}-toggle`)) ??
-				document.getElementById(DELVE_TITLE);
-			target?.focus({ preventScroll: true });
-		}
-		const compared = !sameSinceStart(next.since, shown.since);
-		if (next.view === shown.view && !compared) return;
-		// This regroup decides where the reader is: an earlier one's check, still waiting, does not.
-		onScreenChecks += 1;
-		if (compared) next.announcement = describeSinceShown(next);
-		else {
-			next.announcement = [describeTestsShown(next), prefs.notRemembered]
-				.filter((w) => w !== '')
-				.join(' ');
-			prefs.notRemembered = '';
-		}
-		// The keyboard outside the diff says nothing of where the reader is: what is on the screen does.
-		if (!byFile && (held === undefined || held.kind === 'outline')) {
-			void forgetUnlessOnScreen(next, anchorAt);
-		}
-	}
-
-	/** Counts the regroups that decide where the reader is, so a later one ends an earlier one's check. */
-	let onScreenChecks = 0;
-
-	/**
-	 * Forgets where the page has the reader, so what the reading line crosses
-	 * says it, unless that is on the screen once drawn again. With nothing kept
-	 * on the screen, as at the top of the page, a part is looked for once the
-	 * diff has settled: while it is still being laid out, a part below the
-	 * screen can look to be on it. Nothing is forgotten when the reader moves
-	 * to another file or another regroup that decides it comes meanwhile; one
-	 * that does not, as the agent's in the same view, is followed to its viewer
-	 * while it has the reader in the same file.
-	 */
-	async function forgetUnlessOnScreen(shown: Viewer, kept: PartIndex | undefined): Promise<void> {
-		const check = onScreenChecks;
-		let current = shown;
-		const here = shown.here();
-		if (here?.kind === 'part' && kept === undefined) {
-			const path = shown.parts[here.at]?.part.path;
-			let at = here.at;
-			const diff = document.querySelector('main.content') ?? document.body;
-			const until = await keepInPlace({
-				keeping: () => {
-					if (onScreenChecks !== check || viewer === undefined) return false;
-					if (viewer !== current) {
-						const moved = viewer.here();
-						if (moved?.kind !== 'part' || viewer.parts[moved.at]?.part.path !== path) {
-							return false;
-						}
-						current = viewer;
-						at = moved.at;
-					}
-					const now = current.here();
-					return now?.kind === 'part' && now.at === at;
-				},
-				place: () => false,
-				waiting: () =>
-					diff.querySelector('[aria-busy="true"]') !== null ||
-					current.parts.some(
-						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-					),
-				onResize: (resized) => {
-					const observer = new ResizeObserver(resized);
-					observer.observe(diff);
-					return () => {
-						observer.disconnect();
-					};
-				},
-				// Nothing the reader does ends the wait, as Escape closing the menu would: their
-				// own scroll is the reading line's to hear, and a move to another file stops it.
-				input: new EventTarget(),
-				nextFrame,
-				signal: pageLeft.signal
-			});
-			if (until === 'stopped') return;
-		}
-		if (!hereOnScreen(current, kept)) reading.forget();
-	}
-
-	/**
-	 * Whether what the page has the reader on, a part or a summary, is on the
-	 * screen. A part is, while a part is kept on the screen (`kept`), only when
-	 * it is that one: a file whose lines a regroup splits has another part there,
-	 * and the rest of the page is still being laid out.
-	 */
-	function hereOnScreen(shown: Viewer, kept: PartIndex | undefined): boolean {
-		const here = shown.here();
-		if (here === undefined) return false;
-		if (here.kind === 'part' && kept !== undefined) return here.at === kept;
-		const id =
-			here.kind === 'part'
-				? `part-${String(here.at)}`
-				: here.kind === 'overview'
-					? AGENT_OVERVIEW
-					: (shown.groups[here.group]?.anchor ?? '');
-		const element = document.getElementById(id);
-		return element !== null && places.onScreen(element);
-	}
-
-	/** How the page shows tests, in words, said once it does. */
-	function describeTestsShown(shown: Viewer): string {
-		if (shown.groups.some((g) => g.key.kind === 'tests')) {
-			return 'Tests are shown apart, after the sections they are in.';
-		}
-		if (shown.view === 'tests-separate') return 'Tests come last.';
-		return shown.sorted
-			? 'Tests are shown with their section.'
-			: 'Tests are in path order, with the other files.';
-	}
 
 	// What the comparison since the last review says, for the line under the bar, once the browser is idle.
 	$effect(() => changesSince.watchSaid());
@@ -967,7 +656,7 @@
 		goToSummary,
 		nextUnread,
 		focusAndShow,
-		refreshReview,
+		refreshReview: (force) => regroup.refreshReview(force),
 		checkForChanges: () => changes.checkForChanges()
 	});
 
@@ -1910,7 +1599,7 @@
 				onlisted={toLines.goToListed}
 				onthread={toLines.goToThread}
 				onlines={toLines.goToListedLines}
-				onfinished={() => void refreshReview(true)}
+				onfinished={() => void regroup.refreshReview(true)}
 				showNewer={changes.showNewer}
 				bind:control={draftsControl}
 				bind:height={room.overallHeight}
@@ -1919,9 +1608,9 @@
 		</div>
 	</div>
 	<div aria-live="polite">
-		{#if waitingForComment?.viewer === viewer}
+		{#if regroup.waiting?.viewer === viewer}
 			<div class="said card" style:bottom="{room.dockFoot + 8}px">
-				{waitingWords(waitingForComment)}
+				{regroup.waitingWords(regroup.waiting)}
 			</div>
 		{:else if places.bookmarkMessage !== ''}
 			<div class="said card" style:bottom="{room.dockFoot + 8}px">
