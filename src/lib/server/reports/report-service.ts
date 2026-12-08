@@ -284,15 +284,13 @@ import {
 	machineGitHubAccess,
 	pullRequestFingerprint,
 	readPullRequest,
-	removeHalfKeptFetches,
 	snapshotPullRequest,
 	findReview,
 	postReview,
 	problemOf,
 	type GitHubReviewFound,
 	type ReviewPostProblem,
-	type GitHubAccess,
-	type KeptFetch
+	type GitHubAccess
 } from '../sources/github/index.ts';
 import { writePullRequestText } from '../db/tables/pull-requests.ts';
 import {
@@ -318,7 +316,6 @@ import type { UpdateSummary } from '#lib/core/update/update-summary.ts';
 import type { StoreId } from '#lib/core/store-id.tiny.ts';
 import { timeBetween } from '#lib/core/timestamp.tiny.ts';
 import { fileCountOf, type FileCount } from '#lib/core/file-count.tiny.ts';
-import { snapshotCountOf } from '#lib/core/snapshot-count.tiny.ts';
 import { NO_UNITS } from '#lib/core/unit-count.tiny.ts';
 import { Database, type DatabaseError, type Queries } from '../db/index.ts';
 import { assignmentRowsFor } from '../db/tables/assignments.ts';
@@ -351,7 +348,6 @@ import {
 	setRevisionBinary,
 	setRevisionProgress,
 	snapshotInUse,
-	snapshotsInUse,
 	snapshotsOfReport,
 	versionTimesOf
 } from '../db/tables/revisions.ts';
@@ -360,11 +356,6 @@ import { writesElsewhere } from '../db/data-version.ts';
 import { SortingWrites } from './sorting-writes.ts';
 import { FrameVersions } from './frame-versions.ts';
 import { checkedRevision, isToCheck, revisionsToCheck } from '../db/tables/revisions-to-check.ts';
-import {
-	forgetSnapshot,
-	noticeSnapshot,
-	sightingsIn
-} from '../db/tables/unreferenced-snapshots.ts';
 import {
 	checkRemote,
 	commitsSince,
@@ -393,20 +384,12 @@ import {
 } from '../sources/git/index.ts';
 import {
 	checkStoreUsable,
-	collectGarbage,
-	deleteSnapshot,
-	describeStoreError,
 	generatedPaths,
-	GRACE_PERIOD,
-	listSnapshots,
 	snapshotEntry,
 	snapshotLineCountWithin,
 	snapshotLinesReach,
-	listStores,
 	openSnapshotRef,
 	openStore,
-	storesPackedSince,
-	removeStaleFolders,
 	readBlobSizes,
 	readBlobStart,
 	readSnapshotDiff,
@@ -425,6 +408,7 @@ import {
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
+import { Housekeeping } from './housekeeping.ts';
 import { Searches } from './searches.ts';
 import {
 	ordersForFile,
@@ -501,12 +485,6 @@ import type {
 	JustFinished
 } from './service-types.ts';
 
-/**
- * How long after the grace period a store a Delve was deleted from is
- * collected again, so that what it kept is old enough by then.
- */
-const COLLECT_FREED_MARGIN_MS = 60_000;
-
 /** How many comparisons are kept, the most recently used. */
 const KEPT_COMPARISONS = 4;
 
@@ -578,22 +556,10 @@ interface Remembered {
 	readonly prepared: Prepared | undefined;
 }
 
-/** What a delete says when its rows went but its snapshots could not be removed yet. */
-function notFreed(error: StoreError): ReviewerMessage {
-	return reviewerMessage(
-		`The Delve was deleted, but the space its saved changes use could not be freed yet; diff delver frees it by itself later. What went wrong: ${describeStoreError(error)}`
-	);
-}
-
 /** A diff's binary files with their sizes, read from the store in one call. */
 async function binaryOf(snapshot: Snapshot, diff: Diff): Promise<Result<BinaryFiles, ReportError>> {
 	const sizes = await readBlobSizes(snapshot, binaryBlobsOf(diff));
 	return sizes.ok ? ok(binaryFilesOf(diff, sizes.value)) : sizes;
-}
-
-/** How `#held` names a snapshot. */
-function heldKey(store: StoreId, snapshot: SnapshotId): string {
-	return `${store}/${snapshot}`;
 }
 
 /** What a look at a report's source before any snapshot found: its fingerprint, or that nothing is left. */
@@ -1073,19 +1039,6 @@ export class ReportService {
 	readonly #repository: RepositoryOptions;
 	readonly #diffs = new Map<string, Promise<Result<Diff, ReportError>>>();
 	readonly #checks = new Map<ReportId, Remembered>();
-	/**
-	 * Snapshots taken and not yet referred to by a revision or deleted, as
-	 * `store/snapshot`: the one a check keeps for the next update, and any an
-	 * open, a check or an update is using. Tidying never removes them.
-	 */
-	readonly #held = new Set<string>();
-	/** Stores snapshots were discarded from since they were last collected. */
-	readonly #discarded = new Set<StoreId>();
-	/**
-	 * Stores a Delve was deleted from, with when, by the service's clock, to
-	 * collect them again (`collectFreedStores`).
-	 */
-	readonly #collectAfter = new Map<StoreId, number>();
 	/** Checks under way, by report and revision, so callers at the same time share one. */
 	readonly #checking = new Map<string, Promise<Result<SourceCheck, ReportError>>>();
 	readonly #log: (line: string) => void;
@@ -1120,6 +1073,8 @@ export class ReportService {
 	readonly #search: Searches;
 	/** Colouring code by language, with the colours kept and the worker that makes them. */
 	readonly #colours: Colours;
+	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
+	readonly #housekeeping: Housekeeping;
 
 	private constructor(db: Database, options: ReportServiceOptions) {
 		this.#db = db;
@@ -1138,6 +1093,7 @@ export class ReportService {
 		this.#context = {
 			db,
 			clock: options.clock,
+			dataDirectory: options.dataDirectory,
 			github: this.#github,
 			log: this.#log,
 			snapshotOf: (report, revision) => this.#snapshotOf(report, revision),
@@ -1156,6 +1112,9 @@ export class ReportService {
 			compare: (id, version, start) => this.#compare(id, version, start),
 			earlierBlob: (id, version, start, compared, file, read) =>
 				this.#earlierBlob(id, version, start, compared, file, read)
+		});
+		this.#housekeeping = new Housekeeping(this.#context, this.#disk, (store, snapshot) => {
+			this.#diffs.delete(`${store}/${snapshot}`);
 		});
 	}
 
@@ -4511,14 +4470,7 @@ export class ReportService {
 			const store = await openStore(this.#dataDirectory, storeId);
 			if (store.ok) await forgetPullRequestFetches(store.value, (kept) => kept.key === key);
 		}
-		const removedSnapshots = await this.#removeSnapshots(removed.value);
-		// What the other Delves of its stores share with it is theirs alone now.
-		for (const store of stores) this.#disk.storeChanged(store);
-		// The collection just made kept what was written within the grace
-		// period, so its stores are collected again once that has passed.
-		const freedBy = this.#clock.now() + GRACE_PERIOD + COLLECT_FREED_MARGIN_MS;
-		for (const store of stores) this.#collectAfter.set(store, freedBy);
-		return ok(removedSnapshots);
+		return ok(await this.#housekeeping.freeDeleted(removed.value, stores));
 	}
 
 	/**
@@ -4574,60 +4526,9 @@ export class ReportService {
 		return this.#update(id, repo.value);
 	}
 
-	/**
-	 * Removes snapshots no revision refers to that have gone unreferenced for
-	 * longer than the store's grace period, such as one a crash left between
-	 * taking a snapshot and recording its revision, then collects the store.
-	 * Never one this service holds (`#held`): the snapshot a check keeps for the
-	 * next update, or one an open, a check or an update is using. The daemon
-	 * calls this now and then; it returns what it removed.
-	 */
-	async removeUnusedSnapshots(): Promise<Result<readonly StoredSnapshot[], ReportError>> {
-		const stores = await listStores(this.#dataDirectory);
-		if (!stores.ok) return stores;
-		const removed: StoredSnapshot[] = [];
-		for (const store of stores.value) {
-			const listed = await listSnapshots(store);
-			if (!listed.ok) return listed;
-			const now = this.#clock.now();
-			const due = this.#db.write((q) =>
-				andThen(snapshotsInUse(q), (inUse): Result<readonly SnapshotId[], ReportError> => {
-					const used = new Set(inUse.filter((s) => s.store === store.id).map((s) => s.snapshot));
-					for (const id of listed.value.map((s) => s.id)) {
-						if (this.#held.has(heldKey(store.id, id))) used.add(id);
-					}
-					const present = new Set(listed.value.map((s) => s.id));
-					for (const id of present) if (!used.has(id)) noticeSnapshot(q, store.id, id, now);
-					return andThen(sightingsIn(q, store.id), (sightings) => {
-						const old: SnapshotId[] = [];
-						for (const sighting of sightings) {
-							if (!present.has(sighting.snapshot) || used.has(sighting.snapshot)) {
-								forgetSnapshot(q, store.id, sighting.snapshot);
-							} else if (timeBetween(sighting.firstSeenAt, now) > GRACE_PERIOD) {
-								old.push(sighting.snapshot);
-							}
-						}
-						return ok(old);
-					});
-				})
-			);
-			if (!due.ok) return due;
-			for (const snapshot of due.value) {
-				const deleted = await deleteSnapshot(store, snapshot);
-				if (!deleted.ok && deleted.error.kind !== 'SnapshotNotFound') return deleted;
-				const forgotten = this.#db.write((q) => {
-					forgetSnapshot(q, store.id, snapshot);
-					return ok(undefined);
-				});
-				if (!forgotten.ok) return forgotten;
-				removed.push({ store: store.id, snapshot });
-			}
-			if (due.value.length > 0) {
-				const collected = await this.#collect(store);
-				if (!collected.ok) return collected;
-			}
-		}
-		return ok(removed);
+	/** Removes snapshots nothing has referred to for the grace period, then collects their stores. */
+	removeUnusedSnapshots(): Promise<Result<readonly StoredSnapshot[], ReportError>> {
+		return this.#housekeeping.removeUnusedSnapshots();
 	}
 
 	/**
@@ -4690,133 +4591,22 @@ export class ReportService {
 		return this.#disk.measure(stop);
 	}
 
-	/**
-	 * Tidies the stores now and then (DESIGN 9.1): removes the snapshots nothing
-	 * refers to (`removeUnusedSnapshots`), and collects every store this service
-	 * discarded a snapshot from since the last tidy, such as one a check for
-	 * changes took and did not need, so their objects do not pile up until the
-	 * daemon next starts. The daemon calls it from time to time; it returns the
-	 * stores it collected.
-	 */
-	async tidyStores(): Promise<Result<readonly StoreId[], ReportError>> {
-		const removed = await this.removeUnusedSnapshots();
-		if (!removed.ok) return removed;
-		const collected = new Set(removed.value.map((r) => r.store));
-		// Downloads kept for a pull request that has no Delve, such as one whose
-		// opening failed after its fetch, and those a stopped move left half kept,
-		// once a fetch under way cannot be adding one.
-		const stores = await listStores(this.#dataDirectory);
-		if (!stores.ok) return stores;
-		const before = Date.now() - GRACE_PERIOD;
-		for (const store of stores.value) {
-			const live = new Set(this.#pullRequestsIn(store.id).map(fetchKey));
-			const stray = (kept: KeptFetch): boolean => !live.has(kept.key) && kept.writtenAt < before;
-			// A download under way that a stopped daemon left, in a folder of its own.
-			await removeStaleFolders(store.dir, 'diff-delver-incoming-');
-			// The half kept first, while their `.keep` files still name their packs.
-			await removeHalfKeptFetches(store, before);
-			if ((await forgetPullRequestFetches(store, stray)) > 0) this.#discarded.add(store.id);
-		}
-		// Taken now: a snapshot discarded while this runs is collected next time.
-		const due = [...this.#discarded].filter((id) => !collected.has(id));
-		this.#discarded.clear();
-		for (const [i, id] of due.entries()) {
-			const store = await openStore(this.#dataDirectory, id);
-			const done = store.ok
-				? await this.#collect(store.value)
-				: store.error.kind === 'StoreNotFound'
-					? ok(undefined)
-					: store;
-			if (!done.ok) {
-				for (const left of due.slice(i)) this.#discarded.add(left);
-				return done;
-			}
-			if (store.ok) collected.add(id);
-		}
-		return ok([...collected]);
+	/** Tidies the stores now and then (DESIGN 9.1); see `Housekeeping.tidyStores`. */
+	tidyStores(): Promise<Result<readonly StoreId[], ReportError>> {
+		return this.#housekeeping.tidyStores();
 	}
 
-	/**
-	 * Collects the stores Delves were deleted from once the store's grace
-	 * period has passed since, by the service's clock, so that the objects the
-	 * collection at deleting kept, as git keeps anything younger than that,
-	 * are freed then, and "frees it within about an hour" is true. The daemon calls
-	 * it from its repeating check; it returns the stores it collected. A store
-	 * that could not be collected is tried again next time.
-	 */
-	async collectFreedStores(): Promise<Result<readonly StoreId[], ReportError>> {
-		const now = this.#clock.now();
-		const due = [...this.#collectAfter].filter(([, at]) => at <= now).map(([id]) => id);
-		const collected: StoreId[] = [];
-		for (const id of due) {
-			this.#collectAfter.delete(id);
-			const store = await openStore(this.#dataDirectory, id);
-			if (!store.ok && store.error.kind === 'StoreNotFound') continue;
-			const done = store.ok ? await this.#collect(store.value) : store;
-			if (!done.ok) {
-				// Tried again once the grace period has passed, not every few seconds.
-				this.#collectAfter.set(id, now + GRACE_PERIOD);
-				return done;
-			}
-			collected.push(id);
-		}
-		return ok(collected);
+	/** Collects the stores Delves were deleted from once their grace period has passed. */
+	collectFreedStores(): Promise<Result<readonly StoreId[], ReportError>> {
+		return this.#housekeeping.collectFreedStores();
 	}
 
-	/**
-	 * Queues for `collectFreedStores` every store a collection may have left
-	 * something young in, so a Delve deleted just before the daemon last
-	 * stopped is still freed within about an hour: those whose newest pack
-	 * was written within the grace period, by the files' own times, each
-	 * collected once that has passed. The daemon calls it once it is serving.
-	 */
-	async queueRecentlyPackedStores(): Promise<readonly StoreId[]> {
-		const realNow = Date.now();
-		const recent = await storesPackedSince(this.#dataDirectory, realNow - GRACE_PERIOD);
-		const now = this.#clock.now();
-		for (const [store, writtenAt] of recent) {
-			const after = now + (writtenAt + GRACE_PERIOD - realNow) + COLLECT_FREED_MARGIN_MS;
-			this.#collectAfter.set(store, Math.max(this.#collectAfter.get(store) ?? 0, after));
-		}
-		return [...recent.keys()];
+	/** Queues for `collectFreedStores` every store whose newest pack is younger than the grace period. */
+	queueRecentlyPackedStores(): Promise<readonly StoreId[]> {
+		return this.#housekeeping.queueRecentlyPackedStores();
 	}
 
 	// --- Inside -------------------------------------------------------------------
-
-	/**
-	 * Collects the store (`collectGarbage`), which changes its size on disk, so
-	 * its figures are measured again.
-	 */
-	async #collect(store: Store): Promise<Result<void, StoreError>> {
-		const collected = await collectGarbage(store);
-		this.#disk.storeChanged(store.id);
-		return collected;
-	}
-
-	/**
-	 * The pull requests of the Delves whose snapshots are in `store`, whose
-	 * downloads it keeps. One that cannot be read is left out, so its
-	 * downloads may be forgotten, which costs only a longer download.
-	 */
-	#pullRequestsIn(store: StoreId): readonly PullRequestRef[] {
-		const found = this.#db.read((q) =>
-			ok(
-				everyReport(q).flatMap((row) =>
-					row.ok && row.value.store === store && row.value.source.kind === 'github'
-						? [row.value.source.pullRequest]
-						: []
-				)
-			)
-		);
-		return found.ok ? found.value : [];
-	}
-
-	/** Deletes a snapshot no revision will use, noting its store for the next tidy. */
-	async #discard(store: Snapshot['store'], id: SnapshotId): Promise<void> {
-		this.#discarded.add(store.id);
-		await deleteSnapshot(store, id);
-		this.#held.delete(heldKey(store.id, id));
-	}
 
 	/**
 	 * Takes a snapshot of a source, held from tidying until a revision refers to
@@ -4842,9 +4632,9 @@ export class ReportService {
 			take = (id) => snapshotGitSource(this.#dataDirectory, repo, spec, id);
 		}
 		const id = this.#ids.snapshotId();
-		this.#held.add(heldKey(into, id));
+		this.#housekeeping.hold(into, id);
 		const taken = await take(id);
-		if (!taken.ok) this.#held.delete(heldKey(into, id));
+		if (!taken.ok) this.#housekeeping.release(into, id);
 		return taken;
 	}
 
@@ -5037,7 +4827,7 @@ export class ReportService {
 		if (!taken.ok) return taken;
 		const { snapshot } = taken.value;
 		const discard = async <T>(result: Result<T, ReportError>): Promise<Result<T, ReportError>> => {
-			await this.#discard(snapshot.store, snapshot.id);
+			await this.#housekeeping.discard(snapshot.store, snapshot.id);
 			return result;
 		};
 		const diff = await this.#diffOf(snapshot);
@@ -5123,7 +4913,7 @@ export class ReportService {
 			return discard(await this.#resume(found.value, repo));
 		}
 		// Its revision refers to it now.
-		this.#held.delete(heldKey(snapshot.store.id, snapshot.id));
+		this.#housekeeping.release(snapshot.store.id, snapshot.id);
 		return ok({
 			kind: 'created',
 			report: summaryOf(report, revision),
@@ -5204,7 +4994,10 @@ export class ReportService {
 				const { prepared } = probe.value;
 				const files = await this.#filesChanged(found, prepared);
 				if (!files.ok) {
-					await this.#discard(prepared.taken.snapshot.store, prepared.taken.snapshot.id);
+					await this.#housekeeping.discard(
+						prepared.taken.snapshot.store,
+						prepared.taken.snapshot.id
+					);
 					return files;
 				}
 				const pullRequest: PullRequestChange | undefined =
@@ -5244,7 +5037,7 @@ export class ReportService {
 		if (!taken.ok) return taken;
 		const { snapshot } = taken.value;
 		const discard = async <T>(result: Result<T, ReportError>): Promise<Result<T, ReportError>> => {
-			await this.#discard(snapshot.store, snapshot.id);
+			await this.#housekeeping.discard(snapshot.store, snapshot.id);
 			return result;
 		};
 		if (snapshot.base === revision.baseTree && snapshot.head === revision.headTree) {
@@ -5347,7 +5140,7 @@ export class ReportService {
 		const earlier = this.#checks.get(id)?.prepared;
 		this.#checks.set(id, entry);
 		if (earlier !== undefined && earlier.taken.snapshot.id !== entry.prepared?.taken.snapshot.id) {
-			await this.#discard(earlier.taken.snapshot.store, earlier.taken.snapshot.id);
+			await this.#housekeeping.discard(earlier.taken.snapshot.store, earlier.taken.snapshot.id);
 		}
 	}
 
@@ -5356,7 +5149,7 @@ export class ReportService {
 		const prepared = this.#checks.get(id)?.prepared;
 		this.#checks.delete(id);
 		if (prepared !== undefined) {
-			await this.#discard(prepared.taken.snapshot.store, prepared.taken.snapshot.id);
+			await this.#housekeeping.discard(prepared.taken.snapshot.store, prepared.taken.snapshot.id);
 		}
 	}
 
@@ -5404,7 +5197,7 @@ export class ReportService {
 					: undefined;
 			const written = await this.#writeUpdate(found.value, prepared, run);
 			if (!written.ok || written.value === 'stale') {
-				await this.#discard(snapshot.store, snapshot.id);
+				await this.#housekeeping.discard(snapshot.store, snapshot.id);
 				if (!written.ok) return written;
 				if (attempt + 1 >= RETRIES) return err({ kind: 'RevisionChangedWhileSaving', report: id });
 				continue;
@@ -5417,7 +5210,7 @@ export class ReportService {
 				bases: prepared.bases
 			});
 			// Its revision refers to it now.
-			this.#held.delete(heldKey(snapshot.store.id, snapshot.id));
+			this.#housekeeping.release(snapshot.store.id, snapshot.id);
 			await this.#remember(id, {
 				revision: made.revision.id,
 				fingerprint: prepared.taken.identity,
@@ -5849,37 +5642,6 @@ export class ReportService {
 			this.#diffs.delete(oldest.value);
 		}
 		return reading;
-	}
-
-	async #removeSnapshots(snapshots: readonly StoredSnapshot[]): Promise<Deleted> {
-		const byStore = new Map<StoreId, SnapshotId[]>();
-		for (const s of snapshots) byStore.set(s.store, [...(byStore.get(s.store) ?? []), s.snapshot]);
-		let count = 0;
-		for (const [storeId, ids] of byStore) {
-			const store = await openStore(this.#dataDirectory, storeId);
-			// A store that is gone holds nothing to remove.
-			if (!store.ok && store.error.kind === 'StoreNotFound') continue;
-			if (!store.ok)
-				return { snapshots: snapshotCountOf(count), storeProblem: notFreed(store.error) };
-			for (const id of ids) {
-				this.#diffs.delete(`${storeId}/${id}`);
-				const deleted = await deleteSnapshot(store.value, id);
-				if (!deleted.ok && deleted.error.kind !== 'SnapshotNotFound') {
-					return {
-						snapshots: snapshotCountOf(count),
-						storeProblem: notFreed(deleted.error)
-					};
-				}
-				count += 1;
-			}
-			const collected = await this.#collect(store.value);
-			if (!collected.ok)
-				return {
-					snapshots: snapshotCountOf(count),
-					storeProblem: notFreed(collected.error)
-				};
-		}
-		return { snapshots: snapshotCountOf(count), storeProblem: undefined };
 	}
 }
 

@@ -1,11 +1,13 @@
 /**
  * What the report service shares with the collaborators it is made of
- * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts` and
- * `colours.ts`): its database, clock and log, how GitHub is reached, its reads
- * of a revision's snapshot and of a snapshot's diff, whose cache it keeps, and
- * its frames' and sorting's stamps. Each field is here because one of them
+ * (`pull-request-checks.ts`, `agent-requests.ts`, `searches.ts`,
+ * `colours.ts` and `housekeeping.ts`): its database, data folder, clock and
+ * log, how GitHub is reached, its reads of a revision's snapshot and of a
+ * snapshot's diff, whose cache it keeps, and its frames' and sorting's
+ * stamps. Each field is here because one of them
  * reads it.
  */
+import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
 import type { Report, Revision } from '#lib/core/reports/report.ts';
@@ -20,6 +22,8 @@ import type { ReportError } from './report-error.ts';
 export interface ServiceContext {
 	readonly db: Database;
 	readonly clock: Clock;
+	/** The data folder, which holds the stores. */
+	readonly dataDirectory: AbsolutePath;
 	/** How GitHub is reached. */
 	readonly github: GitHubAccess;
 	/** The daemon's log, for details only a bug report needs. */
