@@ -1,7 +1,8 @@
 /**
  * Moving the keyboard among a part's line numbers with the arrow keys
  * (`PartLines.svelte`): by the rows of the layout shown, unified or side by
- * side, each number one stop, with the chunk a destination is in, so the page
+ * side, each number a step of the arrow keys and all of a file's numbers
+ * one stop for Tab, with the chunk a destination is in, so the page
  * can draw it first when it is not drawn yet.
  */
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';

@@ -89,7 +89,7 @@ github:` does when it fetches diff delver.
 | `src/lib/core/daemon/`, `src/lib/core/cli/` | The daemon's and the command's rules, pure: which requests the daemon serves on the machine (`request-gate.ts`, with the entry codes it gives out, `entry-codes.ts`) and on the tailnet (`tailnet-gate.ts`), and which port it tries first (`stable-port.ts`); the command line, its errors and its help (`core/cli/command-line.ts`), and what the command says of a daemon of another version (`replaced-daemon.ts`) and of upgrading (`upgrade.ts`). |
 | `src/lib/core/tailscale/` | Serving on the tailnet, pure: what Tailscale says, read into facts and problems, each with the one thing to do (`tailscale.ts`); the tailnet's state and its words (`tailnet-state.ts`); and a page's address there (`page-on-tailnet.ts`). |
 | `src/lib/core/agent-setup/`, `core/daemon/agent-activity.ts` | Having an agent sort a Delve, pure: the command that gives an agent this copy of diff delver (`agent-server.ts`), the sentence a person pastes to it (`sort-request.ts`), what `diff-delver setup` writes and says (`codex-config.ts`, `skill-file.ts`, `setup-words.ts`), and what a daemon remembers of agents, with which Delves one listens to (`core/daemon/agent-activity.ts`). |
-| `src/lib/ui/` | What the pages share: the typed client for pages (`client.ts`), the header, notices, dialogs, menus and the watches the layout hands down as context. `viewer/` is a Delve's page, drawn by `src/routes/diffs/[id]/+page.svelte`: start from `viewer/viewer.svelte.ts`, what the page holds while a person reads; each module's header says what it does and which spec checks it in the browser. |
+| `src/lib/ui/` | What the pages share: the typed client for pages (`client.ts`), the header, notices, dialogs, menus and the watches the layout hands down as context. `viewer/` is a Delve's page, drawn by `src/routes/diffs/[id]/+page.svelte`: start from `viewer/viewer.svelte.ts`, what the page holds while a person reads; each module's header says what it does, and the specs in `tests/support/` are named for what they check in the browser. |
 | `src/**/*.test.ts` outside core, and `scripts/**/*.test.ts` | The `integration` Vitest project, with `src/lib/scale.test.ts`, which measures the pure diff model at full size, and `src/lib/work-growth.test.ts`, which counts its work at two sizes so a quadratic slowdown fails on any machine. |
 | `tests/journeys/` | One Playwright file per journey, `j<N>-<name>.journey.ts`, with the journey's name as its `describe` and one test, written with the journey helper's steps. They run in Chromium against one production build, each with a daemon of its own (`tests/support/journey-world.ts`). `playwright.config.ts` fixes what could vary: viewport, locale, timezone, colour scheme, motion, and the browser's text rendering and fonts. `screenshots/` holds every step's committed images, `<journey>.<step number>.<step name>.<light or dark>.png`; never edit them by hand. |
 | `tests/speed/` | The viewer's speed on a large diff and on one very large change, in the journey browser (`viewer.speed.ts`), timed in the page and recorded as Playwright annotations, which `pnpm verify` warns about when over their guidance. |
@@ -172,8 +172,9 @@ reads and ticks; or a review cookie, named by the data folder's id and holding
 its token (`browser-access.ts`), so it outlasts a daemon, which also writes the
 person's drafts and deletes Delves. Only the command and windows the daemon
 opens itself give a review cookie (`openForReview` in `daemon.ts`, and
-`api/review-window` for a page that asks). MCP has a bearer token of its own
-and never reads or writes drafts. A page asks again whether its browser may
+`api/review-window` for a page that asks). On the tailnet every browser may
+write the drafts, with no cookie (`review-session.ts`). MCP has a bearer token
+of its own and never reads or writes drafts. A page asks again whether its browser may
 write each time the person comes back to it (`app:review-access`, the
 layout's load).
 

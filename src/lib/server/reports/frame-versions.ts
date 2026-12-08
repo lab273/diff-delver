@@ -7,7 +7,9 @@
  * stamp, to be safe. Ticks of a slice or a group compare the frame's sorting
  * stamp inside their write transaction; reading a part and searching use a
  * separate stamp of which lines the sections hold, checked in the same read
- * transaction as the rows they read.
+ * transaction as the rows they read. Editing a section's summary changes the
+ * frame's stamp but not that one, so a page keeps the parts it has loaded; a
+ * change of which lines the sections hold loads them again.
  */
 import { randomUUID } from 'node:crypto';
 import type { RevisionId } from '#lib/core/revision-id.tiny.ts';

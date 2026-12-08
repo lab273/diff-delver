@@ -13,7 +13,9 @@ import type { RequestHandler } from './$types';
  * or a version, the old side is the file's earlier code; since a finished
  * review, only for a browser that may read reviews. With `apart` too, the
  * path is a file's in the changes since, as one they show apart, and both
- * sides are its code in them.
+ * sides are its code in them. With `exact`, as the file reader asks, the
+ * path is read as it is on each side asked for, whether or not the diff
+ * changed it.
  */
 export const GET: RequestHandler = async ({ locals, params, request, url }) => {
 	const id = diffId(params.id);

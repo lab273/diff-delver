@@ -2,7 +2,8 @@
  * Posting a finished review to its pull request as one GitHub review
  * (DESIGN 8.6), and finding one posted before: the two calls of GitHub's
  * reviews API diff delver makes, each only when the reviewer finishes a
- * review to post. The token goes only into the request's header.
+ * review to post. The token goes only into the request's header, and a
+ * POST is never redirected (`redirect: 'error'` in `github-api.ts`).
  *
  * What can go wrong is said as a `ReviewPostProblem`, each with its message,
  * which always says that nothing was finished and the draft is as it was.
