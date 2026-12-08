@@ -3,7 +3,11 @@
  * files and 200,000 changed lines, opened in the journey browser against a
  * daemon of the test's own. Time to first readable content, time to move to
  * the next file and time to tick one are recorded against their guidance,
- * which `pnpm verify` reports when exceeded; time never fails the test.
+ * which `pnpm verify` reports when exceeded; time never fails the test. So
+ * are ticking and unticking the whole group, with the part requests that
+ * sends bounded, showing every file, putting tests apart and back, moving to
+ * a match, the same side by side, and showing, ticking and searching one
+ * change of 80,000 rows (the `long-file` repository).
  *
  * Not a journey: it reads the clock and the page directly and takes no
  * screenshots. Moving and ticking are timed inside the page, from the key to
