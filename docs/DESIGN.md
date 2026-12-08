@@ -123,7 +123,7 @@ enough to check a change against. When two pull apart, the earlier one wins.
 | Stack | SvelteKit (Svelte 5, TypeScript, `adapter-node`), as one package. |
 | Distribution | Not published to npm. It is run from a built package attached to a GitHub release, or from a local clone. A release is made only by a workflow a person starts by hand, which runs every test before it packages anything. |
 | Upgrades | Nothing upgrades by itself. A release asks GitHub at most once a day whether a newer release exists, anonymously and only while a setting allows it, and the pages and the command then say so with the one command that upgrades, `diff-delver upgrade`, which replaces the copy npx keeps with the newest release. |
-| Sources in v1 | Local git, Jujutsu (jj), GitHub pull requests. |
+| Sources in v1 | Local git and GitHub pull requests. A repository used with jj is read as the git repository it keeps. |
 | Agent access | An MCP server plus an Agent Skill. Works with subscription models because the agent calls in; the server never calls an LLM. |
 | Agent loop | Live queue: reviewer requests wait for an attached agent. If none is attached, the request can be copied to the clipboard. |
 | Breakdown editing | Read-only in the UI. Reviewer-requested regrouping is out of scope for now. |
@@ -156,7 +156,7 @@ enough to check a change against. When two pull apart, the earlier one wins.
                                 ├─ /api, SSE   UI data and live updates
                                 ├─ web UI      SvelteKit pages
                                 ├─ core        snapshots, lines, coverage, review
-                                ├─ sources     git │ jj │ github
+                                ├─ sources     git │ github
                                 └─ store       SQLite
                                        │
                                        ▼
@@ -170,11 +170,11 @@ instances of diff delver can run side by side, each with its own (3.3).
 Commands:
 
 - `diff-delver` with no arguments opens the browser on the most likely diff: the
-  uncommitted changes if there are any, otherwise the current branch or jj change
+  uncommitted changes if there are any, otherwise the current branch
   compared with the main branch. If more than one is plausible, the browser shows
   a short choice instead of the command line asking questions.
-- `diff-delver open <source>` opens a specific source: a range, a jj revset or a
-  pull request URL.
+- `diff-delver open <source>` opens a specific source: a range or a pull request
+  URL.
 - `diff-delver choose` opens a page for the repository it is run in, to choose
   commits or a whole branch to review (3.1). The start page links to it too, and
   so do a Delve's page and the list of Delves, for every repository a Delve was
@@ -206,7 +206,6 @@ store that diff delver owns. Each source adapter reduces its input to that.
 |---|---|
 | git range or commit | Resolve the merge base and head commit. |
 | git working tree or staged | Write a tree from a temporary index, so untracked files are included and `.gitignore` is respected. The new objects are written to diff delver's store, not the repo. |
-| jj revision or revset | Resolve to commit ids in the backing git store. The jj working copy is already a commit. |
 | GitHub PR | Fetch the PR head and the base branch into diff delver's store, borrowing a local clone of the same repo, when it is a whole clone, so only what it lacks is downloaded. Base is the merge base, as GitHub shows it. Auth comes from `gh` or `GITHUB_TOKEN`. |
 
 **Pull requests, as built.** A repository whose remote is on GitHub offers its
@@ -305,7 +304,7 @@ Every source offers the same three things:
   compared with the old ones before the reviewer is told anything changed.
 - **A snapshot**: the base and head trees written into diff delver's store.
 - **A description**: the source in plain words, plus what is specific to it (a pull
-  request's title and description, a jj change id, commit messages), and anything
+  request's title and description, commit messages), and anything
   that could not be included, which the reviewer is shown.
 
 A patch-file source does not fit this shape (no surrounding content). It is out of
@@ -437,7 +436,10 @@ this slice.
 
 A changed line has one home. When it also matters to another section, the agent
 adds a cross-reference there: a path and line range that the UI shows as a link to
-the line in its home section. Cross-references do not affect coverage or ticks.
+the line in its home section. A section's cross-references are listed under its
+summary, under "See also", each naming the file, its lines and the section they
+live in, and each goes to those lines there as the link on muted lines does.
+Cross-references do not affect coverage or ticks.
 
 The agent may split a run of adjacent `-`/`+` lines between sections. The server
 allows it and reports it as a coverage warning, because it usually reads badly.
@@ -567,8 +569,7 @@ A report's identity comes from its source:
 | Source | Identity |
 |---|---|
 | GitHub PR | host, owner, repo, number |
-| jj change | repo and change id, so an amended change is the same report |
-| jj revset or git range | repo and the two ends as written, e.g. `main...feature-x` |
+| git range | repo and the two ends as written, e.g. `main...feature-x` |
 | a single commit | repo and the commit as written |
 | git working tree or staged | repo and worktree path |
 
@@ -591,7 +592,7 @@ Closed reports stay in the list and stay readable.
 
 ### 6.2 Revisions
 
-When the source changes (new commit, amended jj change, force-push, edited working
+When the source changes (new commit, amended commit, force-push, edited working
 tree), the UI shows a banner. The update is applied when the reviewer asks for it,
 never under them while they read: either they press **Update** on the banner, or
 they run the command for that source again, which is itself a request to see the
@@ -1125,6 +1126,7 @@ page says what it is, once and briefly:
 | No agent connected | "No agent connected. Copy this request and paste it into your agent." with a copy button |
 | The diff changed | "This diff has changed since you opened it. Update to see 3 changed files. Lines you marked as reviewed stay marked, unless they or the lines close to them changed." (and, once comments exist, that they are kept too) |
 | Lines from another section | "Shown in *Session expiry*" on the muted lines, as a link |
+| A cross-reference | Under "See also": "src/auth/token.ts, lines 40–52, in *Token store*", as a link |
 | Ignored file | The reason beside the file, e.g. "Lockfile" or "Agent: re-recorded fixtures" |
 
 **Speed.** Opening a diff, moving between files and ticking feel instant. Long
@@ -1784,14 +1786,14 @@ comes back to the page. Turning it off while it starts counts as turning it off.
 ## 10. User journeys
 
 Each journey is a named scenario, written from the reviewer's side. The developer
-guidance says [how journeys are tested](DEVELOPING.md#testing).
+guidance says [how journeys are tested](DEVELOPING.md#testing). J3 and J12 were
+dropped, and their numbers are not used again.
 
 | # | Journey | The reviewer can |
 |---|---|---|
 | J0 | First run | start from a machine with only Node and git, run one command, and finish a first review using nothing but what the page shows |
 | J1 | Review local changes with an agent | ask an agent for a report, open it, read section by section, tick slices, comment, submit and paste the review back |
 | J2 | Open a diff with no agent | run `diff-delver`, see everything under "Not sorted yet", and still tick, comment and submit |
-| J3 | Everything is accounted for | see files the agent skipped under `Uncategorised`, see why each ignored file is ignored, and find every file once in the file tree view |
 | J4 | One file, several sections | read a file's slices in different sections, see the other sections' lines muted, and follow a cross-reference |
 | J5 | Tests with or apart | switch tests between their sections and a separate group without losing ticks |
 | J6 | Comment and flag | comment on a range, flag a line, and do both on a non-diff line reached by expanding context or opening the whole file |
@@ -1800,7 +1802,6 @@ guidance says [how journeys are tested](DEVELOPING.md#testing).
 | J9 | A second round | see earlier threads as open, changed or resolved, reply and resolve, and submit review 2 |
 | J10 | Look back | open a past review, read exactly what was handed over, and see the report as of that review |
 | J11 | Review a GitHub PR | open a repository's open PRs, open one, see a push as its next version, and post the finished review to it, published or as a draft |
-| J12 | Review a jj change | open a change, amend it, and continue in the same report |
 | J13 | Visual changes | compare a changed image in each mode and see a snapshot image beside its test |
 | J14 | Agent notes | hide all notes, dismiss one, promote one into the review; after an update, the notes whose lines did not change are still there as the reviewer left them |
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
@@ -1837,14 +1838,14 @@ its journeys passing.
    coverage, SQLite, the no-argument start, the overview, file view, context
    expansion, ticks. J0 as far as ticking; part of J2.
 2. **Agent categorisation.** MCP server, stdio shim, `setup`, skill, sections, `assign`,
-   coverage, guided view, `Ignored`, tests toggle. J3, J4, J5.
+   coverage, guided view, `Ignored`, tests toggle. J4, J5.
 3. **Review.** Comments, flags, agent notes, draft and submit, clipboard and file
    export, `get_review`, reports list, past reviews, sizes and the Storage page.
    J0, J1, J2, J6, J14, J15.
 4. **Live loop.** Request queue, agent presence, "Copy as prompt". J7.
 5. **Revisions.** Change detection, carry-over, thread status across reviews,
    report timeline and "as of this review". J8, J9, J10.
-6. **More sources.** jj, GitHub PRs, posting a GitHub review. J11, J12.
+6. **More sources.** GitHub PRs, posting a GitHub review. J11.
 7. **Visual diffs.** Image viewer, snapshot-image pairing and rendered Markdown. J13, J32.
 
 The order is a plan, not a rule: the project owner moves work ahead when it is

@@ -509,7 +509,7 @@ request, and a review's number (`ReviewNumber`); `TreeId`, `BlobId`, `CommitId`;
 
 **Journeys.** The design lists the
 [user journeys](DESIGN.md#10-user-journeys). Each has an end-to-end test file
-named after it, `j<N>-<name>.journey.ts`, except J3, J4 and J12, which have none
+named after it, `j<N>-<name>.journey.ts`, except J4, which has none
 yet. A journey checked in more than one way has a file for each, named after the
 journey with what it adds, as `j5-tests-apart-on-a-phone.journey.ts` is beside
 `j5-tests-with-or-apart.journey.ts`. A journey file not in the design's list
