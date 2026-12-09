@@ -16,11 +16,15 @@
  * Everything else is text, drawn as text: never markup. Text may be coloured
  * by language (`highlight/colour-run.ts`): plain text is split where a run of
  * colour starts or ends, and the marks above are drawn as they are, over any
- * colour, so they never depend on it.
+ * colour, so they never depend on it. The words a rewritten line changed
+ * (`changed-words.ts`) and a search's matches (`search/marks.ts`) cut the
+ * pieces again where they start and end (`markedLine`).
  */
 import type { ColourRun, TokenKind } from '../highlight/colour-run.ts';
 import { escapeCharacter, isHiddenCharacter } from '../hidden-characters.ts';
 import type { LineText } from '../line-text.tiny.ts';
+import { markedRuns, withMarks, type Mark, type MarkKind } from '../search/marks.ts';
+import type { TextRange } from './changed-words.ts';
 
 export type LinePiece =
 	/** Text, in the colour of its kind of code, or the page's own when it has none. */
@@ -147,3 +151,51 @@ export const LINE_PIECE_SHAPE = {
 		}
 	}
 };
+
+/** Pieces drawn together inside one changed word, or outside any. */
+export interface WordRun {
+	readonly changed: boolean;
+	readonly pieces: readonly LinePiece[];
+}
+
+/** Pieces drawn together: inside one search mark or outside any, and within that, the words it changed. */
+export interface MarkedLineRun {
+	readonly mark: MarkKind;
+	readonly words: readonly WordRun[];
+}
+
+/**
+ * A line's pieces cut where the words it changed (`changed-words.ts`) and a
+ * search's matches start and end, as runs drawn together: a match outside,
+ * so it is drawn as one mark however many changed words it crosses, and the
+ * changed words within. A piece that cannot be cut, such as a tab, is in a
+ * word or a match by where it starts. Both lists are in order and do not
+ * overlap.
+ */
+export function markedLine(
+	pieces: readonly LinePiece[],
+	words: readonly TextRange[],
+	marks: readonly Mark[]
+): readonly MarkedLineRun[] {
+	const worded = withMarks(
+		pieces,
+		words.map((w) => ({ start: w.start, length: w.length, current: false })),
+		LINE_PIECE_SHAPE
+	).map(({ piece, mark }) => ({ piece, changed: mark !== undefined }));
+	const marked = withMarks(worded, marks, {
+		size: (w) => lengthOf(w.piece),
+		cut: (w, from, to) => {
+			const piece = LINE_PIECE_SHAPE.cut(w.piece, from, to);
+			return piece === undefined ? undefined : { piece, changed: w.changed };
+		}
+	});
+	return markedRuns(marked).map(({ mark, pieces: within }) => {
+		const runs: { changed: boolean; pieces: LinePiece[] }[] = [];
+		for (const { piece, changed } of within) {
+			const last = runs.at(-1);
+			if (last !== undefined && last.changed === changed) last.pieces.push(piece);
+			else runs.push({ changed, pieces: [piece] });
+		}
+		return { mark, words: runs };
+	});
+}

@@ -31,6 +31,11 @@ export function withoutWhiteSpace(text: LineText): string {
 	return text.replace(/[ \t\r\f\v]/g, '');
 }
 
+/** Whether some text, such as a character, is white space alone by the rule. */
+export function isWhiteSpace(text: string): boolean {
+	return /^[ \t\r\f\v]+$/.test(text);
+}
+
 /** What the rule needs to know of a line. */
 export interface LineForWhiteSpace {
 	readonly kind: 'context' | 'deleted' | 'added';

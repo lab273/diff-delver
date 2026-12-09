@@ -28,6 +28,7 @@
 	import AsBefore from './AsBefore.svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { drawLine } from './draw-line.ts';
+	import { changedWordsIn, readOnlyLineForWords } from '#lib/core/viewer/changed-words.ts';
 	import type { Viewer } from './viewer.svelte.ts';
 	import type { PlainBecause } from './part-state.ts';
 	import { describeSizes, sideNames } from '#lib/core/viewer/side-names.ts';
@@ -238,6 +239,7 @@
 					</thead>
 					<tbody>
 						{#each hunks as hunk, h (h)}
+							{@const words = changedWordsIn(hunk.lines, readOnlyLineForWords, false)}
 							{#if h > 0}
 								<tr class="gap"><td colspan={marked ? 5 : 4}></td></tr>
 							{/if}
@@ -264,6 +266,7 @@
 										use:drawLine={{
 											text: line.text,
 											changed: line.kind !== 'context',
+											words: words(line),
 											runs:
 												coloured?.kind === 'coloured'
 													? line.kind === 'deleted'

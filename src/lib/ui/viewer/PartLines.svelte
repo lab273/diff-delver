@@ -31,6 +31,7 @@
 	import { EXPANSION_STEP, type Direction } from '#lib/core/viewer/expansion.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
 	import { drawnSide, sideBySide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
+	import { changedWordsIn, type ChangedWords } from '#lib/core/viewer/changed-words.ts';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
 	import type { Quieted } from '#lib/core/viewer/white-space.ts';
 	import type { Layout } from '#lib/core/settings.ts';
@@ -191,6 +192,36 @@
 		const rows = sideBySide(shown, drawnSide);
 		PAIRED.set(shown, rows);
 		return rows;
+	}
+
+	/** The words each line of a hunk changed, against the line paired with it. */
+	type WordsOn = (line: ShownLineView) => ChangedWords | undefined;
+
+	/**
+	 * Each hunk's changed words (`core/viewer/changed-words.ts`), its lines
+	 * paired once and each pair compared when one of its lines is drawn. A hunk
+	 * drawn with its white-space changes hidden is another list of lines, so
+	 * the lines are kept by the list.
+	 */
+	const WORDS = new WeakMap<readonly Drawn[], WordsOn>();
+	function wordsIn(shown: readonly Drawn[], hiding: boolean): WordsOn {
+		const kept = WORDS.get(shown);
+		if (kept !== undefined) return kept;
+		type Quiet = Extract<Drawn, { kind: 'quiet' }>;
+		const words = changedWordsIn<ShownLineView | Quiet>(
+			shown.map((item) => (item.kind === 'line' ? item.line : item)),
+			(line) =>
+				line.kind === 'quiet' || line.kind === 'context'
+					? { side: 'both' }
+					: {
+							side: line.kind === 'deleted' ? 'old' : 'new',
+							text: line.text,
+							markable: !isElsewhere(line)
+						},
+			hiding
+		);
+		WORDS.set(shown, words);
+		return words;
 	}
 
 	/** The line a drawn row stands for, to say where it belongs: a white-space change's removed line. */
@@ -1140,7 +1171,7 @@
 	{/if}
 {/snippet}
 
-{#snippet row(line: ShownLineView)}
+{#snippet row(line: ShownLineView, words: WordsOn)}
 	<tr
 		class={line.kind}
 		class:elsewhere={isElsewhere(line)}
@@ -1175,7 +1206,8 @@
 				text: line.text,
 				changed: line.kind !== 'context',
 				runs: runsOf(line),
-				marks: marksOn(line)
+				marks: marksOn(line),
+				words: words(line)
 			}}
 		></td>
 	</tr>
@@ -1253,7 +1285,8 @@
 	</tr>
 {/snippet}
 
-{#snippet lines(shown: readonly Drawn[], key: string)}
+{#snippet lines(shown: readonly Drawn[], key: string, hiding: boolean)}
+	{@const words = wordsIn(shown, hiding)}
 	{#if split}
 		{@const rows = pairedRows(shown)}
 		{@const notes = notesOf(shown)}
@@ -1264,7 +1297,7 @@
 						(pair.old === undefined ? undefined : notes.get(pair.old)) ??
 						(pair.new === undefined ? undefined : notes.get(pair.new))}
 					{#if elsewhere !== undefined}{@render where(elsewhere)}{/if}
-					{@render pairRow(pair)}
+					{@render pairRow(pair, words)}
 				{/each}
 			{:else}
 				{@render pending(`${key}:${String(chunk.first)}`, chunk.end - chunk.first)}
@@ -1279,7 +1312,7 @@
 					{#if item.kind === 'quiet'}
 						{@render quietRow(item.removed, item.added)}
 					{:else}
-						{@render row(item.line)}
+						{@render row(item.line, words)}
 					{/if}
 				{/each}
 			{:else}
@@ -1289,7 +1322,7 @@
 	{/if}
 {/snippet}
 
-{#snippet cell(item: Drawn | undefined, side: 'old' | 'new')}
+{#snippet cell(item: Drawn | undefined, side: 'old' | 'new', words: WordsOn)}
 	{@const quiet = item?.kind === 'quiet'}
 	{@const line =
 		item === undefined
@@ -1335,13 +1368,14 @@
 				text: line.text,
 				changed: !quiet && line.kind !== 'context',
 				runs: runsOf(line),
-				marks: marksOn(line)
+				marks: marksOn(line),
+				words: quiet ? undefined : words(line)
 			}}
 		></td>
 	{/if}
 {/snippet}
 
-{#snippet pairRow(pair: SideRow<Drawn>)}
+{#snippet pairRow(pair: SideRow<Drawn>, words: WordsOn)}
 	{@const oldLine =
 		pair.old === undefined
 			? undefined
@@ -1351,8 +1385,8 @@
 	{@const newLine =
 		pair.new === undefined ? undefined : pair.new.kind === 'line' ? pair.new.line : pair.new.added}
 	<tr class="pair">
-		{@render cell(pair.old, 'old')}
-		{@render cell(pair.new, 'new')}
+		{@render cell(pair.old, 'old', words)}
+		{@render cell(pair.new, 'new', words)}
 	</tr>
 	{#if oldLine?.noNewlineAtEnd === true || newLine?.noNewlineAtEnd === true}
 		<tr class="note">
@@ -1592,7 +1626,7 @@
 						</td>
 					</tr>
 				{:else}
-					{@render lines(shown, String(b))}
+					{@render lines(shown, String(b), viewer.hidesWhiteSpaceIn(block))}
 				{/if}
 			{:else}
 				{@const changed = block.lines.filter((l) => l.kind !== 'context').length}
@@ -1627,7 +1661,11 @@
 						</div>
 					</td>
 				</tr>
-				{#if block.shown}{@render lines(viewer.drawnLines(block), String(b))}{/if}
+				{#if block.shown}{@render lines(
+						viewer.drawnLines(block),
+						String(b),
+						viewer.hidesWhiteSpaceIn(block)
+					)}{/if}
 			{/if}
 		{/each}
 	</tbody>

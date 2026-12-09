@@ -243,11 +243,16 @@ function tokens(theme: 'light' | 'dark'): (name: string) => Rgba {
 const PLAIN = ['background', 'subtle', 'hover'];
 const ROWS = ['diff-added', 'diff-removed'];
 const GUTTERS = ['diff-added-gutter', 'diff-removed-gutter'];
+/** A rewritten line's changed words, over its row. */
+const WORDS = ['diff-added-word over diff-added', 'diff-removed-word over diff-removed'];
+/** Where code coloured by language is drawn: a diff's rows and changed words, the file reader and fenced code. */
+const CODE = [...PLAIN, ...ROWS, ...WORDS];
 const READ_ON: Readonly<Record<string, readonly string[]>> = {
 	text: [
 		...PLAIN,
 		...ROWS,
 		...GUTTERS,
+		...WORDS,
 		'chosen',
 		'agent-background',
 		'attention-background',
@@ -268,6 +273,12 @@ const READ_ON: Readonly<Record<string, readonly string[]>> = {
 	],
 	added: ['background', 'subtle', 'chosen'],
 	removed: ['background', 'subtle', 'chosen', 'attention-background', 'danger-background'],
+	'code-keyword': CODE,
+	'code-string': CODE,
+	'code-comment': CODE,
+	'code-function': CODE,
+	'code-constant': CODE,
+	'code-parameter': CODE,
 	'on-primary': ['primary', 'primary-hover'],
 	'on-danger': ['danger', 'danger-hover']
 };

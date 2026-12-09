@@ -6,8 +6,12 @@
  * language when its colours are known, each kind of code a class of its own
  * (`code-keyword`, `code-string`, ...) that the page's styles colour.
  *
- * Matches of a search are marked on it, the one the person is on apart from
- * the others (`search/marks.ts`).
+ * On a removed line paired with an added one, the words each changed are
+ * marked (`core/viewer/changed-words.ts`), as `del` and `ins` elements of the
+ * class `changed-word`, which the page's styles colour. Matches of a search
+ * are marked on it, the one the person is on apart from the others
+ * (`search/marks.ts`), each one mark around the changed words it crosses,
+ * whose colour gives way to the match's.
  *
  * The line is built with `textContent` rather than a template, so no white
  * space of the template's own can slip into code drawn with its white space kept.
@@ -20,14 +24,9 @@
 import type { Action } from 'svelte/action';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
-import { LINE_PIECE_SHAPE, linePieces, type LinePiece } from '#lib/core/viewer/line-pieces.ts';
-import {
-	markedRuns,
-	markedText,
-	withMarks,
-	type Mark,
-	type MarkKind
-} from '#lib/core/search/marks.ts';
+import { linePieces, markedLine, type LinePiece } from '#lib/core/viewer/line-pieces.ts';
+import type { ChangedWords } from '#lib/core/viewer/changed-words.ts';
+import { markedText, type Mark, type MarkKind } from '#lib/core/search/marks.ts';
 import { visibleText } from '#lib/core/hidden-characters.ts';
 
 export interface DrawnLine {
@@ -38,6 +37,8 @@ export interface DrawnLine {
 	readonly runs?: readonly ColourRun[] | undefined;
 	/** A search's matches on it, in order. */
 	readonly marks?: readonly Mark[] | undefined;
+	/** The words it changed, against the line it is paired with; none for a line marked whole. */
+	readonly words?: ChangedWords | undefined;
 }
 
 function span(className: string, text: string, title?: string): HTMLSpanElement {
@@ -68,6 +69,15 @@ export function markedNodes(nodes: readonly Node[], mark: MarkKind): readonly No
 	if (mark === undefined) return nodes;
 	const element = document.createElement('mark');
 	element.className = mark === 'current' ? 'match current' : 'match';
+	element.append(...nodes);
+	return [element];
+}
+
+/** Nodes inside one changed word, removed or added. */
+function wordNodes(nodes: readonly Node[], words: ChangedWords | undefined): readonly Node[] {
+	if (words === undefined) return nodes;
+	const element = document.createElement(words.kind === 'added' ? 'ins' : 'del');
+	element.className = 'changed-word';
 	element.append(...nodes);
 	return [element];
 }
@@ -253,15 +263,26 @@ export const drawLine: Action<HTMLElement, DrawnLine> = (node, line) => {
 			shown.text === drawn.text &&
 			shown.changed === drawn.changed &&
 			shown.runs === drawn.runs &&
+			shown.words === drawn.words &&
 			sameMarks(shown.marks, drawn.marks)
 		) {
 			return;
 		}
 		shown = drawn;
 		const pieces = linePieces(drawn.text, drawn.changed, drawn.runs);
-		const runs = markedRuns(withMarks(pieces, drawn.marks ?? [], LINE_PIECE_SHAPE));
+		const words = drawn.words;
+		const runs = markedLine(pieces, words?.ranges ?? [], drawn.marks ?? []);
 		keepingSelection(node, () => {
-			node.replaceChildren(...runs.flatMap((run) => markedNodes(run.pieces.map(nodeOf), run.mark)));
+			node.replaceChildren(
+				...runs.flatMap((run) =>
+					markedNodes(
+						run.words.flatMap((word) =>
+							wordNodes(word.pieces.map(nodeOf), word.changed ? words : undefined)
+						),
+						run.mark
+					)
+				)
+			);
 		});
 	};
 	draw(line);

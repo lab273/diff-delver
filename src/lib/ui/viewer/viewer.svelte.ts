@@ -1307,11 +1307,16 @@ export class Viewer {
 		}));
 	}
 
+	/** Whether a hunk's white-space changes are hidden: the setting, unless the reader showed them in it. */
+	hidesWhiteSpaceIn(block: Extract<BlockState, { kind: 'hunk' | 'elsewhere' }>): boolean {
+		return this.hideWhiteSpace && !(block.kind === 'hunk' && block.showWhiteSpace);
+	}
+
 	/** A hunk's lines as drawn: with the white-space changes as unchanged lines, when they are hidden. */
 	drawnLines(
 		block: Extract<BlockState, { kind: 'hunk' | 'elsewhere' }>
 	): readonly Quieted<ShownLineView>[] {
-		const quiet = this.hideWhiteSpace && !(block.kind === 'hunk' && block.showWhiteSpace);
+		const quiet = this.hidesWhiteSpaceIn(block);
 		const kept = DRAWN.get(block.lines);
 		const found = quiet ? kept?.quiet : kept?.plain;
 		if (found !== undefined) return found;

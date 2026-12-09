@@ -28,6 +28,7 @@
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { tick } from 'svelte';
 	import { drawLine } from './draw-line.ts';
+	import { changedWordsIn, readOnlyLineForWords } from '#lib/core/viewer/changed-words.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import { revealInFooter } from './footer-scroll.ts';
 
@@ -139,6 +140,7 @@
 								<td colspan="4" class="muted">{describeFoldedLines(block.old)}</td>
 							</tr>
 						{:else}
+							{@const words = changedWordsIn(block.lines, readOnlyLineForWords, false)}
 							{#each block.lines as line, l (l)}
 								<tr class={line.kind}>
 									<td class="number">{line.kind === 'added' ? '' : line.old}</td>
@@ -154,7 +156,11 @@
 									</td>
 									<td
 										class="code"
-										use:drawLine={{ text: line.text, changed: line.kind !== 'context' }}
+										use:drawLine={{
+											text: line.text,
+											changed: line.kind !== 'context',
+											words: words(line)
+										}}
 									></td>
 								</tr>
 							{/each}

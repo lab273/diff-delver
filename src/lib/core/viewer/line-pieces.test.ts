@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { characterCount } from '../character-count.tiny.ts';
 import { TOKEN_KINDS, type ColourRun, type TokenKind } from '../highlight/colour-run.ts';
 import { parseLineText, type LineText } from '../line-text.tiny.ts';
-import { linePieces, type LinePiece } from './line-pieces.ts';
+import { linePieces, markedLine, type LinePiece } from './line-pieces.ts';
 
 function run(start: number, length: number, kind: TokenKind): ColourRun {
 	return { start: characterCount(start), length: characterCount(length), kind };
@@ -138,6 +138,75 @@ describe('a line in pieces', () => {
 					expect(joined(colouredPieces)).toBe(line);
 					const marks = (pieces: readonly LinePiece[]) => pieces.filter((p) => p.kind !== 'text');
 					expect(marks(colouredPieces)).toEqual(marks(linePieces(text(line), changed)));
+				}
+			)
+		);
+	});
+});
+
+describe('a line with its changed words and a search marked', () => {
+	const range = (start: number, length: number) => ({
+		start: characterCount(start),
+		length: characterCount(length)
+	});
+
+	/** The line written with [changed words] and {matches}, and what each piece is. */
+	function drawn(line: string, words: number[][], marks: number[][], runs: ColourRun[] = []) {
+		return markedLine(
+			linePieces(text(line), true, runs),
+			words.map(([start = 0, length = 0]) => range(start, length)),
+			marks.map(([start = 0, length = 0]) => ({ start, length, current: false }))
+		)
+			.map(({ mark, words: within }) => {
+				const inside = within
+					.map(({ pieces, changed }) => {
+						const written = joined(pieces);
+						return changed ? `[${written}]` : written;
+					})
+					.join('');
+				return mark === undefined ? inside : `{${inside}}`;
+			})
+			.join('');
+	}
+
+	it('marks the changed words, and a match as one mark around the words it crosses', () => {
+		expect(drawn('let total = 1;', [[4, 5]], [])).toBe('let [total] = 1;');
+		expect(drawn('let total = 1;', [[4, 5]], [[6, 5]])).toBe('let [to]{[tal] =} 1;');
+		expect(drawn('let total = 1;', [], [[0, 3]])).toBe('{let} total = 1;');
+	});
+
+	it('keeps a word marked as one across colours, and a tab in it', () => {
+		expect(drawn('a\tbc', [[0, 4]], [], [run(2, 1, 'keyword')])).toBe('[a\tbc]');
+		const words = markedLine(
+			linePieces(text('ab cd'), true, [run(0, 1, 'keyword')]),
+			[range(0, 5)],
+			[]
+		);
+		expect(words).toHaveLength(1);
+		expect(words[0]?.words).toHaveLength(1);
+	});
+
+	it('loses nothing, whatever is marked', () => {
+		fc.assert(
+			fc.property(
+				fc
+					.string({ maxLength: 30 })
+					.map((s) => s.replaceAll('\n', ''))
+					.chain((line) =>
+						fc.tuple(
+							fc.constant(line),
+							runsWithin(line.length),
+							runsWithin(line.length),
+							runsWithin(line.length)
+						)
+					),
+				([line, colours, words, marks]) => {
+					const runs = markedLine(
+						linePieces(text(line), true, colours),
+						words,
+						marks.map((m) => ({ start: m.start, length: m.length, current: false }))
+					);
+					expect(joined(runs.flatMap((r) => r.words.flatMap((w) => w.pieces)))).toBe(line);
 				}
 			)
 		);
