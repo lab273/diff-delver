@@ -30,7 +30,7 @@ const heading = (version: number): ReportHeading => ({
 	version: sure(parseRevisionNumber(version))
 });
 
-function review(text: string, comments = 1): FinishedReview {
+function review(text: string, comments = 1, resolutions = 0): FinishedReview {
 	return {
 		number: sure(parseReviewNumber(2)),
 		version: sure(parseRevisionNumber(1)),
@@ -44,6 +44,7 @@ function review(text: string, comments = 1): FinishedReview {
 		comments: sure(parseCommentCount(comments)),
 		flags: sure(parseCommentCount(0)),
 		overall: false,
+		resolutions: sure(parseCommentCount(resolutions)),
 		text: textForAgent(text),
 		posted: undefined,
 		copied: undefined,
@@ -72,6 +73,15 @@ describe('a finished review for an agent', () => {
 			/finished it as a mark of where they got to, so there is nothing new in it to act on\.$/
 		);
 		expect(answer).not.toContain('Act on each comment');
+	});
+
+	it('asks the agent to act on a review that only resolved or reopened earlier comments', () => {
+		const answer = sure(
+			renderReviewAnswer(heading(1), review('# Review 2\n\nNo comments.\n', 0, 1), two, undefined)
+		);
+		expect(answer).toContain('Below is exactly what the person copied.');
+		expect(answer).toMatch(/Act on each comment in the repository/);
+		expect(answer).not.toContain('nothing new in it to act on');
 	});
 
 	it('never lets a line of the review read as a marker, and says so when one would', () => {

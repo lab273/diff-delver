@@ -278,6 +278,11 @@ export type ReportError =
 	| { readonly kind: 'DraftChanged' }
 	/** The comments the page showed were finished since, as review `number`, as from another tab. */
 	| { readonly kind: 'CommentsFinished'; readonly number: ReviewNumber }
+	/**
+	 * Review `number` was finished since the page showed the review it meant
+	 * to finish, the one before it or earlier, as from another tab.
+	 */
+	| { readonly kind: 'ReviewFinishedSince'; readonly number: ReviewNumber }
 	/** The comment was finished as part of review `number`, so it is no longer in the draft. */
 	| { readonly kind: 'CommentFinished'; readonly number: ReviewNumber }
 	/** The report has no finished review with that number. */
@@ -433,6 +438,10 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'CommentsFinished':
 			return reviewerMessage(
 				`These comments were finished already, as review ${String(error.number)}, perhaps in another tab, so nothing more was finished. Review ${String(error.number)} is listed under Finished reviews, to copy or read.`
+			);
+		case 'ReviewFinishedSince':
+			return reviewerMessage(
+				`Review ${String(error.number)} was finished since, perhaps in another tab, so nothing more was finished here. Review ${String(error.number)} is listed under Finished reviews; finish again only if you mean another review after it.`
 			);
 		case 'CommentFinished':
 			return reviewerMessage(

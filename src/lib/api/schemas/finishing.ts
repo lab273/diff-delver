@@ -45,6 +45,12 @@ export const FinishReviewSchema = z.strictObject({
 	/** The threads of earlier reviews it resolved or opened again when the page showed it; left out, none. */
 	resolutions: z.array(shownResolution).max(100_000).optional(),
 	/**
+	 * The review the page means to finish, the next one it shows, so that two
+	 * finishes of the same draft, as from two tabs, make one review: refused
+	 * when another was finished since. Left out, whichever is next.
+	 */
+	review: reviewNumber.optional(),
+	/**
 	 * For a pull request's Delve, to post it to GitHub as one review too:
 	 * published as `kind`, or, with `draft`, left a draft there, `kind` set aside.
 	 */
@@ -75,6 +81,8 @@ export const FinishedReviewSchema = z.strictObject({
 	flags: parsed(z.number(), parseCommentCount),
 	/** Whether it holds an overall review. */
 	overall: z.boolean(),
+	/** How many threads of earlier reviews it resolved or opened again. */
+	resolutions: parsed(z.number(), parseCommentCount),
 	progress: z.strictObject({
 		counted: unitCount,
 		reviewed: unitCount,

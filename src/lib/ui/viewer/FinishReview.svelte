@@ -37,6 +37,7 @@
 	import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 	import { NO_EDITS } from '#lib/core/edit-count.tiny.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
+	import { nextReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
@@ -143,7 +144,9 @@
 			resolutions: resolutions.length
 		})
 	);
-	const next = $derived((reviews?.at(-1)?.number ?? 0) + 1);
+	/** The newest finished review, once they are read. */
+	const newest = $derived(reviews?.at(-1));
+	const next = $derived(nextReviewNumber(newest?.number));
 	const overallPending = $derived(comments.overallUnsaved);
 	const unsaved = $derived(comments.writing.some((w) => w.worthKeeping));
 	/** The draft's comments and their words, so what finishing would hand over is read again when they change. */
@@ -262,6 +265,8 @@
 				comments: saved.map((c) => ({ id: c.id, edits: c.edits })),
 				overall: overallShown,
 				resolutions: resolutions.map((r) => ({ thread: r.thread, resolved: r.resolved })),
+				// The review it means to finish, once the finished ones are read, so two tabs make one.
+				...(reviews === undefined ? {} : { review: next }),
 				...(post && pullRequest !== undefined ? { github: { kind, draft: asDraft } } : {}),
 				...(anyway ? { forgetEarlierPost: true as const } : {})
 			});
@@ -329,6 +334,8 @@
 	/** What finishing an empty draft did, in words. */
 	function emptyFinishedWords(review: JustFinishedView): string {
 		const n = String(review.number);
+		// An earlier post of this review that went unanswered, and was found on GitHub, is finished
+		// as it was posted then, though the draft was emptied since: it is no empty review.
 		if (review.earlier !== null) return finishedWords(review, false);
 		return `Review ${n} is finished, with no comments: a mark of where you got to. Once this Delve is updated, you can show only the changes since review ${n}.`;
 	}
@@ -583,15 +590,20 @@
 					{/if}
 				{/if}
 			</div>
+		{:else if open && newest !== undefined && newest.version === version}
+			<!-- Finishing an empty draft again on the version the newest review is on would add nothing. -->
+			<p class="lead">
+				Your draft is empty. Review {newest.number} marks where you got to on this version.
+			</p>
 		{:else if open}
-			<!-- Nothing drafted: one short line and the way to finish, so the dock stays small. -->
+			<!-- Nothing drafted: one short line and the way to finish, so the dock stays small. Not the
+			     main button: a first-time reader's next step is reading (DESIGN 8.6). -->
 			<div class="actions empty">
 				<p class="lead">
 					Your draft is empty. Finish review {next} with no comments to mark where you got to.
 				</p>
 				<button
 					type="button"
-					class="primary"
 					id="finish-and-copy"
 					disabled={finishing || overallPending}
 					onclick={() => finish(false)}
@@ -608,7 +620,7 @@
 					Show the review’s text
 				</button>
 			</div>
-			<div id={previewId} hidden={!previewOpen} bind:this={previewBox}>
+			<div class="empty-text" id={previewId} hidden={!previewOpen} bind:this={previewBox}>
 				{#if previewOpen}
 					{#if previewProblem !== ''}
 						<p role="alert">{previewProblem}</p>
@@ -801,6 +813,12 @@
 
 	.empty .lead {
 		margin: 0;
+	}
+
+	/* The empty draft's row ends in a quiet button, which draws no space of its own below it, so
+	   what follows its hidden text keeps the space between the card's parts. */
+	.finish > .empty-text[hidden] + :global(*) {
+		margin-top: var(--space-8);
 	}
 
 	.in-text:empty {

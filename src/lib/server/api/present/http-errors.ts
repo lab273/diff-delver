@@ -79,6 +79,7 @@ export function statusOf(error: ReportError): number {
 		case 'OverallReviewChanged':
 		case 'DraftChanged':
 		case 'CommentsFinished':
+		case 'ReviewFinishedSince':
 		case 'CommentFinished':
 		case 'ThreadReplied':
 		case 'VersionOutOfDate':

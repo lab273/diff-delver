@@ -292,6 +292,8 @@ export interface FinishedReview {
 	readonly flags: CommentCount;
 	/** Whether the reviewer wrote an overall review in it. */
 	readonly overall: boolean;
+	/** How many threads of earlier reviews it resolved or opened again. */
+	readonly resolutions: CommentCount;
 	readonly text: TextForAgent;
 	/** Where it was posted on GitHub, when it was. */
 	readonly posted: GitHubDelivery | undefined;

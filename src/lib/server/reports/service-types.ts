@@ -722,6 +722,11 @@ export interface ShownDraft {
 	readonly overall: EditCount;
 	/** Left out, none. */
 	readonly resolutions?: readonly ShownResolution[];
+	/**
+	 * The review the page means to finish, the next one it shows: refused
+	 * when another was finished since. Left out, whichever is next.
+	 */
+	readonly review?: ReviewNumber;
 }
 
 /** How the draft is finished and copied only. */

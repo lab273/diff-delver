@@ -198,9 +198,13 @@ function draftOf(q: Queries, report: ReportId): Result<Draft, ReportError> {
 
 /**
  * Whether the draft may be finished as a page showed it: only when it holds
- * exactly the comments shown, each with the words shown, and the overall
- * review shown, which may be none (DESIGN 6.3). When the comments shown are no longer in the draft because they were
- * finished, as from another tab, it says as which review.
+ * exactly the comments shown, each with the words shown, the overall review
+ * shown and the resolutions shown, any of which may be none (DESIGN 6.3), and,
+ * when the page names the review it means to finish, only when that is still
+ * the next. Comparing the draft cannot tell two finishes of an empty draft
+ * apart, as from two tabs; the review's number can. When the comments shown
+ * are no longer in the draft because they were finished, it says as which
+ * review.
  */
 function finishable(
 	q: Queries,
@@ -208,16 +212,27 @@ function finishable(
 	draft: Draft,
 	shown: ShownDraft
 ): Result<undefined, ReportError> {
-	if (sameDraft(draft, shown)) return ok(undefined);
-	const inDraft = new Set(draft.comments.map((c) => c.id));
-	for (const comment of shown.comments) {
-		if (inDraft.has(comment.id)) continue;
-		const holding = reviewHolding(q, report, comment.id);
-		if (!holding.ok) return holding;
-		if (holding.value !== undefined)
-			return err({ kind: 'CommentsFinished', number: holding.value });
+	const same = sameDraft(draft, shown);
+	if (!same) {
+		const inDraft = new Set(draft.comments.map((c) => c.id));
+		for (const comment of shown.comments) {
+			if (inDraft.has(comment.id)) continue;
+			const holding = reviewHolding(q, report, comment.id);
+			if (!holding.ok) return holding;
+			if (holding.value !== undefined)
+				return err({ kind: 'CommentsFinished', number: holding.value });
+		}
 	}
-	return err({ kind: 'DraftChanged' });
+	const meant = shown.review;
+	if (meant === undefined) return same ? ok(undefined) : err({ kind: 'DraftChanged' });
+	return andThen(latestReviewNumber(q, report), (latest): Result<undefined, ReportError> => {
+		if (latest !== undefined && latest >= meant) {
+			return err({ kind: 'ReviewFinishedSince', number: latest });
+		}
+		return same && nextReviewNumber(latest) === meant
+			? ok(undefined)
+			: err({ kind: 'DraftChanged' });
+	});
 }
 
 /** The draft's comments as a finished review keeps them, each on the revision it was written on. */

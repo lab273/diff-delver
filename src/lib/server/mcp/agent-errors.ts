@@ -122,6 +122,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'OverallReviewChanged':
 		case 'DraftChanged':
 		case 'CommentsFinished':
+		case 'ReviewFinishedSince':
 		case 'CommentFinished':
 		case 'ReviewNotFound':
 		case 'ThreadNotFound':

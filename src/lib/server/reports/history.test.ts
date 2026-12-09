@@ -11,6 +11,7 @@ import {
 	startedBy,
 	timelineOf
 } from '#lib/core/reports/timeline.ts';
+import { describeReviewContents } from '#lib/core/review/overall-review.ts';
 import { parseReviewNumber, type ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
@@ -118,7 +119,17 @@ describe("a Delve's history", () => {
 				copied: { times: 2, first: at(1_700_000_030_000), last: at(1_700_000_060_000) },
 				read: { times: 1 }
 			});
-			expect(second).toMatchObject({ copied: undefined, read: undefined });
+			expect(first).toMatchObject({ comments: 1, resolutions: 0 });
+			// Review 2 holds no comments of its own, but is no empty review: it resolved one.
+			expect(second).toMatchObject({
+				comments: 0,
+				resolutions: 1,
+				copied: undefined,
+				read: undefined
+			});
+			expect(second && describeReviewContents(second, 'listed')).toBe(
+				'1 earlier comment resolved or reopened'
+			);
 			expect(second && describeHeld(second, history.threads)).toBe('1 earlier comment resolved');
 			// Review 1's comment was resolved by review 2: so it stands today.
 			expect(describeToday(startedBy(history.threads, number(1)))).toBe('Today: 1 resolved');

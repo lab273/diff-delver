@@ -34,6 +34,7 @@ const row = z
 		uncategorised: whole(parseUnitCount),
 		comments: whole(parseCommentCount),
 		flags: whole(parseCommentCount),
+		resolutions: whole(parseCommentCount),
 		overall: z
 			.number()
 			.int()
@@ -54,6 +55,7 @@ const row = z
 			uncategorised,
 			comments,
 			flags,
+			resolutions,
 			overall,
 			text
 		}) =>
@@ -65,6 +67,7 @@ const row = z
 				comments,
 				flags,
 				overall,
+				resolutions,
 				text
 			}) satisfies Omit<FinishedReview, Logged>
 	);
@@ -97,7 +100,9 @@ const COLUMNS = `v.number, r.number AS version, v.submitted_at AS submittedAt, v
 	(SELECT count(*) FROM review_comments c
 	 WHERE c.report_id = v.report_id AND c.review_number = v.number AND c.kind = 'comment') AS comments,
 	(SELECT count(*) FROM review_comments c
-	 WHERE c.report_id = v.report_id AND c.review_number = v.number AND c.kind = 'flag') AS flags`;
+	 WHERE c.report_id = v.report_id AND c.review_number = v.number AND c.kind = 'flag') AS flags,
+	(SELECT count(*) FROM review_resolutions s
+	 WHERE s.report_id = v.report_id AND s.review_number = v.number) AS resolutions`;
 
 /** Every review of the report, oldest first. */
 export function reviewsOf(

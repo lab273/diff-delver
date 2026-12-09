@@ -1399,6 +1399,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | thread status | "Open", "Code changed since", "Resolved" |
 | submit | "Finish review" |
 | a review submitted with nothing in it | "no comments" where reviews are listed; "No comments." in its text |
+| an empty draft, the newest review on the version shown | "Your draft is empty. Review 2 marks where you got to on this version." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
 
 ### 8.6 Finishing a review
@@ -1408,10 +1409,15 @@ one click submits the review (6.3) and puts it on the clipboard, which is the
 common case. A menu beside it offers the other destinations. A finished review can
 be sent to any of them again from the history.
 
-When the draft is empty, the main button is **Finish review**, with nothing to
-copy. The review is listed with the others as having no comments, and is a review
-the changes since (6.5) can start from. Sent later to the clipboard or a file, it
-gives its heading and "No comments."
+When the draft is empty, the button is **Finish review**, with nothing to copy,
+and it is not the main one: a first-time reader's next step is reading, not
+finishing. The review is listed with the others as having no comments, and is a
+review the changes since (6.5) can start from. Sent later to the clipboard or a
+file, it gives its heading and "No comments." When the newest finished review is
+already on the version shown, finishing an empty draft there would add nothing,
+so it is not offered: the panel says that review marks this version instead.
+Finishing names the review it means, the next the page shows, so two presses, or
+two tabs, make one review: the other is told that review was finished since.
 
 - **Clipboard**: Markdown written for an LLM.
 - **MCP**: `get_review`.

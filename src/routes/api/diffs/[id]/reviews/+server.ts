@@ -34,7 +34,8 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	const shown = {
 		comments: parsed.value.comments,
 		overall: parsed.value.overall,
-		resolutions: parsed.value.resolutions ?? []
+		resolutions: parsed.value.resolutions ?? [],
+		...(parsed.value.review === undefined ? {} : { review: parsed.value.review })
 	};
 	const { github, forgetEarlierPost } = parsed.value;
 	if (github !== undefined && forgetEarlierPost === true) {

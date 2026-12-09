@@ -46,6 +46,7 @@ export function reviewView(review: FinishedReview): FinishedReviewView {
 		comments: review.comments,
 		flags: review.flags,
 		overall: review.overall,
+		resolutions: review.resolutions,
 		progress: review.progress,
 		text: review.text,
 		posted:
@@ -80,6 +81,7 @@ function withoutText(review: FinishedReviewView): Omit<FinishedReviewView, 'text
 		comments: review.comments,
 		flags: review.flags,
 		overall: review.overall,
+		resolutions: review.resolutions,
 		progress: review.progress,
 		posted: review.posted,
 		copied: review.copied,

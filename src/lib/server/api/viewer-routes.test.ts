@@ -1437,6 +1437,13 @@ describe('finished reviews', () => {
 		const twice = await finish({ cookie: review, ...json, origin: daemon.origin }, shown);
 		expect(twice.status).toBe(409);
 		expect(refusedReason(twice.body)).toBe('CommentsFinished');
+		// An empty draft finished as review 1 from a page that is behind: review 1 was finished since.
+		const behind = await finish(
+			{ cookie: review, ...json, origin: daemon.origin },
+			{ version: 1, comments: [], overall: 0, review: 1 }
+		);
+		expect(behind.status).toBe(409);
+		expect(refusedReason(behind.body)).toBe('ReviewFinishedSince');
 		const listed = await rawRequest(daemon.port, { path: list, headers: { cookie: review } });
 		expect(JSON.parse(listed.body)).toMatchObject({ reviews: [{ number: 1 }] });
 

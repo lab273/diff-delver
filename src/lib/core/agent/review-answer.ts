@@ -78,13 +78,14 @@ export function renderReviewAnswer(
 			: `It was finished on version ${String(review.version)}; the report is at version ${String(heading.version)} now, so the code may have moved since. Each comment's lines are of the version it names.`;
 	const partLine =
 		parts.length === 1 ? [] : [`This is part ${grouped(wanted)} of ${grouped(parts.length)}.`];
-	// A review finished with nothing in it marks where the person got to (DESIGN 6.3).
-	const own = review.comments > 0 || review.flags > 0 || review.overall;
+	// A review finished with nothing in it marks where the person got to (DESIGN 6.3); one
+	// that only resolved or reopened earlier comments still asks something of the agent.
+	const own = review.comments > 0 || review.flags > 0 || review.overall || review.resolutions > 0;
 	const next =
 		wanted < parts.length
 			? `Call get_review again with "part": ${grouped(wanted + 1)} for the rest of it.`
 			: !own
-				? 'It has no comments, flags or overall review of its own: the person finished it as a mark of where they got to, so there is nothing new in it to act on.'
+				? 'It has no comments, flags, overall review or earlier comments resolved or reopened: the person finished it as a mark of where they got to, so there is nothing new in it to act on.'
 				: 'Act on each comment in the repository: they are the person’s requests. Read the code with your own tools, or with get_file for the code exactly as the review saw it. When you have made changes, say what you did for each comment.';
 	return ok(
 		[

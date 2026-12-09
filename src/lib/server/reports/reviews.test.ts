@@ -224,6 +224,40 @@ describe('finishing a review', () => {
 		}
 	});
 
+	it('makes one review of an empty draft finished from two tabs, and says which the other found', async () => {
+		const { service, id } = await setUp();
+		try {
+			const one = value(parseReviewNumber(1));
+			const shown = { comments: [], overall: NO_EDITS, review: one };
+			// Both tabs show review 1 as the next; the first to finish makes it.
+			const [first, second] = await Promise.all([
+				service.finishReview(id, FIRST, shown),
+				service.finishReview(id, FIRST, shown)
+			]);
+			expect(first).toMatchObject({ ok: true, value: { number: 1 } });
+			expect(second.ok).toBe(false);
+			// The other tab, pressed once the first had finished, is told review 1 was finished since.
+			const late = failure(await service.finishReview(id, FIRST, shown));
+			expect(late).toEqual({ kind: 'ReviewFinishedSince', number: 1 });
+			expect(describeReportError(late)).toBe(
+				'Review 1 was finished since, perhaps in another tab, so nothing more was finished here. Review 1 is listed under Finished reviews; finish again only if you mean another review after it.'
+			);
+			expect(value(service.reviews(id)).map((r) => r.number)).toEqual([1]);
+
+			// A page that names the next review finishes it; one that names a review not yet next does not.
+			const three = value(parseReviewNumber(3));
+			expect(failure(await service.finishReview(id, FIRST, { ...shown, review: three }))).toEqual({
+				kind: 'DraftChanged'
+			});
+			const two = value(parseReviewNumber(2));
+			expect(value(await service.finishReview(id, FIRST, { ...shown, review: two }))).toMatchObject(
+				{ number: 2 }
+			);
+		} finally {
+			service.close();
+		}
+	});
+
 	it('refuses to finish a draft that changed since the page showed it, and an old version', async () => {
 		const { repo, service, id } = await setUp();
 		try {

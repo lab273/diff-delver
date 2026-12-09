@@ -55,6 +55,7 @@ function review(n: number, on: number, log: Partial<FinishedReview> = {}): Finis
 		comments: sure(parseCommentCount(1)),
 		flags: sure(parseCommentCount(0)),
 		overall: false,
+		resolutions: sure(parseCommentCount(0)),
 		text: textForAgent('# Review\n'),
 		posted: undefined,
 		copied: undefined,
@@ -177,14 +178,19 @@ describe('the timeline', () => {
 				resolutions: [{ review: number(2), resolved: false, version: revision(2) }]
 			})
 		];
-		const two = review(2, 2, { comments: sure(parseCommentCount(0)) });
+		const resolutions = sure(parseCommentCount(2));
+		const two = review(2, 2, { comments: sure(parseCommentCount(0)), resolutions });
 		expect(describeHeld(two, threads)).toBe(
 			'1 earlier comment resolved and 1 earlier comment reopened'
 		);
-		expect(describeHeld(review(2, 2), threads)).toBe(
+		expect(describeHeld(review(2, 2, { resolutions }), threads)).toBe(
 			'1 comment, 1 earlier comment resolved and 1 earlier comment reopened'
 		);
 		expect(describeHeld(review(1, 1), threads)).toBe('1 comment');
+		// A review with nothing in it, as a mark of where the reviewer got to (DESIGN 6.3).
+		expect(describeHeld(review(3, 2, { comments: sure(parseCommentCount(0)) }), threads)).toBe(
+			'no comments'
+		);
 	});
 
 	it("lists a review's comments and replies against their versions, and what it resolved", () => {

@@ -213,7 +213,8 @@ export function describeHeld(
 	const reopened = done.length - resolved;
 	const own =
 		review.comments > 0 || review.flags > 0 || review.overall || done.length === 0
-			? [describeReviewContents(review, 'listed')]
+			? // The earlier comments it resolved or reopened are said apart, below.
+				[describeReviewContents({ ...review, resolutions: 0 }, 'listed')]
 			: [];
 	const earlier = [
 		...(resolved > 0
