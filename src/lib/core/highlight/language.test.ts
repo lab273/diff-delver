@@ -137,6 +137,7 @@ describe('the language a fenced code block names', () => {
 		expect(languageOfFence('json')).toBe('json');
 		expect(languageOfFence('py')).toBe('python');
 		expect(languageOfFence('c++')).toBe('cpp');
+		expect(languageOfFence('protobuf')).toBe('proto');
 		expect(languageOfFence('rust{.numbered}')).toBe('rust');
 	});
 

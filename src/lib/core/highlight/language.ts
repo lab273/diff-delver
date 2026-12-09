@@ -230,6 +230,7 @@ const BY_FENCE_NAME: ReadonlyMap<string, Language> = new Map<string, Language>([
 	['makefile', 'make'],
 	['node', 'javascript'],
 	['patch', 'diff'],
+	['protobuf', 'proto'],
 	['shell', 'shellscript'],
 	['bash', 'shellscript'],
 	['sh', 'shellscript'],
