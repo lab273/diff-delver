@@ -1400,6 +1400,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | submit | "Finish review" |
 | a review submitted with nothing in it | "no comments" where reviews are listed; "No comments." in its text |
 | an empty draft, the newest review on the version shown | "Your draft is empty. Review 2 marks where you got to on this version." |
+| finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
 
 ### 8.6 Finishing a review
@@ -1415,7 +1416,11 @@ finishing. The review is listed with the others as having no comments, and is a
 review the changes since (6.5) can start from. Sent later to the clipboard or a
 file, it gives its heading and "No comments." When the newest finished review is
 already on the version shown, finishing an empty draft there would add nothing,
-so it is not offered: the panel says that review marks this version instead.
+so it is not offered: the panel says that review marks this version instead. On a
+pull request's Delve an empty draft can also be finished as an approval on
+GitHub, which adds something there, so that is still offered on such a version,
+unless the newest review approved it, or was posted as a draft, whose kind is
+chosen when it is submitted on GitHub.
 Finishing names the review it means, the next the page shows, so two presses, or
 two tabs, make one review: the other is told that review was finished since.
 
@@ -1506,10 +1511,17 @@ finished review shows where it was posted, with a link to it; that, and only
 that, is kept of the delivery log (6.3) so far. A finished review cannot be
 posted again from the list yet. "Finish and copy only" posts nothing.
 A review with no comments, no overall review and no earlier comment resolved or
-reopened is not posted: GitHub needs words for a comment review or a request for
-changes, and approvals with nothing in them are not offered yet. Posting one is
-refused, saying which of these it is in plain words; on a pull request's Delve an
-empty draft offers **Finish review** alone, which posts nothing.
+reopened is posted only as an approval: GitHub needs words for a comment review or
+a request for changes, and a draft review with nothing in it has nothing to
+submit. Posting it as one of those is refused, saying which in plain words. An
+empty approval's text is the review's mark alone, which GitHub does not show, so
+it reads there as an approval with no words, and it is never posted twice, as any
+other post. On a pull request's Delve an empty draft offers **Finish review**,
+which posts nothing, and **Finish and approve on GitHub**, both plain buttons;
+when the newest review is on the version shown, only the second, and neither
+when that review approved it or was posted as a draft. Approving one's own pull request is refused, as
+GitHub refuses it, and with an empty draft the refusal says to finish without
+posting rather than to choose Comment.
 
 **The draft review.** Everything the reviewer has written in the draft, and
 finishing it, is in one place: "Your draft review", pinned to the foot of a

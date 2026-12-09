@@ -459,9 +459,14 @@ describe('posting a review to its pull request', () => {
 		expect(
 			describeReportError(failure(await post(own, { kind: 'approve', draft: false })))
 		).toMatch(/^GitHub does not let you approve your own pull request\. .* Choose Comment/);
+		// With nothing in the draft, a comment review is no way out either.
+		overall(own, '');
+		expect(describeReportError(failure(await post(own, { kind: 'approve', draft: false })))).toBe(
+			'GitHub does not let you approve your own pull request. Nothing was finished, and your draft is as it was. Finish the review without posting it, as a mark of where you got to.'
+		);
 	});
 
-	it('posts nothing when the draft is empty, saying why, and finishes it without posting', async () => {
+	it('posts an empty draft only as an approval, saying why not as the others, and finishes it without posting', async () => {
 		const w = await world();
 		const before = w.github.requests.length;
 		const said = async (posting: GitHubPosting) =>
@@ -477,16 +482,54 @@ describe('posting a review to its pull request', () => {
 		expect(await said({ kind: 'approve', draft: true })).toBe(
 			`Your draft is empty, so there is nothing to post to acme/shop#7 as a draft review. ${instead}`
 		);
-		// An empty approval is not offered yet, and is not said to need words.
-		expect(await said({ kind: 'approve', draft: false })).toBe(
-			'Posting an approval with nothing in it is not offered yet, so nothing was posted to acme/shop#7. Nothing was finished, and your draft is as it was. Finish the review without posting it, as a mark of where you got to, and approve the pull request on GitHub.'
-		);
 		// Refused before GitHub is asked anything.
 		expect(w.github.requests).toHaveLength(before);
 		nothingFinished(w, 0);
 		const review = value(await w.service.finishReview(w.id, FIRST, shown(w)));
 		expect(review).toMatchObject({ number: 1, comments: 0, posted: undefined });
 		expect(w.github.requests.filter((r) => r.path.includes('/reviews'))).toEqual([]);
+	});
+
+	it('posts an empty draft as an approval whose text is only its mark, which GitHub does not show', async () => {
+		const w = await world();
+		const review = value(await post(w, { kind: 'approve', draft: false }));
+
+		expect(review).toMatchObject({ number: 1, comments: 0 });
+		expect(review.posted).toMatchObject({
+			postedAs: 'approve',
+			address: `${PULL}#pullrequestreview-${String(FIRST_REVIEW_ID)}`,
+			inText: 0
+		});
+		const [onGitHub, ...others] = reviewsOnGitHub(w);
+		expect(others).toEqual([]);
+		expect(onGitHub?.state).toBe('APPROVED');
+		expect(onGitHub?.comments).toEqual([]);
+		expect(onGitHub?.body).toBe(reviewMarker(w.id, value(parseReviewNumber(1)), markOf(1)));
+		expect(review.text).toContain('No comments.');
+		expect(value(w.service.reviews(w.id)).map((r) => r.posted?.postedAs)).toEqual(['approve']);
+		// On the version an approval already marks, an empty draft can approve again, as review 2.
+		expect(value(await post(w, { kind: 'approve', draft: false })).number).toBe(2);
+		expect(reviewsOnGitHub(w).map((r) => r.state)).toEqual(['APPROVED', 'APPROVED']);
+	});
+
+	it('never posts an empty approval twice: one whose answer never came is found by its mark', async () => {
+		const w = await world();
+		const APPROVE: GitHubPosting = { kind: 'approve', draft: false };
+		w.github.refuseReviews({ kind: 'drop-answer' });
+		expect(failure(await post(w, APPROVE))).toMatchObject({
+			kind: 'ReviewNotPosted',
+			problem: { kind: 'unreachable' }
+		});
+		nothingFinished(w, 0);
+		expect(reviewsOnGitHub(w)).toHaveLength(1);
+
+		const review = value(await post(w, APPROVE));
+
+		expect(posts(w)).toHaveLength(1);
+		expect(reviewsOnGitHub(w)).toHaveLength(1);
+		expect(review.earlier).toEqual({ draftKept: false });
+		expect(review.posted).toMatchObject({ postedAs: 'approve', inText: 0 });
+		expect(value(w.service.reviews(w.id)).map((r) => r.number)).toEqual([1]);
 	});
 
 	it('does not post to a pull request that was merged or closed', async () => {

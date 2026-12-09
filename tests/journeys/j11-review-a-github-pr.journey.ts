@@ -11,8 +11,10 @@ import { expect, test } from '../support/journey.ts';
 // marked new. Then the reviewer comments on a line and writes an overall
 // review, and finishing posts them to the pull request as one GitHub review,
 // published as a comment, with a link to it on GitHub, after showing what
-// will be posted; and a second review, with the tick box, as a draft on
-// GitHub; and the list of Delves links to the pull request on GitHub. The
+// will be posted; then, with nothing left in the draft, a second review
+// approves the pull request on GitHub with no words; and a third review, with
+// the tick box, as a draft on GitHub; and the list of Delves links to the
+// pull request on GitHub. The
 // links are never followed: they lead to github.com.
 test.describe('J11 Review a GitHub PR', () => {
 	test('the reviewer opens a pull request from the list, follows it to its next version, and posts the review to it', async ({
@@ -151,6 +153,32 @@ test.describe('J11 Review a GitHub PR', () => {
 		expect(await journey.readClipboard()).toContain('> Read the coupons from settings.');
 		await journey.step('Posted to GitHub, with a link to it');
 
+		// The draft is empty, and review 1 marks this version, but approving on GitHub still adds something.
+		const approve = finish.byRole('button', { name: 'Finish and approve on GitHub', exact: true });
+		await journey.expectText(
+			journey.byRole('region', { name: 'Finish review' }),
+			'Your draft is empty. Review 1 marks where you got to on this version. To approve acme/shop#7 on GitHub, finish review 2 with no comments as an approval.'
+		);
+		await journey.tabTo(approve);
+		await journey.step('An empty draft can still approve on GitHub');
+
+		await journey.press('Enter');
+		await journey.expectVisible(
+			finish.byText('Review 2 is finished, with no comments, and posted to GitHub as an approval', {
+				exact: false
+			})
+		);
+		await journey.expectVisible(
+			finish.byText('Posted to GitHub as an approval —', { exact: false })
+		);
+		// Approved on this version already, there is nothing more to finish while the draft is empty.
+		await journey.expectHidden(approve);
+		await journey.expectText(
+			journey.byRole('region', { name: 'Finish review' }),
+			'Your draft is empty. Review 2 marks where you got to on this version.'
+		);
+		await journey.step('Approved on GitHub with no comments');
+
 		// A second review, posted as a draft on GitHub: its kind is set aside.
 		await journey.activate(
 			coupon.byRole('button', {
@@ -195,17 +223,19 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.activate(post);
 		await journey.expectVisible(
 			finish.byText(
-				'Review 2 is finished, posted to GitHub as a draft, which only you can see there until you submit it, and copied.',
+				'Review 3 is finished, posted to GitHub as a draft, which only you can see there until you submit it, and copied.',
 				{ exact: false }
 			)
 		);
 		await journey.expectText(
 			finish.byText('Posted as a draft —', { exact: false }),
-			'Posted as a draft — open review 2 on GitHub to submit it'
+			'Posted as a draft — open review 3 on GitHub to submit it'
 		);
 		await journey.expectVisible(
-			finish.byRole('link', { name: 'open review 2 on GitHub', exact: true })
+			finish.byRole('link', { name: 'open review 3 on GitHub', exact: true })
 		);
+		// While that draft waits on GitHub, it takes no other review, so no empty approval is offered.
+		await journey.expectHidden(approve);
 		await journey.step('Posted as a draft on GitHub');
 
 		// The list of Delves links to the pull request on GitHub too.

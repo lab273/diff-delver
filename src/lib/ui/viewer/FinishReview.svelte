@@ -18,6 +18,11 @@
 	An empty draft can be finished too (DESIGN 6.3), as a mark of where the
 	reviewer got to: its button is "Finish review", which copies and posts
 	nothing, and the review it makes is one the changes since can start from.
+	On a pull request's Delve it can also be finished as an approval posted to
+	GitHub with no words, "Finish and approve on GitHub", which is still
+	offered on the version the newest review marks, unless that review
+	approved it or was posted as a draft, whose kind is chosen when it is
+	submitted on GitHub, which takes no other review until then.
 
 	It asks the daemon for what finishing would hand over only when that is
 	opened, or on a pull request's Delve, to say what goes in the text, and
@@ -49,6 +54,7 @@
 		gitHubReviewKindName,
 		GITHUB_REVIEW_KINDS
 	} from '#lib/core/github/github-review.ts';
+	import type { GitHubPosting } from '#lib/core/github/github-review.ts';
 	import type { GitHubReviewKind } from '#lib/core/github/posted-as.ts';
 	import { pullRequestShortName, type PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
@@ -147,6 +153,26 @@
 	/** The newest finished review, once they are read. */
 	const newest = $derived(reviews?.at(-1));
 	const next = $derived(nextReviewNumber(newest?.number));
+	/** Whether the newest finished review is on the version shown, so an empty finish there marks nothing new. */
+	const markedHere = $derived(newest !== undefined && newest.version === version);
+	/**
+	 * Whether an empty draft may be finished as an approval on GitHub: on a pull
+	 * request's Delve, unless the newest review approved the version shown, or
+	 * was posted on it as a draft, which is approved, if at all, when it is
+	 * submitted on GitHub.
+	 */
+	const mayApproveEmpty = $derived(
+		pullRequest !== undefined &&
+			!(markedHere && (newest?.posted?.as === 'approve' || newest?.posted?.as === 'draft'))
+	);
+	/** What an empty draft's row says, in one piece so it is drawn as one run of text. */
+	const emptyLead = $derived(
+		`Your draft is empty. Finish review ${String(next)} with no comments to mark where you got to${
+			pullRequest === undefined
+				? ''
+				: `, or as an approval of ${pullRequestShortName(pullRequest)} on GitHub`
+		}.`
+	);
 	const overallPending = $derived(comments.overallUnsaved);
 	const unsaved = $derived(comments.writing.some((w) => w.worthKeeping));
 	/** The draft's comments and their words, so what finishing would hand over is read again when they change. */
@@ -247,10 +273,15 @@
 
 	/**
 	 * Finishes the draft and copies it, and, with `post`, posts it to the pull
-	 * request first; with `anyway`, without looking on GitHub for an earlier
-	 * post of it. An empty draft is finished and neither copied nor posted.
+	 * request first, as `posting`, the kind chosen unless given; with `anyway`,
+	 * without looking on GitHub for an earlier post of it. An empty draft is
+	 * finished and not copied, and posted only as an approval.
 	 */
-	async function finish(post: boolean, anyway = false): Promise<void> {
+	async function finish(
+		post: boolean,
+		anyway = false,
+		posting: GitHubPosting = { kind, draft: asDraft }
+	): Promise<void> {
 		if (finishing || overallPending) return;
 		comments.setOverallSavePaused(true);
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
@@ -267,7 +298,7 @@
 				resolutions: resolutions.map((r) => ({ thread: r.thread, resolved: r.resolved })),
 				// The review it means to finish, once the finished ones are read, so two tabs make one.
 				...(reviews === undefined ? {} : { review: next }),
-				...(post && pullRequest !== undefined ? { github: { kind, draft: asDraft } } : {}),
+				...(post && pullRequest !== undefined ? { github: posting } : {}),
 				...(anyway ? { forgetEarlierPost: true as const } : {})
 			});
 			const copying = empty
@@ -337,7 +368,9 @@
 		// An earlier post of this review that went unanswered, and was found on GitHub, is finished
 		// as it was posted then, though the draft was emptied since: it is no empty review.
 		if (review.earlier !== null) return finishedWords(review, false);
-		return `Review ${n} is finished, with no comments: a mark of where you got to. Once this Delve is updated, you can show only the changes since review ${n}.`;
+		const posted =
+			review.posted === null ? '' : `, and posted to GitHub ${describePostedAs(review.posted.as)}`;
+		return `Review ${n} is finished, with no comments${posted}: a mark of where you got to. Once this Delve is updated, you can show only the changes since review ${n}.`;
 	}
 
 	/** What went in the review's text on GitHub, when anything did. */
@@ -590,17 +623,37 @@
 					{/if}
 				{/if}
 			</div>
-		{:else if open && newest !== undefined && newest.version === version}
-			<!-- Finishing an empty draft again on the version the newest review is on would add nothing. -->
-			<p class="lead">
-				Your draft is empty. Review {newest.number} marks where you got to on this version.
-			</p>
+		{:else if open && newest !== undefined && markedHere}
+			<!-- Finishing an empty draft again on the version the newest review is on would add nothing,
+			     but approving the pull request on GitHub would, unless that review approved it or is a
+			     draft there. -->
+			{#if pullRequest !== undefined && mayApproveEmpty}
+				<div class="actions empty">
+					<p class="lead">
+						Your draft is empty. Review {newest.number} marks where you got to on this version. To approve
+						{pullRequestShortName(pullRequest)} on GitHub, finish review {next} with no comments as an
+						approval.
+					</p>
+					<button
+						type="button"
+						id="finish-and-copy"
+						disabled={finishing || overallPending}
+						onclick={() => finish(true, false, { kind: 'approve', draft: false })}
+					>
+						{pressed === 'post' ? 'Posting…' : 'Finish and approve on GitHub'}
+					</button>
+				</div>
+			{:else}
+				<p class="lead">
+					Your draft is empty. Review {newest.number} marks where you got to on this version.
+				</p>
+			{/if}
 		{:else if open}
 			<!-- Nothing drafted: one short line and the way to finish, so the dock stays small. Not the
 			     main button: a first-time reader's next step is reading (DESIGN 8.6). -->
 			<div class="actions empty">
 				<p class="lead">
-					Your draft is empty. Finish review {next} with no comments to mark where you got to.
+					{emptyLead}
 				</p>
 				<button
 					type="button"
@@ -608,8 +661,17 @@
 					disabled={finishing || overallPending}
 					onclick={() => finish(false)}
 				>
-					{finishing ? 'Finishing…' : 'Finish review'}
+					{pressed === 'copy' ? 'Finishing…' : 'Finish review'}
 				</button>
+				{#if pullRequest !== undefined}
+					<button
+						type="button"
+						disabled={finishing || overallPending}
+						onclick={() => finish(true, false, { kind: 'approve', draft: false })}
+					>
+						{pressed === 'post' ? 'Posting…' : 'Finish and approve on GitHub'}
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="small quiet"

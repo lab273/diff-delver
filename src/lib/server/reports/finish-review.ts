@@ -179,7 +179,8 @@ function sameDraft(draft: Draft, shown: ShownDraft): boolean {
 /**
  * Whether the draft holds anything to post: a comment, an overall review or
  * a resolution. An empty draft can be finished, as a mark of where the
- * reviewer got to, but not posted to GitHub.
+ * reviewer got to, and posted to GitHub only as an approval, which alone
+ * GitHub takes without words.
  */
 function anythingToPost(draft: Draft): boolean {
 	return draft.comments.length > 0 || isWritten(draft.overall.body) || draft.resolutions.length > 0;
@@ -606,12 +607,18 @@ export class ReviewFinishing {
 		const { source } = found.report;
 		if (source.kind !== 'github') return err({ kind: 'NotAPullRequest' });
 		const pullRequest = source.pullRequest;
+		const emptyDraft = !anythingToPost(draft);
 		const refused = (problem: ReviewPostProblem): Result<never, ReportError> => {
 			if (problem.kind === 'rate-limited')
 				this.#pullRequestChecks.noteRateLimit(problem.limit, this.#context.clock.now());
-			return err({ kind: 'ReviewNotPosted', pullRequest, problem });
+			// An empty draft cannot be posted as a comment instead, so the refusal does not say to.
+			const said = problem.kind === 'own-pull-request' ? { ...problem, emptyDraft } : problem;
+			return err({ kind: 'ReviewNotPosted', pullRequest, problem: said });
 		};
-		if (!anythingToPost(draft)) return refused({ kind: 'empty', as: postedAs(posting) });
+		// An approval alone may be empty: its text is then only the review's mark, which GitHub does
+		// not show, so it reads there as an approval with no words.
+		const as = postedAs(posting);
+		if (emptyDraft && as !== 'approve') return refused({ kind: 'empty', as });
 		const commit = found.revision.headCommit;
 		if (commit === undefined) return refused({ kind: 'no-commit' });
 		const limited = await this.#pullRequestChecks.rateLimited(pullRequest.repository.host);

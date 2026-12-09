@@ -78,8 +78,16 @@ export type ReviewPostProblem =
 	| { readonly kind: 'unreadable'; readonly status: number }
 	/** The reviewer has a draft review on GitHub already, and GitHub allows one. */
 	| { readonly kind: 'pending-review-exists' }
-	/** GitHub does not let anyone approve, or ask for changes on, their own pull request. */
-	| { readonly kind: 'own-pull-request'; readonly review: GitHubReviewKind }
+	/**
+	 * GitHub does not let anyone approve, or ask for changes on, their own pull
+	 * request; `emptyDraft` when the draft held nothing, so a comment review
+	 * cannot be posted instead.
+	 */
+	| {
+			readonly kind: 'own-pull-request';
+			readonly review: GitHubReviewKind;
+			readonly emptyDraft: boolean;
+	  }
 	/**
 	 * GitHub refused the review for a reason it gave in its own words; with
 	 * `allInText`, when it was posted again with every comment in its text.
@@ -101,10 +109,10 @@ export type ReviewPostProblem =
 	| { readonly kind: 'no-commit' }
 	/**
 	 * The draft holds nothing to post `as`: GitHub takes no comment review or
-	 * request for changes without words, and approving with nothing in it is
-	 * not offered yet.
+	 * request for changes without words, and a draft review with nothing in it
+	 * has nothing to submit. An approval may be empty.
 	 */
-	| { readonly kind: 'empty'; readonly as: PostedAs }
+	| { readonly kind: 'empty'; readonly as: Exclude<PostedAs, 'approve'> }
 	/**
 	 * An earlier post of review `number` may have reached GitHub unanswered,
 	 * and GitHub could not be asked whether it did, so it is not finished
@@ -188,7 +196,7 @@ function unprocessable(answer: Answer, kind: GitHubReviewKind | undefined): Revi
 	const said = JSON.stringify(answer.body ?? '').toLowerCase();
 	if (said.includes('pending review')) return { kind: 'pending-review-exists' };
 	if (said.includes('own pull request') && kind !== undefined) {
-		return { kind: 'own-pull-request', review: kind };
+		return { kind: 'own-pull-request', review: kind, emptyDraft: false };
 	}
 	if (said.includes('too long')) return { kind: 'too-long', length: GITHUB_TEXT_LIMIT + 1 };
 	if (/\bcommit/.test(said)) return { kind: 'moved-on' };
@@ -350,7 +358,7 @@ export function describeReviewNotPosted(error: ReviewNotPosted): ReviewerMessage
 			case 'pending-review-exists':
 				return `You already have a draft review of ${pull} on GitHub, and while it is a draft GitHub takes no other review from you. ${NOTHING_FINISHED} Submit or delete that draft on GitHub, then finish again.`;
 			case 'own-pull-request':
-				return `GitHub does not let you ${problem.review === 'approve' ? 'approve' : 'request changes on'} your own pull request. ${NOTHING_FINISHED} Choose Comment, then finish again.`;
+				return `GitHub does not let you ${problem.review === 'approve' ? 'approve' : 'request changes on'} your own pull request. ${NOTHING_FINISHED} ${problem.emptyDraft ? 'Finish the review without posting it, as a mark of where you got to.' : 'Choose Comment, then finish again.'}`;
 			case 'refused':
 				return problem.allInText
 					? `GitHub refused the review, even with every comment in its text. ${NOTHING_FINISHED} Finish and copy only to hand it over, or try again later.`
@@ -379,7 +387,7 @@ export function describeReviewNotPosted(error: ReviewNotPosted): ReviewerMessage
 }
 
 /** Why an empty draft is not posted as `as`, and what to do instead. */
-function describeEmptyPost(as: PostedAs, pull: string): string {
+function describeEmptyPost(as: Exclude<PostedAs, 'approve'>, pull: string): string {
 	const instead = `${NOTHING_FINISHED} Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.`;
 	switch (as) {
 		case 'comment':
@@ -388,8 +396,6 @@ function describeEmptyPost(as: PostedAs, pull: string): string {
 			return `Your draft is empty, so there is nothing to post to ${pull}: GitHub needs words to request changes. ${instead}`;
 		case 'draft':
 			return `Your draft is empty, so there is nothing to post to ${pull} as a draft review. ${instead}`;
-		case 'approve':
-			return `Posting an approval with nothing in it is not offered yet, so nothing was posted to ${pull}. ${NOTHING_FINISHED} Finish the review without posting it, as a mark of where you got to, and approve the pull request on GitHub.`;
 	}
 }
 
