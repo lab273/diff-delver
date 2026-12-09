@@ -1243,6 +1243,13 @@ yet.
 ### 8.3 Reading the diff
 
 - Unified or split, syntax highlighted, optional whitespace hiding.
+- **Words changed within a line.** A removed line and the added line beside it
+  (side by side pairs them, the first removed beside the first added) mark the
+  words removed and added, in a deeper red and green over the code's colours, in
+  the unified view as in the split one, as a changed paragraph of rendered
+  Markdown does (8.4). Two lines that share too little are left marked as whole
+  lines, as is a line too long to colour; with white space hidden, a change of
+  white space alone is not marked.
 - The file path and Reviewed checkbox stay below search while its changes scroll.
   Marking a file or section as reviewed briefly folds away its visible changes,
   with an immediate close when reduced motion is enabled.
