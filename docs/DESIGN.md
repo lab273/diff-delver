@@ -645,6 +645,11 @@ A review can be submitted at any point, including with slices unread. Small,
 frequent reviews are the expected way to work with an agent that is fixing things
 as you go.
 
+A review can also be submitted with nothing in it, as a mark of where the reviewer
+got to: it records the revision it was submitted against and a copy of the
+reviewed marks like any other, so the next round can read only what changed since
+it (6.5).
+
 What belongs to a review:
 
 - comments written during it, including replies on threads from earlier reviews
@@ -1393,6 +1398,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | agent attached | "Agent connected" |
 | thread status | "Open", "Code changed since", "Resolved" |
 | submit | "Finish review" |
+| a review submitted with nothing in it | "no comments" where reviews are listed; "No comments." in its text |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
 
 ### 8.6 Finishing a review
@@ -1401,6 +1407,11 @@ The review panel previews the export text. The main button is **Finish and copy*
 one click submits the review (6.3) and puts it on the clipboard, which is the
 common case. A menu beside it offers the other destinations. A finished review can
 be sent to any of them again from the history.
+
+When the draft is empty, the main button is **Finish review**, with nothing to
+copy. The review is listed with the others as having no comments, and is a review
+the changes since (6.5) can start from. Sent later to the clipboard or a file, it
+gives its heading and "No comments."
 
 - **Clipboard**: Markdown written for an LLM.
 - **MCP**: `get_review`.
@@ -1488,6 +1499,10 @@ offers no way to make a post safe to send twice, so this is the guard. Each
 finished review shows where it was posted, with a link to it; that, and only
 that, is kept of the delivery log (6.3) so far. A finished review cannot be
 posted again from the list yet. "Finish and copy only" posts nothing.
+A review with no comments and no overall review is not posted: GitHub needs
+words for a comment review, and approvals with nothing in them are not offered
+yet. Posting one is refused, saying so in plain words; on a pull request's Delve
+an empty draft offers **Finish review** alone, which posts nothing.
 
 **The draft review.** Everything the reviewer has written in the draft, and
 finishing it, is in one place: "Your draft review", pinned to the foot of a
