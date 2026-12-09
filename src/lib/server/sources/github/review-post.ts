@@ -78,16 +78,8 @@ export type ReviewPostProblem =
 	| { readonly kind: 'unreadable'; readonly status: number }
 	/** The reviewer has a draft review on GitHub already, and GitHub allows one. */
 	| { readonly kind: 'pending-review-exists' }
-	/**
-	 * GitHub does not let anyone approve, or ask for changes on, their own pull
-	 * request; `emptyDraft` when the draft held nothing, so a comment review
-	 * cannot be posted instead.
-	 */
-	| {
-			readonly kind: 'own-pull-request';
-			readonly review: GitHubReviewKind;
-			readonly emptyDraft: boolean;
-	  }
+	/** GitHub does not let anyone approve, or ask for changes on, their own pull request. */
+	| { readonly kind: 'own-pull-request'; readonly review: GitHubReviewKind }
 	/**
 	 * GitHub refused the review for a reason it gave in its own words; with
 	 * `allInText`, when it was posted again with every comment in its text.
@@ -134,11 +126,24 @@ export type ReviewPostProblem =
 			readonly cause: ReviewPostProblem;
 	  };
 
+/**
+ * What the draft held when a review was not posted, so the refusal names only
+ * what the panel offers instead: a written draft can be finished and copied
+ * only; an empty one finished without posting, unless the newest finished
+ * review, `markedBy`, is on the version shown, when the panel offers no such
+ * finish (DESIGN 8.6).
+ */
+export type DraftHeld =
+	| { readonly kind: 'written' }
+	| { readonly kind: 'empty'; readonly markedBy: ReviewNumber | undefined };
+
 /** A review could not be posted to its pull request. Nothing was finished. */
 export interface ReviewNotPosted {
 	readonly kind: 'ReviewNotPosted';
 	readonly pullRequest: PullRequestRef | undefined;
 	readonly problem: ReviewPostProblem;
+	/** What the draft held; undefined when it was not read, as when another press is under way. */
+	readonly draft?: DraftHeld;
 }
 
 /** A Delve that is not of a pull request has nowhere on GitHub to post to. */
@@ -196,7 +201,7 @@ function unprocessable(answer: Answer, kind: GitHubReviewKind | undefined): Revi
 	const said = JSON.stringify(answer.body ?? '').toLowerCase();
 	if (said.includes('pending review')) return { kind: 'pending-review-exists' };
 	if (said.includes('own pull request') && kind !== undefined) {
-		return { kind: 'own-pull-request', review: kind, emptyDraft: false };
+		return { kind: 'own-pull-request', review: kind };
 	}
 	if (said.includes('too long')) return { kind: 'too-long', length: GITHUB_TEXT_LIMIT + 1 };
 	if (/\bcommit/.test(said)) return { kind: 'moved-on' };
@@ -339,10 +344,32 @@ export function describeReviewNotPosted(error: ReviewNotPosted): ReviewerMessage
 	const pull =
 		error.pullRequest === undefined ? 'the pull request' : pullRequestShortName(error.pullRequest);
 	const { problem } = error;
+	const held = error.draft ?? { kind: 'written' };
+	/**
+	 * The end of a refusal, naming only what the panel offers for what the draft
+	 * held: `written` for a written draft, `empty` for an empty one, and for an
+	 * empty one on a version the newest review already marks, where it can only
+	 * be approved, `marked` followed by the review that marks it.
+	 */
+	const instead = (written: string, empty: string, marked: string): string => {
+		if (held.kind === 'written') return written;
+		if (held.markedBy === undefined) return empty;
+		return `${marked}${describeMarked(held.markedBy)}`;
+	};
+	const tryLater = instead(
+		'Finish and copy only to hand it over, or try again later.',
+		`Try again later, or ${FINISH_UNPOSTED}.`,
+		'Try again later. '
+	);
+	const handOver = instead(
+		'Finish and copy only to hand the review over.',
+		`${capitalised(FINISH_UNPOSTED)}.`,
+		''
+	);
 	const said = ((): string => {
 		switch (problem.kind) {
 			case 'signed-out':
-				return `Posting a review to GitHub needs you to be signed in. ${NOTHING_FINISHED} Sign in with the GitHub command, "gh auth login", or set GITHUB_TOKEN to a token that can write pull requests, then finish again. To hand the review over without posting it, finish and copy only.`;
+				return `Posting a review to GitHub needs you to be signed in. ${NOTHING_FINISHED} Sign in with the GitHub command, "gh auth login", or set GITHUB_TOKEN to a token that can write pull requests, then finish again${instead('. To hand the review over without posting it, finish and copy only.', `, or ${FINISH_UNPOSTED}.`, '. ')}`;
 			case 'sign-in-refused':
 				return `GitHub refused the sign-in diff delver found: it has most likely expired. ${NOTHING_FINISHED} Sign in again with "gh auth login", or set GITHUB_TOKEN to a new token, then finish again.`;
 			case 'not-allowed':
@@ -358,37 +385,61 @@ export function describeReviewNotPosted(error: ReviewNotPosted): ReviewerMessage
 			case 'pending-review-exists':
 				return `You already have a draft review of ${pull} on GitHub, and while it is a draft GitHub takes no other review from you. ${NOTHING_FINISHED} Submit or delete that draft on GitHub, then finish again.`;
 			case 'own-pull-request':
-				return `GitHub does not let you ${problem.review === 'approve' ? 'approve' : 'request changes on'} your own pull request. ${NOTHING_FINISHED} ${problem.emptyDraft ? 'Finish the review without posting it, as a mark of where you got to.' : 'Choose Comment, then finish again.'}`;
+				return `GitHub does not let you ${problem.review === 'approve' ? 'approve' : 'request changes on'} your own pull request. ${NOTHING_FINISHED} ${instead('Choose Comment, then finish again.', `${capitalised(FINISH_UNPOSTED)}.`, '')}`;
 			case 'refused':
-				return problem.allInText
-					? `GitHub refused the review, even with every comment in its text. ${NOTHING_FINISHED} Finish and copy only to hand it over, or try again later.`
-					: `GitHub refused the review. ${NOTHING_FINISHED} Finish and copy only to hand it over, or try again later.`;
+				return `GitHub refused the review${problem.allInText ? ', even with every comment in its text' : ''}. ${NOTHING_FINISHED} ${tryLater}`;
 			case 'lines-refused':
-				return `GitHub refused to place the review's comments on their lines. ${NOTHING_FINISHED} Finish and copy only to hand it over, or try again later.`;
+				return `GitHub refused to place the review's comments on their lines. ${NOTHING_FINISHED} ${tryLater}`;
 			case 'too-long':
 				return `The review is too long for GitHub, which takes at most ${formatCount(GITHUB_TEXT_LIMIT)} characters in a review's text and in each comment${problem.length > GITHUB_TEXT_LIMIT + 1 ? `; this one has ${formatCount(problem.length)}` : ''}. ${NOTHING_FINISHED} Shorten the overall review, the comments that go in the review's text, or your replies to comments of earlier reviews, which go in it too, or finish and copy only to hand it over without posting it.`;
 			case 'moved-on':
-				return `${pull} has moved on: the commit of the version you are reviewing is no longer part of it on GitHub, as after a force-push. ${NOTHING_FINISHED} Update this Delve to the pull request's newest version, then finish again, or finish and copy only.`;
+				return `${pull} has moved on: the commit of the version you are reviewing is no longer part of it on GitHub, as after a force-push. ${NOTHING_FINISHED} Update this Delve to the pull request's newest version, then finish again${instead(', or finish and copy only.', `, or ${FINISH_UNPOSTED}.`, '. ')}`;
 			case 'closed':
-				return `${pull} was ${problem.merged ? 'merged' : 'closed'} on GitHub, so diff delver will not post a review to it. ${NOTHING_FINISHED} Finish and copy only to hand the review over.`;
+				return `${pull} was ${problem.merged ? 'merged' : 'closed'} on GitHub, so diff delver will not post a review to it. ${NOTHING_FINISHED} ${handOver}`;
 			case 'being-posted':
 				return `${error.pullRequest === undefined ? 'This review is being finished already' : 'This review is being finished or posted to GitHub already'}, perhaps from another tab. ${NOTHING_FINISHED} Wait for it, then look under Finished reviews.`;
 			case 'no-commit':
-				return `This version of the Delve has no commit to post the review on. ${NOTHING_FINISHED} Finish and copy only to hand the review over.`;
+				return `This version of the Delve has no commit to post the review on. ${NOTHING_FINISHED} ${handOver}`;
 			case 'empty':
-				return describeEmptyPost(problem.as, pull);
+				return describeEmptyPost(
+					problem.as,
+					pull,
+					held.kind === 'empty' ? held.markedBy : undefined
+				);
 			case 'earlier-post-recent':
 				return `Your post of review ${String(problem.number)} to GitHub went unanswered a moment ago, and GitHub may still be making it, so diff delver will not post it again yet. ${NOTHING_FINISHED} ${describeWait(problem.waitSeconds)} diff delver then looks on GitHub for that review first, records it as posted if it is there, and never posts it twice.`;
 			case 'earlier-post-unchecked':
-				return `Your earlier post of review ${String(problem.number)} to GitHub may have reached it, and diff delver could not ask GitHub whether it did: ${whyUnasked(problem.cause)}. ${NOTHING_FINISHED} Once GitHub can be asked, finish again: diff delver looks for that review first, records it as posted if it is there, and never posts it twice. If GitHub may never be asked, as when the repository is gone or your access to it was taken away, choose “Finish and copy anyway”: review ${String(problem.number)} is then finished and copied without posting, though it may be on GitHub already.`;
+				return `Your earlier post of review ${String(problem.number)} to GitHub may have reached it, and diff delver could not ask GitHub whether it did: ${whyUnasked(problem.cause)}. ${NOTHING_FINISHED} Once GitHub can be asked, finish again: diff delver looks for that review first, records it as posted if it is there, and never posts it twice. If GitHub may never be asked, as when the repository is gone or your access to it was taken away, ${held.kind === 'written' ? `choose “Finish and copy anyway”: review ${String(problem.number)} is then finished and copied without posting` : `choose “Finish anyway”: review ${String(problem.number)} is then finished without posting`}, though it may be on GitHub already.`;
 		}
 	})();
 	return reviewerMessage(said);
 }
 
-/** Why an empty draft is not posted as `as`, and what to do instead. */
-function describeEmptyPost(as: Exclude<PostedAs, 'approve'>, pull: string): string {
-	const instead = `${NOTHING_FINISHED} Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.`;
+/** How an empty draft is finished without posting, as the panel offers it: "Finish review". */
+const FINISH_UNPOSTED = 'finish the review without posting it, as a mark of where you got to';
+
+function capitalised(sentence: string): string {
+	return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
+}
+
+/**
+ * That review `markedBy` is on the version shown, where an empty draft is
+ * finished no other way than as an approval, so there is no finish to point to.
+ */
+function describeMarked(markedBy: ReviewNumber): string {
+	return `Review ${String(markedBy)} already marks where you got to on this version.`;
+}
+
+/**
+ * Why an empty draft is not posted as `as`, and what to do instead; with
+ * `markedBy`, the newest review, on the version shown.
+ */
+function describeEmptyPost(
+	as: Exclude<PostedAs, 'approve'>,
+	pull: string,
+	markedBy: ReviewNumber | undefined
+): string {
+	const instead = `${NOTHING_FINISHED} Write a comment or an overall review to post${markedBy === undefined ? `, or ${FINISH_UNPOSTED}.` : `. ${describeMarked(markedBy)}`}`;
 	switch (as) {
 		case 'comment':
 			return `Your draft is empty, so there is nothing to post to ${pull}: GitHub needs words for a comment review. ${instead}`;

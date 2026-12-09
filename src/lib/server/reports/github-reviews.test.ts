@@ -464,6 +464,49 @@ describe('posting a review to its pull request', () => {
 		expect(describeReportError(failure(await post(own, { kind: 'approve', draft: false })))).toBe(
 			'GitHub does not let you approve your own pull request. Nothing was finished, and your draft is as it was. Finish the review without posting it, as a mark of where you got to.'
 		);
+		// Where a review marks the version already, the panel offers no finish but the approval.
+		value(await own.service.finishReview(own.id, FIRST, shown(own)));
+		expect(describeReportError(failure(await post(own, { kind: 'approve', draft: false })))).toBe(
+			'GitHub does not let you approve your own pull request. Nothing was finished, and your draft is as it was. Review 1 already marks where you got to on this version.'
+		);
+	});
+
+	it('names only what an empty draft’s panel offers when its approval is refused', async () => {
+		const w = await world();
+		const APPROVE: GitHubPosting = { kind: 'approve', draft: false };
+		const said = async () => describeReportError(failure(await post(w, APPROVE)));
+		const NOTHING = 'Nothing was finished, and your draft is as it was.';
+		const MARK = 'finish the review without posting it, as a mark of where you got to.';
+
+		// Nothing finished on this version: the way out is Finish review, which copies nothing.
+		w.signIn.token = undefined;
+		expect(await said()).toBe(
+			`Posting a review to GitHub needs you to be signed in. ${NOTHING} Sign in with the GitHub command, "gh auth login", or set GITHUB_TOKEN to a token that can write pull requests, then finish again, or ${MARK}`
+		);
+		w.signIn.token = STAND_IN_TOKEN;
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, { ...DISCOUNT_PULL, state: 'merged' });
+		expect(await said()).toBe(
+			`acme/shop#7 was merged on GitHub, so diff delver will not post a review to it. ${NOTHING} Finish the review without posting it, as a mark of where you got to.`
+		);
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, DISCOUNT_PULL);
+		w.github.refuseReviews({ kind: 'status', status: 422, message: 'Validation Failed' });
+		expect(await said()).toBe(`GitHub refused the review. ${NOTHING} Try again later, or ${MARK}`);
+		nothingFinished(w, 0);
+
+		// Review 1 marks this version: the panel offers only the approval, so no finish is named.
+		value(await w.service.finishReview(w.id, FIRST, shown(w)));
+		const marked = 'Review 1 already marks where you got to on this version.';
+		w.github.refuseReviews({ kind: 'status', status: 422, message: 'Validation Failed' });
+		expect(await said()).toBe(`GitHub refused the review. ${NOTHING} Try again later. ${marked}`);
+		w.signIn.token = undefined;
+		expect(await said()).toMatch(new RegExp(`then finish again\\. ${marked}$`));
+		w.signIn.token = STAND_IN_TOKEN;
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, { ...DISCOUNT_PULL, state: 'closed' });
+		expect(await said()).toBe(
+			`acme/shop#7 was closed on GitHub, so diff delver will not post a review to it. ${NOTHING} ${marked}`
+		);
+		expect(value(w.service.reviews(w.id)).map((r) => r.number)).toEqual([1]);
+		expect(reviewsOnGitHub(w)).toEqual([]);
 	});
 
 	it('posts an empty draft only as an approval, saying why not as the others, and finishes it without posting', async () => {
@@ -885,6 +928,18 @@ describe('posting a review to its pull request', () => {
 		// Review 1 is not looked for again.
 		const reviewsAsked = w.github.requests.filter((r) => r.path.includes('/reviews'));
 		expect(reviewsAsked.map((r) => r.method)).toEqual(['POST', 'POST']);
+	});
+
+	it('offers to finish an empty draft anyway, copying nothing, after an unanswered approval GitHub cannot be asked about', async () => {
+		const w = await world();
+		w.github.refuseReviews({ kind: 'drop-answer' });
+		failure(await post(w, { kind: 'approve', draft: false }));
+		w.signIn.token = undefined;
+		const unchecked = failure(await w.service.finishReview(w.id, FIRST, shown(w)));
+		expect(describeReportError(unchecked)).toMatch(
+			/choose “Finish anyway”: review 1 is then finished without posting, though it may be on GitHub already\.$/
+		);
+		nothingFinished(w, 0);
 	});
 
 	it('finishes and copies only once GitHub says an earlier unanswered post is not there', async () => {

@@ -21,8 +21,9 @@
 	On a pull request's Delve it can also be finished as an approval posted to
 	GitHub with no words, "Finish and approve on GitHub", which is still
 	offered on the version the newest review marks, unless that review
-	approved it or was posted as a draft, whose kind is chosen when it is
-	submitted on GitHub, which takes no other review until then.
+	approved it. It is not offered while the newest review, on any version,
+	was posted as a draft, whose kind is chosen when it is submitted on
+	GitHub, which takes no other review until then.
 
 	It asks the daemon for what finishing would hand over only when that is
 	opened, or on a pull request's Delve, to say what goes in the text, and
@@ -156,21 +157,20 @@
 	/** Whether the newest finished review is on the version shown, so an empty finish there marks nothing new. */
 	const markedHere = $derived(newest !== undefined && newest.version === version);
 	/**
-	 * Whether an empty draft may be finished as an approval on GitHub: on a pull
-	 * request's Delve, unless the newest review approved the version shown, or
-	 * was posted on it as a draft, which is approved, if at all, when it is
-	 * submitted on GitHub.
+	 * On a pull request's Delve, whether an empty draft may be finished as an
+	 * approval on GitHub: not while the newest review, on whatever version, was
+	 * posted as a draft, since GitHub takes no other review until that is
+	 * submitted there, nor when the newest review approved the version shown.
 	 */
-	const mayApproveEmpty = $derived(
-		pullRequest !== undefined &&
-			!(markedHere && (newest?.posted?.as === 'approve' || newest?.posted?.as === 'draft'))
+	const emptyApprovalOffered = $derived(
+		newest?.posted?.as !== 'draft' && !(markedHere && newest?.posted?.as === 'approve')
 	);
 	/** What an empty draft's row says, in one piece so it is drawn as one run of text. */
 	const emptyLead = $derived(
 		`Your draft is empty. Finish review ${String(next)} with no comments to mark where you got to${
-			pullRequest === undefined
-				? ''
-				: `, or as an approval of ${pullRequestShortName(pullRequest)} on GitHub`
+			pullRequest !== undefined && emptyApprovalOffered
+				? `, or as an approval of ${pullRequestShortName(pullRequest)} on GitHub`
+				: ''
 		}.`
 	);
 	const overallPending = $derived(comments.overallUnsaved);
@@ -368,9 +368,11 @@
 		// An earlier post of this review that went unanswered, and was found on GitHub, is finished
 		// as it was posted then, though the draft was emptied since: it is no empty review.
 		if (review.earlier !== null) return finishedWords(review, false);
-		const posted =
-			review.posted === null ? '' : `, and posted to GitHub ${describePostedAs(review.posted.as)}`;
-		return `Review ${n} is finished, with no comments${posted}: a mark of where you got to. Once this Delve is updated, you can show only the changes since review ${n}.`;
+		const finished =
+			review.posted === null
+				? `Review ${n} is finished, with no comments: a mark of where you got to.`
+				: `Review ${n} is finished with no comments, as a mark of where you got to, and posted to GitHub ${describePostedAs(review.posted.as)}.`;
+		return `${finished} Once this Delve is updated, you can show only the changes since review ${n}.`;
 	}
 
 	/** What went in the review's text on GitHub, when anything did. */
@@ -625,9 +627,9 @@
 			</div>
 		{:else if open && newest !== undefined && markedHere}
 			<!-- Finishing an empty draft again on the version the newest review is on would add nothing,
-			     but approving the pull request on GitHub would, unless that review approved it or is a
-			     draft there. -->
-			{#if pullRequest !== undefined && mayApproveEmpty}
+			     but approving the pull request on GitHub would, unless that review approved it or a
+			     draft waits there. -->
+			{#if pullRequest !== undefined && emptyApprovalOffered}
 				<div class="actions empty">
 					<p class="lead">
 						Your draft is empty. Review {newest.number} marks where you got to on this version. To approve
@@ -663,7 +665,7 @@
 				>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish review'}
 				</button>
-				{#if pullRequest !== undefined}
+				{#if pullRequest !== undefined && emptyApprovalOffered}
 					<button
 						type="button"
 						disabled={finishing || overallPending}
@@ -716,7 +718,7 @@
 				>
 					{pressed === 'anyway'
 						? 'Finishing…'
-						: `Finish and copy anyway — review ${String(next)} may already be on GitHub`}
+						: `${drafted ? 'Finish and copy anyway' : 'Finish anyway'} — review ${String(next)} may already be on GitHub`}
 				</button>
 			</div>
 		{/if}

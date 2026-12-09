@@ -66,7 +66,7 @@ import {
 } from '#lib/core/review/review-export.ts';
 import { nextReviewNumber, type ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { reviewProgress, unitProgressOf } from '#lib/core/review/progress.ts';
-import { andThen, err, ok, type Result } from '#lib/core/result.ts';
+import { andThen, err, map, ok, type Result } from '#lib/core/result.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
 import {
@@ -74,6 +74,7 @@ import {
 	findReview,
 	postReview,
 	problemOf,
+	type DraftHeld,
 	type GitHubReviewFound,
 	type ReviewPostProblem
 } from '../sources/github/index.ts';
@@ -184,6 +185,24 @@ function sameDraft(draft: Draft, shown: ShownDraft): boolean {
  */
 function anythingToPost(draft: Draft): boolean {
 	return draft.comments.length > 0 || isWritten(draft.overall.body) || draft.resolutions.length > 0;
+}
+
+/**
+ * What the draft holds, for a refusal to post it to name only what the panel
+ * offers instead: for an empty draft, the newest finished review when it is on
+ * `version`, where the panel offers no finish but an approval.
+ */
+function draftHeld(
+	q: Queries,
+	report: ReportId,
+	draft: Draft,
+	version: RevisionNumber
+): Result<DraftHeld, ReportError> {
+	if (anythingToPost(draft)) return ok({ kind: 'written' });
+	return map(reviewOf(q, report, undefined), (newest) => ({
+		kind: 'empty',
+		markedBy: newest?.version === version ? newest.number : undefined
+	}));
 }
 
 /** The Delve's draft as stored. */
@@ -451,7 +470,7 @@ export class ReviewFinishing {
 		if (!prepared.ok) return prepared;
 		const { found, diff, draft, quoted, threads } = prepared.value;
 		if (!forgetEarlierPost) {
-			const earlier = await this.#earlierPost(id, seen, found.report);
+			const earlier = await this.#earlierPost(id, seen, found.report, draft);
 			if (!earlier.ok) return earlier;
 			if (earlier.value !== undefined) return ok(earlier.value);
 		}
@@ -509,7 +528,8 @@ export class ReviewFinishing {
 	async #earlierPost(
 		id: ReportId,
 		seen: RevisionNumber,
-		report: Report
+		report: Report,
+		draft: Draft
 	): Promise<Result<JustFinished | undefined, ReportError>> {
 		const noted = this.#context.db.read((q): Result<ReviewPostNote | undefined, ReportError> =>
 			andThen(reviewBeingPosted(q, id), (note) =>
@@ -522,13 +542,16 @@ export class ReviewFinishing {
 		const note = noted.value;
 		if (note === undefined || report.source.kind !== 'github') return ok(undefined);
 		const pullRequest = report.source.pullRequest;
+		const held = this.#context.db.read((q) => draftHeld(q, id, draft, seen));
+		if (!held.ok) return held;
 		const unchecked = (cause: ReviewPostProblem): Result<never, ReportError> => {
 			if (cause.kind === 'rate-limited')
 				this.#pullRequestChecks.noteRateLimit(cause.limit, this.#context.clock.now());
 			return err({
 				kind: 'ReviewNotPosted',
 				pullRequest,
-				problem: { kind: 'earlier-post-unchecked', number: note.number, cause }
+				problem: { kind: 'earlier-post-unchecked', number: note.number, cause },
+				draft: held.value
 			});
 		};
 		const limited = await this.#pullRequestChecks.rateLimited(pullRequest.repository.host);
@@ -607,18 +630,18 @@ export class ReviewFinishing {
 		const { source } = found.report;
 		if (source.kind !== 'github') return err({ kind: 'NotAPullRequest' });
 		const pullRequest = source.pullRequest;
-		const emptyDraft = !anythingToPost(draft);
+		// The refusal names only what the panel offers instead, which depends on what the draft holds.
+		const held = this.#context.db.read((q) => draftHeld(q, id, draft, found.revision.number));
+		if (!held.ok) return held;
 		const refused = (problem: ReviewPostProblem): Result<never, ReportError> => {
 			if (problem.kind === 'rate-limited')
 				this.#pullRequestChecks.noteRateLimit(problem.limit, this.#context.clock.now());
-			// An empty draft cannot be posted as a comment instead, so the refusal does not say to.
-			const said = problem.kind === 'own-pull-request' ? { ...problem, emptyDraft } : problem;
-			return err({ kind: 'ReviewNotPosted', pullRequest, problem: said });
+			return err({ kind: 'ReviewNotPosted', pullRequest, problem, draft: held.value });
 		};
 		// An approval alone may be empty: its text is then only the review's mark, which GitHub does
 		// not show, so it reads there as an approval with no words.
 		const as = postedAs(posting);
-		if (emptyDraft && as !== 'approve') return refused({ kind: 'empty', as });
+		if (held.value.kind === 'empty' && as !== 'approve') return refused({ kind: 'empty', as });
 		const commit = found.revision.headCommit;
 		if (commit === undefined) return refused({ kind: 'no-commit' });
 		const limited = await this.#pullRequestChecks.rateLimited(pullRequest.repository.host);

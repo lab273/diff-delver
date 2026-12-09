@@ -1419,8 +1419,9 @@ already on the version shown, finishing an empty draft there would add nothing,
 so it is not offered: the panel says that review marks this version instead. On a
 pull request's Delve an empty draft can also be finished as an approval on
 GitHub, which adds something there, so that is still offered on such a version,
-unless the newest review approved it, or was posted as a draft, whose kind is
-chosen when it is submitted on GitHub.
+unless the newest review approved it. It is not offered while the newest review,
+on any version, was posted as a draft, whose kind is chosen when it is submitted
+on GitHub, which takes no other review until then.
 Finishing names the review it means, the next the page shows, so two presses, or
 two tabs, make one review: the other is told that review was finished since.
 
@@ -1518,10 +1519,12 @@ empty approval's text is the review's mark alone, which GitHub does not show, so
 it reads there as an approval with no words, and it is never posted twice, as any
 other post. On a pull request's Delve an empty draft offers **Finish review**,
 which posts nothing, and **Finish and approve on GitHub**, both plain buttons;
-when the newest review is on the version shown, only the second, and neither
-when that review approved it or was posted as a draft. Approving one's own pull request is refused, as
-GitHub refuses it, and with an empty draft the refusal says to finish without
-posting rather than to choose Comment.
+when the newest review is on the version shown, only the second, and none when
+that review approved it; the second never while the newest review was posted as
+a draft. A refusal names only what the panel offers instead: for an empty draft,
+**Finish review** rather than "Finish and copy only" or Comment, and on a version
+the newest review marks, which review that is. Approving one's own pull request
+is refused, as GitHub refuses it.
 
 **The draft review.** Everything the reviewer has written in the draft, and
 finishing it, is in one place: "Your draft review", pinned to the foot of a

@@ -164,9 +164,10 @@ test.describe('J11 Review a GitHub PR', () => {
 
 		await journey.press('Enter');
 		await journey.expectVisible(
-			finish.byText('Review 2 is finished, with no comments, and posted to GitHub as an approval', {
-				exact: false
-			})
+			finish.byText(
+				'Review 2 is finished with no comments, as a mark of where you got to, and posted to GitHub as an approval.',
+				{ exact: false }
+			)
 		);
 		await journey.expectVisible(
 			finish.byText('Posted to GitHub as an approval —', { exact: false })

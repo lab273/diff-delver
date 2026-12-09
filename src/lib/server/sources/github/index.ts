@@ -25,6 +25,7 @@ export {
 } from './kept-fetches.ts';
 export { pullRequestFingerprint, snapshotPullRequest } from './snapshot-pull-request.ts';
 export type {
+	DraftHeld,
 	GitHubReviewFound,
 	NotAPullRequest,
 	ReviewNotPosted,
