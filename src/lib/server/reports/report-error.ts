@@ -530,6 +530,7 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'ShallowHistory':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
+		case 'DataFolderIsWorkTree':
 		case 'GitNotFound':
 		case 'GitTooOld':
 		case 'NoSuchDirectory':

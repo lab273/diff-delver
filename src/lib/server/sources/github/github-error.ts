@@ -220,6 +220,7 @@ export function describeGitHubSourceError(error: GitHubSourceError): ReviewerMes
 		case 'ShallowHistory':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
+		case 'DataFolderIsWorkTree':
 		case 'GitNotFound':
 		case 'GitTooOld':
 		case 'NoSuchDirectory':

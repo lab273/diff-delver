@@ -9,6 +9,8 @@
  * - Staged: whether the index differs from HEAD (`diff-index --cached`).
  * - Working tree: whether `git status` lists anything, untracked files included.
  *
+ * Like a snapshot, each leaves diff delver's own data folder out.
+ *
  * It can differ from a snapshot's diff only where `git status` and the snapshot
  * do (see `suggest-source.ts`): a file git would refuse to add is listed here.
  */
@@ -18,7 +20,14 @@ import { ok, type Result } from '#lib/core/result.ts';
 import type { GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
 import type { GitSourceError } from './git-source-error.ts';
-import { gitCwd, gitIn, sharedIndexFiles, type LocalRepository } from './local-repository.ts';
+import {
+	gitCwd,
+	gitIn,
+	ownDataApart,
+	ownDataLeftOut,
+	sharedIndexFiles,
+	type LocalRepository
+} from './local-repository.ts';
 import { firstParent, headCommit, rangeEnds, resolveCommit } from './resolve.ts';
 import { withScratchIndex } from './scratch-index.ts';
 import { workingTreeStatus } from './working-tree-status.ts';
@@ -52,12 +61,18 @@ async function indexDiffers(
 	repo: LocalRepository,
 	workTree: AbsolutePath
 ): Promise<Result<boolean, GitSourceError>> {
+	const apart = ownDataApart(repo, 'staged');
+	if (!apart.ok) return apart;
 	const head = await headCommit(repo);
 	if (!head.ok) return head;
-	const args =
-		head.value === undefined
+	const args = [
+		...(head.value === undefined
 			? ['ls-files', '-z', '--cached']
-			: ['diff-index', '--cached', '-z', '--name-only', '--no-renames', head.value];
+			: ['diff-index', '--cached', '-z', '--name-only', '--no-renames', head.value]),
+		'--',
+		':/',
+		...ownDataLeftOut(repo)
+	];
 	const run = (index: string | undefined) =>
 		gitIn(repo, workTree, ['-c', 'core.fsmonitor=false', ...args], {
 			env: index === undefined ? {} : { GIT_INDEX_FILE: index }

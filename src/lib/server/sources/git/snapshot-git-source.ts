@@ -14,6 +14,13 @@
  * tree with the reviewer's config, so their ignore rules, line-ending settings
  * and filters apply exactly as when they commit, with hooks and fsmonitor off.
  *
+ * diff delver's own data folder, when it is inside the working tree, is never
+ * part of a snapshot: `git add` leaves it out, and the private index then gets
+ * HEAD's version of it back (`restoreOwnData`), so whatever is in it, untracked,
+ * changed or even staged, is no change, while the files committed in it stay
+ * readable as any other. A commit or a range is the repository's own history
+ * and is taken as it is.
+ *
  * One known exception: a filter that itself writes into the repository, such as
  * Git LFS's clean filter storing a changed file's content under `.git/lfs`,
  * still does so, as it would on `git add`.
@@ -50,7 +57,7 @@ import {
 	type StoreWriter
 } from '../../store/index.ts';
 import type { GitSourceError } from './git-source-error.ts';
-import { gitIn, type LocalRepository } from './local-repository.ts';
+import { gitIn, ownDataApart, ownDataLeftOut, type LocalRepository } from './local-repository.ts';
 import { firstParent, headCommit, rangeEnds, refNamed, resolveCommit, treeOf } from './resolve.ts';
 import {
 	removeStaleScratchIndexes,
@@ -144,12 +151,57 @@ async function unmergedPaths(
 	return ok([...paths].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
+/**
+ * Gives every path of diff delver's own data folder in the private index the
+ * version HEAD has, `base`, or none where HEAD has none: what is in the folder
+ * is then no change at all. `base` is already in the store.
+ */
+async function restoreOwnData(
+	repo: LocalRepository,
+	scratch: ScratchIndex,
+	writer: StoreWriter,
+	base: TreeId
+): Promise<Result<undefined, GitSourceError>> {
+	if (repo.ownData.kind !== 'inside') return ok(undefined);
+	const folder = repo.ownData.path;
+	const env = { ...writing(scratch, writer), GIT_LITERAL_PATHSPECS: '1' };
+	const listed = await runGit({
+		cwd: scratch.gitDir,
+		args: ['ls-files', '-z', '--', folder],
+		env
+	});
+	if (!listed.ok) return listed;
+	const noObject = '0'.repeat(EMPTY_TREE[repo.objectFormat].length);
+	// Mode 0 removes the path, at every stage.
+	const removals = nulSeparated(listed.value.stdout).flatMap((path) => [
+		Buffer.from(`0 ${noObject}\t`),
+		path,
+		Buffer.from([0])
+	]);
+	const committed = await runGit({
+		cwd: scratch.gitDir,
+		args: ['ls-tree', '-r', '-z', '--full-tree', base, '--', folder],
+		env
+	});
+	if (!committed.ok) return committed;
+	const restored = await runGit({
+		cwd: scratch.gitDir,
+		args: [...scratchSettings(scratch), 'update-index', '-z', '--index-info'],
+		env,
+		input: Buffer.concat([...removals, committed.value.stdout])
+	});
+	return restored.ok ? ok(undefined) : restored;
+}
+
 /** The index as a tree, or `UnresolvedConflict` when a merge left files without a staged version. */
 async function stagedTree(
 	repo: LocalRepository,
 	scratch: ScratchIndex,
-	writer: StoreWriter
+	writer: StoreWriter,
+	base: TreeId
 ): Promise<Result<TreeId, GitSourceError>> {
+	const restored = await restoreOwnData(repo, scratch, writer, base);
+	if (!restored.ok) return restored;
 	const unmerged = await unmergedPaths(scratch);
 	if (!unmerged.ok) return unmerged;
 	if (unmerged.value.length > 0) {
@@ -206,15 +258,17 @@ const MAX_VANISHED = 50;
 const VANISHED = /^fatal: unable to stat '(.*)': No such file or directory$/m;
 
 /**
- * The whole working tree, less the paths given, as `git add` reads pathspecs on
- * its standard input: each by its exact bytes, which an argument, written as
- * UTF-8, would not keep for a path that is not UTF-8.
+ * The whole working tree, less diff delver's data folder and the paths given,
+ * as `git add` reads pathspecs on its standard input: each by its exact bytes,
+ * which an argument, written as UTF-8, would not keep for a path that is not
+ * UTF-8.
  */
-function addAllPathspecs(leftOut: readonly RepoPath[]): Buffer {
+function addAllPathspecs(repo: LocalRepository, leftOut: readonly RepoPath[]): Buffer {
 	const nul = Buffer.from([0]);
 	return Buffer.concat([
 		Buffer.from(':/'),
 		nul,
+		...ownDataLeftOut(repo).flatMap((spec) => [Buffer.from(spec), nul]),
 		...leftOut.flatMap((gone) => [Buffer.from(':(top,exclude,literal)'), repoPathBytes(gone), nul])
 	]);
 }
@@ -249,7 +303,7 @@ async function addAll(
 			{
 				env: writing(scratch, writer),
 				stderrNamesPaths: true,
-				input: addAllPathspecs(vanished)
+				input: addAllPathspecs(repo, vanished)
 			}
 		);
 		const named =
@@ -269,7 +323,8 @@ async function workingTreeTree(
 	repo: LocalRepository,
 	workTree: AbsolutePath,
 	scratch: ScratchIndex,
-	writer: StoreWriter
+	writer: StoreWriter,
+	base: TreeId
 ): Promise<
 	Result<{ tree: TreeId; leftOut: readonly ReviewerMessage[]; copied: ObjectCount }, GitSourceError>
 > {
@@ -301,6 +356,8 @@ async function workingTreeTree(
 			)
 		);
 	}
+	const restored = await restoreOwnData(repo, scratch, writer, base);
+	if (!restored.ok) return restored;
 	const tree = await writeTree(scratch, writer);
 	return tree.ok ? ok({ tree: tree.value, leftOut, copied: copied.value }) : tree;
 }
@@ -356,7 +413,16 @@ async function settle(
 		const differing = await gitIn(
 			repo,
 			workTree,
-			[...scratchSettings(scratch), 'diff-files', '--name-only', '-z', '--ignore-submodules=dirty'],
+			[
+				...scratchSettings(scratch),
+				'diff-files',
+				'--name-only',
+				'-z',
+				'--ignore-submodules=dirty',
+				'--',
+				':/',
+				...ownDataLeftOut(repo)
+			],
 			{ env: writing(scratch, writer) }
 		);
 		if (!differing.ok) return differing;
@@ -428,6 +494,8 @@ async function prepareSides(
 			if (workTree === undefined) {
 				return err({ kind: 'NoWorkingTree', repository: repo.commonDir, source: spec.kind });
 			}
+			const apart = ownDataApart(repo, spec.kind);
+			if (!apart.ok) return apart;
 			const head = await headCommit(repo);
 			if (!head.ok) return head;
 			const base = await treeOrEmpty(repo, head.value);
@@ -441,10 +509,10 @@ async function prepareSides(
 				async (scratch): Promise<Result<Sides, GitSourceError>> => {
 					const written =
 						spec.kind === 'staged'
-							? await stagedTree(repo, scratch, writer).then((tree) =>
+							? await stagedTree(repo, scratch, writer, base.value).then((tree) =>
 									tree.ok ? ok({ tree: tree.value, leftOut: [], copied: objectCountOf(0) }) : tree
 								)
-							: await workingTreeTree(repo, workTree, scratch, writer);
+							: await workingTreeTree(repo, workTree, scratch, writer, base.value);
 					if (!written.ok) return written;
 					return ok({
 						trees: { base: base.value, head: written.value.tree, copyFrom: repo.objects },

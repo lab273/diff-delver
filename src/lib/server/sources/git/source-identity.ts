@@ -14,6 +14,9 @@
  *   checked-out commit of any submodule or nested repository it lists. About as
  *   costly as `git status`, which is tens of milliseconds for thousands of files.
  *
+ * Both leave diff delver's own data folder out, as a snapshot does, so the
+ * daemon writing its own files never looks like a change.
+ *
  * When the working-tree fingerprint can be wrong:
  *
  * - It can say "changed" when a snapshot would be the same: a listed file
@@ -31,7 +34,13 @@ import { ok, type Result } from '#lib/core/result.ts';
 import { isEmptyTreeRevision, type GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import { parseSourceIdentity, type SourceIdentity } from '#lib/core/source-identity.tiny.ts';
 import type { GitSourceError } from './git-source-error.ts';
-import { gitIn, sharedIndexFiles, type LocalRepository } from './local-repository.ts';
+import {
+	gitIn,
+	ownDataApart,
+	ownDataLeftOut,
+	sharedIndexFiles,
+	type LocalRepository
+} from './local-repository.ts';
 import { headCommit, resolveCommit } from './resolve.ts';
 import { withScratchIndex } from './scratch-index.ts';
 import { entryOnDisk, workingTreeStatus, type WorkingTreeStatus } from './working-tree-status.ts';
@@ -47,13 +56,25 @@ function fingerprint(parts: readonly (string | Buffer)[]): SourceIdentity {
 	return identity.value;
 }
 
-/** Every index entry with its object id and stage, without the cached stats. */
+/** Every index entry with its object id and stage, without the cached stats, but those of the data folder. */
 async function indexEntries(repo: LocalRepository): Promise<Result<Buffer, GitSourceError>> {
+	const apart = ownDataApart(repo, 'staged');
+	if (!apart.ok) return apart;
 	const run = (index: string | undefined) =>
 		gitIn(
 			repo,
 			repo.workTree ?? repo.gitDir,
-			['-c', 'core.fsmonitor=false', 'ls-files', '--stage', '--sparse', '-z'],
+			[
+				'-c',
+				'core.fsmonitor=false',
+				'ls-files',
+				'--stage',
+				'--sparse',
+				'-z',
+				'--',
+				':/',
+				...ownDataLeftOut(repo)
+			],
 			{
 				env: index === undefined ? {} : { GIT_INDEX_FILE: index }
 			}

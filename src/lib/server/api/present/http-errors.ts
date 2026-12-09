@@ -115,6 +115,7 @@ export function statusOf(error: ReportError): number {
 		case 'ShallowHistory':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
+		case 'DataFolderIsWorkTree':
 		case 'NoSuchDirectory':
 		case 'NotARepository':
 		case 'DubiousOwnership':

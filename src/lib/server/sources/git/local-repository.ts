@@ -11,16 +11,33 @@
  * Every git command in the reviewed repository runs through `gitIn`, with the
  * reviewer's config (`runGit`'s `config: 'reviewer'`), which also stops git
  * fetching a missing object into a partial clone; none of them writes to it.
+ *
+ * diff delver's own data folder may be inside the working tree, given with
+ * `--data-directory` or an instance's folder inside a checkout. Its files are
+ * never part of a snapshot (DESIGN 3.2): where it is, compared by real paths,
+ * is worked out here (`OwnDataFolder`), and every source that reads the working
+ * tree or the index leaves it out as if git ignored it (`ownDataLeftOut`).
  */
 import { createHash } from 'node:crypto';
 import { readdir, realpath } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { parseObjectFormat, type ObjectFormat } from '#lib/core/object-format.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
+import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseStoreId, type StoreId } from '#lib/core/store-id.tiny.ts';
 import { runGit, type GitCommand, type GitError, type GitOutput } from '../../git/run-git.ts';
 import type { GitSourceError } from './git-source-error.ts';
+
+/**
+ * Where diff delver's own data folder is, against the working tree: outside it
+ * (or containing it, so none of its own files is in it), inside it at `path`,
+ * or the very top of it, where nothing could be left out but the whole tree.
+ */
+export type OwnDataFolder =
+	| { readonly kind: 'outside' }
+	| { readonly kind: 'inside'; readonly path: RepoPath }
+	| { readonly kind: 'top' };
 
 export interface LocalRepository {
 	/** The top of the working tree; absent for a bare repository, or from inside its .git folder. */
@@ -42,6 +59,8 @@ export interface LocalRepository {
 	readonly storeId: StoreId;
 	/** Extra environment for every git command run in it (see `RepositoryOptions`). */
 	readonly gitEnv: Readonly<Record<string, string>>;
+	/** Where diff delver's own data folder is, which no snapshot includes. */
+	readonly ownData: OwnDataFolder;
 }
 
 export interface RepositoryOptions {
@@ -51,6 +70,8 @@ export interface RepositoryOptions {
 	 * machine's, and to make git treat the repository as another user's.
 	 */
 	readonly gitEnv?: Readonly<Record<string, string>>;
+	/** diff delver's data folder, left out of every snapshot of the working tree or the index. */
+	readonly dataDirectory?: AbsolutePath;
 }
 
 function absolute(path: string): AbsolutePath {
@@ -93,6 +114,48 @@ export function storeIdFor(commonDir: AbsolutePath, objectFormat: ObjectFormat):
 	const id = parseStoreId(`${name}-${hash}`);
 	if (!id.ok) throw new Error(`Made an invalid store id: ${id.error.value}`);
 	return id.value;
+}
+
+/** A path with symbolic links resolved, or as given when it cannot be (it does not exist yet). */
+async function realOrGiven(path: string): Promise<string> {
+	return realpath(path).catch(() => path);
+}
+
+/** Where the data folder is against the working tree, both by their real paths. */
+async function ownDataFolder(
+	workTree: AbsolutePath | undefined,
+	dataDirectory: AbsolutePath | undefined
+): Promise<OwnDataFolder> {
+	if (workTree === undefined || dataDirectory === undefined) return { kind: 'outside' };
+	const within = relative(await realOrGiven(workTree), await realOrGiven(dataDirectory));
+	if (within === '') return { kind: 'top' };
+	if (within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within)) {
+		return { kind: 'outside' };
+	}
+	const path = parseRepoPath(within.split(sep).join('/'));
+	return path.ok ? { kind: 'inside', path: path.value } : { kind: 'outside' };
+}
+
+/**
+ * The pathspecs that leave diff delver's data folder out, to follow the ones a
+ * command is given (at least one, such as `:/`, since an exclusion alone
+ * matches nothing). None when the folder is not inside the working tree.
+ */
+export function ownDataLeftOut(repo: Pick<LocalRepository, 'ownData'>): readonly string[] {
+	return repo.ownData.kind === 'inside' ? [`:(top,exclude,literal)${repo.ownData.path}`] : [];
+}
+
+/**
+ * Refuses a source of uncommitted changes when the data folder is the top of
+ * the working tree, where leaving it out would leave out everything.
+ */
+export function ownDataApart(
+	repo: LocalRepository,
+	source: 'working-tree' | 'staged'
+): Result<undefined, GitSourceError> {
+	return repo.ownData.kind === 'top'
+		? err({ kind: 'DataFolderIsWorkTree', repository: repo.commonDir, source })
+		: ok(undefined);
 }
 
 /** The repository that `directory` is in, or why there is none. */
@@ -165,7 +228,8 @@ export async function locateRepository(
 		shallow: shallow === 'true',
 		partialClone,
 		storeId: storeIdFor(realCommon, objectFormat.value),
-		gitEnv: settings.gitEnv
+		gitEnv: settings.gitEnv,
+		ownData: await ownDataFolder(workTree, options.dataDirectory)
 	});
 }
 

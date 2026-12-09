@@ -2,11 +2,18 @@
  * What git status says about the working tree, read without touching the
  * repository: `GIT_OPTIONAL_LOCKS=0` (set for every run) stops it refreshing the
  * index, fsmonitor is off, and a split index is read through a private copy.
+ * diff delver's own data folder is left out, as a snapshot leaves it out.
  */
 import { join } from 'node:path';
 import { ok, type Result } from '#lib/core/result.ts';
 import type { GitSourceError } from './git-source-error.ts';
-import { gitIn, sharedIndexFiles, type LocalRepository } from './local-repository.ts';
+import {
+	gitIn,
+	ownDataApart,
+	ownDataLeftOut,
+	sharedIndexFiles,
+	type LocalRepository
+} from './local-repository.ts';
 import { withScratchIndex } from './scratch-index.ts';
 
 export interface StatusEntry {
@@ -72,6 +79,8 @@ export async function workingTreeStatus(
 			error: { kind: 'NoWorkingTree', repository: repo.commonDir, source: 'working-tree' }
 		};
 	}
+	const apart = ownDataApart(repo, 'working-tree');
+	if (!apart.ok) return apart;
 	const run = (index: string | undefined) =>
 		gitIn(
 			repo,
@@ -84,7 +93,10 @@ export async function workingTreeStatus(
 				'-z',
 				'--untracked-files=all',
 				'--ignore-submodules=dirty',
-				'--renames'
+				'--renames',
+				'--',
+				':/',
+				...ownDataLeftOut(repo)
 			],
 			{ env: index === undefined ? {} : { GIT_INDEX_FILE: index } }
 		);

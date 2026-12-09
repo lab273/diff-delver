@@ -481,7 +481,8 @@ export class ReportService {
 		this.#db = db;
 		this.#dataDirectory = options.dataDirectory;
 		this.#clock = options.clock;
-		this.#repository = options.repository ?? {};
+		// Its own data folder is never part of a snapshot, even inside a repository.
+		this.#repository = { ...options.repository, dataDirectory: options.dataDirectory };
 		this.#github = options.github ?? machineGitHubAccess();
 		this.#mostDiffBytes = options.mostDiffBytes ?? MOST_DIFF_BYTES;
 		this.#log =

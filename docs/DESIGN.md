@@ -285,6 +285,13 @@ exception is the person's own filters: a snapshot of uncommitted changes runs
 repository, as Git LFS does under `.git/lfs`, writes it there, as it would when
 they add the file themselves.
 
+diff delver's own data folder is never part of a snapshot, even when it is inside
+the repository being reviewed: uncommitted changes leave it out as if git ignored
+it, so what diff delver writes there is never a change, and the files a commit put
+in it stay as the commit has them. A data folder that is the top of the working
+tree is refused for uncommitted changes, since leaving it out would leave out
+everything; commits and branches still open.
+
 - For a local source, the objects reachable from the two trees are copied into the
   store. History is not copied.
 - Each snapshot is pinned by a ref inside the store. Deleting a report removes its

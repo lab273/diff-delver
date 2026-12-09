@@ -150,6 +150,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'ShallowHistory':
 		case 'NoCommonHistory':
 		case 'PartialCloneMissing':
+		case 'DataFolderIsWorkTree':
 		case 'GitNotFound':
 		case 'GitTooOld':
 		case 'NoSuchDirectory':

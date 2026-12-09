@@ -61,6 +61,16 @@ export interface UnresolvedConflict {
 	readonly paths: readonly RepoPath[];
 }
 
+/**
+ * diff delver's own data folder is the top of the working tree, so leaving it
+ * out of a snapshot of uncommitted changes would leave out everything.
+ */
+export interface DataFolderIsWorkTree {
+	readonly kind: 'DataFolderIsWorkTree';
+	readonly repository: AbsolutePath;
+	readonly source: 'working-tree' | 'staged';
+}
+
 export type GitSourceError =
 	| StoreError
 	| UnresolvedConflict
@@ -69,7 +79,8 @@ export type GitSourceError =
 	| NoCommitsYet
 	| ShallowHistory
 	| NoCommonHistory
-	| PartialCloneMissing;
+	| PartialCloneMissing
+	| DataFolderIsWorkTree;
 
 /** How many conflicted files a message names before it counts the rest. */
 const NAMED_CONFLICTS = 3;
@@ -115,6 +126,10 @@ export function describeGitSourceError(error: GitSourceError): ReviewerMessage {
 		case 'PartialCloneMissing':
 			return reviewerMessage(
 				`${error.repository} is a partial clone: some of the files or folders this needs were never downloaded, and diff delver does not download them, so that nothing is written to your repository. Review its uncommitted changes instead, or make a full clone (git clone without --filter) and open the same source there.`
+			);
+		case 'DataFolderIsWorkTree':
+			return reviewerMessage(
+				`diff delver keeps its own data in the top folder of this repository's working tree, so its ${error.source === 'staged' ? 'staged' : 'uncommitted'} changes would hold diff delver's own files. Give diff delver a data folder outside the repository, or open a commit or two branches to compare instead.`
 			);
 		case 'GitNotFound':
 		case 'GitTooOld':
