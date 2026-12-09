@@ -184,10 +184,20 @@ export function wordDiff(
 	rule: 'prose' | 'code'
 ): readonly WordStep[] | undefined {
 	if (before.length > MOST_TOKENS || after.length > MOST_TOKENS) return undefined;
-	const steps = myers(before, after, Math.min(before.length + after.length, MOST_STEPS));
-	if (steps === undefined) return undefined;
 	const wordsBefore = before.filter(isWord).length;
 	const wordsAfter = after.filter(isWord).length;
+	// A line of code that keeps half the words of its shorter side keeps at
+	// least that many tokens, so an edit longer than what is left is given up
+	// anyway: looking no further spares the work on a long line rewritten.
+	const mostForCode =
+		before.length + after.length - 2 * Math.ceil(Math.min(wordsBefore, wordsAfter) / 2);
+	const most = Math.min(
+		before.length + after.length,
+		MOST_STEPS,
+		rule === 'code' ? mostForCode : MOST_STEPS
+	);
+	const steps = myers(before, after, most);
+	if (steps === undefined) return undefined;
 	const kept = steps.filter((s) => s.kind === 'same' && isWord(before[s.old] ?? '')).length;
 	const fewer = Math.min(wordsBefore, wordsAfter);
 	switch (rule) {

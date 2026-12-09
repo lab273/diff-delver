@@ -296,7 +296,7 @@ offered as the Delve's next version, with your ticks kept.
   pull requests from a clone of their repository, followed as commits are pushed,
   with a finished review posted to them, published or as a draft.
 - **Reading**: code coloured by language, one column or side by side, white-space
-  changes hidden, unchanged lines opened, search of the diff or the whole repository,
+  changes hidden, the words a rewritten line changed marked, unchanged lines opened, search of the diff or the whole repository,
   any file opened as of the Delve, and a bookmark that survives a reload.
 - Tests read with the section they cover, or apart after the sections (`T`).
 - A diff's size with the lines of tests counted apart (`+40 −12 tests +20 −4`), and
