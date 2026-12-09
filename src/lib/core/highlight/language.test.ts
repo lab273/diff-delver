@@ -41,6 +41,7 @@ describe('the language a file is written in', () => {
 		expect(languageOf(path('a/b/main.rs'))).toBe('rust');
 		expect(languageOf(path('styles/site.css'))).toBe('css');
 		expect(languageOf(path('config.yml'))).toBe('yaml');
+		expect(languageOf(path('api/v1/user.proto'))).toBe('proto');
 	});
 
 	it('is told by a name that says what the file is', () => {

@@ -42,6 +42,7 @@ const FIRST_LINES: Readonly<Record<Language, string>> = {
 	make: 'all: build ; @echo "$(CC) x" # x',
 	markdown: '# Title with `code` and [a link](https://example.com) and **bold**',
 	php: '<?php function f($a) { return "x" . $a; } // x ?>',
+	proto: 'message A { repeated string b = 1; } // x',
 	python: 'def f(a: int = 1) -> str: return f"x{a}"  # x',
 	ruby: 'def f(a) = "x#{a}" if a.nil? # x',
 	rust: 'fn main() -> Result<(), Box<dyn Error>> { println!("x {}", 1); Ok(()) } // x',

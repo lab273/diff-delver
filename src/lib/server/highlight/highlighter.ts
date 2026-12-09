@@ -60,6 +60,7 @@ import lua from 'shiki/langs/lua.mjs';
 import make from 'shiki/langs/make.mjs';
 import markdown from 'shiki/langs/markdown.mjs';
 import php from 'shiki/langs/php.mjs';
+import proto from 'shiki/langs/proto.mjs';
 import python from 'shiki/langs/python.mjs';
 import ruby from 'shiki/langs/ruby.mjs';
 import rust from 'shiki/langs/rust.mjs';
@@ -103,6 +104,7 @@ const GRAMMARS: Readonly<Record<Language, readonly LanguageRegistration[]>> = {
 	make,
 	markdown,
 	php,
+	proto,
 	python,
 	ruby,
 	rust,
