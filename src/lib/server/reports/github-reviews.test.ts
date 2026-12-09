@@ -996,3 +996,55 @@ describe('posting a review to its pull request', () => {
 		expect(refused.kind).toBe('NotAPullRequest');
 	});
 });
+
+describe('whether the person signed in opened the pull request', () => {
+	const asked = (w: World, path: string): number =>
+		w.github.requests.filter((r) => r.path === path).length;
+
+	it('is another when someone else opened it, asking GitHub who is signed in once', async () => {
+		const w = await world();
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('another');
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('another');
+		expect(asked(w, '/user')).toBe(1);
+	});
+
+	it('is you when the signed-in account opened it, and is seen at once on signing in as someone else', async () => {
+		const w = await world();
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('another');
+		// Signed in as the author, octo, with no wait: a sign-in is asked about by its own token.
+		w.github.addAccount('octo-token', DISCOUNT_PULL.author ?? '');
+		w.signIn.token = 'octo-token';
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('you');
+		// Back as the reviewer, whose account is known already.
+		w.signIn.token = STAND_IN_TOKEN;
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('another');
+		expect(asked(w, '/user')).toBe(2);
+
+		// A pull request the reviewer opened, as a page's check next reads it.
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, { ...DISCOUNT_PULL, author: 'reviewer' });
+		w.clock.advance(61_000);
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('you');
+		// GitHub refuses the approval regardless, as the backstop.
+		expect(describeReportError(failure(await post(w, { kind: 'approve', draft: false })))).toMatch(
+			/^GitHub does not let you approve your own pull request\./
+		);
+	});
+
+	it('is unknown while signed out or GitHub cannot say who is signed in, and asks again a minute later', async () => {
+		const w = await world();
+		w.signIn.token = undefined;
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('unknown');
+		expect(asked(w, '/user')).toBe(0);
+
+		w.signIn.token = STAND_IN_TOKEN;
+		w.github.refuseWith(500);
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('unknown');
+		w.github.refuseWith(undefined);
+		// Not asked again at once, so a page coming back often costs GitHub nothing.
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('unknown');
+		expect(asked(w, '/user')).toBe(1);
+		w.clock.advance(61_000);
+		expect(value(await w.service.pullRequestAuthorship(w.id))).toBe('another');
+		expect(asked(w, '/user')).toBe(2);
+	});
+});

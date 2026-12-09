@@ -146,12 +146,17 @@ export interface GitHubStandIn {
 		number: number,
 		review: Pick<StandInReview, 'user' | 'state' | 'body'>
 	): void;
+	/**
+	 * Takes `token` as a sign-in too, as the account `login`, so a test can
+	 * sign in as someone else, such as a pull request's author.
+	 */
+	addAccount(token: string, login: string): void;
 	/** The requests answered so far, oldest first. */
 	readonly requests: readonly StandInRequest[];
 	close(): Promise<void>;
 }
 
-/** The token the stand-in takes as a sign-in; any other is refused as expired. */
+/** The token the stand-in takes as a sign-in, with those `addAccount` adds; any other is refused as expired. */
 export const STAND_IN_TOKEN = 'stand-in-token';
 
 /** Who is signed in with `STAND_IN_TOKEN`. */
@@ -301,6 +306,8 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 		return made;
 	};
 	const key = (owner: string, name: string): string => `${owner}/${name}`.toLowerCase();
+	/** Who each token it takes signs in as. */
+	const accounts = new Map<string, string>([[STAND_IN_TOKEN, STAND_IN_USER]]);
 
 	const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
 		const url = new URL(request.url ?? '/', 'http://stand-in');
@@ -329,19 +336,22 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			);
 			return;
 		}
-		const signedIn = authorization === `Bearer ${STAND_IN_TOKEN}`;
+		const me = authorization?.startsWith('Bearer ')
+			? accounts.get(authorization.slice('Bearer '.length))
+			: undefined;
+		const signedIn = me !== undefined;
 		if (authorization !== undefined && !signedIn) {
 			json(response, 401, { message: 'Bad credentials' });
 			return;
 		}
 		if (url.pathname === '/user') {
-			if (signedIn) json(response, 200, { login: STAND_IN_USER, id: STAND_IN_USER_ID });
+			if (signedIn) json(response, 200, { login: me, id: userId(me) });
 			else json(response, 401, { message: 'Requires authentication' });
 			return;
 		}
 		const reviewsMatch = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews$/.exec(url.pathname);
 		if (reviewsMatch !== null) {
-			await answerReviews(request, response, reviewsMatch, signedIn, url);
+			await answerReviews(request, response, reviewsMatch, me, url);
 			return;
 		}
 		const match = /^\/repos\/([^/]+)\/([^/]+)(\/pulls(?:\/(\d+))?)?$/.exec(url.pathname);
@@ -390,9 +400,10 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 		request: IncomingMessage,
 		response: ServerResponse,
 		match: RegExpExecArray,
-		signedIn: boolean,
+		me: string | undefined,
 		url: URL
 	): Promise<void> => {
+		const signedIn = me !== undefined;
 		const repository = repositories.get(key(match[1] ?? '', match[2] ?? ''));
 		const pull = repository?.pulls.get(Number(match[3]));
 		if (repository === undefined || pull === undefined || (repository.private && !signedIn)) {
@@ -410,9 +421,7 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${String(pull.number)}#pullrequestreview-${String(review.id)}`
 		});
 		if (request.method !== 'POST') {
-			const visible = all.filter(
-				(r) => r.state !== 'PENDING' || (signedIn && r.user === STAND_IN_USER)
-			);
+			const visible = all.filter((r) => r.state !== 'PENDING' || r.user === me);
 			const perPage = Number(url.searchParams.get('per_page') ?? '30');
 			const page = Number(url.searchParams.get('page') ?? '1');
 			const listed = visible.slice((page - 1) * perPage, page * perPage);
@@ -426,7 +435,7 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			return;
 		}
 		const body = await bodyOf(request);
-		if (!signedIn) {
+		if (me === undefined) {
 			json(response, 401, { message: 'Requires authentication' });
 			return;
 		}
@@ -455,14 +464,14 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			...(c.start_side === undefined ? {} : { startSide: c.start_side })
 		}));
 		// GitHub takes no review from a person while they have a draft one there, of any kind.
-		if (all.some((r) => r.state === 'PENDING' && r.user === STAND_IN_USER)) {
+		if (all.some((r) => r.state === 'PENDING' && r.user === me)) {
 			json(response, 422, {
 				message: 'Unprocessable Entity',
 				errors: ['User can only have one pending review per pull request']
 			});
 			return;
 		}
-		if ((event === 'APPROVE' || event === 'REQUEST_CHANGES') && pull.author === STAND_IN_USER) {
+		if ((event === 'APPROVE' || event === 'REQUEST_CHANGES') && pull.author === me) {
 			json(response, 422, {
 				message: 'Unprocessable Entity',
 				errors: [
@@ -517,7 +526,7 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 						: 'PENDING';
 		const review: StandInReview = {
 			id: nextReviewId,
-			user: STAND_IN_USER,
+			user: me,
 			state,
 			commitId: sent.commit_id,
 			body: sent.body ?? '',
@@ -593,6 +602,9 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 		},
 		refuseWith(status, options = {}) {
 			refusing = status === undefined ? undefined : { status, resetAt: options.resetAt };
+		},
+		addAccount(token, login) {
+			accounts.set(token, login);
 		},
 		refuseFetches(refuse) {
 			refusingFetches = refuse;

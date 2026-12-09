@@ -66,7 +66,13 @@ import { buildReadme } from './markdown-fixtures.ts';
 import { buildLedger } from './ledger.ts';
 import { mcpOverHttp } from './mcp-client.ts';
 import { buildShop } from './scripted-categorisation.ts';
-import { startGitHubStandIn, STAND_IN_TOKEN, type StandInPull } from './github-stand-in.ts';
+import { parseGitHubToken } from '#lib/core/github/github-token.tiny.ts';
+import {
+	startGitHubStandIn,
+	STAND_IN_TOKEN,
+	STAND_IN_USER,
+	type StandInPull
+} from './github-stand-in.ts';
 import { startReleaseStandIn } from './release-stand-in.ts';
 import { parseReleaseVersion } from '../../src/lib/core/release-version.tiny.ts';
 import { tailscaleStandInIn, type StandInState } from './tailscale-stand-in-core.ts';
@@ -887,6 +893,12 @@ export interface JourneyWorld {
 	/** Someone renames an open pull request of the `on-github` repository on GitHub (the stand-in). */
 	retitlePullRequest(number: number, title: string): Promise<void>;
 	/**
+	 * The person signs in to GitHub (the stand-in) as the account `login`, as
+	 * `gh auth switch` would, or with undefined signs out. Each journey starts
+	 * signed in as `STAND_IN_USER`.
+	 */
+	signInToGitHub(login: string | undefined): void;
+	/**
 	 * A recorded agent trial (tests/agent-trials/recordings/), replayed in
 	 * `directory` against this journey's daemon: every MCP call, in order, as
 	 * the agent sent it. Fails if the tools now accept or refuse one of them
@@ -981,6 +993,9 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 		throw new Error('The journey time, version or build does not parse.');
 	// GitHub is a stand-in on this machine, so no journey reaches it.
 	const github = await startGitHubStandIn();
+	/** The person's sign-in to it, which `signInToGitHub` changes. */
+	let gitHubToken: string | undefined = STAND_IN_TOKEN;
+	const gitHubAccess = github.access(STAND_IN_TOKEN);
 	/** Pull requests renamed since the fixture made them. */
 	const titles = new Map<number, string>();
 	const pullNumbered = (number: number): StandInPull | undefined => {
@@ -1020,7 +1035,13 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 		app: await app,
 		repository: { gitEnv: await reviewerGitEnv() },
 		// The journey's person is signed in to it, so a review can be posted.
-		github: github.access(STAND_IN_TOKEN),
+		github: {
+			...gitHubAccess,
+			token: () => {
+				const token = gitHubToken === undefined ? undefined : parseGitHubToken(gitHubToken);
+				return Promise.resolve(token?.ok === true ? token.value : undefined);
+			}
+		},
 		// Sizes on disk are not the same on every machine, nor when they come.
 		measureDiskUsage: false,
 		// The stand-in's serve runs as this process's account, as tailscaled would run as its own.
@@ -1073,6 +1094,14 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 			await upstream.git('commit', '--quiet', '--no-verify', '-m', message);
 			await upstream.git('checkout', '--quiet', 'main');
 			await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
+		},
+		signInToGitHub(login) {
+			if (login === undefined || login === STAND_IN_USER) {
+				gitHubToken = login === undefined ? undefined : STAND_IN_TOKEN;
+				return;
+			}
+			gitHubToken = `stand-in-token-${login}`;
+			github.addAccount(gitHubToken, login);
 		},
 		async retitlePullRequest(number, title) {
 			titles.set(number, title);

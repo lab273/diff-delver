@@ -4,8 +4,14 @@
  * asks at most every `PULL_REQUEST_CHECK_EVERY_MS` (signed out,
  * `PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS`) and with the tag of its last
  * answer, and GitHub's refusals, one for too many requests kept for every
- * pull request of its host until GitHub said to try again.
+ * pull request of its host until GitHub said to try again; and who the
+ * person is signed in as, for each sign-in, to say whether they opened a pull
+ * request (DESIGN 8.6).
  */
+import { createHash } from 'node:crypto';
+import { authorshipOf, type PullRequestAuthorship } from '#lib/core/github/authorship.ts';
+import type { GitHubAuthor } from '#lib/core/github/github-author.tiny.ts';
+import type { GitHubToken } from '#lib/core/github/github-token.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import type { GitHubEtag } from '#lib/core/github/github-etag.tiny.ts';
 import type { GitHubHost } from '#lib/core/github/github-host.tiny.ts';
@@ -13,6 +19,7 @@ import { pullRequestIdentityParts, type PullRequestRef } from '#lib/core/github/
 import { timeBetween, type Timestamp } from '#lib/core/timestamp.tiny.ts';
 import {
 	readPullRequest,
+	readSignedInLogin,
 	type GitHubApiError,
 	type GitHubRateLimited,
 	type PullRequestDetails
@@ -62,6 +69,15 @@ interface KeptPullRequest {
 	readonly signedIn: boolean;
 }
 
+/**
+ * Where the login a sign-in gives is kept: its host and a hash of its token,
+ * so the token itself is never kept, and a token signs in as one account for
+ * as long as it lasts, so signing in as someone else gives another key.
+ */
+function signInKey(host: GitHubHost, token: GitHubToken): string {
+	return `${host}/${createHash('sha256').update(token).digest('hex')}`;
+}
+
 function checkEvery(signedIn: boolean): number {
 	return signedIn ? PULL_REQUEST_CHECK_EVERY_MS : PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS;
 }
@@ -88,6 +104,16 @@ export class PullRequestChecks {
 	readonly #rateLimits = new Map<
 		string,
 		{ readonly error: GitHubRateLimited; readonly at: Timestamp; readonly wait: number }
+	>();
+
+	/**
+	 * Who each sign-in is, by `signInKey`: the login GitHub gave, kept while
+	 * the daemon runs; or, when GitHub could not say, undefined, asked again
+	 * after `PULL_REQUEST_CHECK_EVERY_MS`.
+	 */
+	readonly #signIns = new Map<
+		string,
+		{ readonly login: GitHubAuthor | undefined; readonly at: Timestamp }
 	>();
 
 	constructor(context: ServiceContext) {
@@ -178,6 +204,40 @@ export class PullRequestChecks {
 			at: now,
 			wait: (error.waitSeconds ?? RATE_LIMIT_WAIT_SECONDS) * 1000
 		});
+	}
+
+	/**
+	 * Whether the person signed in now opened the pull request, so the review
+	 * panel offers no approval GitHub would refuse. The author is what a
+	 * page's check last read (`details`, asked as `check`); who a sign-in is
+	 * is asked of GitHub once per token, so this asks GitHub nothing more
+	 * while the person stays signed in as they were. The token is asked for
+	 * each time, so signing in as someone else is seen at once. `unknown`
+	 * when they are signed out or GitHub cannot say.
+	 */
+	async authorship(ref: PullRequestRef): Promise<PullRequestAuthorship> {
+		const details = await this.details(ref, 'check');
+		if (!details.ok) return 'unknown';
+		const { author } = details.value;
+		if (author.kind !== 'account') return authorshipOf(author, undefined);
+		const { host } = ref.repository;
+		const token = await this.#context.github.token(host);
+		if (token === undefined) return 'unknown';
+		const key = signInKey(host, token);
+		const now = this.#context.clock.now();
+		const kept = this.#signIns.get(key);
+		if (
+			kept !== undefined &&
+			(kept.login !== undefined || timeBetween(kept.at, now) < PULL_REQUEST_CHECK_EVERY_MS)
+		) {
+			return authorshipOf(author, kept.login);
+		}
+		if ((await this.rateLimited(host)) !== undefined) return 'unknown';
+		const read = await readSignedInLogin(this.#context.github, ref.repository, token, now);
+		if (!read.ok) this.noteRateLimit(read.error, now);
+		const login = read.ok ? read.value : undefined;
+		this.#signIns.set(key, { login, at: now });
+		return authorshipOf(author, login);
 	}
 
 	/** What GitHub last said of a pull request, if it has been asked. */

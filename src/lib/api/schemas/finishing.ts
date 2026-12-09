@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { textForAgent } from '#lib/core/text-for-agent.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { GITHUB_REVIEW_KINDS } from '#lib/core/github/github-review.ts';
+import { PULL_REQUEST_AUTHORSHIPS } from '#lib/core/github/authorship.ts';
 import { parseHandoverCount } from '#lib/core/handover-count.tiny.ts';
 import { parseCommentCount } from '#lib/core/comment-count.tiny.ts';
 import { parseGitHubReviewAddress } from '#lib/core/github/github-review-address.tiny.ts';
@@ -125,3 +126,14 @@ export const FinishedReviewsSchema = z.strictObject({
 	reviews: z.array(FinishedReviewSchema)
 });
 export type FinishedReviewsView = z.infer<typeof FinishedReviewsSchema>;
+
+/**
+ * GET /api/diffs/[id]/reviews/authorship, for a pull request's Delve: whether
+ * the person signed in to GitHub opened it (`you`), someone else did
+ * (`another`), or that cannot be known now (`unknown`), as when they are
+ * signed out or GitHub cannot be reached.
+ */
+export const PullRequestAuthorshipSchema = z.strictObject({
+	author: z.enum(PULL_REQUEST_AUTHORSHIPS)
+});
+export type PullRequestAuthorshipView = z.infer<typeof PullRequestAuthorshipSchema>;

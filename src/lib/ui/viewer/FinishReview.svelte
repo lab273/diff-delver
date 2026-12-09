@@ -25,6 +25,13 @@
 	was posted as a draft, whose kind is chosen when it is submitted on
 	GitHub, which takes no other review until then.
 
+	GitHub does not let anyone approve their own pull request, or request
+	changes on it, so where the person signed in to GitHub opened it, the panel
+	offers neither, and says why once. It asks the daemon whether they did
+	when it is shown and whenever the person comes back to the page, so
+	signing in as someone else meanwhile is seen; while that cannot be known,
+	both are offered, and GitHub's refusal says why.
+
 	It asks the daemon for what finishing would hand over only when that is
 	opened, or on a pull request's Delve, to say what goes in the text, and
 	again when the draft changes; finishing sends
@@ -57,6 +64,10 @@
 	} from '#lib/core/github/github-review.ts';
 	import type { GitHubPosting } from '#lib/core/github/github-review.ts';
 	import type { GitHubReviewKind } from '#lib/core/github/posted-as.ts';
+	import {
+		OWN_PULL_REQUEST_WORDS,
+		type PullRequestAuthorship
+	} from '#lib/core/github/authorship.ts';
 	import { pullRequestShortName, type PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { revealInFooter } from './footer-scroll.ts';
@@ -135,6 +146,12 @@
 	let kind = $state<GitHubReviewKind>('comment');
 	/** Whether it is posted as a draft on GitHub, its kind then set aside. */
 	let asDraft = $state(false);
+	/** Whether the person signed in to GitHub opened the pull request, as last asked. */
+	let authorship = $state<PullRequestAuthorship>('unknown');
+	/** Their own pull request, which GitHub lets them only comment on. */
+	const ownPullRequest = $derived(pullRequest !== undefined && authorship === 'you');
+	/** The kind posted: on one's own pull request, always a comment. */
+	const postedKind = $derived<GitHubReviewKind>(ownPullRequest ? 'comment' : kind);
 
 	const saved = $derived(comments.saved ?? []);
 	const overall = $derived(comments.overall);
@@ -163,15 +180,19 @@
 	 * submitted there, nor when the newest review approved the version shown.
 	 */
 	const emptyApprovalOffered = $derived(
-		newest?.posted?.as !== 'draft' && !(markedHere && newest?.posted?.as === 'approve')
+		!ownPullRequest &&
+			newest?.posted?.as !== 'draft' &&
+			!(markedHere && newest?.posted?.as === 'approve')
 	);
+	/** Why no approval is offered, said once in the panel, on one's own pull request. */
+	const ownWords = $derived(ownPullRequest ? ` ${OWN_PULL_REQUEST_WORDS}` : '');
 	/** What an empty draft's row says, in one piece so it is drawn as one run of text. */
 	const emptyLead = $derived(
 		`Your draft is empty. Finish review ${String(next)} with no comments to mark where you got to${
 			pullRequest !== undefined && emptyApprovalOffered
 				? `, or as an approval of ${pullRequestShortName(pullRequest)} on GitHub`
 				: ''
-		}.`
+		}.${ownWords}`
 	);
 	const overallPending = $derived(comments.overallUnsaved);
 	const unsaved = $derived(comments.writing.some((w) => w.worthKeeping));
@@ -204,11 +225,24 @@
 		now = read.value.now;
 	}
 
+	/**
+	 * Whether the person signed in to GitHub opened the pull request; left as
+	 * it was when that cannot be asked, and unknown when GitHub cannot say.
+	 */
+	async function loadAuthorship(): Promise<void> {
+		if (pullRequest === undefined) return;
+		const read = await pageClient().pullRequestAuthorship(id);
+		if (read.ok) authorship = read.value.author;
+	}
+
 	// Read once, and again whenever the person comes back to the page, since
-	// another tab may have finished a review meanwhile.
+	// another tab may have finished a review meanwhile, or they may have signed
+	// in to GitHub as someone else.
 	$effect(() => {
 		const read = (): void => {
-			if (document.visibilityState === 'visible') void loadReviews();
+			if (document.visibilityState !== 'visible') return;
+			void loadReviews();
+			void loadAuthorship();
 		};
 		read();
 		window.addEventListener('focus', read);
@@ -280,7 +314,7 @@
 	async function finish(
 		post: boolean,
 		anyway = false,
-		posting: GitHubPosting = { kind, draft: asDraft }
+		posting: GitHubPosting = { kind: postedKind, draft: asDraft }
 	): Promise<void> {
 		if (finishing || overallPending) return;
 		comments.setOverallSavePaused(true);
@@ -458,20 +492,30 @@
 					Save any comments you are still writing to include them in this review.
 				</p>
 			{/if}
-			<fieldset class="kind" disabled={finishing || asDraft}>
-				<legend class="label">Post to GitHub as</legend>
-				{#each GITHUB_REVIEW_KINDS as each (each)}
-					<label class="tick">
-						<input type="radio" name="{previewId}-kind" value={each} bind:group={kind} />
-						{gitHubReviewKindName(each)}
-					</label>
-				{/each}
-			</fieldset>
+			{#if ownPullRequest}
+				<!-- GitHub takes only a comment from the pull request's author: nothing to choose. -->
+				<p class="note muted">
+					{asDraft
+						? 'As a draft, only you can see the review on GitHub until you submit it there, as a comment:'
+						: 'It is posted as a comment:'} GitHub does not let you approve your own pull request, or
+					request changes on it.
+				</p>
+			{:else}
+				<fieldset class="kind" disabled={finishing || asDraft}>
+					<legend class="label">Post to GitHub as</legend>
+					{#each GITHUB_REVIEW_KINDS as each (each)}
+						<label class="tick">
+							<input type="radio" name="{previewId}-kind" value={each} bind:group={kind} />
+							{gitHubReviewKindName(each)}
+						</label>
+					{/each}
+				</fieldset>
+			{/if}
 			<label class="draft tick">
 				<input type="checkbox" bind:checked={asDraft} disabled={finishing} />
 				Post as a draft on GitHub
 			</label>
-			{#if asDraft}
+			{#if asDraft && !ownPullRequest}
 				<p class="note muted">
 					As a draft, only you can see the review on GitHub until you submit it there. GitHub asks
 					then whether it is a comment, an approval or a request for changes, so that is not chosen
@@ -647,7 +691,7 @@
 				</div>
 			{:else}
 				<p class="lead">
-					Your draft is empty. Review {newest.number} marks where you got to on this version.
+					Your draft is empty. Review {newest.number} marks where you got to on this version.{ownWords}
 				</p>
 			{/if}
 		{:else if open}

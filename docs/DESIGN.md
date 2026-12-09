@@ -1401,6 +1401,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | a review submitted with nothing in it | "no comments" where reviews are listed; "No comments." in its text |
 | an empty draft, the newest review on the version shown | "Your draft is empty. Review 2 marks where you got to on this version." |
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
+| no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
 
 ### 8.6 Finishing a review
@@ -1422,6 +1423,14 @@ GitHub, which adds something there, so that is still offered on such a version,
 unless the newest review approved it. It is not offered while the newest review,
 on any version, was posted as a draft, whose kind is chosen when it is submitted
 on GitHub, which takes no other review until then.
+GitHub does not let anyone approve their own pull request, or request changes
+on it, and the pull requests reviewed most are an agent's, opened with the
+reviewer's own sign-in. So where the account signed in to GitHub opened the pull
+request, the panel offers neither: a written review is posted as a comment, an
+empty draft is finished only as a mark, and the panel says once why. Whether it
+did is asked again each time the person comes back to the page, so signing in
+as someone else is seen. While it cannot be known, as when they are signed out
+or GitHub cannot be reached, both are offered, and GitHub's refusal says why.
 Finishing names the review it means, the next the page shows, so two presses, or
 two tabs, make one review: the other is told that review was finished since.
 

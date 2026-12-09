@@ -215,14 +215,16 @@ export {
 	ReviewPreviewSchema,
 	FinishReviewSchema,
 	JustFinishedSchema,
-	FinishedReviewsSchema
+	FinishedReviewsSchema,
+	PullRequestAuthorshipSchema
 } from './schemas/finishing.ts';
 export type {
 	ReviewPreviewView,
 	FinishReview,
 	FinishedReviewView,
 	JustFinishedView,
-	FinishedReviewsView
+	FinishedReviewsView,
+	PullRequestAuthorshipView
 } from './schemas/finishing.ts';
 export {
 	DelveHistorySchema,

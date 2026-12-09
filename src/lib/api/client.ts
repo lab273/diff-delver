@@ -29,6 +29,7 @@ import {
 	DraftCommentsSchema,
 	JustFinishedSchema,
 	FinishedReviewsSchema,
+	PullRequestAuthorshipSchema,
 	DelveHistorySchema,
 	PastReviewSchema,
 	HandoverNotedSchema,
@@ -39,6 +40,7 @@ import {
 	type FinishReview,
 	type JustFinishedView,
 	type FinishedReviewsView,
+	type PullRequestAuthorshipView,
 	type DelveHistoryView,
 	type PastReviewView,
 	type HandoverNoted,
@@ -684,6 +686,11 @@ export class ApiClient {
 	/** The Delve's finished reviews, oldest first. */
 	reviews(id: ReportId): Promise<Result<FinishedReviewsView, ApiError>> {
 		return this.#call('GET', `/api/diffs/${id}/reviews`, FinishedReviewsSchema);
+	}
+
+	/** For a pull request's Delve: whether the person signed in to GitHub opened it. */
+	pullRequestAuthorship(id: ReportId): Promise<Result<PullRequestAuthorshipView, ApiError>> {
+		return this.#call('GET', `/api/diffs/${id}/reviews/authorship`, PullRequestAuthorshipSchema);
 	}
 
 	/** The Delve's versions and finished reviews in the order they happened (DESIGN 6.4). */

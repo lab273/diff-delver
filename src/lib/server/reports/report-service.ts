@@ -287,6 +287,7 @@ import {
 	stepsToStore
 } from './reading-orders.ts';
 import { AgentRequests } from './agent-requests.ts';
+import type { PullRequestAuthorship } from '#lib/core/github/authorship.ts';
 import { asOf, current, currentAsSeen, currentOpen, type Current } from './current-revision.ts';
 import { PullRequestChecks } from './pull-request-checks.ts';
 import type { ServiceContext } from './service-context.ts';
@@ -2269,6 +2270,19 @@ export class ReportService {
 		options: FinishOptions = {}
 	): Promise<Result<JustFinished, ReportError>> {
 		return this.#reviewFinishing.finishReview(id, seen, shown, options);
+	}
+
+	/**
+	 * Whether the person signed in to GitHub now opened the Delve's pull
+	 * request, so the review panel offers no approval GitHub would refuse
+	 * (DESIGN 8.6); see `PullRequestChecks.authorship`.
+	 */
+	async pullRequestAuthorship(id: ReportId): Promise<Result<PullRequestAuthorship, ReportError>> {
+		const found = this.#db.read((q) => current(q, id));
+		if (!found.ok) return found;
+		const { source } = found.value.report;
+		if (source.kind !== 'github') return err({ kind: 'NotAPullRequest' });
+		return ok(await this.#pullRequestChecks.authorship(source.pullRequest));
 	}
 
 	/** Finishes the draft and posts it to the Delve's pull request as one GitHub review (DESIGN 8.6). */

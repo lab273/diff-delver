@@ -13,7 +13,9 @@ import {
 	type GitHubBranchName
 } from '#lib/core/github/github-branch-name.tiny.ts';
 import {
+	gitHubAuthorOf,
 	pullRequestAuthorOf,
+	type GitHubAuthor,
 	type PullRequestAuthor
 } from '#lib/core/github/github-author.tiny.ts';
 import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
@@ -298,6 +300,35 @@ async function readWith(
 		base: { commit: pull.base.sha, branch: pull.base.ref }
 	};
 	return ok({ kind: 'read', details, etag: tag.ok ? tag.value : undefined });
+}
+
+/** The account `GET /user` names: its login, read as an author's is. */
+const signedInShape = z.object({ login: z.string() });
+
+/**
+ * The login of the account `token` signs in as, from `GET /user`, asked of
+ * `repository`'s host. GitHub counts it as one request, so the caller keeps
+ * the answer for the token.
+ */
+export async function readSignedInLogin(
+	access: GitHubAccess,
+	repository: GitHubRepository,
+	token: GitHubToken,
+	now: Timestamp
+): Promise<Result<GitHubAuthor, GitHubApiError>> {
+	const asked = await ask(access, repository, '/user', token);
+	if (!asked.ok) return asked;
+	if (asked.value.status !== 200) return err(refusal(asked.value, repository, token, now));
+	const read = signedInShape.safeParse(asked.value.body);
+	const login = read.success ? gitHubAuthorOf(read.data.login) : undefined;
+	if (login === undefined) {
+		return err({
+			kind: 'GitHubAnswerUnreadable',
+			host: repository.host,
+			status: asked.value.status
+		});
+	}
+	return ok(login);
 }
 
 /** A page of a repository's open pull requests. */
