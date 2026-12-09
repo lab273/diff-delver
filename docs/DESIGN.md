@@ -1499,10 +1499,11 @@ offers no way to make a post safe to send twice, so this is the guard. Each
 finished review shows where it was posted, with a link to it; that, and only
 that, is kept of the delivery log (6.3) so far. A finished review cannot be
 posted again from the list yet. "Finish and copy only" posts nothing.
-A review with no comments and no overall review is not posted: GitHub needs
-words for a comment review, and approvals with nothing in them are not offered
-yet. Posting one is refused, saying so in plain words; on a pull request's Delve
-an empty draft offers **Finish review** alone, which posts nothing.
+A review with no comments, no overall review and no earlier comment resolved or
+reopened is not posted: GitHub needs words for a comment review or a request for
+changes, and approvals with nothing in them are not offered yet. Posting one is
+refused, saying which of these it is in plain words; on a pull request's Delve an
+empty draft offers **Finish review** alone, which posts nothing.
 
 **The draft review.** Everything the reviewer has written in the draft, and
 finishing it, is in one place: "Your draft review", pinned to the foot of a

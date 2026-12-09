@@ -596,7 +596,7 @@ export class ReviewFinishing {
 				this.#pullRequestChecks.noteRateLimit(problem.limit, this.#context.clock.now());
 			return err({ kind: 'ReviewNotPosted', pullRequest, problem });
 		};
-		if (!anythingToPost(draft)) return refused({ kind: 'empty' });
+		if (!anythingToPost(draft)) return refused({ kind: 'empty', as: postedAs(posting) });
 		const commit = found.revision.headCommit;
 		if (commit === undefined) return refused({ kind: 'no-commit' });
 		const limited = await this.#pullRequestChecks.rateLimited(pullRequest.repository.host);

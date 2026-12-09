@@ -464,9 +464,22 @@ describe('posting a review to its pull request', () => {
 	it('posts nothing when the draft is empty, saying why, and finishes it without posting', async () => {
 		const w = await world();
 		const before = w.github.requests.length;
-		const said = describeReportError(failure(await post(w)));
-		expect(said).toBe(
-			'Your draft is empty, so there is nothing to post to acme/shop#7: GitHub needs words for a review. Nothing was finished, and your draft is as it was. Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.'
+		const said = async (posting: GitHubPosting) =>
+			describeReportError(failure(await post(w, posting)));
+		const instead =
+			'Nothing was finished, and your draft is as it was. Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.';
+		expect(await said(COMMENT)).toBe(
+			`Your draft is empty, so there is nothing to post to acme/shop#7: GitHub needs words for a comment review. ${instead}`
+		);
+		expect(await said({ kind: 'request-changes', draft: false })).toBe(
+			`Your draft is empty, so there is nothing to post to acme/shop#7: GitHub needs words to request changes. ${instead}`
+		);
+		expect(await said({ kind: 'approve', draft: true })).toBe(
+			`Your draft is empty, so there is nothing to post to acme/shop#7 as a draft review. ${instead}`
+		);
+		// An empty approval is not offered yet, and is not said to need words.
+		expect(await said({ kind: 'approve', draft: false })).toBe(
+			'Posting an approval with nothing in it is not offered yet, so nothing was posted to acme/shop#7. Nothing was finished, and your draft is as it was. Finish the review without posting it, as a mark of where you got to, and approve the pull request on GitHub.'
 		);
 		// Refused before GitHub is asked anything.
 		expect(w.github.requests).toHaveLength(before);

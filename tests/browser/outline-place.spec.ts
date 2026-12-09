@@ -81,6 +81,29 @@ function rowInList(sections: Locator): Promise<{
 	});
 }
 
+/** A window tall enough for every section beside the dock, open or put away. */
+const TALL = 1200;
+
+/**
+ * The room the outline may take (`room`, its greatest height, which follows
+ * the window's and the dock's), what it takes (`taken`), and whether its list
+ * of sections must scroll to show every row (`short`).
+ */
+function outlineRoom(sections: Locator): Promise<{ room: number; taken: number; short: boolean }> {
+	return sections.evaluate((nav) => {
+		let outline: Element | null = nav;
+		while (outline !== null && getComputedStyle(outline).maxHeight === 'none') {
+			outline = outline.parentElement;
+		}
+		if (outline === null) throw new Error('No outline with a greatest height around the list.');
+		return {
+			room: parseFloat(getComputedStyle(outline).maxHeight),
+			taken: outline.getBoundingClientRect().height,
+			short: nav.scrollHeight > nav.clientHeight
+		};
+	});
+}
+
 /**
  * Scrolls the window toward `y` with the wheel, as a reader does, so the bar
  * draws in and opens out as it would, and waits until it all has settled.
@@ -236,9 +259,7 @@ test('opening the dock places the list again, so the section being read stays in
 	test.setTimeout(60_000);
 	const world = await makeJourneyWorld();
 	try {
-		// Every section fits beside the dock put away, and not beside it open; only the dock's
-		// height changes, not where the outline starts.
-		await page.setViewportSize({ width: 1280, height: 590 });
+		await page.setViewportSize({ width: 1280, height: TALL });
 		await openUpdatedShop(page, world);
 		const sections = page.getByRole('navigation', { name: 'Sections' });
 		const dock = page.getByRole('button', { name: 'Your review', exact: true });
@@ -246,6 +267,33 @@ test('opening the dock places the list again, so the section being read stays in
 			await dock.click();
 			await expect(dock).toHaveAttribute('aria-expanded', String(open));
 		};
+		// Every section must fit beside the dock put away, and not beside it open; only the
+		// dock's height changes, not where the outline starts. The window's height that gives
+		// both is measured, not guessed: on a window where every section fits either way, the
+		// room the outline has to spare beside the dock put away, and how much less room the
+		// open dock leaves; then a window with half of that less to spare beside it put away,
+		// and so half of it short beside it open.
+		const away = await outlineRoom(sections);
+		await toggleDock(true);
+		const opened = await outlineRoom(sections);
+		await toggleDock(false);
+		expect(away.short || opened.short, 'every section fits on the tall window').toBe(false);
+		const rise = away.room - opened.room;
+		expect(rise, 'how much less room the open dock leaves the outline').toBeGreaterThan(40);
+		await page.setViewportSize({
+			width: 1280,
+			height: Math.round(TALL - (away.room - away.taken) + rise / 2)
+		});
+		expect(
+			(await outlineRoom(sections)).short,
+			'whether the list must scroll beside the dock put away, where every section must fit'
+		).toBe(false);
+		await toggleDock(true);
+		expect(
+			(await outlineRoom(sections)).short,
+			'whether the list must scroll beside the dock open, where the sections must not all fit'
+		).toBe(true);
+		await toggleDock(false);
 		// The first section's row, with its files, no longer fits beside the dock open: placed
 		// again, it keeps to its top, inside the padding, which stays in sight above it.
 		await expect(sections.getByRole('link', { name: /^Not sorted yet/ })).toHaveAttribute(
