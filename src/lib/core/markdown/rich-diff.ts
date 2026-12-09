@@ -12,7 +12,7 @@
  * A block removed whole where a block of the same kind was added, a
  * paragraph rewritten or a heading renamed, is paired with the block it
  * became, so the page can mark the words that changed in it and leave the
- * block removed out (`word-diff.ts`), or, where it cannot, draw both. Of
+ * block removed out (`diff/word-diff.ts`), or, where it cannot, draw both. Of
  * the blocks added after the same line, it takes the next of its kind, or
  * one a little further on that shares clearly more of its words. A block
  * that lost some lines, such as a list with one item reworded, is paired
@@ -29,7 +29,7 @@
  */
 import type { Side } from '../side.tiny.ts';
 import type { MarkdownBlock } from './blocks.ts';
-import { wordTokens } from './word-diff.ts';
+import { wordTokens } from '../diff/word-diff.ts';
 
 /** One side of the file: its lines, its blocks and which of its lines the diff changed. */
 export interface MarkdownSide {

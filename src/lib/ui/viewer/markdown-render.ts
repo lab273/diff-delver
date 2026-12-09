@@ -29,7 +29,7 @@ import {
 import { escapedRepoPath, type EscapedPath } from '#lib/core/path-bytes.ts';
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
-import { wordDiff, wordTokens, type WordStep } from '#lib/core/markdown/word-diff.ts';
+import { wordDiff, wordTokens, type WordStep } from '#lib/core/diff/word-diff.ts';
 import {
 	pictureProblem,
 	resolveMarkdownUrl,
@@ -372,7 +372,7 @@ export interface WordChange {
 function wordChange(before: HTMLElement, after: HTMLElement): WordChange | undefined {
 	const old = placedTokens(before).map((t) => t.text);
 	const now = placedTokens(after).map((t) => t.text);
-	const steps = wordDiff(old, now);
+	const steps = wordDiff(old, now, 'prose');
 	return steps === undefined ? undefined : { old, now, steps };
 }
 

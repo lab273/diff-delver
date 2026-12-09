@@ -1,6 +1,8 @@
 /**
- * The words a rewritten block of a Markdown file added and removed (DESIGN
- * 8.4), as GitHub's rich diff marks them in a changed paragraph.
+ * The words one text added and removed against another: a rewritten block of
+ * a Markdown file (DESIGN 8.4), as GitHub's rich diff marks them in a changed
+ * paragraph, and a rewritten line of code (DESIGN 8.3), as GitHub marks them
+ * in a diff.
  *
  * Text is cut into tokens: runs of letters and digits, runs of white space,
  * and each other character alone, so a comma is never part of a word. Two
@@ -9,13 +11,19 @@
  * changes is taken into them, and within each change what was removed comes
  * before what was added.
  *
- * It gives up, and the block is drawn with its lines marked instead, when
+ * It gives up, and the block or line is drawn marked as a whole instead, when
  * either list is longer than `MOST_TOKENS`, or more than `MOST_STEPS` of
- * them changed, or when a block of more than a
- * handful of words kept less than half the words of its shorter side, as a
- * paragraph rewritten, or kept none of them, as a paragraph that became a
- * picture. A block that kept some words and only gained, or only lost,
- * words is always marked.
+ * them changed, or when too little was kept, by one of two rules:
+ *
+ * - `prose`, for a block of Markdown: a block of more than a handful of words
+ *   that kept less than half the words of its shorter side, as a paragraph
+ *   rewritten, or kept none of them, as a paragraph that became a picture. A
+ *   block that kept some words and only gained, or only lost, words is always
+ *   marked.
+ * - `code`, for a line: a line that kept less than half the words of its
+ *   shorter side, or kept nothing but white space. A short line is not spared,
+ *   as a short paragraph is: most lines of code are short, and two that share
+ *   nothing, as in a block rewritten, would otherwise be marked word for word.
  */
 
 /** The most tokens of a side compared. */
@@ -24,7 +32,7 @@ export const MOST_TOKENS = 3000;
 /** The most tokens added and removed that are looked for, past which it gives up. */
 const MOST_STEPS = 1000;
 
-/** A block of at most this many words, both sides together, is always compared. */
+/** A block of prose of at most this many words, both sides together, is always compared. */
 const FEW_WORDS = 8;
 
 /** One step from the tokens before to the tokens after, by their indexes. */
@@ -172,7 +180,8 @@ function tidied(steps: readonly WordStep[], before: readonly string[]): WordStep
  */
 export function wordDiff(
 	before: readonly string[],
-	after: readonly string[]
+	after: readonly string[],
+	rule: 'prose' | 'code'
 ): readonly WordStep[] | undefined {
 	if (before.length > MOST_TOKENS || after.length > MOST_TOKENS) return undefined;
 	const steps = myers(before, after, Math.min(before.length + after.length, MOST_STEPS));
@@ -181,6 +190,16 @@ export function wordDiff(
 	const wordsAfter = after.filter(isWord).length;
 	const kept = steps.filter((s) => s.kind === 'same' && isWord(before[s.old] ?? '')).length;
 	const fewer = Math.min(wordsBefore, wordsAfter);
-	if (wordsBefore + wordsAfter > FEW_WORDS && (kept === 0 || 2 * kept < fewer)) return undefined;
+	switch (rule) {
+		case 'prose':
+			if (wordsBefore + wordsAfter > FEW_WORDS && (kept === 0 || 2 * kept < fewer))
+				return undefined;
+			break;
+		case 'code': {
+			const keptAny = steps.some((s) => s.kind === 'same' && !isSpace(before[s.old] ?? ''));
+			if (!keptAny || 2 * kept < fewer) return undefined;
+			break;
+		}
+	}
 	return tidied(steps, before);
 }
