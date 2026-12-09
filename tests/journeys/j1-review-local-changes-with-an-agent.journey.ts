@@ -85,7 +85,7 @@ test.describe('J1 Review local changes with an agent', () => {
 		await journey.expectVisible(bar.byRole('heading', { name: 'Draft comments (0)' }));
 		await journey.expectVisible(
 			finish.byText(
-				'Your draft has no comments and no overall review. Your next comment or overall review starts review 2.'
+				'Your draft is empty. Finish review 2 with no comments to mark where you got to.'
 			)
 		);
 		const copied = await journey.readClipboard();

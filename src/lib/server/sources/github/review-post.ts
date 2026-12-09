@@ -99,6 +99,8 @@ export type ReviewPostProblem =
 	| { readonly kind: 'being-posted' }
 	/** The version reviewed has no commit to post on, which a pull request's always has. */
 	| { readonly kind: 'no-commit' }
+	/** The draft holds nothing, and GitHub takes no comment review without words. */
+	| { readonly kind: 'empty' }
 	/**
 	 * An earlier post of review `number` may have reached GitHub unanswered,
 	 * and GitHub could not be asked whether it did, so it is not finished
@@ -313,6 +315,7 @@ function whyUnasked(cause: ReviewPostProblem): string {
 		case 'closed':
 		case 'being-posted':
 		case 'no-commit':
+		case 'empty':
 		case 'earlier-post-recent':
 		case 'earlier-post-unchecked':
 			return 'GitHub did not answer in a way diff delver could read';
@@ -360,6 +363,8 @@ export function describeReviewNotPosted(error: ReviewNotPosted): ReviewerMessage
 				return `${error.pullRequest === undefined ? 'This review is being finished already' : 'This review is being finished or posted to GitHub already'}, perhaps from another tab. ${NOTHING_FINISHED} Wait for it, then look under Finished reviews.`;
 			case 'no-commit':
 				return `This version of the Delve has no commit to post the review on. ${NOTHING_FINISHED} Finish and copy only to hand the review over.`;
+			case 'empty':
+				return `Your draft is empty, so there is nothing to post to ${pull}: GitHub needs words for a review. ${NOTHING_FINISHED} Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.`;
 			case 'earlier-post-recent':
 				return `Your post of review ${String(problem.number)} to GitHub went unanswered a moment ago, and GitHub may still be making it, so diff delver will not post it again yet. ${NOTHING_FINISHED} ${describeWait(problem.waitSeconds)} diff delver then looks on GitHub for that review first, records it as posted if it is there, and never posts it twice.`;
 			case 'earlier-post-unchecked':

@@ -274,8 +274,6 @@ export type ReportError =
 	| { readonly kind: 'InvalidOverallReview' }
 	/** The overall review's words were changed since the caller read them, as from another tab. */
 	| { readonly kind: 'OverallReviewChanged' }
-	/** The draft has no comment and no overall review, so there is no review to finish. */
-	| { readonly kind: 'NothingToFinish' }
 	/** The draft holds other comments, or other words, than the page that finished it showed. */
 	| { readonly kind: 'DraftChanged' }
 	/** The comments the page showed were finished since, as review `number`, as from another tab. */
@@ -427,10 +425,6 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'OverallReviewChanged':
 			return reviewerMessage(
 				'Your overall review was changed since this page read it, perhaps in another tab, so nothing was changed here. Look at its words as they are now, then save again if you still want yours in their place.'
-			);
-		case 'NothingToFinish':
-			return reviewerMessage(
-				'There is nothing to finish yet: your draft has no comments and no overall review. Comment on a line by pressing its number, or write an overall review, then finish the review.'
 			);
 		case 'DraftChanged':
 			return reviewerMessage(

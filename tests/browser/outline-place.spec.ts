@@ -238,7 +238,7 @@ test('opening the dock places the list again, so the section being read stays in
 	try {
 		// Every section fits beside the dock put away, and not beside it open; only the dock's
 		// height changes, not where the outline starts.
-		await page.setViewportSize({ width: 1280, height: 500 });
+		await page.setViewportSize({ width: 1280, height: 590 });
 		await openUpdatedShop(page, world);
 		const sections = page.getByRole('navigation', { name: 'Sections' });
 		const dock = page.getByRole('button', { name: 'Your review', exact: true });

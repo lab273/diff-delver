@@ -208,7 +208,7 @@ test('explains when the bookmarked section is filtered but another part of the f
 		await expect(page.getByRole('article', { name: file })).toBeVisible();
 		await touch(more);
 		await touch(page.getByRole('menuitem', { name: 'Return to bookmark src/pairs.ts' }));
-		await expect(page.locator('.said')).toContainText(
+		await expect(page.locator('.said.card')).toContainText(
 			'The filters hide the bookmarked line in src/pairs.ts. Show everything to return to it.'
 		);
 	} finally {

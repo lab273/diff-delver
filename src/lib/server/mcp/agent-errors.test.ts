@@ -51,8 +51,7 @@ describe('describeForAgent', () => {
 
 	it('says only the reviewer message for the errors listed beside it', () => {
 		const others: readonly ReportError[] = [
-			{ kind: 'FileNotInDiff', path: repoPath('src/app.ts') },
-			{ kind: 'NothingToFinish' }
+			{ kind: 'FileNotInDiff', path: repoPath('src/app.ts') }
 		];
 		for (const error of others) {
 			expect(describeForAgent(error)).toBe(describeReportError(error));

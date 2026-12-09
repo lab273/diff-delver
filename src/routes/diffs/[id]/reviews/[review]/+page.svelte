@@ -131,7 +131,9 @@
 		<h2 id="what-it-held">What it held</h2>
 		{#if past.items.length === 0 && past.resolutions.length === 0}
 			<p>
-				No comments or flags{review.overall ? ': only the overall review, in the text below' : ''}.
+				{review.overall
+					? 'No comments or flags: only the overall review, in the text below.'
+					: 'No comments, flags or overall review: it was finished as a mark of where you got to.'}
 			</p>
 		{:else}
 			<p class="muted">

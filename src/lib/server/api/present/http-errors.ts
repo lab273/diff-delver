@@ -36,6 +36,7 @@ function postStatusOf(problem: ReviewPostProblem): number {
 		case 'moved-on':
 		case 'closed':
 		case 'no-commit':
+		case 'empty':
 			return 422;
 	}
 }
@@ -96,7 +97,6 @@ export function statusOf(error: ReportError): number {
 		case 'InvalidCommentRange':
 		case 'InvalidCommentBody':
 		case 'InvalidOverallReview':
-		case 'NothingToFinish':
 		case 'NothingSince':
 		case 'VersionsApart':
 		case 'FileNotInDiff':

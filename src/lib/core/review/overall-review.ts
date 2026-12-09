@@ -132,16 +132,19 @@ export interface ReviewContents {
  * What a review holds, in words: "your overall review and 2 comments", "your
  * 1 comment", "your overall review", "your 2 comments and 1 flag"; as a
  * finished one is listed, "an overall review and 2 comments", "1 comment".
+ * A review with nothing in it (DESIGN 6.3) is "your empty draft", and listed,
+ * "no comments".
  */
 export function describeReviewContents(
 	{ comments, flags, overall, resolutions = 0 }: ReviewContents,
 	as: 'yours' | 'listed' = 'yours'
 ): string {
+	if (comments === 0 && flags === 0 && !overall && resolutions === 0) {
+		return as === 'yours' ? 'your empty draft' : 'no comments';
+	}
 	const what = inWords([
 		overall ? 'overall review' : undefined,
-		comments > 0 || (!overall && flags === 0 && resolutions === 0)
-			? countOf(comments, 'comment', 'comments')
-			: undefined,
+		comments > 0 ? countOf(comments, 'comment', 'comments') : undefined,
 		flags === 0 ? undefined : countOf(flags, 'flag', 'flags'),
 		resolutions === 0
 			? undefined

@@ -1391,17 +1391,11 @@ describe('finished reviews', () => {
 			).status
 		).toBe(403);
 
-		// The reviewer's own browser lists none yet, and cannot finish an empty draft.
+		// The reviewer's own browser lists none yet.
 		const none = await rawRequest(daemon.port, { path: list, headers: { cookie: review } });
 		expect(none.status).toBe(200);
 		expect(none.headers['cache-control']).toBe('no-store');
 		expect(JSON.parse(none.body)).toMatchObject({ reviews: [] });
-		const empty = await finish(
-			{ cookie: review, ...json, origin: daemon.origin },
-			{ version: 1, comments: [], overall: 0 }
-		);
-		expect(empty.status).toBe(422);
-		expect(refusedReason(empty.body)).toBe('NothingToFinish');
 
 		const comment = value(
 			await client.addDraftComment(id, {

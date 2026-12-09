@@ -176,8 +176,12 @@ function sameDraft(draft: Draft, shown: ShownDraft): boolean {
 	return draft.comments.every((c) => edits.get(c.id) === c.edits);
 }
 
-/** Whether the draft holds anything to finish: a comment, or an overall review. */
-function anythingToFinish(draft: Draft): boolean {
+/**
+ * Whether the draft holds anything to post: a comment, an overall review or
+ * a resolution. An empty draft can be finished, as a mark of where the
+ * reviewer got to, but not posted to GitHub.
+ */
+function anythingToPost(draft: Draft): boolean {
 	return draft.comments.length > 0 || isWritten(draft.overall.body) || draft.resolutions.length > 0;
 }
 
@@ -195,8 +199,7 @@ function draftOf(q: Queries, report: ReportId): Result<Draft, ReportError> {
 /**
  * Whether the draft may be finished as a page showed it: only when it holds
  * exactly the comments shown, each with the words shown, and the overall
- * review shown, and at least one comment or an overall review.
- * When the comments shown are no longer in the draft because they were
+ * review shown, which may be none (DESIGN 6.3). When the comments shown are no longer in the draft because they were
  * finished, as from another tab, it says as which review.
  */
 function finishable(
@@ -205,9 +208,7 @@ function finishable(
 	draft: Draft,
 	shown: ShownDraft
 ): Result<undefined, ReportError> {
-	if (sameDraft(draft, shown)) {
-		return anythingToFinish(draft) ? ok(undefined) : err({ kind: 'NothingToFinish' });
-	}
+	if (sameDraft(draft, shown)) return ok(undefined);
 	const inDraft = new Set(draft.comments.map((c) => c.id));
 	for (const comment of shown.comments) {
 		if (inDraft.has(comment.id)) continue;
@@ -279,6 +280,7 @@ function surelyNotPosted(problem: ReviewPostProblem): boolean {
 		case 'closed':
 		case 'being-posted':
 		case 'no-commit':
+		case 'empty':
 		case 'earlier-post-recent':
 		case 'earlier-post-unchecked':
 			return true;
@@ -594,6 +596,7 @@ export class ReviewFinishing {
 				this.#pullRequestChecks.noteRateLimit(problem.limit, this.#context.clock.now());
 			return err({ kind: 'ReviewNotPosted', pullRequest, problem });
 		};
+		if (!anythingToPost(draft)) return refused({ kind: 'empty' });
 		const commit = found.revision.headCommit;
 		if (commit === undefined) return refused({ kind: 'no-commit' });
 		const limited = await this.#pullRequestChecks.rateLimited(pullRequest.repository.host);
@@ -861,11 +864,7 @@ export class ReviewFinishing {
 		const read = this.#context.db.read((q): Result<{ found: Current; draft: Draft }, ReportError> =>
 			andThen(currentAsSeen(q, id, seen), (found) =>
 				andThen(draftOf(q, id), (draft): Result<{ found: Current; draft: Draft }, ReportError> => {
-					if (shown === undefined) {
-						return anythingToFinish(draft)
-							? ok({ found, draft })
-							: err({ kind: 'NothingToFinish' });
-					}
+					if (shown === undefined) return ok({ found, draft });
 					return andThen(finishable(q, id, draft, shown), () => ok({ found, draft }));
 				})
 			)

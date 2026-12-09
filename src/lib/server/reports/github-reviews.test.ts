@@ -461,6 +461,21 @@ describe('posting a review to its pull request', () => {
 		).toMatch(/^GitHub does not let you approve your own pull request\. .* Choose Comment/);
 	});
 
+	it('posts nothing when the draft is empty, saying why, and finishes it without posting', async () => {
+		const w = await world();
+		const before = w.github.requests.length;
+		const said = describeReportError(failure(await post(w)));
+		expect(said).toBe(
+			'Your draft is empty, so there is nothing to post to acme/shop#7: GitHub needs words for a review. Nothing was finished, and your draft is as it was. Write a comment or an overall review to post, or finish the review without posting it, as a mark of where you got to.'
+		);
+		// Refused before GitHub is asked anything.
+		expect(w.github.requests).toHaveLength(before);
+		nothingFinished(w, 0);
+		const review = value(await w.service.finishReview(w.id, FIRST, shown(w)));
+		expect(review).toMatchObject({ number: 1, comments: 0, posted: undefined });
+		expect(w.github.requests.filter((r) => r.path.includes('/reviews'))).toEqual([]);
+	});
+
 	it('does not post to a pull request that was merged or closed', async () => {
 		const w = await world();
 		overall(w, 'Late.');

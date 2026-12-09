@@ -289,6 +289,23 @@ describe('the changes since a review', () => {
 		service.close();
 	});
 
+	it('starts from a review finished with nothing in it, as from any other', async () => {
+		const { repo, service, id } = await branched();
+		value(await service.finishReview(id, version(1), { comments: [], overall: NO_EDITS }));
+		await repo.write(
+			'b.ts',
+			lines(10, (i) => (i === 1 ? 'author 1' : undefined))
+		);
+		await repo.commit('And this');
+		value(await service.update(id));
+
+		const review = { kind: 'review', review: value(parseReviewNumber(1)) } as const;
+		const since = value(await service.changesSince(id, version(2), review));
+		expect(since).toMatchObject({ version: 2, from: 1, review: 1 });
+		expect(filesOf(since)).toEqual([['b.ts', 'author', false]]);
+		service.close();
+	});
+
 	it('starts from a finished review’s version, across two updates, and says when there is nothing since', async () => {
 		const { repo, service, id } = await branched();
 		const comment = value(

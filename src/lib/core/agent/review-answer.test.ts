@@ -30,7 +30,7 @@ const heading = (version: number): ReportHeading => ({
 	version: sure(parseRevisionNumber(version))
 });
 
-function review(text: string): FinishedReview {
+function review(text: string, comments = 1): FinishedReview {
 	return {
 		number: sure(parseReviewNumber(2)),
 		version: sure(parseRevisionNumber(1)),
@@ -41,7 +41,7 @@ function review(text: string): FinishedReview {
 			ignored: unitCountOf(0),
 			uncategorised: unitCountOf(0)
 		},
-		comments: sure(parseCommentCount(1)),
+		comments: sure(parseCommentCount(comments)),
 		flags: sure(parseCommentCount(0)),
 		overall: false,
 		text: textForAgent(text),
@@ -61,6 +61,17 @@ describe('a finished review for an agent', () => {
 		expect(answer).toContain(`${REVIEW_STARTS}\n# Review 2\n\nWords.\n${REVIEW_ENDS}\n`);
 		expect(answer).toContain('Review 2 of the 2 reviews the person has finished.');
 		expect(answer).toContain('the report is at version 3 now');
+	});
+
+	it('says a review finished with nothing in it holds nothing to act on', () => {
+		const answer = sure(
+			renderReviewAnswer(heading(1), review('# Review 2\n\nNo comments.\n', 0), two, undefined)
+		);
+		expect(answer).toContain('Below is the review’s text;');
+		expect(answer).toMatch(
+			/finished it as a mark of where they got to, so there is nothing new in it to act on\.$/
+		);
+		expect(answer).not.toContain('Act on each comment');
 	});
 
 	it('never lets a line of the review read as a marker, and says so when one would', () => {

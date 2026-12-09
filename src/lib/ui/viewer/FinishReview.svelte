@@ -15,6 +15,10 @@
 	have it, and which comments go on their lines and which in the text. A
 	finished review says where it was posted, with a link to it on GitHub.
 
+	An empty draft can be finished too (DESIGN 6.3), as a mark of where the
+	reviewer got to: its button is "Finish review", which copies and posts
+	nothing, and the review it makes is one the changes since can start from.
+
 	It asks the daemon for what finishing would hand over only when that is
 	opened, or on a pull request's Delve, to say what goes in the text, and
 	again when the draft changes; finishing sends
@@ -150,7 +154,7 @@
 		].join(',')
 	);
 	/** What finishing would hand over is wanted: shown, or on a pull request's Delve, to count what goes in the text. */
-	const wanted = $derived(previewOpen || postedOpen || pullRequest !== undefined);
+	const wanted = $derived(previewOpen || postedOpen || (pullRequest !== undefined && drafted));
 	/** The comments that go on their lines on GitHub, and those in the review's text, as last read. */
 	const onLines = $derived(new Set(preview?.github?.onLines ?? []));
 	const previewed = $derived(
@@ -190,7 +194,7 @@
 	$effect(() => {
 		// Read again when the overall review or a comment changes too.
 		const key = draftKey;
-		if (!open || !wanted || !drafted || overallEdits === undefined) return;
+		if (!open || !wanted || overallEdits === undefined) return;
 		let current = true;
 		void pageClient()
 			.previewReview(id, version)
@@ -241,12 +245,13 @@
 	/**
 	 * Finishes the draft and copies it, and, with `post`, posts it to the pull
 	 * request first; with `anyway`, without looking on GitHub for an earlier
-	 * post of it.
+	 * post of it. An empty draft is finished and neither copied nor posted.
 	 */
 	async function finish(post: boolean, anyway = false): Promise<void> {
 		if (finishing || overallPending) return;
 		comments.setOverallSavePaused(true);
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
+		const empty = !drafted;
 		try {
 			refused = undefined;
 			said = '';
@@ -260,7 +265,9 @@
 				...(post && pullRequest !== undefined ? { github: { kind, draft: asDraft } } : {}),
 				...(anyway ? { forgetEarlierPost: true as const } : {})
 			});
-			const copying = copyWhenReady(request.then((r) => (r.ok ? r.value.text : undefined)));
+			const copying = empty
+				? Promise.resolve(false)
+				: copyWhenReady(request.then((r) => (r.ok ? r.value.text : undefined)));
 			const finished = await request;
 			if (!finished.ok) {
 				// Whatever went wrong, show the draft and the reviews as they are now.
@@ -281,7 +288,9 @@
 			preview = undefined;
 			await comments.reviewFinished(overallShown);
 			onfinished?.();
-			said = `${finishedWords(review, copied)}${postedInTextWords(review)}`;
+			said = empty
+				? emptyFinishedWords(review)
+				: `${finishedWords(review, copied)}${postedInTextWords(review)}`;
 			await tick();
 			const again = copyButtons[review.number];
 			again?.focus({ preventScroll: true });
@@ -315,6 +324,13 @@
 		return copied
 			? `Review ${n} is finished, ${where}, and copied.`
 			: `Review ${n} is finished and ${where}, but this browser would not let diff delver copy it. Press “Copy review ${n}” to try again.`;
+	}
+
+	/** What finishing an empty draft did, in words. */
+	function emptyFinishedWords(review: JustFinishedView): string {
+		const n = String(review.number);
+		if (review.earlier !== null) return finishedWords(review, false);
+		return `Review ${n} is finished, with no comments: a mark of where you got to. Once this Delve is updated, you can show only the changes since review ${n}.`;
 	}
 
 	/** What went in the review's text on GitHub, when anything did. */
@@ -364,7 +380,7 @@
 	}
 </script>
 
-{#if drafted || (reviews?.length ?? 0) > 0}
+{#if open || drafted || (reviews?.length ?? 0) > 0}
 	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish review">
 		<p class="said" role="status" bind:this={saidBox}>{said}</p>
 		{#if drafted && open && overallPending}
@@ -567,16 +583,57 @@
 					{/if}
 				{/if}
 			</div>
+		{:else if open}
+			<!-- Nothing drafted: one short line and the way to finish, so the dock stays small. -->
+			<div class="actions empty">
+				<p class="lead">
+					Your draft is empty. Finish review {next} with no comments to mark where you got to.
+				</p>
+				<button
+					type="button"
+					class="primary"
+					id="finish-and-copy"
+					disabled={finishing || overallPending}
+					onclick={() => finish(false)}
+				>
+					{finishing ? 'Finishing…' : 'Finish review'}
+				</button>
+				<button
+					type="button"
+					class="small quiet"
+					aria-expanded={previewOpen}
+					aria-controls={previewId}
+					onclick={() => (previewOpen = !previewOpen)}
+				>
+					Show the review’s text
+				</button>
+			</div>
+			<div id={previewId} hidden={!previewOpen} bind:this={previewBox}>
+				{#if previewOpen}
+					{#if previewProblem !== ''}
+						<p role="alert">{previewProblem}</p>
+					{:else if preview === undefined}
+						<p role="status">Preparing the review’s text…</p>
+					{:else}
+						<div class="text card" role="region" aria-label="The review’s text">
+							<pre><code
+									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
+											text={line}
+										/>{/each}</code
+								></pre>
+						</div>
+					{/if}
+				{/if}
+			</div>
 		{:else}
 			<p class="lead">
-				Your draft has no comments and no overall review. Your next comment or overall review starts
-				review {next}.
+				Your draft is empty. Once this Delve is reopened, you can finish review {next}.
 			</p>
 		{/if}
 		{#if problem !== ''}
 			<p class="problem" role="alert" bind:this={problemBox}>{problem}</p>
 		{/if}
-		{#if unchecked !== undefined && unchecked === next && drafted && open}
+		{#if unchecked !== undefined && unchecked === next && open}
 			<div class="actions">
 				<button
 					type="button"
@@ -740,6 +797,10 @@
 	li .text,
 	.posted {
 		flex-basis: 100%;
+	}
+
+	.empty .lead {
+		margin: 0;
 	}
 
 	.in-text:empty {

@@ -109,5 +109,10 @@ describe('what a review holds, in words', () => {
 		);
 		expect(describeReviewContents(of(0, false, 2))).toBe('your 2 flags');
 		expect(describeReviewContents(of(0, true, 1), 'listed')).toBe('an overall review and 1 flag');
+		expect(describeReviewContents(of(0, false))).toBe('your empty draft');
+		expect(describeReviewContents(of(0, false), 'listed')).toBe('no comments');
+		expect(describeReviewContents({ ...of(0, false), resolutions: 1 }, 'listed')).toBe(
+			'1 earlier comment resolved or reopened'
+		);
 	});
 });

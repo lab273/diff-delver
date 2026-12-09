@@ -197,15 +197,36 @@ describe('finishing a review', () => {
 		}
 	});
 
-	it('refuses to finish an empty draft, a draft that changed since the page showed it, and an old version', async () => {
-		const { repo, service, id } = await setUp();
+	it('finishes a review with nothing in it, as a mark of where the reviewer got to, with the marks', async () => {
+		const { service, id } = await setUp();
 		try {
-			const empty = failure(
+			value(await service.markReviewed(id, FIRST, { kind: 'file', path: path('README.md') }, true));
+			const preview = value(await service.previewReview(id, FIRST));
+			expect(preview.number).toBe(1);
+			const review = value(
 				await service.finishReview(id, FIRST, { comments: [], overall: NO_EDITS })
 			);
-			expect(empty).toEqual({ kind: 'NothingToFinish' });
-			expect(describeReportError(empty)).toMatch(/nothing to finish yet/);
+			expect(review).toMatchObject({
+				number: 1,
+				version: 1,
+				comments: 0,
+				flags: 0,
+				overall: false,
+				progress: { reviewed: 1 }
+			});
+			expect(review.text).toBe(preview.text);
+			expect(review.text).toMatch(/^# Review 1 of /);
+			expect(review.text).toMatch(/## Comments\n\nNo comments\.\n$/);
+			expect(value(service.reviews(id)).map((r) => r.number)).toEqual([1]);
+			expect(value(await service.previewReview(id, FIRST)).number).toBe(2);
+		} finally {
+			service.close();
+		}
+	});
 
+	it('refuses to finish a draft that changed since the page showed it, and an old version', async () => {
+		const { repo, service, id } = await setUp();
+		try {
 			const comment = value(
 				await service.addDraftComment(
 					id,
