@@ -16,7 +16,8 @@
  * `--data-directory` or an instance's folder inside a checkout. Its files are
  * never part of a snapshot (DESIGN 3.2): where it is, compared by real paths,
  * is worked out here (`OwnDataFolder`), and every source that reads the working
- * tree or the index leaves it out as if git ignored it (`ownDataLeftOut`).
+ * tree or the index treats it as if nothing in it had changed since the last
+ * commit (`ownDataLeftOut`).
  */
 import { createHash } from 'node:crypto';
 import { readdir, realpath } from 'node:fs/promises';
@@ -116,12 +117,23 @@ export function storeIdFor(commonDir: AbsolutePath, objectFormat: ObjectFormat):
 	return id.value;
 }
 
-/** A path with symbolic links resolved, or as given when it cannot be (it does not exist yet). */
+/**
+ * A path with symbolic links resolved. One that does not exist yet is its
+ * nearest existing parent's real path with the rest appended, so a data folder
+ * not yet made under a linked folder is still placed correctly.
+ */
 async function realOrGiven(path: string): Promise<string> {
-	return realpath(path).catch(() => path);
+	const real = await realpath(path).catch(() => undefined);
+	if (real !== undefined) return real;
+	const parent = dirname(path);
+	return parent === path ? path : join(await realOrGiven(parent), basename(path));
 }
 
-/** Where the data folder is against the working tree, both by their real paths. */
+/**
+ * Where the data folder is against the working tree, both by their real paths.
+ * A data folder whose path inside the working tree is not valid UTF-8 is not
+ * a `RepoPath`, so it is taken as outside and not left out.
+ */
 async function ownDataFolder(
 	workTree: AbsolutePath | undefined,
 	dataDirectory: AbsolutePath | undefined

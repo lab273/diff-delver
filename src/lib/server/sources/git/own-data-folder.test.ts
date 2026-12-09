@@ -23,7 +23,8 @@ import {
 	locateRepository,
 	snapshotGitSource,
 	sourceHasChanges,
-	sourceIdentity
+	sourceIdentity,
+	suggestSource
 } from './index.ts';
 
 function path(text: string): RepoPath {
@@ -180,6 +181,58 @@ describe('a data folder inside the reviewed repository', () => {
 		}
 		const commit = value(await snapshotOf(repo, 'HEAD', who, repo.dir));
 		expect(await changesOf(commit.snapshot)).toEqual({ 'app.txt': 'added' });
+	});
+
+	it('offers commits and branches at the start when it is the top of the working tree', async () => {
+		const repo = await emptyRepo();
+		const who = await reviewer();
+		await repo.write('app.txt', 'one\n');
+		await repo.commit('base');
+		await repo.git('checkout', '--quiet', '-b', 'feature-x');
+		await repo.write('x.txt', 'x\n');
+		await repo.commit('feature work');
+		await repo.write('app.txt', 'edited\n');
+		await daemonLikeFiles(repo.dir, 'first');
+
+		const suggested = value(
+			await suggestSource(repo.dir, { gitEnv: who.gitEnv, dataDirectory: repo.dir })
+		).suggestion;
+		expect(suggested.kind === 'one' ? suggested.candidate.description : suggested.kind).toBe(
+			'feature-x compared with main (1 file)'
+		);
+	});
+
+	it('is placed by its real path when it does not exist yet, under a symbolic link', async () => {
+		const repo = await repositoryWithAChange();
+		const who = await reviewer();
+		const elsewhere = await tempDirectory();
+		const link = join(elsewhere, 'checkout');
+		await symlink(repo.dir, link);
+		const notYetMade = absolutePath(join(link, 'not', 'yet', 'data'));
+		const located = value(
+			await locateRepository(repo.dir, { gitEnv: who.gitEnv, dataDirectory: notYetMade })
+		);
+		expect(located.ownData).toEqual({ kind: 'inside', path: path('not/yet/data') });
+	});
+
+	it('is left out on a branch with no commits yet, uncommitted or staged', async () => {
+		const repo = await emptyRepo();
+		const who = await reviewer();
+		await repo.write('app.txt', 'one\n');
+		const dataDirectory = absolutePath(join(repo.dir, 'data'));
+		await daemonLikeFiles(dataDirectory, 'first');
+
+		const working = value(await snapshotOf(repo, 'working-tree', who, dataDirectory));
+		expect(await changesOf(working.snapshot)).toEqual({ 'app.txt': 'added' });
+
+		// Staged by mistake beside the real file, it is still no change.
+		await repo.git('add', '--force', '--', 'data', 'app.txt');
+		const staged = value(await snapshotOf(repo, 'staged', who, dataDirectory));
+		expect(await changesOf(staged.snapshot)).toEqual({ 'app.txt': 'added' });
+		const paths = value(await listSnapshotPaths(staged.snapshot, 'new')).map((e) => e.path);
+		expect(paths).toEqual([path('app.txt')]);
+		const located = value(await locateRepository(repo.dir, { gitEnv: who.gitEnv, dataDirectory }));
+		expect(value(await sourceHasChanges(located, value(parseGitSourceSpec('staged'))))).toBe(true);
 	});
 
 	it('is not shown to an agent, whose manifest and files hold only the repository’s', async () => {

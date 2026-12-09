@@ -311,7 +311,9 @@ export async function suggestSource(
 		ok({ repository: repo, suggestion });
 
 	let uncommitted: SourceCandidate | undefined;
-	if (repo.workTree !== undefined) {
+	// A data folder that is the top of the working tree leaves no uncommitted
+	// changes to offer (DESIGN 3.2), but commits and branches still open.
+	if (repo.workTree !== undefined && repo.ownData.kind !== 'top') {
 		const status = await workingTreeStatus(repo);
 		if (!status.ok) return status;
 		// git status's entries, which can differ a little from the snapshot's diff: a
