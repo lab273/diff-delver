@@ -193,11 +193,17 @@ export const PartLinesSchema = z.object({
 			/** Unchanged lines not shown, the same on both sides. */
 			z.object({ kind: z.literal('hidden'), old: LineSpanSchema, new: LineSpanSchema }),
 			z.object({ kind: z.literal('hunk'), heading: lineText, lines: z.array(ShownLineSchema) }),
-			/** A hunk with none of this part's changes: where they are. */
+			/**
+			 * Lines folded because their changes are another place's: a hunk with
+			 * none of this part's changes, or a stretch of one with some
+			 * (`within`), whose unchanged lines this part's search reads. Where
+			 * the changes are.
+			 */
 			z.object({
 				kind: z.literal('elsewhere'),
 				places: z.array(PlaceSchema),
-				lines: z.array(ShownLineSchema)
+				lines: z.array(ShownLineSchema),
+				within: z.boolean()
 			})
 		])
 	),

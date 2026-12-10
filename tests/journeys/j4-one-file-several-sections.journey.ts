@@ -4,8 +4,10 @@ import { test } from '../support/journey.ts';
 // two sections, its use of discount() with the discounts and its new total()
 // on its own, and has the checkout section refer to the line of total() that
 // takes a code. The reviewer reads cart.ts in the first section with the other
-// section's lines muted, says where they are shown and follows them there,
-// where the first section's lines are muted in turn. Under the checkout's
+// section's lines folded into a row that says where they are shown, opens them
+// in place, muted, and follows them there, where the first section's lines are
+// folded in turn but for the one beside the section's own, drawn muted with
+// its section's name at its end. Under the checkout's
 // summary, "See also" names the line, its file and the section it lives in,
 // and following it puts the keyboard on that line in its home section.
 // Keyboard only.
@@ -67,7 +69,7 @@ test.describe('J4 One file, several sections', () => {
 			journey.within(region(group)).byRole('button', { name, exact: true });
 
 		// The discounts' summary, then cart.ts there: its own lines, with the
-		// total's lines muted and a link to the section they are read in.
+		// total's lines folded and a link to the section they are read in.
 		await journey.press('n');
 		await journey.expectFocused(region(`Agent summary: ${discounts}`));
 		await journey.press('n');
@@ -77,19 +79,34 @@ test.describe('J4 One file, several sections', () => {
 			.within(region(discounts))
 			.byRole('link', { name: `Go to src/cart.ts in ${totals}`, exact: true });
 		await journey.expectVisible(shownInTotals);
-		await journey.step('A file’s lines in one section, the others muted');
+		await journey.expectText(
+			journey.within(region(discounts)).byText('4 changed lines here are shown in'),
+			`4 changed lines here are shown in ${totals}`
+		);
+		await journey.step('A file’s lines in one section, the others folded');
 
-		// Followed, the same file in the other section, its other lines muted in turn.
+		// Shown here, the total's lines are drawn in place, muted, and can be folded again.
+		const showThem = journey
+			.within(region(discounts))
+			.byRole('button', { name: 'Show them here', exact: true });
+		await journey.activate(showThem);
+		await journey.expectFocused(
+			journey.within(region(discounts)).byRole('button', { name: 'Hide them here', exact: true })
+		);
+		await journey.step('The other section’s lines shown in place');
+
+		// Followed, the same file in the other section, its other lines folded in
+		// turn but for the one beside its own, which names its section at its end.
 		await journey.activate(shownInTotals);
 		await journey.expectFocused(toggleIn(totals, 'src/cart.ts, part 2 of 2'));
-		await journey.expectVisible(
-			journey.nth(
-				journey
-					.within(region(totals))
-					.byRole('link', { name: `Go to src/cart.ts in ${discounts}`, exact: true }),
-				1
-			)
+		const inDiscounts = journey
+			.within(region(totals))
+			.byRole('link', { name: `Go to src/cart.ts in ${discounts}`, exact: true });
+		await journey.expectText(
+			journey.within(region(totals)).byText('1 changed line here is shown in'),
+			`1 changed line here is shown in ${discounts}`
 		);
+		await journey.expectVisible(journey.nth(inDiscounts, 1));
 		await journey.step('The same file in the other section');
 
 		// Under the checkout's summary, a cross-reference to the line of total()

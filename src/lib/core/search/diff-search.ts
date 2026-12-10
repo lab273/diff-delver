@@ -9,7 +9,8 @@
  *   is not: it is searched where it is at home, so a line found once is
  *   counted once, however many parts draw it. A hunk holding none of the
  *   part's changes is not either: it is folded away on the page and its lines
- *   are searched in their own part.
+ *   are searched in their own part. The unchanged lines folded within a hunk
+ *   of the part's own are searched, and a match among them opens its fold.
  * - With "changed lines only", unchanged lines are left out.
  * - Lines a person has opened around a change are unchanged lines the page
  *   shows; the page counts them itself, since only it knows which are open.
@@ -46,11 +47,14 @@ export interface SearchedPart {
 	readonly lines: readonly SearchedLine[];
 }
 
-/** The lines of a part's blocks a search reads: those of its own hunks at home there, in order. */
+/**
+ * The lines of a part's blocks a search reads, in order: those of its own
+ * hunks at home there, and the unchanged lines folded within them.
+ */
 export function searchedLines(blocks: readonly PartBlock[]): readonly SearchedLine[] {
 	const lines: SearchedLine[] = [];
 	for (const block of blocks) {
-		if (block.kind !== 'hunk') continue;
+		if (block.kind === 'hidden' || (block.kind === 'elsewhere' && !block.within)) continue;
 		for (const line of block.lines) {
 			if (line.kind !== 'context' && line.home.kind === 'elsewhere') continue;
 			lines.push({ text: line.line.text, changed: line.kind !== 'context' });

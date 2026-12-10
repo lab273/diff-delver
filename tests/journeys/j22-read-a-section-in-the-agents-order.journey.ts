@@ -5,7 +5,7 @@ import { test } from '../support/journey.ts';
 // calls it, with cart.ts split over two steps and a note on the steps that need
 // one. The reviewer reads the steps in that order, each a part of its own with
 // the agent's note above its lines and the file's other lines in the section
-// shown muted with a link to their step, ticks each step and moves on with `r`,
+// folded with a link to their step, ticks each step and moves on with `r`,
 // and finds the lines no step names after the steps. The agent's summaries
 // are read too: `n` goes to a section's summary before its first step, and
 // ticking a section's last part with `r` goes to the next section's summary
@@ -187,7 +187,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 		);
 
 		// r ticks the step and goes on to the next, a part of cart.ts whose other
-		// lines in the section are shown muted, with a link to their step.
+		// lines in the section are folded, with a link to their step.
 		await journey.press('r');
 		await journey.expectState(
 			tick('Reviewed: src/discount.ts in A cart total can take a discount, step 1'),
@@ -202,7 +202,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 		await journey.expectVisible(
 			journey.byRole('link', { name: 'Go to src/cart.ts in step 3 of this section' })
 		);
-		await journey.step('The second step, the rest of its file muted');
+		await journey.step('The second step, the rest of its file folded');
 
 		// The same file's next step, then the lines no step names, after the steps.
 		await journey.press('r');

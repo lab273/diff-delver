@@ -93,7 +93,8 @@ function blocksView(blocks: readonly PartBlock[]): PartBlockView[] {
 				return {
 					kind: 'elsewhere',
 					places: block.places.map((p) => ({ group: p.group, step: p.step ?? null })),
-					lines: block.lines.map(lineView)
+					lines: block.lines.map(lineView),
+					within: block.within
 				};
 		}
 	});

@@ -16,3 +16,6 @@ export function parseLineText(value: string): Result<LineText, InvalidLineText> 
 	if (value.includes('\n')) return err({ kind: 'InvalidLineText', value });
 	return ok(value as LineText);
 }
+
+/** No text: an empty line, or a hunk with no heading. */
+export const NO_LINE_TEXT = '' as LineText;

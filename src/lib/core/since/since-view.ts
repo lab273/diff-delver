@@ -36,6 +36,7 @@ import type { SinceFile, SinceStart, SourceMovement } from './since-files.ts';
 import type { Revision } from '../revision.tiny.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import type { SinceBlock, SinceLine } from './since-lines.ts';
+import { foldHunks } from '../viewer/hunk-folds.ts';
 
 /** Where the changes since start, as the page's address writes it: `review-1`, `version-2`. */
 export function sinceStartText(start: SinceStart): string {
@@ -254,7 +255,7 @@ export function sincePartBlocks(
 			})
 		};
 	});
-	return { blocks: drawn, nothingToTick };
+	return { blocks: foldHunks(drawn), nothingToTick };
 }
 
 /** What the view needs to know of a file of the comparison to show it apart. */

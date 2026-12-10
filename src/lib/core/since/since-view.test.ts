@@ -495,15 +495,18 @@ describe('the changes since as a view', () => {
 			['now 15', 'here', false]
 		]);
 		expect(drawn.nothingToTick).toBe(1);
-		// From beta, which the view does not show, they are alpha's: drawn and counted once.
+		// From beta, which the view does not show, they are alpha's, folded: drawn and counted once.
 		const beta = { group: { kind: 'section', section: section('beta') }, step: undefined } as const;
 		const fromBeta = sincePartBlocks(a, file, beta, state, 'sections', EMPTY_UNIT_SET, units, [
 			section('alpha'),
 			section('beta')
 		]);
+		expect(fromBeta.blocks.some((b) => b.kind === 'hunk')).toBe(false);
 		expect(
 			fromBeta.blocks.flatMap((b) =>
-				b.kind === 'hunk' ? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [l.home.kind])) : []
+				b.kind === 'elsewhere'
+					? b.lines.flatMap((l) => (l.kind === 'context' ? [] : [l.home.kind]))
+					: []
 			)
 		).toEqual(['elsewhere', 'elsewhere', 'elsewhere', 'elsewhere']);
 		expect(fromBeta.nothingToTick).toBe(0);

@@ -1,0 +1,100 @@
+/**
+ * A file split between three sections (DESIGN 4.3), in the journey browser:
+ * another section's lines folded within a hunk open and fold again from the
+ * keyboard, which stays on the button, and open for a comment on one of
+ * their unchanged lines; and a short run beside the part's own names its
+ * section at the end of its first line, beside the code and never over it.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { makeJourneyWorld } from '../support/journey-world.ts';
+
+async function ready(page: Page): Promise<void> {
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+}
+
+test('folds another section’s lines within a hunk, and names a short run’s', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		// src/cart.ts: line 1 added, then two unchanged, then total() rewritten (3 to 5),
+		// and line 6 added right after it.
+		const directory = await world.repository('shop');
+		const { address } = await world.command([], directory);
+		const report = new URL(address).pathname.split('/').at(-1) ?? '';
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'imports', title: 'Imports', summary: 'Imports the discount.' },
+				{ id: 'totals', title: 'Totals', summary: 'Takes a code.' },
+				{ id: 'codes', title: 'Codes', summary: 'Uses the code.' }
+			]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [
+				{ file: 'src/discount.ts', section: 'codes' },
+				{ file: 'src/checkout.ts', section: 'codes' },
+				{ file: 'src/cart.ts', lines: '+1', section: 'imports' },
+				{ file: 'src/cart.ts', lines: '-3..-4,+4..+5', section: 'totals' },
+				{ file: 'src/cart.ts', lines: '+6', section: 'codes' }
+			]
+		});
+		await page.goto(address);
+		await ready(page);
+		const partIn = (section: string) =>
+			page
+				.getByRole('region', { name: section, exact: true })
+				.getByRole('article', { name: 'src/cart.ts' });
+		const imports = partIn('Imports');
+		const totals = partIn('Totals');
+		const rewritten = 'code?: string): number {';
+
+		// In Imports, the rest of the hunk is folded; its button keeps the keyboard.
+		await expect(imports).toContainText('5 changed lines here are shown in Totals, Codes');
+		await expect(imports.getByRole('row').filter({ hasText: rewritten })).toHaveCount(0);
+		const show = imports.getByRole('button', { name: 'Show them here', exact: true });
+		await show.focus();
+		await page.keyboard.press('Enter');
+		const hide = imports.getByRole('button', { name: 'Hide them here', exact: true });
+		await expect(hide).toBeFocused();
+		await expect(hide).toHaveAttribute('aria-expanded', 'true');
+		await expect(imports.getByRole('row').filter({ hasText: rewritten })).toHaveCount(1);
+		await page.keyboard.press('Enter');
+		await expect(show).toBeFocused();
+		await expect(imports.getByRole('row').filter({ hasText: rewritten })).toHaveCount(0);
+
+		// In Totals, line 6, Codes', is right after its own: drawn in place, its section named at
+		// its end, beside the code.
+		const named = totals.getByRole('link', { name: 'Go to src/cart.ts in Codes', exact: true });
+		await expect(named).toBeVisible();
+		await expect(named).toHaveText('Codes');
+		const code = totals.locator('.labelled > :first-child');
+		const codeBox = await code.boundingBox();
+		const namedBox = await named.boundingBox();
+		if (codeBox === null || namedBox === null) throw new Error('not laid out');
+		expect(namedBox.x).toBeGreaterThanOrEqual(codeBox.x + codeBox.width);
+		await expect(totals).toContainText('1 changed line here is shown in Imports');
+
+		// A comment on an unchanged line folded in Imports, written in Totals, opens the fold.
+		await totals
+			.getByRole('button', { name: 'Comment on, flag or ask about line 7, after', exact: true })
+			.click();
+		await totals.getByRole('button', { name: 'Comment on After, line 7', exact: true }).click();
+		const box = totals.getByRole('form', { name: 'New comment on After, line 7', exact: true });
+		await box.getByRole('textbox', { name: 'Comment' }).fill('Closes total().');
+		await expect(
+			imports.getByRole('button', { name: 'Show them here', exact: true })
+		).toBeVisible();
+		await box.getByRole('button', { name: 'Save comment', exact: true }).click();
+		await expect(
+			imports.getByRole('button', { name: 'Hide them here', exact: true })
+		).toBeVisible();
+		await expect(
+			imports.getByRole('article', { name: 'Your comment on After, line 7' })
+		).toContainText('Closes total().');
+	} finally {
+		await world.close();
+	}
+});

@@ -45,6 +45,8 @@ export type BlockState =
 			readonly kind: 'elsewhere';
 			readonly places: readonly PlaceView[];
 			readonly lines: readonly ShownLineView[];
+			/** Folded within a hunk of the part's own: its unchanged lines are searched. */
+			readonly within: boolean;
 			/** Whether its lines are shown here too. */
 			shown: boolean;
 	  };

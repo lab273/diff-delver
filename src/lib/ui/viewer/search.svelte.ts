@@ -243,12 +243,20 @@ interface Changed {
 	readonly opened: Set<PartState>;
 	readonly large: Set<PartState>;
 	readonly whiteSpace: Set<{ readonly part: PartState; readonly hunk: HunkState }>;
+	/** Folds within a part's hunks opened to show a match on one of their lines. */
+	readonly folds: Set<{ readonly part: PartState; readonly fold: FoldState }>;
 }
 
 type HunkState = Extract<BlockState, { kind: 'hunk' }>;
+type FoldState = Extract<BlockState, { kind: 'elsewhere' }>;
 
 function nothingChanged(): Changed {
-	return { opened: new SvelteSet(), large: new SvelteSet(), whiteSpace: new SvelteSet() };
+	return {
+		opened: new SvelteSet(),
+		large: new SvelteSet(),
+		whiteSpace: new SvelteSet(),
+		folds: new SvelteSet()
+	};
 }
 
 /**
@@ -738,6 +746,10 @@ export class DiffSearch {
 			}
 			if (place.kind === 'line' && state.lines.kind === 'loaded') {
 				const block = state.lines.blocks[place.block];
+				if (block?.kind === 'elsewhere' && !block.shown) {
+					block.shown = true;
+					this.#changed.folds.add({ part: state, fold: block });
+				}
 				if (block?.kind === 'hunk' && viewer.hideWhiteSpace && !block.showWhiteSpace) {
 					const drawn = viewer.drawnLines(block);
 					if (
@@ -774,6 +786,9 @@ export class DiffSearch {
 			if (part.lines.kind === 'loaded' && part.lines.blocks.includes(hunk)) {
 				hunk.showWhiteSpace = false;
 			}
+		}
+		for (const { part, fold } of this.#changed.folds) {
+			if (part.lines.kind === 'loaded' && part.lines.blocks.includes(fold)) fold.shown = false;
 		}
 		this.#changed = nothingChanged();
 		this.current = undefined;

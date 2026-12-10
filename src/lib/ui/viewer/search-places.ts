@@ -4,7 +4,8 @@
  * path, then each block in turn: the lines opened above and below unchanged
  * lines still hidden, and the lines of its own hunks, but for the changes
  * read in another place, drawn muted, which are found where they are at home.
- * Hunks of other groups, folded away, are not read. The daemon counts the same matches, but for the
+ * The unchanged lines folded within its own hunks are read; hunks of other
+ * groups, folded away, are not. The daemon counts the same matches, but for the
  * opened lines, which only the page knows.
  */
 import type { ShownLineView } from '#lib/api/schemas.ts';
@@ -53,12 +54,13 @@ export function placesIn(
 				for (const line of openedContext(block)) inLine(b, line, true);
 				break;
 			case 'hunk':
+			case 'elsewhere':
+				// Of folded lines, only those folded within the part's own hunk are read.
+				if (block.kind === 'elsewhere' && !block.within) break;
 				for (const line of block.lines) {
 					if (line.kind !== 'context' && line.home.kind === 'elsewhere') continue;
 					if (readsLine(line.kind !== 'context', options)) inLine(b, line, false);
 				}
-				break;
-			case 'elsewhere':
 				break;
 		}
 	}

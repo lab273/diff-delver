@@ -144,7 +144,9 @@ export function bookmarkDestination(
 		for (const [row, line] of block.lines.entries()) {
 			if (line.kind === 'context') {
 				if (line[target.side] === target.line) {
-					return { part, block, index, row, priority: block.kind === 'hunk' ? 2 : 1 };
+					// Unchanged lines folded within the part's own hunk are its own, as a hunk's are.
+					const own = block.kind === 'hunk' || block.within;
+					return { part, block, index, row, priority: own ? 2 : 1 };
 				}
 			} else if (
 				line.home.kind === 'here' &&

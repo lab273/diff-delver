@@ -3,10 +3,10 @@
  * order, and between them the unchanged lines git did not show, as places the
  * reviewer can open.
  *
- * - A hunk holding any of this part's changes is shown whole: context lines,
- *   this part's own changes (with whether each is new since the previous
- *   version), and changes that belong to another group, which are shown muted
- *   with where they are, never hidden.
+ * - A hunk holding any of this part's changes shows them (with whether each
+ *   is new since the previous version) with the unchanged lines around them,
+ *   and folds the rest of it, changes that belong to another place among
+ *   them, as `hunk-folds.ts` says.
  * - A hunk holding none of this part's changes is shown as one block that says
  *   where its changes are, so the unchanged lines around it are never taken for
  *   the whole file, and context opened next to it never runs across changed lines.
@@ -37,6 +37,7 @@ import type { HunkId } from '../hunk-id.tiny.ts';
 import type { LineCount } from '../line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
 import type { LineText } from '../line-text.tiny.ts';
+import { foldHunks } from './hunk-folds.ts';
 
 /** Lines `first` to `last` of one side. */
 export interface LineSpan {
@@ -76,12 +77,18 @@ export type PartBlock =
 			readonly heading: LineText;
 			readonly lines: readonly ShownLine[];
 	  }
-	/** A hunk with none of this part's changes: where they are, and its lines if opened. */
+	/**
+	 * Lines folded because their changes are another place's: a hunk with none
+	 * of this part's changes, or a stretch of one with some (`within`), whose
+	 * unchanged lines are then this part's to search. Where the changes are,
+	 * and its lines if opened.
+	 */
 	| {
 			readonly kind: 'elsewhere';
 			readonly id: HunkId;
 			readonly places: readonly Place[];
 			readonly lines: readonly ShownLine[];
+			readonly within: boolean;
 	  };
 
 /** How many lines of a side come before a hunk (see `HunkSpan`). */
@@ -191,12 +198,18 @@ export function partBlocks(
 					places.set(placeId(at), at);
 				}
 			}
-			blocks.push({ kind: 'elsewhere', id: hunk.id, places: [...places.values()], lines });
+			blocks.push({
+				kind: 'elsewhere',
+				id: hunk.id,
+				places: [...places.values()],
+				lines,
+				within: false
+			});
 		}
 	}
 	if (bothSides && headLineCount !== undefined) {
 		const gap = hiddenLines(oldDone + 1, newDone + 1, headLineCount - newDone);
 		if (gap !== undefined) blocks.push(gap);
 	}
-	return blocks;
+	return foldHunks(blocks);
 }

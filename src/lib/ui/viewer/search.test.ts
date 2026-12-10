@@ -523,6 +523,86 @@ describe('searching within the diff on its page', () => {
 		expect(whole.search.summary).toBe('No matches');
 	});
 
+	it('opens the fold within its own hunk that a match is in, and folds it again on closing', async () => {
+		const lines = (change: (i: number) => string | undefined): string =>
+			`${Array.from({ length: 20 }, (_, i) => change(i + 1) ?? numbered(i + 1)).join('\n')}\n`;
+		const repo = await emptyRepo();
+		await repo.write(
+			'a.ts',
+			lines(() => undefined)
+		);
+		await repo.commit('base');
+		// Line 3 for alpha; lines 8 to 10, four lines on, for beta: one hunk.
+		await repo.write(
+			'a.ts',
+			lines((i) => (i === 3 || (i >= 8 && i <= 10) ? `changed ${String(i)}` : undefined))
+		);
+		const daemon = await testDaemon();
+		const client = new ApiClient({ fetch, base: daemon.origin, token: daemon.token });
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const version = 1;
+		await session.call('upsert_sections', {
+			report: id,
+			version,
+			sections: [
+				{ id: 'alpha', title: 'Alpha' },
+				{ id: 'beta', title: 'Beta' }
+			]
+		});
+		const assigned = await session.call('assign', {
+			report: id,
+			version,
+			items: [
+				{ file: 'a.ts', lines: '-3,+3', section: 'alpha' },
+				{ file: 'a.ts', lines: '-8..-10,+8..+10', section: 'beta' }
+			]
+		});
+		expect(assigned.refused).toBe(false);
+		const page = value(await client.loadDiff(id));
+		const viewer = new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+		// Line 12 is unchanged: kept with beta's own, folded in alpha's with beta's changes.
+		// The file has a match in each of its two parts.
+		await searchFor(viewer, 'const n12');
+		expect(viewer.search.summary).toBe('2 matches in 1 file. Press Enter to go to the first.');
+		const alpha = viewer.parts.find(
+			(p) => p.part.group.kind === 'section' && p.part.group.section === 'alpha'
+		);
+		if (alpha === undefined) throw new Error('no alpha');
+		await viewer.load(alpha.index);
+		const folds = (): boolean[] => {
+			const loaded = alpha.lines;
+			if (loaded.kind !== 'loaded') throw new Error(loaded.kind);
+			return loaded.blocks.flatMap((b) => (b.kind === 'elsewhere' ? [b.shown] : []));
+		};
+		expect(folds()).toEqual([false]);
+		const query = value(parseSearchText('const n12'));
+		for (const state of viewer.parts) {
+			await viewer.load(state.index);
+			const loaded = partOf(viewer, state.index).lines;
+			if (loaded.kind !== 'loaded') throw new Error(loaded.kind);
+			const places = placesIn(
+				shownPath(state.part.path),
+				loaded.blocks,
+				searchedQuery(query, false),
+				viewer.search.options
+			);
+			expect(places.length).toBe(viewer.search.matchesIn(state.index));
+		}
+		expect(await steps(viewer, [true])).toEqual(['1 a.ts const n12 =  0']);
+		expect(viewer.search.current?.at).toBe(alpha.index);
+		expect(folds()).toEqual([true]);
+		viewer.search.close();
+		expect(folds()).toEqual([false]);
+	});
+
 	it('counts and finds a change once, in its own part, when its hunk is split across sections', async () => {
 		const lines = (change: (i: number) => string | undefined): string =>
 			`${Array.from({ length: 20 }, (_, i) => change(i + 1) ?? numbered(i + 1)).join('\n')}\n`;

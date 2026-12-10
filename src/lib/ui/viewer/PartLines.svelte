@@ -2,8 +2,12 @@
 	One part's lines, as GitHub draws a diff: a table with the line numbers of
 	both sides, a + or − beside each changed line so colour is never the only
 	sign, its code, and between hunks the unchanged lines that are hidden, with
-	what opens them. Changes that belong to another group are muted and say
-	where they are; lines new since the previous version say so.
+	what opens them. Of a hunk, the part's own changes are drawn with the
+	unchanged lines around them, and the rest is folded into a row that says
+	where its changes are, and shows them here, muted, when asked
+	(`core/viewer/hunk-folds.ts`); a short run of another place's changes
+	beside the part's own is drawn muted in place, its place named at the end
+	of its first line. Lines new since the previous version say so.
 
 	Unified, the lines are one column, as git writes them. Side by side, the old
 	side is on the left and the new on the right, paired as GitHub pairs them
@@ -23,7 +27,7 @@
 	import type { Viewer } from './viewer.svelte.ts';
 	import type { BlockState, LineColours, OpenLine } from './part-state.ts';
 	import { hiddenCount, nextStep } from './viewer.svelte.ts';
-	import { drawLine } from './draw-line.ts';
+	import { drawLine, type DrawnLine } from './draw-line.ts';
 	import { isPutBackDrawn, wholeHunkHidden } from './white-space-notice.ts';
 	import { tick } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
@@ -147,7 +151,7 @@
 		const place = current?.place;
 		if (place?.kind !== 'line' || place.opened) return;
 		const block = blocks[place.block];
-		if (block?.kind !== 'hunk') return;
+		if (block === undefined || block.kind === 'hidden') return;
 		const shown = viewer.drawnLines(block);
 		const holds = (item: Drawn | undefined): boolean =>
 			item !== undefined &&
@@ -229,19 +233,25 @@
 		return item.kind === 'line' ? item.line : item.removed;
 	}
 
-	/** The lines that start a run of another group's changes, with that group, to say where once. */
-	const NOTES = new WeakMap<readonly Drawn[], ReadonlyMap<Drawn, PlaceView>>();
-	function notesOf(shown: readonly Drawn[]): ReadonlyMap<Drawn, PlaceView> {
-		const kept = NOTES.get(shown);
+	/**
+	 * The lines that start a run of another place's changes drawn in place, a
+	 * short run beside the part's own, with that place, named once at the end
+	 * of the first.
+	 */
+	const LABELS = new WeakMap<readonly Drawn[], ReadonlyMap<Drawn, PlaceView>>();
+	function labelsOf(shown: readonly Drawn[]): ReadonlyMap<Drawn, PlaceView> {
+		const kept = LABELS.get(shown);
 		if (kept !== undefined) return kept;
-		const notes = new SvelteMap<Drawn, PlaceView>();
+		const labels = new SvelteMap<Drawn, PlaceView>();
 		for (const [i, item] of shown.entries()) {
-			const group = startsElsewhere(shown, i);
-			if (group !== undefined) notes.set(item, group);
+			const place = startsElsewhere(shown, i);
+			if (place !== undefined) labels.set(item, place);
 		}
-		NOTES.set(shown, notes);
-		return notes;
+		LABELS.set(shown, labels);
+		return labels;
 	}
+
+	const NO_LABELS: ReadonlyMap<Drawn, PlaceView> = new Map();
 
 	/**
 	 * Where a place is, in words: another group by its name, a step of it
@@ -268,7 +278,7 @@
 			: `part-${String(part)}`;
 	}
 
-	/** A run of changes that belong to another group starts here: say where, once. */
+	/** A run of changes that belong to another place starts here: say where, once. */
 	function startsElsewhere(items: readonly Drawn[], i: number): PlaceView | undefined {
 		const item = items[i];
 		if (item === undefined) return undefined;
@@ -568,6 +578,32 @@
 		const after = now === undefined ? undefined : under.get(lineKey('new', now));
 		return before === undefined ? after : after === undefined ? before : [...before, ...after];
 	}
+
+	/**
+	 * What was drawn under the lines of each fold within the part's own hunks
+	 * when it was opened for it: a saved comment, a thread, a note or a question
+	 * on one of its unchanged lines opens its fold once, and the reader may hide
+	 * it again. One being written opens nothing: it is written where it was begun.
+	 */
+	const OPENED_FOR = new WeakMap<object, readonly string[]>();
+	const OPENS_FOLD: ReadonlySet<Under['kind']> = new Set(['saved', 'thread', 'note', 'request']);
+	$effect(() => {
+		for (const block of blocks) {
+			if (block.kind !== 'elsewhere' || !block.within) continue;
+			const seen = OPENED_FOR.get(block) ?? [];
+			const keys = block.lines.flatMap((line) =>
+				line.kind === 'context'
+					? (underRow(line.old, line.new) ?? []).flatMap((u) =>
+							OPENS_FOLD.has(u.kind) ? [u.key] : []
+						)
+					: []
+			);
+			if (keys.some((key) => !seen.includes(key))) {
+				OPENED_FOR.set(block, [...seen, ...keys]);
+				block.shown = true;
+			}
+		}
+	});
 
 	/**
 	 * How many saved comments are on unchanged lines a block still folds away:
@@ -1171,7 +1207,7 @@
 	{/if}
 {/snippet}
 
-{#snippet row(line: ShownLineView, words: WordsOn)}
+{#snippet row(line: ShownLineView, words: WordsOn, label: PlaceView | undefined)}
 	<tr
 		class={line.kind}
 		class:elsewhere={isElsewhere(line)}
@@ -1200,16 +1236,16 @@
 					Removed
 				</span>{/if}
 		</td>
-		<td
-			class="code"
-			use:drawLine={{
+		{@render code(
+			{
 				text: line.text,
 				changed: line.kind !== 'context',
 				runs: runsOf(line),
 				marks: marksOn(line),
 				words: words(line)
-			}}
-		></td>
+			},
+			label
+		)}
 	</tr>
 	{#if line.noNewlineAtEnd}
 		<tr class="note">
@@ -1223,7 +1259,7 @@
 	)}
 {/snippet}
 
-{#snippet quietRow(removed: ShownLineView, added: ShownLineView)}
+{#snippet quietRow(removed: ShownLineView, added: ShownLineView, label: PlaceView | undefined)}
 	<!-- A change of white space only, hidden: drawn as the unchanged line it now is. -->
 	<tr
 		class="context quiet"
@@ -1245,15 +1281,10 @@
 			</td>
 		{/if}
 		<td class="marker"><span class="visually-hidden">White space changed</span></td>
-		<td
-			class="code"
-			use:drawLine={{
-				text: added.text,
-				changed: false,
-				runs: runsOf(added),
-				marks: marksOn(added)
-			}}
-		></td>
+		{@render code(
+			{ text: added.text, changed: false, runs: runsOf(added), marks: marksOn(added) },
+			label
+		)}
 	</tr>
 	{@render underneath(
 		removed.kind === 'deleted' ? removed.old : undefined,
@@ -1261,21 +1292,29 @@
 	)}
 {/snippet}
 
-{#snippet where(elsewhere: PlaceView)}
-	<tr class="note">
-		<td colspan={columns} class="where">
-			Shown in <a
-				href="#{anchorOf(elsewhere)}"
-				aria-label="Go to {shownPath(path)} in {name(elsewhere)}"
-				onclick={(event) => {
-					event.preventDefault();
-					ongo(elsewhere);
-				}}
-			>
-				{name(elsewhere)}
-			</a>
+{#snippet code(line: DrawnLine, label: PlaceView | undefined, cellClass = '', current = false)}
+	{#if label === undefined}
+		<td class="code {cellClass}" data-current-match={current ? '' : undefined} use:drawLine={line}
+		></td>
+	{:else}
+		<!-- A short run of another place's changes: its place at the end of its first line, beside the code. -->
+		<td class="code {cellClass}" data-current-match={current ? '' : undefined}>
+			<span class="labelled">
+				<span use:drawLine={line}></span>
+				<a
+					class="quiet run-place"
+					href="#{anchorOf(label)}"
+					aria-label="Go to {shownPath(path)} in {name(label)}"
+					onclick={(event) => {
+						event.preventDefault();
+						ongo(label);
+					}}
+				>
+					{name(label)}
+				</a>
+			</span>
 		</td>
-	</tr>
+	{/if}
 {/snippet}
 
 {#snippet pending(key: string, rows: number)}
@@ -1285,19 +1324,15 @@
 	</tr>
 {/snippet}
 
-{#snippet lines(shown: readonly Drawn[], key: string, hiding: boolean)}
+{#snippet lines(shown: readonly Drawn[], key: string, hiding: boolean, labelled: boolean)}
 	{@const words = wordsIn(shown, hiding)}
+	{@const labels = labelled ? labelsOf(shown) : NO_LABELS}
 	{#if split}
 		{@const rows = pairedRows(shown)}
-		{@const notes = notesOf(shown)}
 		{#each chunksOf(rows.length) as chunk (chunk.first)}
 			{#if chunk.first === 0 || drawn.has(`${key}:${String(chunk.first)}`)}
 				{#each rows.slice(chunk.first, chunk.end) as pair, k (k)}
-					{@const elsewhere =
-						(pair.old === undefined ? undefined : notes.get(pair.old)) ??
-						(pair.new === undefined ? undefined : notes.get(pair.new))}
-					{#if elsewhere !== undefined}{@render where(elsewhere)}{/if}
-					{@render pairRow(pair, words)}
+					{@render pairRow(pair, words, labels)}
 				{/each}
 			{:else}
 				{@render pending(`${key}:${String(chunk.first)}`, chunk.end - chunk.first)}
@@ -1307,12 +1342,10 @@
 		{#each chunksOf(shown.length) as chunk (chunk.first)}
 			{#if chunk.first === 0 || drawn.has(`${key}:${String(chunk.first)}`)}
 				{#each shown.slice(chunk.first, chunk.end) as item, k (k)}
-					{@const elsewhere = startsElsewhere(shown, chunk.first + k)}
-					{#if elsewhere !== undefined}{@render where(elsewhere)}{/if}
 					{#if item.kind === 'quiet'}
-						{@render quietRow(item.removed, item.added)}
+						{@render quietRow(item.removed, item.added, labels.get(item))}
 					{:else}
-						{@render row(item.line, words)}
+						{@render row(item.line, words, labels.get(item))}
 					{/if}
 				{/each}
 			{:else}
@@ -1322,7 +1355,12 @@
 	{/if}
 {/snippet}
 
-{#snippet cell(item: Drawn | undefined, side: 'old' | 'new', words: WordsOn)}
+{#snippet cell(
+	item: Drawn | undefined,
+	side: 'old' | 'new',
+	words: WordsOn,
+	label: PlaceView | undefined
+)}
 	{@const quiet = item?.kind === 'quiet'}
 	{@const line =
 		item === undefined
@@ -1361,21 +1399,22 @@
 	{#if line === undefined}
 		<td class="code {cellClass}"></td>
 	{:else}
-		<td
-			class="code {cellClass}"
-			data-current-match={holdsCurrent(line) ? '' : undefined}
-			use:drawLine={{
+		{@render code(
+			{
 				text: line.text,
 				changed: !quiet && line.kind !== 'context',
 				runs: runsOf(line),
 				marks: marksOn(line),
 				words: quiet ? undefined : words(line)
-			}}
-		></td>
+			},
+			label,
+			cellClass,
+			holdsCurrent(line)
+		)}
 	{/if}
 {/snippet}
 
-{#snippet pairRow(pair: SideRow<Drawn>, words: WordsOn)}
+{#snippet pairRow(pair: SideRow<Drawn>, words: WordsOn, labels: ReadonlyMap<Drawn, PlaceView>)}
 	{@const oldLine =
 		pair.old === undefined
 			? undefined
@@ -1384,9 +1423,12 @@
 				: pair.old.removed}
 	{@const newLine =
 		pair.new === undefined ? undefined : pair.new.kind === 'line' ? pair.new.line : pair.new.added}
+	{@const oldLabel = pair.old === undefined ? undefined : labels.get(pair.old)}
+	{@const newLabel = pair.new === undefined ? undefined : labels.get(pair.new)}
 	<tr class="pair">
-		{@render cell(pair.old, 'old', words)}
-		{@render cell(pair.new, 'new', words)}
+		<!-- A pair of one place's changes names it once, on the new side. -->
+		{@render cell(pair.old, 'old', words, newLabel === undefined ? oldLabel : undefined)}
+		{@render cell(pair.new, 'new', words, newLabel)}
 	</tr>
 	{#if oldLine?.noNewlineAtEnd === true || newLine?.noNewlineAtEnd === true}
 		<tr class="note">
@@ -1626,7 +1668,7 @@
 						</td>
 					</tr>
 				{:else}
-					{@render lines(shown, String(b), viewer.hidesWhiteSpaceIn(block))}
+					{@render lines(shown, String(b), viewer.hidesWhiteSpaceIn(block), true)}
 				{/if}
 			{:else}
 				{@const changed = block.lines.filter((l) => l.kind !== 'context').length}
@@ -1664,7 +1706,8 @@
 				{#if block.shown}{@render lines(
 						viewer.drawnLines(block),
 						String(b),
-						viewer.hidesWhiteSpaceIn(block)
+						viewer.hidesWhiteSpaceIn(block),
+						false
 					)}{/if}
 			{/if}
 		{/each}
@@ -1953,9 +1996,26 @@
 		color: var(--color-muted);
 	}
 
-	.where {
-		padding: var(--space-2) var(--space-12);
-		background: var(--color-subtle);
+	/* The code wraps beside its place's name, which never covers it. */
+	.labelled {
+		display: flex;
+		align-items: baseline;
+		gap: var(--space-12);
+	}
+
+	.labelled > :first-child {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
+
+	.run-place {
+		flex: none;
+		font-family: var(--font-body);
+		font-size: var(--size-small);
+		letter-spacing: normal;
+		white-space: nowrap;
+		color: var(--color-muted);
+		user-select: none;
 	}
 
 	.eof {
@@ -2065,7 +2125,6 @@
 			box-shadow: inset 3px 0 0 var(--color-muted);
 		}
 
-		.where,
 		.problem {
 			padding-inline: var(--page-margin);
 		}
