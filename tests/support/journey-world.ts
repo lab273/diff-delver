@@ -231,6 +231,241 @@ export const CHECKOUT_CHANGED = CHECKOUT.flatMap((line, i) =>
 		: [line]
 );
 
+/**
+ * An orders module of 153 lines, for a file whose changes lie in five
+ * sections (J4, with many folds). `ORDERS_CHANGED` is what the working tree
+ * makes of it: money kept in cents, plainer names for its states, a check
+ * of the address and of each line, logging, and free shipping.
+ */
+const ORDERS: readonly string[] = [
+	"import { log } from './log.ts';",
+	"import { formatPrice } from './price.ts';",
+	'',
+	'/** One line of an order: what was bought, how many, and at what price each. */',
+	'export interface Line {',
+	'\treadonly sku: string;',
+	'\treadonly quantity: number;',
+	'\treadonly price: number;',
+	'}',
+	'',
+	'/** An order as the shop keeps it. */',
+	'export interface Order {',
+	'\treadonly id: string;',
+	'\treadonly lines: readonly Line[];',
+	'\treadonly state: State;',
+	'\treadonly address: string;',
+	'}',
+	'',
+	"export type State = 'new' | 'paid' | 'sent' | 'void';",
+	'',
+	'/** The most of one item a single order may hold. */',
+	'export const MAX_QUANTITY = 99;',
+	'',
+	'/** What the shop charges to send an order. */',
+	'export const SHIPPING = 4.5;',
+	'',
+	'/** Why an order was refused, in words for the shopper. */',
+	'export type Problem =',
+	"\t| { readonly kind: 'empty' }",
+	"\t| { readonly kind: 'too-many'; readonly sku: string }",
+	"\t| { readonly kind: 'no-address' }",
+	"\t| { readonly kind: 'bad-price'; readonly sku: string };",
+	'',
+	'/** What placing an order gives: the order, or what is wrong with it. */',
+	'export type Placed =',
+	'\t| { readonly ok: true; readonly order: Order }',
+	'\t| { readonly ok: false; readonly problems: readonly Problem[] };',
+	'',
+	'/** Checks an order before it is placed, and lists every problem found. */',
+	'export function validateOrder(order: Order): readonly Problem[] {',
+	'\tconst problems: Problem[] = [];',
+	"\tif (order.lines.length === 0) problems.push({ kind: 'empty' });",
+	'\tfor (const line of order.lines) problems.push(...validateLine(line));',
+	'\treturn problems;',
+	'}',
+	'',
+	"/** The sum of an order's lines, before shipping. */",
+	'export function subtotal(order: Order): number {',
+	'\tlet sum = 0;',
+	'\tfor (const line of order.lines) {',
+	'\t\tsum += line.price * line.quantity;',
+	'\t}',
+	'\treturn sum;',
+	'}',
+	'',
+	'/** A line of the receipt for one line of an order. */',
+	'export function describeLine(line: Line): string {',
+	'\tconst each = formatPrice(line.price);',
+	'\treturn `${String(line.quantity)} × ${line.sku} at ${each}`;',
+	'}',
+	'',
+	'/** The receipt for an order, one line for each of its lines. */',
+	'export function receipt(order: Order): string {',
+	'\tconst lines = order.lines.map(describeLine);',
+	'\tlines.push(`Shipping: ${formatPrice(shipping(order))}`);',
+	'\tlines.push(`Total: ${formatPrice(total(order))}`);',
+	"\treturn lines.join('\\n');",
+	'}',
+	'',
+	'/** Places an order: checks it, and marks it paid when nothing is wrong. */',
+	'export function place(order: Order): Placed {',
+	'\tconst problems = validateOrder(order);',
+	'\tif (problems.length > 0) {',
+	'\t\treturn { ok: false, problems };',
+	'\t}',
+	"\tconst placed: Order = { ...order, state: 'paid' };",
+	'\treturn { ok: true, order: placed };',
+	'}',
+	'',
+	'/** Sends an order that was paid for. */',
+	'export function send(order: Order): Order {',
+	"\tif (order.state !== 'paid') {",
+	'\t\tthrow new Error(`Order ${order.id} is not paid`);',
+	'\t}',
+	"\treturn { ...order, state: 'sent' };",
+	'}',
+	'',
+	'/** Voids an order that was not sent yet. */',
+	'export function cancel(order: Order): Order {',
+	"\tif (order.state === 'sent') {",
+	'\t\tthrow new Error(`Order ${order.id} was sent already`);',
+	'\t}',
+	"\treturn { ...order, state: 'void' };",
+	'}',
+	'',
+	'/** Checks one line of an order. */',
+	'export function validateLine(line: Line): readonly Problem[] {',
+	'\tconst problems: Problem[] = [];',
+	'\tif (line.quantity > MAX_QUANTITY) {',
+	"\t\tproblems.push({ kind: 'too-many', sku: line.sku });",
+	'\t}',
+	'\tif (line.price < 0) {',
+	"\t\tproblems.push({ kind: 'bad-price', sku: line.sku });",
+	'\t}',
+	'\treturn problems;',
+	'}',
+	'',
+	'/** What it costs to send an order. */',
+	'export function shipping(order: Order): number {',
+	'\tif (order.lines.length === 0) {',
+	'\t\treturn 0;',
+	'\t}',
+	'\treturn SHIPPING;',
+	'}',
+	'',
+	'/** What the shopper pays for an order, shipping included. */',
+	'export function total(order: Order): number {',
+	'\treturn subtotal(order) + shipping(order);',
+	'}',
+	'',
+	'/** How many items an order holds, over all its lines. */',
+	'export function itemCount(order: Order): number {',
+	'\tlet count = 0;',
+	'\tfor (const line of order.lines) {',
+	'\t\tcount += line.quantity;',
+	'\t}',
+	'\treturn count;',
+	'}',
+	'',
+	'/** Whether two orders hold the same items, in any order. */',
+	'export function sameItems(a: Order, b: Order): boolean {',
+	'\tconst key = (line: Line): string => `${line.sku}:${String(line.quantity)}`;',
+	'\tconst left = a.lines.map(key).sort();',
+	'\tconst right = b.lines.map(key).sort();',
+	"\treturn left.join(',') === right.join(',');",
+	'}',
+	'',
+	'/** Finds an order by its id among those given. */',
+	'export function findOrder(orders: readonly Order[], id: string): Order | undefined {',
+	'\treturn orders.find((order) => order.id === id);',
+	'}',
+	'',
+	'/** Every order in a state, oldest first. */',
+	'export function inState(orders: readonly Order[], state: State): readonly Order[] {',
+	'\treturn orders.filter((order) => order.state === state);',
+	'}',
+	'',
+	'/** Closes the day: every paid order is sent, and the count is returned. */',
+	'export function closeDay(orders: readonly Order[]): number {',
+	"\tconst paid = inState(orders, 'paid');",
+	'\tfor (const order of paid) send(order);',
+	'\treturn paid.length;',
+	'}'
+];
+
+/** The working tree's edits of the orders module, by line from 1: each replaced, or kept with lines after it. */
+const ORDERS_EDITS: ReadonlyMap<
+	number,
+	{ readonly kept: boolean; readonly lines: readonly string[] }
+> = new Map([
+	[
+		4,
+		{
+			kept: false,
+			lines: [
+				'/** One line of an order: what was bought, how many, and at what price each, in cents. */'
+			]
+		}
+	],
+	[8, { kept: false, lines: ['\treadonly cents: number;'] }],
+	[19, { kept: false, lines: ["export type State = 'open' | 'paid' | 'shipped' | 'cancelled';"] }],
+	[
+		25,
+		{
+			kept: false,
+			lines: [
+				'export const SHIPPING = 450;',
+				'',
+				'/** Orders of this much or more are sent free. */',
+				'export const FREE_OVER = 5000;'
+			]
+		}
+	],
+	[
+		42,
+		{
+			kept: true,
+			lines: ["\tif (order.address.trim() === '') problems.push({ kind: 'no-address' });"]
+		}
+	],
+	[47, { kept: false, lines: ["/** The sum of an order's lines, in cents, before shipping. */"] }],
+	[51, { kept: false, lines: ['\t\tsum += line.cents * line.quantity;'] }],
+	[58, { kept: false, lines: ['\tconst each = formatPrice(line.cents);'] }],
+	[
+		73,
+		{
+			kept: true,
+			lines: ['\t\tlog.warn(`Order ${order.id} refused: ${String(problems.length)} problems`);']
+		}
+	],
+	[76, { kept: true, lines: ['\tlog.info(`Order ${order.id} placed`);'] }],
+	[85, { kept: false, lines: ["\treturn { ...order, state: 'shipped' };"] }],
+	[88, { kept: false, lines: ['/** Cancels an order that was not sent yet. */'] }],
+	[90, { kept: false, lines: ["\tif (order.state === 'shipped') {"] }],
+	[93, { kept: false, lines: ["\treturn { ...order, state: 'cancelled' };"] }],
+	[99, { kept: false, lines: ['\tif (line.quantity < 1 || line.quantity > MAX_QUANTITY) {'] }],
+	[102, { kept: false, lines: ['\tif (!Number.isInteger(line.cents) || line.cents < 0) {'] }],
+	[113, { kept: false, lines: ['\treturn subtotal(order) >= FREE_OVER ? 0 : SHIPPING;'] }],
+	[
+		151,
+		{
+			kept: false,
+			lines: [
+				'\tfor (const order of paid) {',
+				'\t\tsend(order);',
+				'\t\tlog.info(`Order ${order.id} sent`);',
+				'\t}'
+			]
+		}
+	]
+]);
+
+const ORDERS_CHANGED: readonly string[] = ORDERS.flatMap((line, i) => {
+	const edit = ORDERS_EDITS.get(i + 1);
+	if (edit === undefined) return [line];
+	return edit.kept ? [line, ...edit.lines] : edit.lines;
+});
+
 /** The shop's labels on main, which the discount branch adds one to at the end (J25). */
 const LABELS: readonly string[] = [
 	"export const SHOP = 'Shop';",
@@ -823,6 +1058,16 @@ export const JOURNEY_REPOSITORIES = {
 			)
 		);
 		await repo.commit('Add discount codes');
+	}),
+
+	/**
+	 * One long file, src/orders.ts, committed, with uncommitted changes in seven
+	 * hunks, for a file whose lines an agent sorts into five sections (J4).
+	 */
+	orders: defineFixture('orders', async (repo) => {
+		await repo.write('src/orders.ts', lines(...ORDERS));
+		await repo.commit('Take orders');
+		await repo.write('src/orders.ts', lines(...ORDERS_CHANGED));
 	}),
 
 	/** On main, with nothing uncommitted and no other branch: nothing new to review. */
