@@ -450,6 +450,14 @@ hold only unchanged lines fold as any others do (8.3). A search match, a go-to o
 comment on a folded line opens its fold. Other sections' lines never count towards
 this slice.
 
+Every other line of another section that does not touch the slice's own is folded,
+however few there are. Folds next to each other become one: what lies between two
+runs of the slice's own lines, or above its first or below its last, whether other
+sections' lines, whole hunks of theirs or unchanged lines, is at most one row, which
+says how many lines it holds, how many of them are changed and where those are
+shown. Opening it shows what it holds, with the folds inside it as they would be on
+their own. A stretch of only unchanged lines stays the row of unchanged lines (8.3).
+
 A changed line has one home. When it also matters to another section, the agent
 adds a cross-reference there: a path and line range that the UI shows as a link to
 the line in its home section. A section's cross-references are listed under its
