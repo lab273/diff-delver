@@ -132,10 +132,16 @@ export function gatherFolds<P, L extends Line>(
 	return out;
 }
 
-/** The gathered row that holds block `index`, if any. */
-export function gatheredAt<P>(
+/**
+ * For each of a part's `count` blocks, the index in `rows` of the gathered
+ * row that holds it, if any: made once, so the page draws each block in time
+ * that does not grow with the number of rows.
+ */
+export function blockRows<P>(
 	rows: readonly GatheredFolds<P>[],
-	index: number
-): GatheredFolds<P> | undefined {
-	return rows.find((row) => row.first <= index && index <= row.last);
+	count: number
+): readonly (number | undefined)[] {
+	const out: (number | undefined)[] = Array.from({ length: count }, () => undefined);
+	for (const [r, row] of rows.entries()) for (let b = row.first; b <= row.last; b += 1) out[b] = r;
+	return out;
 }

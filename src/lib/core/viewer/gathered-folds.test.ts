@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseLineText, type LineText } from '../line-text.tiny.ts';
-import { gatheredAt, gatherFolds, type FoldableBlock } from './gathered-folds.ts';
+import { blockRows, gatherFolds, type FoldableBlock } from './gathered-folds.ts';
 
 function text(value: string): LineText {
 	const parsed = parseLineText(value);
@@ -150,10 +150,7 @@ describe('gathering folds next to each other into one row', () => {
 
 	it('finds the row that holds a block, so whatever opens a fold opens its row too', () => {
 		const rows = gather([own(), fold(['A'], 1, 0), hidden(5, 3), own(), hidden(9, 2)]);
-		expect(gatheredAt(rows, 1)?.first).toBe(1);
-		expect(gatheredAt(rows, 2)?.first).toBe(1);
-		expect(gatheredAt(rows, 3)).toBeUndefined();
-		expect(gatheredAt(rows, 4)).toBeUndefined();
+		expect(blockRows(rows, 5)).toEqual([undefined, 0, 0, undefined, undefined]);
 	});
 
 	it('gathers every run of two or more blocks with a fold, between own lines, and nothing else', () => {
@@ -164,6 +161,7 @@ describe('gathering folds next to each other into one row', () => {
 					kind === 'own' ? own() : kind === 'hidden' ? hidden(i * 10 + 1, 2) : fold(['A'], 1, 1)
 				);
 				const rows = gather(blocks);
+				const rowOf = blockRows(rows, blocks.length);
 				// Rows are in order, apart, and hold no own lines.
 				for (const [i, row] of rows.entries()) {
 					expect(row.last).toBeGreaterThan(row.first);
@@ -179,7 +177,7 @@ describe('gathering folds next to each other into one row', () => {
 				}
 				// Any fold not gathered is alone between own lines or the part's ends.
 				for (const [i, kind] of pattern.entries()) {
-					if (kind !== 'fold' || gatheredAt(rows, i) !== undefined) continue;
+					if (kind !== 'fold' || rowOf[i] !== undefined) continue;
 					expect(pattern[i - 1] ?? 'own').toBe('own');
 					expect(pattern[i + 1] ?? 'own').toBe('own');
 				}

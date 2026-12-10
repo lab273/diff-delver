@@ -37,7 +37,7 @@
 	import { chunksOf } from '#lib/core/viewer/chunks.ts';
 	import { EXPANSION_STEP, type Direction } from '#lib/core/viewer/expansion.ts';
 	import { countOf, formatCount } from '#lib/core/viewer/words.ts';
-	import { gatheredAt, gatherFolds, type GatheredFolds } from '#lib/core/viewer/gathered-folds.ts';
+	import { blockRows, gatherFolds, type GatheredFolds } from '#lib/core/viewer/gathered-folds.ts';
 	import { drawnSide, sideBySide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
 	import { changedWordsIn, type ChangedWords } from '#lib/core/viewer/changed-words.ts';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
@@ -311,7 +311,26 @@
 	function isOpen(row: GatheredFolds<PlaceView>): boolean {
 		const first = blocks[row.first];
 		if (first !== undefined && first.kind !== 'hunk' && first.gatheredOpen) return true;
-		return blocks.slice(row.first, row.last + 1).some(showsLines);
+		for (let b = row.first; b <= row.last; b += 1) {
+			const block = blocks[b];
+			if (block !== undefined && showsLines(block)) return true;
+		}
+		return false;
+	}
+
+	/** For each block, the index of the gathered row that holds it, if any. */
+	const rowOf = $derived(blockRows(gathered, blocks.length));
+
+	/** Whether each gathered row is open, worked out once each time something changes. */
+	const rowOpen = $derived(gathered.map(isOpen));
+
+	/** The gathered row that holds block `b`, if any, and whether it is open. */
+	function rowAt(
+		b: number
+	): { readonly row: GatheredFolds<PlaceView>; readonly open: boolean } | undefined {
+		const r = rowOf[b];
+		const row = r === undefined ? undefined : gathered[r];
+		return r === undefined || row === undefined ? undefined : { row, open: rowOpen[r] === true };
 	}
 
 	/**
@@ -321,23 +340,24 @@
 	 * folding the row itself shuts it; what a search opened it folds again.
 	 */
 	function keepRowOpen(b: number): void {
-		const row = gatheredAt(gathered, b);
+		const row = rowAt(b)?.row;
 		const first = row === undefined ? undefined : blocks[row.first];
 		if (first !== undefined && first.kind !== 'hunk') first.gatheredOpen = true;
 	}
 
 	/** Opens a gathered row, or folds it and all it holds again. */
-	function toggleGathered(row: GatheredFolds<PlaceView>): void {
+	function toggleGathered(row: GatheredFolds<PlaceView>, opened: boolean): void {
 		const first = blocks[row.first];
 		if (first === undefined || first.kind === 'hunk') return;
-		if (!isOpen(row)) {
+		if (!opened) {
 			first.gatheredOpen = true;
 			return;
 		}
 		first.gatheredOpen = false;
-		for (const block of blocks.slice(row.first, row.last + 1)) {
-			if (block.kind === 'elsewhere') block.shown = false;
-			if (block.kind === 'hidden') {
+		for (let b = row.first; b <= row.last; b += 1) {
+			const block = blocks[b];
+			if (block?.kind === 'elsewhere') block.shown = false;
+			if (block?.kind === 'hidden') {
 				block.top = [];
 				block.bottom = [];
 				block.bookmark = [];
@@ -1386,8 +1406,7 @@
 {/snippet}
 
 <!-- Folds next to each other as one row: what it holds, where its changes are, and what opens it. -->
-{#snippet gatheredRow(row: GatheredFolds<PlaceView>)}
-	{@const opened = isOpen(row)}
+{#snippet gatheredRow(row: GatheredFolds<PlaceView>, opened: boolean)}
 	{@const folded = opened ? 0 : gatheredComments(row)}
 	<tr class="hidden gathered">
 		<td colspan={columns}>
@@ -1415,7 +1434,7 @@
 					aria-expanded={opened}
 					aria-label="{opened ? 'Hide' : 'Show'} them here: {countOf(row.lines, 'line', 'lines')}"
 					onclick={() => {
-						toggleGathered(row);
+						toggleGathered(row, opened);
 					}}
 				>
 					{opened ? 'Hide them here' : 'Show them here'}
@@ -1686,9 +1705,12 @@
 	{/if}
 	<tbody>
 		{#each blocks as block, b (b)}
-			{@const row = gatheredAt(gathered, b)}
-			{#if row !== undefined && row.first === b}{@render gatheredRow(row)}{/if}
-			{#if row !== undefined && !isOpen(row)}
+			{@const gathering = rowAt(b)}
+			{#if gathering !== undefined && gathering.row.first === b}{@render gatheredRow(
+					gathering.row,
+					gathering.open
+				)}{/if}
+			{#if gathering !== undefined && !gathering.open}
 				<!-- Folded into the row above. -->
 			{:else if block.kind === 'hidden'}
 				{@const saved = bookmarkContext(block)}
