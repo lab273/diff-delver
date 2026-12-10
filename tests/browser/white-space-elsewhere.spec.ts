@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // With white-space changes hidden, a part counts only its own: a hunk whose hidden
-// white-space changes all belong to another section, folded here, says nothing of
+// white-space changes all belong to another section, muted here, says nothing of
 // hiding them, while the section they belong to does, and counts them.
 test('a hunk whose hidden white-space changes all belong to another section is drawn, and counts none', async ({
 	page
@@ -40,17 +40,18 @@ test('a hunk whose hidden white-space changes all belong to another section is d
 		const indenting = partIn('Indenting');
 		const rowsOf = (part: typeof rounding, text: string) =>
 			part.getByRole('row').filter({ hasText: text });
-		// In Rounding, Indenting's re-indented lines are folded, and shown on request: its
-		// removed lines before Rounding's own removed line, its added lines after it.
-		await expect(rounding).toContainText('4 changed lines here are shown in Indenting');
-		await expect(rowsOf(rounding, 'let sum = 0;')).toHaveCount(0);
-		const showThem = rounding.getByRole('button', { name: 'Show them here', exact: true });
-		await showThem.first().click();
-		await expect(rounding.getByRole('button', { name: 'Hide them here' })).toHaveCount(1);
-		await showThem.first().click();
-		// Shown, each re-indented line is a removed and an added line, in both parts.
+		// In Rounding, Indenting's re-indented lines lie between its own removed and added
+		// lines, so the run is kept whole, theirs drawn muted and named, and Rounding's
+		// own removed line is beside its added one.
+		await expect(rounding).not.toContainText('4 changed lines here are shown in Indenting');
 		await expect(rowsOf(rounding, 'let sum = 0;')).toHaveCount(2);
-		await expect(rowsOf(indenting, 'let sum = 0;')).toHaveCount(2);
+		await expect(
+			rowsOf(rounding, 'let sum = 0;').getByRole('link', {
+				name: 'Go to tools/total.ts in Indenting',
+				exact: true
+			})
+		).toHaveCount(2);
+		await expect(indenting.getByRole('row').filter({ hasText: 'let sum = 0;' })).toHaveCount(2);
 
 		await page.keyboard.press('w');
 		await expect(
@@ -58,9 +59,9 @@ test('a hunk whose hidden white-space changes all belong to another section is d
 		).toBeVisible();
 
 		// In Rounding, the hunk is drawn: its own change as it is, and nothing said of
-		// hiding any. The other section's re-indented lines, shown, are drawn as they are,
-		// each pair split between two folds by Rounding's own removed line.
-		await expect(rowsOf(rounding, 'let sum = 0;')).toHaveCount(2);
+		// hiding any. The other section's re-indented lines, in one block, are drawn as
+		// unchanged lines.
+		await expect(rowsOf(rounding, 'let sum = 0;')).toHaveCount(1);
 		await expect(rowsOf(rounding, 'return Math.round(sum);')).toHaveCount(1);
 		await expect(rowsOf(rounding, 'return sum;')).toHaveCount(1);
 		await expect(rounding).not.toContainText('Only white space changed here');

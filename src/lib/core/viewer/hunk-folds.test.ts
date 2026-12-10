@@ -8,6 +8,7 @@ import { orderStepOf } from '../order-step.tiny.ts';
 import { parseSectionId } from '../section-id.tiny.ts';
 import { foldHunk, foldHunks } from './hunk-folds.ts';
 import type { LineHome, PartBlock, ShownLine } from './part-lines.ts';
+import { sideBySide } from './side-by-side.ts';
 import { quietWhiteSpace } from './white-space.ts';
 
 function section(name: string): GroupKey {
@@ -152,6 +153,24 @@ describe('folding a hunk that holds a part’s own changes', () => {
 		expect(headings('c c c c c c c c +')).toEqual(['-', 'function f()']);
 	});
 
+	it('keeps whole a run whose own removed and added lines a fold would part, so they pair', () => {
+		expect(fold('c -a -a -a - +a +a +a + c')).toEqual(['hunk c -a -a -a - +a +a +a + c']);
+		expect(fold('- -a -a -a + c')).toEqual(['hunk - -a -a -a + c']);
+		// Side by side, the part's removed line is beside its added one.
+		const blocks = foldHunk(hunk('c -a -a -a - +a +a +a + c'.split(' ')));
+		const [only] = blocks;
+		if (only?.kind !== 'hunk') throw new Error('not kept');
+		const rows = sideBySide(only.lines, (l) =>
+			l.kind === 'context' ? 'both' : l.kind === 'deleted' ? 'old' : 'new'
+		);
+		const own = rows.filter(
+			(r) => r.old !== undefined && r.old.kind === 'deleted' && token(r.old) === '-'
+		);
+		expect(own.map((r) => (r.new === undefined ? undefined : token(r.new)))).toEqual(['+']);
+		// Its own lines together, a fold beside them parts nothing, and stays.
+		expect(fold('c - + -a -a -a c')).toEqual(['hunk c - +', 'fold -a -a -a c in section:alpha']);
+	});
+
 	it('folds a hunk with none of the part’s own changes whole, as another place’s', () => {
 		expect(fold('c c +a -b c')).toEqual([
 			'fold c c +a -b c in section:alpha, section:beta (whole hunk)'
@@ -196,11 +215,10 @@ describe('folding a hunk that holds a part’s own changes', () => {
 			['line', 'line', 'quiet', 'line']
 		]);
 		// Git's order puts the part's own removed line between another place's pair.
-		expect(fold('c -a -a -a - +a +a +a + c')).toEqual([
+		expect(fold('c -a -a -a - +a +a +a c')).toEqual([
 			'fold c -a -a -a in section:alpha',
 			'hunk -',
-			'fold +a +a +a in section:alpha',
-			'hunk + c'
+			'fold +a +a +a c in section:alpha'
 		]);
 	});
 
