@@ -154,10 +154,11 @@ export class PlaceKeeping {
 			: this.#placeKeptAtTop(shown);
 	}
 
-	/** Whether an element is on the screen, below what covers the window's top. */
+	/** Whether an element is on the screen, between what covers the window's top and its foot. */
 	onScreen = (element: HTMLElement): boolean => {
 		const box = element.getBoundingClientRect();
-		return box.bottom > this.#how.stickyTop() && box.top < window.innerHeight;
+		const { top, bottom } = this.scrollPadding();
+		return box.bottom > top && box.top < window.innerHeight - bottom;
 	};
 
 	/** The part the reader is in: the one they are on when it is on the screen, else the first on it. */
