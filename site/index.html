@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>diff delver: review a git diff sorted into sections</title>
+		<meta
+			name="description"
+			content="diff delver shows a git diff in your browser, sorted into sections in reading order by your own coding agent. You do the reviewing. It runs on your machine."
+		/>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<a class="skip" href="#main">Skip to the content</a>
+		<header>
+			<h1>diff delver</h1>
+			<p class="lead">
+				A local tool for reviewing code changes. It shows a git diff in your browser, sorted into
+				sections in reading order. Your coding agent does the sorting. You do the reviewing.
+			</p>
+			<nav aria-label="On this page">
+				<ul>
+					<li><a href="#what-it-is">What it is</a></li>
+					<li><a href="#how-it-differs">How it differs</a></li>
+					<li><a href="#how-to-use-it">How to use it</a></li>
+					<li><a href="#where-to-run-it">Where to run it</a></li>
+					<li><a href="#how-it-is-made">How it is made</a></li>
+				</ul>
+			</nav>
+		</header>
+
+		<main id="main">
+			<section aria-labelledby="what-it-is">
+				<h2 id="what-it-is">What it is</h2>
+				<p>
+					diff delver runs on your computer and opens a git diff in your web browser. Instead of
+					listing the changed files in path order, it shows the diff in sections. Each section holds
+					one change, such as a new feature or a fix, with the lines it touches in every file. The
+					sections are in the order they are best read.
+				</p>
+				<p>
+					Your own coding agent, Claude Code or Codex, makes the sections. It connects to diff
+					delver through MCP (the Model Context Protocol), sorts the diff and writes a short summary
+					of each section. You read the diff, tick off what you have reviewed, write comments, and
+					finish the review. Then you hand the review back to your agent, or post it to GitHub.
+				</p>
+				<p>
+					Everything you do is saved in a <strong>Delve</strong>: the diff, its sections, your
+					comments and how far you got. Delves are kept on your machine.
+				</p>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="screenshots/trial-shop-codex.01.sections-in-reading-order.dark.png"
+						/>
+						<img
+							src="screenshots/trial-shop-codex.01.sections-in-reading-order.light.png"
+							alt="A Delve sorted by an agent: its overview, then named sections in reading order, each with a summary, its files' changes and a tick box to mark each reviewed"
+							width="1280"
+							height="800"
+						/>
+					</picture>
+					<figcaption>A diff sorted by an agent into sections, each with a summary.</figcaption>
+				</figure>
+				<p class="status">
+					<strong>Status:</strong> diff delver is an early build. It runs on Linux only. Releases
+					are on the <a href="https://github.com/lab273/diff-delver/releases">releases page</a>.
+				</p>
+			</section>
+
+			<section aria-labelledby="how-it-differs">
+				<h2 id="how-it-differs">How it differs from other review tools</h2>
+				<p>
+					This section compares diff delver with two kinds of tool, as of December 2026: GitHub's
+					pull request view, and hosted AI review services such as Devin Review.
+				</p>
+				<h3>GitHub's pull request view</h3>
+				<p>
+					GitHub lists a pull request's changed files in path order. You can mark a file as viewed.
+					When the file changes again, GitHub removes that mark from the whole file.
+				</p>
+				<h3>Devin Review</h3>
+				<p>
+					Devin Review, from Cognition, is a hosted service for pull requests on GitHub, GitLab and
+					other hosts. It groups related changes and explains them beside the diff. Its own AI looks
+					for bugs and security issues, and can post findings and fixes. It runs Cognition's agent,
+					and its documentation does not offer a way to use your own.
+				</p>
+				<h3>What diff delver does</h3>
+				<dl>
+					<dt>It runs on your machine.</dt>
+					<dd>
+						Your Delves and your review are kept on your computer. diff delver never writes to the
+						repository you review.
+					</dd>
+					<dt>It reviews more than pull requests.</dt>
+					<dd>
+						It opens uncommitted changes, staged changes, a single commit, a range of commits, one
+						branch compared with another, and GitHub pull requests.
+					</dd>
+					<dt>It uses the coding agent you already have.</dt>
+					<dd>
+						Claude Code or Codex does the sorting, on your own subscription. diff delver itself does
+						not run a language model.
+					</dd>
+					<dt>The agent labels lines; it never sends code.</dt>
+					<dd>
+						diff delver reads the diff from git. The agent names sections and says which lines go in
+						each. It cannot change, hide or invent the code you are shown.
+					</dd>
+					<dt>Every changed line is accounted for.</dt>
+					<dd>
+						Each changed line is in a section, set aside with a reason (a lockfile, for example), or
+						listed under <strong>Not sorted yet</strong>. Nothing is skipped without you seeing it.
+					</dd>
+					<dt>You tick changes as reviewed, line by line.</dt>
+					<dd>
+						A file's changes can be split between sections, and you tick each part on its own. When
+						the code changes, your ticks are kept. A tick is removed only where its lines, or lines
+						close to them, changed, and the page says why.
+					</dd>
+					<dt>You can see only what changed since your last review.</dt>
+					<dd>
+						After new commits, or after a rebase, diff delver shows just what the author changed
+						since you last reviewed. The rebase's own changes are folded away. Your earlier comments
+						follow their lines into the new version.
+					</dd>
+					<dt>The agent describes; you judge.</dt>
+					<dd>
+						The agent's summaries say what the code does, as fact. The agent can add notes about a
+						possible bug, a risk or a question. A note goes into your review only if you promote it.
+					</dd>
+					<dt>You can ask the agent about lines, from the page.</dt>
+					<dd>
+						Press a line's number and choose <strong>Ask</strong> to ask about those lines, their
+						file or their section. The answer appears beside them, with the code it points at.
+					</dd>
+					<dt>The finished review goes where you need it.</dt>
+					<dd>
+						Your agent can read the finished review and act on it, or you can paste it from the
+						clipboard. For a GitHub pull request, finishing posts it as one review.
+					</dd>
+				</dl>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="
+								screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.dark.png
+							"
+						/>
+						<img
+							src="screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.light.png"
+							alt="A Delve updated to version 2: 7 of 9 ticked changes are still ticked, a file's new lines are marked new, and a note says two ticks were taken off because lines close to them changed"
+							width="1280"
+							height="800"
+						/>
+					</picture>
+					<figcaption>
+						After an update, most ticks are kept. Two were removed because lines close to them
+						changed.
+					</figcaption>
+				</figure>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="
+								screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.dark.png
+							"
+						/>
+						<img
+							src="screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.light.png"
+							alt="Changes since review 1, after a rebase onto main: one changed line, with the comment from review 1 beside it marked Code changed since, and Reply and Resolve buttons"
+							width="1280"
+							height="800"
+						/>
+					</picture>
+					<figcaption>
+						The changes since the first review, after a rebase: one changed line, beside the earlier
+						comment about it.
+					</figcaption>
+				</figure>
+			</section>
+
+			<section aria-labelledby="how-to-use-it">
+				<h2 id="how-to-use-it">How to use it</h2>
+				<h3>What you need</h3>
+				<ul>
+					<li>Linux.</li>
+					<li><a href="https://nodejs.org">Node</a> 26 or newer.</li>
+					<li>git.</li>
+					<li>For sorting: Claude Code or Codex.</li>
+				</ul>
+				<p>
+					diff delver is not published to npm. You run it from its GitHub release with
+					<code>npx</code>, as the steps below show.
+				</p>
+
+				<h3>Quick start</h3>
+				<ol>
+					<li>
+						<p>In a git repository with changes, run:</p>
+						<pre><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz</code></pre>
+						<p>
+							npx asks once whether to install it (about 2 MB). Your changes open in your browser.
+						</p>
+					</li>
+					<li>
+						<p>Connect your coding agents, once:</p>
+						<pre><code>npx --yes https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz setup</code></pre>
+						<p>
+							This finds Claude Code and Codex and gives each diff delver's MCP server and its
+							skill.
+						</p>
+					</li>
+					<li>
+						<p>Start your agent in the repository and ask, in your own words:</p>
+						<pre><code>Sort my changes for review with diff delver.</code></pre>
+						<p>The sections appear on the page as the agent makes them.</p>
+					</li>
+				</ol>
+
+				<h3>Review</h3>
+				<ul>
+					<li>
+						Press <kbd>n</kbd>, or the green button, to move to the next thing you have not read.
+					</li>
+					<li>
+						Tick a file as reviewed with its <strong>Reviewed</strong> box, or tick a whole section
+						with <strong>All reviewed</strong>. Press <kbd>r</kbd> to tick a file and move on.
+					</li>
+					<li>
+						Press a line's number to comment on it, or to flag it to look at again. Comments stay
+						private drafts until you finish.
+					</li>
+					<li>
+						<strong>Finish and copy</strong> puts the review on the clipboard, written for an agent,
+						with the code each comment is on. Paste it to your agent, or ask your agent to act on
+						your review in diff delver.
+					</li>
+					<li>Press <kbd>?</kbd> to see every key. Every action also has a button.</li>
+				</ul>
+
+				<h3>Review a pull request</h3>
+				<p>
+					In a clone of the pull request's repository, run diff delver with the pull request's
+					address:
+				</p>
+				<pre><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz open https://github.com/owner/repo/pull/123</code></pre>
+				<p>
+					New pushes to the pull request become the Delve's next version, with your ticks kept. When
+					you finish, diff delver posts your review to GitHub as one review: a comment, an approval,
+					a request for changes, or a draft.
+				</p>
+				<p>
+					The
+					<a href="https://github.com/lab273/diff-delver#readme">README</a>
+					describes every command, option and key.
+				</p>
+			</section>
+
+			<section aria-labelledby="where-to-run-it">
+				<h2 id="where-to-run-it">Where to run it</h2>
+				<p>
+					diff delver has no login. Anyone who can reach its port can read every Delve and the code
+					in it. They can also comment, finish reviews and delete Delves.
+				</p>
+				<p>
+					For this reason, diff delver listens only on <code>127.0.0.1</code>, so only your own
+					computer can reach it. Run it on your own machine.
+				</p>
+				<p>
+					To review from a phone or another computer, use its Tailscale option. Run diff delver with
+					<code>--tailscale</code> and it is also served on your
+					<a href="https://tailscale.com">Tailscale</a> network, your tailnet, until you run
+					<code>diff-delver tailscale off</code>. Only devices on your tailnet can reach it, and
+					anyone who can reach your computer on the tailnet can read and review your Delves.
+				</p>
+				<p class="warning">
+					<strong>Never expose diff delver's port to the internet.</strong> Do not reach it through
+					port forwarding, a tunnel, a reverse proxy, or a cloud machine's public address.
+				</p>
+				<figure class="phone">
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.dark.png"
+						/>
+						<img
+							src="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.light.png"
+							alt="A Delve at a phone's width: the bar, Sections and progress, Your review with Start reviewing, and two files' changes"
+							width="390"
+							height="844"
+						/>
+					</picture>
+					<figcaption>A Delve on a phone.</figcaption>
+				</figure>
+			</section>
+
+			<section aria-labelledby="how-it-is-made">
+				<h2 id="how-it-is-made">How it is made</h2>
+				<p>
+					diff delver is written by AI coding agents: large language models, working through Claude
+					Code. Its maintainer directs the work and reviews it. Commits are made as “Agent Plog”.
+				</p>
+				<p>
+					Every change must pass the project's whole test suite before it is committed. The suite
+					includes end-to-end tests that use diff delver in a real browser. The pictures on this
+					page are taken by those tests, so they show the current build. Each set of changes is
+					reviewed by a separate agent, one that did not write it, before it is pushed.
+				</p>
+				<p>
+					The source is on
+					<a href="https://github.com/lab273/diff-delver">GitHub</a>. What diff delver does, and
+					why, is in the
+					<a href="https://github.com/lab273/diff-delver/blob/main/docs/DESIGN.md">design</a>. How
+					the code is written, tested and released is in the
+					<a href="https://github.com/lab273/diff-delver/blob/main/docs/DEVELOPING.md"
+						>developer guidance</a
+					>.
+				</p>
+			</section>
+		</main>
+
+		<footer>
+			<p>
+				diff delver is free software under the
+				<a href="https://github.com/lab273/diff-delver/blob/main/LICENSE"
+					>GNU Affero General Public License, version 3</a
+				>. Source:
+				<a href="https://github.com/lab273/diff-delver">github.com/lab273/diff-delver</a>.
+			</p>
+		</footer>
+	</body>
+</html>

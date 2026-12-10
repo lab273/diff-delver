@@ -1,0 +1,218 @@
+/* diff delver's website: one page, plain HTML and this stylesheet, no scripts. */
+
+:root {
+	color-scheme: light dark;
+	--background: #ffffff;
+	--text: #1f2328;
+	--muted: #59636e;
+	--link: #0a58b8;
+	--rule: #d1d9e0;
+	--code-background: #f3f4f6;
+	--note-background: #fff4e5;
+	--note-rule: #b35900;
+	--focus: #0a58b8;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--background: #15171a;
+		--text: #e3e6ea;
+		--muted: #a6adb6;
+		--link: #7db7f5;
+		--rule: #3a4048;
+		--code-background: #22262b;
+		--note-background: #2e2316;
+		--note-rule: #e0954a;
+		--focus: #7db7f5;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+body {
+	margin: 0 auto;
+	padding: 0 1rem 3rem;
+	max-width: 46rem;
+	background: var(--background);
+	color: var(--text);
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		Arial,
+		sans-serif;
+	font-size: 1.0625rem;
+	line-height: 1.6;
+	overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+	line-height: 1.25;
+	font-weight: 650;
+}
+
+h1 {
+	margin: 2.5rem 0 0.75rem;
+	font-size: 2.25rem;
+}
+
+h2 {
+	margin: 3rem 0 1rem;
+	padding-top: 1.5rem;
+	border-top: 1px solid var(--rule);
+	font-size: 1.6rem;
+}
+
+h3 {
+	margin: 2rem 0 0.5rem;
+	font-size: 1.2rem;
+}
+
+p,
+ul,
+ol,
+dl,
+pre,
+figure {
+	margin: 0 0 1rem;
+}
+
+.lead {
+	font-size: 1.2rem;
+}
+
+a {
+	color: var(--link);
+	text-underline-offset: 0.15em;
+}
+
+a:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+.skip {
+	position: absolute;
+	left: 1rem;
+	top: -3rem;
+	padding: 0.5rem 0.75rem;
+	background: var(--background);
+}
+
+.skip:focus {
+	top: 1rem;
+}
+
+nav ul {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 1.25rem;
+	padding: 0;
+	list-style: none;
+}
+
+ul,
+ol {
+	padding-left: 1.5rem;
+}
+
+li {
+	margin-bottom: 0.4rem;
+}
+
+dt {
+	margin-top: 1rem;
+	font-weight: 650;
+}
+
+dd {
+	margin: 0.25rem 0 0;
+}
+
+code,
+kbd,
+pre {
+	font-family: ui-monospace, 'SF Mono', 'Cascadia Mono', 'DejaVu Sans Mono', Menlo, monospace;
+	font-size: 0.9em;
+}
+
+code,
+kbd {
+	padding: 0.1em 0.3em;
+	border-radius: 4px;
+	background: var(--code-background);
+}
+
+kbd {
+	border: 1px solid var(--rule);
+}
+
+pre {
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--code-background);
+	overflow-x: auto;
+	line-height: 1.45;
+}
+
+pre code {
+	padding: 0;
+	background: none;
+}
+
+figure {
+	margin: 1.5rem 0;
+}
+
+img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+}
+
+figcaption {
+	margin-top: 0.5rem;
+	color: var(--muted);
+	font-size: 0.95rem;
+}
+
+.phone img {
+	width: 20rem;
+}
+
+.status,
+.warning {
+	padding: 0.75rem 1rem;
+	border-left: 4px solid var(--rule);
+	background: var(--code-background);
+}
+
+.warning {
+	border-left-color: var(--note-rule);
+	background: var(--note-background);
+}
+
+footer {
+	margin-top: 3rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--rule);
+	color: var(--muted);
+	font-size: 0.95rem;
+}
