@@ -15,6 +15,8 @@ import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
 import { TreeLineMap } from '../update/line-map.ts';
 import { frameOf, NO_PART_MARKS } from '../viewer/parts.ts';
 import { partBlocks } from '../viewer/part-lines.ts';
+import { gatherFolds } from '../viewer/gathered-folds.ts';
+import { groupKeyId } from '../diff/slices.ts';
 import { countInPart, searchedLines } from '../search/diff-search.ts';
 import { parseSearchText } from '../search/search-text.tiny.ts';
 import { sinceFiles, type SinceStart, type SourceMovement } from './since-files.ts';
@@ -513,6 +515,11 @@ describe('the changes since as a view', () => {
 		expect(
 			fromBeta.blocks.flatMap((b) => (b.kind === 'elsewhere' ? [b.within] : []))
 		).not.toContain(true);
+		// With none of its own lines, all it holds is one row, its changes named once.
+		const rows = gatherFolds(fromBeta.blocks, (p) => groupKeyId(p.group));
+		expect(rows.map((r) => [r.first, r.last, r.places.map((p) => groupKeyId(p.group))])).toEqual([
+			[0, 3, ['section:alpha']]
+		]);
 		expect(fromBeta.nothingToTick).toBe(0);
 	});
 

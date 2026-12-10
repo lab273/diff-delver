@@ -33,6 +33,11 @@ export type BlockState =
 			bookmark: OpenLine[];
 			busy: boolean;
 			problem: string;
+			/**
+			 * When it is the first block of a row that gathers folds next to each
+			 * other (`core/viewer/gathered-folds.ts`): whether the person opened that row.
+			 */
+			gatheredOpen: boolean;
 	  }
 	| {
 			readonly kind: 'hunk';
@@ -51,6 +56,11 @@ export type BlockState =
 			readonly within: boolean;
 			/** Whether its lines are shown here too. */
 			shown: boolean;
+			/**
+			 * When it is the first block of a row that gathers folds next to each
+			 * other (`core/viewer/gathered-folds.ts`): whether the person opened that row.
+			 */
+			gatheredOpen: boolean;
 	  };
 
 export type LinesState =

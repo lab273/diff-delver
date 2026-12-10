@@ -10,6 +10,7 @@ import { lineCountOf } from '../line-count.tiny.ts';
 import { RangeSet } from '../range-set.ts';
 import { parseRepoPath } from '../repo-path.tiny.ts';
 import { parseSectionId } from '../section-id.tiny.ts';
+import { gatherFolds } from './gathered-folds.ts';
 import { partBlocks, type PartBlock } from './part-lines.ts';
 
 const UNSORTED: GroupKey = { kind: 'uncategorised' };
@@ -135,6 +136,10 @@ describe('a part’s lines', () => {
 		expect(
 			elsewhere?.kind === 'elsewhere' ? elsewhere.places.map((p) => groupKeyId(p.group)) : []
 		).toEqual(['uncategorised']);
+		// Below its own lines, the hidden lines and the other hunk are one row.
+		expect(
+			gatherFolds(ours, (p) => groupKeyId(p.group)).map((r) => [r.first, r.last, r.changed])
+		).toEqual([[2, 4, 2]]);
 	});
 
 	it('hides nothing of a file added or deleted whole, and all of a file only renamed', () => {

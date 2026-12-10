@@ -7,7 +7,10 @@
 	where its changes are, and shows them here, muted, when asked
 	(`core/viewer/hunk-folds.ts`); a short run of another place's changes
 	beside the part's own is drawn muted in place, its place named at the end
-	of its first line. Lines new since the previous version say so.
+	of its first line. Folds next to each other, with the unchanged lines
+	between them, are one row, which opens to show each as it would be on its
+	own (`core/viewer/gathered-folds.ts`), and opens whenever one of them is
+	opened. Lines new since the previous version say so.
 
 	Unified, the lines are one column, as git writes them. Side by side, the old
 	side is on the left and the new on the right, paired as GitHub pairs them
@@ -33,7 +36,8 @@
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { chunksOf } from '#lib/core/viewer/chunks.ts';
 	import { EXPANSION_STEP, type Direction } from '#lib/core/viewer/expansion.ts';
-	import { countOf } from '#lib/core/viewer/words.ts';
+	import { countOf, formatCount } from '#lib/core/viewer/words.ts';
+	import { gatheredAt, gatherFolds, type GatheredFolds } from '#lib/core/viewer/gathered-folds.ts';
 	import { drawnSide, sideBySide, type SideRow } from '#lib/core/viewer/side-by-side.ts';
 	import { changedWordsIn, type ChangedWords } from '#lib/core/viewer/changed-words.ts';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
@@ -276,6 +280,65 @@
 		return part === undefined
 			? (viewer.groupWithKey(place.group)?.anchor ?? '')
 			: `part-${String(part)}`;
+	}
+
+	/** The rows that gather folds next to each other, with the unchanged lines between them. */
+	const gathered = $derived(
+		gatherFolds<PlaceView>(blocks, (place) => `${groupKeyId(place.group)}/${String(place.step)}`)
+	);
+
+	/** Whether a block inside a gathered row shows any of its lines. */
+	function showsLines(block: BlockState): boolean {
+		switch (block.kind) {
+			case 'hidden':
+				return block.top.length > 0 || block.bottom.length > 0 || block.bookmark.length > 0;
+			case 'elsewhere':
+				return block.shown;
+			case 'hunk':
+				return false;
+		}
+	}
+
+	/**
+	 * Whether a gathered row is open: the person opened it, or something opened
+	 * a fold or unchanged lines inside it, such as a search match, a go-to, a
+	 * bookmark or a comment, which then shows through it.
+	 */
+	function isOpen(row: GatheredFolds<PlaceView>): boolean {
+		const first = blocks[row.first];
+		if (first !== undefined && first.kind !== 'hunk' && first.gatheredOpen) return true;
+		return blocks.slice(row.first, row.last + 1).some(showsLines);
+	}
+
+	/** Opens a gathered row, or folds it and all it holds again. */
+	function toggleGathered(row: GatheredFolds<PlaceView>): void {
+		const first = blocks[row.first];
+		if (first === undefined || first.kind === 'hunk') return;
+		if (!isOpen(row)) {
+			first.gatheredOpen = true;
+			return;
+		}
+		first.gatheredOpen = false;
+		for (const block of blocks.slice(row.first, row.last + 1)) {
+			if (block.kind === 'elsewhere') block.shown = false;
+			if (block.kind === 'hidden') {
+				block.top = [];
+				block.bottom = [];
+				block.bookmark = [];
+			}
+		}
+	}
+
+	/** What a gathered row holds that is not all changed: "40 lines here, 5 of them changed, shown in". */
+	function gatheredWords(row: GatheredFolds<PlaceView>): string {
+		return `${countOf(row.lines, 'line', 'lines')} here, ${formatCount(row.changed)} of them changed, shown in`;
+	}
+
+	/** How many saved comments are on unchanged lines a gathered row folds away. */
+	function gatheredComments(row: GatheredFolds<PlaceView>): number {
+		return blocks
+			.slice(row.first, row.last + 1)
+			.reduce((sum, block) => sum + (block.kind === 'hidden' ? foldedComments(block) : 0), 0);
 	}
 
 	/** A run of changes that belong to another place starts here: say where, once. */
@@ -1292,6 +1355,63 @@
 	)}
 {/snippet}
 
+{#snippet placeLinks(places: readonly PlaceView[])}
+	{#each places as place, g (g)}{g > 0 ? ', ' : ''}<a
+			href="#{anchorOf(place)}"
+			aria-label="Go to {shownPath(path)} in {name(place)}"
+			onclick={(event) => {
+				event.preventDefault();
+				ongo(place);
+			}}
+		>
+			{name(place)}
+		</a>{/each}
+{/snippet}
+
+<!-- Folds next to each other as one row: what it holds, where its changes are, and what opens it. -->
+{#snippet gatheredRow(row: GatheredFolds<PlaceView>)}
+	{@const opened = isOpen(row)}
+	{@const folded = opened ? 0 : gatheredComments(row)}
+	<tr class="hidden gathered">
+		<td colspan={columns}>
+			<div class="hidden-row">
+				<span class="hidden-count">
+					{#if row.changed === row.lines}
+						{countOf(row.changed, 'changed line', 'changed lines')} here {row.changed === 1
+							? 'is'
+							: 'are'} shown in
+					{:else}
+						{gatheredWords(row)}
+					{/if}
+					{@render placeLinks(row.places)}
+				</span>
+				{#if folded > 0}
+					<span class="folded-comments">
+						{folded === 1
+							? 'One of your comments is on these lines'
+							: `${String(folded)} of your comments are on these lines`}
+					</span>
+				{/if}
+				<button
+					type="button"
+					class="small quiet"
+					aria-expanded={opened}
+					aria-label="{opened ? 'Hide' : 'Show'} them here: {countOf(row.lines, 'line', 'lines')}"
+					onclick={() => {
+						toggleGathered(row);
+					}}
+				>
+					{opened ? 'Hide them here' : 'Show them here'}
+				</button>
+				<!-- Shut, it says the function of the part's own lines below it; open, its rows say it. -->
+				{#if !opened && row.heading !== ''}
+					<code class="heading" use:drawLine={{ text: row.heading, changed: false }}></code>
+				{/if}
+			</div>
+		</td>
+	</tr>
+{/snippet}
+
 {#snippet code(line: DrawnLine, label: PlaceView | undefined, cellClass = '', current = false)}
 	{#if label === undefined}
 		<td class="code {cellClass}" data-current-match={current ? '' : undefined} use:drawLine={line}
@@ -1549,7 +1669,11 @@
 	{/if}
 	<tbody>
 		{#each blocks as block, b (b)}
-			{#if block.kind === 'hidden'}
+			{@const row = gatheredAt(gathered, b)}
+			{#if row !== undefined && row.first === b}{@render gatheredRow(row)}{/if}
+			{#if row !== undefined && !isOpen(row)}
+				<!-- Folded into the row above. -->
+			{:else if block.kind === 'hidden'}
 				{@const saved = bookmarkContext(block)}
 				{@const left = hiddenCount(block)}
 				{@const before =
@@ -1683,17 +1807,7 @@
 							<span class="hidden-count">
 								{countOf(changed, 'changed line', 'changed lines')} here {changed === 1
 									? 'is'
-									: 'are'} shown in
-								{#each block.places as group, g (g)}{g > 0 ? ', ' : ''}<a
-										href="#{anchorOf(group)}"
-										aria-label="Go to {shownPath(path)} in {name(group)}"
-										onclick={(event) => {
-											event.preventDefault();
-											ongo(group);
-										}}
-									>
-										{name(group)}
-									</a>{/each}
+									: 'are'} shown in {@render placeLinks(block.places)}
 							</span>
 							<button
 								type="button"

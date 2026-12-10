@@ -3,9 +3,10 @@
  * another section's lines folded within a hunk open and fold again from the
  * keyboard, which stays on the button, and open for a comment on one of
  * their unchanged lines; a short run beside the part's own names its section
- * at the end of its first line, beside the code and never over it; and the
+ * at the end of its first line, beside the code and never over it; the
  * part's header says once where else the file is, as a list of the places
- * that leads to each.
+ * that leads to each; and folds next to each other are one row, which opens
+ * and folds again from the keyboard to show each as on its own.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
@@ -123,7 +124,9 @@ test('folds another section’s lines within a hunk, names a short run’s, and 
 	}
 });
 
-test('says the enclosing function of a hunk that starts with a fold', async ({ page }) => {
+test('makes one row of the folds above a part’s lines, and says the function of its hunk', async ({
+	page
+}) => {
 	const world = await makeJourneyWorld();
 	try {
 		// app/models.py: add() rewritten in class Basket, old lines 7 and 8 for new 7 to 9.
@@ -151,9 +154,21 @@ test('says the enclosing function of a hunk that starts with a fold', async ({ p
 		const body = page
 			.getByRole('region', { name: 'Body', exact: true })
 			.getByRole('article', { name: 'app/models.py' });
-		// Signature's three lines come first in the hunk, folded; the heading is said above them.
-		await expect(body).toContainText('3 changed lines here are shown in Signature');
+		// Above Body's lines, the unchanged lines and Signature's fold are one row, which says
+		// the function of the lines below it.
+		await expect(body).toContainText('9 lines here, 3 of them changed, shown in Signature');
 		const heading = body.locator('.heading');
+		await expect(heading).toHaveText(['class Basket:']);
+		await expect(body.getByText('unchanged lines', { exact: false })).toHaveCount(0);
+		// It opens from the keyboard, which stays on its button, to what it holds as on its own.
+		const show = body.getByRole('button', { name: 'Show them here: 9 lines', exact: true });
+		await show.focus();
+		await page.keyboard.press('Enter');
+		const hide = body.getByRole('button', { name: 'Hide them here: 9 lines', exact: true });
+		await expect(hide).toBeFocused();
+		await expect(hide).toHaveAttribute('aria-expanded', 'true');
+		await expect(body).toContainText('3 unchanged lines');
+		await expect(body).toContainText('3 changed lines here are shown in Signature');
 		await expect(heading).toHaveText(['class Basket:']);
 		// With the unchanged lines above shown, the fold's own row says it.
 		await body
@@ -161,6 +176,31 @@ test('says the enclosing function of a hunk that starts with a fold', async ({ p
 			.click();
 		await expect(body.getByText('unchanged lines', { exact: false })).toHaveCount(0);
 		await expect(heading).toHaveText(['class Basket:']);
+		// Folded again, it holds all it did, the opened lines among them.
+		await hide.focus();
+		await page.keyboard.press('Enter');
+		await expect(show).toBeFocused();
+		await expect(show).toHaveAttribute('aria-expanded', 'false');
+		await expect(body.getByRole('button', { name: 'Show them here', exact: true })).toHaveCount(0);
+		await expect(heading).toHaveText(['class Basket:']);
+
+		// A search match on an unchanged line folded within it opens the row and the fold, and
+		// ending the search folds them again. Line 4 is Signature's context too: the first match.
+		await page.keyboard.press('/');
+		const input = page.getByRole('searchbox', { name: 'Search the diff' });
+		await input.fill('def __init__');
+		await expect(page.getByRole('status').filter({ hasText: '2 matches in 1 file' })).toHaveCount(
+			1
+		);
+		// The page is read past Signature's, so the next match is Body's.
+		await input.press('Enter');
+		await expect(page.getByText('2 of 2 matches', { exact: false })).toBeVisible();
+		await expect(body.locator('[data-current-match]')).toContainText('def __init__');
+		await expect(hide).toHaveAttribute('aria-expanded', 'true');
+		await expect(body.getByRole('button', { name: 'Hide them here', exact: true })).toHaveCount(1);
+		await input.press('Escape');
+		await expect(show).toHaveAttribute('aria-expanded', 'false');
+		await expect(body.locator('[data-current-match]')).toHaveCount(0);
 	} finally {
 		await world.close();
 	}

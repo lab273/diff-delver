@@ -77,11 +77,19 @@ describe('searching a diff', () => {
 					const blocks = partLinesView(content.value).blocks.map((block): BlockState => {
 						switch (block.kind) {
 							case 'hidden':
-								return { ...block, top: [], bottom: [], bookmark: [], busy: false, problem: '' };
+								return {
+									...block,
+									top: [],
+									bottom: [],
+									bookmark: [],
+									busy: false,
+									problem: '',
+									gatheredOpen: false
+								};
 							case 'hunk':
 								return { ...block, showWhiteSpace: false };
 							case 'elsewhere':
-								return { ...block, shown: false };
+								return { ...block, shown: false, gatheredOpen: false };
 						}
 					});
 					const shown = shownPath(escapedRepoPath(file.file.path));
