@@ -323,7 +323,7 @@ v1.
 
 Several diff delvers can run on one machine at once, each apart from the others:
 the person's everyday one, and one for each copy of diff delver being worked on.
-Each is an instance, with a data folder, a daemon, a port and cookies of its own,
+Each is an instance, with a data folder, a daemon and a port of its own,
 and none ever stops, replaces or reads another.
 
 - **The default instance** is what `diff-delver` gives with no name: the
@@ -1002,8 +1002,8 @@ was replaced, so every write sent twice is harmless and answers as a success.
 **The browser.** When an agent first creates a report, diff delver opens it in the
 person's browser, as the command does, at most one window for a session of
 `diff-delver mcp` (none when it was started with `--no-open`). Every `create_report`
-answer also carries an address of its own, which works once; calling
-`create_report` again gives a fresh one.
+answer also carries the Delve's address, which works for as long as the Delve
+exists.
 
 ### 7.2 Reviewer requests
 
@@ -1507,8 +1507,7 @@ and "Replies on resolved comments". A review posted to a pull request carries on
 the threads it replied to, resolved or reopened, in its text, never on lines. Flags are listed under
 "Flagged for another look" with their words quoted, and no code; on a pull
 request they go in the review's text, never on lines. The panel sits under the draft
-comments on a Delve's page and finishing needs the same review access as
-writing a comment. The text differs from the example above in these ways, on
+comments on a Delve's page. The text differs from the example above in these ways, on
 purpose:
 
 - The heading names the Delve as its title does, and the text then names the
@@ -1608,61 +1607,43 @@ words are. The verdict (6.3) is not built yet.
 - The daemon of the machine's default data folder is always at
   `http://127.0.0.1:12321`, so links and pages left open still reach it after a
   restart, or after a newer diff delver replaces it; a page served by an earlier
-  version says so and offers to reload, and one let in by an agent's link, which
-  is good for one daemon only, offers to reload to be told how to get back in.
+  version says so and offers to reload.
   A named instance has a port of its own in the same way (3.3), a daemon of any
   other data folder takes a free port, and when its port is taken a daemon takes
   another for that run and says which.
 - The daemon binds to `127.0.0.1`, and reaches the person's tailnet only when
-  they turn that on, through Tailscale, by the rules of 9.2, which let anyone on
-  the tailnet in with no token or code. On the machine it checks `Host` and
-  `Origin`, and requires a bearer token or browser session cookie. No token appears on a command line or in
-  an address. A browser is let in by a single-use code, which the daemon exchanges
-  for a session cookie. A code does not run out with time: it is kept, in memory
-  only, until it is used or the daemon stops, and only the newest unused ones are kept. diff
-  delver is served behind a separate layer of authentication, and its addresses
-  reach nothing that could misuse them, so a link that had expired by the time the
-  person clicked it cost more than it protected. There are two grants, each with its
-  own Strict cookie. A link written into an agent's answer lets a browser read and
-  tick. Reading and writing drafts, and deleting a Delve, need review access, which
-  only a window diff delver opens in the person's own browser has: the one the
-  command opens, the one opened for an agent's new report, and the one a page asks
-  for with **Turn on comments in this browser**. Whoever asks for such a window
-  names a page of the daemon and learns only whether a browser could be asked; the
-  code goes to the system's browser opener and nowhere else. So an agent can make a
-  window appear in front of the person, at most one every few seconds, and cannot
-  receive the grant on the machine; the tailnet has its own rules, below. A
-  cross-site entry commits a local page before continuing to the Delve, so the
-  browser can send those cookies. Pages load only the daemon's own resources and scripts.
+  they turn that on, through Tailscale, by the rules of 9.2. Anyone who can reach
+  its port gets in, with no code, token or cookie: reading, ticking, writing
+  drafts, finishing and posting a review and deleting a Delve. Whoever reaches it
+  is the one reviewer diff delver has. An address works as often and for as long
+  as what it shows exists, so a link from the command, from an agent or from the
+  browser's history always opens its page. Two checks remain, and no person sees
+  either: the daemon answers only a request whose `Host` names the machine itself
+  (`127.0.0.1`, `localhost` or `[::1]`, at any port, so a forwarded port works), so
+  a web page cannot reach it through a name of its own; and it refuses every
+  change whose `Origin` is not the address the request came to, so another site's
+  page open in the person's browser cannot make changes. Pages cannot be framed by
+  another site, and load only the daemon's own resources and scripts. Accepted:
+  any program the person runs, an agent among them, and anyone who can reach the
+  port, through a forwarded port or another account on the machine, can read and
+  change everything diff delver holds.
 - A release asks GitHub for its newest release at most once a day, with no token and nothing about the person, and not at all once the person turns that off.
-- The review cookie's token belongs to the data folder and is kept there, readable
-  only by the person, so a browser keeps review access when the daemon restarts.
-  Every other token and code is one daemon's and ends with it. Stopping diff
-  delver, deleting that file and starting it again takes review access from every
-  browser. Accepted: a
-  review cookie that reached another server on the machine stays good until then,
-  not only until the daemon stops; and anything that can drive the person's own
-  browser can press the button, as it could already do anything else there.
 - While the tailnet is served (9.2), anyone the tailnet lets reach the machine
-  from another device has review access. Where the second listener cannot tell
+  from another device gets in. Where the second listener cannot tell
   `tailscaled` from the person's own programs, because `tailscaled` runs as the
   person, as it does with userspace networking, a program running as the person,
   an agent among them, can connect to it and pass as another device. That is
-  accepted, as such a program can already read the review cookie's token from
-  the data folder. Where the system does not say which account made a
+  accepted, as such a program can already reach the daemon on the machine. Where the system does not say which account made a
   connection at all, the tailnet is not served, since any account on the
   machine could then pass as another device.
-- Browsers send a cookie to every port of a host, so another server on the same
-  machine that the person visits would receive this cookie. That is accepted for a
-  tool one person runs on their own machine.
 - Agent Markdown is sanitised. Raw HTML is not rendered.
 - Diff content is untrusted input to the agent. The skill says to treat it as data.
 - Human-only state (reviewed marks, comments, flags, the review) has no MCP write
   path. An agent cannot close or delete a report either.
-- `/mcp` requires its own bearer token. That token grants access only to MCP.
-  The command's separate bearer token alone issues entry codes, such as a link
-  that grants draft access, turns serving on the tailnet on or off and stops the
-  daemon; no browser cookie, review or view, grants any of them.
+- `/mcp` requires its own bearer token, which `diff-delver mcp` reads from the
+  data folder, so no person handles it. That token grants access only to MCP.
+  The command's separate bearer token alone turns serving on the tailnet on or
+  off and stops the daemon; no page can do either.
 - The daemon runs git in the repository being opened with that repository's own
   settings, as the person's own git does there, so opening it can run commands those
   settings name, such as a clean filter. For the command, that is the folder the
@@ -1808,7 +1789,7 @@ record of counts as served by something else. A page open on another device
 meanwhile says the daemon was replaced and offers to reload, as on the machine.
 
 **Who gets in.** Anyone who reaches the machine on the tailnet from another
-device gets in with review access, with no entry code and no cookie: reading,
+device gets in as anyone on the machine does, with no code, token or cookie: reading,
 ticking, writing drafts, finishing a review, posting it to GitHub and deleting a
 Delve, and opening something new to review in any repository the person's
 account can read, as the person can on the machine. They act as the same
@@ -1832,9 +1813,9 @@ person shares the machine with, decide who may reach it. The second listener:
   with no cookie the origin is all that stops another site's page from making
   changes; pages still cannot be framed by another site;
 - serves the website and its API, never `/mcp`, and never what gives out an
-  entry code, asks for a window to be opened or stops the daemon, which it
-  refuses rather than hides, by the route the request reaches however its path
-  is written; an entry code, a token or a cookie in a request is ignored there;
+  asks for a window to be opened or stops the daemon, which it refuses rather
+  than hides, by the route the request reaches however its path is written; a
+  token in a request is ignored there;
 - on Linux, refuses a connection that the system's table of connections does not
   show as made by the account `tailscaled` runs as, so another account on the
   machine cannot pose as the tailnet by connecting to the listener itself. Where
@@ -1887,7 +1868,7 @@ dropped, and their numbers are not used again.
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
 | J16 | Reading code | read code coloured by language or plain, in one column or side by side, and with white-space changes hidden, which are still changes they tick |
 | J17 | Choose commits to review | open the choose page for a repository, see its branches and commits with their times and sizes, pick a run of commits or a whole branch with the keyboard, open it, and see when the repository last fetched and whether origin has moved on |
-| J18 | Draft comments | open a Delve from an agent's link and turn comments on in one press, comment on a line or a run of lines from the line itself, see each comment at its lines and in a list that goes to it, edit and delete one, and keep what was typed through a refused save and an update |
+| J18 | Draft comments | open a Delve from an agent's link, comment on a line or a run of lines from the line itself, see each comment at its lines and in a list that goes to it, edit and delete one, and keep what was typed through a refused save and an update |
 | J19 | Move between Delves | go from a Delve to another through the panel that lists the others, open the choose page for the Delve's repository from the panel and open a branch there, and reach the list from the header, where each repository offers the same way to open something new, with no terminal |
 | J20 | Have an agent sort this Delve | on a Delve no agent has sorted, open the steps under "Not sorted yet", copy the command for an agent, the folder and the sentence that names this Delve, see the page say an agent connected, and see the steps give way to the agent's sections |
 | J21 | The overall review | write an overall review in the draft review pinned to the bottom of a Delve, put it away and see its first words and how many comments there are, change it, and find it at the top of the finished review |
