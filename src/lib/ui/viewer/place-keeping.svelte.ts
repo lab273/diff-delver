@@ -105,6 +105,12 @@ export function nextFrame(): Promise<void> {
 	});
 }
 
+/** Whether an element is between what covers the window's top and its foot, `padding`. */
+function isWithin(element: HTMLElement, padding: { top: number; bottom: number }): boolean {
+	const box = element.getBoundingClientRect();
+	return box.bottom > padding.top && box.top < window.innerHeight - padding.bottom;
+}
+
 export class PlaceKeeping {
 	readonly #how: PlaceKeepingHow;
 	/** The bookmark of the Delve shown, if any. */
@@ -156,19 +162,19 @@ export class PlaceKeeping {
 	}
 
 	/** Whether an element is on the screen, between what covers the window's top and its foot. */
-	onScreen = (element: HTMLElement): boolean => {
-		const box = element.getBoundingClientRect();
-		const { top, bottom } = this.scrollPadding();
-		return box.bottom > top && box.top < window.innerHeight - bottom;
-	};
+	onScreen = (element: HTMLElement): boolean => isWithin(element, this.scrollPadding());
 
 	/** The part the reader is in: the one they are on when it is on the screen, else the first on it. */
 	viewportPart(shown: Viewer | undefined): HTMLElement | undefined {
+		// What covers the window's ends is read once, not for each part.
+		const padding = this.scrollPadding();
 		const current = shown?.current;
 		const reading =
 			current === undefined ? null : document.getElementById(`part-${String(current)}`);
-		if (reading !== null && this.onScreen(reading)) return reading;
-		return [...document.querySelectorAll<HTMLElement>('article.part')].find(this.onScreen);
+		if (reading !== null && isWithin(reading, padding)) return reading;
+		return [...document.querySelectorAll<HTMLElement>('article.part')].find((part) =>
+			isWithin(part, padding)
+		);
 	}
 
 	/**
