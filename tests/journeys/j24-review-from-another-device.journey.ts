@@ -46,8 +46,6 @@ test.describe('J24 Review from another device', () => {
 				device.byRole('heading', { level: 1, name: 'discounts compared with main' })
 			);
 			expect(await device.address()).toBe('/diffs/r_1');
-			// It may already write: nothing offers to turn comments on.
-			await device.expectHidden(device.byRole('button', { name: /^Turn on comments/ }));
 			await device.step('The Delve on another device');
 
 			// Tick one file, and comment on a line of the other.

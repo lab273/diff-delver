@@ -1,7 +1,7 @@
 import { PRIVATE } from '#lib/server/api/comments.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId } from '#lib/server/api/request.ts';
-import { pastReviewView, reviewNumberIn, reviewsRefused } from '#lib/server/api/reviews.ts';
+import { pastReviewView, reviewNumberIn } from '#lib/server/api/reviews.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -9,9 +9,7 @@ import type { RequestHandler } from './$types';
  * was handed over, and each thing it held against the version it was written
  * on, with where its thread stands today.
  */
-export const GET: RequestHandler = ({ locals, params, request }) => {
-	const refused = reviewsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
+export const GET: RequestHandler = ({ locals, params }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const number = reviewNumberIn(params.review);

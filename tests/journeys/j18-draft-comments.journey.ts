@@ -6,35 +6,12 @@ test.describe('J18 Draft comments', () => {
 	}) => {
 		const reading = await journey.repository('reading');
 
-		// A coding agent opened the Delve and gave its link: enough to read and tick.
+		// A coding agent opened the Delve and gave its link: all the browser needs to comment.
 		await journey.open(await journey.agentLink(reading));
-		const off = journey.within(
-			journey.byRole('region', { name: 'Comments are off in this browser' })
-		);
-		const offWords = journey.byRole('button', { name: 'Comments are off', exact: true });
-		await journey.expectVisible(offWords);
-		await journey.expectHidden(journey.byRole('heading', { name: /^Draft comments/ }));
-		await journey.step('Comments are off after an agent’s link');
-		await journey.activate(offWords);
-		await journey.expectVisible(
-			off.byText('you can read and tick here, but not comment yet', { exact: false })
-		);
-		await journey.step('Why comments are off');
-
-		// One press: diff delver opens the Delve in a window of its own making.
-		await journey.activate(off.byRole('button', { name: 'Turn on comments in this browser' }));
-		await journey.expectVisible(off.byText('A new tab has opened with comments turned on.'));
-		await journey.inAnotherTab(await journey.openedWindow(), async (tab) => {
-			await tab.expectVisible(tab.byRole('button', { name: 'Your review', exact: true }));
-			await tab.expectHidden(tab.byRole('button', { name: 'Comments are off', exact: true }));
-			await tab.step('The tab diff delver opened');
-		});
-		await journey.returnToPage();
-		await journey.expectVisible(journey.byText('Comments are on in this browser now.'));
 		const draft = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const draftToggle = draft.byRole('button', { name: 'Your review', exact: true });
-		await journey.expectFocused(draftToggle);
-		await journey.step('Comments turned on with one press');
+		await journey.expectVisible(draftToggle);
+		await journey.step('A Delve opened from an agent’s link');
 
 		const lexer = journey.byRole('article', { name: 'src/lexer.ts', exact: true });
 		const file = journey.within(lexer);

@@ -3,8 +3,8 @@
  * passes requests from the person's tailnet to (DESIGN 9.2, "Who gets in").
  * Tailscale ends HTTPS with the machine's certificate and has decided who the
  * other device is; the tailnet's own rules decide who may reach the machine.
- * So a request that passes gets review access with no cookie and no entry
- * code, and the rules here make sure it really came through Tailscale from
+ * So a request that passes gets in as one on the machine does, with no code,
+ * token or cookie, and the rules here make sure it really came through Tailscale from
  * another device, and from a page of diff delver's own:
  *
  * - `Host`, and `X-Forwarded-Host` when it is there, is exactly the machine's
@@ -18,15 +18,13 @@
  *   machine's own tailnet address, from 127.0.0.1 or from the local network
  *   would otherwise come in as another device. This is an allow-list: anything
  *   else, no header at all among it, is refused;
- * - every change has `Origin` exactly `https://<name>:12321`, since with no
- *   cookie the origin is all that stops another site's page making changes;
- * - `/mcp`, and what gives out an entry code, opens a window on the machine,
- *   stops the daemon or turns serving on the tailnet on or off, are refused:
- *   they belong to the machine.
+ * - every change has `Origin` exactly `https://<name>:12321`, since the
+ *   origin is all that stops another site's page making changes;
+ * - `/mcp`, and what stops the daemon or turns serving on the tailnet on or
+ *   off, are refused: they belong to the machine.
  *
- * An entry code in the address, a token in `Authorization` and any cookie are
- * ignored: the listener takes them out before the app sees the request
- * (`tailnet-listener.ts`), so they are never honoured or exchanged there.
+ * A token in `Authorization` is ignored: the listener takes it out before the
+ * app sees the request (`tailnet-listener.ts`), so it is never honoured there.
  *
  * Who made the connection, the account `tailscaled` runs as, is checked by the
  * listener from the system's tables of connections (`connection-table.ts`);
@@ -68,7 +66,7 @@ export type TailnetRefusal =
 	| 'not-another-device'
 	/** A change from another site's page, or with no `Origin`. */
 	| 'wrong-origin'
-	/** `/mcp`, an entry code, a window on the machine, stopping the daemon or the tailnet's own switch. */
+	/** `/mcp`, stopping the daemon or the tailnet's own switch. */
 	| 'machine-only'
 	/** The connection was made by another account than Tailscale's. */
 	| 'wrong-account'
@@ -133,8 +131,6 @@ const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
  * refuses them again once its router has decided the route (`hooks.server.ts`).
  */
 export const MACHINE_ONLY_ROUTES: ReadonlySet<string> = new Set([
-	'/api/entry',
-	'/api/review-window',
 	'/api/daemon/stop',
 	'/api/daemon/tailnet'
 ]);

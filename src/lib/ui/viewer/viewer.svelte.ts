@@ -456,7 +456,7 @@ export class Viewer {
 	latestReview = $state<ReviewNumber | null>(null);
 	/** Where the changes since can start, newest first, each with when (DESIGN 6.5). */
 	sinceChoices = $state.raw<DiffPage['sinceChoices']>([]);
-	/** The threads of earlier reviews on this version (DESIGN 6.3); none for a browser that may not read reviews. */
+	/** The threads of earlier reviews on this version (DESIGN 6.3). */
 	threads = $state.raw<NonNullable<DiffPage['threads']>>([]);
 	summary: DiffSummary;
 	/**
@@ -560,7 +560,7 @@ export class Viewer {
 		this.agentConnected = page.agentConnected;
 		this.latestReview = page.latestReview;
 		this.sinceChoices = page.sinceChoices;
-		this.threads = page.threads ?? [];
+		this.threads = page.threads;
 		this.#takeRead(page);
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
@@ -1536,7 +1536,7 @@ export class Viewer {
 		this.agentConnected = frame.agentConnected;
 		this.latestReview = frame.latestReview;
 		this.sinceChoices = frame.sinceChoices;
-		this.threads = frame.threads ?? [];
+		this.threads = frame.threads;
 		this.summary = frame.summary;
 		this.summarySentAt = read.sentAt;
 		for (const group of frame.groups) {

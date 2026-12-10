@@ -64,7 +64,7 @@ describe('diff-delver stop', () => {
 		expect(other.exitCode).toBeNull();
 		expect(other.signalCode).toBeNull();
 		// Nor was the daemon asked to stop: it still answers.
-		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(403);
+		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(200);
 	});
 
 	it('stops a daemon that answers', async () => {
@@ -95,7 +95,7 @@ describe('finding a daemon of another release', () => {
 				found: { kind: 'newer', version: '0.3.0+aaaaaaaaaaaa' }
 			}
 		});
-		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(403);
+		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(200);
 		expect(await readLockfile(dataDirectory)).toMatchObject({
 			kind: 'lock',
 			lock: { version: '0.3.0+aaaaaaaaaaaa' }
@@ -194,7 +194,7 @@ describe('a copy too old for the data folder', () => {
 				found: { kind: 'database-newer', version: '0.0.1-dev+aaaaaaaaaaaa' }
 			}
 		});
-		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(403);
+		expect((await fetch(`${daemon.origin}/api/daemon`)).status).toBe(200);
 		expect(await readLockfile(dataDirectory)).toMatchObject({
 			kind: 'lock',
 			lock: { version: '0.0.1-dev+aaaaaaaaaaaa' }

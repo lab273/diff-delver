@@ -1,6 +1,6 @@
 /**
  * Instances of diff delver (DESIGN 3.3), pure: several can run on one machine,
- * each with a data folder, a daemon, a port and cookies of its own.
+ * each with a data folder, a daemon and a port of its own.
  *
  * - The default instance: the machine's default data folder, port 12321.
  * - A named instance (`--instance <name>`, or `DIFF_DELVER_INSTANCE`): the

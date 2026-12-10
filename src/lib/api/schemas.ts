@@ -126,9 +126,6 @@ export type {
 } from './schemas/changes.ts';
 export {
 	DaemonInfoSchema,
-	EntryCodeSchema,
-	ReviewWindowRequestSchema,
-	ReviewWindowSchema,
 	StopRequestSchema,
 	StoppingSchema,
 	NewerReleaseSchema,
@@ -138,8 +135,6 @@ export {
 } from './schemas/daemon.ts';
 export type {
 	DaemonInfo,
-	EntryCodeResponse,
-	ReviewWindow,
 	StopRequest,
 	Stopping,
 	NewerReleaseView,

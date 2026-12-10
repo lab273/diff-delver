@@ -34,7 +34,6 @@
 <script lang="ts">
 	import { tick, untrack, type Snippet } from 'svelte';
 	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
-	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import {
 		MAX_OVERALL_REVIEW_LENGTH,
 		describeDraft,
@@ -42,17 +41,14 @@
 		teaserOf
 	} from '#lib/core/review/overall-review.ts';
 	import { countOf, formatCount } from '#lib/core/viewer/words.ts';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import CommentWords from './CommentWords.svelte';
 	import { revealInFooter } from './footer-scroll.ts';
 	import type { Comments } from './comments.svelte.ts';
 
 	let {
-		id,
 		comments,
 		open,
-		canReview,
 		expanded,
 		navigationOnly = false,
 		notesWaiting = 0,
@@ -70,12 +66,9 @@
 		height = $bindable(0),
 		bodyHeight = $bindable(0)
 	}: {
-		id: ReportId;
 		comments: Comments;
 		/** Whether the Delve is open: a closed one saves nothing. */
 		open: boolean;
-		/** Whether this browser may read and write the draft. */
-		canReview: boolean;
 		/** Whether the bar is open, with its box. */
 		expanded: boolean;
 		/** A historical view with no draft can still offer its next step on a narrow window. */
@@ -152,7 +145,7 @@
 	const teaser = $derived(teaserOf(comments.overall?.body ?? ''));
 	const unsaved = $derived(comments.overallUnsaved);
 	/** Whether the reviewer's own draft is shown and written here. */
-	const own = $derived(canReview && asOf === undefined);
+	const own = $derived(asOf === undefined);
 	/** What was said before and what the agent left, in full and, for a narrow window's one row, shorter. */
 	const aside = $derived([
 		...(earlierOpen > 0
@@ -197,13 +190,13 @@
 	// drawn, as soon as the draft is read, once for each press. A bar drawn
 	// again, as when the reviewer comes back to the Delve, answers nothing asked
 	// before it was drawn.
-	// On a closed Delve, or in a browser that may not write, there is no box:
+	// On a closed Delve there is no box:
 	// the request is let go, so the box does not take the keyboard unasked later.
 	let given = untrack(() => writing.focusAsked);
 	$effect(() => {
 		const asked = writing.focusAsked;
 		if (asked === given) return;
-		if (!open || !canReview) {
+		if (!open) {
 			given = asked;
 			return;
 		}
@@ -372,8 +365,6 @@
 				<span class="line-words" id="{ids}-line-words">
 					{#if asOf !== undefined}
 						<span class="muted">As of review {asOf}</span>
-					{:else if !canReview}
-						<span class="muted">Comments are off in this browser</span>
 					{/if}
 					{#if own && loaded && counted !== ''}<span>{counted}</span>{/if}
 					<span class="teaser muted">
@@ -431,8 +422,6 @@
 				<div class="main">
 					{#if asOf !== undefined}
 						<!-- Nothing is written or finished as of a finished review. -->
-					{:else if !canReview}
-						{#if expanded}<ReviewAccess diff={id} what="comments" />{/if}
 					{:else if comments.problem !== '' && !loaded}
 						<p class="problem" role="alert">{comments.problem}</p>
 						<div class="actions">

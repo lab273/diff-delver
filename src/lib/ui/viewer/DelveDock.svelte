@@ -25,7 +25,6 @@
 		viewer,
 		comments,
 		pullRequest,
-		canReview,
 		writable,
 		asOf,
 		expanded,
@@ -39,7 +38,6 @@
 		onlines,
 		onfinished,
 		showNewer,
-		control = $bindable(),
 		height = $bindable(0),
 		bodyHeight = $bindable(0)
 	}: {
@@ -47,7 +45,6 @@
 		comments: Comments;
 		/** The pull request the Delve follows, to post its reviews to. */
 		pullRequest: PullRequestRef | undefined;
-		canReview: boolean;
 		/** Whether the Delve is open and shown as it is now. */
 		writable: boolean;
 		/** The finished review the page shows the Delve as of. */
@@ -66,8 +63,6 @@
 		onlines: (anchor: CommentPlace['anchor'], focus: string) => void;
 		onfinished: () => void;
 		showNewer: () => void;
-		/** The list of comments' heading, which takes the keyboard when what had it is gone. */
-		control?: HTMLElement | undefined;
 		height?: number;
 		/** How tall its open body is, which on a narrow window opens down over the page. */
 		bodyHeight?: number;
@@ -87,7 +82,7 @@
 		}
 	});
 	const waiting = $derived(viewer.notes.filter((n) => !n.dismissed).length);
-	const shown = $derived(canReview && viewer.threads.length > 0);
+	const shown = $derived(viewer.threads.length > 0);
 	const otherVersions = $derived(viewer.requests.filter((r) => r.version !== viewer.version));
 	/**
 	 * The agent's notes and the questions for it on lines the page does not
@@ -138,10 +133,8 @@
 
 {#if drawn}
 	<OverallReview
-		id={summary.id}
 		{comments}
 		{open}
-		{canReview}
 		expanded={expanded && !navigationOnly}
 		{navigationOnly}
 		notesWaiting={asOf === undefined ? waiting : 0}
@@ -172,7 +165,6 @@
 					ongo={onlisted}
 					drawsAt={viewer.drawsAt}
 					reachesAt={viewer.reachesAt}
-					bind:control
 				/>
 			{/key}
 		{/snippet}
@@ -195,7 +187,7 @@
 					<h3 id="other-requests-heading">Questions for the agent on other versions</h3>
 					{#each otherVersions as request (request.id)}
 						<p class="asked-on muted">Asked on version {request.version}</p>
-						<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+						<AgentRequest {request} {viewer} {comments} act={writable} />
 					{/each}
 				</section>
 			{/if}
@@ -219,7 +211,7 @@
 					{#each undrawnNotes as note (note.id)}
 						<AgentNote
 							{note}
-							act={canReview && writable}
+							act={writable}
 							ondismiss={async () => {
 								const refusal = await viewer.changeNotes({ action: 'dismiss', note: note.id });
 								return refusal === undefined ? undefined : comments.refused(refusal);
@@ -240,7 +232,7 @@
 						{/if}
 					{/each}
 					{#each undrawnRequests as request (request.id)}
-						<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+						<AgentRequest {request} {viewer} {comments} act={writable} />
 						{#if request.anchor.kind === 'lines' && viewer.reachesAt(request.anchor)}
 							{@render goTo(
 								request.anchor,
@@ -257,7 +249,7 @@
 					dismissed={viewer.notes.filter((n) => n.dismissed).length}
 					promoted={viewer.notesPromoted}
 					earlier={viewer.earlierNotes}
-					act={canReview && writable}
+					act={writable}
 					onrestore={async () => {
 						const refusal = await viewer.changeNotes({ action: 'bring-back' });
 						return refusal === undefined ? undefined : comments.refused(refusal);

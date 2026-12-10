@@ -4,14 +4,12 @@
  * the same app as the first, behind rules of its own (`#lib/core/daemon/
  * tailnet-gate.ts`) instead of the machine's gate, and never MCP.
  *
- * Every request it lets through has review access, by the same path as a
- * browser with the review cookie: the app finds the daemon by the context
- * the listener handed it each request with (`context.ts`), which here is the
- * daemon's context changed only where the tailnet differs
- * (`tailnetContextOf`): every browser there may write the person's drafts, no
- * request is the command, no entry code is given out and no window is opened.
- * The request's `Authorization` and `Cookie` are taken out before the app sees
- * it, so neither a token nor a cookie is ever honoured there. The app's
+ * Every request it lets through gets in as one on the machine does: the app
+ * finds the daemon by the context the listener handed it each request with
+ * (`context.ts`), which here is the daemon's context changed only where the
+ * tailnet differs (`tailnetContextOf`): no request is the command. The
+ * request's `Authorization` is taken out before the app sees it, so a token
+ * is never honoured there. The app's
  * answers are compressed for a device that takes brotli or gzip
  * (`compression.ts`), since they cross a network here.
  *
@@ -94,21 +92,14 @@ export function describeTailnetListenerUnavailable(
 }
 
 /**
- * The daemon's context as the tailnet's requests see it: review access for
- * every request, and nothing that belongs to the machine.
+ * The daemon's context as the tailnet's requests see it: nothing that belongs
+ * to the machine.
  */
 export function tailnetContextOf(machine: DaemonContext): DaemonContext {
 	return {
 		...machine,
 		reach: 'tailnet',
-		isReviewBrowser: () => true,
 		isCommand: () => false,
-		entryCode: () => {
-			// The listener refuses /api/entry, and no request there is the command.
-			throw new Error('diff delver gives out no entry code on the tailnet.');
-		},
-		// A window would open on the machine, not on the device that asked.
-		openForReview: () => Promise.resolve('no-browser'),
 		requestStop: () => undefined
 	};
 }
@@ -226,9 +217,8 @@ export function tailnetServer(
 			refuse(req, res, decision.refusal);
 			return;
 		}
-		// Credentials are never honoured here: every request has the same access.
+		// A token is never honoured here: every request has the same access.
 		delete req.headers.authorization;
-		delete req.headers.cookie;
 		appWithContext(compressed, () => serving)(req, res, () => {
 			res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
 			res.end('Not found\n');

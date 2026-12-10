@@ -12,7 +12,7 @@ import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { systemdStandIn } from '../../../../tests/support/systemd-stand-in.ts';
 import { browserOpener, type Opener } from './open-browser.ts';
 
-const ADDRESS = 'http://127.0.0.1:12321/?entry=abc';
+const ADDRESS = 'http://127.0.0.1:12321/diffs/r_0123456789abcdef';
 
 /** An opener that writes each address it is given on a line of its own, and then fails if told to. */
 async function standInOpener(fails = false): Promise<{

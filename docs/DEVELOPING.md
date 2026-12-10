@@ -97,13 +97,13 @@ github:` does when it fetches diff delver.
 | `src/lib/server/` | Daemon-side code: sources, the snapshot store, the database, the daemon, the command, MCP. |
 | `src/routes/` | The pages and, under `api/`, the HTTP API. The pages are home, the list of Delves; `start`, the start page, which shows the start page's choice (a short list of sources) or why there is nothing to review; `choose`, the choose page, a repository's branches, commits and open pull requests; `diffs/[id]`, a Delve, with its `history` and its finished `reviews/[review]`; and `storage`. Each page's header and each route handler's comment says what it does. Pages load through the typed client (`#lib/ui/client.ts`) and say every error in place, in plain words; `+layout.svelte` draws what every page has, and `src/hooks.server.ts` hands each request its daemon (`locals.daemon`). |
 | `src/lib/api/` | The HTTP API's one Zod schema per request and response (`schemas.ts`, which gives those of `schemas/`, a module for each part of the API), shared by the routes, the pages, the command and tests, and the one typed client (`client.ts`), whose calls return a `Result` with an `ApiError` that has a message for the reviewer. Tiny types are parsed here, at the edge. |
-| `src/lib/server/api/` | The routes' half of the API: the report service's results and errors as HTTP answers (`present.ts`, which gives those of `present/`, a module for each part of the API, with the errors' statuses in `http-errors.ts`), reading a request (`request.ts`), and whether its browser may write the person's drafts (`review-session.ts`). |
+| `src/lib/server/api/` | The routes' half of the API: the report service's results and errors as HTTP answers (`present.ts`, which gives those of `present/`, a module for each part of the API, with the errors' statuses in `http-errors.ts`), and reading a request (`request.ts`). |
 | `src/lib/server/daemon/` | The daemon (DESIGN 3, 9), imported by file: start from `daemon.ts`, which starts one for a data folder. `launcher.ts` is how the command finds or starts it, `http-server.ts` and `tailnet-listener.ts` its two listeners, and `context.ts` how the app's routes find it. |
 | `src/lib/server/tailscale/` | Serving on the person's tailnet through Tailscale (DESIGN 9.2), the daemon's side: start from `tailnet-control.ts`, which turns it on and off and serves at every start while it is on. `tailscale-command.ts` runs `tailscale`, `tailnet-file.ts` is what the data folder remembers (`tailscale.json`), `leftover-serve.ts` ends a `serve` left behind and `tailnet-off.ts` is `diff-delver tailscale off` with no daemon running. |
 | `src/lib/core/releases/`, `src/lib/server/releases/` | Whether a newer release is out (DESIGN 2, "Upgrades"): the pure rule and its words (`core/releases/newer-release.ts`), the daemon's asking GitHub (`server/releases/release-check.ts`), and what the pages say of it (`src/lib/ui/release-notice.svelte.ts`). |
 | `src/lib/server/cli/` | The `diff-delver` command, its entry `run.ts` and what each command does and prints in `main.ts`: what opening something prints and which page it opens (`outcome.ts`), the stdio MCP shim (`mcp-shim.ts`), `setup` (`setup.ts`), `upgrade` (`upgrade.ts`) and `instances` (`instances.ts`). `bin/diff-delver.js`, plain JavaScript, checks the Node version and runs the build. |
 | `src/lib/core/instance.ts`, `instance-list.ts` | Instances (DESIGN 3.3): which instance or data folder a command uses (`core/instance.ts`, `selectInstance`), whether its daemon is started as a systemd user service (`core/daemon/user-service.ts`, and `server/daemon/user-service.ts`, which runs it), and `diff-delver instances` (`core/instance-list.ts`, `server/cli/instances.ts`). |
-| `src/lib/core/daemon/`, `src/lib/core/cli/` | The daemon's and the command's rules, pure: which requests the daemon serves on the machine (`request-gate.ts`, with the entry codes it gives out, `entry-codes.ts`) and on the tailnet (`tailnet-gate.ts`), and which port it tries first (`stable-port.ts`); the command line, its errors and its help (`core/cli/command-line.ts`), and what the command says of a daemon of another version (`replaced-daemon.ts`) and of upgrading (`upgrade.ts`). |
+| `src/lib/core/daemon/`, `src/lib/core/cli/` | The daemon's and the command's rules, pure: which requests the daemon serves on the machine (`request-gate.ts`) and on the tailnet (`tailnet-gate.ts`), and which port it tries first (`stable-port.ts`); the command line, its errors and its help (`core/cli/command-line.ts`), and what the command says of a daemon of another version (`replaced-daemon.ts`) and of upgrading (`upgrade.ts`). |
 | `src/lib/core/tailscale/` | Serving on the tailnet, pure: what Tailscale says, read into facts and problems, each with the one thing to do (`tailscale.ts`); the tailnet's state and its words (`tailnet-state.ts`); and a page's address there (`page-on-tailnet.ts`). |
 | `src/lib/core/agent-setup/`, `core/daemon/agent-activity.ts` | Having an agent sort a Delve, pure: the command that gives an agent this copy of diff delver (`agent-server.ts`), the sentence a person pastes to it (`sort-request.ts`), what `diff-delver setup` writes and says (`codex-config.ts`, `skill-file.ts`, `setup-words.ts`), and what a daemon remembers of agents, with which Delves one listens to (`core/daemon/agent-activity.ts`). |
 | `src/lib/ui/` | What the pages share: the typed client for pages (`client.ts`), the header, notices, dialogs, menus and the watches the layout hands down as context. `viewer/` is a Delve's page, drawn by `src/routes/diffs/[id]/+page.svelte`: start from `viewer/viewer.svelte.ts`, what the page holds while a person reads; each module's header says what it does, and the browser specs in `tests/browser/` are named for what they check in the browser. |
@@ -173,7 +173,7 @@ accessibility warnings it names on the element after it, and is used only where
 the keyboard reaches what the element does another way: through the controls
 inside it, or, for a list's option, through its combobox.
 
-## Draft comments and review access
+## Draft comments and who may write them
 
 The reviewer's draft is their comments, their flags (comments of kind `flag`,
 whose words may be none), their replies to threads of earlier reviews (a
@@ -189,17 +189,15 @@ thread for each other comment and flag. What each row holds is said in
 `migrations.ts`. On the page, what is typed and not saved is kept by the tab,
 in memory only, across updates and regroups (`kept-comments.ts`).
 
-A browser is let in with one of two cookies (`request-gate.ts`): a view
-cookie, one daemon's, which the addresses in an agent's answers give, and which
-reads and ticks; or a review cookie, named by the data folder's id and holding
-its token (`browser-access.ts`), so it outlasts a daemon, which also writes the
-person's drafts and deletes Delves. Only the command and windows the daemon
-opens itself give a review cookie (`openForReview` in `daemon.ts`, and
-`api/review-window` for a page that asks). On the tailnet every browser may
-write the drafts, with no cookie (`review-session.ts`). MCP has a bearer token
-of its own and never reads or writes drafts. A page asks again whether its browser may
-write each time the person comes back to it (`app:review-access`, the
-layout's load).
+Every browser that reaches the daemon reads, ticks, writes the drafts,
+finishes reviews and deletes Delves, with no code, token or cookie, so an
+address works however often and for as long as its page exists. The gate
+(`request-gate.ts`) checks only that the `Host` is the machine's own name, at
+any port, and that a change's `Origin` is the address the request came to; the
+tailnet listener has rules of its own (`tailnet-gate.ts`). MCP has a bearer
+token of its own and never reads or writes drafts. The command's bearer token
+alone stops the daemon and turns the tailnet on or off (`commandOnly` in
+`src/lib/server/api/request.ts`).
 
 ## How the viewer stays in step
 
@@ -230,7 +228,7 @@ page shows another (`file-reading.svelte.ts`).
 ## Running diff delver while developing it
 
 Several diff delvers can run on one machine, each an instance with its own data
-folder, daemon, port and cookies (DESIGN 3.3). A build made in a linked git
+folder, daemon and port (DESIGN 3.3). A build made in a linked git
 worktree of diff delver uses an instance named after the worktree's folder,
 so `node bin/diff-delver.js` there, or an agent's `diff-delver mcp` from it,
 never stops, replaces or reads the project owner's own diff delver; it says

@@ -5,8 +5,8 @@
  * what the person can do about it (`problem`); and what the comparison since
  * the last finished review says of itself, for the line under the bar, asked
  * once the browser is idle (`said`). The page gives it the viewer it shows,
- * whether its browser may read reviews, the update the person put away
- * and how to keep what it shows in the address.
+ * the update the person put away and how to keep what it shows in the
+ * address.
  */
 
 import { untrack } from 'svelte';
@@ -27,19 +27,16 @@ export interface SinceRefused {
 
 /**
  * Why the changes since could not be shown, said in place while the whole
- * diff is, with what the person can do about it: turn on review access,
- * or go to the current version.
+ * diff is, with what the person can do about it: go to the current version.
  */
 export interface SinceProblem {
 	readonly text: string;
-	readonly offer: 'nothing' | 'review-access' | 'current-version';
+	readonly offer: 'nothing' | 'current-version';
 }
 
 /** What the page says, and offers, when the changes since were refused for this reason. */
 export function problemOf(refused: SinceRefused): SinceProblem {
 	switch (refused.reason) {
-		case 'BrowserSessionRequired':
-			return { text: refused.message, offer: 'review-access' };
 		case 'VersionOutOfDate':
 			return {
 				text: 'The changes since are shown only for this Delve’s current version, and this page shows an older one.',
@@ -88,8 +85,6 @@ function whenIdle(work: () => void): () => void {
 export interface ChangesSinceHow {
 	/** The viewer the page shows now, if any. */
 	readonly viewer: () => Viewer | undefined;
-	/** Whether this browser may read reviews. */
-	readonly canReview: () => boolean;
 	/** The version whose update the person put away, if any. */
 	readonly newsPutAway: () => number | undefined;
 	/** Keeps the view and the filter in the address. */
@@ -110,11 +105,11 @@ export class ChangesSince {
 	/**
 	 * The last finished review, when the Delve was updated since it was
 	 * finished: what the line under the bar speaks of (DESIGN 6.5). Only on the
-	 * Delve as it is, for a browser that may read reviews.
+	 * Delve as it is.
 	 */
 	readonly reviewBefore = $derived.by(() => {
 		const shown = this.#how.viewer();
-		return shown === undefined || !this.#how.canReview() || shown.asOf !== undefined
+		return shown === undefined || shown.asOf !== undefined
 			? undefined
 			: reviewUpdatedSince(shown.sinceChoices, shown.latestReview);
 	});

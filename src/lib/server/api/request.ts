@@ -68,7 +68,7 @@ export function unknownPath(): Response {
 
 /**
  * The one rule for the routes only the `diff-delver` command may call, with
- * the daemon's token in `Authorization`: never a browser, whatever its cookie,
+ * the daemon's token in `Authorization`: never a page,
  * and never anything on the tailnet, whose context is never the command's.
  * The refusal for any other request, saying what to run instead, or nothing
  * when the command asked.

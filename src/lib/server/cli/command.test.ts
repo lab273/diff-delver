@@ -132,38 +132,27 @@ describe('the diff-delver command', () => {
 		expect(after).toEqual(before);
 		expect(result.code).toBe(0);
 		const lines = result.stdout.trimEnd().split('\n');
-		expect(lines).toHaveLength(3);
+		expect(lines).toHaveLength(2);
 		expect(lines[0]).toBe(
 			`Uncommitted changes in ${repo.dir.split('/').at(-1) ?? ''}: 2 files changed, 2 lines added and 1 removed.`
 		);
 		const address = addressIn(result.stdout);
 		expect(address.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 		expect(address.pathname).toMatch(/^\/diffs\/r_[0-9a-f]{16}$/);
-		expect(lines[2]).toBe('The address works once; run diff-delver again for a new one.');
+		expect(address.search).toBe('');
 
-		// The daemon outlives the command, and the address lets a browser in once.
-		// It holds a single-use code, never the daemon's token.
+		// The daemon outlives the command, and the address is the page's own: it holds no token
+		// and opens the page however often it is followed.
 		const lock = await readLockfile(data);
 		if (lock.kind !== 'lock') throw new Error('no lock');
 		expect(address.port).toBe(String(lock.lock.port));
 		expect(address.href).not.toContain(lock.lock.token);
-		expect(address.searchParams.get('entry')).toMatch(/^[0-9a-f]{32}$/);
-		const entered = await rawRequest(lock.lock.port, {
-			path: `${address.pathname}${address.search}`
-		});
-		expect(entered.status).toBe(303);
-		expect(entered.headers['location']).toBe(address.pathname);
-		const reused = await rawRequest(lock.lock.port, {
-			path: `${address.pathname}${address.search}`
-		});
-		expect(reused.status).toBe(403);
-		expect(reused.body).toContain('This link is out of date');
-		const page = await rawRequest(lock.lock.port, {
-			path: address.pathname,
-			headers: { cookie: entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '' }
-		});
-		expect(page.status).toBe(200);
-		expect(page.body).toContain('Uncommitted changes');
+		const first = await rawRequest(lock.lock.port, { path: address.pathname });
+		const second = await rawRequest(lock.lock.port, { path: address.pathname });
+		for (const page of [first, second]) {
+			expect(page.status).toBe(200);
+			expect(page.body).toContain('Uncommitted changes');
+		}
 
 		// Run again, it finds the same daemon and the same diff.
 		const again = await run(['--no-open', '--data-directory', data], repo.dir, who);
@@ -194,7 +183,7 @@ describe('the diff-delver command', () => {
 			expect(lines).toHaveLength(3);
 			const shown = /^Opened in your browser: (\S+)$/.exec(lines[1] ?? '');
 			if (shown?.[1] === undefined) throw new Error(`Not opened: ${result.stdout}`);
-			// What it prints has no entry code: that is only in what the browser was given.
+			// What it prints is the address the browser was given.
 			const printed = new URL(shown[1]);
 			expect(printed.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
 			expect(printed.pathname).toMatch(/^\/diffs\/r_[0-9a-f]{16}$/);
@@ -203,14 +192,7 @@ describe('the diff-delver command', () => {
 				'If no browser window appeared, run diff-delver again with --no-open, and open the address it prints yourself.'
 			);
 			// The opener is detached, so its file may come a moment after the command ends.
-			await expect
-				.poll(() => readFile(opened, 'utf8').catch(() => ''))
-				.toMatch(/^http:\/\/127\.0\.0\.1:\d+\/diffs\/r_[0-9a-f]{16}\?entry=[0-9a-f]{32}$/);
-			const given = new URL(await readFile(opened, 'utf8'));
-			expect(`${given.origin}${given.pathname}`).toBe(shown[1]);
-			const code = given.searchParams.get('entry') ?? '';
-			expect(code).not.toBe('');
-			expect(result.stdout + result.stderr).not.toContain(code);
+			await expect.poll(() => readFile(opened, 'utf8').catch(() => '')).toBe(shown[1]);
 		}
 	);
 

@@ -5,8 +5,7 @@
 	menu while diff delver is on for the tailnet, drawn once by the layout and
 	opened through its watch (`tailnetWatch().dialogOpen`): a small dialog
 	with the page's address there, written out to type on the other device,
-	and a button that copies it. The address never holds an entry code
-	(`page-on-tailnet.ts`): the tailnet needs none. While it is starting there,
+	and a button that copies it (`page-on-tailnet.ts`). While it is starting there,
 	the dialog says so, and shows the address once the watch reads that it
 	serves; while it is on but cannot serve there, it says so and why instead.
 -->

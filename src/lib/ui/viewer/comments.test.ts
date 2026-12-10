@@ -46,7 +46,7 @@ function place(on: number, file: string, first: number, last = first): CommentPl
 async function opened() {
 	const repo = await useFixture(commented);
 	const daemon = await testDaemon();
-	const client = await browserClient(daemon);
+	const client = browserClient(daemon);
 	const started = value(await client.start({ directory: repo.dir }));
 	if (started.kind !== 'opened') throw new Error(started.kind);
 	const comments = new Comments(started.diff.id, client);
@@ -301,7 +301,7 @@ describe('the comments a page holds', () => {
 			})
 		);
 		await comments.load();
-		const thread = value(await client.loadDiff(id)).threads?.[0]?.id;
+		const thread = value(await client.loadDiff(id)).threads[0]?.id;
 		if (thread === undefined) throw new Error('the finished comment is a thread');
 		const kept = comments.start(place(1, 'src/a.ts', 3));
 		kept.body = 'Kept.';

@@ -237,8 +237,6 @@ this** for the commands and a sentence to paste that names that Delve.
 
 - The MCP server uses the same data folder as the command. Add `--no-open` after
   `mcp` to have the agent give you the page's address instead of opening a browser.
-- A link the agent gives you opens the Delve to read and tick. To write comments,
-  press **Turn on comments in this browser**.
 - To have your questions from the page answered as you ask them, tell the agent to
   listen, for example "listen for my questions in diff delver". With no agent
   listening, a question offers **Copy as prompt** instead.
@@ -268,7 +266,7 @@ offered as the Delve's next version, with your ticks kept.
 
 | | |
 |---|---|
-| `--no-open` | Print the page's address instead of opening a browser. The address works once. |
+| `--no-open` | Print the page's address instead of opening a browser. |
 | `diff-delver stop` | Stop diff delver, which otherwise keeps running in the background so pages stay open. It stops the diff delver of its own instance, whichever copy started it. |
 | `diff-delver serve` | Run it in this terminal until Ctrl+C, instead of in the background. |
 | `diff-delver upgrade` | Move to the newest release (see [Upgrading](#upgrading)). |
@@ -281,13 +279,11 @@ offered as the Delve's next version, with your ticks kept.
 ### Where it keeps things
 
 - **Data**: one folder of its own, `~/.local/share/diff-delver` on Linux.
-- **Address**: `http://127.0.0.1:12321`, reached only from your own machine (and your tailnet, with `--tailscale`), so a
-  page left open still works after diff delver restarts. If another program has that
+- **Address**: `http://127.0.0.1:12321`, reached only from your own machine (and your tailnet, with `--tailscale`),
+  with no code or sign-in, so a link or a page left open still works after diff delver restarts. If another program has that
   port, it takes another and says which.
 - **Running**: on Linux with systemd, it runs as a user service, `diff-delver`, so
   it keeps running when the terminal or agent that started it ends.
-- **Comment access**: to take it away from every browser, run `diff-delver stop`,
-  delete `browser-access.json` in the data folder, and start diff delver again.
 
 ### What works today
 

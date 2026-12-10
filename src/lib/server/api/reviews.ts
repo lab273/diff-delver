@@ -1,7 +1,6 @@
 /**
  * The review routes' half of the API: a finished review as the API gives it,
- * the Delve's history and one past review (DESIGN 6.4), and what the routes
- * say to a browser that may not finish or read reviews.
+ * the Delve's history and one past review (DESIGN 6.4).
  */
 import type {
 	DelveHistoryView,
@@ -27,9 +26,7 @@ import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import type { CommentAnchor } from '#lib/core/review/draft-comment.ts';
 import type { FinishedReview, Handover } from '#lib/core/review/review-export.ts';
 import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
-import type { DaemonContext } from '#lib/server/daemon/context.ts';
 import type { DelveHistory, JustFinished } from '#lib/server/reports/index.ts';
-import { canReview, reviewSessionRequired } from './review-session.ts';
 import { failure } from './present.ts';
 
 function handoverView(handover: Handover | undefined): FinishedReviewView['copied'] {
@@ -155,11 +152,4 @@ export function reviewNumberIn(text: string | undefined): Result<ReviewNumber, R
 		: err(
 				failure(404, 'ReviewNotFound', reviewerMessage('There is no such review of this Delve.'))
 			);
-}
-
-/** The refusal for a browser that was let in by a link, or undefined when it may. */
-export function reviewsRefused(daemon: DaemonContext, request: Request): Response | undefined {
-	return canReview(daemon, request)
-		? undefined
-		: reviewSessionRequired('finish or read reviews', 'comments');
 }

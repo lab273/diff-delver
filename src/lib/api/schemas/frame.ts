@@ -261,13 +261,13 @@ export const DiffPageSchema = z.object({
 	asOf: z
 		.strictObject({ review: parsed(z.number(), parseReviewNumber), submittedAt: timestamp })
 		.nullable(),
-	/** The Delve's latest finished review, so the page offers its history; null before the first, and for a browser that may not read reviews. */
+	/** The Delve's latest finished review, so the page offers its history; null before the first. */
 	latestReview: parsed(z.number(), parseReviewNumber).nullable(),
 	/**
 	 * Where the changes since can start (DESIGN 6.5), newest first: the
-	 * earlier versions and, for a browser that may read reviews, the reviews
-	 * finished on them, each with when. Empty as of a finished review and on a
-	 * version older than the current one, which cannot be compared.
+	 * earlier versions and the reviews finished on them, each with when. Empty
+	 * as of a finished review and on a version older than the current one,
+	 * which cannot be compared.
 	 */
 	sinceChoices: z.array(
 		z.discriminatedUnion('kind', [
@@ -294,11 +294,8 @@ export const DiffPageSchema = z.object({
 	requests: z.array(AgentRequestSchema),
 	/** Whether an agent is listening for this Delve's questions now (DESIGN 7.2). */
 	agentConnected: z.boolean(),
-	/**
-	 * The threads of earlier reviews this version has, in the order they were
-	 * started; null for a browser that may not read the reviews.
-	 */
-	threads: z.array(EarlierThreadSchema).nullable(),
+	/** The threads of earlier reviews this version has, in the order they were started. */
+	threads: z.array(EarlierThreadSchema),
 	/**
 	 * In the changes since a review (DESIGN 6.5): the earlier version they
 	 * start from, and the finished review when they start from one, how the

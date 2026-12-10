@@ -59,7 +59,6 @@
 		onshownewer,
 		comments,
 		canComment,
-		canReview,
 		readOnly = false,
 		imageMode,
 		imageModeSaving = false,
@@ -94,8 +93,6 @@
 		comments: Comments;
 		/** Whether a comment can be started: the Delve is open. */
 		canComment: boolean;
-		/** Whether this browser may write comments. */
-		canReview: boolean;
 		/** Whether its tick is only shown, as on the Delve as of a finished review. */
 		readOnly?: boolean;
 		/** How changed images are compared, on every part of the page. */
@@ -297,7 +294,6 @@
 		{bookmarkLine}
 		{comments}
 		{canComment}
-		{canReview}
 		showNewer={onshownewer}
 		{viewer}
 		{at}
@@ -490,7 +486,7 @@
 				</div>
 			{/if}
 			{#each fileRequests as request (request.id)}
-				<AgentRequest {request} {viewer} {comments} act={canComment && canReview} />
+				<AgentRequest {request} {viewer} {comments} act={canComment} />
 			{/each}
 			{#if comparedHeadToHead}
 				<p class="since-note">{HEAD_TO_HEAD_NOTE}</p>

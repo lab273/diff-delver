@@ -25,8 +25,7 @@
 		showNewer,
 		ongo,
 		drawsAt,
-		reachesAt,
-		control = $bindable()
+		reachesAt
 	}: {
 		comments: Comments;
 		/** The version the page shows. */
@@ -46,9 +45,10 @@
 		drawsAt: (anchor: CommentPlace['anchor']) => boolean;
 		/** Whether going to lines brings them into view, as in a Markdown file drawn rendered, whose source it shows. */
 		reachesAt: (anchor: CommentPlace['anchor']) => boolean;
-		/** The list's heading, which takes the keyboard when what had it is gone. */
-		control?: HTMLElement | undefined;
 	} = $props();
+
+	/** The list's heading, which takes the keyboard when what had it is gone. */
+	let control = $state<HTMLElement>();
 
 	const headingId = $props.id();
 	const saved = $derived(comments.saved);

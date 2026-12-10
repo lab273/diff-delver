@@ -1,19 +1,12 @@
 import { AddDraftCommentSchema, type DraftCommentsView } from '#lib/api/schemas.ts';
 import { resolveEscapedPath } from '#lib/core/path-bytes.ts';
-import {
-	PRIVATE,
-	commentView,
-	draftsRefused,
-	overallReviewView
-} from '#lib/server/api/comments.ts';
+import { PRIVATE, commentView, overallReviewView } from '#lib/server/api/comments.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody, unknownPath } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
 
-/** The reviewer's whole draft, its comments and its overall review, with the daemon's time, for a browser that may read it. */
-export const GET: RequestHandler = ({ locals, params, request }) => {
-	const refused = draftsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
+/** The reviewer's whole draft, its comments and its overall review, with the daemon's time. */
+export const GET: RequestHandler = ({ locals, params }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const comments = locals.daemon.service.draftComments(id.value);
@@ -33,8 +26,6 @@ export const GET: RequestHandler = ({ locals, params, request }) => {
 
 /** Saves a comment, or a flag, on lines of the version the page shows. */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const refused = draftsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const parsed = await readBody(request, AddDraftCommentSchema);

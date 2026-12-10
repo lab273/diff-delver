@@ -79,15 +79,11 @@ export function marksOf(loaded: Pick<LoadedReport, 'reviewed' | 'fresh' | 'unmar
 	return { reviewed: loaded.reviewed, fresh: loaded.fresh, unmarked: loaded.unmarked };
 }
 
-/**
- * A diff's page as the API gives it. The threads of earlier reviews are the
- * reviewer's, so only a browser that may read reviews (`reviews`) gets them.
- */
+/** A diff's page as the API gives it. */
 export function pageView(
 	loaded: LoadedReport,
 	now: Timestamp,
 	view: ViewKind,
-	reviews = true,
 	/** The changes since a review, which the frame then holds alone (DESIGN 6.5). */
 	since?: { readonly start: SinceStart; readonly content: SinceViewContent }
 ): DiffPage {
@@ -133,10 +129,8 @@ export function pageView(
 			loaded.asOf === undefined
 				? null
 				: { review: loaded.asOf.number, submittedAt: loaded.asOf.submittedAt },
-		latestReview: reviews ? (loaded.latestReview ?? null) : null,
-		sinceChoices: reviews
-			? [...loaded.sinceChoices]
-			: loaded.sinceChoices.filter((c) => c.kind === 'version'),
+		latestReview: loaded.latestReview ?? null,
+		sinceChoices: [...loaded.sinceChoices],
 		summary: summaryView(loaded.summary),
 		overview: loaded.overview ?? null,
 		overviewWriting: loaded.read.overview ?? null,
@@ -151,7 +145,7 @@ export function pageView(
 			version: loaded.summary.revision
 		}),
 		agentConnected: loaded.agentListening,
-		threads: reviews ? threadsView(loaded.threads) : null,
+		threads: threadsView(loaded.threads),
 		comparison:
 			since === undefined
 				? null
@@ -163,7 +157,7 @@ export function pageView(
 						movementWords: since.content.since.movementWords,
 						files: since.content.files.map(sinceFileView)
 					},
-		frame: `${framePrefix(view, reviews, since?.start)}${loaded.frame}`,
+		frame: `${framePrefix(view, since?.start)}${loaded.frame}`,
 		sorting: loaded.sorting,
 		assignments: loaded.assignments,
 		source: formatSourceSpec(sourceSpecOf(loaded.report.source)),
@@ -258,12 +252,8 @@ export function markedView(
 	};
 }
 
-/**
- * What a frame's stamp starts with: the view, and whether the browser may
- * read reviews, so a page that is let write its drafts gets the threads it
- * could not read before.
- */
-export function framePrefix(view: ViewKind, reviews: boolean, since?: SinceStart): string {
+/** What a frame's stamp starts with: what the changes are since, if anything, and the view. */
+export function framePrefix(view: ViewKind, since?: SinceStart): string {
 	const compared = since === undefined ? '' : `since-${sinceStartText(since)}:`;
-	return `${compared}${view}:${reviews ? 'review' : 'view'}:`;
+	return `${compared}${view}:`;
 }

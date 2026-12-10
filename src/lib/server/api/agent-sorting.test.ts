@@ -118,7 +118,7 @@ describe('what a Delve’s page gives to copy', () => {
 		const repo = await useFixture(shop);
 		const daemon = await testDaemon();
 		const id = await openChanges(daemon, repo.dir);
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		expect(value(await browser.agentSorting(id)).request).toContain(id);
 		value(await browser.deleteDiff(id));
 		const gone = await browser.agentSorting(id);

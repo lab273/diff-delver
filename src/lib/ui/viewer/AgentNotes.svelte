@@ -26,7 +26,7 @@
 		promoted: number;
 		/** What to say of notes on an earlier version that were not carried to this one, or null. */
 		earlier: string | null;
-		/** Whether dismissed notes can be brought back here: the Delve is open, and this browser may write. */
+		/** Whether dismissed notes can be brought back here: the Delve is open. */
 		act: boolean;
 		/** Brings dismissed notes back; why it was refused, or undefined. */
 		onrestore: () => Promise<Said | undefined>;

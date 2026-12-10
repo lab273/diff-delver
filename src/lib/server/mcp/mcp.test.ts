@@ -6,7 +6,6 @@ import { z } from 'zod';
  * folder and a git setup of the test's own. Every daemon a shim starts is
  * stopped when its test finishes.
  */
-import { NO_EDITS } from '#lib/core/edit-count.tiny.ts';
 import { execFile } from 'node:child_process';
 import { access, cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -50,9 +49,7 @@ import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { connectionOf } from '../daemon/daemon.ts';
 import { readLockfile } from '../daemon/lockfile.ts';
-import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 import { AGENT_SURFACE_FILE } from './agent-surface.ts';
-import { TOOLS } from './tools.ts';
 
 const shop = defineFixture('agent-shop', buildShop);
 
@@ -130,27 +127,21 @@ describe('the agent interface, through the stdio shim', () => {
 	it('stops a wait for the person’s questions when the agent cancels it', async () => {
 		const { repo, data, who, session } = await shopAgent();
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
-		// The person's browser, let in by the command's address, as they would open it.
+		// The person's browser, at the command's address, as they would open it.
 		const printed = await run(
 			['open', 'working-tree', '--no-open', '--data-directory', data],
 			repo.dir,
 			who
 		);
-		const address = /http:\/\/127\.0\.0\.1:(\d+)(\/\S*\?entry=[0-9a-f]+)/.exec(printed);
+		const address = /http:\/\/127\.0\.0\.1:(\d+)\//.exec(printed);
 		const port = Number(address?.[1]);
-		const entered = await rawRequest(port, { path: address?.[2] ?? '' });
-		const cookie = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
 		const frame = async (): Promise<{ agentConnected: boolean; requests: { status: string }[] }> =>
 			z
 				.object({
 					agentConnected: z.boolean(),
 					requests: z.array(z.object({ status: z.string() }))
 				})
-				.parse(
-					JSON.parse(
-						(await rawRequest(port, { path: `/api/diffs/${report}`, headers: { cookie } })).body
-					)
-				);
+				.parse(JSON.parse((await rawRequest(port, { path: `/api/diffs/${report}` })).body));
 
 		const cancel = new AbortController();
 		const waiting = session.client
@@ -172,7 +163,6 @@ describe('the agent interface, through the stdio shim', () => {
 			method: 'POST',
 			path: `/api/diffs/${report}/requests`,
 			headers: {
-				cookie,
 				origin: `http://127.0.0.1:${String(port)}`,
 				'content-type': 'application/json'
 			},
@@ -834,7 +824,7 @@ describe('the agent interface, through the stdio shim', () => {
 			/^Ignored automatically, so the person need not review them: \[a path shortened here, [\d,]+ characters left out: "(\\\\xFF)+…(\\\\xFF)+\/package-lock\.json"; get_manifest lists it whole\] \(Lockfile\), .* and \d+ more\. Leave them/m
 		);
 		expect(created.text).toMatch(
-			/Give the person this address to open it in their browser: http:\S+\?entry=/
+			/Give the person this address to open it in their browser: http:\/\/127\.0\.0\.1:\d+\/diffs\/r_[0-9a-f]+\n/
 		);
 		expect(created.text).toMatch(/\nNext: call get_manifest with "report": "r_[0-9a-f]+"\.$/);
 	});
@@ -957,7 +947,7 @@ describe('the agent interface, through the stdio shim', () => {
 });
 
 describe('/mcp over HTTP', () => {
-	it('opens a new report in the browser once, when the shim asks, and gives an address that works once', async () => {
+	it('opens a new report in the browser once, when the shim asks, and gives its address, which keeps working', async () => {
 		const repo = await useFixture(shop);
 		const opened: string[] = [];
 		const daemon = await testDaemon({
@@ -974,97 +964,37 @@ describe('/mcp over HTTP', () => {
 		});
 		onTestFinished(() => session.close());
 		const created = await session.call('create_report', {});
-		expect(opened).toHaveLength(1);
-		expect(opened[0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/diffs\/r_1\?entry=[0-9a-f]{32}$/);
-		expect(created.text).toMatch(
-			/It is opening in the person's browser now\. If they need it again, give them this address: (http:\S+) \(it opens the report once; call create_report again for a new one\)\./
+		expect(opened).toEqual([`${daemon.origin}/diffs/r_1`]);
+		expect(created.text).toContain(
+			`It is opening in the person's browser now. If they need it again, give them this address: ${daemon.origin}/diffs/r_1\n`
 		);
-		const address = /give them this address: (http:\S+)/.exec(created.text)?.[1] ?? '';
-		// The window's address is the daemon's own: the answer holds another code, never that one.
-		const windowCode = new URL(opened[0] ?? '').searchParams.get('entry') ?? '';
-		expect(new URL(address).searchParams.get('entry')).not.toBe(windowCode);
-		expect(created.text).not.toContain(windowCode);
-		// The address lets a browser in once; after that it says how to get a new one.
-		const first = await rawRequest(daemon.port, {
-			path: new URL(address).pathname + new URL(address).search
-		});
-		expect(first.status).toBe(303);
-		const again = await rawRequest(daemon.port, {
-			path: new URL(address).pathname + new URL(address).search
-		});
-		expect(again.status).toBe(403);
-		expect(again.body).toMatch(/if a coding agent gave you the link, ask it for a new one/);
-		const view = first.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		const report = new URL(address).pathname;
+		// The address opens the page as often as it is followed, with nothing in it but the page.
+		const report = '/diffs/r_1';
+		for (let n = 0; n < 2; n += 1) {
+			const page = await rawRequest(daemon.port, { path: report });
+			expect(page.status).toBe(200);
+			expect(page.headers['set-cookie']).toBeUndefined();
+		}
+		// MCP's token is for MCP alone.
 		const comments = `/api${report}/comments`;
 		expect(
-			(await rawRequest(daemon.port, { path: report, headers: { cookie: view } })).status
-		).toBe(200);
-		for (const [method, path] of [
-			['GET', comments],
-			['POST', comments],
-			['POST', '/api/entry']
-		] as const) {
-			expect(
-				(
-					await rawRequest(daemon.port, {
-						method,
-						path,
-						headers: { cookie: view, origin: daemon.origin }
-					})
-				).status
-			).toBe(403);
-			expect(
-				(
-					await rawRequest(daemon.port, {
-						method,
-						path,
-						headers: { authorization: `Bearer ${daemon.mcpToken}` }
-					})
-				).status
-			).toBe(403);
-		}
-
-		// The command can upgrade this browser on the same Delve.
-		const reviewCode = value(await clientOf(daemon).entryCode()).code;
-		const upgrade = await rawRequest(daemon.port, {
-			path: `${report}?entry=${reviewCode}`,
-			headers: { cookie: view }
-		});
-		expect(upgrade.status).toBe(303);
-		const review = upgrade.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		expect(review).not.toBe(view);
-		expect(
-			(await rawRequest(daemon.port, { path: comments, headers: { cookie: review } })).status
-		).toBe(200);
-
-		// The window diff delver opened itself is the person's own browser, so it may write drafts.
-		const offered = new URL(opened[0] ?? '');
-		const window = await rawRequest(daemon.port, { path: offered.pathname + offered.search });
-		expect(window.status).toBe(303);
-		const windowCookie = window.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-		expect(windowCookie.split('=', 1)[0]).toBe(daemon.reviewCookie);
-		expect(
-			(await rawRequest(daemon.port, { path: comments, headers: { cookie: windowCookie } })).status
-		).toBe(200);
+			(
+				await rawRequest(daemon.port, {
+					path: comments,
+					headers: { authorization: `Bearer ${daemon.mcpToken}` }
+				})
+			).status
+		).toBe(403);
 
 		// The same source again resumes it, and opens nothing more.
 		const resumed = await session.call('create_report', {});
-		expect(resumed.text).toMatch(
-			/Give the person this address to open it in their browser: http:\S+\?entry=/
+		expect(resumed.text).toContain(
+			`It shows your sorting as you go. Give the person this address to open it in their browser: ${daemon.origin}/diffs/r_1\n`
 		);
 		expect(opened).toHaveLength(1);
 
-		// Following an agent's link in a browser that may write drafts leaves that in place.
-		const link = new URL(/in their browser: (http:\S+)/.exec(resumed.text)?.[1] ?? '');
-		const openInReview = await rawRequest(daemon.port, {
-			path: link.pathname + link.search,
-			headers: { cookie: review }
-		});
-		expect(openInReview.status).toBe(303);
-		expect(openInReview.headers['set-cookie']).toBeUndefined();
-
-		const id = value(parseReportId(report.split('/').at(-1) ?? ''));
+		// The browser that follows it writes the person's drafts and deletes the Delve.
+		const id = value(parseReportId('r_1'));
 		const loaded = value(await clientOf(daemon).loadDiff(id));
 		const part = loaded.groups
 			.flatMap((group) => group.parts)
@@ -1074,34 +1004,24 @@ describe('/mcp over HTTP', () => {
 			kind: 'comment',
 			version: loaded.summary.version,
 			anchor: { path: part.path, side: 'new', first: 1, last: 1 },
-			body: 'Draft text only the reviewer can remove.'
+			body: 'Draft text the reviewer wrote.'
 		};
 		const post = await rawRequest(daemon.port, {
 			method: 'POST',
 			path: comments,
-			headers: { cookie: review, origin: daemon.origin, 'content-type': 'application/json' },
+			headers: { origin: daemon.origin, 'content-type': 'application/json' },
 			body: JSON.stringify(draft)
 		});
 		expect(post.status).toBe(201);
-		const remove = (cookie: string) =>
-			rawRequest(daemon.port, {
-				method: 'DELETE',
-				path: `/api${report}`,
-				headers: { cookie, origin: daemon.origin, 'content-type': 'application/json' }
-			});
-		const refused = await remove(view);
-		expect(refused.status).toBe(403);
-		expect(JSON.parse(refused.body)).toMatchObject({ error: { kind: 'BrowserSessionRequired' } });
-		// Each refusal names the button of the page that asked.
-		expect(refused.body).toContain('press “Turn on deleting in this browser”');
-		const unread = await rawRequest(daemon.port, { path: comments, headers: { cookie: view } });
-		expect(unread.body).toContain('press “Turn on comments in this browser”');
-		const stored = await rawRequest(daemon.port, { path: comments, headers: { cookie: review } });
+		const stored = await rawRequest(daemon.port, { path: comments });
 		expect(JSON.parse(stored.body)).toMatchObject({ comments: [JSON.parse(post.body)] });
-		expect((await remove(review)).status).toBe(200);
-		expect(
-			(await rawRequest(daemon.port, { path: comments, headers: { cookie: review } })).status
-		).toBe(404);
+		const removed = await rawRequest(daemon.port, {
+			method: 'DELETE',
+			path: `/api${report}`,
+			headers: { origin: daemon.origin, 'content-type': 'application/json' }
+		});
+		expect(removed.status).toBe(200);
+		expect((await rawRequest(daemon.port, { path: comments })).status).toBe(404);
 	});
 
 	it('opens no window for a session that has had one, and says why', async () => {
@@ -1123,7 +1043,7 @@ describe('/mcp over HTTP', () => {
 		const created = await session.call('create_report', { source: 'working-tree' });
 		expect(opened).toEqual([]);
 		expect(created.text).toMatch(
-			/It was not opened in the person's browser: diff delver opens one window for each session of an agent, and opened one for an earlier report\. Give the person this address to open it in their browser: http:\S+\?entry=/
+			/It was not opened in the person's browser: diff delver opens one window for each session of an agent, and opened one for an earlier report\. It shows your sorting as you go\. Give the person this address to open it in their browser: http:\/\/127\.0\.0\.1:\d+\/diffs\/r_1\n/
 		);
 		// The shim is told when a window opened, so it offers no more.
 		const response = await rawRequest(daemon.port, {
@@ -1147,63 +1067,6 @@ describe('/mcp over HTTP', () => {
 		expect(response.status).toBe(200);
 		expect(opened).toHaveLength(1);
 		expect(response.headers['x-diff-delver-opened']).toBe('yes');
-		// Nothing sent back to the agent's side holds the code the window was opened with.
-		const windowCode = new URL(opened[0] ?? '').searchParams.get('entry') ?? '';
-		expect(windowCode).toMatch(/^[0-9a-f]{32}$/);
-		expect(response.body).not.toContain(windowCode);
-		expect(JSON.stringify(response.headers)).not.toContain(windowCode);
-	});
-
-	it('gives no tool an address that lets a browser write the person’s drafts', async () => {
-		const repo = await useFixture(shop);
-		const opened: string[] = [];
-		const daemon = await testDaemon({
-			openBrowser: (address) => {
-				opened.push(address);
-				return Promise.resolve(true);
-			}
-		});
-		const session = await mcpOverHttp({
-			origin: daemon.origin,
-			token: daemon.mcpToken,
-			directory: repo.dir,
-			openBrowser: true
-		});
-		onTestFinished(() => session.close());
-		const answers = [await session.call('create_report', {})];
-		const report = reportIn(answers[0] ?? { text: '', refused: true });
-		// Every tool, as it answers a call it accepts and one it refuses.
-		const accepted: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-			create_report: {},
-			list_reports: {},
-			get_file: { report, path: 'src/cart.ts' },
-			set_overview: { report, version: 1, overview: 'What the change does.' },
-			wait_for_requests: { report, timeout: 1 }
-		};
-		for (const tool of TOOLS) {
-			answers.push(await session.call(tool.name, accepted[tool.name] ?? { report }));
-			answers.push(await session.call(tool.name, { report: 'r_none', version: 1 }));
-		}
-		expect(opened).toHaveLength(1);
-		const text = answers.map((answer) => answer.text).join('\n');
-		expect(text).not.toContain(new URL(opened[0] ?? '').searchParams.get('entry') ?? 'none');
-		// Every address an answer does hold lets a browser in to read, and no further.
-		const links = [...text.matchAll(/http:\/\/127\.0\.0\.1:\d+(\/\S*\?entry=[0-9a-f]{32})/g)];
-		expect(links.length).toBeGreaterThan(0);
-		for (const link of links) {
-			const entered = await rawRequest(daemon.port, { path: link[1] ?? '' });
-			expect(entered.status).toBe(303);
-			const cookie = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-			expect(cookie.split('=', 1)[0]).toBe(viewCookieName(daemon.port));
-			expect(
-				(
-					await rawRequest(daemon.port, {
-						path: `/api/diffs/${report}/comments`,
-						headers: { cookie }
-					})
-				).status
-			).toBe(403);
-		}
 	});
 
 	it('gives an agent the review the person finished, exactly as copied, and never the draft', async () => {
@@ -1218,8 +1081,8 @@ describe('/mcp over HTTP', () => {
 		onTestFinished(() => session.close());
 		const report = reportIn(await session.call('create_report', {}));
 		const id = value(parseReportId(report));
-		const browser = await browserClient(daemon);
-		const comment = value(
+		const browser = browserClient(daemon);
+		value(
 			await browser.addDraftComment(id, {
 				kind: 'comment',
 				version: value(parseRevisionNumber(1)),
@@ -1237,14 +1100,6 @@ describe('/mcp over HTTP', () => {
 		expect(before.refused).toBe(false);
 		expect(before.text).toMatch(/has not finished a review of this report yet/);
 		expect(before.text).not.toContain('zebra');
-		// The command's token can neither read nor finish the draft.
-		expect(
-			await clientOf(daemon).finishReview(id, {
-				version: value(parseRevisionNumber(1)),
-				comments: [{ id: comment.id, edits: comment.edits }],
-				overall: NO_EDITS
-			})
-		).toMatchObject({ ok: false, error: { status: 403, reason: 'BrowserSessionRequired' } });
 
 		const preview = value(await browser.previewReview(id, value(parseRevisionNumber(1))));
 		const finished = value(
@@ -1275,7 +1130,7 @@ describe('/mcp over HTTP', () => {
 		expect(listed[0]?.read?.times).toBe(2);
 	});
 
-	it('is served only with the token in Authorization, never on the cookie', async () => {
+	it('is served only with its token in Authorization, never to a page', async () => {
 		const { data, session } = await shopAgent();
 		await session.call('list_reports', {});
 		const lock = await readLockfile(data);
@@ -1308,16 +1163,10 @@ describe('/mcp over HTTP', () => {
 		expect((await post({ authorization: `Bearer ${token}` })).status).toBe(403);
 		expect(served.body).toMatch(/"name":"diff-delver"/);
 		const origin = `http://127.0.0.1:${String(port)}`;
-		const entry = value(await clientOf({ origin, token }).entryCode());
-		const entered = await rawRequest(port, { path: `/?entry=${entry.code}` });
-		expect(entered.status).toBe(303);
-		const cookie = await post({
-			cookie: entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '',
-			origin
-		});
-		expect(cookie.status).toBe(403);
-		expect(cookie.body).toMatch(
-			/^\{"error":\{"kind":"Refused","message":"For your safety, diff delver opens only from the link it gives you/
+		const fromPage = await post({ origin });
+		expect(fromPage.status).toBe(403);
+		expect(fromPage.body).toMatch(
+			/^\{"error":\{"kind":"Refused","message":"Only diff delver’s own MCP server, diff-delver mcp, can use this address/
 		);
 		expect((await post({})).status).toBe(403);
 		expect((await post({ authorization: `Bearer ${'0'.repeat(64)}` })).status).toBe(403);

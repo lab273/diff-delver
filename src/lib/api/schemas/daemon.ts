@@ -1,14 +1,12 @@
 /**
- * The daemon itself: which build it is, entry codes, review windows,
- * stopping, the newer release it knows of and serving on the tailnet.
+ * The daemon itself: which build it is, stopping, the newer release it knows of and serving on the tailnet.
  */
 import { z } from 'zod';
 import { parseCodeVersion } from '#lib/core/code-version.tiny.ts';
 import { parseProcessId } from '#lib/core/process-id.tiny.ts';
-import { parseEntryCode } from '#lib/core/entry-code.tiny.ts';
 import { parseReleaseVersion } from '#lib/core/release-version.tiny.ts';
 import { parseTailnetAddress } from '#lib/core/daemon/tailnet-address.tiny.ts';
-import { parsed, reportId, message } from './fields.ts';
+import { parsed, message } from './fields.ts';
 
 /**
  * GET /api/daemon: which build the daemon runs, and which process it is, so the command can tell it is the one its lockfile names.
@@ -17,7 +15,7 @@ import { parsed, reportId, message } from './fields.ts';
  * is newer and use it, and to stop it (`launcher.ts`), so it never changes
  * between releases: only fields may be added. The same holds for stopping
  * (POST /api/daemon/stop), whose answer the command does not read. What else
- * the command asks a newer daemon (start, open, an entry code) may change: an
+ * the command asks a newer daemon (start, open) may change: an
  * answer it cannot read is then said as this copy being too old.
  */
 export const DaemonInfoSchema = z.object({
@@ -25,27 +23,6 @@ export const DaemonInfoSchema = z.object({
 	pid: parsed(z.number(), parseProcessId)
 });
 export type DaemonInfo = z.output<typeof DaemonInfoSchema>;
-
-/** POST /api/entry: a single-use code for the address the command opens. */
-export const EntryCodeSchema = z.object({ code: parsed(z.string(), parseEntryCode) });
-export type EntryCodeResponse = z.output<typeof EntryCodeSchema>;
-
-/**
- * POST /api/review-window: asks diff delver to open a Delve, or the list of
- * Delves, in the person's own browser, in a window that may write their drafts.
- */
-export const ReviewWindowRequestSchema = z.strictObject({ diff: reportId.nullable() });
-export type ReviewWindowRequest = z.output<typeof ReviewWindowRequestSchema>;
-
-/**
- * What became of asking: a browser was asked to open it, there is none to ask,
- * or one was asked for too short a while ago. Never the address: that goes to
- * the browser alone.
- */
-export const ReviewWindowSchema = z.strictObject({
-	outcome: z.enum(['opened', 'no-browser', 'too-soon'])
-});
-export type ReviewWindow = z.output<typeof ReviewWindowSchema>;
 
 /**
  * POST /api/daemon/stop: why, for the daemon's log. A command older than this

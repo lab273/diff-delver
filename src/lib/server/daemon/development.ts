@@ -10,7 +10,6 @@ import { agentActivity } from '#lib/core/daemon/agent-activity.ts';
 import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import { ReportService, describeReportError, randomIds, systemClock } from '../reports/index.ts';
 import { machineDataDirectory } from '../store/index.ts';
-import { randomEntryCode } from '../system.ts';
 import { buildIdentity, codeVersion } from '../version.ts';
 import type { DaemonContext } from './context.ts';
 import { daemonLog } from './daemon-log.ts';
@@ -29,7 +28,6 @@ async function make(): Promise<DaemonContext> {
 	return {
 		reach: 'machine',
 		service: service.value,
-		isReviewBrowser: () => true,
 		isCommand: () => true,
 		clock: systemClock,
 		log: daemonLog(systemClock),
@@ -43,9 +41,6 @@ async function make(): Promise<DaemonContext> {
 			machine: { defaultDataDirectory: machine.ok ? machine.value : undefined }
 		}),
 		agents: agentActivity(systemClock),
-		// `pnpm dev` has no gate, so the code lets nothing in that was not let in already.
-		entryCode: randomEntryCode,
-		openForReview: () => Promise.resolve('no-browser'),
 		// `pnpm dev` runs no release, and never asks for one.
 		releases: { newer: () => undefined },
 		// `pnpm dev` is never served on the tailnet.

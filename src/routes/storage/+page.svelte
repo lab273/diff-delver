@@ -12,7 +12,6 @@
 	import DeleteDelve from '#lib/ui/DeleteDelve.svelte';
 	import type { DeleteTarget } from '#lib/ui/delete-target.ts';
 	import Notice from '#lib/ui/Notice.svelte';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -64,23 +63,21 @@
 							<span class="muted" title={diff.disk?.inFull}>
 								{diff.disk?.text ?? 'Not measured yet'}
 							</span>
-							{#if data.canReview}
-								<button
-									type="button"
-									class="small quiet delete-link"
-									aria-label="Delete {diff.title} in {store.repository}"
-									onclick={() => {
-										problem = '';
-										deleting = {
-											id: diff.id,
-											name: `${diff.title} in ${store.repository}`,
-											disk: diff.disk
-										};
-									}}
-								>
-									Delete
-								</button>
-							{/if}
+							<button
+								type="button"
+								class="small quiet delete-link"
+								aria-label="Delete {diff.title} in {store.repository}"
+								onclick={() => {
+									problem = '';
+									deleting = {
+										id: diff.id,
+										name: `${diff.title} in ${store.repository}`,
+										disk: diff.disk
+									};
+								}}
+							>
+								Delete
+							</button>
 						</li>
 					{/each}
 				</ul>
@@ -95,9 +92,6 @@
 		</h2>
 		<p class="muted">Kept in one database, beside the stores.</p>
 	</section>
-	{#if !data.canReview}
-		<ReviewAccess diff={null} what="deleting" />
-	{/if}
 {/if}
 
 <DeleteDelve

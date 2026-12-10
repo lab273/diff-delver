@@ -365,7 +365,6 @@ Usage:
 
 Options:
   --no-open                   Print the address instead of opening a browser.
-                              The address works once.
   --tailscale                 Serve diff delver on your Tailscale network, your
                               tailnet, too, from now on, so your other devices
                               can open it. With diff-delver alone or a command

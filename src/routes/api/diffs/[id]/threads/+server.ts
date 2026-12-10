@@ -1,5 +1,5 @@
 import { ThreadActionSchema, type ThreadsChangedView } from '#lib/api/schemas.ts';
-import { PRIVATE, commentView, draftsRefused } from '#lib/server/api/comments.ts';
+import { PRIVATE, commentView } from '#lib/server/api/comments.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
@@ -8,11 +8,9 @@ import type { RequestHandler } from './$types';
  * The reviewer acts on a thread of an earlier review (DESIGN 6.3) from a page
  * that shows the Delve's current version: replies to it, resolves it, opens
  * it again, or takes back what the draft did to it. Each is part of the
- * draft, so it needs a browser that may write it.
+ * draft.
  */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const refused = draftsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const parsed = await readBody(request, ThreadActionSchema);

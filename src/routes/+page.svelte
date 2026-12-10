@@ -15,7 +15,6 @@
 	import type { DeleteTarget } from '#lib/ui/delete-target.ts';
 	import DelveEntry from '#lib/ui/DelveEntry.svelte';
 	import Notice from '#lib/ui/Notice.svelte';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
 	import { CHECK_RELEASES_OFFER, NEWER_RELEASE_WORDS, YOUR_DELVES_LINK } from '#lib/ui/page-ids.ts';
 	import { handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
@@ -97,7 +96,7 @@
 						<p class="details muted">{diff.problem}</p>
 					{/if}
 				</div>
-				{#if data.canReview && diff.id !== null}
+				{#if diff.id !== null}
 					{@const id = diff.id}
 					<button
 						type="button"
@@ -114,9 +113,6 @@
 			</li>
 		{/each}
 	</ul>
-	{#if !data.canReview}
-		<ReviewAccess diff={null} what="deleting" />
-	{/if}
 	<p class="storage">
 		<a href={resolve('/storage')}>What your Delves take on disk</a>
 	</p>

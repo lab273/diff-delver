@@ -3,7 +3,6 @@ import { contentTypeOf } from '#lib/core/image/image-format.ts';
 import { resolveEscapedPath } from '#lib/core/path-bytes.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readQuery, unknownPath } from '#lib/server/api/request.ts';
-import { reviewsRefused } from '#lib/server/api/reviews.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -15,23 +14,19 @@ import type { RequestHandler } from './$types';
  * drawn by `<img>`, and draws the images and fonts it holds within itself.
  * The version's files never change, so the browser may keep it a while.
  * With `compare`, in the changes since a review or a version (DESIGN 6.5),
- * the old side is the file's earlier picture; since a finished review, only
- * for a browser that may read reviews, and never kept. With `apart` too, the
+ * the old side is the file's earlier picture; since a finished review, never
+ * kept. With `apart` too, the
  * path is a file's in the changes since, as one they show apart, and both
  * sides are its pictures in them. With `tree`, the path is one of that side's
  * tree, for a picture a Markdown file shows (DESIGN 8.4), changed or not.
  */
-export const GET: RequestHandler = async ({ locals, params, request, url }) => {
+export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const query = readQuery(url, ImageQuerySchema);
 	if (!query.ok) return query.error;
 	const { version, side, path, compare, apart, tree } = query.value;
 	const reviewed = compare?.kind === 'review';
-	if (reviewed) {
-		const refused = reviewsRefused(locals.daemon, request);
-		if (refused !== undefined) return refused;
-	}
 	const repoPath = resolveEscapedPath(path);
 	if (repoPath === undefined) return unknownPath();
 	const image =

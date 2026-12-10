@@ -18,24 +18,15 @@ describe('the page on the tailnet', () => {
 		);
 	});
 
-	it('never carries an entry code, nor what follows #', () => {
-		expect(
-			pageOnTailnet(
-				address(),
-				new URL('http://127.0.0.1:12321/diffs/r_1?entry=0123456789abcdef&review=2#top')
-			)
-		).toBe('https://laptop.example-tailnet.ts.net:12321/diffs/r_1?review=2');
-		expect(
-			pageOnTailnet(address(), new URL('http://127.0.0.1:12321/storage?entry=0123456789abcdef'))
-		).toBe('https://laptop.example-tailnet.ts.net:12321/storage');
+	it('never carries what follows #', () => {
+		expect(pageOnTailnet(address(), new URL('http://127.0.0.1:12321/diffs/r_1?review=2#top'))).toBe(
+			'https://laptop.example-tailnet.ts.net:12321/diffs/r_1?review=2'
+		);
 	});
 
-	it('keeps a page’s other parameters, written again as URLSearchParams writes them', () => {
+	it('keeps a page’s other parameters as its address writes them', () => {
 		expect(
 			pageOnTailnet(address(), new URL('http://127.0.0.1:12321/choose?directory=%2Fsrc%2Fshop'))
-		).toBe('https://laptop.example-tailnet.ts.net:12321/choose?directory=%2Fsrc%2Fshop');
-		expect(
-			pageOnTailnet(address(), new URL('http://127.0.0.1:12321/choose?directory=/src/shop'))
 		).toBe('https://laptop.example-tailnet.ts.net:12321/choose?directory=%2Fsrc%2Fshop');
 	});
 });

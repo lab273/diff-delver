@@ -6,8 +6,7 @@ import type { RequestHandler } from './$types';
 
 /**
  * How to have a coding agent sort this Delve: asked for when the person opens
- * the instructions on its page, never with the page. Reading it needs no more
- * than reading the Delve does, so a browser let in by an agent's link may.
+ * the instructions on its page, never with the page.
  */
 export const GET: RequestHandler = async ({ locals, params }) => {
 	const id = diffId(params.id);

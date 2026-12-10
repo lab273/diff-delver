@@ -7,7 +7,7 @@
  *
  * They are kept in this tab's memory and nowhere else: what is typed and not
  * saved is the reviewer's private text, so it is in no storage another page,
- * another tab or anything let in by a link could read. Loading the document
+ * or another tab could read. Loading the document
  * again, or closing the tab, is the one thing that would lose it, and then the
  * browser asks first.
  */

@@ -10,12 +10,7 @@ import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
-import {
-	browserCookie,
-	clientOf,
-	rawRequest,
-	testDaemon
-} from '../../../../tests/support/daemons.ts';
+import { clientOf, rawRequest, testDaemon } from '../../../../tests/support/daemons.ts';
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
@@ -150,12 +145,12 @@ describe('a Markdown file to draw rendered', () => {
 		).toBe('FileNotInDiff');
 	});
 
-	it('is read only by a browser let in', async () => {
+	it('is read by any browser that reaches the daemon, with no cookie', async () => {
 		const { daemon, id } = await opened();
-		const stranger = await rawRequest(daemon.port, {
+		const browser = await rawRequest(daemon.port, {
 			path: `/api/diffs/${id}/markdown?version=1&path=README.md`
 		});
-		expect(stranger.status).toBe(403);
+		expect(browser.status).toBe(200);
 	});
 });
 
@@ -199,23 +194,20 @@ describe('the colours of a Markdown file’s fenced code', () => {
 		).toBe('FileNotInDiff');
 	});
 
-	it('is read only by a browser let in', async () => {
+	it('is read by any browser that reaches the daemon, with no cookie', async () => {
 		const { daemon, id } = await opened();
-		const stranger = await rawRequest(daemon.port, {
+		const browser = await rawRequest(daemon.port, {
 			path: `/api/diffs/${id}/markdown/colours?version=1&path=CODE.md`
 		});
-		expect(stranger.status).toBe(403);
+		expect(browser.status).toBe(200);
 	});
 });
 
 describe('a picture of the tree', () => {
 	it('is served by its path in a side, changed or not, as the diff’s images are', async () => {
 		const { daemon, id } = await opened();
-		const cookie = await browserCookie(daemon);
 		const read = (query: string) =>
-			fetch(`${daemon.origin}/api/diffs/${id}/image?version=1&tree=1&${query}`, {
-				headers: { cookie }
-			});
+			fetch(`${daemon.origin}/api/diffs/${id}/image?version=1&tree=1&${query}`);
 		for (const side of ['old', 'new']) {
 			const logo = await read(`side=${side}&path=images/logo.png`);
 			expect(logo.status).toBe(200);

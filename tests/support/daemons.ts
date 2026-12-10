@@ -33,7 +33,6 @@ import type { TailscaleOptions } from '#lib/server/tailscale/tailnet-control.ts'
 import { tempDirectory } from './fixture-repos.ts';
 import { reviewer, type Reviewer } from './reviewer-git.ts';
 import { mcpOverHttp, reportIn } from './mcp-client.ts';
-import { viewCookieName } from '#lib/core/daemon/request-gate.ts';
 
 let app: Promise<AppHandler> | undefined;
 
@@ -131,46 +130,31 @@ export function clientOf(daemon: Pick<RunningDaemon, 'origin' | 'token'>): ApiCl
 	return new ApiClient({ fetch, base: daemon.origin, token: daemon.token });
 }
 
-/** Redeem a single-use entry code and keep the cookie the real browser would send. */
-export async function browserCookie(daemon: RunningDaemon): Promise<string> {
-	const response = await rawRequest(daemon.port, { path: `/?entry=${daemon.entryCode()}` });
-	const header = response.headers['set-cookie']?.[0];
-	const cookie = header?.split(';', 1)[0];
-	if (response.status !== 303 || cookie === undefined)
-		throw new Error('The browser was not let in');
-	return cookie;
-}
-
-export async function browserClient(daemon: RunningDaemon): Promise<ApiClient> {
-	const cookie = await browserCookie(daemon);
+/**
+ * The typed client as a page of the daemon uses it: no token and no cookie,
+ * and every change sent from the daemon's own page, as a browser sends it.
+ */
+export function browserClient(daemon: Pick<RunningDaemon, 'origin'>): ApiClient {
 	return new ApiClient({
 		base: daemon.origin,
 		fetch: (input, init) => {
 			const headers = new Headers(init?.headers);
-			headers.set('cookie', cookie);
 			if (init?.method !== 'GET') headers.set('origin', daemon.origin);
 			return fetch(input, { ...init, headers });
 		}
 	});
 }
 
-/**
- * An agent's new report in a repository, and the cookie of a browser that
- * followed the link the agent was given, which may read and tick only.
- */
+/** An agent's new report in a repository, and the address the agent was given for it. */
 export async function followAgentLink(
 	daemon: RunningDaemon,
 	directory: string
-): Promise<{ readonly report: string; readonly view: string }> {
+): Promise<{ readonly report: string; readonly link: URL }> {
 	const session = await mcpOverHttp({ origin: daemon.origin, token: daemon.mcpToken, directory });
 	onTestFinished(() => session.close());
 	const created = await session.call('create_report', {});
 	const link = new URL(/in their browser: (http:\S+)/.exec(created.text)?.[1] ?? '');
-	const entered = await rawRequest(daemon.port, { path: link.pathname + link.search });
-	const view = entered.headers['set-cookie']?.[0]?.split(';', 1)[0] ?? '';
-	if (view.split('=', 1)[0] !== viewCookieName(daemon.port))
-		throw new Error(`The agent's link gave no view cookie: ${String(entered.status)}`);
-	return { report: reportIn(created), view };
+	return { report: reportIn(created), link };
 }
 
 export interface RawResponse {

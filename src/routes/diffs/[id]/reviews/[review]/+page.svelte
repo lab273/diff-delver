@@ -17,7 +17,6 @@
 	import { threadStatusWords } from '#lib/core/review/threads.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import PathText from '#lib/ui/PathText.svelte';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
 	import CommentWords from '#lib/ui/viewer/CommentWords.svelte';
@@ -51,11 +50,7 @@
 
 {#if !data.review.ok}
 	<h1 tabindex="-1">Review {data.number}</h1>
-	{#if !data.canReview}
-		<ReviewAccess diff={data.id} what="comments" />
-	{:else}
-		<p>{describeApiError(data.review.error)}</p>
-	{/if}
+	<p>{describeApiError(data.review.error)}</p>
 	<p><a href={resolve('/diffs/[id]/history', { id: data.id })}>History of this Delve</a></p>
 {:else}
 	{@const past = data.review.value}

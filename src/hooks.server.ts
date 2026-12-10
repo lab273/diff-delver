@@ -2,7 +2,7 @@
  * Finds the daemon serving each request (`#lib/server/daemon/context.ts`) and
  * hands it to the routes as `locals.daemon`. The listener the request came in
  * on has already let it in before the app sees it: on the machine's, by its
- * host, origin and token or cookie (`#lib/server/daemon/http-server.ts`); on
+ * host, origin and, for MCP, its token (`#lib/server/daemon/http-server.ts`); on
  * the tailnet's, by its host, where it came from, its origin and the account
  * that made its connection (`#lib/server/daemon/tailnet-listener.ts`). On the
  * tailnet's, the routes that belong to the machine are refused here too, by

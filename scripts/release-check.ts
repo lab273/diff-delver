@@ -257,18 +257,10 @@ async function serveTarball(bytes: Buffer): Promise<TarballServer> {
 	};
 }
 
-/** Asks the address the command printed for its page, as a browser would: the entry code, then the page with its cookie. */
+/** Asks the address the command printed for its page, as a browser would. */
 async function pageAnswers(address: string): Promise<Result<undefined, string>> {
 	try {
-		const entry = await fetch(address, { redirect: 'manual' });
-		const cookie = entry.headers.get('set-cookie');
-		const location = entry.headers.get('location');
-		if (entry.status !== 303 || cookie === null || location === null) {
-			return err(`the address answered ${String(entry.status)}, not a redirect with a cookie`);
-		}
-		const page = await fetch(new URL(location, address), {
-			headers: { cookie: cookie.split(';')[0] ?? cookie }
-		});
+		const page = await fetch(address, { redirect: 'manual' });
 		const html = await page.text();
 		if (page.status !== 200 || !html.includes('<title>')) {
 			return err(`the page answered ${String(page.status)}`);

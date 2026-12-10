@@ -4,7 +4,7 @@
 	the sanitiser as all agent text is. It is drawn quieter than the reviewer's
 	own comments and flags, since it comes after their reading.
 
-	While the Delve is open, a browser that may write the draft can dismiss it
+	While the Delve is open, the reviewer can dismiss it
 	with one press (the dock brings dismissed notes back), or
 	promote it into the review: a comment of the reviewer's own on the same
 	lines, quoting the agent's words, which they can then edit. On a closed
@@ -27,7 +27,7 @@
 		note: AgentNoteView;
 		/** Says what a note is, as on the first one that waits. */
 		explain?: boolean;
-		/** Whether it can be dismissed or promoted here: the Delve is open, and this browser may write the draft. */
+		/** Whether it can be dismissed or promoted here: the Delve is open. */
 		act: boolean;
 		/** Dismisses it; why it was refused, or undefined. */
 		ondismiss: () => Promise<Said | undefined>;

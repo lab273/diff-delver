@@ -9,7 +9,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { snapshot } from '$app/navigation';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { page as shownPage } from '$app/state';
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
@@ -42,7 +41,7 @@
 	import { nextShown } from '#lib/core/viewer/reading-order.ts';
 	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover } from '#lib/ui/viewer/page-mover.ts';
-	import { focusHandedOn, focusLost, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
+	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
 	import { describeTestsShown, Regroup } from '#lib/ui/viewer/regroup.svelte.ts';
 	import { Ticking } from '#lib/ui/viewer/ticking.svelte.ts';
@@ -239,7 +238,6 @@
 	const changesSince: ChangesSince = new ChangesSince(
 		{
 			viewer: (): Viewer | undefined => viewer,
-			canReview: () => data.canReview,
 			newsPutAway: () => newsPutAway,
 			remember,
 			client: () => pageClient()
@@ -284,8 +282,8 @@
 	});
 	/**
 	 * What the page loaded of the Delve. Kept apart from `data`, which is made
-	 * anew whenever anything in it is asked for again, such as whether this
-	 * browser may write comments: the viewer is made again only for a Delve
+	 * anew whenever anything in it is asked for again, such as whether a newer
+	 * release is out: the viewer is made again only for a Delve
 	 * loaded again, so nothing open or typed is redrawn for less.
 	 */
 	const loadedDelve = $derived(data.loaded);
@@ -979,8 +977,7 @@
 			document.getElementById('finish-and-copy') ?? document.getElementById('finish-review');
 		if (target === null) {
 			// Nothing is drafted yet: the overall review is what there is to write, where it may be.
-			if (viewer !== undefined && data.canReview)
-				commentsFor(viewer.id).overallWriting.focusAsked += 1;
+			if (viewer !== undefined) commentsFor(viewer.id).overallWriting.focusAsked += 1;
 			else document.querySelector<HTMLElement>('[data-overall-review] [aria-expanded]')?.focus();
 			return;
 		}
@@ -1034,25 +1031,6 @@
 		}
 	}
 
-	let draftsControl = $state<HTMLElement>();
-
-	// A browser let in by a link is let write comments while the page is open
-	// (`ReviewAccess.svelte`): say so, and keep focus on the page, since the
-	// notice that had it has gone.
-	let couldReview = untrack(() => data.canReview);
-	let reviewTurnedOn = $state(false);
-	$effect(() => {
-		const can = data.canReview;
-		if (can && !couldReview) {
-			reviewTurnedOn = true;
-			void tick().then(() => {
-				if (!focusLost()) return;
-				const toggle = document.querySelector<HTMLElement>('[data-overall-review] [aria-expanded]');
-				(draftsControl ?? toggle)?.focus();
-			});
-		}
-		couldReview = can;
-	});
 	/**
 	 * A Delve's comments, kept by the tab and not by this page or a viewer
 	 * (`kept-comments.ts`): what is being written outlives an update, a regroup,
@@ -1072,10 +1050,10 @@
 		return noneKept;
 	}
 
-	// The saved draft is read once this browser may read it, and again whenever
+	// The saved draft is read once the Delve is loaded, and again whenever
 	// the person comes back to the page, since another tab may have written.
 	$effect(() => {
-		if (!data.canReview || !data.loaded.ok) return;
+		if (!data.loaded.ok) return;
 		const comments = commentsFor(data.id);
 		const read = (): void => {
 			if (document.visibilityState === 'visible') void comments.load();
@@ -1172,8 +1150,7 @@
 	{@const updated = page.update}
 	{@const overall = viewer.overall}
 	{@const allDone = overall.units > 0 && overall.reviewed === overall.units}
-	{@const finishOffered =
-		writable && (!data.canReview || comments.finishable || viewer.latestReview === null)}
+	{@const finishOffered = writable && (comments.finishable || viewer.latestReview === null)}
 	{@const next =
 		overall.reviewed === overall.units
 			? finishOffered
@@ -1202,7 +1179,6 @@
 				? { files: changes.check.files, pullRequest: pull }
 				: undefined,
 		nothingLeft: changes.check.kind === 'nothing-left',
-		commentsOff: pastView === null && !data.canReview,
 		checkFailed: changes.check.kind === 'failed',
 		leftOut: page.leftOut.length
 	})}
@@ -1265,7 +1241,7 @@
 			<MoreMenu
 				id={summary.id}
 				bookmark={places.bookmark}
-				history={data.canReview && (summary.version > 1 || viewer.latestReview !== null)}
+				history={summary.version > 1 || viewer.latestReview !== null}
 				{build}
 				onopenfile={files.openOpener}
 				onbookmark={places.markReadingPlace}
@@ -1400,16 +1376,9 @@
 					onresult={files.openSearchResult}
 				/>
 			{/if}
-			{#if reviewTurnedOn}
-				<p class="visually-hidden" role="status">Comments are on in this browser now.</p>
-			{/if}
 			{#if changesSince.problem !== undefined}
-				{@const before = previousRevisionNumber(viewer.version)}
 				<div class="since-problem card" role="status">
 					<p>{changesSince.problem.text}</p>
-					{#if changesSince.problem.offer === 'review-access'}
-						<ReviewAccess diff={viewer.id} what="comments" plain />
-					{/if}
 					<div class="actions">
 						{#if changesSince.problem.offer === 'current-version'}
 							<a
@@ -1419,16 +1388,6 @@
 							>
 								Show the current version
 							</a>
-						{:else if changesSince.problem.offer === 'review-access' && before !== null}
-							<button
-								type="button"
-								class="small"
-								onclick={() => {
-									changesSince.set({ kind: 'version', version: before });
-								}}
-							>
-								Show the changes since version {before}
-							</button>
 						{/if}
 						<button
 							type="button"
@@ -1446,7 +1405,7 @@
 				<SinceHead
 					since={viewer.since}
 					comparison={viewer.comparison}
-					threads={data.canReview ? viewer.threads : []}
+					threads={viewer.threads}
 					latestReview={viewer.latestReview}
 					choices={viewer.sinceChoices}
 					now={page.now}
@@ -1514,7 +1473,6 @@
 									refusal={staleGroup?.id === group.id ? stale?.message : undefined}
 									readOnly={pastView !== null}
 									{writable}
-									canReview={data.canReview}
 									started={agentStarted}
 									bind:helpOpen={agentHelpOpen}
 									ontick={ticking.tickGroup}
@@ -1539,7 +1497,6 @@
 										{previousVersion}
 										canComment={writable}
 										readOnly={pastView !== null}
-										canReview={data.canReview}
 										{comments}
 										sortingProblem={staleAt === state.index ? stale?.message : undefined}
 										ontick={ticking.tickPart}
@@ -1590,7 +1547,6 @@
 				{viewer}
 				{comments}
 				pullRequest={pullRequestOf(page.source)}
-				canReview={data.canReview}
 				{writable}
 				asOf={pastView?.review}
 				expanded={prefs.settings.overallReviewOpen}
@@ -1604,7 +1560,6 @@
 				onlines={toLines.goToListedLines}
 				onfinished={() => void regroup.refreshReview(true)}
 				showNewer={changes.showNewer}
-				bind:control={draftsControl}
 				bind:height={room.overallHeight}
 				bind:bodyHeight={room.overallBodyHeight}
 			/>

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
-// Journeys drive the keyboard. The pointer, and a browser let in by a link, are exercised here.
+// Journeys drive the keyboard. The pointer, and a browser that follows an agent's link, are exercised here.
 test('pressing a line number opens the menu under it, Comment or Flag, and dragging takes a range on that side', async ({
 	page
 }) => {
@@ -270,9 +270,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 	}
 });
 
-test('a browser let in by a link is told under the line how to turn comments on, and the box opens once it may', async ({
-	page
-}) => {
+test('a browser that follows an agent’s link comments from a line at once', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {
 		const repo = await world.repository('reading');
@@ -280,74 +278,12 @@ test('a browser let in by a link is told under the line how to turn comments on,
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });
 		await file.getByRole('button', { name: 'Show all 8 unchanged lines above' }).click();
-		const line = file.getByRole('button', {
-			name: 'Comment on, flag or ask about line 2, after',
-			exact: true
-		});
-		await line.click();
-		const off = file.getByRole('region', { name: 'Comments are off in this browser' });
-		await expect(off).toBeVisible();
-		await expect(page.getByRole('form', { name: /^New comment/ })).toHaveCount(0);
-		await expect(line).toHaveAttribute('aria-pressed', 'true');
-
-		// Put away, it leaves the line as it was.
-		await file.getByRole('button', { name: 'Not now', exact: true }).click();
-		await expect(off).toHaveCount(0);
-		await expect(line).toBeFocused();
-		await expect(line).not.toHaveAttribute('aria-pressed', 'true');
-
-		// Asked again and turned on: the comment that was asked for is started.
-		await line.click();
-		await off.getByRole('button', { name: 'Turn on comments in this browser' }).click();
-		await expect(off.getByText('A new tab has opened with comments turned on.')).toBeVisible();
-		const opened = world.openedWindow();
-		if (opened === undefined) throw new Error('diff delver opened no window');
-		// Pressed again at once, by the notice in the bar: no second window, and it says why.
-		const top = page.getByRole('region', { name: 'Comments are off in this browser' }).first();
-		await page.getByRole('button', { name: 'Turn on', exact: true }).click();
-		await expect(top.getByText('A window was opened a moment ago.')).toBeVisible();
-		expect(world.openedWindow()).toBeUndefined();
-		const tab = await page.context().newPage();
-		try {
-			await tab.goto(opened);
-			await expect(tab.getByRole('button', { name: 'Your review', exact: true })).toBeVisible();
-			await expect(tab.getByRole('button', { name: 'Comments are off', exact: true })).toHaveCount(
-				0
-			);
-		} finally {
-			await tab.close();
-		}
-		await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
+		await file
+			.getByRole('button', { name: 'Comment on, flag or ask about line 2, after', exact: true })
+			.click();
+		await file.getByRole('button', { name: 'Comment on After, line 2', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 2', exact: true });
 		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
-		await expect(off).toHaveCount(0);
-	} finally {
-		await world.close();
-	}
-});
-
-test('a tab whose window opened in another browser says so when it is come back to', async ({
-	page
-}) => {
-	const world = await makeJourneyWorld();
-	try {
-		const repo = await world.repository('reading');
-		await page.goto(await world.agentLink(repo));
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		const off = page.getByRole('region', { name: 'Comments are off in this browser' });
-		await page.getByRole('button', { name: 'Comments are off', exact: true }).click();
-		await expect(off).toContainText(
-			'This page was opened from a link, so you can read and tick here, but not comment yet. Press the button and diff delver opens this Delve in a window where you can.'
-		);
-		await off.getByRole('button', { name: 'Turn on comments in this browser' }).click();
-		await expect(off.getByText('A new tab has opened with comments turned on.')).toBeVisible();
-		// The window opened somewhere this browser never sees: coming back, comments are still off.
-		expect(world.openedWindow()).toBeDefined();
-		await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
-		await expect(off.getByText('Still off in this tab?')).toBeVisible();
-		await expect(off).toContainText('The new tab opens in your system’s default browser.');
-		await expect(off.locator('code')).toHaveText(/ --no-open$/);
-		await expect(off.getByRole('button', { name: 'Copy the command' })).toBeVisible();
 	} finally {
 		await world.close();
 	}

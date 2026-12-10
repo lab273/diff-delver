@@ -14,7 +14,6 @@ import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-num
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import {
 	browserClient,
-	browserCookie,
 	clientOf,
 	rawRequest,
 	testDaemon
@@ -51,7 +50,7 @@ describe('the changes since routes', () => {
 		);
 		value(await client.updateDiff(id));
 
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const since = value(await browser.changesSince(id, revision(2), from(1)));
 		expect(since).toEqual({
 			version: 2,
@@ -134,44 +133,6 @@ describe('the changes since routes', () => {
 		const sinceReview: SinceStart = { kind: 'review', review: value(parseReviewNumber(1)) };
 		const noReview = await browser.changesSince(id, revision(2), sinceReview);
 		expect(noReview).toMatchObject({ ok: false, error: { status: 404, reason: 'ReviewNotFound' } });
-		// A finished review is the reviewer's own: nothing but a browser that may
-		// read reviews learns whether there is one, as with the Delve's history.
-		// The view of them too, with what the person can do instead.
-		const view = await client.loadDiff(id, 'sections', revision(2), undefined, sinceReview);
-		expect(view).toMatchObject({
-			ok: false,
-			error: { status: 403, reason: 'BrowserSessionRequired' }
-		});
-		if (!view.ok) {
-			expect(describeApiError(view.error)).toBe(
-				'This browser was let in by a link, which is not enough to see the changes since a finished review: they are yours, as your reviews are. Press “Turn on comments in this browser” to see them here, or look at the changes since the version before.'
-			);
-		}
-		for (const refused of [
-			await client.changesSince(id, revision(2), sinceReview),
-			await client.readSinceFile(id, revision(2), sinceReview, path('src/a.ts')),
-			await client.readColours(id, {
-				version: revision(2),
-				path: path('src/a.ts'),
-				old: [],
-				new: [],
-				compare: sinceReview
-			}),
-			await client.searchDiff(id, {
-				version: revision(2),
-				assignments: value(await client.loadDiff(id, 'sections', revision(2))).assignments,
-				view: 'sections',
-				text: value(parseSearchText('edit')),
-				matchCase: false,
-				changedOnly: false,
-				compare: sinceReview
-			})
-		]) {
-			expect(refused).toMatchObject({
-				ok: false,
-				error: { status: 403, reason: 'BrowserSessionRequired' }
-			});
-		}
 
 		// Updated since: version 2's search is refused, though its index was kept.
 		await repo.write(
@@ -206,7 +167,7 @@ describe('the changes since routes', () => {
 		);
 		value(await client.updateDiff(id));
 
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const whole = value(await browser.loadDiff(id, 'sections', revision(2)));
 		const frame = value(await browser.loadDiff(id, 'sections', revision(2), undefined, from(1)));
 		expect(whole.comparison).toBeNull();
@@ -290,15 +251,12 @@ describe('the changes since routes', () => {
 		}
 		// Version 2 is no longer the current one, so the page offers the current
 		// version's changes since, an address it works out as the server draws it.
-		const page = await rawRequest(daemon.port, {
-			path: `/diffs/${id}?version=2&since=version-1`,
-			headers: { cookie: await browserCookie(daemon) }
-		});
+		const page = await rawRequest(daemon.port, { path: `/diffs/${id}?version=2&since=version-1` });
 		expect(page.status).toBe(200);
 		expect(page.body).toContain('?since=version-1');
 	});
 
-	it('serve an image’s earlier picture by its part, and since a review only to the reviewer’s browser', async () => {
+	it('serve an image’s earlier picture by its part, since a version or a review', async () => {
 		const repo = await emptyRepo();
 		await repo.write('logo.png', BADGE_BEFORE);
 		await repo.write('src/a.ts', lines(5));
@@ -313,7 +271,7 @@ describe('the changes since routes', () => {
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const comment = value(
 			await browser.addDraftComment(id, {
 				kind: 'comment',
@@ -364,38 +322,23 @@ describe('the changes since routes', () => {
 
 		const address = (compare: SinceStart) =>
 			browser.imageAddress(id, { version: revision(2), side: 'old', path: logo.path, compare });
-		const cookie = await browserCookie(daemon);
-		const fromReview = await fetch(address(sinceReview), { headers: { cookie } });
+		const fromReview = await fetch(address(sinceReview));
 		expect(fromReview.status).toBe(200);
 		expect(fromReview.headers.get('content-type')).toBe('image/png');
 		expect(fromReview.headers.get('cache-control')).toBe('no-store');
 		expect(fromReview.headers.get('content-security-policy')).toContain('sandbox');
 		expect(new Uint8Array(await fromReview.arrayBuffer())).toEqual(BADGE_AFTER);
-		const fromVersion = await fetch(address(from(1)), { headers: { cookie } });
+		const fromVersion = await fetch(address(from(1)));
 		expect(new Uint8Array(await fromVersion.arrayBuffer())).toEqual(BADGE_AFTER);
 		expect(fromVersion.headers.get('cache-control')).toBe('private, max-age=3600');
-		// A finished review's earlier picture is the reviewer's own, as its lines are.
-		const refused = await fetch(address(sinceReview), {
-			headers: { authorization: `Bearer ${daemon.token}` }
-		});
-		expect(refused.status).toBe(403);
-		expect(await refused.text()).toContain('BrowserSessionRequired');
-
-		// So is a search of them: what it counts is the earlier side's too.
+		// A search of them counts the earlier side's too.
 		const search = (compare: string) =>
 			`${daemon.origin}/api/diffs/${id}/search?version=2&assignments=${frame.assignments}&view=sections&text=edit&matchCase=false&changedOnly=false&compare=${compare}`;
-		const searched = await fetch(search('review-1'), { headers: { cookie } });
+		const searched = await fetch(search('review-1'));
 		expect(searched.status).toBe(200);
 		expect(searched.headers.get('cache-control')).toBe('no-store');
 		expect(await searched.json()).toEqual({ parts: [] });
-		const notSearched = await fetch(search('review-1'), {
-			headers: { authorization: `Bearer ${daemon.token}` }
-		});
-		expect(notSearched.status).toBe(403);
-		expect(await notSearched.text()).toContain('BrowserSessionRequired');
-		const sinceVersion = await fetch(search('version-1'), {
-			headers: { authorization: `Bearer ${daemon.token}` }
-		});
+		const sinceVersion = await fetch(search('version-1'));
 		expect(sinceVersion.status).toBe(200);
 		expect(sinceVersion.headers.get('cache-control')).toBeNull();
 	});
@@ -425,7 +368,7 @@ describe('the changes since routes', () => {
 		await repo.write('src/a.ts', lines(5));
 		value(await client.updateDiff(id));
 
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const since = value(await browser.changesSince(id, revision(2), from(1)));
 		expect(since.files.map((f) => [f.path, f.putBack, f.inDiff])).toEqual([
 			['logo.png', true, null],
@@ -437,7 +380,6 @@ describe('the changes since routes', () => {
 			new: { kind: 'image', size: BADGE_BEFORE.byteLength }
 		});
 		expect(logo.sizes).toEqual({ old: BADGE_AFTER.byteLength, new: BADGE_BEFORE.byteLength });
-		const cookie = await browserCookie(daemon);
 		for (const [side, bytes] of [
 			['old', BADGE_AFTER],
 			['new', BADGE_BEFORE]
@@ -449,8 +391,7 @@ describe('the changes since routes', () => {
 					path: path('logo.png'),
 					compare: from(1),
 					apart: '1'
-				}),
-				{ headers: { cookie } }
+				})
 			);
 			expect(picture.status).toBe(200);
 			expect(picture.headers.get('content-type')).toBe('image/png');

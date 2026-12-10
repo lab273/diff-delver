@@ -61,7 +61,6 @@
 		type LineSelection
 	} from '#lib/core/review/comment-places.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import CommentBox from './CommentBox.svelte';
 	import SavedComment from './SavedComment.svelte';
 	import AgentNote from './AgentNote.svelte';
@@ -94,7 +93,6 @@
 		marks,
 		comments,
 		canComment,
-		canReview,
 		showNewer,
 		canOpenLines
 	}: {
@@ -122,8 +120,6 @@
 		comments: Comments;
 		/** Whether a comment can be started here: the Delve is open. */
 		canComment: boolean;
-		/** Whether this browser may write comments; one let in by a link is told how, in place. */
-		canReview: boolean;
 		showNewer: () => void;
 		/** Whether unchanged lines can be opened: not in a file too large to read them. */
 		canOpenLines: boolean;
@@ -508,8 +504,6 @@
 	let from = $state<LineNumber>();
 	/** The pointer dragging over the numbers. */
 	let drag = $state<number>();
-	/** A browser let in by a link pressed these lines: say how to turn comments on, under them. */
-	let asking = $state.raw<LineSelection>();
 	/** The lines whose menu, Comment, Flag or Ask, is open under them. */
 	let menu = $state.raw<LineSelection>();
 	/** The questions for the agent being written under lines of this file, kept by the tab. */
@@ -572,11 +566,10 @@
 	/** What this file has on the version shown: saved comments, and comments being written. */
 	const here = $derived(comments.on(viewer.version, path));
 
-	/** What is drawn under a line: a saved comment, one being written, or how to turn comments on. */
+	/** What is drawn under a line: a saved comment, one being written, the menu for the lines taken, a note, a thread, a question and its answer. */
 	type Under =
 		| { readonly kind: 'saved'; readonly key: string; readonly comment: DraftCommentView }
 		| { readonly kind: 'writing'; readonly key: string; readonly writing: Writing }
-		| { readonly kind: 'asking'; readonly key: string; readonly lines: LineSelection }
 		| { readonly kind: 'menu'; readonly key: string; readonly lines: LineSelection }
 		| { readonly kind: 'note'; readonly key: string; readonly note: AgentNoteView }
 		| {
@@ -646,12 +639,7 @@
 					key: `writing:${String(writing.key)}`,
 					writing
 				})),
-				...(asking === undefined || canReview
-					? []
-					: [{ kind: 'asking', key: 'asking', lines: asking } satisfies Under]),
-				...(menu === undefined || !canReview
-					? []
-					: [{ kind: 'menu', key: 'menu', lines: menu } satisfies Under]),
+				...(menu === undefined ? [] : [{ kind: 'menu', key: 'menu', lines: menu } satisfies Under]),
 				...notesHere.map((note): Under => ({ kind: 'note', key: `note:${String(note.id)}`, note })),
 				...requestsHere.map(({ request, lines }): Under => ({
 					kind: 'request',
@@ -659,14 +647,12 @@
 					request,
 					lines
 				})),
-				...(canReview
-					? asksHere.map((draft): Under => ({
-							kind: 'ask',
-							key: `ask:${String(draft.key)}`,
-							lines: draft.place.anchor,
-							draft
-						}))
-					: [])
+				...asksHere.map((draft): Under => ({
+					kind: 'ask',
+					key: `ask:${String(draft.key)}`,
+					lines: draft.place.anchor,
+					draft
+				}))
 			],
 			(item) =>
 				item.kind === 'saved'
@@ -741,12 +727,7 @@
 
 	/** Whether a line is among those taken, or those a comment being written is on. */
 	function isMarked(side: Side, line: LineNumber): boolean {
-		if (
-			inSelection(taken, side, line) ||
-			inSelection(asking, side, line) ||
-			inSelection(menu, side, line)
-		)
-			return true;
+		if (inSelection(taken, side, line) || inSelection(menu, side, line)) return true;
 		for (const ask of asksHere) {
 			if (inSelection(ask.place.anchor, side, line)) return true;
 		}
@@ -755,14 +736,6 @@
 		}
 		return false;
 	}
-
-	// Once this browser may write, the comment asked for while it could not is started.
-	$effect(() => {
-		const lines = asking;
-		if (lines === undefined || !canReview) return;
-		asking = undefined;
-		comments.start({ version: viewer.version, anchor: { path, ...lines } });
-	});
 
 	interface Pressed extends GutterLine {
 		readonly button: HTMLButtonElement;
@@ -833,12 +806,7 @@
 
 	/** Opens the menu, Comment or Flag, for the lines taken, or for this line alone. */
 	async function compose(line: GutterLine): Promise<void> {
-		const lines = linesFor(line);
-		if (!canReview) {
-			asking = lines;
-			return;
-		}
-		menu = lines;
+		menu = linesFor(line);
 		await tick();
 		// The whole menu on the screen, clear of the bar at the foot of the page.
 		menuElement?.scrollIntoView({ block: 'nearest' });
@@ -848,10 +816,6 @@
 	/** Comments on the lines, flags them or asks about them, at once: from the menu, or the `c`, `f` and `q` keys. */
 	function raise(lines: LineSelection, kind: 'comment' | 'flag' | 'ask'): void {
 		menu = undefined;
-		if (!canReview) {
-			asking = lines;
-			return;
-		}
 		if (kind === 'ask') {
 			comments.startAsk({ version: viewer.version, anchor: { path, ...lines } });
 			return;
@@ -1174,7 +1138,7 @@
 							{comments}
 							shown={viewer.version}
 							asOf={viewer.asOf}
-							act={canComment && canReview}
+							act={canComment}
 							{showNewer}
 						/>
 					{:else if item.kind === 'note'}
@@ -1182,7 +1146,7 @@
 						<AgentNote
 							{note}
 							explain={viewer.firstNote === note.id}
-							act={canComment && canReview}
+							act={canComment}
 							ondismiss={async () => {
 								const refusal = await viewer.changeNotes({ action: 'dismiss', note: note.id });
 								if (refusal !== undefined) return comments.refused(refusal);
@@ -1200,12 +1164,7 @@
 							}}
 						/>
 					{:else if item.kind === 'request'}
-						<AgentRequest
-							request={item.request}
-							{viewer}
-							{comments}
-							act={canComment && canReview}
-						/>
+						<AgentRequest request={item.request} {viewer} {comments} act={canComment} />
 					{:else if item.kind === 'ask'}
 						{@const lines = item.lines}
 						{@const draft = item.draft}
@@ -1222,7 +1181,7 @@
 								afterBox(lines);
 							}}
 						/>
-					{:else if item.kind === 'menu'}
+					{:else}
 						{@const lines = item.lines}
 						{@const words = describeCommentLines(lines)}
 						<!-- Escape anywhere in the menu puts it away: one listener for its buttons. -->
@@ -1295,21 +1254,6 @@
 								}}
 							>
 								Cancel
-							</button>
-						</div>
-					{:else}
-						<div class="asking">
-							<ReviewAccess diff={viewer.id} what="comments" />
-							<button
-								type="button"
-								onclick={async () => {
-									const lines = item.lines;
-									asking = undefined;
-									await tick();
-									afterBox(lines);
-								}}
-							>
-								Not now
 							</button>
 						</div>
 					{/if}
@@ -1993,14 +1937,6 @@
 	/* A press on its words gives the group the focus, only to keep it open. */
 	.line-menu:focus {
 		outline: none;
-	}
-
-	.asking {
-		max-width: var(--measure);
-		margin: 0 var(--space-12) var(--space-8);
-		font-family: var(--font-body);
-		font-size: var(--size-body);
-		line-height: 1.5;
 	}
 
 	.lines {

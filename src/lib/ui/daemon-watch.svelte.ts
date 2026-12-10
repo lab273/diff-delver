@@ -8,10 +8,7 @@
  */
 import { getContext, setContext } from 'svelte';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
-import {
-	describeReplacedForPage,
-	describeRestartedForPage
-} from '#lib/core/cli/replaced-daemon.ts';
+import { describeReplacedForPage } from '#lib/core/cli/replaced-daemon.ts';
 import type { ReviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 import { pageClient } from './client.ts';
 import { hasAnyUnsavedWords } from './viewer/kept-comments.ts';
@@ -24,24 +21,19 @@ const KEY = Symbol('daemon watch');
 export class DaemonWatch {
 	/** The version answering now, once it is not the one that served the page. */
 	#running = $state<CodeVersion>();
-	/** A refusal: a daemon that does not let this page in, as after a restart for a page let in by an agent's link. */
-	#refused = $state(false);
 
-	get state(): 'same' | 'updated' | 'restarted' {
-		if (this.#refused) return 'restarted';
+	get state(): 'same' | 'updated' {
 		return this.#running === undefined ? 'same' : 'updated';
 	}
 
 	get heading(): string {
-		return this.state === 'restarted'
-			? 'diff delver has restarted'
-			: 'diff delver has been updated';
+		return 'diff delver has been updated';
 	}
 
-	/** What to do about it, in words, and what reloading would lose. */
-	get explanation(): ReviewerMessage {
+	/** What to do about it, in words, and what reloading would lose; nothing while it is the same. */
+	get explanation(): ReviewerMessage | undefined {
 		return this.#running === undefined
-			? describeRestartedForPage(hasAnyUnsavedWords())
+			? undefined
 			: describeReplacedForPage(this.#running, hasAnyUnsavedWords());
 	}
 
@@ -55,13 +47,6 @@ export class DaemonWatch {
 			const info = await client.daemonInfo();
 			asking = false;
 			if (info.ok && info.value.version !== mine) this.#running = info.value.version;
-			else if (
-				!info.ok &&
-				info.error.kind === 'refused' &&
-				info.error.status === 403 &&
-				info.error.reason === 'Refused'
-			)
-				this.#refused = true;
 		};
 		const cameBack = (): void => {
 			if (document.visibilityState === 'visible') void ask();

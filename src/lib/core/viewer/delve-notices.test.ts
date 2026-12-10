@@ -17,7 +17,6 @@ const USUAL: DelveState = {
 	closed: false,
 	changed: undefined,
 	nothingLeft: false,
-	commentsOff: false,
 	checkFailed: false,
 	leftOut: 0
 };
@@ -61,16 +60,14 @@ describe('the notices of a Delve', () => {
 		expect(
 			words({
 				problem: true,
-				daemon: 'restarted',
+				daemon: 'updated',
 				changed: { files: 2, pullRequest: false },
-				commentsOff: true,
 				leftOut: 1
 			})
 		).toEqual([
 			'That did not work',
-			'diff delver was restarted',
+			'diff delver was updated',
 			'2 files changed',
-			'Comments are off',
 			'1 file left out'
 		]);
 	});

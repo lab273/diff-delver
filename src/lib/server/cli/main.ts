@@ -35,7 +35,7 @@ import { realPathSoFar } from '../real-folder.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { loadAppHandler } from '../daemon/app-handler.ts';
 import { daemonLog } from '../daemon/daemon-log.ts';
-import { describeDaemonStartError, entryAddress, startDaemon } from '../daemon/daemon.ts';
+import { describeDaemonStartError, startDaemon } from '../daemon/daemon.ts';
 import {
 	describeLaunchError,
 	ensureDaemon,
@@ -273,10 +273,7 @@ async function serve(where: Where, background: boolean, entry: string): Promise<
 		);
 	} else {
 		if (instance?.kind === 'named') terminal.print(describeNamedInstance(instance.name));
-		terminal.print(
-			`diff delver is running. Open this in your browser: ${entryAddress(daemon.origin, '/', daemon.entryCode())}`
-		);
-		terminal.print(WORKS_ONCE);
+		terminal.print(`diff delver is running. Open this in your browser: ${daemon.origin}/`);
 		terminal.print('Press Ctrl+C to stop it.');
 	}
 	await daemon.stopped;
@@ -492,31 +489,16 @@ async function instancesCommand(remove: readonly InstanceName[] | undefined): Pr
 const NO_BROWSER =
 	'If no browser window appeared, run diff-delver again with --no-open, and open the address it prints yourself.';
 
-/** What an address with an entry code is good for, said after it. */
-const WORKS_ONCE = 'The address works once; run diff-delver again for a new one.';
-
-async function show(
-	client: ApiClient,
-	origin: string,
-	outcome: CommandOutcome,
-	noOpen: boolean,
-	describe: DescribeApiError
-): Promise<number> {
+async function show(origin: string, outcome: CommandOutcome, noOpen: boolean): Promise<number> {
 	for (const line of outcome.lines)
 		(outcome.exitCode === 0 ? terminal.print : terminal.printError)(line);
 	if (outcome.page === undefined) return outcome.exitCode;
-	const code = await client.entryCode();
-	if (!code.ok) {
-		terminal.printError(describe(code.error));
-		return 1;
-	}
-	const address = entryAddress(origin, outcome.page, code.value.code);
+	const address = `${origin}${outcome.page}`;
 	if (!noOpen && (await openBrowser(address))) {
-		terminal.print(`Opened in your browser: ${origin}${outcome.page}`);
+		terminal.print(`Opened in your browser: ${address}`);
 		terminal.print(NO_BROWSER);
 	} else {
 		terminal.print(`Open this in your browser: ${address}`);
-		terminal.print(WORKS_ONCE);
 	}
 	return outcome.exitCode;
 }
@@ -640,7 +622,7 @@ export async function main(args: readonly string[], cwd: string, entry: string):
 					: command.kind === 'choose'
 						? await chooseOutcome(client, directory.value, describe)
 						: await openOutcome(client, directory.value, command.source, describe);
-			const code = await show(client, origin, outcome, invocation.noOpen, describe);
+			const code = await show(origin, outcome, invocation.noOpen);
 			const newer = await newerReleaseLine(
 				client,
 				codeVersion(),

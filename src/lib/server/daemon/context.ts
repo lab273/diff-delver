@@ -14,9 +14,7 @@ import type { InstanceName } from '#lib/core/instance-name.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { AgentActivity } from '#lib/core/daemon/agent-activity.ts';
 import type { StopReason } from '#lib/core/daemon/stop-reason.ts';
-import type { ReviewWindowOutcome } from '#lib/core/daemon/review-windows.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
-import type { EntryCode } from '#lib/core/entry-code.tiny.ts';
 import type { ReportService } from '../reports/index.ts';
 import type { ReleaseCheck } from '../releases/release-check.ts';
 import type { TailnetAccess } from '../tailscale/tailnet-control.ts';
@@ -42,16 +40,8 @@ export interface DaemonContext {
 	readonly agentSetup: AgentServerSetup;
 	/** The agents this daemon has heard from, which it remembers only while it runs. */
 	readonly agents: AgentActivity;
+	/** Whether a request's `Authorization` is the command's, which alone may stop the daemon or switch the tailnet. */
 	readonly isCommand: (authorization: string | undefined) => boolean;
-	readonly isReviewBrowser: (cookieHeader: string | undefined) => boolean;
-	/** A new single-use code that lets a browser in, for the address the command opens. */
-	readonly entryCode: () => EntryCode;
-	/**
-	 * Opens a page of the daemon in the person's own browser, in a window that
-	 * may write their drafts; what became of asking. The caller gives the page
-	 * and never sees the address (`openForReview` in `daemon.ts`).
-	 */
-	readonly openForReview: (page: string) => Promise<ReviewWindowOutcome>;
 	/** Serving on the person's tailnet: where it stands, and turning it on and off for the command. */
 	readonly tailnet: TailnetAccess;
 	/** Asking for the newest release (`releases/release-check.ts`): the newer one it knows of, if any. */

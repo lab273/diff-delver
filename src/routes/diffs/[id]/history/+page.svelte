@@ -13,7 +13,6 @@
 	import { describeUnitProgress } from '#lib/core/reports/describe-report.ts';
 	import { describeExactTime } from '#lib/core/history/history-words.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -27,11 +26,7 @@
 
 {#if !data.history.ok}
 	<h1 tabindex="-1">History</h1>
-	{#if !data.canReview}
-		<ReviewAccess diff={data.id} what="comments" />
-	{:else}
-		<p>{describeApiError(data.history.error)}</p>
-	{/if}
+	<p>{describeApiError(data.history.error)}</p>
 	<p><a href={resolve('/diffs/[id]', { id: data.id })}>Back to the Delve</a></p>
 {:else}
 	{@const history = data.history.value}

@@ -2,13 +2,11 @@ import { FinishReviewSchema, type FinishedReviewsView } from '#lib/api/schemas.t
 import { PRIVATE } from '#lib/server/api/comments.ts';
 import { badRequest, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
-import { justFinishedView, reviewsRefused, reviewView } from '#lib/server/api/reviews.ts';
+import { justFinishedView, reviewView } from '#lib/server/api/reviews.ts';
 import type { RequestHandler } from './$types';
 
 /** The Delve's finished reviews, oldest first, each with the text that was handed over. */
-export const GET: RequestHandler = ({ locals, params, request }) => {
-	const refused = reviewsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
+export const GET: RequestHandler = ({ locals, params }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const reviews = locals.daemon.service.reviews(id.value);
@@ -25,8 +23,6 @@ export const GET: RequestHandler = ({ locals, params, request }) => {
  * it shows, and for a pull request's Delve, when asked, posts it to GitHub.
  */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const refused = reviewsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const parsed = await readBody(request, FinishReviewSchema);

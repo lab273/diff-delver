@@ -153,16 +153,3 @@ export function describeReplacedForPage(now: CodeVersion, unsaved: boolean): Rev
 			: reload
 	);
 }
-
-/**
- * What a page says when the daemon at its address no longer lets it in, as
- * when one opened from an agent's link, which lets a browser in for one daemon
- * only, finds a new daemon there after a restart.
- */
-export function describeRestartedForPage(unsaved: boolean): ReviewerMessage {
-	const said =
-		'diff delver has restarted, and this page was opened with access to the one before. Reload the page: it says how to open it again.';
-	return reviewerMessage(
-		unsaved ? `${said} Copy what you have typed first: reloading would lose it.` : said
-	);
-}

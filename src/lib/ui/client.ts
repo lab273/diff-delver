@@ -1,7 +1,7 @@
 /**
  * The API client as the pages use it: in a load function with SvelteKit's
  * `fetch`, so a page rendered on the server asks the daemon in-process, and in
- * the browser with the page's own, whose cookie carries the token.
+ * the browser with the page's own.
  */
 import { ApiClient } from '#lib/api/client.ts';
 

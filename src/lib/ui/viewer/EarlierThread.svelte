@@ -8,7 +8,7 @@
 	drawn apart from the draft's own comments: a quieter frame, with its
 	status first.
 
-	While the Delve is open, a browser that may write the draft replies to it,
+	While the Delve is open, the reviewer replies to it,
 	resolves it or opens it again. Both are part of the draft: the reply is a
 	comment of the draft, shown here with Edit and Delete, and what the draft
 	does to it says so, with the way to take that back.
@@ -47,7 +47,7 @@
 		shown: RevisionNumber;
 		/** The finished review the page shows the Delve as of, if any. */
 		asOf: ReviewNumber | undefined;
-		/** Whether it can be replied to or resolved here: the Delve is open, and this browser may write the draft. */
+		/** Whether it can be replied to or resolved here: the Delve is open. */
 		act: boolean;
 		/** In the list above the diff, where it names its file. */
 		listed?: boolean;

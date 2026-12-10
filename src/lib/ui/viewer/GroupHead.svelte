@@ -33,7 +33,6 @@
 		refusal,
 		readOnly,
 		writable,
-		canReview,
 		started,
 		helpOpen = $bindable(),
 		ontick,
@@ -50,7 +49,6 @@
 		readOnly: boolean;
 		/** Whether the Delve is open and shown as it is now. */
 		writable: boolean;
-		canReview: boolean;
 		/** Whether an agent's first sections arrived while the page was open. */
 		started: boolean;
 		/** Whether how to have an agent sort the Delve is shown. */
@@ -217,7 +215,7 @@
 	</p>
 {/if}
 {#each questions as request (request.id)}
-	<AgentRequest {request} {viewer} {comments} act={canReview && writable} />
+	<AgentRequest {request} {viewer} {comments} act={writable} />
 {/each}
 
 <style>

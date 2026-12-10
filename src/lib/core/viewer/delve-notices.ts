@@ -14,8 +14,8 @@ import { countOf } from './words.ts';
 export interface DelveState {
 	/** Something the person asked for did not work. */
 	readonly problem: boolean;
-	/** The daemon answering now is not the one that served the page: updated, or restarted and not letting it in. */
-	readonly daemon: 'same' | 'updated' | 'restarted';
+	/** Whether the daemon answering now is a newer one than served the page. */
+	readonly daemon: 'same' | 'updated';
 	/** The finished review the page shows the Delve as of. */
 	readonly asOf: ReviewNumber | undefined;
 	/** A newer version than the page shows. */
@@ -24,7 +24,6 @@ export interface DelveState {
 	/** What it follows has changed since this version: how many files of it, and whether it is a pull request. */
 	readonly changed: { readonly files: number; readonly pullRequest: boolean } | undefined;
 	readonly nothingLeft: boolean;
-	readonly commentsOff: boolean;
 	readonly checkFailed: boolean;
 	/** How many files could not be included. */
 	readonly leftOut: number;
@@ -38,7 +37,6 @@ export type NoticeKind =
 	| 'closed'
 	| 'changed'
 	| 'nothing-left'
-	| 'comments-off'
 	| 'check-failed'
 	| 'left-out';
 
@@ -103,20 +101,11 @@ export function delveNotices(state: DelveState): readonly DelveNotice[] {
 		notices.push({
 			kind: 'daemon',
 			tone: 'attention',
-			words: reviewerMessage(
-				state.daemon === 'updated' ? 'diff delver was updated' : 'diff delver was restarted'
-			)
+			words: reviewerMessage('diff delver was updated')
 		});
 	}
 	const own = stateNotice(state);
 	if (own !== undefined) notices.push(own);
-	if (state.commentsOff) {
-		notices.push({
-			kind: 'comments-off',
-			tone: 'attention',
-			words: reviewerMessage('Comments are off')
-		});
-	}
 	if (state.checkFailed && own === undefined) {
 		notices.push({
 			kind: 'check-failed',

@@ -1,4 +1,4 @@
-import { readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createServer } from 'node:net';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -19,9 +19,7 @@ import {
 } from '../../../../tests/support/fixture-repos.ts';
 import {
 	browserClient,
-	browserCookie,
 	clientOf,
-	followAgentLink,
 	rawRequest,
 	testDaemon,
 	tryStartDaemon,
@@ -39,7 +37,6 @@ import { snapshotGitSource } from '#lib/server/sources/git/index.ts';
 import { located } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
-import { BROWSER_ACCESS_FILE } from './browser-access.ts';
 import { lockfilePath, readLockfile } from './lockfile.ts';
 import { probeLock } from './probe.ts';
 
@@ -191,7 +188,7 @@ describe('the daemon', () => {
 		});
 		expect(value(await client.checkForChanges(id))).toEqual({ kind: 'closed' });
 		expect(value(await client.reopenDiff(id)).diff.state).toEqual({ kind: 'open' });
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		expect(value(await browser.deleteDiff(id))).toEqual({ problem: null });
 		expect(value(await client.listDiffs()).diffs).toEqual([]);
 
@@ -309,23 +306,12 @@ describe('the daemon', () => {
 });
 
 describe('the daemon’s gate', () => {
-	it('lets the browser in once with an entry code in the address, and takes it out of the address', async () => {
+	it('serves a browser that brings nothing, with pages that load only the daemon’s own', async () => {
 		const daemon = await testDaemon();
-		const code = daemon.entryCode();
-		const entered = await rawRequest(daemon.port, { path: `/?entry=${code}` });
-		expect(entered.status).toBe(303);
-		expect(entered.headers['location']).toBe('/');
-		const session = entered.headers['set-cookie']?.[0];
-		expect(session).toMatch(
-			new RegExp(`^${daemon.reviewCookie}=[a-f0-9]{64}; Path=/; HttpOnly; SameSite=Strict$`)
-		);
-		expect(session).not.toContain(daemon.token);
-		expect(entered.headers['referrer-policy']).toBe('no-referrer');
-
-		const cookie = session?.split(';', 1)[0] ?? '';
-		const home = await rawRequest(daemon.port, { path: '/', headers: { cookie } });
+		const home = await rawRequest(daemon.port, { path: '/' });
 		expect(home.status).toBe(200);
 		expect(home.body).toContain('No Delves yet.');
+		expect(home.headers['set-cookie']).toBeUndefined();
 		expect(home.headers['referrer-policy']).toBe('no-referrer');
 		// The pages load nothing from anywhere but the daemon, and run only its own scripts.
 		const policy = String(home.headers['content-security-policy']);
@@ -334,19 +320,11 @@ describe('the daemon’s gate', () => {
 		expect(policy).toContain("object-src 'none'");
 		expect(policy).toContain("frame-ancestors 'none'");
 		expect(policy).not.toMatch(/script-src[^;]*unsafe/);
-
-		// The same address again, as from another browser, is out of date.
-		const again = await rawRequest(daemon.port, { path: `/?entry=${code}` });
-		expect(again.status).toBe(403);
-		expect(again.body).toContain('This link is out of date');
-		expect(again.body).toContain('opens it once, and this one has been used already');
-		// The token itself never lets a browser in from the address.
-		const token = await rawRequest(daemon.port, { path: `/?token=${daemon.token}` });
-		expect(token.status).toBe(403);
-		expect(token.headers['set-cookie']).toBeUndefined();
+		expect(home.headers['x-frame-options']).toBe('DENY');
+		expect((await rawRequest(daemon.port, { path: '/api/diffs' })).status).toBe(200);
 	});
 
-	it('keeps a browser’s review access through a restart, and nothing else it gave out', async () => {
+	it('keeps an address and the drafts through a restart, and nothing of the command’s', async () => {
 		const dataDirectory = await tempDirectory();
 		const repo = await useFixture(edited);
 		const first = await testDaemon({ dataDirectory });
@@ -354,9 +332,8 @@ describe('the daemon’s gate', () => {
 		const opened = value(await command.start({ directory: repo.dir }));
 		if (opened.kind !== 'opened') throw new Error(opened.kind);
 		const id = opened.diff.id;
-		const browser = await browserClient(first);
 		const saved = value(
-			await browser.addDraftComment(id, {
+			await browserClient(first).addDraftComment(id, {
 				kind: 'comment',
 				version: opened.diff.version,
 				anchor: {
@@ -368,28 +345,17 @@ describe('the daemon’s gate', () => {
 				body: 'Keep this draft through a restart.'
 			})
 		);
-		const cookie = await browserCookie(first);
-		const unused = value(await command.entryCode()).code;
-		// Only the person may read what is kept, as with the lockfile beside it.
-		const kept = join(dataDirectory, BROWSER_ACCESS_FILE);
-		expect((await stat(kept)).mode & 0o777).toBe(0o600);
-		expect(await readFile(kept, 'utf8')).toContain(cookie.split('=', 2)[1] ?? 'none');
 		await first.stop();
-		expect((await stat(kept)).mode & 0o777).toBe(0o600);
 
 		const second = await testDaemon({ dataDirectory });
-		const delve = `/diffs/${id}`;
-		const comments = `/api/diffs/${id}/comments`;
-		// The same browser may still read and write the drafts, with no new link.
-		expect(second.reviewCookie).toBe(first.reviewCookie);
-		expect((await rawRequest(second.port, { path: delve, headers: { cookie } })).status).toBe(200);
-		const stored = await rawRequest(second.port, { path: comments, headers: { cookie } });
+		// The same address, and the drafts, with nothing kept by the browser.
+		expect((await rawRequest(second.port, { path: `/diffs/${id}` })).status).toBe(200);
+		const stored = await rawRequest(second.port, { path: `/api/diffs/${id}/comments` });
 		expect(stored.status).toBe(200);
 		expect(JSON.parse(stored.body)).toMatchObject({
 			comments: [JSON.parse(JSON.stringify(saved))]
 		});
-		// A link, and the command's own credential, are one daemon's and end with it.
-		expect((await rawRequest(second.port, { path: `${delve}?entry=${unused}` })).status).toBe(403);
+		// The command's own credential is one daemon's and ends with it.
 		expect(
 			(
 				await rawRequest(second.port, {
@@ -402,73 +368,39 @@ describe('the daemon’s gate', () => {
 		expect(second.mcpToken).not.toBe(first.mcpToken);
 	});
 
-	it('keeps two data folders’ browsers apart, and forgets a browser once started again without its file', async () => {
-		const dataDirectory = await tempDirectory();
-		const first = await testDaemon({ dataDirectory });
-		const other = await testDaemon();
-		const cookie = await browserCookie(first);
-		// Cookies go to every port of the host: another folder's daemon must not take this one's.
-		expect(other.reviewCookie).not.toBe(first.reviewCookie);
-		expect((await rawRequest(other.port, { path: '/', headers: { cookie } })).status).toBe(403);
-		const renamed = `${other.reviewCookie}=${cookie.split('=', 2)[1] ?? ''}`;
-		expect((await rawRequest(other.port, { path: '/', headers: { cookie: renamed } })).status).toBe(
-			403
-		);
-		// A running daemon read the file when it started: deleting it now changes nothing yet.
-		await rm(join(dataDirectory, BROWSER_ACCESS_FILE));
-		expect((await rawRequest(first.port, { path: '/', headers: { cookie } })).status).toBe(200);
-		await first.stop();
-
-		// Stopped, with the file gone, and started again: every browser has lost review access.
-		const second = await testDaemon({ dataDirectory });
-		expect((await rawRequest(second.port, { path: '/', headers: { cookie } })).status).toBe(403);
-		const again = `${second.reviewCookie}=${cookie.split('=', 2)[1] ?? ''}`;
-		expect((await rawRequest(second.port, { path: '/', headers: { cookie: again } })).status).toBe(
-			403
-		);
-		expect((await rawRequest(second.port, { path: `/?entry=${second.entryCode()}` })).status).toBe(
-			303
-		);
-	});
-
-	it('gives the command an entry code, and only with its token', async () => {
-		const daemon = await testDaemon();
-		const given = value(await clientOf(daemon).entryCode());
-		expect(given.code).toMatch(/^[0-9a-f]{32}$/);
-		const entered = await rawRequest(daemon.port, { path: `/diffs/r_9?entry=${given.code}` });
-		expect(entered.status).toBe(303);
-		expect(entered.headers['location']).toBe('/diffs/r_9');
-		const refused = await rawRequest(daemon.port, { method: 'POST', path: '/api/entry' });
-		expect(refused.status).toBe(403);
-	});
-
-	it('is stopped only by the command’s token, never by a browser it let in', async () => {
-		const repo = await useFixture(edited);
+	it('is stopped only by the command’s token, never from a page', async () => {
 		const daemon = await testDaemon();
 		let stopped = false;
 		void daemon.stopped.then(() => {
 			stopped = true;
 		});
-		const review = await browserCookie(daemon);
-		// A browser let in by the link an agent was given, which may only read and tick.
-		const { view } = await followAgentLink(daemon, repo.dir);
-
-		for (const cookie of [review, view]) {
+		const forwarded = `localhost:${String(daemon.port + 1)}`;
+		for (const headers of [
+			{ origin: daemon.origin },
+			{ host: forwarded, origin: `http://${forwarded}` },
+			{ origin: daemon.origin, authorization: `Bearer ${daemon.mcpToken}` }
+		]) {
 			const refused = await rawRequest(daemon.port, {
 				method: 'POST',
 				path: '/api/daemon/stop',
-				headers: { cookie, origin: daemon.origin, 'content-type': 'application/json' },
+				headers: { ...headers, 'content-type': 'application/json' },
 				body: JSON.stringify({ by: { kind: 'command' } })
 			});
 			expect(refused.status).toBe(403);
-			expect(JSON.parse(refused.body)).toEqual({
-				error: {
-					kind: 'CommandRequired',
-					message:
-						'Only the diff-delver command stops diff delver: run diff-delver stop in a terminal.'
-				}
-			});
 		}
+		const fromPage = await rawRequest(daemon.port, {
+			method: 'POST',
+			path: '/api/daemon/stop',
+			headers: { origin: daemon.origin, 'content-type': 'application/json' },
+			body: JSON.stringify({ by: { kind: 'command' } })
+		});
+		expect(JSON.parse(fromPage.body)).toEqual({
+			error: {
+				kind: 'CommandRequired',
+				message:
+					'Only the diff-delver command stops diff delver: run diff-delver stop in a terminal.'
+			}
+		});
 		// Still serving: the command's next request is answered.
 		value(await clientOf(daemon).listDiffs());
 		expect(stopped).toBe(false);
@@ -477,56 +409,76 @@ describe('the daemon’s gate', () => {
 		await daemon.stopped;
 	});
 
-	it('answers a request without the token with a page saying how to open diff delver', async () => {
+	it('serves MCP only with its own token', async () => {
 		const daemon = await testDaemon();
-		const page = await rawRequest(daemon.port, { path: '/' });
-		expect(page.status).toBe(403);
-		expect(page.headers['content-type']).toMatch(/text\/html/);
-		expect(page.body).toContain('Open diff delver from your terminal');
-		expect(page.body).toContain('<code>diff-delver</code>');
-		expect(page.headers['content-security-policy']).toBe(
+		for (const headers of [
+			{ origin: daemon.origin },
+			{ authorization: `Bearer ${daemon.token}` }
+		]) {
+			const refused = await rawRequest(daemon.port, {
+				method: 'POST',
+				path: '/mcp',
+				headers: { ...headers, 'content-type': 'application/json' },
+				body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+			});
+			expect(refused.status).toBe(403);
+			expect(JSON.parse(refused.body)).toMatchObject({ error: { kind: 'Refused' } });
+		}
+	});
+
+	it('answers to the machine’s own names at any port, and to no other name', async () => {
+		const daemon = await testDaemon();
+		for (const host of [
+			`localhost:${String(daemon.port)}`,
+			`localhost:${String(daemon.port + 1)}`,
+			`127.0.0.1:8080`,
+			`[::1]:${String(daemon.port)}`
+		]) {
+			expect((await rawRequest(daemon.port, { path: '/', headers: { host } })).status, host).toBe(
+				200
+			);
+		}
+		const rebound = await rawRequest(daemon.port, {
+			path: '/',
+			headers: { host: `evil.example:${String(daemon.port)}` }
+		});
+		expect(rebound.status).toBe(421);
+		expect(rebound.headers['content-type']).toMatch(/text\/html/);
+		expect(rebound.body).toContain('Open diff delver by its own address');
+		expect(rebound.body).toContain('<code>diff-delver</code>');
+		expect(rebound.headers['content-security-policy']).toBe(
 			"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		);
-
-		const old = await rawRequest(daemon.port, { path: `/?entry=${'0'.repeat(32)}` });
-		expect(old.status).toBe(403);
-		expect(old.body).toContain('This link is out of date');
-
-		const api = await rawRequest(daemon.port, { path: '/api/diffs' });
-		expect(api.status).toBe(403);
+		const api = await rawRequest(daemon.port, {
+			path: '/api/diffs',
+			headers: { host: 'evil.example' }
+		});
+		expect(api.status).toBe(421);
 		expect(JSON.parse(api.body)).toMatchObject({ error: { kind: 'Refused' } });
 	});
 
-	it('answers only to its own host name', async () => {
-		const daemon = await testDaemon();
-		const cookie = await browserCookie(daemon);
-		const rebound = await rawRequest(daemon.port, {
-			path: '/',
-			headers: { host: `evil.example:${String(daemon.port)}`, cookie }
-		});
-		expect(rebound.status).toBe(421);
-		expect(rebound.body).toContain('Open diff delver by its own address');
-	});
-
-	it('makes changes asked for with the cookie only from its own pages', async () => {
+	it('makes a change only when asked from the address the request came to', async () => {
 		const repo = await useFixture(edited);
 		const daemon = await testDaemon();
-		const cookie = await browserCookie(daemon);
-		const post = (origin?: string) =>
+		const forwarded = `localhost:${String(daemon.port + 1)}`;
+		const post = (origin?: string, host?: string) =>
 			rawRequest(daemon.port, {
 				method: 'POST',
 				path: '/api/start',
 				headers: {
-					cookie,
 					'content-type': 'application/json',
-					...(origin === undefined ? {} : { origin })
+					...(origin === undefined ? {} : { origin }),
+					...(host === undefined ? {} : { host })
 				},
 				body: JSON.stringify({ directory: repo.dir })
 			});
 		expect((await post()).status).toBe(403);
 		expect((await post('http://evil.example')).status).toBe(403);
+		expect((await post(`http://${forwarded}`)).status).toBe(403);
+		expect((await post(daemon.origin, forwarded)).status).toBe(403);
 		expect(value(await clientOf(daemon).listDiffs()).diffs).toEqual([]);
 		expect((await post(daemon.origin)).status).toBe(200);
+		expect((await post(`http://${forwarded}`, forwarded)).status).toBe(200);
 		expect(value(await clientOf(daemon).listDiffs()).diffs).toHaveLength(1);
 	});
 });
@@ -614,12 +566,11 @@ describe('the daemon’s lock', () => {
 		const first = await testDaemon({ dataDirectory, preferredPort });
 		expect(first.port).toBe(preferredPort);
 		expect(first.portNotice).toBeUndefined();
-		const cookie = await browserCookie(first);
 		await first.stop();
 		// Another version, at once, as the command replaces one: the old one let its port go first.
 		const second = await testDaemon({ dataDirectory, preferredPort, version: version('newer') });
 		expect(second.port).toBe(preferredPort);
-		const page = await rawRequest(second.port, { path: '/api/daemon', headers: { cookie } });
+		const page = await rawRequest(second.port, { path: '/api/daemon' });
 		expect(page.status).toBe(200);
 		expect(JSON.parse(page.body)).toMatchObject({ version: 'newer' });
 	});

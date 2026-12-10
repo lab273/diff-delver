@@ -22,11 +22,8 @@
  * agent connected, or worked on a Delve, and when. Nothing else of a message
  * is kept.
  *
- * Two kinds of address leave here, and they are never the same one. An answer
- * holds an address that lets a browser in to read and tick (`entryAddress`).
- * The window the daemon opens is the person's own browser, so its address
- * lets that browser write the person's drafts too; the daemon makes it
- * (`open` takes only the page), and it is in no answer and no header.
+ * An answer holds a page's address (`pageAddress`), which works for as long
+ * as the page's Delve exists; the window the daemon opens shows the same.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -72,9 +69,9 @@ export interface McpOptions {
 	readonly version: CodeVersion;
 	/** Where what is heard from agents is remembered. */
 	readonly agents: AgentActivity;
-	/** An address for an answer: it lets a browser in to read and tick, never to write drafts. */
-	readonly entryAddress: (page: string) => string;
-	/** Opens a page in the person's browser, with an address of the daemon's own making. */
+	/** A page's address, for an answer. */
+	readonly pageAddress: (page: string) => string;
+	/** Opens a page in the person's browser; whether it could. */
 	readonly open: (page: string) => Promise<boolean>;
 }
 
@@ -207,7 +204,7 @@ export function mcpHandler(
 			service: options.service,
 			directory,
 			browser: browserAsk(header(req, OPEN_BROWSER_HEADER)),
-			entryAddress: options.entryAddress,
+			pageAddress: options.pageAddress,
 			signal: gone.signal,
 			open: async (page) => {
 				if (opened) return false;

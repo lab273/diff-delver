@@ -24,7 +24,6 @@ import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { ApiErrorBodySchema, DiffPageSchema } from '#lib/api/schemas.ts';
 import {
 	browserClient,
-	browserCookie,
 	clientOf,
 	followAgentLink,
 	rawRequest,
@@ -1015,8 +1014,7 @@ describe('private draft comments', () => {
 	it('keeps comments on either side and on the version they were made on', async () => {
 		const repo = await useFixture(viewed);
 		const daemon = await testDaemon();
-		const command = clientOf(daemon);
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
@@ -1033,34 +1031,20 @@ describe('private draft comments', () => {
 			},
 			body: 'Can these three unchanged lines be simplified?'
 		};
-		expect(await command.draftComments(id)).toMatchObject({
-			ok: false,
-			error: { status: 403, reason: 'BrowserSessionRequired' }
-		});
-		expect(await command.addDraftComment(id, request)).toMatchObject({
-			ok: false,
-			error: { status: 403, reason: 'BrowserSessionRequired' }
-		});
-		const cookie = await browserCookie(daemon);
+		// Another site's page, open in the same browser, changes nothing.
 		const endpoint = `/api/diffs/${id}/comments`;
-		expect(
-			(
-				await rawRequest(daemon.port, {
-					path: endpoint,
-					headers: { cookie: `${daemon.reviewCookie}=${daemon.token}` }
-				})
-			).status
-		).toBe(403);
-		expect(
-			(
-				await rawRequest(daemon.port, {
-					method: 'POST',
-					path: endpoint,
-					headers: { cookie, origin: 'http://example.test', 'content-type': 'application/json' },
-					body: JSON.stringify(request)
-				})
-			).status
-		).toBe(403);
+		for (const origin of [{ origin: 'http://example.test' }, {}]) {
+			expect(
+				(
+					await rawRequest(daemon.port, {
+						method: 'POST',
+						path: endpoint,
+						headers: { ...origin, 'content-type': 'application/json' },
+						body: JSON.stringify(request)
+					})
+				).status
+			).toBe(403);
+		}
 
 		const after = value(await client.addDraftComment(id, request));
 		expect(after).toMatchObject(request);
@@ -1096,7 +1080,7 @@ describe('private draft comments', () => {
 			ok: false,
 			error: { status: 409, reason: 'VersionOutOfDate' }
 		});
-		const reopened = await browserClient(daemon);
+		const reopened = browserClient(daemon);
 		expect(value(await reopened.draftComments(id)).comments).toEqual([after, before]);
 		value(await reopened.closeDiff(id));
 		expect(value(await reopened.draftComments(id)).comments).toEqual([after, before]);
@@ -1110,7 +1094,7 @@ describe('private draft comments', () => {
 		const repo = await useFixture(viewed);
 		const clock = settableClock(at(Date.UTC(2026, 0, 15, 9, 30)));
 		const daemon = await testDaemon({ clock });
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
@@ -1208,19 +1192,16 @@ describe('private draft comments', () => {
 			});
 		}
 
-		// Only a browser that may write drafts, from the daemon's own pages.
+		// Only from the daemon's own pages, and never with MCP's token.
 		const endpoint = `/api/diffs/${id}/comments/${String(first.id)}`;
-		const cookie = await browserCookie(daemon);
 		const body = JSON.stringify({ version: 1, edits: 1, body: 'From somewhere else.' });
 		// Said outright: Node sends no length of its own with a DELETE.
 		const json = { 'content-type': 'application/json', 'content-length': String(body.length) };
 		for (const method of ['POST', 'DELETE']) {
 			for (const headers of [
-				{ authorization: `Bearer ${daemon.token}`, ...json },
 				{ authorization: `Bearer ${daemon.mcpToken}`, ...json },
-				{ cookie, origin: 'http://example.test', ...json },
-				{ cookie, ...json },
-				{ origin: daemon.origin, ...json }
+				{ origin: 'http://example.test', ...json },
+				{ ...json }
 			]) {
 				expect(
 					(await rawRequest(daemon.port, { method, path: endpoint, headers, body })).status,
@@ -1232,7 +1213,7 @@ describe('private draft comments', () => {
 					await rawRequest(daemon.port, {
 						method,
 						path: `/api/diffs/${id}/comments/first`,
-						headers: { cookie, origin: daemon.origin, ...json },
+						headers: { origin: daemon.origin, ...json },
 						body
 					})
 				).status
@@ -1277,7 +1258,7 @@ describe('private draft comments', () => {
 		const repo = await useFixture(viewed);
 		const dataDirectory = await tempDirectory();
 		const daemon = await testDaemon({ dataDirectory });
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
@@ -1331,7 +1312,7 @@ describe('private draft comments', () => {
 		);
 		await daemon.stop();
 		const restarted = await testDaemon({ dataDirectory });
-		const again = await browserClient(restarted);
+		const again = browserClient(restarted);
 		const last = value(
 			await again.addDraftComment(id, {
 				kind: 'comment',
@@ -1350,14 +1331,13 @@ describe('private draft comments', () => {
 });
 
 describe('finished reviews', () => {
-	it('lists, previews and finishes only for a browser that may write drafts, on the draft it showed', async () => {
+	it('lists, previews and finishes for any browser, from the daemon’s own pages, on the draft it showed', async () => {
 		const repo = await useFixture(viewed);
 		const daemon = await testDaemon();
-		// The agent opens the report and gives the person a link, which lets a browser read and tick only.
-		const { report, view } = await followAgentLink(daemon, repo.dir);
+		// The agent opens the report and gives the person a link, which is all a browser needs.
+		const { report } = await followAgentLink(daemon, repo.dir);
 		const id = value(parseReportId(report));
-		const review = await browserCookie(daemon);
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 
 		const list = `/api/diffs/${id}/reviews`;
 		const preview = `${list}/preview?version=1`;
@@ -1367,32 +1347,14 @@ describe('finished reviews', () => {
 		const refusedReason = (body: string): string =>
 			ApiErrorBodySchema.parse(JSON.parse(body)).error.kind;
 
-		// Neither a browser let in by a link, nor one with no cookie, nor another site may.
-		for (const cookie of [{ cookie: view }, {}]) {
-			for (const path of [list, preview]) {
-				const answer = await rawRequest(daemon.port, { path, headers: cookie });
-				expect(answer.status, path).toBe(403);
-			}
-			const answer = await finish(
-				{ ...cookie, ...json, origin: daemon.origin },
-				{ version: 1, comments: [], overall: 0 }
-			);
+		// Another site's page may not finish, nor a request with no origin at all.
+		for (const origin of [{ origin: 'http://example.test' }, {}]) {
+			const answer = await finish({ ...origin, ...json }, { version: 1, comments: [], overall: 0 });
 			expect(answer.status).toBe(403);
 		}
-		expect(
-			refusedReason((await rawRequest(daemon.port, { path: list, headers: { cookie: view } })).body)
-		).toBe('BrowserSessionRequired');
-		expect(
-			(
-				await finish(
-					{ cookie: review, ...json, origin: 'http://example.test' },
-					{ version: 1, comments: [], overall: 0 }
-				)
-			).status
-		).toBe(403);
 
-		// The reviewer's own browser lists none yet.
-		const none = await rawRequest(daemon.port, { path: list, headers: { cookie: review } });
+		// None yet.
+		const none = await rawRequest(daemon.port, { path: list });
 		expect(none.status).toBe(200);
 		expect(none.headers['cache-control']).toBe('no-store');
 		expect(JSON.parse(none.body)).toMatchObject({ reviews: [] });
@@ -1410,7 +1372,7 @@ describe('finished reviews', () => {
 				body: 'Why spell it out?'
 			})
 		);
-		const previewed = await rawRequest(daemon.port, { path: preview, headers: { cookie: review } });
+		const previewed = await rawRequest(daemon.port, { path: preview });
 		expect(previewed.status).toBe(200);
 		expect(previewed.headers['cache-control']).toBe('no-store');
 		expect(JSON.parse(previewed.body)).toMatchObject({
@@ -1421,51 +1383,45 @@ describe('finished reviews', () => {
 
 		// A page that showed another draft finishes nothing.
 		const stale = await finish(
-			{ cookie: review, ...json, origin: daemon.origin },
+			{ ...json, origin: daemon.origin },
 			{ version: 1, comments: [], overall: 0 }
 		);
 		expect(stale.status).toBe(409);
 		expect(refusedReason(stale.body)).toBe('DraftChanged');
 
 		const shown = { version: 1, comments: [{ id: comment.id, edits: comment.edits }], overall: 0 };
-		const finished = await finish({ cookie: review, ...json, origin: daemon.origin }, shown);
+		const finished = await finish({ ...json, origin: daemon.origin }, shown);
 		expect(finished.status).toBe(201);
 		expect(finished.headers['cache-control']).toBe('no-store');
 		expect(JSON.parse(finished.body)).toMatchObject({ number: 1, version: 1, comments: 1 });
 
 		// Finishing the same comments again says they were finished, as review 1.
-		const twice = await finish({ cookie: review, ...json, origin: daemon.origin }, shown);
+		const twice = await finish({ ...json, origin: daemon.origin }, shown);
 		expect(twice.status).toBe(409);
 		expect(refusedReason(twice.body)).toBe('CommentsFinished');
 		// An empty draft finished as review 1 from a page that is behind: review 1 was finished since.
 		const behind = await finish(
-			{ cookie: review, ...json, origin: daemon.origin },
+			{ ...json, origin: daemon.origin },
 			{ version: 1, comments: [], overall: 0, review: 1 }
 		);
 		expect(behind.status).toBe(409);
 		expect(refusedReason(behind.body)).toBe('ReviewFinishedSince');
-		const listed = await rawRequest(daemon.port, { path: list, headers: { cookie: review } });
+		const listed = await rawRequest(daemon.port, { path: list });
 		expect(JSON.parse(listed.body)).toMatchObject({ reviews: [{ number: 1 }] });
 
-		// The comment finished is a thread of the Delve now: the reviewer's browser reads it
-		// with the page, one let in by a link does not, and only the reviewer's may act on it.
-		const page = (cookie: string) =>
-			rawRequest(daemon.port, { path: `/api/diffs/${id}`, headers: { cookie } });
-		const reviewersPage = DiffPageSchema.parse(JSON.parse((await page(review)).body));
-		expect(reviewersPage.threads).toMatchObject([
+		// The comment finished is a thread of the Delve now, read with the page and acted on.
+		const page = await rawRequest(daemon.port, { path: `/api/diffs/${id}` });
+		const threads = DiffPageSchema.parse(JSON.parse(page.body)).threads;
+		expect(threads).toMatchObject([
 			{ status: 'open', messages: [{ review: 1, body: 'Why spell it out?' }] }
 		]);
-		expect(JSON.parse((await page(view)).body)).toMatchObject({ threads: null });
-		const thread = reviewersPage.threads?.[0]?.id;
-		const act = (cookie: string) =>
-			rawRequest(daemon.port, {
-				method: 'POST',
-				path: `/api/diffs/${id}/threads`,
-				headers: { cookie, ...json, origin: daemon.origin },
-				body: JSON.stringify({ action: 'resolve', version: 1, thread })
-			});
-		expect((await act(view)).status).toBe(403);
-		const resolved = await act(review);
+		const thread = threads[0]?.id;
+		const resolved = await rawRequest(daemon.port, {
+			method: 'POST',
+			path: `/api/diffs/${id}/threads`,
+			headers: { ...json, origin: daemon.origin },
+			body: JSON.stringify({ action: 'resolve', version: 1, thread })
+		});
 		expect(resolved.status).toBe(200);
 		expect(JSON.parse(resolved.body)).toEqual({
 			resolutions: [{ thread, resolved: true }],
@@ -1475,11 +1431,10 @@ describe('finished reviews', () => {
 });
 
 describe('the overall review', () => {
-	it('is read with the draft and saved only by a browser that may write drafts, on the words it read', async () => {
+	it('is read with the draft and saved only from the daemon’s own pages, on the words it read', async () => {
 		const repo = await useFixture(viewed);
 		const daemon = await testDaemon();
-		const command = clientOf(daemon);
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
@@ -1489,17 +1444,12 @@ describe('the overall review', () => {
 			edits: 0
 		});
 
-		// The command's token, a browser with only the token in a cookie, and another site may not.
-		expect(await command.saveOverallReview(id, { edits: NO_EDITS, body: 'No.' })).toMatchObject({
-			ok: false,
-			error: { status: 403, reason: 'BrowserSessionRequired' }
-		});
+		// Another site's page, and MCP's token, may not.
 		const endpoint = `/api/diffs/${id}/overall`;
-		const cookie = await browserCookie(daemon);
 		const json = { 'content-type': 'application/json' };
 		for (const headers of [
-			{ cookie: `${daemon.reviewCookie}=${daemon.token}`, ...json, origin: daemon.origin },
-			{ cookie, ...json, origin: 'http://example.test' }
+			{ authorization: `Bearer ${daemon.mcpToken}`, ...json },
+			{ ...json, origin: 'http://example.test' }
 		]) {
 			const answer = await rawRequest(daemon.port, {
 				method: 'POST',
@@ -1525,7 +1475,7 @@ describe('the overall review', () => {
 		const long = await rawRequest(daemon.port, {
 			method: 'POST',
 			path: endpoint,
-			headers: { cookie, ...json, origin: daemon.origin },
+			headers: { ...json, origin: daemon.origin },
 			body: JSON.stringify({ edits: 1, body: 'x'.repeat(20_001) })
 		});
 		expect(long.status).toBe(400);
@@ -1567,7 +1517,7 @@ describe('lines that are not UTF-8', () => {
 	it('keep their bytes through the part, the reader, colours, search, the agent and a finished review', async () => {
 		const repo = await useFixture(notUtf8);
 		const daemon = await testDaemon();
-		const client = await browserClient(daemon);
+		const client = browserClient(daemon);
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
@@ -1676,7 +1626,7 @@ describe('lines that are not UTF-8', () => {
 		);
 		expect(finished.text).toContain('caf\\xE8');
 		const after = value(await client.loadDiff(id));
-		expect(after.threads?.map((t) => t.quoted)).toEqual([['caf\udce8']]);
+		expect(after.threads.map((t) => t.quoted)).toEqual([['caf\udce8']]);
 		const review = await agent.call('get_review', { report: id });
 		expect(review.text).toContain('caf\\xE8');
 	});

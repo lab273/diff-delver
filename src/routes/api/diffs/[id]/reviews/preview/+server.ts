@@ -2,13 +2,10 @@ import { ReviewPreviewQuerySchema, type ReviewPreviewView } from '#lib/api/schem
 import { PRIVATE } from '#lib/server/api/comments.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readQuery } from '#lib/server/api/request.ts';
-import { reviewsRefused } from '#lib/server/api/reviews.ts';
 import type { RequestHandler } from './$types';
 
 /** What finishing the draft now would hand over, for a page that shows `version`. */
-export const GET: RequestHandler = async ({ locals, params, request, url }) => {
-	const refused = reviewsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
+export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const query = readQuery(url, ReviewPreviewQuerySchema);

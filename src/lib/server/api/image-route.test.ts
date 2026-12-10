@@ -11,12 +11,7 @@ import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { MAX_IMAGE_SIZE } from '#lib/core/image/image-format.ts';
 import { RASTER_HEADER_BYTES } from '#lib/core/image/image-dimensions.ts';
-import {
-	browserCookie,
-	clientOf,
-	rawRequest,
-	testDaemon
-} from '../../../../tests/support/daemons.ts';
+import { clientOf, rawRequest, testDaemon } from '../../../../tests/support/daemons.ts';
 import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
@@ -170,9 +165,7 @@ describe('images', () => {
 		});
 		expect(badge.image?.sameBytes).toBe(false);
 
-		const cookie = await browserCookie(daemon);
-		const read = (query: string) =>
-			fetch(`${daemon.origin}/api/diffs/${id}/image?${query}`, { headers: { cookie } });
+		const read = (query: string) => fetch(`${daemon.origin}/api/diffs/${id}/image?${query}`);
 		const before = await read('version=1&side=old&path=assets/badge.png');
 		expect(before.status).toBe(200);
 		expect(before.headers.get('content-type')).toBe('image/png');
@@ -193,11 +186,11 @@ describe('images', () => {
 		expect(gone.status).toBe(404);
 		expect(await gone.text()).toContain('assets/old-icon.png does not exist in the new version');
 
-		// Read as a part is read: not without being let in.
-		const stranger = await rawRequest(daemon.port, {
+		// Read as a part is read: by any browser, with no cookie.
+		const browser = await rawRequest(daemon.port, {
 			path: `/api/diffs/${id}/image?version=1&side=old&path=assets/badge.png`
 		});
-		expect(stranger.status).toBe(403);
+		expect(browser.status).toBe(200);
 	});
 
 	it('say when a file is too large to show or is not an image after all', async () => {
@@ -315,13 +308,9 @@ describe('images', () => {
 		const { repo, daemon, client, id } = await opened(images);
 		await repo.write('assets/badge.png', STAMP);
 		expect(value(await client.updateDiff(id)).kind).toBe('updated');
-		const cookie = await browserCookie(daemon);
 		const read = (at: number) =>
 			fetch(
-				`${daemon.origin}/api/diffs/${id}/image?version=${String(at)}&side=new&path=assets/badge.png`,
-				{
-					headers: { cookie }
-				}
+				`${daemon.origin}/api/diffs/${id}/image?version=${String(at)}&side=new&path=assets/badge.png`
 			);
 		// The first version still shows the badge it had; the second, the new one.
 		expect(new Uint8Array(await (await read(1)).arrayBuffer())).toEqual(BADGE_AFTER);

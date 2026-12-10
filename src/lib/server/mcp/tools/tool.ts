@@ -30,18 +30,9 @@ export interface ToolContext {
 	readonly directory: AbsolutePath | undefined;
 	/** Whether a report `create_report` makes may open in the person's browser, or why not. */
 	readonly browser: BrowserAsk;
-	/**
-	 * An address of a page of the daemon that lets a browser in once, within two
-	 * minutes, to read and tick: what an answer may hold. It never lets its
-	 * browser write the person's own drafts (DESIGN 9).
-	 */
-	readonly entryAddress: (page: string) => string;
-	/**
-	 * Opens a page of the daemon in the person's browser; whether the browser
-	 * could be asked to. A tool names only the page: the address the daemon
-	 * opens, which lets that window write the person's drafts, is made by the
-	 * daemon and never comes back here, so no answer can hold it.
-	 */
+	/** The address of a page of the daemon, for an answer: it works for as long as the page's Delve exists. */
+	readonly pageAddress: (page: string) => string;
+	/** Opens a page of the daemon in the person's browser; whether the browser could be asked to. */
 	readonly open: (page: string) => Promise<boolean>;
 	/**
 	 * Aborts once the call's HTTP request is gone, or the client cancelled it:

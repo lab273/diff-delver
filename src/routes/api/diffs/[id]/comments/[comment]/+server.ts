@@ -6,7 +6,7 @@ import {
 import type { DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
 import { describeReportError } from '#lib/server/reports/index.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { PRIVATE, commentView, draftsRefused } from '#lib/server/api/comments.ts';
+import { PRIVATE, commentView } from '#lib/server/api/comments.ts';
 import { failure, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
@@ -26,8 +26,6 @@ function commentId(text: string | undefined): Result<DraftCommentId, Response> {
  * so the page keeps what was typed.
  */
 export const POST: RequestHandler = async ({ locals, params, request }) => {
-	const refused = draftsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const comment = commentId(params.comment);
@@ -49,8 +47,6 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 
 /** Deletes a saved comment, under the same rule; answers with what it was. */
 export const DELETE: RequestHandler = async ({ locals, params, request }) => {
-	const refused = draftsRefused(locals.daemon, request);
-	if (refused !== undefined) return refused;
 	const id = diffId(params.id);
 	if (!id.ok) return id.error;
 	const comment = commentId(params.comment);

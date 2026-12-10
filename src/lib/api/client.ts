@@ -71,7 +71,6 @@ import {
 	TailnetStateSchema,
 	NewerReleaseSchema,
 	DeletedSchema,
-	EntryCodeSchema,
 	DiffListSchema,
 	StorageSchema,
 	type Storage,
@@ -107,7 +106,6 @@ import {
 	OpenResponseSchema,
 	StartResponseSchema,
 	StateChangeSchema,
-	ReviewWindowSchema,
 	AgentSortingSchema,
 	StoppingSchema,
 	SuggestResponseSchema,
@@ -118,7 +116,6 @@ import {
 	type TailnetStateView,
 	type NewerReleaseView,
 	type DeletedResponse,
-	type EntryCodeResponse,
 	type DiffList,
 	type DiffPage,
 	type ImageQuery,
@@ -136,7 +133,6 @@ import {
 	type SinceFileLines,
 	type SincePartLines,
 	type PartQuery,
-	type ReviewWindow,
 	type AgentSorting,
 	type ViewName,
 	type OpenRequest,
@@ -201,7 +197,7 @@ export interface ClientOptions {
 	readonly fetch: typeof fetch;
 	/** The daemon's address, such as `http://127.0.0.1:43210`, or '' for the page's own. */
 	readonly base: string;
-	/** The token, for callers that are not the browser, which has its cookie. */
+	/** The command's token, for the command; a page has none, and needs none. */
 	readonly token?: DaemonToken;
 }
 
@@ -555,7 +551,7 @@ export class ApiClient {
 
 	/**
 	 * The address of one side of an image of the version the page shows, for an
-	 * `<img>`, which the browser fetches with the page's own cookie.
+	 * `<img>`, which the browser fetches itself.
 	 */
 	imageAddress(id: ReportId, image: ImageQuery): string {
 		const query = new URLSearchParams({
@@ -754,19 +750,6 @@ export class ApiClient {
 
 	daemonInfo(): Promise<Result<DaemonInfo, ApiError>> {
 		return this.#call('GET', '/api/daemon', DaemonInfoSchema);
-	}
-
-	/** A single-use code that lets a browser in, for an address the command opens. */
-	entryCode(): Promise<Result<EntryCodeResponse, ApiError>> {
-		return this.#call('POST', '/api/entry', EntryCodeSchema);
-	}
-
-	/**
-	 * Asks diff delver to open a Delve (or the list of them) in the person's own
-	 * browser, in a window that may write their drafts; what became of asking.
-	 */
-	openReviewWindow(diff: ReportId | null): Promise<Result<ReviewWindow, ApiError>> {
-		return this.#call('POST', '/api/review-window', ReviewWindowSchema, { diff });
 	}
 
 	/** How to have a coding agent sort this Delve: what to copy, for this daemon and this Delve. */

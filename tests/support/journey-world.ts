@@ -53,7 +53,6 @@ import {
 import { loadAppHandler, type AppHandler } from '../../src/lib/server/daemon/app-handler.ts';
 import {
 	describeDaemonStartError,
-	entryAddress,
 	LOCK_CHECK_EVERY_MS,
 	startDaemon,
 	type RunningDaemon
@@ -1162,11 +1161,6 @@ export interface JourneyWorld {
 	 */
 	agentLink(directory: string): Promise<string>;
 	/**
-	 * The address of the window the daemon last asked the system to open in the
-	 * person's browser, taken once; undefined when it asked for none since.
-	 */
-	openedWindow(): string | undefined;
-	/**
 	 * What `diff-delver <args>` prints, and the address it opens, run in `directory`
 	 * (or the journey's own empty folder) against this journey's daemon.
 	 */
@@ -1216,7 +1210,6 @@ export interface JourneyWorldOptions {
 export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promise<JourneyWorld> {
 	app ??= loadAppHandler();
 	const dir = join(root(), 'journeys', randomUUID());
-	const windows: string[] = [];
 	const elsewhere = join(dir, 'elsewhere');
 	await mkdir(elsewhere, { recursive: true });
 	const time = parseTimestamp(JOURNEY_TIME.getTime());
@@ -1297,11 +1290,6 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 		machine: {
 			home: absolutePath(dir),
 			defaultDataDirectory: dataDirectory
-		},
-		// No browser is opened: the journey plays the window itself, from its address.
-		openBrowser: (address) => {
-			windows.push(address);
-			return Promise.resolve(true);
 		}
 	});
 	if (!started.ok) throw new Error(describeDaemonStartError(started.error));
@@ -1359,8 +1347,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 			const recording = await committedRecording(name);
 			const report = recording.finalState.at(-1)?.id;
 			if (report === undefined) throw new Error(`${name} made no report.`);
-			const address = (): string =>
-				entryAddress(daemon.origin, `/diffs/${report}`, daemon.entryCode());
+			const address = (): string => `${daemon.origin}/diffs/${report}`;
 			const session = await mcpOverHttp({
 				origin: daemon.origin,
 				token: daemon.mcpToken,
@@ -1424,9 +1411,6 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 				await session.close();
 			}
 		},
-		openedWindow() {
-			return windows.pop();
-		},
 		async command(args, directory) {
 			const parsed = parseCommandLine(args);
 			if (!parsed.ok) return { output: describeCommandLineError(parsed.error), address: '' };
@@ -1434,7 +1418,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 			const { command } = parsed.value;
 			switch (command.kind) {
 				case 'serve': {
-					const address = entryAddress(daemon.origin, '/', daemon.entryCode());
+					const address = `${daemon.origin}/`;
 					return {
 						output: `diff delver is running. Open this in your browser: ${address}`,
 						address
@@ -1461,7 +1445,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 					const after = newer === undefined ? [] : [newer];
 					if (outcome.page === undefined)
 						return { output: [...before, ...outcome.lines, ...after].join('\n'), address: '' };
-					const address = entryAddress(daemon.origin, outcome.page, daemon.entryCode());
+					const address = `${daemon.origin}${outcome.page}`;
 					return {
 						output: [
 							...before,

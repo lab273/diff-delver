@@ -93,22 +93,6 @@ function fromDevice(
 	});
 }
 
-/** What the layout tells every page of whether its browser may write the drafts. */
-function canReviewOn(page: RawResponse): unknown {
-	const parsed: unknown = JSON.parse(page.body);
-	if (typeof parsed !== 'object' || parsed === null || !('nodes' in parsed)) return undefined;
-	const nodes = parsed.nodes;
-	if (!Array.isArray(nodes)) return undefined;
-	const layout: unknown = nodes[0];
-	if (typeof layout !== 'object' || layout === null || !('data' in layout)) return undefined;
-	const data = layout.data;
-	if (!Array.isArray(data)) return undefined;
-	const keys: unknown = data[0];
-	if (typeof keys !== 'object' || keys === null || !('canReview' in keys)) return undefined;
-	const at = keys.canReview;
-	return typeof at === 'number' ? data[at] : undefined;
-}
-
 async function openedDelve(daemon: RunningDaemon): Promise<{ id: string; version: number }> {
 	const repo = await useFixture(edited);
 	const opened = value(await clientOf(daemon).start({ directory: repo.dir }));
@@ -126,7 +110,7 @@ function comment(version: number, body: string): string {
 }
 
 describe('the tailnet listener', () => {
-	it('lets another device read and write the drafts with no cookie and no code', async () => {
+	it('lets another device read and write the drafts with no token or cookie', async () => {
 		const lines: string[] = [];
 		const daemon = await testDaemon({
 			tailnet: tailnet(),
@@ -142,8 +126,6 @@ describe('the tailnet listener', () => {
 		expect(page.status).toBe(200);
 		expect(page.headers['set-cookie']).toBeUndefined();
 		expect(page.headers['x-frame-options']).toBe('DENY');
-		const data = await fromDevice(daemon, { path: `/diffs/${id}/__data.json` });
-		expect(canReviewOn(data)).toBe(true);
 
 		const saved = await fromDevice(daemon, {
 			method: 'POST',
@@ -157,31 +139,17 @@ describe('the tailnet listener', () => {
 		expect(drafts.body).toContain('Written on the tablet.');
 	});
 
-	it('honours no token, cookie or entry code, and gives none out', async () => {
+	it('honours no token, and serves nothing of the command’s or of MCP', async () => {
 		const daemon = await testDaemon({ tailnet: tailnet() });
 		const { id } = await openedDelve(daemon);
-		// Ignored: the request is served as any other from the tailnet, with review access.
+		// Ignored: the request is served as any other from the tailnet.
 		const withToken = await fromDevice(daemon, {
-			path: `/diffs/${id}/__data.json`,
-			headers: { authorization: 'Bearer nonsense', cookie: 'diff-delver-review-x=nonsense' }
+			path: `/diffs/${id}`,
+			headers: { authorization: 'Bearer nonsense' }
 		});
 		expect(withToken.status).toBe(200);
-		expect(canReviewOn(withToken)).toBe(true);
-		// An entry code is not taken up there: it still lets a browser in on the machine.
-		const code = daemon.entryCode();
-		const entered = await fromDevice(daemon, { path: `/diffs/${id}?entry=${code}` });
-		expect(entered.status).toBe(200);
-		expect(entered.headers['set-cookie']).toBeUndefined();
-		const onMachine = await rawRequest(daemon.port, { path: `/?entry=${code}` });
-		expect(onMachine.status).toBe(303);
-		// Nothing that gives out a code, opens a window or stops the daemon, even for the command's token.
-		for (const path of [
-			'/api/entry',
-			'/api/review-window',
-			'/api/daemon/stop',
-			'/api/daemon/tailnet',
-			'/mcp'
-		]) {
+		// Nothing that stops the daemon or switches the tailnet, even for the command's token.
+		for (const path of ['/api/daemon/stop', '/api/daemon/tailnet', '/mcp']) {
 			const refused = await fromDevice(daemon, {
 				method: 'POST',
 				path,
@@ -195,19 +163,18 @@ describe('the tailnet listener', () => {
 			expect(refused.status, path).toBe(403);
 			expect(JSON.parse(refused.body), path).toMatchObject({ error: { kind: 'Refused' } });
 		}
-		expect((await rawRequest(daemon.port, { path: '/api/daemon' })).status).toBe(403);
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
 	});
 
 	it('refuses what belongs to the machine however its path is spelled', async () => {
 		const daemon = await testDaemon({ tailnet: tailnet() });
 		const spellings = [
-			'/api/x/../entry',
-			'/api/x/%2e%2e/review-window',
+			'/api/x/../daemon/stop',
+			'/api/x/%2e%2e/daemon/tailnet',
 			'/api/daemon/x/../stop',
-			'/api\\entry',
-			'/api%5centry',
-			'//api//entry/',
+			'/api\\daemon\\stop',
+			'/api%5cdaemon%5cstop',
+			'//api//daemon//stop/',
 			'/x/../mcp',
 			'/x/%2E%2E/mcp',
 			'/./mcp',
@@ -247,12 +214,7 @@ describe('the tailnet listener', () => {
 				built(req, res, next);
 			}
 		});
-		for (const route of [
-			'/api/entry',
-			'/api/review-window',
-			'/api/daemon/stop',
-			'/api/daemon/tailnet'
-		]) {
+		for (const route of ['/api/daemon/stop', '/api/daemon/tailnet']) {
 			const refused = await fromDevice(daemon, {
 				method: 'POST',
 				path: `/as-router-reads${route}`,
@@ -265,13 +227,14 @@ describe('the tailnet listener', () => {
 		}
 		// The daemon was not stopped, and the machine's listener serves the same routes as before.
 		expect((await clientOf(daemon).daemonInfo()).ok).toBe(true);
-		const entry = await rawRequest(daemon.port, {
+		// A switch with nothing to say is answered as one, not refused.
+		const machine = await rawRequest(daemon.port, {
 			method: 'POST',
-			path: '/as-router-reads/api/entry',
+			path: '/as-router-reads/api/daemon/tailnet',
 			headers: { authorization: `Bearer ${daemon.token}`, 'content-type': 'application/json' },
 			body: '{}'
 		});
-		expect(entry.status).toBe(200);
+		expect(machine.status).toBe(400);
 	});
 
 	it('refuses what did not come through Tailscale from another device', async () => {
@@ -328,7 +291,8 @@ describe('the tailnet listener', () => {
 			path: `/diffs/${id}`,
 			headers: { 'x-forwarded-for': DEVICE }
 		});
-		expect(asTailnet.status).toBe(403);
+		// A forwarded-for header changes nothing there: the page is served as to any browser.
+		expect(asTailnet.status).toBe(200);
 		const tailnetHost = await rawRequest(daemon.port, {
 			path: `/diffs/${id}`,
 			headers: THROUGH_TAILSCALE

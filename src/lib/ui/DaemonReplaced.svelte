@@ -1,6 +1,6 @@
 <!--
 	Says, in place, when the daemon answering this page now runs another version
-	than the one that served it, or no longer lets it in (`daemon-watch.svelte.ts`).
+	than the one that served it (`daemon-watch.svelte.ts`).
 	The page's scripts are the old version's, so it offers to reload; reloading
 	asks first, as leaving does, when words typed are not saved
 	(`kept-comments.ts`).

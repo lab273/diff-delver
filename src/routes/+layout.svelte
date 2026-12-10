@@ -55,7 +55,7 @@
 	const daemon = provideDaemonWatch();
 	// What the load read with the page; asked again when the person comes back to it.
 	const tailnet = provideTailnetWatch(untrack(() => data.tailnet));
-	// The load runs again, as when review access is asked about: what it read then is the latest.
+	// The load runs again, as when asking for a newer release is turned on or off: what it read then is the latest.
 	$effect(() => {
 		tailnet.take(data.tailnet);
 	});

@@ -162,34 +162,32 @@ describe('a request on the tailnet', () => {
 	});
 
 	describe('never reaches what belongs to the machine', () => {
-		it('MCP, entry codes, windows on the machine, stopping the daemon or the tailnet’s switch', () => {
+		it('MCP, stopping the daemon or the tailnet’s switch', () => {
 			for (const target of [
 				'/mcp',
 				'/mcp?x=1',
 				'/mcp/',
-				'/api/entry',
-				'/api/entry/',
-				'//api//entry',
-				'/api/%65ntry',
-				'/api/review-window',
-				'/api/review-window?x',
 				'/api/daemon/stop',
+				'/api/daemon/stop/',
+				'//api//daemon//stop',
+				'/api/daemon/%73top',
+				'/api/daemon/stop?x',
 				'/api/daemon%2Fstop',
 				'/api/daemon/tailnet',
 				'/api/daemon/x/../tailnet',
 				'/api/%zz',
-				'/api/x/../entry',
-				'/api/x/%2e%2e/review-window',
-				'/api/x/%2E%2E/review-window',
+				'/api/x/../daemon/stop',
+				'/api/x/%2e%2e/daemon/tailnet',
+				'/api/x/%2E%2E/daemon/tailnet',
 				'/api/daemon/x/../stop',
 				'/api/daemon/./stop',
-				'/api\\entry',
-				'/api%5centry',
+				'/api\\daemon\\stop',
+				'/api%5cdaemon%5cstop',
 				'/x/../mcp',
 				'/x/%2e%2e/mcp',
 				'/./mcp',
-				'/api/x/%2e%2e%2fentry',
-				'/api/%2565ntry'
+				'/api/x/%2e%2e%2fdaemon/stop',
+				'/api/daemon/%2573top'
 			]) {
 				expect(isMachineOnly(target), target).toBe(true);
 				expect(decide({ method: 'POST', origin: ORIGIN, target }), target).toBe('machine-only');
@@ -200,13 +198,13 @@ describe('a request on the tailnet', () => {
 		it('but reaches the rest of the website and its API', () => {
 			for (const target of [
 				'/',
-				'/diffs/r_1?entry=abc',
+				'/diffs/r_1?review=2',
 				'/api/diffs/r_1',
 				'/api/daemon',
-				'/api/entryway',
+				'/api/daemon/stopped',
 				'/mcpx',
 				'/storage',
-				'/api/entry/../diffs',
+				'/api/daemon/stop/../../diffs',
 				'/diffs/r_1/../r_2'
 			]) {
 				expect(isMachineOnly(target), target).toBe(false);

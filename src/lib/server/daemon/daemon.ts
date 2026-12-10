@@ -63,16 +63,8 @@ import type { Clock } from '#lib/core/clock.ts';
 import type { CodeVersion } from '#lib/core/code-version.tiny.ts';
 import { isToken, parseDaemonToken, type DaemonToken } from '#lib/core/daemon-token.tiny.ts';
 import { agentActivity } from '#lib/core/daemon/agent-activity.ts';
-import { entryCodes, type BrowserGrant } from '#lib/core/daemon/entry-codes.ts';
-import { reviewWindows, type ReviewWindowOutcome } from '#lib/core/daemon/review-windows.ts';
-import {
-	cookieValue,
-	ENTRY_PARAMETER,
-	reviewCookieName,
-	type GateSettings
-} from '#lib/core/daemon/request-gate.ts';
+import type { GateSettings } from '#lib/core/daemon/request-gate.ts';
 import { describeStablePortTaken, type PortNotHad } from '#lib/core/daemon/stable-port.ts';
-import type { EntryCode } from '#lib/core/entry-code.tiny.ts';
 import type { IdSource } from '#lib/core/ids.ts';
 import { parsePortNumber, type PortNumber } from '#lib/core/port-number.tiny.ts';
 import { parseProcessId } from '#lib/core/process-id.tiny.ts';
@@ -85,10 +77,8 @@ import type { DatabaseError } from '../db/index.ts';
 import { describeDatabaseError } from '../db/index.ts';
 import { ReportService, describeReportError } from '../reports/index.ts';
 import type { RepositoryOptions } from '../sources/git/index.ts';
-import { randomEntryCode } from '../system.ts';
 import type { AppHandler } from './app-handler.ts';
 import { appWithContext, type DaemonContext } from './context.ts';
-import { browserAccess } from './browser-access.ts';
 import { daemonLog, type DaemonLog } from './daemon-log.ts';
 import { describeStop, type StopReason } from '#lib/core/daemon/stop-reason.ts';
 import type { BuildIdentity } from '#lib/core/build-identity.ts';
@@ -141,9 +131,8 @@ export interface DaemonOptions {
 	readonly mostDiffBytes?: ByteSize;
 	/**
 	 * Opens an address in the person's browser, for an agent's `create_report`
-	 * through a shim that asks for it; whether it could. The address lets that
-	 * browser write the person's drafts, so it goes nowhere else. The command
-	 * gives the system's opener; tests give none, so no browser ever opens.
+	 * through a shim that asks for it; whether it could. The command gives the
+	 * system's opener; tests give none, so no browser ever opens.
 	 */
 	readonly openBrowser?: (address: string) => Promise<boolean>;
 	/**
@@ -279,15 +268,11 @@ export interface DaemonConnection {
 export interface RunningDaemon extends DaemonConnection {
 	readonly mcpToken: DaemonToken;
 	readonly lock: Lock;
-	/** The name of the cookie a browser that may write drafts holds. */
-	readonly reviewCookie: string;
 	/**
 	 * What the daemon said, once, when it could not listen on its preferred port
 	 * and took another: for the command to say too.
 	 */
 	readonly portNotice: ReviewerMessage | undefined;
-	/** A new single-use code that lets a browser in, for an address to open (`entryAddress`). */
-	entryCode(): EntryCode;
 	/** The removal of snapshots a crash left behind, which starting begins. */
 	readonly cleaned: Promise<void>;
 	/**
@@ -361,15 +346,6 @@ export function connectionOf(lock: Pick<Lock, 'port' | 'token' | 'mcpToken'>): D
 		...(lock.mcpToken === undefined ? {} : { mcpToken: lock.mcpToken }),
 		origin: `http://127.0.0.1:${String(lock.port)}`
 	};
-}
-
-/**
- * The address of a page of the daemon that lets the browser in once, with an
- * entry code: what the command opens. It never holds the token.
- */
-export function entryAddress(origin: string, path: string, code: EntryCode): string {
-	const separator = path.includes('?') ? '&' : '?';
-	return `${origin}${path}${separator}${ENTRY_PARAMETER}=${code}`;
 }
 
 function newToken(): DaemonToken {
@@ -500,35 +476,11 @@ export async function startDaemon(
 
 	// Nothing is served until the lock is taken and the daemon registered.
 	const gate: { settings: GateSettings | undefined } = { settings: undefined };
-	const codes = entryCodes();
-	const issue = (grant: BrowserGrant): EntryCode => {
-		const code = randomEntryCode();
-		codes.issue(code, grant);
-		return code;
-	};
 	// Set once the port is known, before anything is served.
 	const origin = { value: '' };
 	const openBrowser = options.openBrowser ?? (() => Promise.resolve(false));
-	/**
-	 * Opens a page in the person's own browser with review access: the one way a
-	 * browser gets it without the command (DESIGN 9). The rule it keeps is that
-	 * the person's drafts have no path an agent can write, so what matters is who
-	 * receives the grant, not who asked. Whoever asks (an agent's `create_report`
-	 * through MCP, or a page that has only a view grant) gives a page and is told
-	 * only whether a window was asked for. The code is made here, goes to the
-	 * system's opener and so to the browser of the person at this machine, works
-	 * once, and is never in an answer, a header or the log. A caller can at most
-	 * make a window appear in front of the person, and at most one every few
-	 * seconds (`review-windows.ts`), since each starts a program.
-	 */
-	const windows = reviewWindows(options.clock);
 	// The agents heard from on /mcp: in memory only, and gone with the daemon.
 	const agents = agentActivity(options.clock);
-	const openForReview = async (page: string): Promise<ReviewWindowOutcome> => {
-		if (!windows.mayAsk()) return 'too-soon';
-		const opened = await openBrowser(entryAddress(origin.value, page, issue('review')));
-		return opened ? 'opened' : 'no-browser';
-	};
 	// The context the machine's listener hands the app each request with, once it is made.
 	const machine: { context: DaemonContext | undefined } = { context: undefined };
 	const server = daemonServer(
@@ -539,8 +491,8 @@ export async function startDaemon(
 			service,
 			version: options.version,
 			agents,
-			entryAddress: (page) => entryAddress(origin.value, page, issue('view')),
-			open: async (page) => (await openForReview(page)) === 'opened'
+			pageAddress: (page) => `${origin.value}${page}`,
+			open: (page) => openBrowser(`${origin.value}${page}`)
 		})
 	);
 	const listening = await listen(server, options.preferredPort);
@@ -746,22 +698,8 @@ export async function startDaemon(
 		return stopping;
 	};
 
-	// The data folder's, so a browser that may write drafts still may after a restart.
-	const browser = await browserAccess(options.dataDirectory);
-	if (browser.notKept !== undefined) {
-		log(
-			`diff delver could not keep its browser access in ${options.dataDirectory} (${browser.notKept}), so browsers will need letting in again after it next starts.`
-		);
-	}
-	const reviewCookie = reviewCookieName(browser.id);
-	const viewToken = newToken();
-	const entryCode = (): EntryCode => issue('review');
 	const context: DaemonContext = {
 		reach: 'machine',
-		isReviewBrowser: (header) => {
-			const token = cookieValue(header, reviewCookie);
-			return token !== undefined && isToken(browser.token, token);
-		},
 		isCommand: (authorization) => {
 			const bearer = /^Bearer (.+)$/.exec(authorization ?? '')?.[1];
 			return bearer !== undefined && isToken(lock.token, bearer);
@@ -774,8 +712,6 @@ export async function startDaemon(
 		instance: options.instance,
 		agentSetup: agentSetupOf(options),
 		agents,
-		entryCode,
-		openForReview,
 		tailnet: tailscale,
 		releases,
 		requestStop: (reason) => {
@@ -803,13 +739,8 @@ export async function startDaemon(
 		if (caughtUp) measureDiskUsage();
 	});
 	gate.settings = {
-		port: lock.port,
 		token: lock.token,
-		mcpToken,
-		browserId: browser.id,
-		browserToken: browser.token,
-		viewToken,
-		redeemEntryCode: (given) => codes.redeem(given)
+		mcpToken
 	};
 	// Said once the lock is taken: a daemon that finds another serving its folder says nothing of ports.
 	const portNotice =
@@ -828,8 +759,6 @@ export async function startDaemon(
 		mcpToken,
 		portNotice,
 		lock,
-		reviewCookie,
-		entryCode,
 		cleaned,
 		binaryCounted,
 		stop,

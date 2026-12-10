@@ -13,7 +13,6 @@
 	import type { ChangeCheckResponse, DiffPage, NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { DelveNotice, NoticeKind } from '#lib/core/viewer/delve-notices.ts';
 	import { countOf } from '#lib/core/viewer/words.ts';
-	import ReviewAccess from '#lib/ui/ReviewAccess.svelte';
 	import type { DaemonWatch } from '#lib/ui/daemon-watch.svelte.ts';
 	import { NOTICE_WORDS } from './bar-ids.ts';
 
@@ -57,8 +56,6 @@
 
 	let open = $state(false);
 	let whole = $state<HTMLElement>();
-	/** Turns comments on, as the notice in full offers to. */
-	let access = $state<{ turnOn: () => Promise<void> }>();
 	const first = $derived(notices[0]);
 	const summary = $derived(page.summary);
 
@@ -87,12 +84,6 @@
 		location.reload();
 	}
 
-	/** Turns comments on, with what came of it shown in full. */
-	async function turnOn(): Promise<void> {
-		open = true;
-		await access?.turnOn();
-	}
-
 	function heading(kind: NoticeKind): string {
 		switch (kind) {
 			case 'problem':
@@ -109,8 +100,6 @@
 				return pullRequest ? 'The pull request has changed' : 'Your files have changed';
 			case 'nothing-left':
 				return 'Nothing is left to review here';
-			case 'comments-off':
-				return 'Comments are off in this browser';
 			case 'check-failed':
 				return 'Could not check for changes';
 			case 'left-out':
@@ -154,17 +143,12 @@
 			</button>
 			{@render shortAction(first.kind)}
 		</div>
-		<!-- Kept drawn while put away: what turning comments on came to, and noticing that they are, goes on. -->
 		<div class="full card" id="delve-notices" hidden={!open}>
 			{#each notices as notice (notice.kind)}
-				{#if notice.kind === 'comments-off'}
-					<ReviewAccess diff={summary.id} what="comments" plain bind:this={access} />
-				{:else}
-					<section class="notice" aria-label={heading(notice.kind)}>
-						<h2>{heading(notice.kind)}</h2>
-						{@render explanation(notice.kind)}
-					</section>
-				{/if}
+				<section class="notice" aria-label={heading(notice.kind)}>
+					<h2>{heading(notice.kind)}</h2>
+					{@render explanation(notice.kind)}
+				</section>
 			{/each}
 		</div>
 	</div>
@@ -220,8 +204,6 @@
 				<span class="clip">{next.offer}</span>
 			</button>
 		{/if}
-	{:else if kind === 'comments-off'}
-		<button type="button" class="act quiet tool" onclick={turnOn}>Turn on</button>
 	{:else if kind === 'check-failed'}
 		<button type="button" class="act quiet tool" onclick={oncheck}>Check again</button>
 	{/if}

@@ -38,7 +38,7 @@
 		viewer: Viewer;
 		/** The reviewer's comments, read again when a promoted question becomes one. */
 		comments: Comments;
-		/** Whether it can be cancelled or promoted here: the Delve is open, and this browser may write. */
+		/** Whether it can be cancelled or promoted here: the Delve is open. */
 		act: boolean;
 	} = $props();
 

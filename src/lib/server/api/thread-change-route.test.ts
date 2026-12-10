@@ -14,7 +14,6 @@ import { parseThreadId } from '#lib/core/thread-id.tiny.ts';
 import { deleteSnapshot, listSnapshots, listStores } from '#lib/server/store/index.ts';
 import {
 	browserClient,
-	browserCookie,
 	clientOf,
 	rawRequest,
 	testDaemon
@@ -47,7 +46,7 @@ describe("a thread's change route", () => {
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const comment = value(
 			await browser.addDraftComment(id, {
 				kind: 'comment',
@@ -75,7 +74,7 @@ describe("a thread's change route", () => {
 		value(await client.updateDiff(id));
 
 		const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
-		const [thread] = frame.threads ?? [];
+		const [thread] = frame.threads;
 		expect(thread?.status).toBe('changed');
 		if (thread === undefined) throw new Error('no thread');
 		const change = value(await browser.readThreadChange(id, revision(2), thread.id));
@@ -103,17 +102,9 @@ describe("a thread's change route", () => {
 		});
 
 		const address = `/api/diffs/${id}/threads/change?version=2&thread=${String(thread.id)}`;
-		const read = await rawRequest(daemon.port, {
-			path: address,
-			headers: { cookie: await browserCookie(daemon) }
-		});
+		const read = await rawRequest(daemon.port, { path: address });
 		expect(read.status).toBe(200);
 		expect(read.headers['cache-control']).toBe('no-store');
-		// A thread is the reviewer's own, as their reviews are.
-		expect(await client.readThreadChange(id, revision(2), thread.id)).toMatchObject({
-			ok: false,
-			error: { status: 403, reason: 'BrowserSessionRequired' }
-		});
 		expect(
 			await browser.readThreadChange(id, revision(2), value(parseThreadId(thread.id + 1)))
 		).toMatchObject({ ok: false, error: { status: 404, reason: 'ThreadNotFound' } });
@@ -136,7 +127,7 @@ describe("a thread's change route", () => {
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		/** Finishes the draft on version `at`, with a comment of `words` on line 1 added first, if any. */
 		const finish = async (at: number, words?: string): Promise<void> => {
 			if (words !== undefined) {
@@ -181,7 +172,7 @@ describe("a thread's change route", () => {
 		);
 		value(await client.updateDiff(id));
 		const now = value(await browser.loadDiff(id, 'sections', revision(3)));
-		const thread = (now.threads ?? []).find((t) => t.messages.length === 1 && t.at?.first === 10);
+		const thread = now.threads.find((t) => t.messages.length === 1 && t.at?.first === 10);
 		if (thread === undefined) throw new Error('no thread');
 		value(
 			await browser.changeThread(id, {
@@ -195,7 +186,7 @@ describe("a thread's change route", () => {
 
 		// As of review 2, the thread had only review 1's comment, on version 1.
 		const then = value(await browser.loadDiff(id, 'sections', revision(2), reviewNumber(2)));
-		expect(then.threads?.find((t) => t.id === thread.id)?.status).toBe('changed');
+		expect(then.threads.find((t) => t.id === thread.id)?.status).toBe('changed');
 		const change = value(
 			await browser.readThreadChange(id, revision(2), thread.id, reviewNumber(2))
 		);
@@ -229,7 +220,7 @@ describe("a thread's change route", () => {
 		const started = value(await client.start({ directory: repo.dir }));
 		if (started.kind !== 'opened') throw new Error(started.kind);
 		const id = started.diff.id;
-		const browser = await browserClient(daemon);
+		const browser = browserClient(daemon);
 		const comment = value(
 			await browser.addDraftComment(id, {
 				kind: 'comment',
@@ -249,7 +240,7 @@ describe("a thread's change route", () => {
 		await repo.remove('src/a.ts');
 		value(await client.updateDiff(id));
 		const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
-		const [thread] = frame.threads ?? [];
+		const [thread] = frame.threads;
 		if (thread === undefined) throw new Error('no thread');
 		expect(thread.at).toBeNull();
 		const replied = value(
@@ -303,7 +294,7 @@ describe("a thread's change route", () => {
 			const started = value(await client.start({ directory: repo.dir }));
 			if (started.kind !== 'opened') throw new Error(started.kind);
 			const id = started.diff.id;
-			const browser = await browserClient(daemon);
+			const browser = browserClient(daemon);
 			const finish = async (
 				at: number,
 				body: string,
@@ -331,7 +322,7 @@ describe("a thread's change route", () => {
 			await repo.write('src/a.ts', without(20, removing([10])));
 			value(await client.updateDiff(id));
 			const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
-			const thread = (frame.threads ?? []).find((t) => t.at?.side === 'old');
+			const thread = frame.threads.find((t) => t.at?.side === 'old');
 			if (thread === undefined) throw new Error('no thread');
 			expect(thread.status).toBe('changed');
 			const partly = {
@@ -386,7 +377,7 @@ describe("a thread's change route", () => {
 			const opened = value(await client.open({ directory: repo.dir, source: 'main...feature' }));
 			if (opened.kind !== 'opened') throw new Error(opened.kind);
 			const id = opened.diff.id;
-			const browser = await browserClient(daemon);
+			const browser = browserClient(daemon);
 			const comment = value(
 				await browser.addDraftComment(id, {
 					kind: 'comment',
@@ -415,7 +406,7 @@ describe("a thread's change route", () => {
 			await repo.commit('Remove 9 to 11');
 			value(await client.updateDiff(id));
 			const frame = value(await browser.loadDiff(id, 'sections', revision(2)));
-			const thread = (frame.threads ?? []).find((t) => t.at?.side === 'old');
+			const thread = frame.threads.find((t) => t.at?.side === 'old');
 			if (thread === undefined) throw new Error('no thread');
 			expect(thread.status).toBe('changed');
 			const before = value(await browser.readThreadChange(id, revision(2), thread.id));
@@ -479,7 +470,7 @@ describe("a thread's change route", () => {
 					: value(await client.open({ directory: repo.dir, source: options.source }));
 			if (opened.kind !== 'opened') throw new Error(opened.kind);
 			const id = opened.diff.id;
-			const browser = await browserClient(daemon);
+			const browser = browserClient(daemon);
 			for (const [i, anchor] of anchors.entries()) {
 				value(
 					await browser.addDraftComment(id, {
@@ -501,7 +492,7 @@ describe("a thread's change route", () => {
 			const threads = async (at: number) => {
 				const frame = value(await browser.loadDiff(id, 'sections', revision(at)));
 				return anchors.map((_, i) => {
-					const thread = (frame.threads ?? []).find((t) =>
+					const thread = frame.threads.find((t) =>
 						t.messages.some((m) => m.body === `Why remove these? (${String(i + 1)})`)
 					);
 					if (thread === undefined) throw new Error('no thread');
