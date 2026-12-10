@@ -30,6 +30,7 @@ import {
 	readBookmark,
 	saveBookmark,
 	type Bookmark,
+	isOwnChange,
 	type BookmarkDestination,
 	type BookmarkLine,
 	type PlaceLeft
@@ -605,7 +606,7 @@ export class PlaceKeeping {
 					) {
 						destination = found;
 					}
-					if (destination?.priority === 3) break;
+					if (isOwnChange(destination)) break;
 				}
 			}
 			const part = destination?.part ?? fallback;

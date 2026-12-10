@@ -18,7 +18,7 @@ import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import { describeSinceStart, sameSinceStart } from '#lib/core/since/since-view.ts';
 import { AGENT_OVERVIEW, DELVE_TITLE } from './bar-ids.ts';
-import { lineInView } from './bookmark.ts';
+import { isOwnChange, lineInView } from './bookmark.ts';
 import { describeSinceShown, type ChangesSince } from './changes-since.svelte.ts';
 import { linesHome } from './go-to.svelte.ts';
 import { focusLost } from './hand-focus.ts';
@@ -236,7 +236,7 @@ export class Regroup {
 			if (files.length > 1) {
 				const home = await linesHome(next, files, seen, () => how.viewer() === next);
 				if (how.viewer() !== next) return;
-				if (home?.priority === 3) anchorAt = home.part.index;
+				if (home !== undefined && isOwnChange(home)) anchorAt = home.part.index;
 			}
 		}
 		let focusAt =

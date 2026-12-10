@@ -25,6 +25,7 @@ import {
 	markedLine,
 	readingLines,
 	rowInView,
+	isOwnChange,
 	type BookmarkDestination,
 	type BookmarkLine
 } from './bookmark.ts';
@@ -150,7 +151,7 @@ export async function linesHome(
 		const found = bookmarkDestination(part, line);
 		if (found !== undefined && (destination === undefined || found.priority > destination.priority))
 			destination = found;
-		if (destination?.priority === 3) break;
+		if (isOwnChange(destination)) break;
 	}
 	return destination;
 }

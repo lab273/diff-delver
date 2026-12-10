@@ -124,8 +124,20 @@ export interface BookmarkDestination {
 	readonly index: number;
 	/** Where the line is drawn in its block, counting the block's rows in reading order. */
 	readonly row: number;
-	/** Prefer the part that owns the change, then context drawn with its own hunk. */
+	/** How much this place is the line's home (`RANK`): the greatest is gone to. */
 	readonly priority: number;
+}
+
+/**
+ * Where a line may be drawn, from the least its home to the most: hidden, or
+ * folded with another place's hunk; folded within a part's own hunk; drawn
+ * with a part's own changes as context; and the part's own change.
+ */
+export const RANK = { hidden: 1, foldedWithin: 2, context: 3, ownChange: 4 } as const;
+
+/** Whether a line was found as a change of the part it was found in. */
+export function isOwnChange(found: BookmarkDestination | undefined): boolean {
+	return found?.priority === RANK.ownChange;
 }
 
 export function bookmarkDestination(
@@ -137,16 +149,16 @@ export function bookmarkDestination(
 		if (block.kind === 'hidden') {
 			const span = block[target.side];
 			if (target.line >= span.first && target.line <= span.last) {
-				return { part, block, index, row: target.line - span.first, priority: 1 };
+				return { part, block, index, row: target.line - span.first, priority: RANK.hidden };
 			}
 			continue;
 		}
 		for (const [row, line] of block.lines.entries()) {
 			if (line.kind === 'context') {
 				if (line[target.side] === target.line) {
-					// Unchanged lines folded within the part's own hunk are its own, as a hunk's are.
-					const own = block.kind === 'hunk' || block.within;
-					return { part, block, index, row, priority: own ? 2 : 1 };
+					const priority =
+						block.kind === 'hunk' ? RANK.context : block.within ? RANK.foldedWithin : RANK.hidden;
+					return { part, block, index, row, priority };
 				}
 			} else if (
 				line.home.kind === 'here' &&
@@ -154,7 +166,7 @@ export function bookmarkDestination(
 					? target.side === 'new' && line.new === target.line
 					: target.side === 'old' && line.old === target.line)
 			) {
-				return { part, block, index, row, priority: 3 };
+				return { part, block, index, row, priority: RANK.ownChange };
 			}
 		}
 	}

@@ -18,7 +18,7 @@ import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-num
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import { OPEN_FILE } from './bar-ids.ts';
-import { bookmarkDestination, bookmarkedRow, type BookmarkLine } from './bookmark.ts';
+import { bookmarkDestination, bookmarkedRow, isOwnChange, type BookmarkLine } from './bookmark.ts';
 import { readerQuery, shownAddress, withoutReader, type Address } from './reader-address.ts';
 import type { Viewer } from './viewer.svelte.ts';
 import type { PartState } from './part-state.ts';
@@ -295,7 +295,12 @@ export class FileReading {
 			await shown.load(part.index);
 			if (!stillGoing()) return;
 			const destination = bookmarkDestination(part, line);
-			if (destination?.priority !== 3 || destination.block.kind !== 'hunk') continue;
+			if (
+				destination === undefined ||
+				!isOwnChange(destination) ||
+				destination.block.kind !== 'hunk'
+			)
+				continue;
 			const block = destination.block;
 			how.stopRestoring();
 			part.showLarge = true;
