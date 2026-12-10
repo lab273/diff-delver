@@ -6,7 +6,8 @@
  * at the end of its first line, beside the code and never over it; the
  * part's header says once where else the file is, as a list of the places
  * that leads to each; and folds next to each other are one row, which opens
- * and folds again from the keyboard to show each as on its own.
+ * and folds again from the keyboard to show each as on its own, and stays
+ * open when a fold in it is folded again.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
@@ -202,6 +203,21 @@ test('makes one row of the folds above a part’s lines, and says the function o
 		await input.press('Escape');
 		await expect(show).toHaveAttribute('aria-expanded', 'false');
 		await expect(body.locator('[data-current-match]')).toHaveCount(0);
+
+		// Gone to a line folded in the shut row again, folding the fold it opened leaves the row
+		// open, and the keyboard on the fold's button.
+		await page.keyboard.press('/');
+		await input.fill('def __init__');
+		await input.press('Enter');
+		await expect(page.getByText('2 of 2 matches', { exact: false })).toBeVisible();
+		await expect(hide).toHaveAttribute('aria-expanded', 'true');
+		const inner = body.getByRole('button', { name: 'Hide them here', exact: true });
+		await inner.focus();
+		await page.keyboard.press('Enter');
+		const innerShut = body.getByRole('button', { name: 'Show them here', exact: true });
+		await expect(innerShut).toBeFocused();
+		await expect(innerShut).toHaveAttribute('aria-expanded', 'false');
+		await expect(hide).toHaveAttribute('aria-expanded', 'true');
 	} finally {
 		await world.close();
 	}

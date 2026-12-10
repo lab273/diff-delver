@@ -314,6 +314,18 @@
 		return blocks.slice(row.first, row.last + 1).some(showsLines);
 	}
 
+	/**
+	 * Keeps open the gathered row that holds block `b`, if any, before the
+	 * person opens or folds something inside it, so folding the last thing
+	 * shown in it leaves the row, and the keyboard, where they are. Only
+	 * folding the row itself shuts it; what a search opened it folds again.
+	 */
+	function keepRowOpen(b: number): void {
+		const row = gatheredAt(gathered, b);
+		const first = row === undefined ? undefined : blocks[row.first];
+		if (first !== undefined && first.kind !== 'hunk') first.gatheredOpen = true;
+	}
+
 	/** Opens a gathered row, or folds it and all it holds again. */
 	function toggleGathered(row: GatheredFolds<PlaceView>): void {
 		const first = blocks[row.first];
@@ -395,6 +407,7 @@
 	 * same lines, or, when none are left, to the file's name.
 	 */
 	async function open(b: number, direction: Direction): Promise<void> {
+		keepRowOpen(b);
 		await viewer.openLines(at, b, direction);
 		await tick();
 		if (document.activeElement !== null && document.activeElement !== document.body) return;
@@ -1818,6 +1831,7 @@
 								class="small quiet"
 								aria-expanded={block.shown}
 								onclick={() => {
+									keepRowOpen(b);
 									block.shown = !block.shown;
 								}}
 							>
