@@ -112,8 +112,25 @@ function folded(hunk: Hunk, lines: readonly ShownLine[], heading: LineText): Par
 	return { kind: 'elsewhere', id: hunk.id, heading, places: placesOf(lines), lines, within: true };
 }
 
-/** A hunk holding a part's own changes as the blocks the part draws of it, in order. */
+/**
+ * A hunk holding a part's own changes as the blocks the part draws of it, in
+ * order. One with none, as the changes since a review can give, is folded
+ * whole, as a hunk of another place's is (`within` false).
+ */
 export function foldHunk(hunk: Hunk): readonly PartBlock[] {
+	if (!hunk.lines.some(isOwn) && hunk.lines.some(isOther)) {
+		const { id, lines } = hunk;
+		return [
+			{
+				kind: 'elsewhere',
+				id,
+				heading: NO_LINE_TEXT,
+				places: placesOf(lines),
+				lines,
+				within: false
+			}
+		];
+	}
 	const kept = keptLines(hunk.lines);
 	const blocks: PartBlock[] = [];
 	let heading: LineText | undefined = hunk.heading;

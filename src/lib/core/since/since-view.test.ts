@@ -509,6 +509,10 @@ describe('the changes since as a view', () => {
 					: []
 			)
 		).toEqual(['elsewhere', 'elsewhere', 'elsewhere', 'elsewhere']);
+		// Folded whole, as in the whole diff: searched, ranked and opened as another place's hunk.
+		expect(
+			fromBeta.blocks.flatMap((b) => (b.kind === 'elsewhere' ? [b.within] : []))
+		).not.toContain(true);
 		expect(fromBeta.nothingToTick).toBe(0);
 	});
 

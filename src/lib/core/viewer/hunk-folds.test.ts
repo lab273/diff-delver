@@ -152,6 +152,14 @@ describe('folding a hunk that holds a part’s own changes', () => {
 		expect(headings('c c c c c c c c +')).toEqual(['-', 'function f()']);
 	});
 
+	it('folds a hunk with none of the part’s own changes whole, as another place’s', () => {
+		expect(fold('c c +a -b c')).toEqual([
+			'fold c c +a -b c in section:alpha, section:beta (whole hunk)'
+		]);
+		// Unchanged lines alone are hidden.
+		expect(fold('c c')).toEqual(['hidden -10..11 +10..11']);
+	});
+
 	it('makes unchanged lines hidden side by side one', () => {
 		const before: PartBlock = {
 			kind: 'hidden',
@@ -214,7 +222,7 @@ describe('folding a hunk that holds a part’s own changes', () => {
 						if (block.kind === 'elsewhere') expect(token(line)).not.toMatch(/^[+-]$/);
 					}
 					if (block.kind === 'elsewhere') {
-						expect(block.within).toBe(true);
+						expect(block.within).toBe(brief.some((t) => t === '+' || t === '-'));
 						expect(block.lines.some((l) => l.kind !== 'context')).toBe(true);
 					}
 				}
