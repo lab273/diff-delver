@@ -243,7 +243,7 @@ export function describeTailnetRefusal(refusal: TailnetRefusal): {
 			return {
 				title: reviewerMessage('This came from another site'),
 				message: reviewerMessage(
-					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder, so nothing was done. Open diff delver from its own pages instead.'
+					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder, so nothing was done. If you were given its address, paste it into the address bar instead.'
 				),
 				onThisComputer: false
 			};

@@ -159,7 +159,7 @@ export function otherSiteMayHave(target: string, fetch: FetchMetadata): boolean 
 	if (fetch.mode?.toLowerCase() !== 'navigate' || fetch.dest?.toLowerCase() !== 'document')
 		return false;
 	const path = plainPath(target);
-	if (path === undefined || isMcpTarget(target)) return false;
+	if (path === undefined) return false;
 	const programs = ['/api', '/mcp'];
 	if (programs.some((place) => path === place || path.startsWith(`${place}/`))) return false;
 	return !namesFolder(target);
@@ -232,7 +232,7 @@ export function describeRefusal(refusal: Refusal): {
 			return {
 				title: reviewerMessage('This came from another site'),
 				message: reviewerMessage(
-					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder on this computer, so nothing was done. Open diff delver from its own pages, or run diff-delver in a terminal, in your repository.'
+					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder on this computer, so nothing was done. If you followed an address diff-delver printed, paste it into the address bar instead.'
 				)
 			};
 		case 'no-token':

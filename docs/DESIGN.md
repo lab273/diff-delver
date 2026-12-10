@@ -1630,7 +1630,10 @@ words are. The verdict (6.3) is not built yet.
   another site, and load only the daemon's own resources and scripts. Accepted:
   any program the person runs, an agent among them, and anyone who can reach the
   port, through a forwarded port or another account on the machine, can read and
-  change everything diff delver holds.
+  change everything diff delver holds; and a browser too old to say where a
+  request came from (`Sec-Fetch-Site`) is treated as one of diff delver's own
+  pages, so with one another site can still have the daemon look at a folder it
+  names, though not change anything or read what it finds.
 - A release asks GitHub for its newest release at most once a day, with no token and nothing about the person, and not at all once the person turns that off.
 - While the tailnet is served (9.2), anyone the tailnet lets reach the machine
   from another device gets in. Where the second listener cannot tell
@@ -1814,10 +1817,14 @@ person shares the machine with, decide who may reach it. The second listener:
   network would otherwise come in as another device;
 - refuses every change whose `Origin` is not exactly
   `https://<the machine's tailnet name>:12321`, one with no `Origin` too, since
-  the origin is all that stops another site's page from making changes; pages still cannot be framed by another site;
+  the origin is all that stops another site's page from making changes; pages
+  still cannot be framed by another site;
+- serves another site's request, another device's page among them, only when it
+  opens one of its pages that names no folder, as on the machine (9);
 - serves the website and its API, never `/mcp`, and never what stops the daemon
-  or turns serving on the tailnet on or off, which it refuses rather than hides, by the route the request reaches however its path is written; a
-  token in a request is ignored there;
+  or turns serving on the tailnet on or off, which it refuses rather than hides,
+  by the route the request reaches however its path is written; a token in a
+  request is ignored there;
 - on Linux, refuses a connection that the system's table of connections does not
   show as made by the account `tailscaled` runs as, so another account on the
   machine cannot pose as the tailnet by connecting to the listener itself. Where
