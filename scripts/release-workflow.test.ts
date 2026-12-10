@@ -174,7 +174,7 @@ describe('the release workflow', () => {
 
 	it('is the only thing that makes a release, a release tag or a release asset', async () => {
 		const names = await readdir(WORKFLOWS);
-		expect(names.toSorted()).toEqual(['release.yml', 'verify.yml']);
+		expect(names.toSorted()).toEqual(['pages.yml', 'release.yml', 'verify.yml']);
 		for (const name of names.filter((other) => other !== 'release.yml')) {
 			const text = code(await workflow(name));
 			expect(text, name).not.toMatch(

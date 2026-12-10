@@ -1,0 +1,85 @@
+# Publishes the website in site/ with GitHub Pages, at
+# https://lab273.github.io/diff-delver/. The page shows journey screenshots,
+# named in site/index.html as screenshots/<file>; this copies each one it names
+# from tests/journeys/screenshots/ at deploy time, so the site always shows the
+# current build, and fails when one is missing. Its actions are pinned to
+# commits, each with the version it is. It never builds, releases, tags
+# or publishes a package. See docs/DEVELOPING.md, "Layout".
+#
+# Pages must be turned on once, by hand: Settings, Pages, Source: GitHub Actions.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'tests/journeys/screenshots/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+# Each job asks for only what it needs.
+permissions: {}
+
+# bash with -e and pipefail, so a failing command in a pipeline fails its step.
+defaults:
+  run:
+    shell: bash
+
+# One deployment at a time; a newer push waits for the one running, which is
+# never cancelled half way.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Assemble the site
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # configure-pages reads the repository's Pages settings.
+      pages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Copy the site and the screenshots it shows
+        run: |
+          mkdir -p _site/screenshots
+          cp -R site/. _site/
+          names=$(grep -oE 'screenshots/[A-Za-z0-9._-]+\.png' site/index.html | sort -u)
+          test -n "$names"
+          missing=""
+          for name in $names; do
+            source="tests/journeys/screenshots/${name#screenshots/}"
+            if [ -f "$source" ]; then
+              cp "$source" "_site/$name"
+            else
+              echo "::error::site/index.html shows $name, which is not in tests/journeys/screenshots/"
+              missing="$missing $name"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            exit 1
+          fi
+          find _site -type f | sort
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
