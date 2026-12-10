@@ -1410,7 +1410,8 @@
 	{@const folded = opened ? 0 : gatheredComments(row)}
 	<tr class="hidden gathered">
 		<td colspan={columns}>
-			<div class="hidden-row">
+			<!-- What it holds wraps in a column of its own; the button keeps the end of its first line. -->
+			<div class="hidden-row gathered-row">
 				<span class="hidden-count">
 					{#if row.changed === row.lines}
 						{countOf(row.changed, 'changed line', 'changed lines')} here {row.changed === 1
@@ -1421,13 +1422,6 @@
 					{/if}
 					{@render placeLinks(row.places)}
 				</span>
-				{#if folded > 0}
-					<span class="folded-comments">
-						{folded === 1
-							? 'One of your comments is on these lines'
-							: `${String(folded)} of your comments are on these lines`}
-					</span>
-				{/if}
 				<button
 					type="button"
 					class="small quiet"
@@ -1439,6 +1433,13 @@
 				>
 					{opened ? 'Hide them here' : 'Show them here'}
 				</button>
+				{#if folded > 0}
+					<span class="folded-comments">
+						{folded === 1
+							? 'One of your comments is on these lines'
+							: `${String(folded)} of your comments are on these lines`}
+					</span>
+				{/if}
 				<!-- Shut, it says the function of the part's own lines below it; open, its rows say it. -->
 				{#if !opened && row.heading !== ''}
 					<code class="heading" use:drawLine={{ text: row.heading, changed: false }}></code>
@@ -2193,6 +2194,23 @@
 		gap: var(--space-4) var(--space-12);
 		padding: 0 var(--space-12);
 		min-height: 1.75rem;
+	}
+
+	/*
+	 * A gathered row: what it holds wraps in the first column, its button stays
+	 * at the end of the first line, shut or open, and what else it says, its
+	 * comments and its function, goes under them.
+	 */
+	.gathered-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: baseline;
+		align-content: center;
+	}
+
+	.gathered-row > .folded-comments,
+	.gathered-row > .heading {
+		grid-column: 1 / -1;
 	}
 
 	.heading {

@@ -222,3 +222,85 @@ test('makes one row of the folds above a part’s lines, and says the function o
 		await world.close();
 	}
 });
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 390, height: 700 } });
+
+	test('keeps a gathered row’s button at the end of its first line, shut or open, as what it holds wraps', async ({
+		page
+	}) => {
+		const world = await makeJourneyWorld();
+		try {
+			// src/orders.ts, sorted as in J4: the checks' own lines in two places, a row above,
+			// between and below them.
+			const directory = await world.repository('orders');
+			const { address } = await world.command([], directory);
+			const report = new URL(address).pathname.split('/').at(-1) ?? '';
+			await world.agentCall('upsert_sections', {
+				report,
+				version: 1,
+				sections: [
+					{ id: 'checks', title: 'Checks', summary: 'Checks an order.' },
+					{ id: 'cents', title: 'Prices are kept in whole cents', summary: 'Cents.' },
+					{ id: 'names', title: 'Order states have plainer names', summary: 'Names.' },
+					{ id: 'shipping', title: 'Shipping is free over 50.00', summary: 'Shipping.' },
+					{ id: 'logging', title: 'Placing and sending are logged', summary: 'Logging.' }
+				]
+			});
+			await world.agentCall('assign', {
+				report,
+				version: 1,
+				items: [
+					{ file: 'src/orders.ts', lines: '+46,-99,+105,-102,+108', section: 'checks' },
+					{
+						file: 'src/orders.ts',
+						lines: '-4,+4,-8,+8,-25,+25,-47,+51,-51,+55,-58,+62',
+						section: 'cents'
+					},
+					{
+						file: 'src/orders.ts',
+						lines: '-19,+19,-85,+91,-88,+94,-90,+96,-93,+99',
+						section: 'names'
+					},
+					{ file: 'src/orders.ts', lines: '+26..+28,-113,+119', section: 'shipping' },
+					{ file: 'src/orders.ts', lines: '+78,+82,-151,+157..+160', section: 'logging' }
+				]
+			});
+			await page.goto(address);
+			await ready(page);
+			const checks = page
+				.getByRole('region', { name: 'Checks', exact: true })
+				.getByRole('article', { name: 'src/orders.ts' });
+			const row = checks.locator('tr.gathered').filter({ hasText: '59 lines here' });
+
+			/** Where the button is against the row and the first line of what it holds. */
+			const placed = async (name: string): Promise<void> => {
+				const button = row.getByRole('button', { name, exact: true });
+				const count = row.locator('.hidden-count');
+				const [buttonBox, countBox, rowBox] = await Promise.all([
+					button.boundingBox(),
+					count.boundingBox(),
+					row.boundingBox()
+				]);
+				if (buttonBox === null || countBox === null || rowBox === null)
+					throw new Error('not laid out');
+				const lineHeight = await count.evaluate((e) =>
+					Number.parseFloat(getComputedStyle(e).lineHeight)
+				);
+				// What it holds wraps, in a column of its own, left of the button.
+				expect(countBox.height).toBeGreaterThan(lineHeight * 1.5);
+				expect(countBox.x + countBox.width).toBeLessThanOrEqual(buttonBox.x);
+				// The button is on the first line, at the row's end, and whole.
+				expect(buttonBox.y).toBeLessThan(countBox.y + lineHeight);
+				expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+				expect(buttonBox.x + buttonBox.width).toBeGreaterThan(rowBox.x + rowBox.width - 24);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+			};
+			await placed('Show them here: 59 lines');
+			await row.getByRole('button', { name: 'Show them here: 59 lines', exact: true }).click();
+			await placed('Hide them here: 59 lines');
+		} finally {
+			await world.close();
+		}
+	});
+});
