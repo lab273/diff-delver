@@ -1,8 +1,8 @@
 /**
  * A thread's change (DESIGN 6.5) through its route, against a real daemon and
  * a real repository: a finished review's comment whose line the next version
- * rewrote, drawn as it was against what replaced it, only for a browser that
- * may read reviews, and never kept by a cache.
+ * rewrote, drawn as it was against what replaced it, and never kept by a
+ * cache.
  */
 import { describe, expect, it } from 'vitest';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
@@ -33,7 +33,7 @@ const lines = (count: number, change: (i: number) => string | undefined = () => 
 	`${Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`).join('\n')}\n`;
 
 describe("a thread's change route", () => {
-	it('draws a commented line as it was against what replaced it, only for the reviewer’s browser', async () => {
+	it('draws a commented line as it was against what replaced it, never kept by a cache', async () => {
 		const repo = await emptyRepo();
 		await repo.write('src/a.ts', lines(20));
 		await repo.commit('first');

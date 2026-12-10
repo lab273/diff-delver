@@ -179,7 +179,7 @@ async function unusedPort(): Promise<number> {
 }
 
 describe('serving on the tailnet through Tailscale', () => {
-	it('turns on for the command, serves a Delve with review access, and turns off at once', async () => {
+	it('turns on for the command, serves a Delve another device can comment on, and turns off at once', async () => {
 		const { data, standIn, start } = await world();
 		const daemon = await start();
 		const client = clientOf(daemon);
