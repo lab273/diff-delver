@@ -19,6 +19,7 @@
 	import DiffSize from '#lib/ui/DiffSize.svelte';
 	import type { Comments } from './comments.svelte.ts';
 	import PartLines from './PartLines.svelte';
+	import Menu from '#lib/ui/Menu.svelte';
 	import ImageDiff from './ImageDiff.svelte';
 	import MarkdownView from './MarkdownView.svelte';
 	import type { BlockThing } from './block-thing.ts';
@@ -168,6 +169,11 @@
 	);
 	/** Its path as a person is shown it, in what is read out. */
 	const shown = $derived(shownPath(part.path));
+
+	/** Another group the file is in, by its name. */
+	function otherName(group: GroupKeyView): string {
+		return viewer.groupWithKey(group)?.name ?? 'another group';
+	}
 	/**
 	 * How the file changed: the frame's words, or, once its bytes show that a
 	 * binary file is an image on every side, the words that call it one; in
@@ -370,23 +376,39 @@
 		{#if part.steps > 0}
 			<span class="chip" aria-hidden="true">{stepChip}</span>
 		{/if}
-		{#if part.of > 1}
-			<span class="chip" aria-hidden="true">Part {part.position} of {part.of}</span>
-		{/if}
-		{#each part.others as other, i (i)}
+		<!-- Where else the file's lines are, said once; how many parts it has is in the outline. -->
+		{#each part.others.length === 1 ? part.others : [] as other, i (i)}
 			<a
-				class="chip"
-				title={viewer.groupWithKey(other)?.name}
+				class="quiet also"
+				title={otherName(other)}
 				href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
-				aria-label="Also in {viewer.groupWithKey(other)?.name ?? 'another group'}: {shown}"
+				aria-label="Also in {otherName(other)}: {shown}"
 				onclick={(event) => {
 					event.preventDefault();
 					ongo(part.path, other);
 				}}
 			>
-				Also in {viewer.groupWithKey(other)?.name ?? 'another group'}
+				Also in {otherName(other)}
 			</a>
 		{/each}
+		{#if part.others.length > 1}
+			<Menu label="Also in {part.others.length} places" id="part-{at}-also" named={shown} small>
+				{#each part.others as other, i (i)}
+					<a
+						class="menu-item"
+						role="menuitem"
+						tabindex="-1"
+						href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
+						onclick={(event) => {
+							event.preventDefault();
+							ongo(part.path, other);
+						}}
+					>
+						{otherName(other)}
+					</a>
+				{/each}
+			</Menu>
+		{/if}
 		{#if part.tally.fresh > 0 && !ignored}
 			<span class="chip attention">
 				{formatCount(part.tally.fresh)} new<span class="visually-hidden">
@@ -701,12 +723,14 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* A long section's name is cut short, so the header keeps to one line when it can. */
-	a.chip {
+	/* Where else the file is: small and quiet, a long section's name cut short. */
+	.also {
 		max-width: 16rem;
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+		font-size: var(--size-small);
+		color: var(--color-muted);
 	}
 
 	/* How much there is and what to do with it, kept together at the right. */

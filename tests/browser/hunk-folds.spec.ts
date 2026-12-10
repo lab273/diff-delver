@@ -2,8 +2,10 @@
  * A file split between three sections (DESIGN 4.3), in the journey browser:
  * another section's lines folded within a hunk open and fold again from the
  * keyboard, which stays on the button, and open for a comment on one of
- * their unchanged lines; and a short run beside the part's own names its
- * section at the end of its first line, beside the code and never over it.
+ * their unchanged lines; a short run beside the part's own names its section
+ * at the end of its first line, beside the code and never over it; and the
+ * part's header says once where else the file is, as a list of the places
+ * that leads to each.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
@@ -13,7 +15,9 @@ async function ready(page: Page): Promise<void> {
 	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
 }
 
-test('folds another section’s lines within a hunk, and names a short run’s', async ({ page }) => {
+test('folds another section’s lines within a hunk, names a short run’s, and lists where else the file is', async ({
+	page
+}) => {
 	const world = await makeJourneyWorld();
 	try {
 		// src/cart.ts: line 1 added, then two unchanged, then total() rewritten (3 to 5),
@@ -94,6 +98,26 @@ test('folds another section’s lines within a hunk, and names a short run’s',
 		await expect(
 			imports.getByRole('article', { name: 'Your comment on After, line 7' })
 		).toContainText('Closes total().');
+
+		// Its header says where else the file is, once: a list of the two places.
+		await expect(totals.getByText('Part 2 of 3', { exact: true })).toHaveCount(0);
+		const places = totals.getByRole('button', {
+			name: 'Also in 2 places, src/cart.ts',
+			exact: true
+		});
+		await places.focus();
+		await page.keyboard.press('Enter');
+		const menu = page.getByRole('menu', { name: 'Also in 2 places' });
+		await expect(menu.getByRole('menuitem')).toHaveText(['Imports', 'Codes']);
+		await expect(menu.getByRole('menuitem', { name: 'Imports' })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Enter');
+		await expect(menu).toHaveCount(0);
+		await expect(
+			page
+				.getByRole('region', { name: 'Codes', exact: true })
+				.getByRole('button', { name: 'src/cart.ts, part 3 of 3', exact: true })
+		).toBeFocused();
 	} finally {
 		await world.close();
 	}

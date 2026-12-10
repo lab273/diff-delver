@@ -15,6 +15,7 @@
 		id,
 		named,
 		on = false,
+		small = false,
 		children,
 		foot
 	}: {
@@ -26,6 +27,8 @@
 		named?: string | undefined;
 		/** Whether the button is drawn as on, as when its choices hide something. */
 		on?: boolean;
+		/** A small button, for what stands on a line of text, such as a part's header. */
+		small?: boolean;
 		children: Snippet;
 		/** Text under the items, which is none of them. */
 		foot?: Snippet;
@@ -136,6 +139,7 @@
 		type="button"
 		class="quiet tool"
 		class:on
+		class:small
 		{id}
 		aria-label={named === undefined ? undefined : `${label}, ${named}`}
 		aria-haspopup="menu"
