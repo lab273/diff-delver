@@ -544,9 +544,14 @@ describe('the daemon’s lock', () => {
 		await daemon.stopped;
 		expect(await readLockfile(dataDirectory)).toEqual({ kind: 'none' });
 		await expect(fetch(`${daemon.origin}/`)).rejects.toThrow();
-		// The database is closed, so another daemon can open the folder at once.
+		// The database is closed, so another daemon can open the folder at once. The
+		// system may give it the same port again, so only its own lock is checked.
 		const next = await testDaemon({ dataDirectory });
-		expect(next.port).not.toBe(daemon.port);
+		expect(await readLockfile(dataDirectory)).toMatchObject({
+			kind: 'lock',
+			lock: { port: next.port, token: next.token }
+		});
+		expect(value(await clientOf(next).listDiffs()).diffs).toEqual([]);
 	});
 
 	it('stops itself when its lockfile is gone or holds another daemon’s entry, and not before', async () => {

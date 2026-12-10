@@ -373,7 +373,8 @@ describe('the diff-delver command', () => {
 		const lock = await readLockfile(data);
 		if (lock.kind !== 'lock') throw new Error('no lock');
 		expect(lock.lock.version).not.toBe('0.0.0+older');
-		expect(lock.lock.port).not.toBe(old.port);
+		// A new daemon's token is its own; its port may be the old one's again.
+		expect(lock.lock.token).not.toBe(old.token);
 		const token = value(parseDaemonToken(lock.lock.token));
 		expect(
 			value(
