@@ -96,9 +96,9 @@ test.describe('J4 One file, several sections', () => {
 		await journey.expectFocused(region(`Agent summary: ${checks}`));
 		await journey.press('n');
 		await journey.expectFocused(button('src/orders.ts, part 1 of 5'));
-		const above = button('Show them here: 46 lines');
-		const between = button('Show them here: 59 lines');
-		const below = button('Show them here: 53 lines');
+		const above = button('Show them here: 46 lines above');
+		const between = button('Show them here: 59 lines between');
+		const below = button('Show them here: 53 lines below');
 		await journey.expectText(
 			inChecks.byText('46 lines here', { exact: false }),
 			`46 lines here, 11 of them changed, shown in ${cents}, ${names}, ${shipping}`
@@ -120,7 +120,7 @@ test.describe('J4 One file, several sections', () => {
 		// Opened, the row between shows what it holds, each fold and each stretch
 		// of unchanged lines as on its own.
 		await journey.activate(between);
-		const betweenOpen = button('Hide them here: 59 lines');
+		const betweenOpen = button('Hide them here: 59 lines between');
 		await journey.expectFocused(betweenOpen);
 		await journey.expectState(betweenOpen, { expanded: true });
 		await journey.expectState(above, { expanded: false });

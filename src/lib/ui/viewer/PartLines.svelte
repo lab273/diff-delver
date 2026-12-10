@@ -365,6 +365,18 @@
 		}
 	}
 
+	/**
+	 * Where a gathered row is against the part's own lines, for its button's
+	 * name, as "Show all" says above or below: one holding all the part is
+	 * neither.
+	 */
+	function whereRowIs(row: GatheredFolds<PlaceView>): string {
+		const top = row.first === 0;
+		const end = row.last === blocks.length - 1;
+		if (top && end) return '';
+		return top ? ' above' : end ? ' below' : ' between';
+	}
+
 	/** What a gathered row holds that is not all changed: "40 lines here, 5 of them changed, shown in". */
 	function gatheredWords(row: GatheredFolds<PlaceView>): string {
 		return `${countOf(row.lines, 'line', 'lines')} here, ${formatCount(row.changed)} of them changed, shown in`;
@@ -1426,7 +1438,11 @@
 					type="button"
 					class="small quiet"
 					aria-expanded={opened}
-					aria-label="{opened ? 'Hide' : 'Show'} them here: {countOf(row.lines, 'line', 'lines')}"
+					aria-label="{opened ? 'Hide' : 'Show'} them here: {countOf(
+						row.lines,
+						'line',
+						'lines'
+					)}{whereRowIs(row)}"
 					onclick={() => {
 						toggleGathered(row, opened);
 					}}

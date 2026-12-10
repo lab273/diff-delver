@@ -163,10 +163,10 @@ test('makes one row of the folds above a part’s lines, and says the function o
 		await expect(body.getByText('unchanged lines', { exact: false })).toHaveCount(0);
 		// It opens from the keyboard, which stays on its button, to what it holds as on its own,
 		// the function said on the hunk's first row.
-		const show = body.getByRole('button', { name: 'Show them here: 9 lines', exact: true });
+		const show = body.getByRole('button', { name: 'Show them here: 9 lines above', exact: true });
 		await show.focus();
 		await page.keyboard.press('Enter');
-		const hide = body.getByRole('button', { name: 'Hide them here: 9 lines', exact: true });
+		const hide = body.getByRole('button', { name: 'Hide them here: 9 lines above', exact: true });
 		await expect(hide).toBeFocused();
 		await expect(hide).toHaveAttribute('aria-expanded', 'true');
 		await expect(body).toContainText('3 unchanged lines');
@@ -296,9 +296,11 @@ test.describe('on a phone', () => {
 				expect(buttonBox.x + buttonBox.width).toBeGreaterThan(rowBox.x + rowBox.width - 24);
 				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 			};
-			await placed('Show them here: 59 lines');
-			await row.getByRole('button', { name: 'Show them here: 59 lines', exact: true }).click();
-			await placed('Hide them here: 59 lines');
+			await placed('Show them here: 59 lines between');
+			await row
+				.getByRole('button', { name: 'Show them here: 59 lines between', exact: true })
+				.click();
+			await placed('Hide them here: 59 lines between');
 		} finally {
 			await world.close();
 		}
