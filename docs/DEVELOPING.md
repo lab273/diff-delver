@@ -21,6 +21,18 @@ not, is in the README under [What works today](../README.md#what-works-today).
 is not there, or the README shows a picture that is not a journey's, or shows it in
 the wrong theme.
 
+The website, [site/index.html](../site/index.html), published at
+<https://lab273.github.io/diff-delver/>, is one page for someone deciding whether to
+try diff delver: what it is, how it differs from other review tools, how to start,
+where to run it and how it is made. It repeats only the README's essentials, the
+quick start among them; how to use it in detail stays in the README, which the page
+links to. Change the page when the README's quick start, requirements or status
+change. It is plain HTML and CSS, with no scripts, no build and nothing loaded from
+another site. Its pictures are journey screenshots, named as `screenshots/<file>`,
+which the Pages workflow copies in when it publishes, in both themes; the same test
+holds it to that, and its links to this repository's files on GitHub to files that
+exist.
+
 ## Glossary
 
 What the page calls a Delve is a **report** in the report service, the database
@@ -140,12 +152,13 @@ github:` does when it fetches diff delver.
 | `tests/support/` | Shared test helpers, each saying in its header what it is for. Start from `journey.ts`, the journey helper (a journey gets only its `Journey`, never a Playwright page or locator, and lint keeps it so), `journey-world.ts`, a journey's daemon and repositories, and, for integration tests, `daemons.ts` and `fixture-repos.ts`; the stand-ins for GitHub, Tailscale and systemd are here too. `journey.spec.ts` tests the journey helper itself. |
 | `tests/browser/` | Browser specs, `<name>.spec.ts`: one part of a page each, such as where a control keeps its place or which keys it takes, checked in the journey browser and run with the journeys, but with no screenshots. Unlike a journey, a spec may use Playwright's page and locators directly. |
 | `tests/agent-trials/` | The agent trials (see [Agent trials](#agent-trials)), with their results in its README: `run.ts` is `pnpm trials:run`, `recording.ts` a recording's schema, and `replay.test.ts` replays every recording in `recordings/` in `pnpm verify`. The agent's own transcripts go to the ignored `transcripts/`. |
+| `site/` | The website (see the top of this file): `index.html` and `style.css`, nothing else. It names journey screenshots as `screenshots/<file>`; none is copied here. |
 | `plugins/claude-code/` | The Claude Code plugin, not installable yet (no marketplace, and no release for its server address to find): its manifest, an `.mcp.json` that runs `diff-delver mcp` from the newest release, and the skill, `skills/diff-delver/SKILL.md` (DESIGN 7.3), the one copy of it, which `skills/diff-delver` links to. |
 | `scripts/verify.ts` | The `pnpm verify` runner. |
 | `scripts/push-check.ts`, `commit-identity.ts`, `.githooks/pre-push` | `pnpm push:check`: which commits about to be pushed were made by an address not on the allow-list in `issue-tracker-identity.ts`, the same list the beads scan uses, with any address in a subject hidden (`commit-identity.ts`), and the opt-in hook that runs it before `git push`. Tested by `commit-identity.test.ts`. |
 | `src/app.css` | The design scale and the shared styles. See [Design scale](#design-scale). |
 | `scripts/design-scale.test.ts` | Holds every style to the [design scale](#design-scale). |
-| `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes. |
+| `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes; and the website's links, ids, pictures and links to this repository's files on GitHub likewise. |
 | `scripts/release-package.ts`, `release-check.ts`, `release-preflight.ts`, `third-party-notices.ts`, `bundled-packages.ts` | Releasing (see [Releasing](#releasing)): `pnpm release:package` and `pnpm release:check`, the release workflow's checks of what the person typed (`release-preflight.ts`), and the licences and notices the package carries. `release.test.ts` and `release-workflow.test.ts` hold them to their rules. |
 | `scripts/test-environment.ts` | What every test runs with, set by the Vitest and Playwright configs (`prepareTestEnvironment`): no daemon started as a systemd user service, none of diff delver's variables that choose an instance or data folder, and none of git's that choose a repository, so no git a test runs, as under a rebase's `--exec`, writes into the repository the tests were run from. |
 | `scripts/test-time-limits.ts` | Each type of test's time guidance and its hang timeout, the only time limit that fails a test, and the hang timeouts of waits within a test. The Vitest and Playwright configs and `pnpm verify` read it. |
@@ -157,6 +170,7 @@ github:` does when it fetches diff delver.
 | `scripts/bd.ts` | The `pnpm bd` wrapper. `bd-push.ts` decides which commands are checked first, when a push is tried again and what a finding says; `private-data-scan.ts` finds personal and sensitive data in the issue data; `issue-tracker-identity.ts` holds the agent identity and the email allow-list. |
 | `scripts/ci-commits.sh`, `ci-install-jj.sh` | `ci-commits.sh` lists the commits a push must verify, for CI, and splits them into jobs; `ci-install-jj.sh` installs one release of jj, checked by its SHA-256, before every CI job that runs `pnpm verify`. |
 | `.github/workflows/verify.yml` | CI: `pnpm verify` on every commit of every push to `main`, including every rewritten commit of a force push. |
+| `.github/workflows/pages.yml` | The website on GitHub Pages: on a push to `main` that changes `site/`, the journey screenshots or itself, and by hand, it copies `site/` and each screenshot `site/index.html` names, failing on one that is missing, and deploys them. It never builds or releases. Pages is turned on once in the repository's settings (Pages, Source: GitHub Actions). |
 | `.github/workflows/release.yml` | The release, started only by hand: checks, `pnpm verify`, packing and trying the package, then the GitHub release. See [Releasing](#releasing). |
 | `.beads/` | The beads issue tracker's settings. The issue database itself is not in git; it syncs through `pnpm bd push` and `pnpm bd dolt pull`. After cloning, `pnpm bd bootstrap` fetches it. `private-terms.txt`, if you make one, is ignored by git. |
 

@@ -2,7 +2,10 @@
  * The documents point at things that exist (docs/DEVELOPING.md, at its top): every
  * link from a document to a file or a heading of the repository finds one, the
  * README's pictures are journey screenshots in both themes, so they change with the
- * interface, and CLAUDE.md and AGENTS.md are links to the developer guidance.
+ * interface, and CLAUDE.md and AGENTS.md are links to the developer guidance. The
+ * website, site/index.html, is held to the same rules: its pictures are journey
+ * screenshots in both themes, which the Pages workflow copies in beside it as
+ * `screenshots/<file>`, and its links to this repository on GitHub find a file.
  */
 import { existsSync } from 'node:fs';
 import { readFile, readlink } from 'node:fs/promises';
@@ -17,6 +20,16 @@ const DOCUMENTS = [
 	'tests/agent-trials/README.md'
 ];
 const SCREENSHOTS = 'tests/journeys/screenshots/';
+const SITE = 'site/index.html';
+/** Where the website's pictures are: the Pages workflow copies them in beside the page. */
+const SITE_SCREENSHOTS = 'screenshots/';
+/** How the website links to a file of this repository. */
+const REPOSITORY_FILE = /^https:\/\/github\.com\/lab273\/diff-delver\/blob\/main\/([^#?]+)/;
+/** The documents that show pictures, and where each finds them. */
+const SHOWING = [
+	{ document: 'README.md', screenshots: SCREENSHOTS },
+	{ document: SITE, screenshots: SITE_SCREENSHOTS }
+];
 
 /** A document without its fenced code: a fence closes with at least as many backticks as opened it. */
 function withoutFences(markdown: string): string {
@@ -28,14 +41,23 @@ function prose(markdown: string): string {
 	return withoutFences(markdown).replace(/`[^`\n]*`/g, '');
 }
 
-/** What a document links to or shows: Markdown links and images, and HTML `src` and `srcset`. */
-function targets(markdown: string): string[] {
+/** Everything a document links to or shows: Markdown links and images, and HTML `src`, `srcset` and `href`. */
+function allTargets(markdown: string): string[] {
 	const text = prose(markdown);
-	const found = [
+	return [
 		...[...text.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1] ?? ''),
-		...[...text.matchAll(/\s(?:src|srcset|href)="([^"]+)"/g)].map((m) => m[1] ?? '')
+		...[...text.matchAll(/\s(?:src|srcset|href)="([^"]+)"/g)].map((m) => (m[1] ?? '').trim())
 	];
-	return found.filter((target) => !/^[a-z][a-z0-9+.-]*:/i.test(target));
+}
+
+/** What a document links to or shows within the repository: no address of another site. */
+function targets(markdown: string): string[] {
+	return allTargets(markdown).filter((target) => !/^[a-z][a-z0-9+.-]*:/i.test(target));
+}
+
+/** HTML with each run of white space one space, and none just inside an attribute's quotes. */
+function compact(html: string): string {
+	return html.replace(/\s+/g, ' ').replace(/="\s+/g, '="').replace(/\s+"/g, '"');
 }
 
 /** The address GitHub gives each heading of a document. */
@@ -76,35 +98,62 @@ describe('the documents', () => {
 		expect(broken).toEqual([]);
 	});
 
-	it('shows only journey screenshots in the README, each in both themes', async () => {
-		const pictures = targets(await read('README.md')).filter((target) => target.endsWith('.png'));
-		expect(pictures.length).toBeGreaterThan(0);
-		expect(pictures.filter((picture) => !picture.startsWith(SCREENSHOTS))).toEqual([]);
-		const steps = (theme: string): string[] =>
-			pictures
-				.filter((picture) => picture.endsWith(`.${theme}.png`))
-				.map((picture) => picture.slice(0, -`.${theme}.png`.length))
-				.sort();
-		expect(steps('light').length + steps('dark').length).toBe(pictures.length);
-		expect(steps('dark')).toEqual(steps('light'));
+	it(`${SITE} links only to its own files, its own headings, journey screenshots and files of this repository`, async () => {
+		const page = await read(SITE);
+		const ids = new Set([...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1] ?? ''));
+		const broken: string[] = [];
+		for (const target of allTargets(page)) {
+			const onGitHub = REPOSITORY_FILE.exec(target)?.[1];
+			if (onGitHub !== undefined) {
+				if (!existsSync(join(ROOT, onGitHub))) broken.push(`${target}: no such file`);
+			} else if (target.startsWith('#')) {
+				if (!ids.has(target.slice(1))) broken.push(`${target}: no such id`);
+			} else if (target.startsWith(SITE_SCREENSHOTS)) {
+				const name = target.slice(SITE_SCREENSHOTS.length);
+				if (!existsSync(join(ROOT, SCREENSHOTS, name)))
+					broken.push(`${target}: no such screenshot`);
+			} else if (!/^[a-z][a-z0-9+.-]*:/i.test(target)) {
+				if (!existsSync(join(ROOT, dirname(SITE), target))) broken.push(`${target}: no such file`);
+			}
+		}
+		expect(broken).toEqual([]);
 	});
 
-	it('shows each picture light by default and dark to a reader whose theme is dark', async () => {
-		const readme = await read('README.md');
-		const shown = [...readme.matchAll(/<picture>[\s\S]*?<\/picture>/g)].map(([picture]) => ({
-			dark: /<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)\.dark\.png">/.exec(
-				picture
-			)?.[1],
-			light: /<img src="([^"]+)\.light\.png" alt="[^"]+"/.exec(picture)?.[1]
-		}));
-		expect(shown.length).toBeGreaterThan(0);
-		// Every picture of the README is in a <picture>, and none outside one.
-		expect(shown.length * 2).toBe(targets(readme).filter((t) => t.endsWith('.png')).length);
-		for (const { dark, light } of shown) {
-			expect(light).toBeDefined();
-			expect(dark).toBe(light);
+	it.each(SHOWING)(
+		'shows only journey screenshots in $document, each in both themes',
+		async ({ document, screenshots }) => {
+			const pictures = targets(await read(document)).filter((target) => target.endsWith('.png'));
+			expect(pictures.length).toBeGreaterThan(0);
+			expect(pictures.filter((picture) => !picture.startsWith(screenshots))).toEqual([]);
+			const steps = (theme: string): string[] =>
+				pictures
+					.filter((picture) => picture.endsWith(`.${theme}.png`))
+					.map((picture) => picture.slice(0, -`.${theme}.png`.length))
+					.sort();
+			expect(steps('light').length + steps('dark').length).toBe(pictures.length);
+			expect(steps('dark')).toEqual(steps('light'));
 		}
-	});
+	);
+
+	it.each(SHOWING)(
+		'shows each picture of $document light by default and dark to a reader whose theme is dark',
+		async ({ document }) => {
+			const text = compact(await read(document));
+			const shown = [...text.matchAll(/<picture>[\s\S]*?<\/picture>/g)].map(([picture]) => ({
+				dark: /<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)\.dark\.png" ?\/?>/.exec(
+					picture
+				)?.[1],
+				light: /<img src="([^"]+)\.light\.png" alt="[^"]+"/.exec(picture)?.[1]
+			}));
+			expect(shown.length).toBeGreaterThan(0);
+			// Every picture of the document is in a <picture>, and none outside one.
+			expect(shown.length * 2).toBe(targets(text).filter((t) => t.endsWith('.png')).length);
+			for (const { dark, light } of shown) {
+				expect(light).toBeDefined();
+				expect(dark).toBe(light);
+			}
+		}
+	);
 
 	it('keeps the headings that code sends people to', async () => {
 		const anchors = headingAnchors(await read('README.md'));

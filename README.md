@@ -18,7 +18,8 @@ got, kept on your machine.
 > [What works today](#what-works-today).
 
 The pictures on this page are taken by the project's own tests, so they show the
-current build.
+current build. The website, <https://lab273.github.io/diff-delver/>, says in one page
+what diff delver is and how it differs from other review tools.
 
 ## Quick start
 
