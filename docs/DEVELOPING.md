@@ -641,7 +641,7 @@ colour means. `src/app.css` has it as custom properties (`--size-…`, `--weight
 `--space-…`, `--radius…`, `--color-…`) and, as classes and element styles, everything
 more than one screen draws: buttons (plain by default, `primary`, `quiet`, which is
 `tool` too in a bar or a menu, `danger`, and `small`), `switch`, `actions`, `chip`, `kbd`, `card`, `bare` lists, `tick`,
-`label`, fields, dialogs, quiet links, the `chevron` and the focus ring. A component's
+`label`, fields, dialogs, quiet links (`aside` for a small, muted one), the `chevron` and the focus ring. A component's
 own `<style>` holds its layout only; a look a second component needs goes in
 `src/app.css`.
 

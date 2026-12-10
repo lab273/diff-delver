@@ -321,6 +321,15 @@ a.quiet:hover {
 	text-decoration: underline;
 }
 
+/* A small, muted quiet link beside what it is about: where else a part's lines are. */
+a.quiet.aside {
+	font-family: var(--font-body);
+	font-size: var(--size-small);
+	letter-spacing: normal;
+	white-space: nowrap;
+	color: var(--color-muted);
+}
+
 /*
  * Buttons: plain, with an edge, unless they say otherwise. A primary one is the
  * next thing to do, at most one on a screen; a quiet one has no edge, and a

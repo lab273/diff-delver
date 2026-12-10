@@ -379,7 +379,7 @@
 		<!-- Where else the file's lines are, said once; how many parts it has is in the outline. -->
 		{#each part.others.length === 1 ? part.others : [] as other, i (i)}
 			<a
-				class="quiet also"
+				class="quiet aside also"
 				title={otherName(other)}
 				href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
 				aria-label="Also in {otherName(other)}: {shown}"
@@ -727,10 +727,7 @@
 	.also {
 		max-width: 16rem;
 		overflow: hidden;
-		white-space: nowrap;
 		text-overflow: ellipsis;
-		font-size: var(--size-small);
-		color: var(--color-muted);
 	}
 
 	/* How much there is and what to do with it, kept together at the right. */

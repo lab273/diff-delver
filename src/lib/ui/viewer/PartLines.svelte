@@ -1302,7 +1302,7 @@
 			<span class="labelled">
 				<span use:drawLine={line}></span>
 				<a
-					class="quiet run-place"
+					class="quiet aside run-place"
 					href="#{anchorOf(label)}"
 					aria-label="Go to {shownPath(path)} in {name(label)}"
 					onclick={(event) => {
@@ -2018,11 +2018,6 @@
 
 	.run-place {
 		flex: none;
-		font-family: var(--font-body);
-		font-size: var(--size-small);
-		letter-spacing: normal;
-		white-space: nowrap;
-		color: var(--color-muted);
 		user-select: none;
 	}
 
