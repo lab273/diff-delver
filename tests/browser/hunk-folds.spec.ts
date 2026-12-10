@@ -122,3 +122,46 @@ test('folds another section’s lines within a hunk, names a short run’s, and 
 		await world.close();
 	}
 });
+
+test('says the enclosing function of a hunk that starts with a fold', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		// app/models.py: add() rewritten in class Basket, old lines 7 and 8 for new 7 to 9.
+		const directory = await world.repository('reading');
+		const { address } = await world.command([], directory);
+		const report = new URL(address).pathname.split('/').at(-1) ?? '';
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'signature', title: 'Signature', summary: 'Takes a count.' },
+				{ id: 'body', title: 'Body', summary: 'Keeps each one.' }
+			]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [
+				{ file: 'app/models.py', lines: '-7..-8,+7', section: 'signature' },
+				{ file: 'app/models.py', lines: '+8..+9', section: 'body' }
+			]
+		});
+		await page.goto(address);
+		await ready(page);
+		const body = page
+			.getByRole('region', { name: 'Body', exact: true })
+			.getByRole('article', { name: 'app/models.py' });
+		// Signature's three lines come first in the hunk, folded; the heading is said above them.
+		await expect(body).toContainText('3 changed lines here are shown in Signature');
+		const heading = body.locator('.heading');
+		await expect(heading).toHaveText(['class Basket:']);
+		// With the unchanged lines above shown, the fold's own row says it.
+		await body
+			.getByRole('button', { name: 'Show all 3 unchanged lines above', exact: true })
+			.click();
+		await expect(body.getByText('unchanged lines', { exact: false })).toHaveCount(0);
+		await expect(heading).toHaveText(['class Basket:']);
+	} finally {
+		await world.close();
+	}
+});

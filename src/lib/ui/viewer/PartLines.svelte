@@ -1566,7 +1566,9 @@
 				{#if left > 0}
 					{@const down = nextStep(block, 'down')}
 					{@const up = nextStep(block, 'up')}
-					{@const heading = blocks[b + 1]?.kind === 'hunk' ? blocks[b + 1] : undefined}
+					{@const next = blocks[b + 1]}
+					<!-- The enclosing function of the hunk that follows, whether it starts kept or folded. -->
+					{@const heading = next !== undefined && next.kind !== 'hidden' ? next.heading : ''}
 					<tr class="hidden" id="part-{at}-block-{b}">
 						<td colspan={columns}>
 							<div class="hidden-row">
@@ -1618,9 +1620,8 @@
 										Show all
 									</button>
 								{/if}
-								{#if heading !== undefined && heading.kind === 'hunk' && heading.heading !== ''}
-									<code class="heading" use:drawLine={{ text: heading.heading, changed: false }}
-									></code>
+								{#if heading !== ''}
+									<code class="heading" use:drawLine={{ text: heading, changed: false }}></code>
 								{/if}
 							</div>
 							{#if block.problem !== ''}<p class="problem" role="alert">{block.problem}</p>{/if}
@@ -1672,6 +1673,10 @@
 				{/if}
 			{:else}
 				{@const changed = block.lines.filter((l) => l.kind !== 'context').length}
+				{@const previous = blocks[b - 1]}
+				<!-- A hunk that starts with a fold says its function here, unless a row of hidden lines above says it. -->
+				{@const heading =
+					previous?.kind === 'hidden' && hiddenCount(previous) > 0 ? '' : block.heading}
 				<tr class="hidden">
 					<td colspan={columns}>
 						<div class="hidden-row">
@@ -1700,6 +1705,9 @@
 							>
 								{block.shown ? 'Hide them here' : 'Show them here'}
 							</button>
+							{#if heading !== ''}
+								<code class="heading" use:drawLine={{ text: heading, changed: false }}></code>
+							{/if}
 						</div>
 					</td>
 				</tr>

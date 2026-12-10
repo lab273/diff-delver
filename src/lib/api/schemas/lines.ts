@@ -197,10 +197,12 @@ export const PartLinesSchema = z.object({
 			 * Lines folded because their changes are another place's: a hunk with
 			 * none of this part's changes, or a stretch of one with some
 			 * (`within`), whose unchanged lines this part's search reads. Where
-			 * the changes are.
+			 * the changes are, and the hunk's heading when it is the first
+			 * block drawn of a hunk with the part's changes (empty otherwise).
 			 */
 			z.object({
 				kind: z.literal('elsewhere'),
+				heading: lineText,
 				places: z.array(PlaceSchema),
 				lines: z.array(ShownLineSchema),
 				within: z.boolean()

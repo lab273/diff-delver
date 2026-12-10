@@ -142,13 +142,14 @@ describe('folding a hunk that holds a part’s own changes', () => {
 		]);
 	});
 
-	it('says the enclosing function above the first of its lines drawn only', () => {
-		const blocks = foldHunk(hunk('+ c c c c +a +a +a c c c c -'.split(' ')));
-		expect(blocks.map((b) => (b.kind === 'hunk' ? b.heading : '-'))).toEqual([
-			'function f()',
-			'-',
-			''
-		]);
+	it('says the enclosing function with the first block drawn only', () => {
+		const headings = (tokens: string) =>
+			foldHunk(hunk(tokens.split(' '))).map((b) => (b.kind === 'hidden' ? '-' : b.heading));
+		expect(headings('+ c c c c +a +a +a c c c c -')).toEqual(['function f()', '', '']);
+		// A hunk that starts with a fold says it on the fold.
+		expect(headings('c -a -a -a c c c c + c')).toEqual(['function f()', '']);
+		// Unchanged lines hidden at its start pass it on to the first block drawn.
+		expect(headings('c c c c c c c c +')).toEqual(['-', 'function f()']);
 	});
 
 	it('makes unchanged lines hidden side by side one', () => {

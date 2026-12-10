@@ -13,6 +13,9 @@
  *   holding none of the part's changes is.
  * - A stretch of unchanged lines alone beyond those kept is hidden, as the
  *   unchanged lines between hunks are, numbered on both sides.
+ * - The hunk's heading, its enclosing function, goes with the first block
+ *   drawn of it, kept or folded, so it is said once whatever the hunk starts
+ *   with.
  *
  * Every line of the hunk is in exactly one block, in order, so the numbering
  * of both sides runs on unchanged. A removed and an added line that change
@@ -88,8 +91,11 @@ function placesOf(lines: readonly ShownLine[]): readonly Place[] {
 	return [...places.values()];
 }
 
-/** A stretch of a hunk not kept: folded when it holds a change, hidden when it is unchanged lines alone. */
-function folded(hunk: Hunk, lines: readonly ShownLine[]): PartBlock {
+/**
+ * A stretch of a hunk not kept: folded when it holds a change, with
+ * `heading`, hidden when it is unchanged lines alone.
+ */
+function folded(hunk: Hunk, lines: readonly ShownLine[], heading: LineText): PartBlock {
 	const first = lines[0];
 	const last = lines.at(-1);
 	if (
@@ -103,7 +109,7 @@ function folded(hunk: Hunk, lines: readonly ShownLine[]): PartBlock {
 			new: { first: first.line.new, last: last.line.new }
 		};
 	}
-	return { kind: 'elsewhere', id: hunk.id, places: placesOf(lines), lines, within: true };
+	return { kind: 'elsewhere', id: hunk.id, heading, places: placesOf(lines), lines, within: true };
 }
 
 /** A hunk holding a part's own changes as the blocks the part draws of it, in order. */
@@ -116,13 +122,12 @@ export function foldHunk(hunk: Hunk): readonly PartBlock[] {
 		let end = i;
 		while (end < hunk.lines.length && (kept[end] === true) === keep) end += 1;
 		const lines = hunk.lines.slice(i, end);
-		if (keep) {
-			// The enclosing function is said once, above the first of its lines drawn.
-			blocks.push({ kind: 'hunk', id: hunk.id, heading: heading ?? NO_LINE_TEXT, lines });
-			heading = undefined;
-		} else {
-			blocks.push(folded(hunk, lines));
-		}
+		// The enclosing function is said once, with the first block drawn, kept or folded.
+		const block: PartBlock = keep
+			? { kind: 'hunk', id: hunk.id, heading: heading ?? NO_LINE_TEXT, lines }
+			: folded(hunk, lines, heading ?? NO_LINE_TEXT);
+		blocks.push(block);
+		if (block.kind !== 'hidden') heading = undefined;
 		i = end;
 	}
 	return blocks;

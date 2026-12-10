@@ -36,7 +36,7 @@ import { linesInSet, type UnitSet } from '../diff/unit-set.ts';
 import type { HunkId } from '../hunk-id.tiny.ts';
 import type { LineCount } from '../line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
-import type { LineText } from '../line-text.tiny.ts';
+import { NO_LINE_TEXT, type LineText } from '../line-text.tiny.ts';
 import { foldHunks } from './hunk-folds.ts';
 
 /** Lines `first` to `last` of one side. */
@@ -81,11 +81,13 @@ export type PartBlock =
 	 * Lines folded because their changes are another place's: a hunk with none
 	 * of this part's changes, or a stretch of one with some (`within`), whose
 	 * unchanged lines are then this part's to search. Where the changes are,
-	 * and its lines if opened.
+	 * and its lines if opened. `heading` is its hunk's when it is the first
+	 * block drawn of a hunk with the part's changes, and empty otherwise.
 	 */
 	| {
 			readonly kind: 'elsewhere';
 			readonly id: HunkId;
+			readonly heading: LineText;
 			readonly places: readonly Place[];
 			readonly lines: readonly ShownLine[];
 			readonly within: boolean;
@@ -201,6 +203,7 @@ export function partBlocks(
 			blocks.push({
 				kind: 'elsewhere',
 				id: hunk.id,
+				heading: NO_LINE_TEXT,
 				places: [...places.values()],
 				lines,
 				within: false

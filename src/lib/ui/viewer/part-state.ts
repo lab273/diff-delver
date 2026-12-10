@@ -43,6 +43,8 @@ export type BlockState =
 	  }
 	| {
 			readonly kind: 'elsewhere';
+			/** Its hunk's heading when it is the first block drawn of the part's own hunk; else empty. */
+			readonly heading: LineText;
 			readonly places: readonly PlaceView[];
 			readonly lines: readonly ShownLineView[];
 			/** Folded within a hunk of the part's own: its unchanged lines are searched. */
