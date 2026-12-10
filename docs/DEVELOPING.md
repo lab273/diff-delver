@@ -4,7 +4,8 @@ This applies to everyone who works on diff-delver, human or agent. `CLAUDE.md` a
 `AGENTS.md`, at the top of the repository, are symlinks to this file, so there is one
 copy.
 
-There are three documents, and nothing is said in two of them:
+There are three documents, and nothing is said in two of them; the website repeats only
+the README's essentials (below):
 
 | Document | For | Holds |
 |---|---|---|

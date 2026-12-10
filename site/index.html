@@ -40,10 +40,11 @@
 					sections are in the order they are best read.
 				</p>
 				<p>
-					Your own coding agent, Claude Code or Codex, makes the sections. It connects to diff
-					delver through MCP (the Model Context Protocol), sorts the diff and writes a short summary
-					of each section. You read the diff, tick off what you have reviewed, write comments, and
-					finish the review. Then you hand the review back to your agent, or post it to GitHub.
+					Your own coding agent, such as Claude Code or Codex, makes the sections. It connects to
+					diff delver through MCP (the Model Context Protocol), sorts the diff and writes a short
+					summary of each section. You read the diff, tick off what you have reviewed, write
+					comments, and finish the review. Then you hand the review back to your agent, or post it
+					to GitHub.
 				</p>
 				<p>
 					Everything you do is saved in a <strong>Delve</strong>: the diff, its sections, your
@@ -140,7 +141,7 @@
 					<dt>The finished review goes where you need it.</dt>
 					<dd>
 						Your agent can read the finished review and act on it, or you can paste it from the
-						clipboard. For a GitHub pull request, finishing posts it as one review.
+						clipboard. For a GitHub pull request, finishing can post it to GitHub as one review.
 					</dd>
 				</dl>
 				<figure>
@@ -192,7 +193,9 @@
 					<li>Linux.</li>
 					<li><a href="https://nodejs.org">Node</a> 26 or newer.</li>
 					<li>git.</li>
-					<li>For sorting: Claude Code or Codex.</li>
+					<li>
+						For sorting: a coding agent that can use an MCP server, such as Claude Code or Codex.
+					</li>
 				</ul>
 				<p>
 					diff delver is not published to npm. You run it from its GitHub release with
@@ -203,22 +206,26 @@
 				<ol>
 					<li>
 						<p>In a git repository with changes, run:</p>
-						<pre><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz</code></pre>
+						<pre
+							tabindex="0"
+						><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz</code></pre>
 						<p>
 							npx asks once whether to install it (about 2 MB). Your changes open in your browser.
 						</p>
 					</li>
 					<li>
 						<p>Connect your coding agents, once:</p>
-						<pre><code>npx --yes https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz setup</code></pre>
+						<pre
+							tabindex="0"
+						><code>npx --yes https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz setup</code></pre>
 						<p>
 							This finds Claude Code and Codex and gives each diff delver's MCP server and its
-							skill.
+							skill, a file of advice on sorting a diff for a reviewer.
 						</p>
 					</li>
 					<li>
 						<p>Start your agent in the repository and ask, in your own words:</p>
-						<pre><code>Sort my changes for review with diff delver.</code></pre>
+						<pre tabindex="0"><code>Sort my changes for review with diff delver.</code></pre>
 						<p>The sections appear on the page as the agent makes them.</p>
 					</li>
 				</ol>
@@ -249,11 +256,13 @@
 					In a clone of the pull request's repository, run diff delver with the pull request's
 					address:
 				</p>
-				<pre><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz open https://github.com/owner/repo/pull/123</code></pre>
+				<pre
+					tabindex="0"
+				><code>npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz open https://github.com/owner/repo/pull/123</code></pre>
 				<p>
 					New pushes to the pull request become the Delve's next version, with your ticks kept. When
-					you finish, diff delver posts your review to GitHub as one review: a comment, an approval,
-					a request for changes, or a draft.
+					you finish, diff delver can post your review to GitHub as one review: a comment, an
+					approval, a request for changes, or a draft.
 				</p>
 				<p>
 					The
@@ -269,8 +278,9 @@
 					in it. They can also comment, finish reviews and delete Delves.
 				</p>
 				<p>
-					For this reason, diff delver listens only on <code>127.0.0.1</code>, so only your own
-					computer can reach it. Run it on your own machine.
+					For this reason, diff delver listens only on <code>127.0.0.1</code>, so only programs and
+					people using your computer can reach it, including other accounts on it. Run it on a
+					computer that only you use.
 				</p>
 				<p>
 					To review from a phone or another computer, use its Tailscale option. Run diff delver with
@@ -280,8 +290,9 @@
 					anyone who can reach your computer on the tailnet can read and review your Delves.
 				</p>
 				<p class="warning">
-					<strong>Never expose diff delver's port to the internet.</strong> Do not reach it through
-					port forwarding, a tunnel, a reverse proxy, or a cloud machine's public address.
+					<strong>Never expose diff delver's port to the internet.</strong> Do not make it reachable
+					through port forwarding on a router, a public tunnel service, a reverse proxy, or a cloud
+					machine's public address.
 				</p>
 				<figure class="phone">
 					<picture>
@@ -304,7 +315,8 @@
 				<h2 id="how-it-is-made">How it is made</h2>
 				<p>
 					diff delver is written by AI coding agents: large language models, working through Claude
-					Code. Its maintainer directs the work and reviews it. Commits are made as “Agent Plog”.
+					Code. Its maintainer decides what is built and directs the work. Commits are made as
+					“Agent Plog”.
 				</p>
 				<p>
 					Every change must pass the project's whole test suite before it is committed. The suite
