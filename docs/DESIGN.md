@@ -439,8 +439,15 @@ A **slice** is one file's change lines within one section. A file split across
 three sections has three slices. Slices are what the reviewer sees and ticks.
 
 When a slice is drawn, a hunk may contain change lines that belong to a different
-section. Those lines are shown muted with a chip linking to their section. They are
-never hidden, so the file always reads correctly, and they do not count towards
+section. The slice shows its own lines with up to three unchanged lines around each;
+the rest of the hunk, other sections' lines and the unchanged lines between them, is
+folded into one row that says how many changed lines it holds and where they are
+shown, as a link, with **Show them here**, which draws them in place, muted, and
+**Hide them here** again. A short run, at most two changed lines with nothing
+unchanged between them and the slice's own, is not folded: it is drawn muted, with
+its section's name as a small, quiet link at the end of its first line. Rows that
+hold only unchanged lines fold as any others do (8.3). A search match, a go-to or a
+comment on a folded line opens its fold. Other sections' lines never count towards
 this slice.
 
 A changed line has one home. When it also matters to another section, the agent
@@ -461,8 +468,8 @@ change lines in that section, so the order follows the code rather than the
 alphabet: a class's definition before its first use, a type before the function
 that takes it, the change before its test. A file's lines in one section may be
 spread over several steps, as the reading needs; each step is drawn as a part of
-its own and ticked on its own, and the file's other lines in the section are shown
-muted, as another section's are, with a link to their step.
+its own and ticked on its own, and the file's other lines in the section are folded
+or muted, as another section's are, with a link to their step.
 
 Each step may carry a short note from the agent, a sentence or two that says what
 it holds and why it comes here. Notes are agent-written and shown as such,
@@ -1139,7 +1146,7 @@ page says what it is, once and briefly:
 | Lines nobody sorted | "Not sorted yet: 3 files. The agent did not place these, so they are listed here." |
 | No agent connected | "No agent connected. Copy this request and paste it into your agent." with a copy button |
 | The diff changed | "This diff has changed since you opened it. Update to see 3 changed files. Lines you marked as reviewed stay marked, unless they or the lines close to them changed." (and, once comments exist, that they are kept too) |
-| Lines from another section | "Shown in *Session expiry*" on the muted lines, as a link |
+| Lines from another section | "5 changed lines here are shown in *Session expiry*", as a link, with **Show them here**; on a short run, *Session expiry* at the end of its first line, small and quiet |
 | A cross-reference | Under "See also": "src/auth/token.ts, lines 40–52, in *Token store*", as a link |
 | Ignored file | The reason beside the file, e.g. "Lockfile" or "Agent: re-recorded fixtures" |
 
@@ -1199,7 +1206,10 @@ needed for a first review.
   being read is marked and its files are listed under it; another section's open on
   request. Nothing else is in it.
 - **Main pane**: the section's name and summary, then its slices. Each slice has a
-  tick, the file path, chips for the file's other sections, and the diff.
+  tick, the file path, where else the file's lines are, and the diff. Where else is
+  one small, quiet link, "Also in *Token store*", to the file's part there; a file in
+  more than one other place says "Also in 3 places", which opens a list of them. How
+  many parts the file has is in the outline, not the slice's header.
 - **Dock**: the draft review, the full width of the window along its foot (on a
   narrow window, under the bar), everything the reviewer has written in the draft and finishing it (8.6). Put away
   it is one line: "Your review", what it holds, and **Finish review** when there
@@ -1856,7 +1866,7 @@ dropped, and their numbers are not used again.
 | J0 | First run | start from a machine with only Node and git, run one command, and finish a first review using nothing but what the page shows |
 | J1 | Review local changes with an agent | ask an agent for a report, open it, read section by section, tick slices, comment, submit and paste the review back |
 | J2 | Open a diff with no agent | run `diff-delver`, see everything under "Not sorted yet", and still tick, comment and submit |
-| J4 | One file, several sections | read a file's slices in different sections, see the other sections' lines muted, and follow a cross-reference |
+| J4 | One file, several sections | read a file's slices in different sections, see the other sections' lines folded and open them in place, and follow a cross-reference |
 | J5 | Tests with or apart | switch tests between their sections and a separate group without losing ticks |
 | J6 | Comment and flag | comment on a range, flag a line, and do both on a non-diff line reached by expanding context or opening the whole file |
 | J7 | Ask for more context | get an answer with code excerpts from an attached agent, and copy the request as a prompt when none is attached |
