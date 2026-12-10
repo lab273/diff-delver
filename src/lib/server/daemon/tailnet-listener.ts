@@ -56,7 +56,7 @@ import type { AppHandler } from './app-handler.ts';
 import { compressAnswers } from './compression.ts';
 import { appWithContext, type DaemonContext } from './context.ts';
 import type { DaemonLog } from './daemon-log.ts';
-import { answerRefusal, header, setAlwaysHeaders } from './http-server.ts';
+import { answerRefusal, fetchMetadata, header, setAlwaysHeaders } from './http-server.ts';
 
 /** What the daemon needs to serve on the tailnet. */
 export interface TailnetOptions {
@@ -209,7 +209,8 @@ export function tailnetServer(
 				host: header(req, 'host'),
 				forwardedHost: header(req, 'x-forwarded-host'),
 				forwardedFor: header(req, 'x-forwarded-for'),
-				origin: header(req, 'origin')
+				origin: header(req, 'origin'),
+				fetch: fetchMetadata(req)
 			},
 			settings
 		);

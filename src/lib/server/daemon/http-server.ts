@@ -13,6 +13,7 @@ import {
 	gateRequest,
 	isMcpTarget,
 	refusalStatus,
+	type FetchMetadata,
 	type GateSettings,
 	type Refusal
 } from '#lib/core/daemon/request-gate.ts';
@@ -81,6 +82,15 @@ export function header(req: IncomingMessage, name: string): string | undefined {
 	return Array.isArray(value) ? value[0] : value;
 }
 
+/** What the browser said of where a request came from and what it is for. */
+export function fetchMetadata(req: IncomingMessage): FetchMetadata {
+	return {
+		site: header(req, 'sec-fetch-site'),
+		mode: header(req, 'sec-fetch-mode'),
+		dest: header(req, 'sec-fetch-dest')
+	};
+}
+
 /** Answers a refused request: JSON for the API and MCP, a page for anything else. */
 export function answerRefusal(
 	req: IncomingMessage,
@@ -139,7 +149,8 @@ export function daemonServer(
 				target: req.url ?? '/',
 				host: header(req, 'host'),
 				origin: header(req, 'origin'),
-				authorization: header(req, 'authorization')
+				authorization: header(req, 'authorization'),
+				fetch: fetchMetadata(req)
 			},
 			gate
 		);

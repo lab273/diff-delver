@@ -481,6 +481,55 @@ describe('the daemon’s gate', () => {
 		expect((await post(`http://${forwarded}`, forwarded)).status).toBe(200);
 		expect(value(await clientOf(daemon).listDiffs()).diffs).toHaveLength(1);
 	});
+
+	it('lets another site open a Delve from a link, and never look at a folder', async () => {
+		const repo = await useFixture(edited);
+		const daemon = await testDaemon();
+		const started = value(await clientOf(daemon).start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error('nothing opened');
+		const folder = encodeURIComponent(repo.dir);
+		const from = (site: string, mode: string, dest: string) => ({
+			'sec-fetch-site': site,
+			'sec-fetch-mode': mode,
+			'sec-fetch-dest': dest
+		});
+		const link = from('cross-site', 'navigate', 'document');
+
+		// A link to a Delve from another site opens it.
+		const delve = await rawRequest(daemon.port, {
+			path: `/diffs/${started.diff.id}`,
+			headers: link
+		});
+		expect(delve.status).toBe(200);
+
+		// An image on another site's page cannot have it look at a folder.
+		const image = await rawRequest(daemon.port, {
+			path: `/api/suggest?directory=${folder}`,
+			headers: from('cross-site', 'no-cors', 'image')
+		});
+		expect(image.status).toBe(403);
+		expect(JSON.parse(image.body)).toMatchObject({ error: { kind: 'Refused' } });
+
+		// Nor can a link to a page that names a folder, from another site or another port.
+		for (const site of ['cross-site', 'same-site']) {
+			const start = await rawRequest(daemon.port, {
+				path: `/start?directory=${folder}`,
+				headers: from(site, 'navigate', 'document')
+			});
+			expect(start.status).toBe(403);
+			expect(start.body).toContain('This came from another site');
+		}
+
+		// The daemon's own pages, and programs that say nothing, are served as before.
+		const own = await rawRequest(daemon.port, {
+			path: `/api/suggest?directory=${folder}`,
+			headers: from('same-origin', 'cors', 'empty')
+		});
+		expect(own.status).toBe(200);
+		expect((await rawRequest(daemon.port, { path: `/start?directory=${folder}` })).status).toBe(
+			200
+		);
+	});
 });
 
 describe('the daemon’s lock', () => {

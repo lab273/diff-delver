@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isToken, parseDaemonToken, type DaemonToken } from '../daemon-token.tiny.ts';
 import {
 	describeRefusal,
+	FOLDER_PARAMETERS,
 	gateRequest,
 	isMcpTarget,
 	isOwnHost,
@@ -29,6 +30,7 @@ function request(overrides: Partial<GateRequest>): GateRequest {
 		host,
 		origin: undefined,
 		authorization: undefined,
+		fetch: { site: undefined, mode: undefined, dest: undefined },
 		...overrides
 	};
 }
@@ -190,12 +192,101 @@ describe('the request gate', () => {
 	});
 
 	it('says what to do for every refusal, without internal words', () => {
-		const refusals: readonly Refusal[] = ['wrong-host', 'wrong-origin', 'no-token', 'wrong-token'];
+		const refusals: readonly Refusal[] = [
+			'wrong-host',
+			'wrong-origin',
+			'other-site',
+			'no-token',
+			'wrong-token'
+		];
 		for (const refusal of refusals) {
 			const { title, message } = describeRefusal(refusal);
 			expect(title).not.toBe('');
 			expect(message).toMatch(/diff delver|diff-delver/);
 			expect(`${title} ${message}`).not.toMatch(/report|token|cookie|origin/i);
 		}
+	});
+});
+
+describe('a request from another site', () => {
+	type Fetch = GateRequest['fetch'];
+	const opening = (site: string): Fetch => ({ site, mode: 'navigate', dest: 'document' });
+	const decide = (target: string, fetch: Fetch, method = 'GET'): string => {
+		const decision = gateRequest(request({ target, fetch, method }), settings);
+		return decision.kind === 'serve' ? 'serve' : decision.refusal;
+	};
+
+	it('is served as before when the browser says it came from the daemon’s own page, a typed address, or says nothing', () => {
+		for (const site of ['same-origin', 'none', undefined]) {
+			for (const target of ['/api/suggest?directory=/tmp', '/start?directory=/tmp', '/diffs/r_1']) {
+				expect(decide(target, { site, mode: 'cors', dest: 'empty' }), target).toBe('serve');
+				expect(decide(target, { site, mode: undefined, dest: undefined }), target).toBe('serve');
+			}
+		}
+		expect(decide('/start?directory=/tmp', opening('none'))).toBe('serve');
+	});
+
+	it('opens a page from a link, with whatever its address says of the Delve', () => {
+		for (const site of ['cross-site', 'same-site', 'CROSS-SITE']) {
+			for (const target of [
+				'/',
+				'/diffs/r_1',
+				'/diffs/r_1?version=2&review=1&since=review-1&view=files&only=unreviewed',
+				'/diffs/r_1/history',
+				'/diffs/r_1/reviews/2',
+				'/start',
+				'/start?asked=main',
+				'/choose',
+				'/storage'
+			]) {
+				expect(decide(target, opening(site)), target).toBe('serve');
+			}
+		}
+	});
+
+	it('never opens a page whose address names a folder, however it is written', () => {
+		expect([...FOLDER_PARAMETERS]).toEqual(['directory']);
+		for (const site of ['cross-site', 'same-site']) {
+			for (const target of [
+				'/start?directory=/home/someone/project',
+				'/start?asked=main&directory=%2Ftmp',
+				'/choose?directory=/tmp',
+				'/start?direct%6Fry=/tmp',
+				'/start?directory',
+				'/diffs/r_1?directory=/tmp',
+				'/%73tart?directory=/tmp'
+			]) {
+				expect(decide(target, opening(site)), target).toBe('other-site');
+			}
+		}
+	});
+
+	it('is never an API call, an image, a script, a frame, or MCP', () => {
+		for (const site of ['cross-site', 'same-site']) {
+			expect(decide('/api/suggest?directory=/tmp', { site, mode: 'no-cors', dest: 'image' })).toBe(
+				'other-site'
+			);
+			expect(decide('/api/suggest?directory=/tmp', opening(site))).toBe('other-site');
+			expect(decide('/api/diffs', opening(site))).toBe('other-site');
+			expect(decide('/api/diffs', { site, mode: 'cors', dest: 'empty' })).toBe('other-site');
+			expect(decide('/api', opening(site))).toBe('other-site');
+			expect(decide('/%61pi/suggest', opening(site))).toBe('other-site');
+			expect(decide('/diffs/../api/suggest', opening(site))).toBe('other-site');
+			expect(decide('//api//suggest', opening(site))).toBe('other-site');
+			expect(decide('/mcp', opening(site))).toBe('other-site');
+			expect(decide('/mcp/', opening(site))).toBe('other-site');
+			expect(decide('/diffs/r_1', { site, mode: 'no-cors', dest: 'script' })).toBe('other-site');
+			expect(decide('/diffs/r_1', { site, mode: 'navigate', dest: 'iframe' })).toBe('other-site');
+			expect(decide('/diffs/r_1', { site, mode: 'navigate', dest: undefined })).toBe('other-site');
+			expect(decide('/diffs/r_1', { site, mode: undefined, dest: 'document' })).toBe('other-site');
+		}
+		// A value the browser might add later counts as another site.
+		expect(decide('/api/diffs', { site: 'somewhere', mode: 'cors', dest: 'empty' })).toBe(
+			'other-site'
+		);
+	});
+
+	it('makes no change, even when it opens a page', () => {
+		expect(decide('/diffs/r_1', opening('cross-site'), 'POST')).toBe('wrong-origin');
 	});
 });

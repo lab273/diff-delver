@@ -10,7 +10,17 @@
  * - when it changes anything, its `Origin` is the address the request came to,
  *   so another site's page cannot make the browser act. A browser sends
  *   `Origin` with every such request. A program that brings the command's
- *   bearer token, which a page cannot send, need not.
+ *   bearer token, which a page cannot send, need not;
+ * - when the browser says it came from another site (`Sec-Fetch-Site` is
+ *   `cross-site` or `same-site`), it is served only when it opens one of the
+ *   daemon's pages in the tab (`Sec-Fetch-Mode` `navigate`, `Sec-Fetch-Dest`
+ *   `document`), not under `/api/` or at `/mcp`, and its address names no
+ *   folder (`FOLDER_PARAMETERS`): so a link to a Delve from anywhere opens it,
+ *   but another site cannot have the daemon run git in a folder of its choosing,
+ *   through an image, a script, a form or a page such as
+ *   `/start?directory=…` (`otherSiteMayHave`, the same rule on the tailnet's
+ *   listener). Without the header, from the daemon's own pages, a typed
+ *   address, a program or an older browser, this check does not apply.
  *
  * MCP (`/mcp`, DESIGN 3) is for programs only: the stdio shim and clients that
  * speak HTTP MCP. It is served only with its own bearer token, so no page the
@@ -29,6 +39,15 @@ export interface GateRequest {
 	readonly host: string | undefined;
 	readonly origin: string | undefined;
 	readonly authorization: string | undefined;
+	/** `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest`, as the browser sent them. */
+	readonly fetch: FetchMetadata;
+}
+
+/** What a browser says of where a request came from and what it is for. */
+export interface FetchMetadata {
+	readonly site: string | undefined;
+	readonly mode: string | undefined;
+	readonly dest: string | undefined;
 }
 
 export interface GateSettings {
@@ -44,6 +63,8 @@ export type Refusal =
 	| 'wrong-host'
 	/** It would change something, and came from another page or none. */
 	| 'wrong-origin'
+	/** Another site's request that does not open one of the daemon's pages, or names a folder. */
+	| 'other-site'
 	/** `/mcp` without its token: not diff delver's MCP server. */
 	| 'no-token'
 	/** A bearer token that is not this daemon's: a program holding one from an earlier run. */
@@ -71,6 +92,79 @@ export function isOwnHost(host: string): boolean {
 	return OWN_HOSTNAMES.has(name);
 }
 
+/** How many times a path is read again for escapes within escapes before it is refused. */
+const MOST_READINGS = 4;
+
+/**
+ * The path of `target` as the app's router reads it, and every path it might
+ * be taken for: the request line joined to an address as the app joins it
+ * (adapter-node's `base + url`), so dot segments are resolved and a backslash
+ * is a slash as in any URL; then escapes read, a backslash taken as a slash
+ * and repeated slashes taken as one, again until nothing changes, so that an
+ * escaped dot segment or slash counts as one too. Undefined when it cannot be
+ * read, or is still changing after `MOST_READINGS`.
+ */
+export function plainPath(target: string): string | undefined {
+	let path = target;
+	for (let reading = 0; reading < MOST_READINGS; reading++) {
+		let decoded: string;
+		try {
+			decoded = decodeURIComponent(new URL(`http://x${path}`).pathname);
+		} catch {
+			return undefined;
+		}
+		const plain = `/${decoded
+			.replaceAll('\\', '/')
+			.split('/')
+			.filter((part) => part !== '')
+			.join('/')}`;
+		if (plain === path) return plain;
+		path = plain;
+	}
+	return undefined;
+}
+
+/**
+ * The query parameters by which a page is told a folder on the machine to look
+ * at: `directory`, of the start page (`src/routes/start/+page.ts`) and the
+ * choose page (`src/routes/choose/+page.ts`). Every API route that takes a
+ * folder is under `/api/`, which another site never reaches. A page that takes
+ * a folder some other way is added here.
+ */
+export const FOLDER_PARAMETERS: ReadonlySet<string> = new Set(['directory']);
+
+/** Whether the browser says a request came from a page of another site, or another port. */
+function fromAnotherSite(fetch: FetchMetadata): boolean {
+	const site = fetch.site?.toLowerCase();
+	return site !== undefined && site !== 'same-origin' && site !== 'none';
+}
+
+/** Whether `target`'s query names a folder, however its parameters are escaped. */
+function namesFolder(target: string): boolean {
+	const at = target.indexOf('?');
+	if (at < 0) return false;
+	const query = target.slice(at + 1).split('#', 1)[0] ?? '';
+	return [...new URLSearchParams(query).keys()].some((name) => FOLDER_PARAMETERS.has(name));
+}
+
+/**
+ * Whether a request may be served as far as where it came from goes, on
+ * either listener: one from the daemon's own pages, a typed address, a
+ * program or a browser that does not say always may; one from another site
+ * only when it opens a page in the tab, not under `/api/` or at `/mcp`,
+ * whose address names no folder.
+ */
+export function otherSiteMayHave(target: string, fetch: FetchMetadata): boolean {
+	if (!fromAnotherSite(fetch)) return true;
+	if (fetch.mode?.toLowerCase() !== 'navigate' || fetch.dest?.toLowerCase() !== 'document')
+		return false;
+	const path = plainPath(target);
+	if (path === undefined || isMcpTarget(target)) return false;
+	const programs = ['/api', '/mcp'];
+	if (programs.some((place) => path === place || path.startsWith(`${place}/`))) return false;
+	return !namesFolder(target);
+}
+
 /** Methods that only read. Everything else must come from the daemon's own pages. */
 const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -78,6 +172,8 @@ const READING = new Set(['GET', 'HEAD', 'OPTIONS']);
 export function gateRequest(request: GateRequest, settings: GateSettings): GateDecision {
 	const host = request.host?.toLowerCase();
 	if (host === undefined || !isOwnHost(host)) return { kind: 'refuse', refusal: 'wrong-host' };
+	if (!otherSiteMayHave(request.target, request.fetch))
+		return { kind: 'refuse', refusal: 'other-site' };
 	const reading = READING.has(request.method.toUpperCase());
 	const fromOwnPage = request.origin === `http://${host}`;
 
@@ -105,6 +201,7 @@ export function refusalStatus(refusal: Refusal): 403 | 421 {
 		case 'wrong-host':
 			return 421;
 		case 'wrong-origin':
+		case 'other-site':
 		case 'no-token':
 		case 'wrong-token':
 			return 403;
@@ -129,6 +226,13 @@ export function describeRefusal(refusal: Refusal): {
 				title: reviewerMessage('This came from another page'),
 				message: reviewerMessage(
 					'diff delver only makes changes asked for from its own pages, so nothing was changed. Go back to diff delver’s page and try again there.'
+				)
+			};
+		case 'other-site':
+			return {
+				title: reviewerMessage('This came from another site'),
+				message: reviewerMessage(
+					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder on this computer, so nothing was done. Open diff delver from its own pages, or run diff-delver in a terminal, in your repository.'
 				)
 			};
 		case 'no-token':

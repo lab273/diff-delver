@@ -20,6 +20,9 @@
  *   else, no header at all among it, is refused;
  * - every change has `Origin` exactly `https://<name>:12321`, since the
  *   origin is all that stops another site's page making changes;
+ * - another site's request, another device's page on the tailnet among them,
+ *   is served only when it opens a page that names no folder, as on the
+ *   machine (`otherSiteMayHave` in `request-gate.ts`);
  * - `/mcp`, and what stops the daemon or turns serving on the tailnet on or
  *   off, are refused: they belong to the machine.
  *
@@ -36,7 +39,7 @@ import type { Clock } from '../clock.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
 import { timeBetween, type Timestamp } from '../timestamp.tiny.ts';
 import { ipAddressBytes, parseIpAddress, type IpAddress } from './ip-address.tiny.ts';
-import { isMcpTarget } from './request-gate.ts';
+import { isMcpTarget, otherSiteMayHave, plainPath, type FetchMetadata } from './request-gate.ts';
 import type { TailnetName } from './tailnet-name.tiny.ts';
 import { tailnetAddressOf, type TailnetAddress } from './tailnet-address.tiny.ts';
 
@@ -49,6 +52,8 @@ export interface TailnetGateRequest {
 	readonly forwardedHost: string | undefined;
 	readonly forwardedFor: string | undefined;
 	readonly origin: string | undefined;
+	/** `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest`, as the browser sent them. */
+	readonly fetch: FetchMetadata;
 }
 
 export interface TailnetGateSettings {
@@ -66,6 +71,8 @@ export type TailnetRefusal =
 	| 'not-another-device'
 	/** A change from another site's page, or with no `Origin`. */
 	| 'wrong-origin'
+	/** Another site's request that does not open a page, or names a folder. */
+	| 'other-site'
 	/** `/mcp`, stopping the daemon or the tailnet's own switch. */
 	| 'machine-only'
 	/** The connection was made by another account than Tailscale's. */
@@ -135,38 +142,6 @@ export const MACHINE_ONLY_ROUTES: ReadonlySet<string> = new Set([
 	'/api/daemon/tailnet'
 ]);
 
-/** How many times a path is read again for escapes within escapes before it is refused. */
-const MOST_READINGS = 4;
-
-/**
- * The path of `target` as the app's router reads it, and every path it might
- * be taken for: the request line joined to an address as the app joins it
- * (adapter-node's `base + url`), so dot segments are resolved and a backslash
- * is a slash as in any URL; then escapes read, a backslash taken as a slash
- * and repeated slashes taken as one, again until nothing changes, so that an
- * escaped dot segment or slash counts as one too. Undefined when it cannot be
- * read, or is still changing after `MOST_READINGS`.
- */
-function plainPath(target: string): string | undefined {
-	let path = target;
-	for (let reading = 0; reading < MOST_READINGS; reading++) {
-		let decoded: string;
-		try {
-			decoded = decodeURIComponent(new URL(`http://x${path}`).pathname);
-		} catch {
-			return undefined;
-		}
-		const plain = `/${decoded
-			.replaceAll('\\', '/')
-			.split('/')
-			.filter((part) => part !== '')
-			.join('/')}`;
-		if (plain === path) return plain;
-		path = plain;
-	}
-	return undefined;
-}
-
 /**
  * Whether `target` is one of the machine's own paths, however it is spelled:
  * with escapes, dot segments, backslashes, trailing slashes or repeated
@@ -202,6 +177,8 @@ export function gateTailnetRequest(
 		return { kind: 'refuse', refusal: 'not-another-device' };
 	}
 	if (isMachineOnly(request.target)) return { kind: 'refuse', refusal: 'machine-only' };
+	if (!otherSiteMayHave(request.target, request.fetch))
+		return { kind: 'refuse', refusal: 'other-site' };
 	if (
 		!READING.has(request.method.toUpperCase()) &&
 		request.origin !== tailnetOrigin(settings.name)
@@ -220,6 +197,7 @@ export function tailnetRefusalStatus(refusal: TailnetRefusal): 403 | 421 | 503 {
 			return 503;
 		case 'not-another-device':
 		case 'wrong-origin':
+		case 'other-site':
 		case 'machine-only':
 		case 'wrong-account':
 		case 'account-unknown':
@@ -261,6 +239,14 @@ export function describeTailnetRefusal(refusal: TailnetRefusal): {
 				),
 				onThisComputer: false
 			};
+		case 'other-site':
+			return {
+				title: reviewerMessage('This came from another site'),
+				message: reviewerMessage(
+					'Another site can open diff delver’s pages with a link, but cannot ask it for anything else, or open a page that names a folder, so nothing was done. Open diff delver from its own pages instead.'
+				),
+				onThisComputer: false
+			};
 		case 'machine-only':
 			return {
 				title: reviewerMessage('Only on the computer diff delver runs on'),
@@ -299,6 +285,8 @@ export function tailnetRefusalNote(refusal: TailnetRefusal): string {
 				return 'it did not come from another device of the tailnet';
 			case 'wrong-origin':
 				return 'it would change something and did not come from diff delver’s own page there';
+			case 'other-site':
+				return 'it came from another site and did not open one of diff delver’s pages, or named a folder';
 			case 'machine-only':
 				return 'it asked for something only done on this computer';
 			case 'wrong-account':

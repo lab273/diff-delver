@@ -139,6 +139,32 @@ describe('the tailnet listener', () => {
 		expect(drafts.body).toContain('Written on the tablet.');
 	});
 
+	it('lets another site open a Delve from a link, and never look at a folder', async () => {
+		const lines: string[] = [];
+		const daemon = await testDaemon({
+			tailnet: tailnet(),
+			log: (...parts) => lines.push(parts.join(' '))
+		});
+		const { id } = await openedDelve(daemon);
+		const folder = encodeURIComponent((await useFixture(edited)).dir);
+		const from = (site: string, mode: string, dest: string) => ({
+			'sec-fetch-site': site,
+			'sec-fetch-mode': mode,
+			'sec-fetch-dest': dest
+		});
+		const link = from('same-site', 'navigate', 'document');
+		expect((await fromDevice(daemon, { path: `/diffs/${id}`, headers: link })).status).toBe(200);
+		const image = await fromDevice(daemon, {
+			path: `/api/suggest?directory=${folder}`,
+			headers: from('cross-site', 'no-cors', 'image')
+		});
+		expect(image.status).toBe(403);
+		const start = await fromDevice(daemon, { path: `/start?directory=${folder}`, headers: link });
+		expect(start.status).toBe(403);
+		expect(start.body).toContain('This came from another site');
+		expect(lines.filter((line) => line.includes('came from another site'))).toHaveLength(1);
+	});
+
 	it('honours no token, and serves nothing of the command’s or of MCP', async () => {
 		const daemon = await testDaemon({ tailnet: tailnet() });
 		const { id } = await openedDelve(daemon);

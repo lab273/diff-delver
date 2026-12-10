@@ -41,6 +41,7 @@ function request(changes: Partial<TailnetGateRequest> = {}): TailnetGateRequest 
 		forwardedHost: HOST,
 		forwardedFor: '100.101.102.103',
 		origin: undefined,
+		fetch: { site: undefined, mode: undefined, dest: undefined },
 		...changes
 	};
 }
@@ -212,6 +213,24 @@ describe('a request on the tailnet', () => {
 		});
 	});
 
+	it('from another site, opens a page that names no folder, and nothing else', () => {
+		const opening = { mode: 'navigate', dest: 'document' };
+		// Another device's page on the tailnet is the same site under ts.net.
+		for (const site of ['cross-site', 'same-site']) {
+			expect(decide({ fetch: { site, ...opening } })).toBe('serve');
+			expect(decide({ target: '/start?directory=%2Ftmp', fetch: { site, ...opening } })).toBe(
+				'other-site'
+			);
+			expect(
+				decide({
+					target: '/api/suggest?directory=/tmp',
+					fetch: { site, mode: 'no-cors', dest: 'image' }
+				})
+			).toBe('other-site');
+		}
+		expect(decide({ fetch: { site: 'same-origin', mode: 'cors', dest: 'empty' } })).toBe('serve');
+	});
+
 	it('is checked for its host first, so a page elsewhere learns nothing more', () => {
 		expect(decide({ host: 'evil.example:12321', forwardedFor: undefined, target: '/mcp' })).toBe(
 			'wrong-host'
@@ -250,6 +269,7 @@ describe('a refusal on the tailnet', () => {
 		'wrong-host',
 		'not-another-device',
 		'wrong-origin',
+		'other-site',
 		'machine-only',
 		'wrong-account',
 		'account-unknown',
