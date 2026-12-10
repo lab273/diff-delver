@@ -153,22 +153,28 @@ describe('folding a hunk that holds a part’s own changes', () => {
 		expect(headings('c c c c c c c c +')).toEqual(['-', 'function f()']);
 	});
 
-	it('keeps whole a run whose own removed and added lines a fold would part, so they pair', () => {
-		expect(fold('c -a -a -a - +a +a +a + c')).toEqual(['hunk c -a -a -a - +a +a +a + c']);
-		expect(fold('- -a -a -a + c')).toEqual(['hunk - -a -a -a + c']);
-		// Side by side, the part's removed line is beside its added one.
-		const blocks = foldHunk(hunk('c -a -a -a - +a +a +a + c'.split(' ')));
-		const [only] = blocks;
-		if (only?.kind !== 'hunk') throw new Error('not kept');
-		const rows = sideBySide(only.lines, (l) =>
-			l.kind === 'context' ? 'both' : l.kind === 'deleted' ? 'old' : 'new'
-		);
-		const own = rows.filter(
-			(r) => r.old !== undefined && r.old.kind === 'deleted' && token(r.old) === '-'
-		);
-		expect(own.map((r) => (r.new === undefined ? undefined : token(r.new)))).toEqual(['+']);
-		// Its own lines together, a fold beside them parts nothing, and stays.
-		expect(fold('c - + -a -a -a c')).toEqual(['hunk c - +', 'fold -a -a -a c in section:alpha']);
+	it('keeps a part’s own removed and added lines in one block only when another place’s run between them is short', () => {
+		/** What is drawn beside the part's own removed lines, side by side. */
+		const ownPairs = (brief: string): readonly (string | undefined)[] =>
+			foldHunk(hunk(brief.split(' '))).flatMap((block) =>
+				block.kind !== 'hunk'
+					? []
+					: sideBySide(block.lines, (l) =>
+							l.kind === 'context' ? 'both' : l.kind === 'deleted' ? 'old' : 'new'
+						)
+							.filter((r) => r.old?.kind === 'deleted' && token(r.old) === '-')
+							.map((r) => (r.new === undefined ? undefined : token(r.new)))
+			);
+		// Two of another place's lines between them: drawn in place, the part's lines in one
+		// block.
+		expect(fold('c -a -a - +a +a + c')).toEqual(['hunk c -a -a - +a +a + c']);
+		// Three: folded, as the design says, though it parts them, and they are unpaired.
+		expect(fold('- -a -a -a + c')).toEqual([
+			'hunk -',
+			'fold -a -a -a in section:alpha',
+			'hunk + c'
+		]);
+		expect(ownPairs('c -a -a -a - +a +a +a + c')).toEqual([undefined]);
 	});
 
 	it('folds a hunk with none of the part’s own changes whole, as another place’s', () => {
@@ -215,10 +221,11 @@ describe('folding a hunk that holds a part’s own changes', () => {
 			['line', 'line', 'quiet', 'line']
 		]);
 		// Git's order puts the part's own removed line between another place's pair.
-		expect(fold('c -a -a -a - +a +a +a c')).toEqual([
+		expect(fold('c -a -a -a - +a +a +a + c')).toEqual([
 			'fold c -a -a -a in section:alpha',
 			'hunk -',
-			'fold +a +a +a c in section:alpha'
+			'fold +a +a +a in section:alpha',
+			'hunk + c'
 		]);
 	});
 

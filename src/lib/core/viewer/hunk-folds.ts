@@ -7,10 +7,10 @@
  *   between it and the part's own changes, stays in place, muted; the page
  *   names its place at the end of its first line. It is kept as the part's
  *   own are, with unchanged lines around it.
- * - A run of changes in which a fold would part the part's own removed lines
- *   from its own added lines is kept whole, other places' lines in it muted
- *   as a short run's are, so its removed and added lines are paired side by
- *   side and their changed words marked.
+ * - So other places' lines between the part's own removed and added lines,
+ *   as git's order puts them, stay in place when they are such a short run,
+ *   with the part's lines in one block; a longer run is folded, though it
+ *   parts them, and its removed and added lines are drawn apart, unpaired.
  * - Each other stretch of the hunk that holds another place's change, with
  *   the unchanged lines beyond those kept, is folded into one block that says
  *   where its changes are (`elsewhere`, `within` its part's hunk), as a hunk
@@ -60,21 +60,6 @@ function keptLines(lines: readonly ShownLine[]): readonly boolean[] {
 		while (isOther(lines[end])) end += 1;
 		const touches = isOwn(lines[i - 1]) || isOwn(lines[end]);
 		if (end - i <= SHORT_RUN && touches) for (let k = i; k < end; k += 1) kept[k] = true;
-		i = end;
-	}
-	// A run of changes whose own removed and added lines a fold would part is kept whole, so they pair.
-	for (let i = 0; i < lines.length;) {
-		if (lines[i]?.kind === 'context') {
-			i += 1;
-			continue;
-		}
-		let end = i;
-		while (end < lines.length && lines[end]?.kind !== 'context') end += 1;
-		const run = lines.slice(i, end);
-		const removed = run.findIndex((l) => l.kind === 'deleted' && isOwn(l));
-		const added = run.findLastIndex((l) => l.kind === 'added' && isOwn(l));
-		const parted = removed >= 0 && kept.slice(i + removed, i + added).some((k) => !k);
-		if (parted) for (let k = i; k < end; k += 1) kept[k] = true;
 		i = end;
 	}
 	// Unchanged lines within FOLD_CONTEXT of a kept change, with nothing but unchanged lines between.
