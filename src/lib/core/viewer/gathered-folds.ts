@@ -13,19 +13,25 @@
  *   and each line of its folds; its changed lines are its folds' changes.
  * - Its places are its folds', each once, in the order they come.
  * - Its heading is the enclosing function of the part's own lines below it,
- *   when they start their hunk or a fold in it started it, so the function
- *   is said beside the lines it encloses while the row is shut.
+ *   when they start their hunk and none of their unchanged lines before
+ *   their first change would be a function's heading itself, so the function
+ *   said beside the lines while the row is shut is the one that encloses
+ *   them. Otherwise it says none.
  *
  * It reads the blocks the page draws as they come, so the daemon's blocks,
  * and what a search reads of them, are the same whether a row is shut or
  * open: a match on a folded line opens its fold, and so the row around it.
  */
+import { isFunctionLine } from '../diff/function-line.ts';
 import { NO_LINE_TEXT, type LineText } from '../line-text.tiny.ts';
 
+/** What gathering reads of a line. */
+type Line = { readonly kind: 'context' | 'added' | 'deleted' };
+
 /** What gathering reads of a part's block, as the core and the page both hold it. */
-export type FoldableBlock<P> =
+export type FoldableBlock<P, L extends Line> =
 	| { readonly kind: 'hidden'; readonly old: { readonly first: number; readonly last: number } }
-	| { readonly kind: 'hunk'; readonly heading: LineText }
+	| { readonly kind: 'hunk'; readonly heading: LineText; readonly lines: readonly L[] }
 	| {
 			readonly kind: 'elsewhere';
 			readonly heading: LineText;
@@ -48,7 +54,7 @@ export interface GatheredFolds<P> {
 	readonly heading: LineText;
 }
 
-function linesOf<P>(block: FoldableBlock<P>): number {
+function linesOf<P, L extends Line>(block: FoldableBlock<P, L>): number {
 	switch (block.kind) {
 		case 'hidden':
 			return block.old.last - block.old.first + 1;
@@ -59,18 +65,35 @@ function linesOf<P>(block: FoldableBlock<P>): number {
 	}
 }
 
+/**
+ * The enclosing function of a block of the part's own lines: its hunk's
+ * heading, when the block starts its hunk and no unchanged line of it before
+ * its first change would be a heading itself.
+ */
+function headingOf<L extends Line>(
+	block: Extract<FoldableBlock<unknown, L>, { kind: 'hunk' }>,
+	textOf: (line: L) => LineText
+): LineText {
+	if (block.heading === '') return NO_LINE_TEXT;
+	for (const line of block.lines) {
+		if (line.kind !== 'context') break;
+		if (isFunctionLine(textOf(line))) return NO_LINE_TEXT;
+	}
+	return block.heading;
+}
+
 /** One run of blocks that are not the part's own, `first` to `last`, as one row. */
-function gathered<P>(
-	blocks: readonly FoldableBlock<P>[],
+function gathered<P, L extends Line>(
+	blocks: readonly FoldableBlock<P, L>[],
 	first: number,
 	last: number,
-	placeKey: (place: P) => string
+	placeKey: (place: P) => string,
+	textOf: (line: L) => LineText
 ): GatheredFolds<P> {
 	const run = blocks.slice(first, last + 1);
 	const places = new Map<string, P>();
 	let lines = 0;
 	let changed = 0;
-	let foldHeading: LineText = NO_LINE_TEXT;
 	for (const block of run) {
 		lines += linesOf(block);
 		if (block.kind !== 'elsewhere') continue;
@@ -79,19 +102,20 @@ function gathered<P>(
 			const key = placeKey(place);
 			if (!places.has(key)) places.set(key, place);
 		}
-		// Only the first block of a hunk of the part's own says its function, and only a
-		// fold within one, so the last such is of the hunk of the own lines below.
-		if (block.within && block.heading !== '') foldHeading = block.heading;
 	}
 	const below = blocks[last + 1];
-	const heading = below?.kind === 'hunk' && below.heading !== '' ? below.heading : foldHeading;
+	const heading = below?.kind === 'hunk' ? headingOf(below, textOf) : NO_LINE_TEXT;
 	return { first, last, lines, changed, places: [...places.values()], heading };
 }
 
-/** The rows of a part's blocks that gather folds next to each other, in order. */
-export function gatherFolds<P>(
-	blocks: readonly FoldableBlock<P>[],
-	placeKey: (place: P) => string
+/**
+ * The rows of a part's blocks that gather folds next to each other, in order;
+ * `textOf` reads a line's text, as the core or the page holds it.
+ */
+export function gatherFolds<P, L extends Line>(
+	blocks: readonly FoldableBlock<P, L>[],
+	placeKey: (place: P) => string,
+	textOf: (line: L) => LineText
 ): readonly GatheredFolds<P>[] {
 	const out: GatheredFolds<P>[] = [];
 	for (let i = 0; i < blocks.length;) {
@@ -102,7 +126,7 @@ export function gatherFolds<P>(
 		let end = i;
 		while (end + 1 < blocks.length && blocks[end + 1]?.kind !== 'hunk') end += 1;
 		const folds = blocks.slice(i, end + 1).some((b) => b.kind === 'elsewhere');
-		if (end > i && folds) out.push(gathered(blocks, i, end, placeKey));
+		if (end > i && folds) out.push(gathered(blocks, i, end, placeKey, textOf));
 		i = end + 1;
 	}
 	return out;

@@ -138,7 +138,11 @@ describe('a part’s lines', () => {
 		).toEqual(['uncategorised']);
 		// Below its own lines, the hidden lines and the other hunk are one row.
 		expect(
-			gatherFolds(ours, (p) => groupKeyId(p.group)).map((r) => [r.first, r.last, r.changed])
+			gatherFolds(
+				ours,
+				(p) => groupKeyId(p.group),
+				(l) => l.line.text
+			).map((r) => [r.first, r.last, r.changed])
 		).toEqual([[2, 4, 2]]);
 	});
 

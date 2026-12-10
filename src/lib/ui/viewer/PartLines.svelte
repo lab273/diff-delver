@@ -284,7 +284,11 @@
 
 	/** The rows that gather folds next to each other, with the unchanged lines between them. */
 	const gathered = $derived(
-		gatherFolds<PlaceView>(blocks, (place) => `${groupKeyId(place.group)}/${String(place.step)}`)
+		gatherFolds<PlaceView, ShownLineView>(
+			blocks,
+			(place) => `${groupKeyId(place.group)}/${String(place.step)}`,
+			(line) => line.text
+		)
 	);
 
 	/** Whether a block inside a gathered row shows any of its lines. */

@@ -124,7 +124,7 @@ test('folds another section’s lines within a hunk, names a short run’s, and 
 	}
 });
 
-test('makes one row of the folds above a part’s lines, and says the function of its hunk', async ({
+test('makes one row of the folds above a part’s lines, and says the function of its hunk once open', async ({
 	page
 }) => {
 	const world = await makeJourneyWorld();
@@ -154,13 +154,14 @@ test('makes one row of the folds above a part’s lines, and says the function o
 		const body = page
 			.getByRole('region', { name: 'Body', exact: true })
 			.getByRole('article', { name: 'app/models.py' });
-		// Above Body's lines, the unchanged lines and Signature's fold are one row, which says
-		// the function of the lines below it.
+		// Above Body's lines, the unchanged lines and Signature's fold are one row. Signature's
+		// fold starts the hunk, so its function is the fold's to say: shut, the row says none.
 		await expect(body).toContainText('9 lines here, 3 of them changed, shown in Signature');
 		const heading = body.locator('.heading');
-		await expect(heading).toHaveText(['class Basket:']);
+		await expect(heading).toHaveCount(0);
 		await expect(body.getByText('unchanged lines', { exact: false })).toHaveCount(0);
-		// It opens from the keyboard, which stays on its button, to what it holds as on its own.
+		// It opens from the keyboard, which stays on its button, to what it holds as on its own,
+		// the function said on the hunk's first row.
 		const show = body.getByRole('button', { name: 'Show them here: 9 lines', exact: true });
 		await show.focus();
 		await page.keyboard.press('Enter');
@@ -182,7 +183,7 @@ test('makes one row of the folds above a part’s lines, and says the function o
 		await expect(show).toBeFocused();
 		await expect(show).toHaveAttribute('aria-expanded', 'false');
 		await expect(body.getByRole('button', { name: 'Show them here', exact: true })).toHaveCount(0);
-		await expect(heading).toHaveText(['class Basket:']);
+		await expect(heading).toHaveCount(0);
 
 		// A search match on an unchanged line folded within it opens the row and the fold, and
 		// ending the search folds them again. Line 4 is Signature's context too: the first match.

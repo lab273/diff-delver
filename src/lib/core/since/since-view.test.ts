@@ -516,7 +516,11 @@ describe('the changes since as a view', () => {
 			fromBeta.blocks.flatMap((b) => (b.kind === 'elsewhere' ? [b.within] : []))
 		).not.toContain(true);
 		// With none of its own lines, all it holds is one row, its changes named once.
-		const rows = gatherFolds(fromBeta.blocks, (p) => groupKeyId(p.group));
+		const rows = gatherFolds(
+			fromBeta.blocks,
+			(p) => groupKeyId(p.group),
+			(l) => l.line.text
+		);
 		expect(rows.map((r) => [r.first, r.last, r.places.map((p) => groupKeyId(p.group))])).toEqual([
 			[0, 3, ['section:alpha']]
 		]);
