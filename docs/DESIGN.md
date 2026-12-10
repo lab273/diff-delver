@@ -1617,12 +1617,16 @@ words are. The verdict (6.3) is not built yet.
   drafts, finishing and posting a review and deleting a Delve. Whoever reaches it
   is the one reviewer diff delver has. An address works as often and for as long
   as what it shows exists, so a link from the command, from an agent or from the
-  browser's history always opens its page. Two checks remain, and no person sees
-  either: the daemon answers only a request whose `Host` names the machine itself
+  browser's history always opens its page. Three checks remain, and no person sees
+  them: the daemon answers only a request whose `Host` names the machine itself
   (`127.0.0.1`, `localhost` or `[::1]`, at any port, so a forwarded port works), so
   a web page cannot reach it through a name of its own; and it refuses every
   change whose `Origin` is not the address the request came to, so another site's
-  page open in the person's browser cannot make changes. Pages cannot be framed by
+  page open in the person's browser cannot make changes; and it serves another
+  site's request only when it opens one of its pages in the tab, never an API
+  call, an image or a script, and never a page whose address names a folder for
+  it to look at, so another site cannot have it run git in a folder of its
+  choosing. A link to a Delve from anywhere still opens it. Pages cannot be framed by
   another site, and load only the daemon's own resources and scripts. Accepted:
   any program the person runs, an agent among them, and anyone who can reach the
   port, through a forwarded port or another account on the machine, can read and
@@ -1810,11 +1814,9 @@ person shares the machine with, decide who may reach it. The second listener:
   network would otherwise come in as another device;
 - refuses every change whose `Origin` is not exactly
   `https://<the machine's tailnet name>:12321`, one with no `Origin` too, since
-  with no cookie the origin is all that stops another site's page from making
-  changes; pages still cannot be framed by another site;
-- serves the website and its API, never `/mcp`, and never what gives out an
-  asks for a window to be opened or stops the daemon, which it refuses rather
-  than hides, by the route the request reaches however its path is written; a
+  the origin is all that stops another site's page from making changes; pages still cannot be framed by another site;
+- serves the website and its API, never `/mcp`, and never what stops the daemon
+  or turns serving on the tailnet on or off, which it refuses rather than hides, by the route the request reaches however its path is written; a
   token in a request is ignored there;
 - on Linux, refuses a connection that the system's table of connections does not
   show as made by the account `tailscaled` runs as, so another account on the
@@ -1823,9 +1825,7 @@ person shares the machine with, decide who may reach it. The second listener:
   account, as it does with userspace networking, the daemon says so in its log
   and only the other checks apply (see 9).
 
-A page seen from the tailnet never offers to turn comments on, since it can
-already write them, and never offers to open a window, which would appear on
-the other machine. Links in an agent's answers stay addresses on the machine.
+Links in an agent's answers stay addresses on the machine.
 
 **Where the address is shown.** While it is on, the list of Delves, on a line
 of its own, and a Delve's More menu have **Open on another device**, which shows
