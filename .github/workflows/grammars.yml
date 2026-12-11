@@ -1,0 +1,153 @@
+# Proposes newer tree-sitter grammars each week (DESIGN 8.7): moves every
+# grammar pin to the newest with `pnpm grammars:update`, which builds Kotlin's
+# grammar again, and stops there when nothing moved. Otherwise it runs
+# `pnpm verify`, commits as the agent identity on the branch grammar-updates,
+# force-pushed, and opens a pull request against main, or updates the open one.
+# The pull request is the one exception to working straight on main: it is
+# reviewed like any package before it is merged. See docs/DEVELOPING.md,
+# "How we work". Its actions are pinned to commits, each with the version it is.
+#
+# Opening the pull request needs "Allow GitHub Actions to create and approve pull
+# requests", in the organisation's settings as well as the repository's. When
+# GitHub refuses it, the branch is still pushed, and the run's summary says what
+# moved, why no pull request was opened, and where to open one by hand.
+name: Grammars
+
+on:
+  schedule:
+    # Mondays at 05:17 UTC.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+# To push grammar-updates and open its pull request; nothing more.
+permissions:
+  contents: write
+  pull-requests: write
+
+# bash with -e and pipefail, so a failing command in a pipeline fails its step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: grammars
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Move the grammars to the newest
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+
+      # Reads the pnpm version from package.json "packageManager".
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The CLI and the toolchain it downloads go in .grammars/, which git ignores.
+      - name: Move every grammar pin to the newest
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm grammars:update --summary "$RUNNER_TEMP/moved.md"
+
+      - name: See whether anything moved
+        id: moved
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Every grammar pin is already the newest; nothing to propose."
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+          else
+            git status --short
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # jj is not on GitHub's runners; the test of a build in a jj workspace
+      # (scripts/worktree-folder.test.ts) needs it.
+      - name: Install jj
+        if: steps.moved.outputs.moved == 'true'
+        run: scripts/ci-install-jj.sh
+
+      - name: Install Chromium
+        if: steps.moved.outputs.moved == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Verify
+        if: steps.moved.outputs.moved == 'true'
+        run: pnpm verify
+
+      - name: Commit and push grammar-updates
+        if: steps.moved.outputs.moved == 'true'
+        run: |
+          git switch --create grammar-updates
+          git add --all
+          {
+            echo "Move the grammars to the newest"
+            echo
+            cat "$RUNNER_TEMP/moved.md"
+          } > "$RUNNER_TEMP/message.txt"
+          git -c user.name="Agent Plog" -c user.email="plog-agents@lab273.com" \
+            commit --quiet --file "$RUNNER_TEMP/message.txt"
+          git push --force origin grammar-updates
+
+      - name: Open or update the pull request
+        if: steps.moved.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPARE: ${{ github.server_url }}/${{ github.repository }}/compare/main...grammar-updates?expand=1
+        run: |
+          {
+            echo "The weekly grammar update moved these pins:"
+            echo
+            cat "$RUNNER_TEMP/moved.md"
+            echo
+            echo "\`pnpm verify\` passed on it. Review it as any package before it is merged"
+            echo "(docs/DEVELOPING.md, \"How we work\"), and check that the rebuilt Kotlin"
+            echo "grammar matches its record: \`pnpm grammars:build\` builds it again and compares."
+          } > "$RUNNER_TEMP/body.md"
+          open=$(gh pr list --head grammar-updates --base main --state open --json number --jq '.[0].number // empty')
+          status=0
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md" 2> "$RUNNER_TEMP/gh.txt" || status=$?
+          else
+            gh pr create --base main --head grammar-updates \
+              --title "Move the grammars to the newest" \
+              --body-file "$RUNNER_TEMP/body.md" 2> "$RUNNER_TEMP/gh.txt" || status=$?
+          fi
+          cat "$RUNNER_TEMP/gh.txt" >&2
+          if [ "$status" -eq 0 ]; then
+            {
+              echo "## Grammars moved"
+              echo
+              cat "$RUNNER_TEMP/moved.md"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Only GitHub's refusal to let Actions open pull requests is said and passed over.
+          if ! grep -q "not permitted to create or approve pull requests" "$RUNNER_TEMP/gh.txt"; then
+            exit "$status"
+          fi
+          {
+            echo "## Grammars moved, but no pull request could be opened"
+            echo
+            cat "$RUNNER_TEMP/moved.md"
+            echo
+            echo "The branch grammar-updates was pushed after \`pnpm verify\` passed, but GitHub"
+            echo "refused to let this workflow open a pull request. It said:"
+            echo
+            sed 's/^/> /' "$RUNNER_TEMP/gh.txt"
+            echo
+            echo "Open it by hand: $COMPARE"
+            echo
+            echo "To let the workflow open it, turn on \"Allow GitHub Actions to create and"
+            echo "approve pull requests\" in the organisation's settings and the repository's."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=No pull request opened::GitHub refused to let Actions open a pull request. grammar-updates was pushed; open it by hand: $COMPARE"

@@ -3,9 +3,11 @@
  * release workflow runs only when started by hand, packs only after every test
  * passed, lets only its last job write, checks everything again just before it
  * creates the release, runs its steps in bash with pipefail, and never touches npm; nothing else in
- * the repository makes a release or a tag; and the package stays private. Also
- * the release's first checks (`release-preflight.ts`), run as the workflow
- * runs them.
+ * the repository makes a release or a tag; and the package stays private. The
+ * weekly grammar workflow, the one other that writes, pushes only its own
+ * branch and opens only its pull request, after `pnpm verify`. Also the
+ * release's first checks (`release-preflight.ts`), run as the workflow runs
+ * them.
  */
 import { execFile } from 'node:child_process';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -140,7 +142,7 @@ describe('the release workflow', () => {
 	});
 
 	it('runs every step in bash, so a failing command in a pipeline fails its step', async () => {
-		for (const name of ['release.yml', 'verify.yml']) {
+		for (const name of ['release.yml', 'verify.yml', 'grammars.yml', 'pages.yml']) {
 			const text = code(await workflow(name));
 			expect(text, name).toMatch(/^defaults:\n {2}run:\n {4}shell: bash$/m);
 			expect(text, name).not.toMatch(/^\s+shell:(?! bash$)/m);
@@ -174,9 +176,15 @@ describe('the release workflow', () => {
 
 	it('is the only thing that makes a release, a release tag or a release asset', async () => {
 		const names = await readdir(WORKFLOWS);
-		expect(names.toSorted()).toEqual(['pages.yml', 'release.yml', 'verify.yml']);
+		expect(names.toSorted()).toEqual(['grammars.yml', 'pages.yml', 'release.yml', 'verify.yml']);
 		for (const name of names.filter((other) => other !== 'release.yml')) {
-			const text = code(await workflow(name));
+			let text = code(await workflow(name));
+			if (name === 'grammars.yml') {
+				// Its own branch, and the permission to push it, are its one write (below).
+				text = text
+					.replace(/^ {10}git push --force origin grammar-updates$/m, '')
+					.replace(/^ {2}contents: write$/m, '');
+			}
 			expect(text, name).not.toMatch(
 				/gh release|releases|git tag|git push|contents: write|write-all/
 			);
@@ -188,7 +196,7 @@ describe('the release workflow', () => {
 describe('every workflow that runs pnpm verify', () => {
 	it('installs jj first, which the test of a build in a jj workspace needs and GitHub does not have', async () => {
 		let verifying = 0;
-		for (const name of ['verify.yml', 'release.yml']) {
+		for (const name of ['verify.yml', 'release.yml', 'grammars.yml']) {
 			for (const [job, body] of jobs(code(await workflow(name)))) {
 				const all = steps(body);
 				const verify = all.findIndex((step) => /\bpnpm verify\b/.test(step));
@@ -199,7 +207,72 @@ describe('every workflow that runs pnpm verify', () => {
 				expect(jj, `${name} ${job}`).toBeLessThan(verify);
 			}
 		}
-		expect(verifying).toBe(2);
+		expect(verifying).toBe(3);
+	});
+});
+
+describe('the weekly grammar workflow', () => {
+	it('runs each week and when a person starts it, and asks only to push and to open a pull request', async () => {
+		const text = await workflow('grammars.yml');
+		expect(keysOf(block(text, 'on'))).toEqual(['schedule', 'workflow_dispatch']);
+		expect(block(text, 'on').join('\n')).toMatch(/^ {4}- cron: '[0-9 *,/-]+'$/m);
+		const permissions = block(code(text), 'permissions')
+			.map((line) => line.trim())
+			.filter((line) => line !== '');
+		expect(permissions.toSorted()).toEqual(['contents: write', 'pull-requests: write']);
+		for (const [name, body] of jobs(code(text))) {
+			expect(body, `job ${name}`).not.toMatch(/^ {4}permissions:/m);
+		}
+		expect(code(text)).not.toMatch(/write-all|secrets\./);
+	});
+
+	it('pins every action it uses to a commit, with the version it is', async () => {
+		for (const name of ['grammars.yml', 'pages.yml']) {
+			const uses = (await workflow(name)).split('\n').filter((line) => /^\s+(- )?uses:/.test(line));
+			expect(uses.length, name).toBeGreaterThan(0);
+			for (const line of uses) {
+				expect(line, name).toMatch(/uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+			}
+		}
+	});
+
+	it('moves the pins, and stops when none moved; else verifies, commits as the agent, then pushes only its branch', async () => {
+		const all = steps(jobs(code(await workflow('grammars.yml'))).get('update') ?? '');
+		const at = (pattern: RegExp): number => all.findIndex((step) => pattern.test(step));
+		const update = at(/run: pnpm grammars:update /);
+		const moved = at(/id: moved\n/);
+		const verify = at(/run: pnpm verify$/m);
+		const push = at(/git push/);
+		const opens = at(/gh pr create/);
+		expect([update, moved, verify, push, opens].every((index) => index > -1)).toBe(true);
+		expect(update).toBeLessThan(moved);
+		expect(moved).toBeLessThan(verify);
+		expect(verify).toBeLessThan(push);
+		expect(push).toBeLessThan(opens);
+		for (const step of all.slice(moved + 1)) {
+			expect(step).toMatch(/^ {8}if: steps\.moved\.outputs\.moved == 'true'$/m);
+		}
+		expect(all[moved]).toMatch(/git status --porcelain/);
+		const pushing = all[push] ?? '';
+		expect(pushing).toContain('-c user.name="Agent Plog" -c user.email="plog-agents@lab273.com"');
+		expect(pushing.match(/git push.*/g)).toEqual(['git push --force origin grammar-updates']);
+		expect(code(await workflow('grammars.yml'))).not.toMatch(/continue-on-error|always\(\)/);
+	});
+
+	it('opens or updates the pull request, and when GitHub refuses, says so, why and where to open it', async () => {
+		const all = steps(jobs(code(await workflow('grammars.yml'))).get('update') ?? '');
+		const opening = all.find((step) => step.includes('gh pr create')) ?? '';
+		expect(opening).toMatch(/gh pr create --base main --head grammar-updates/);
+		expect(opening).toMatch(/gh pr edit "\$open"/);
+		expect(opening).toContain('Review it as any package before it is merged');
+		// Only that refusal is passed over; any other failure fails the run.
+		expect(opening).toContain(
+			'if ! grep -q "not permitted to create or approve pull requests" "$RUNNER_TEMP/gh.txt"; then\n            exit "$status"'
+		);
+		expect(opening).toMatch(/>> "\$GITHUB_STEP_SUMMARY"/);
+		expect(opening).toMatch(/sed 's\/\^\/> \/' "\$RUNNER_TEMP\/gh\.txt"/);
+		expect(opening).toMatch(/compare\/main\.\.\.grammar-updates/);
+		expect(opening).toMatch(/^ {10}echo "::warning /m);
 	});
 });
 
