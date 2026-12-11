@@ -7,7 +7,8 @@
  * It takes a side of a file's lines and the grammar to read them with, loads
  * the grammar the first time a file of it arrives, parses the lines and sends
  * back what it found as plain data (`ParsedCode`): whether the tree has
- * errors, and on which lines. `code-reader.ts` starts it and sends it work.
+ * errors, and on which lines, and, for a grammar with a pack, what the pack's
+ * tag query finds (`tags-of.ts`). `code-reader.ts` starts it and sends it work.
  *
  * In the build it is an entry of its own, `build/cli/code-worker.js`, beside
  * the command, with the runtime's and the grammars' WebAssembly beside it
@@ -16,11 +17,13 @@
  */
 import { readFile } from 'node:fs/promises';
 import { parentPort, type MessagePort } from 'node:worker_threads';
-import { Language, Parser, type Node } from 'web-tree-sitter';
+import { Language, Parser, Query, type Node } from 'web-tree-sitter';
 import { errorLinesOf, type ErrorSpan } from '#lib/core/code/parsed-code.ts';
 import { GRAMMARS, type GrammarName } from '#lib/core/code/grammars.ts';
 import { grammarFilesFor } from './grammar-files.ts';
 import { CodeRequestIdSchema, CodeRequestSchema, type CodeReply } from './code-messages.ts';
+import { PACKS } from './packs/packs.ts';
+import { tagsOf } from './tags-of.ts';
 
 function workerPort(): MessagePort {
 	if (parentPort === null) throw new Error('The code worker runs only as a worker thread');
@@ -38,10 +41,16 @@ function say(line: string): void {
 /** The runtime, loaded once, before anything else. */
 const runtime = Parser.init({ locateFile: () => files.runtime });
 
-/** Each grammar's parser, made the first time a file of it arrives. */
-const parsers = new Map<GrammarName, Promise<Parser>>();
+/** A grammar's parser, and its pack's tag query when it has a pack. */
+interface Reading {
+	readonly parser: Parser;
+	readonly query: Query | undefined;
+}
 
-function parserFor(name: GrammarName): Promise<Parser> {
+/** Each grammar's parser and query, made the first time a file of it arrives. */
+const parsers = new Map<GrammarName, Promise<Reading>>();
+
+function parserFor(name: GrammarName): Promise<Reading> {
 	const known = parsers.get(name);
 	if (known !== undefined) return known;
 	const made = (async () => {
@@ -51,7 +60,8 @@ function parserFor(name: GrammarName): Promise<Parser> {
 		const language = await Language.load(await readFile(files.grammar(grammar)));
 		const parser = new Parser();
 		parser.setLanguage(language);
-		return parser;
+		const pack = PACKS.get(name);
+		return { parser, query: pack === undefined ? undefined : new Query(language, pack.tags) };
 	})();
 	// A grammar that failed to load is tried again with the next file of it.
 	made.catch(() => parsers.delete(name));
@@ -91,16 +101,24 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 	}
 	const { id, grammar, lines } = request.data;
 	try {
-		const parser = await parserFor(grammar);
-		const tree = parser.parse(lines.join('\n'));
+		const { parser, query } = await parserFor(grammar);
+		const source = lines.join('\n');
+		const tree = parser.parse(source);
 		if (tree === null) return { id, kind: 'failed', why: 'The parser gave no tree' };
 		try {
 			const root = tree.rootNode;
 			const errorLines = root.hasError ? errorLinesOf(errorSpans(root), lines.length) : [];
+			const pack = PACKS.get(grammar);
+			const tags =
+				pack === undefined || query === undefined ? undefined : tagsOf(root, source, query, pack);
 			return {
 				id,
 				kind: 'parsed',
-				found: { hasErrors: root.hasError, errorLines: [...errorLines] }
+				found: {
+					hasErrors: root.hasError,
+					errorLines: [...errorLines],
+					...(tags === undefined ? {} : { tags })
+				}
 			};
 		} finally {
 			tree.delete();

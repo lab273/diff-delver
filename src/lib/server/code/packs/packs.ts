@@ -1,0 +1,40 @@
+/**
+ * Languages are packs (DESIGN 8.7): a grammar, its tag query (`kotlin-tags.ts`)
+ * and the small rules the query cannot say, such as telling an interface from
+ * a class by its keyword. The code worker runs a pack's query over each file
+ * of its grammar (`tags-of.ts`); a grammar with no pack gives no tags. Packs
+ * stay in the daemon: the page receives what they find, never a pack.
+ *
+ * To add a pack, write its query and rules beside Kotlin's, add it to `PACKS`
+ * and its grammar to `PACK_GRAMMARS` (`#lib/core/code/packs.ts`).
+ */
+import type { Node } from 'web-tree-sitter';
+import type { GrammarName } from '#lib/core/code/grammars.ts';
+import type { DefinitionKind } from '#lib/core/code/tags.ts';
+import { KOTLIN_PACK } from './kotlin.ts';
+
+export interface Pack {
+	readonly grammar: GrammarName;
+	/** The tag query. */
+	readonly tags: string;
+	/**
+	 * The rules' own version, written by hand: raise it whenever a rule
+	 * changes what a file yields, so what was kept on disk from the earlier
+	 * rules is found again. A change to the query needs nothing: its text is
+	 * part of what is kept's key (`packKey`).
+	 */
+	readonly rules: number;
+	/** The kind a node captured as `@definition.<captured>` is, or undefined to leave it out. */
+	readonly kindOf: (captured: string, node: Node) => DefinitionKind | undefined;
+	/** The name of a definition captured without one, as Kotlin calls a companion object with none. */
+	readonly unnamed: (kind: DefinitionKind, node: Node) => string | undefined;
+	/** Whether a definition inside a node of this type, within its container, is local. */
+	readonly localScope: (type: string) => boolean;
+	/** Whether a definition of this kind holds only locals: what a function or a property defines. */
+	readonly holdsLocals: (kind: DefinitionKind) => boolean;
+	/** Whether a node of this type is a comment, taken out of headers and of what is compared. */
+	readonly comment: (type: string) => boolean;
+}
+
+/** Every pack, by its grammar. */
+export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map([[KOTLIN_PACK.grammar, KOTLIN_PACK]]);

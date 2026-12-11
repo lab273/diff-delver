@@ -6,11 +6,12 @@
  * loaded. Each side reads what the other sent with these schemas, since a
  * message crosses between threads as plain data.
  *
- * What comes back is an object of its own (`found`), so the tags of a later
- * step go in it beside the error lines.
+ * What comes back is an object of its own (`found`): the error lines and,
+ * for a grammar with a pack, its tags (`tags-of.ts`).
  */
 import { z } from 'zod';
 import { GRAMMAR_NAMES } from '#lib/core/code/grammars.ts';
+import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 
 export const CodeRequestSchema = z.object({
 	id: z.number().int().nonnegative(),
@@ -19,9 +20,37 @@ export const CodeRequestSchema = z.object({
 });
 export type CodeRequest = z.infer<typeof CodeRequestSchema>;
 
+const line = z.number().int().positive();
+const word = z
+	.string()
+	.min(1)
+	.refine((text) => !text.includes('\n'));
+
+export const DefinitionMessageSchema = z.object({
+	kind: z.enum(DEFINITION_KINDS),
+	name: word,
+	parent: z.number().int().nonnegative().optional(),
+	local: z.boolean(),
+	first: line,
+	last: line,
+	header: z.string().min(1),
+	text: z.string().regex(/^[0-9a-f]{32}$/),
+	shape: z.string().regex(/^[0-9a-f]{32}$/)
+});
+export type DefinitionMessage = z.infer<typeof DefinitionMessageSchema>;
+
+export const TagsMessageSchema = z.object({
+	definitions: z.array(DefinitionMessageSchema),
+	references: z.array(z.object({ name: word, line, column: z.number().int().nonnegative() })),
+	imports: z.array(word),
+	package: word.optional()
+});
+export type TagsMessage = z.infer<typeof TagsMessageSchema>;
+
 export const FoundSchema = z.object({
 	hasErrors: z.boolean(),
-	errorLines: z.array(z.number().int().positive())
+	errorLines: z.array(z.number().int().positive()),
+	tags: TagsMessageSchema.optional()
 });
 
 export const CodeReplySchema = z.discriminatedUnion('kind', [

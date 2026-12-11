@@ -25,7 +25,11 @@ import type { Language } from '#lib/core/highlight/language.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { CodeReplySchema, type CodeRequest } from './code-messages.ts';
+import { CodeReplySchema, type CodeRequest, type TagsMessage } from './code-messages.ts';
+import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
+import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
+import type { CodeDefinition, CodeReference, CodeTags } from '#lib/core/code/tags.ts';
+import { parseTextHash } from '#lib/core/code/text-hash.tiny.ts';
 
 /** How many files the worker has at once. */
 export const MOST_AT_ONCE = 4;
@@ -273,9 +277,57 @@ export class CodeReader {
 		if (reply.data.kind === 'failed') {
 			answer(err({ kind: 'failed', why: reply.data.why }));
 		} else {
-			const { hasErrors, errorLines } = reply.data.found;
-			answer(ok({ hasErrors, errorLines: errorLines.map(lineNumberOf) }));
+			const { hasErrors, errorLines, tags } = reply.data.found;
+			const read = tags === undefined ? ok(undefined) : tagsFromMessage(tags);
+			if (read.ok) {
+				answer(ok({ hasErrors, errorLines: errorLines.map(lineNumberOf), tags: read.value }));
+			} else {
+				answer(err({ kind: 'failed', why: read.error }));
+			}
 		}
 		this.#send();
 	}
+}
+
+/** The tags the worker sent, as tiny types, or why they cannot be. */
+export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> {
+	const definitions: CodeDefinition[] = [];
+	for (const each of message.definitions) {
+		const name = parseCodeName(each.name);
+		const header = parseCodeHeader(each.header);
+		const text = parseTextHash(each.text);
+		const shape = parseTextHash(each.shape);
+		if (!name.ok || !header.ok || !text.ok || !shape.ok || each.last < each.first) {
+			return err(`a definition it found cannot be read: ${each.name}`);
+		}
+		if (each.parent !== undefined && each.parent >= definitions.length) {
+			return err(`a definition it found is inside one after it: ${each.name}`);
+		}
+		definitions.push({
+			kind: each.kind,
+			name: name.value,
+			parent: each.parent,
+			local: each.local,
+			first: lineNumberOf(each.first),
+			last: lineNumberOf(each.last),
+			header: header.value,
+			text: text.value,
+			shape: shape.value
+		});
+	}
+	const references: CodeReference[] = [];
+	for (const each of message.references) {
+		const name = parseCodeName(each.name);
+		if (!name.ok) return err(`a name it found cannot be read: ${each.name}`);
+		references.push({ name: name.value, line: lineNumberOf(each.line), column: each.column });
+	}
+	const imports: CodeName[] = [];
+	for (const each of message.imports) {
+		const name = parseCodeName(each);
+		if (!name.ok) return err(`an import it found cannot be read: ${each}`);
+		imports.push(name.value);
+	}
+	const declared = message.package === undefined ? undefined : parseCodeName(message.package);
+	if (declared?.ok === false) return err(`its package cannot be read: ${declared.error.value}`);
+	return ok({ definitions, references, imports, package: declared?.value });
 }

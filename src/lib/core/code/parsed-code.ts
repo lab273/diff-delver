@@ -1,16 +1,19 @@
 /**
  * What reading a file's code with its grammar finds (DESIGN 8.7), as the
- * daemon's code worker sends it back (`src/lib/server/code/`): for now,
- * whether the syntax tree has errors and on which lines. The tags, a file's
- * definitions and references, are added beside them later.
+ * daemon's code worker sends it back (`src/lib/server/code/`): whether the
+ * syntax tree has errors and on which lines, and, for a language with a pack,
+ * its tags (`tags.ts`): its definitions, references, imports and package.
  */
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
+import type { CodeTags } from './tags.ts';
 
 export interface ParsedCode {
 	/** Whether the tree has an error or a missing node anywhere. */
 	readonly hasErrors: boolean;
 	/** The lines an error or missing node is on, in order, each once. */
 	readonly errorLines: readonly LineNumber[];
+	/** What its language's tag query found; undefined when the language has no pack. */
+	readonly tags: CodeTags | undefined;
 }
 
 /** A place in a file as tree-sitter gives it: a row and a column, both from 0. */

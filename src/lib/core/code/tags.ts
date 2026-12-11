@@ -1,0 +1,86 @@
+/**
+ * What a language's tag query finds in a file (DESIGN 8.7): its definitions,
+ * with their kind, name, lines and header, the names it uses, and what it
+ * imports and its package where the language has them. The code worker
+ * finds them (`src/lib/server/code/`); they are kept on disk by the file's
+ * blob, so every Delve that holds the blob shares them.
+ *
+ * Only a language with a pack (`packs.ts`) has tags.
+ */
+import type { LineNumber } from '../line-number.tiny.ts';
+import type { CodeHeader } from './code-header.tiny.ts';
+import type { CodeName } from './code-name.tiny.ts';
+import type { TextHash } from './text-hash.tiny.ts';
+
+/**
+ * The kinds of definition every pack names its own by. A kind is a word the
+ * page shows, so it is in plain words: "type alias", not "typealias".
+ */
+export const DEFINITION_KINDS = [
+	'class',
+	'interface',
+	'enum',
+	'annotation',
+	'object',
+	'function',
+	'property',
+	'type alias',
+	'constructor',
+	'enum entry'
+] as const;
+export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
+
+/** A place in a file's definitions, from 0, in the order the file has them. */
+export type DefinitionIndex = number;
+
+export interface CodeDefinition {
+	readonly kind: DefinitionKind;
+	readonly name: CodeName;
+	/** The definition it is inside, nearest first; undefined at the top of the file. */
+	readonly parent: DefinitionIndex | undefined;
+	/**
+	 * Whether it is local: defined inside a function's body or an initialiser,
+	 * as a variable or a function within a function is. Declarations changed
+	 * leaves locals out.
+	 */
+	readonly local: boolean;
+	/** Its whole lines, its annotations among them. */
+	readonly first: LineNumber;
+	readonly last: LineNumber;
+	/** Its own text up to its body, comments taken out. */
+	readonly header: CodeHeader;
+	/** A hash of its whole text, with comments and white space taken out. */
+	readonly text: TextHash;
+	/** The same, with its name taken out wherever it is written, so a renamed definition keeps it. */
+	readonly shape: TextHash;
+}
+
+/** A name used in a file, where it is written: its line and its column from 0, in UTF-16 units. */
+export interface CodeReference {
+	readonly name: CodeName;
+	readonly line: LineNumber;
+	readonly column: number;
+}
+
+export interface CodeTags {
+	/** Its definitions, in the order they start in the file, a container before what it holds. */
+	readonly definitions: readonly CodeDefinition[];
+	/** The names it uses that are not a definition's own name, in the order they are written. */
+	readonly references: readonly CodeReference[];
+	/** What it imports, as written: `kotlin.math.max`, `shop.model.*`. */
+	readonly imports: readonly CodeName[];
+	/** Its package, where the language has one and it says it. */
+	readonly package: CodeName | undefined;
+}
+
+/** The definitions that hold the one at `index`, outermost first. */
+export function containersOf(
+	definitions: readonly CodeDefinition[],
+	index: DefinitionIndex
+): readonly DefinitionIndex[] {
+	const chain: DefinitionIndex[] = [];
+	for (let at = definitions[index]?.parent; at !== undefined; at = definitions[at]?.parent) {
+		chain.unshift(at);
+	}
+	return chain;
+}

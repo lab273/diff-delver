@@ -179,7 +179,9 @@ afterEach(async () => {
 async function readsEveryGrammar(code: CodeReader): Promise<void> {
 	for (const [language, lines] of SAMPLES) {
 		const read = value(await code.read(lines, language));
-		expect(read, language).toEqual({ hasErrors: false, errorLines: [] });
+		expect(read, language).toMatchObject({ hasErrors: false, errorLines: [] });
+		// Only a language with a pack has tags.
+		expect(read?.tags !== undefined, language).toBe(language === 'kotlin');
 		const line = BROKEN.get(language) ?? 0;
 		const wrong = value(await code.read(broken(language), language));
 		expect(wrong?.hasErrors, language).toBe(true);
