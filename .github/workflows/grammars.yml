@@ -15,6 +15,9 @@
 # against main, or updates the open one. The token reaches git only in the step
 # that pushes, and gh only in the step that opens the pull request.
 #
+# It uses no Actions cache, which code the first job runs could otherwise use
+# to hand on what it fetched (see release.yml).
+#
 # The pull request is the one exception to working straight on main: it is
 # reviewed like any package, then rebased onto main and pushed by hand, never
 # merged with GitHub's button. See docs/DEVELOPING.md, "How we work". Its
@@ -67,7 +70,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # No Actions cache: code a job runs can write one (see the top).
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 

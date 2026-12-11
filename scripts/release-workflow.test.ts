@@ -198,6 +198,19 @@ describe('the release workflow', () => {
 	});
 });
 
+describe('the workflows that build what is released or proposed', () => {
+	it('use no Actions cache, which code any job runs could have written', async () => {
+		for (const name of ['release.yml', 'grammars.yml']) {
+			const text = code(await workflow(name));
+			expect(text, name).not.toMatch(/^\s+cache(-dependency-path)?:/m);
+			expect(text, name).not.toMatch(/uses: actions\/cache/);
+			const setups = text.split('uses: actions/setup-node@').length - 1;
+			expect(setups, name).toBeGreaterThan(0);
+			expect(text.match(/^\s+package-manager-cache: false$/gm), name).toHaveLength(setups);
+		}
+	});
+});
+
 describe('every workflow that runs pnpm verify', () => {
 	it('installs jj first, which the test of a build in a jj workspace needs and GitHub does not have', async () => {
 		let verifying = 0;

@@ -4,6 +4,12 @@
 # Packing waits for the tests to pass, releasing waits for the packed package to
 # be installed and run, and only the last job may write to the repository.
 # Nothing here touches npm: diff delver is not published there.
+#
+# It uses no Actions cache. Any workflow's job can write the cache of main's
+# scope, whatever its permissions, from code it runs, such as the packages the
+# weekly grammar update fetches before they are reviewed; a release built from
+# such a cache would ship what was put there. So every package is fetched by
+# pnpm from the registry and checked against the lockfile's hashes.
 name: Release
 
 on:
@@ -48,6 +54,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          # No Actions cache: code a job runs can write one (see the top).
+          package-manager-cache: false
 
       # With read permission only, GitHub lists no drafts here; the releasing
       # job, which may write, sees them.
@@ -90,7 +98,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # No Actions cache: code a job runs can write one (see the top).
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 
@@ -130,7 +139,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # No Actions cache: code a job runs can write one (see the top).
+          package-manager-cache: false
 
       - run: pnpm install --frozen-lockfile
 
@@ -184,6 +194,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          # No Actions cache: code a job runs can write one (see the top).
+          package-manager-cache: false
 
       - uses: actions/download-artifact@v8
         with:
