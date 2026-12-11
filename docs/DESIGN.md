@@ -1589,9 +1589,8 @@ nothing else the person chose is changed.
 **The overall review.** The reviewer writes the review's summary (6.3) in the
 draft review's box. It saves after a pause in typing and keeps any words typed
 while a save is in flight. When another tab changed the saved words first, the
-box shows both and asks which to keep. It is part of the draft: it needs review
-access, a review can be finished with it and no comments, finishing empties it,
-and a finish is refused
+box shows both and asks which to keep. It is part of the draft: a review can be
+finished with it and no comments, finishing empties it, and a finish is refused
 when it changed since the page showed it, as for comments. It belongs to the whole
 Delve, not to a version, so it can be saved on any version while the Delve is open.
 In the text handed over it comes first, under its own heading, quoted as comments'
