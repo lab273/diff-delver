@@ -144,6 +144,7 @@ enough to check a change against. When two pull apart, the earlier one wins.
 | Node | Reviewers need the current LTS line (Node 26 at the time of writing). The built-in SQLite module was checked on 26.13.1. |
 | User experience | The first principle. Ease of use wins over features, convenience and model purity (1.1). |
 | Disk usage | The UI shows roughly how much space each report takes, and what deleting it frees. |
+| Codebase exploration | Declarations changed, go to definition and find references, by name, from tree-sitter's tags in the daemon, for the languages with a pack. No compiler, language server or build (8.7). |
 
 ## 3. Architecture
 
@@ -545,7 +546,7 @@ this state is grouped into reviews.
   are; a section likewise. Storing it per line means a diff update moves review
   progress with the lines instead of discarding it.
 - **Threads.** Anchored to a line range on either side of a file, or to a file, a
-  section or the whole report. The anchor may be a non-diff line in the head tree.
+  section or the whole report. The anchor may be a line outside the diff, in any text file of either tree (8.7).
   Kinds:
   - `comment`: human text on a range.
   - `flag`: a one-click "look at this again" marker, with optional text.
@@ -898,7 +899,7 @@ Reading:
 | `create_report(source?)` | Snapshot a source of the repository the agent was started in and return the report id, an address for the person, file counts and what was auto-ignored. Calling it again for the same source returns the same report, brought up to date. With no source it opens what the no-argument command would, or lists the choices. |
 | `list_reports()` | Find reports to resume. |
 | `get_manifest(report, cursor?)` | A summary, the sections in reading order, then every file with status, line counts, hunk ids, guessed role and current buckets, paged. Read first. |
-| `get_diff(report, files?, only_uncategorised?, cursor?)` | The diff as labelled text (`+40`, `-38`, hunk ids), paged by size. |
+| `get_diff(report, files?, only_uncategorised?, cursor?)` | The diff as labelled text (`+40`, `-38`, hunk ids), paged by size, each file starting with its declarations changed (8.7). |
 | `get_file(report, path, side?, lines?)` | Lines of any file from either tree, for context, a thousand at a time; a folder's path (`.` for the root) lists what is in it. No file larger than 8 MiB is read. |
 
 Writing:
@@ -1315,8 +1316,8 @@ yet.
   match brought into view sideways, with its number kept in sight. Back returns
   to the list. It shows at
   most 500 matching lines and stops after 5 seconds, and says so when either
-  happens. Jump from an identifier to its other occurrences. Proper symbol
-  navigation is out of v1.
+  happens. Going to a definition and finding references are codebase
+  exploration (8.7).
 - Non-diff lines can be selected, commented on and flagged like any other.
 - Drag in the gutter to select a range, then comment, flag or raise a request.
 - Keyboard: next and previous slice, tick, comment, flag, expand, toggle tests,
@@ -1430,6 +1431,9 @@ the starting vocabulary, to be adjusted by watching people use it.
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
+| the structure summary (8.7) | "Declarations changed", each row a declaration's header with "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*" |
+| lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
+| the way out of the file reader | "Back to the review" |
 
 ### 8.6 Finishing a review
 
@@ -1468,7 +1472,8 @@ two tabs, make one review: the other is told that review was finished since.
   when the review is finished, as a comment, an approval or a request for changes;
   a tick box posts it as a draft instead, a pending review only the reviewer sees
   until they submit it on GitHub. Comments on lines GitHub cannot anchor (non-diff lines) go
-  in the review body.
+  in the review body, with a link to those lines at the commit they were read
+  from (8.7).
 
 Clipboard format:
 
@@ -1596,6 +1601,218 @@ Delve, not to a version, so it can be saved on any version while the Delve is op
 In the text handed over it comes first, under its own heading, quoted as comments'
 words are. The verdict (6.3) is not built yet.
 
+### 8.7 Codebase exploration
+
+A reviewer reads a change better when they can read the code around it. Codebase
+exploration lets them read a Delve's code as a read-only IDE would show it, in
+the languages diff delver reads, at the Delve's pinned version, on either side
+of the diff. It has four parts:
+
+- **Declarations changed.** Each section shows how its declarations change
+  before its lines.
+- **Go to definition.** Choosing a name in the code shows where it is defined.
+- **Find references.** From a definition, a list of where its name is used.
+- **Comments anywhere.** A comment can go on any line of a text file of either
+  side, not only the diff's lines.
+
+**How the code is read.** diff delver parses code with tree-sitter, compiled to
+WebAssembly, in a worker thread of the daemon, as it colours code in one (8.3).
+- **No build or tooling.** It compiles nothing, starts no language server, needs
+  no JVM or build, and reads only the blobs of the snapshot store. It never runs
+  the reviewed code's build scripts, and nothing is downloaded when it runs.
+- **Results only.** Grammars stay in the daemon. The page receives results, never
+  a grammar.
+- **What the worker finds.** It runs each language's tag query over a file and
+  finds the file's definitions (kind, name, lines and header) and its references
+  (name and place). It also finds imports and the package where a language has
+  them.
+- **Where the work is kept.** What a file yields belongs to its blob, so the base
+  and the head, and a Delve's versions, share the work for every file they share.
+  It is kept on disk and counted on the Storage page (9.1).
+- **Too large or generated.** A file shown plain because it is too large or looks
+  generated or minified (8.3) is not parsed either.
+
+**Languages are packs.** A pack is a grammar, a tag query, and optionally:
+- rules for the language's imports and package;
+- small rules, such as telling an interface from a class by its keyword;
+- the names of kinds the standard list lacks.
+
+The first packs are Kotlin, Java, TypeScript (with TSX), JavaScript, Python and
+Rust. A pack's import rules come only where they improve lookup.
+- **Which grammar.** A pack takes the newest grammar that parses current code,
+  pinned, and ships it with diff delver. No released Kotlin grammar parses
+  Kotlin 2.x syntax, so Kotlin's comes from a pinned commit of the grammar's
+  main branch. Newer grammars are proposed each week, and reach `main` only
+  once reviewed. How grammars are built and updated is in the developer
+  guidance.
+- **No size limit.** There is no ceiling on the packs' size, since none reaches
+  the browser.
+- **Files with no pack** behave as every file does without this feature.
+
+**What it gets wrong.** Nothing here knows types: a definition is found by its
+name, ranked by nearness.
+- **Ranking.** A local variable or parameter comes first, then the same file,
+  then what the file imports where the pack has import rules, then the same
+  package or folder, then the rest of the repository, nearer folders first.
+  Equally near definitions that the Delve changes come first.
+- **Ambiguous cases.** The following can give more than one candidate, or the
+  wrong one first:
+  - a member call such as `x.apply()`;
+  - an overload;
+  - an extension function;
+  - an inherited member;
+  - an implicit receiver;
+  - a name as common as `get`.
+- **Saying so.** Every answer other than a local one says **Found by name**. A
+  candidate's code is shown first only when it is the only one, or when it is
+  local, in the same file or imported and no other is as near; otherwise the
+  list is shown instead of code, since a wrong answer that looks sure costs the
+  reviewer more than a short list.
+- **Names with no definition here.** A name defined in a library, in generated
+  code or in a language with no pack has no definition in the repository's
+  files, and the page says which of these it can tell.
+
+**Declarations changed.** Above a section's first file, under its summary, a
+block lists the declarations the section changes.
+- **How rows are found.**
+  - Definitions on the two sides of a file are matched by kind, name and the
+    definitions that contain them, with overloads paired by header and then by
+    order.
+  - A matched pair whose header differs, white space aside, is **Signature
+    changed**. The header is the declaration's own text up to its body, so
+    parameters, return types, modifiers, supertypes and annotations all count.
+  - A pair whose body alone differs is **Changed**.
+  - What is left unmatched is **Added** or **Removed**, except that a removed
+    and an added definition of the same kind with the same text, name aside, are
+    one definition. It is **Renamed from *x*** when its name differs, *x* the old
+    name, and otherwise **Moved from *x*** when its file or containing
+    declaration differs, *x* the old file or container.
+- **How rows look.**
+  - Each row is the declaration's header, shortened, in the language's own
+    syntax, so no words are needed per language beyond the kinds.
+  - Containers whose own header did not change are shown muted, for context.
+  - A signature change shows the old header under the new one, with the words
+    changed marked as on a changed line (8.3).
+  - Each row goes to its lines.
+  - The state is always a word, never colour alone.
+- **Rows in more than one section.** A declaration whose changed lines are split
+  between sections is listed in each, with a quiet link to the others, as a
+  file's part says when its other lines are elsewhere (4.3). A removed
+  declaration is listed where its removed lines are, and a moved one where its
+  added lines are.
+- **Open or folded.**
+  - The block is open to begin with, except in a section of one file, where
+    the file's own lines say the same.
+  - Past about twelve rows it shows the first few and "and 23 more".
+  - On a phone each row is one line, with parameters shortened to `(…)`.
+- **Other views.** In "By file", and for the files under "Not sorted yet", each
+  file shows its own rows. Ignored files show none.
+- **The block is diff delver's own words.** The agent does not write it and
+  cannot change it.
+- **No row means no block.** A section with no file in a language with a pack
+  shows none.
+- **Not exhaustive.** A declaration the tag query does not tag is not listed, so
+  the block's heading says what it lists, never that it is complete. Its lines
+  are in the diff as always.
+
+**Going to a definition, and back.** There are three steps, each further from
+the review.
+1. **Peek definition.** A panel over the review shows where a name is defined:
+   - the definition's header, its file, line and side;
+   - a few of its lines;
+   - **Changed in this Delve** with a link to its section, when the definition's
+     own lines are under review;
+   - the other candidates, one press away.
+
+   Nothing behind the panel moves, and closing it leaves the page as it was. A
+   name on a removed line, or in a file read before the changes, is looked up
+   in the base; any other in the head. The panel says which, in the words every
+   line uses, and offers the other side when the definition is on both.
+2. **Open.** The file reader (8.3) opens at the definition. Its names can be
+   chosen too, so reading goes on from file to file. Each step is an entry in
+   the browser's history, so Back and Forward walk the trail.
+3. **Find references.** A list, as the repository search's results are, of the
+   places that use the name, ranked by the same nearness and grouped as follows:
+   - the diff's changed lines;
+   - other lines of the diff's files;
+   - the rest of the repository, by file.
+
+   It has the search's limits and says when it stops.
+
+Getting back:
+- **The way out is always in the same place.** The reader's bar always holds
+  **Back to the review**, which returns to the Delve at the place the reader left
+  it in one press, however deep the trail.
+- **The trail.** Beside the button is the trail: each file and line visited, each
+  a link. On a phone it folds to its last step and a count.
+- **The peek and Back.** The peek is an entry in the history too, so a phone's
+  back gesture closes it.
+
+Choosing a name:
+- **On a desktop.** A name is underlined only while the pointer is over it, so
+  the code stays clean, and a click opens the peek.
+- **With the keyboard.** With a line selected, `g` opens a menu of the line's
+  names, and Enter peeks at one; Escape closes the peek and returns to the line.
+  Every journey reaches the feature this way.
+- **On a phone.**
+  - A tap on a name opens the peek as a sheet from the bottom, at most 60% of
+    the window. It takes the draft review's place while it is open.
+  - A tap takes the nearest name on the line, and the sheet lists the line's
+    other names as buttons of full size, so a near miss is corrected with one
+    tap on a proper target.
+  - The line's menu, which opens from its number, has **Names on this line**,
+    so the feature needs no precise tap at all.
+  - A long press stays the browser's, for selecting text.
+- **The first time.** The first time a file in a language with a pack is on
+  screen, one quiet line says that names in the code can be chosen. It can be
+  put away.
+
+**The size of a repository.**
+- **The limit.** A tree with more than 100,000 files in languages with packs is
+  not indexed for definitions and references. The limit is an option the daemon
+  is started with, shown on no page, so a test can lower it to 10.
+- **What the page says.** When a peek or a list needs the index of such a tree,
+  it says so in plain words: the repository has more files than diff delver
+  indexes, and Declarations changed, the peek within the diff's own files and
+  Search still work.
+- **The first index.** A tree's first index is built in the background when it
+  is first needed. Meanwhile the page says how far it has got, and the peek
+  answers from the diff's own files.
+
+**Comments anywhere.**
+- **Anchors.**
+  - A comment can be anchored to lines of any text file of either side of the
+    Delve's version, not only the files the diff changes.
+  - A file the diff does not change is the same on both sides, so its lines are
+    always anchored on the new side.
+  - The anchor is lines, never a symbol, so every language works the same way.
+- **Writing them.** The file reader's lines are selected as the diff's are, with
+  the pointer, a touch or the keyboard, and take a comment or a flag, shown
+  under their lines. A file outside the diff has nothing to mark reviewed, and a
+  question for the agent stays on the diff's lines.
+- **Finding them.** In the draft review's list, going to such a comment opens the
+  reader at its lines.
+- **Updates.** A file unchanged between two versions keeps its comments in place,
+  at no cost. Once a later version changes the file, its comments follow their
+  lines as any comment's do (6.2), and a comment whose lines or file are gone is
+  kept and marked outdated, with its code quoted (6.2, step 5).
+- **The review's text.** Such a comment is written as any other. A comment on a
+  file the diff does not change says so in its heading, as
+  `### src/pricing/Money.kt:7-9 (new, file not in the diff)`, so an agent acting
+  on the review knows it is pointed at code outside the change; the text's
+  opening sentence explains this beside "(new)" and "(old)". A comment on an
+  unchanged line of a changed file keeps its heading as today.
+- **On GitHub.** GitHub takes no comment on a line outside the pull request's
+  diff. Such a comment goes into the review's text with its file, lines and
+  code, and a link to those lines at the commit they were read from: the
+  version's head for the new side, its base for the old. The same link is
+  added to every other comment GitHub cannot place (8.6).
+
+**The agent sees the declarations.** `get_diff` starts each file with its
+declarations changed, one line each with its state, so an agent can sort by what
+the change does to the code's structure. They are labels the server computed,
+like the diff's own.
+
 ## 9. Storage and safety
 
 - SQLite in the data directory, beside the stores, so there is one place to find, back up or delete. Reports, revisions, sections, assignments
@@ -1719,6 +1936,13 @@ How it is measured:
   collection, so the store is collected again once that hour has passed, and a
   daemon that starts collects again any store with a pack younger than that, once
   it is old enough. The confirmation therefore always says "within about an hour".
+
+What codebase exploration (8.7) has read of each file is kept per blob in the
+data folder, apart from the stores, since one blob's results serve every store
+that holds it. The Storage page shows its size beside the database's. It is not
+part of any Delve's own figure, and a collection drops the results of blobs no
+store holds any more. The index of a whole tree is kept in memory only, and made
+again from the per-blob results when needed.
 
 ### 9.2 Reviewing from another device, over Tailscale
 
@@ -1868,7 +2092,7 @@ dropped, and their numbers are not used again.
 | J8 | The diff changes mid-review | apply an update, keep ticks and comments on unchanged lines, and see new lines waiting to be sorted |
 | J9 | A second round | see earlier threads as open, changed or resolved, reply and resolve, and submit review 2 |
 | J10 | Look back | open a past review, read exactly what was handed over, and see the report as of that review |
-| J11 | Review a GitHub PR | open a repository's open PRs, open one, see a push as its next version, and post the finished review to it, published or as a draft |
+| J11 | Review a GitHub PR | open a repository's open PRs, open one, see a push as its next version, and post the finished review to it, published or as a draft, with a comment GitHub cannot place in its text with a link to its lines |
 | J13 | Visual changes | compare a changed image in each mode and see a snapshot image beside its test |
 | J14 | Agent notes | hide all notes, dismiss one, promote one into the review; after an update, the notes whose lines did not change are still there as the reviewer left them |
 | J15 | Disk space | see what each report takes and what the Storage page holds, delete a report and be told when its space is freed |
@@ -1889,6 +2113,9 @@ dropped, and their numbers are not used again.
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 | J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
+| J33 | Declarations changed | open a section of a Kotlin change and see, before its lines, the classes and functions it adds, removes, changes, renames and moves, a signature change with the old header under the new one, go from a row to its lines, see a declaration split between two sections listed in both, see the block closed in a section of one file, and on a phone read its rows one line each, with a long list folded to its first rows |
+| J34 | Exploring the code | see the one-time hint, peek with the keyboard at the definition of a name on a changed line while the first index is built and see how far it has got, see it is changed in this Delve and go there, look up a name on a removed line before the changes and switch to the other side, open another definition in the file reader, go on from name to name, walk back along the trail, return to the review in one press, find a definition's references, comment on a line of a file the diff does not change, find that comment from the draft review's list and in the finished review's text, and see what the page says when a name has several candidates, none, or a repository past the limit |
+| J35 | Exploring on a phone | at 390 px, tap a name to peek at its definition in a sheet, correct a near miss from the line's names, choose a name from Names on this line in the line number's menu, open the definition, go on to two more, see the trail folded to its last step and a count, close a sheet with the back gesture, and get back to the review from the reader's bar |
 
 The agent interface is also tried with real coding agents. Recorded sessions of
 Claude Code and Codex sorting fixture diffs through the MCP server are kept in the
@@ -1914,6 +2141,9 @@ its journeys passing.
    report timeline and "as of this review". J8, J9, J10.
 6. **More sources.** GitHub PRs, posting a GitHub review. J11.
 7. **Visual diffs.** Image viewer, snapshot-image pairing and rendered Markdown. J13, J32.
+8. **Codebase exploration.** Comments anywhere, the code worker and the first
+   packs, declarations changed, go to definition and the reader's trail, find
+   references, then the other packs. J33, J34, J35.
 
 The order is a plan, not a rule: the project owner moves work ahead when it is
 wanted sooner. Finishing a review with comments (step 3) and the image viewer
@@ -1928,7 +2158,7 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
 | 3 | Subscription LLMs via skill and MCP | Section 7 |
 | 4 | Track reviewed files | Slice ticks stored per line (5) |
 | 5 | Flag or comment on lines | Threads (5, 8.3) |
-| 6 | Explore adjacent non-diff lines | Context expansion, whole-tree file viewer (3.1, 8.3) |
+| 6 | Explore adjacent non-diff lines | Context expansion, whole-tree file viewer, codebase exploration (3.1, 8.3, 8.7) |
 | 7 | More context on demand | Requests and `references` (7.2) |
 | 8 | Copy review for an LLM | Reviews and finishing (6.3, 8.6) |
 | 9 | Visual diffs | Section 8.4 |
@@ -1940,7 +2170,9 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
   and there is no "regroup" request. The agent sets the breakdown when it builds
   the report and when it sorts new lines after a diff update.
 - **Patch-file sources.** They have no surrounding content.
-- **Symbol navigation.** Search and occurrence jumps only.
+- **Navigation that knows types.** Codebase exploration (8.7) finds definitions
+  by name. Compiling the code, or running a language server, which would know
+  types, is out of scope. A language without a pack gets none of this.
 - **Sharing and multiple reviewers.** One reviewer, on one machine or, through
   their tailnet, their other devices (9.2). Anyone else the tailnet lets in acts
   as that same reviewer.
