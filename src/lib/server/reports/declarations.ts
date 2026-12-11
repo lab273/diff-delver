@@ -6,7 +6,8 @@
  *
  * A side that is too large, looks generated or minified, or is not text, is
  * not read, as colouring leaves it plain (DESIGN 8.3); nor is a side the
- * code worker could not read. A file with such a side has no rows, since
+ * code worker could not read, and such a file is named as unread, so what
+ * shows them can say so. A file with a side not read has no rows, since
  * matching one side alone would call everything added or removed. A file
  * whose language has no pack has none either.
  *
@@ -22,6 +23,7 @@ import {
 	type DiffDeclarations,
 	type FileTags
 } from '#lib/core/code/declarations.ts';
+import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
 import type { Diff, DiffFile } from '#lib/core/diff/diff.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
@@ -41,12 +43,23 @@ const AT_ONCE = 8;
 /** A side's tags, none because it has no such side, or unread: the file then has no rows. */
 type SideTags =
 	| { readonly kind: 'tags'; readonly tags: CodeTags | undefined }
-	| { readonly kind: 'unread'; readonly lasting: boolean };
+	| {
+			readonly kind: 'unread';
+			readonly lasting: boolean;
+			/** Whether it could not be read, rather than was left unread by rule, as too large. */
+			readonly failed: boolean;
+	  };
+
+/** The declarations a diff changes, by file, and the files whose code could not be read. */
+export interface FoundDeclarations {
+	readonly rows: DiffDeclarations;
+	readonly unread: ReadonlySet<RepoPath>;
+}
 
 export class Declarations {
 	readonly #kept: KeptCode;
 	readonly #log: (line: string) => void;
-	readonly #bySnapshot = new Map<string, Promise<DiffDeclarations>>();
+	readonly #bySnapshot = new Map<string, Promise<FoundDeclarations>>();
 
 	constructor(kept: KeptCode, log: (line: string) => void) {
 		this.#kept = kept;
@@ -54,7 +67,7 @@ export class Declarations {
 	}
 
 	/** The declarations the diff of `snapshot` changes, by file. */
-	of(snapshot: Snapshot, diff: Diff): Promise<Result<DiffDeclarations, ReportError>> {
+	of(snapshot: Snapshot, diff: Diff): Promise<Result<FoundDeclarations, ReportError>> {
 		const key = `${snapshot.store.id}/${snapshot.id}`;
 		const known = this.#bySnapshot.get(key);
 		if (known !== undefined) {
@@ -66,6 +79,7 @@ export class Declarations {
 		let lasting = true;
 		const made = (async () => {
 			const files: FileTags[] = [];
+			const unread = new Set<RepoPath>();
 			const wanted = diff.files.filter(
 				(file) =>
 					file.file.content.kind === 'text' &&
@@ -81,8 +95,11 @@ export class Declarations {
 						const old = await this.#sideTags(snapshot, file.file.old);
 						const now = await this.#sideTags(snapshot, file.file.new);
 						if (old.kind === 'unread' || now.kind === 'unread') {
-							if (!(old.kind === 'unread' ? old.lasting : true)) lasting = false;
-							if (!(now.kind === 'unread' ? now.lasting : true)) lasting = false;
+							for (const side of [old, now]) {
+								if (side.kind !== 'unread') continue;
+								if (!side.lasting) lasting = false;
+								if (side.failed) unread.add(file.file.path);
+							}
 							return undefined;
 						}
 						return tagsOfFile(file, old.tags, now.tags);
@@ -90,7 +107,7 @@ export class Declarations {
 				);
 				for (const each of some) if (each !== undefined) files.push(each);
 			}
-			return declarationsOf(files);
+			return { rows: declarationsOf(files), unread };
 		})();
 		this.#bySnapshot.set(key, made);
 		void made.then(() => {
@@ -121,14 +138,14 @@ export class Declarations {
 		if (!read.ok) {
 			const { error } = read;
 			if ('kind' in error && error.kind === 'unavailable')
-				return { kind: 'unread', lasting: false };
+				return { kind: 'unread', lasting: false, failed: true };
 			this.#log(
 				`diff delver could not read the declarations of ${side.path}: ${JSON.stringify(error)}`
 			);
-			return { kind: 'unread', lasting: true };
+			return { kind: 'unread', lasting: true, failed: true };
 		}
 		return read.value === undefined
-			? { kind: 'unread', lasting: true }
+			? { kind: 'unread', lasting: true, failed: false }
 			: { kind: 'tags', tags: read.value };
 	}
 }

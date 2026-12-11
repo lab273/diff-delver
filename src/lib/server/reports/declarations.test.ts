@@ -89,7 +89,8 @@ describe('declarations changed', () => {
 		const id = created(
 			value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
 		);
-		const parts = value(await service.readDeclarations(id, FIRST, 'sections'));
+		const { parts, unread } = value(await service.readDeclarations(id, FIRST, 'sections'));
+		expect(unread).toEqual([]);
 		// Nothing is sorted yet: every row is in one group.
 		expect(new Set(parts.map((p) => p.group.kind))).toEqual(new Set(['uncategorised']));
 		expect(said(parts)).toMatchInlineSnapshot(`
@@ -121,7 +122,9 @@ describe('declarations changed', () => {
 
 		// Another daemon on the same folder takes what was kept, and reads nothing again.
 		const again = value(await ReportService.open(options));
-		expect(said(value(await again.readDeclarations(id, FIRST, 'sections')))).toEqual(said(parts));
+		expect(said(value(await again.readDeclarations(id, FIRST, 'sections')).parts)).toEqual(
+			said(parts)
+		);
 		const kept = await keptFiles(data);
 		expect(kept).toHaveLength(5);
 		// Every blob kept is one the store holds, and a blob it has not is not: what a

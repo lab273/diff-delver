@@ -68,5 +68,9 @@ export const PartDeclarationsSchema = z.object({
 });
 export type PartDeclarationsView = z.output<typeof PartDeclarationsSchema>;
 
-export const DeclarationsSchema = z.object({ parts: z.array(PartDeclarationsSchema) });
+export const DeclarationsSchema = z.object({
+	parts: z.array(PartDeclarationsSchema),
+	/** The files whose code diff delver could not read, which list none. */
+	unread: z.array(escapedPath)
+});
 export type DeclarationsView = z.output<typeof DeclarationsSchema>;

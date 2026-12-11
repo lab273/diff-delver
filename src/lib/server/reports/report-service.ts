@@ -274,9 +274,8 @@ import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
-import { Declarations } from './declarations.ts';
+import { Declarations, type FoundDeclarations } from './declarations.ts';
 import { placeDeclarations, type PartDeclarations } from '#lib/core/code/declaration-places.ts';
-import type { DiffDeclarations } from '#lib/core/code/declarations.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
@@ -1725,13 +1724,19 @@ export class ReportService {
 	/**
 	 * Declarations changed (DESIGN 8.7) of a version, as the groups of `view`
 	 * list them: each file's part's rows in each group. A file whose language
-	 * has no pack, or whose sides could not be read, has none.
+	 * has no pack, or whose sides could not be read, has none; those that
+	 * could not be read are named.
 	 */
 	async readDeclarations(
 		id: ReportId,
 		version: RevisionNumber,
 		view: ViewKind
-	): Promise<Result<readonly PartDeclarations[], ReportError>> {
+	): Promise<
+		Result<
+			{ readonly parts: readonly PartDeclarations[]; readonly unread: readonly RepoPath[] },
+			ReportError
+		>
+	> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
 		const content = await this.#contentOf(shown.value.report, shown.value.revision);
@@ -1743,11 +1748,14 @@ export class ReportService {
 		if (!state.ok) return state;
 		const found = await this.#declarations.of(snapshot, diff);
 		if (!found.ok) return found;
-		return ok(placeDeclarations(found.value, diff, state.value, view));
+		return ok({
+			parts: placeDeclarations(found.value.rows, diff, state.value, view),
+			unread: [...found.value.unread]
+		});
 	}
 
 	/** Declarations changed of the diff an agent reads (DESIGN 7.1), by file. */
-	declarationsOf(page: LoadedReport): Promise<Result<DiffDeclarations, ReportError>> {
+	declarationsOf(page: LoadedReport): Promise<Result<FoundDeclarations, ReportError>> {
 		return this.#declarations.of(page.snapshot, page.diff);
 	}
 

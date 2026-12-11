@@ -93,6 +93,27 @@ function labels(lines: DeclarationRow['touched']): string {
  * changed, one line each, with its state, its header on one line, what holds
  * it, and its change lines as assign takes them; none for a file with no rows.
  */
+/**
+ * The line a file starts with, for an agent, when its declarations changed
+ * are not given: not read yet, or its code could not be read.
+ */
+export function agentDeclarationsMissing(why: 'not read yet' | 'unreadable'): readonly string[] {
+	switch (why) {
+		case 'not read yet':
+			return [
+				`${DECLARATIONS_HEADING}: not read yet; call get_diff again in a moment to have them.`
+			];
+		case 'unreadable':
+			return [
+				`${DECLARATIONS_HEADING}: none listed, since diff delver could not read this file's code.`
+			];
+		default: {
+			const never: never = why;
+			return never;
+		}
+	}
+}
+
 export function agentDeclarationLines(
 	rows: readonly DeclarationRow[],
 	writePath: (path: RepoPath) => string

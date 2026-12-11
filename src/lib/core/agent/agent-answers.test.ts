@@ -265,6 +265,48 @@ describe('answers for an agent', () => {
 		expect(new Set(labels.filter((l, i) => i > 0 && i < labels.length - 1)).size).toBe(20_000);
 	});
 
+	it('continue a file split across pages at the same line, whatever its declarations are by then', () => {
+		const diff = syntheticDiff([{ path: 'Big.kt', change: 'added', lines: 3_000 }]);
+		const input = (declarations: readonly string[]): DiffPageInput => ({
+			heading,
+			files: diff.files,
+			selected: () => true,
+			stable: true,
+			asked: 'the whole diff',
+			key: 'k1',
+			repeat: '',
+			declarations: () => declarations
+		});
+		const many = [
+			'Declarations changed:',
+			...Array.from({ length: 40 }, (_, i) => `- Added: fun f${String(i)}()`)
+		];
+		const labelsOf = (text: string): number[] =>
+			text.split('\n').flatMap((l) => {
+				const found = /^\+(\d+) /.exec(l)?.[1];
+				return found === undefined ? [] : [Number(found)];
+			});
+		for (const [before, after] of [
+			[many, []],
+			[[], many],
+			[many, many.slice(0, 3)]
+		] as const) {
+			const first = renderDiffPage(input(before), undefined, 2_000);
+			if (before.length > 0) expect(first).toMatch(/^- Added: fun f39\(\)$/m);
+			const cursor = cursorOf(first);
+			if (cursor === undefined) throw new Error('one page');
+			const position = value(parsePageCursor(cursor));
+			expect(diffPosition(position, input(after))).toBe(true);
+			const second = renderDiffPage(
+				input(after),
+				{ file: position.file, line: position.line },
+				2_000
+			);
+			expect(second).not.toMatch(/Declarations changed/);
+			expect(labelsOf(second)[0]).toBe((labelsOf(first).at(-1) ?? 0) + 1);
+		}
+	});
+
 	it('page only what is not sorted yet without skipping a file, however it is sorted between pages', () => {
 		const diff = syntheticDiff(
 			Array.from({ length: 60 }, (_, i) => ({

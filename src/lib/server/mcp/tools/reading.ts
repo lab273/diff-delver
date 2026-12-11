@@ -31,7 +31,12 @@ import {
 	PAGE_LENGTH
 } from '#lib/core/agent/answer.ts';
 import { agentPath } from '#lib/core/diff/agent-text.ts';
-import { agentDeclarationLines } from '#lib/core/code/declaration-words.ts';
+import {
+	agentDeclarationLines,
+	agentDeclarationsMissing
+} from '#lib/core/code/declaration-words.ts';
+import { hasPack } from '#lib/core/code/packs.ts';
+import { languageOf } from '#lib/core/highlight/language.ts';
 import { type DiffPageInput, diffPosition, renderDiffPage } from '#lib/core/agent/diff-pages.ts';
 import { filterKey } from '#lib/core/agent/page-cursor.tiny.ts';
 import type { DiffFile } from '#lib/core/diff/diff.ts';
@@ -172,14 +177,22 @@ export const getDiff = tool({
 		);
 		if (!selected.ok) return selected;
 		const chosen = new Set(selected.value.files);
-		// Not there when the code could not be read: the diff is given without them.
-		const declarations = await context.service.declarationsOf(page.value);
+		// Waited for only so long: reading goes on, and the next call has them.
+		const declarations = await withinTime(
+			context.service.declarationsOf(page.value),
+			DECLARATIONS_WAIT_MS
+		);
 		const pages: DiffPageInput = {
-			declarations: (file) =>
-				agentDeclarationLines(
-					declarations.ok ? (declarations.value.get(file.file.path) ?? []) : [],
-					agentPath
-				),
+			declarations: (file) => {
+				if (!mayDeclare(file)) return [];
+				if (declarations === undefined) return agentDeclarationsMissing('not read yet');
+				// Not there when the code could not be read: the diff is given without them.
+				if (!declarations.ok) return [];
+				if (declarations.value.unread.has(file.file.path)) {
+					return agentDeclarationsMissing('unreadable');
+				}
+				return agentDeclarationLines(declarations.value.rows.get(file.file.path) ?? [], agentPath);
+			},
 			heading: headingOf(page.value),
 			files: page.value.diff.files,
 			selected: (file) => chosen.has(file),
@@ -203,6 +216,33 @@ export const getDiff = tool({
 		);
 	}
 });
+
+/** How long get_diff waits for declarations changed before it answers without them. */
+const DECLARATIONS_WAIT_MS = 5_000;
+
+/** What `promise` gives within `ms`, or undefined after. */
+async function withinTime<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<undefined>((resolve) => {
+		timer = setTimeout(() => {
+			resolve(undefined);
+		}, ms);
+	});
+	try {
+		return await Promise.race([promise, late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** Whether a file is in a language diff delver reads, so it may have declarations changed. */
+function mayDeclare(file: DiffFile): boolean {
+	if (file.file.content.kind !== 'text' || !file.hasLines) return false;
+	return [file.file.old, file.file.new].some((side) => {
+		const language = side === undefined ? undefined : languageOf(side.path);
+		return language !== undefined && hasPack(language);
+	});
+}
 
 /** The most entries a refusal names. */
 const MAX_REFUSALS = 10;

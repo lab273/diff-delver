@@ -3,6 +3,7 @@ import type { DeclarationsView, DeclarationStateView } from '#lib/api/schemas.ts
 import type { DeclarationState } from '#lib/core/code/declarations.ts';
 import type { PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
+import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 
 function stateView(state: DeclarationState): DeclarationStateView {
 	switch (state.kind) {
@@ -26,8 +27,12 @@ function stateView(state: DeclarationState): DeclarationStateView {
 	}
 }
 
-export function declarationsView(parts: readonly PartDeclarations[]): DeclarationsView {
+export function declarationsView(
+	parts: readonly PartDeclarations[],
+	unread: readonly RepoPath[]
+): DeclarationsView {
 	return {
+		unread: unread.map((path) => escapedRepoPath(path)),
 		parts: parts.map((part) => ({
 			group: part.group,
 			path: escapedRepoPath(part.path),

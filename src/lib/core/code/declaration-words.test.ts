@@ -10,6 +10,7 @@ import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { parseCodeHeader } from './code-header.tiny.ts';
 import { parseCodeName } from './code-name.tiny.ts';
 import {
+	agentDeclarationsMissing,
 	agentDeclarationLines,
 	oneLine,
 	shortParameters,
@@ -87,5 +88,14 @@ describe('the words of declarations changed', () => {
 			'- Signature changed: fun total(discount: Discount), in class Cart; was: fun total() (+4..+6,-4)'
 		]);
 		expect(agentDeclarationLines([], writePath)).toEqual([]);
+	});
+
+	it("tells the agent when a file's declarations are not read yet, or cannot be", () => {
+		expect(agentDeclarationsMissing('not read yet')).toEqual([
+			'Declarations changed: not read yet; call get_diff again in a moment to have them.'
+		]);
+		expect(agentDeclarationsMissing('unreadable')).toEqual([
+			"Declarations changed: none listed, since diff delver could not read this file's code."
+		]);
 	});
 });
