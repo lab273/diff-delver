@@ -49,9 +49,16 @@ export interface CodeDefinition {
 	readonly last: LineNumber;
 	/** Its own text up to its body, comments taken out. */
 	readonly header: CodeHeader;
-	/** A hash of its whole text, with comments and white space taken out. */
+	/**
+	 * A hash of its own text, with comments and white space taken out, and
+	 * the definitions it holds that are not local: a class whose member alone
+	 * changed keeps it.
+	 */
 	readonly text: TextHash;
-	/** The same, with its name taken out wherever it is written, so a renamed definition keeps it. */
+	/**
+	 * A hash of its whole text, members and all, with its name taken out
+	 * wherever it is written, so a renamed or moved definition keeps it.
+	 */
 	readonly shape: TextHash;
 }
 

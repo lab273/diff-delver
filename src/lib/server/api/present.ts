@@ -42,3 +42,4 @@ export {
 	threadChangeView
 } from './present/notes-and-threads.ts';
 export { changesSinceView, sinceFileLinesView } from './present/since.ts';
+export { declarationsView } from './present/declarations.ts';

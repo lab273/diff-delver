@@ -274,6 +274,9 @@ import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
+import { Declarations } from './declarations.ts';
+import { placeDeclarations, type PartDeclarations } from '#lib/core/code/declaration-places.ts';
+import type { DiffDeclarations } from '#lib/core/code/declarations.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
@@ -476,6 +479,8 @@ export class ReportService {
 	readonly #code: CodeReader;
 	/** What reading code found, kept on disk by blob (DESIGN 8.7, 9.1). */
 	readonly #keptCode: KeptCode;
+	/** Declarations changed, matched from what reading code found (DESIGN 8.7). */
+	readonly #declarations: Declarations;
 	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
 	readonly #housekeeping: Housekeeping;
 	/** The threads of earlier reviews: following them, replies, resolutions and their changes. */
@@ -530,6 +535,7 @@ export class ReportService {
 		this.#colours = new Colours(this.#context, this.#comparisons);
 		this.#code = new CodeReader(this.#log);
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
+		this.#declarations = new Declarations(this.#keptCode, this.#log);
 		this.#threads = new Threads(this.#context, () => this.list());
 		this.#reviewFinishing = new ReviewFinishing(this.#context, this.#pullRequestChecks, {
 			catchUpThreads: (id) => this.#threads.catchUp(id),
@@ -1714,6 +1720,40 @@ export class ReportService {
 			steps,
 			sections: rows.value.sections
 		});
+	}
+
+	/**
+	 * Declarations changed (DESIGN 8.7) of a version, as the groups of `view`
+	 * list them: each file's part's rows in each group. A file whose language
+	 * has no pack, or whose sides could not be read, has none.
+	 */
+	async readDeclarations(
+		id: ReportId,
+		version: RevisionNumber,
+		view: ViewKind
+	): Promise<Result<readonly PartDeclarations[], ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff, revision } = content.value;
+		const rows = this.#db.read((q) => assignmentRowsFor(q, revision.id));
+		if (!rows.ok) return rows;
+		const state = assignmentStateFromRows(diff, rows.value);
+		if (!state.ok) return state;
+		const found = await this.#declarations.of(snapshot, diff);
+		if (!found.ok) return found;
+		return ok(placeDeclarations(found.value, diff, state.value, view));
+	}
+
+	/** Declarations changed of the diff an agent reads (DESIGN 7.1), by file. */
+	async declarationsOf(
+		report: Report,
+		revision: Revision
+	): Promise<Result<DiffDeclarations, ReportError>> {
+		const content = await this.#contentOf(report, revision);
+		if (!content.ok) return content;
+		return this.#declarations.of(content.value.snapshot, content.value.diff);
 	}
 
 	/** The changes since an earlier version of the Delve (DESIGN 6.5); see `Comparisons.changesSince`. */

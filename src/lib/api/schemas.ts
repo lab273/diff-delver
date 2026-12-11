@@ -244,3 +244,16 @@ export type {
 	SinceFileLines,
 	SincePartLines
 } from './schemas/since.ts';
+export {
+	DeclarationsQuerySchema,
+	DeclarationRowSchema,
+	PartDeclarationsSchema,
+	DeclarationsSchema
+} from './schemas/declarations.ts';
+export type {
+	DeclarationsQuery,
+	DeclarationStateView,
+	DeclarationRowView,
+	PartDeclarationsView,
+	DeclarationsView
+} from './schemas/declarations.ts';

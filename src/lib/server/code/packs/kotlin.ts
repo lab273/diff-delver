@@ -40,7 +40,7 @@ const LOCAL_SCOPES: ReadonlySet<string> = new Set([
 export const KOTLIN_PACK: Pack = {
 	grammar: 'kotlin',
 	tags: KOTLIN_TAGS,
-	rules: 1,
+	rules: 2,
 	kindOf: (captured, node) => {
 		switch (captured) {
 			case 'class':

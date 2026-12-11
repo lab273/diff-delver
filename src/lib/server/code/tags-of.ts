@@ -7,9 +7,11 @@
  *
  * A definition's header is its text up to its body (`@body`), comments taken
  * out. Its text is compared by its tokens, comments aside, so white space
- * never counts: `text` hashes them, and `shape` hashes them with each token
- * that is its name taken out, so a definition renamed and otherwise the same
- * keeps its shape.
+ * never counts. `text` hashes its own tokens, those of the definitions it
+ * holds (its members, not its locals) taken out, so a class is not changed
+ * when only a member is; `shape` hashes all of them with each token that is
+ * its name taken out, so a definition renamed and otherwise the same keeps
+ * its shape.
  */
 import { createHash } from 'node:crypto';
 import type { Node, Query, QueryMatch } from 'web-tree-sitter';
@@ -90,11 +92,11 @@ function headerOf(found: Found, source: string, pack: Pack): string {
 		.trim();
 }
 
-/** A node's tokens, its leaves but comments, as text. */
-function tokensOf(node: Node, pack: Pack): readonly Node[] {
+/** A node's tokens, its leaves but comments, leaving out the nodes in `skip`. */
+function tokensOf(node: Node, pack: Pack, skip: ReadonlySet<number> = new Set()): readonly Node[] {
 	const tokens: Node[] = [];
 	const visit = (at: Node): void => {
-		if (pack.comment(at.type)) return;
+		if (pack.comment(at.type) || (at.id !== node.id && skip.has(at.id))) return;
 		if (at.childCount === 0) {
 			if (at.text !== '') tokens.push(at);
 			return;
@@ -164,25 +166,36 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	const byNode = new Map<number, number>();
 	const kinds: DefinitionKind[] = [];
 	const locals: boolean[] = [];
+	const kept: { readonly definition: Found; readonly message: Omit<DefinitionMessage, 'text'> }[] =
+		[];
 	for (const definition of found) {
 		const header = headerOf(definition, source, pack);
 		if (header === '') continue;
 		const { parent, local } = placeOf(definition.node, byNode, kinds, locals, pack);
 		const tokens = tokensOf(definition.node, pack);
-		const index = definitions.length;
-		byNode.set(definition.node.id, index);
+		byNode.set(definition.node.id, kept.length);
 		kinds.push(definition.kind);
 		locals.push(local);
-		definitions.push({
-			kind: definition.kind,
-			name: definition.name,
-			parent,
-			local,
-			...linesOf(definition.node),
-			header,
-			text: hashOf(tokens.map((token) => token.text)),
-			shape: hashOf(tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text)))
+		kept.push({
+			definition,
+			message: {
+				kind: definition.kind,
+				name: definition.name,
+				parent,
+				local,
+				...linesOf(definition.node),
+				header,
+				shape: hashOf(
+					tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text))
+				)
+			}
 		});
+	}
+	// Its own text: what it holds that is not local is not its own.
+	const members = new Set(kept.flatMap((k) => (k.message.local ? [] : [k.definition.node.id])));
+	for (const { definition, message } of kept) {
+		const own = tokensOf(definition.node, pack, members);
+		definitions.push({ ...message, text: hashOf(own.map((token) => token.text)) });
 	}
 	return {
 		definitions,

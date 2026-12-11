@@ -1,0 +1,72 @@
+/**
+ * GET /api/diffs/:id/declarations?version=N&view=V: Declarations changed
+ * (DESIGN 8.7), the rows each file's part in each group of the view lists,
+ * for the version the page shows. Diff delver's own words: the agent writes
+ * none of it. A file in a language with no pack, and an ignored part, has
+ * none.
+ */
+import { z } from 'zod';
+import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
+import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
+import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import { escapedPath, inQuery, lineNumber, parsed, ViewSchema } from './fields.ts';
+import { GroupKeySchema } from './places.ts';
+import { side } from './frame.ts';
+
+export const DeclarationsQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	view: ViewSchema
+});
+export type DeclarationsQuery = z.output<typeof DeclarationsQuerySchema>;
+
+const codeName = parsed(z.string(), parseCodeName);
+const codeHeader = parsed(z.string(), parseCodeHeader);
+const kind = z.enum(DEFINITION_KINDS);
+
+const StateSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('added') }),
+	z.object({ kind: z.literal('removed') }),
+	z.object({ kind: z.literal('changed') }),
+	z.object({ kind: z.literal('signature changed'), old: codeHeader }),
+	z.object({ kind: z.literal('renamed'), from: codeName }),
+	z.object({
+		kind: z.literal('moved'),
+		from: z.discriminatedUnion('kind', [
+			z.object({ kind: z.literal('file'), path: escapedPath }),
+			z.object({ kind: z.literal('container'), name: codeName }),
+			z.object({ kind: z.literal('top') })
+		])
+	})
+]);
+export type DeclarationStateView = z.output<typeof StateSchema>;
+
+export const DeclarationRowSchema = z.object({
+	/** Its place among its file's rows, the same in every group. */
+	number: z.number().int().nonnegative(),
+	kind,
+	name: codeName,
+	header: codeHeader,
+	state: StateSchema,
+	/** What holds it, outermost first, for context. */
+	containers: z.array(z.object({ kind, name: codeName, header: codeHeader })),
+	/** Its side and whole lines. */
+	side,
+	first: lineNumber,
+	last: lineNumber,
+	/** Its first changed line in this group, which the row goes to. */
+	at: z.object({ side, line: lineNumber }),
+	/** The other groups that list it. */
+	others: z.array(GroupKeySchema)
+});
+export type DeclarationRowView = z.output<typeof DeclarationRowSchema>;
+
+export const PartDeclarationsSchema = z.object({
+	group: GroupKeySchema,
+	path: escapedPath,
+	rows: z.array(DeclarationRowSchema)
+});
+export type PartDeclarationsView = z.output<typeof PartDeclarationsSchema>;
+
+export const DeclarationsSchema = z.object({ parts: z.array(PartDeclarationsSchema) });
+export type DeclarationsView = z.output<typeof DeclarationsSchema>;

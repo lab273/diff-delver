@@ -1,0 +1,326 @@
+/**
+ * Declarations changed (DESIGN 8.7): which of a diff's declarations it adds,
+ * removes, changes, renames and moves, found from the definitions on the two
+ * sides of each file (`tags.ts`), with nothing known of types.
+ *
+ * - Definitions on the two sides of a file are matched by kind, name and the
+ *   names of the definitions that contain them. Overloads, which share all
+ *   three, are paired by header first, white space aside, then in order.
+ * - A matched pair whose own text is the same, comments, white space and
+ *   the definitions it holds aside (`CodeDefinition.text`), did not change,
+ *   wherever its lines went, and is not listed; it may be shown, muted, as
+ *   the container of one that is. One whose header differs, white space
+ *   aside, has its **signature changed**; any other is **changed**.
+ * - What is left unmatched is **added** or **removed**: only the outermost,
+ *   since what it contains comes and goes with it. A removed and an added
+ *   definition of the same kind with the same text, name aside, anywhere in
+ *   the diff, are one definition: **renamed from** its old name when the name
+ *   differs, and otherwise **moved from** its old file or container.
+ * - A row is only for a declaration whose lines the diff changes: what
+ *   decides where it is listed (`touched`). A removed one is listed where its
+ *   removed lines are; an added, moved or renamed one where its added lines
+ *   are; a changed one where its own changed lines are, on either side.
+ * - Locals, what a function or an initialiser defines inside itself, are left
+ *   out: they are part of their function's own lines.
+ */
+import type { LineNumber } from '../line-number.tiny.ts';
+import { RangeSet } from '../range-set.ts';
+import type { RepoPath } from '../repo-path.tiny.ts';
+import type { Side } from '../side.tiny.ts';
+import type { CodeHeader } from './code-header.tiny.ts';
+import type { CodeName } from './code-name.tiny.ts';
+import type { CodeDefinition, CodeTags, DefinitionKind } from './tags.ts';
+
+/** Where a moved declaration was: a file by its path, as the diff has it or as an address writes it. */
+export type MovedFrom<P = RepoPath> =
+	| { readonly kind: 'file'; readonly path: P }
+	| { readonly kind: 'container'; readonly name: CodeName }
+	| { readonly kind: 'top' };
+
+export type DeclarationState<P = RepoPath> =
+	| { readonly kind: 'added' }
+	| { readonly kind: 'removed' }
+	| { readonly kind: 'changed' }
+	| { readonly kind: 'signature changed'; readonly old: CodeHeader }
+	| { readonly kind: 'renamed'; readonly from: CodeName }
+	| { readonly kind: 'moved'; readonly from: MovedFrom<P> };
+
+/** A definition that holds a row's, for context: its kind, name and header. */
+export interface DeclarationContainer {
+	readonly kind: DefinitionKind;
+	readonly name: CodeName;
+	readonly header: CodeHeader;
+}
+
+/** One declaration the diff changes. */
+export interface DeclarationRow {
+	readonly kind: DefinitionKind;
+	readonly name: CodeName;
+	/** Its header where it is: in the head, or, removed, in the base. */
+	readonly header: CodeHeader;
+	readonly state: DeclarationState;
+	/** The definitions that hold it on its side, outermost first. */
+	readonly containers: readonly DeclarationContainer[];
+	/** Its side and lines, which the row goes to. */
+	readonly side: Side;
+	readonly first: LineNumber;
+	readonly last: LineNumber;
+	/** The changed lines that decide where it is listed. */
+	readonly touched: { readonly old: RangeSet; readonly new: RangeSet };
+}
+
+/** A changed file's definitions on its two sides, where it has a pack. */
+export interface FileTags {
+	/** The path the diff knows it by. */
+	readonly path: RepoPath;
+	/** Its path in the base, where it has one. */
+	readonly oldPath: RepoPath | undefined;
+	/** Its changed lines on each side. */
+	readonly changed: { readonly old: RangeSet; readonly new: RangeSet };
+	/** Its tags in the base; undefined when it was added, or that side was not read. */
+	readonly old: CodeTags | undefined;
+	readonly new: CodeTags | undefined;
+}
+
+/** The rows of each file, in the diff's order, with those of a file in the order of its lines. */
+export type DiffDeclarations = ReadonlyMap<RepoPath, readonly DeclarationRow[]>;
+
+/** A definition of a side, with what it is matched by and what it holds. */
+interface Entry {
+	readonly definition: CodeDefinition;
+	readonly index: number;
+	readonly key: string;
+	readonly containers: readonly DeclarationContainer[];
+	/** The lines of the definitions it holds directly, locals aside. */
+	readonly inner: RangeSet;
+}
+
+const NONE = RangeSet.fromNumbers([]);
+
+/** Text compared white space aside. */
+function bare(text: string): string {
+	return text.replace(/\s+/gu, '');
+}
+
+function entriesOf(tags: CodeTags | undefined): readonly (Entry | undefined)[] {
+	if (tags === undefined) return [];
+	const { definitions } = tags;
+	const entries: (Entry | undefined)[] = [];
+	const inner = definitions.map(() => NONE);
+	for (const d of definitions) {
+		if (d.local || d.parent === undefined) continue;
+		const held = inner[d.parent];
+		if (held !== undefined) inner[d.parent] = held.add(d.first, d.last);
+	}
+	for (const [index, definition] of definitions.entries()) {
+		if (definition.local) {
+			entries.push(undefined);
+			continue;
+		}
+		const containers: DeclarationContainer[] = [];
+		for (let at = definition.parent; at !== undefined; at = definitions[at]?.parent) {
+			const holder = definitions[at];
+			if (holder === undefined) break;
+			containers.unshift({ kind: holder.kind, name: holder.name, header: holder.header });
+		}
+		const key = [
+			definition.kind,
+			...containers.map((c) => `${c.kind} ${c.name}`),
+			definition.name
+		].join('\u0000');
+		entries.push({
+			definition,
+			index,
+			key,
+			containers,
+			inner: inner[index] ?? NONE
+		});
+	}
+	return entries;
+}
+
+/** The pairs of two sides' entries, each a base index and a head index. */
+function pairEntries(
+	olds: readonly Entry[],
+	news: readonly Entry[]
+): { pairs: [Entry, Entry][]; oldLeft: Entry[]; newLeft: Entry[] } {
+	const byKey = new Map<string, { old: Entry[]; new: Entry[] }>();
+	const slot = (key: string): { old: Entry[]; new: Entry[] } => {
+		let found = byKey.get(key);
+		if (found === undefined) {
+			found = { old: [], new: [] };
+			byKey.set(key, found);
+		}
+		return found;
+	};
+	for (const e of olds) slot(e.key).old.push(e);
+	for (const e of news) slot(e.key).new.push(e);
+	const pairs: [Entry, Entry][] = [];
+	const paired = new Set<Entry>();
+	for (const { old, new: now } of byKey.values()) {
+		// Overloads by header first, then in order.
+		for (const o of old) {
+			const same = now.find(
+				(n) => !paired.has(n) && bare(n.definition.header) === bare(o.definition.header)
+			);
+			if (same !== undefined) {
+				pairs.push([o, same]);
+				paired.add(o);
+				paired.add(same);
+			}
+		}
+		const restOld = old.filter((e) => !paired.has(e));
+		const restNew = now.filter((e) => !paired.has(e));
+		for (let i = 0; i < Math.min(restOld.length, restNew.length); i += 1) {
+			const o = restOld[i];
+			const n = restNew[i];
+			if (o === undefined || n === undefined) continue;
+			pairs.push([o, n]);
+			paired.add(o);
+			paired.add(n);
+		}
+	}
+	return {
+		pairs,
+		oldLeft: olds.filter((e) => !paired.has(e)),
+		newLeft: news.filter((e) => !paired.has(e))
+	};
+}
+
+/** The changed lines of a side within a definition, those of what it holds taken out when `own`. */
+function changedWithin(changed: RangeSet, entry: Entry, own: boolean): RangeSet {
+	const within = changed.within(entry.definition.first, entry.definition.last);
+	return own ? within.subtract(entry.inner) : within;
+}
+
+/** A definition left unmatched, with whether what holds it was matched. */
+interface Left {
+	readonly file: FileTags;
+	readonly entry: Entry;
+	readonly side: Side;
+}
+
+/** Whether an entry's container was left unmatched too, so it comes and goes with it. */
+function heldByLeft(
+	entry: Entry,
+	left: ReadonlySet<number>,
+	all: readonly (Entry | undefined)[]
+): boolean {
+	for (let at = entry.definition.parent; at !== undefined; at = all[at]?.definition.parent) {
+		if (left.has(at)) return true;
+	}
+	return false;
+}
+
+function rowOf(
+	entry: Entry,
+	side: Side,
+	state: DeclarationState,
+	touched: { readonly old: RangeSet; readonly new: RangeSet }
+): DeclarationRow {
+	const d = entry.definition;
+	return {
+		kind: d.kind,
+		name: d.name,
+		header: d.header,
+		state,
+		containers: entry.containers,
+		side,
+		first: d.first,
+		last: d.last,
+		touched
+	};
+}
+
+/** The declarations a diff changes, by file. */
+export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
+	const rows = new Map<RepoPath, DeclarationRow[]>();
+	const removed: Left[] = [];
+	const added: Left[] = [];
+	for (const file of files) {
+		const { old, new: now } = file;
+		const list: DeclarationRow[] = [];
+		rows.set(file.path, list);
+		const oldAll = entriesOf(old);
+		const newAll = entriesOf(now);
+		const olds = oldAll.filter((e) => e !== undefined);
+		const news = newAll.filter((e) => e !== undefined);
+		const { pairs, oldLeft, newLeft } = pairEntries(olds, news);
+		for (const [o, n] of pairs) {
+			const touched = {
+				old: changedWithin(file.changed.old, o, true),
+				new: changedWithin(file.changed.new, n, true)
+			};
+			// Its own text is the same: only what it holds changed, or where it is.
+			if (o.definition.text === n.definition.text) continue;
+			// Its own lines are not in the diff, as when only white space changed there.
+			if (touched.old.isEmpty && touched.new.isEmpty) continue;
+			list.push(
+				rowOf(
+					n,
+					'new',
+					bare(o.definition.header) === bare(n.definition.header)
+						? { kind: 'changed' }
+						: { kind: 'signature changed', old: o.definition.header },
+					touched
+				)
+			);
+		}
+		const oldGone = new Set(oldLeft.map((e) => e.index));
+		const newCome = new Set(newLeft.map((e) => e.index));
+		for (const entry of oldLeft) {
+			if (!heldByLeft(entry, oldGone, oldAll)) removed.push({ file, entry, side: 'old' });
+		}
+		for (const entry of newLeft) {
+			if (!heldByLeft(entry, newCome, newAll)) added.push({ file, entry, side: 'new' });
+		}
+	}
+	// A removed and an added definition of the same kind and shape are one, renamed or moved.
+	const byShape = new Map<string, Left[]>();
+	for (const left of added) {
+		const shape = `${left.entry.definition.kind}\u0000${left.entry.definition.shape}`;
+		const list = byShape.get(shape) ?? [];
+		list.push(left);
+		byShape.set(shape, list);
+	}
+	const movedTo = new Map<Left, DeclarationState>();
+	const gone: Left[] = [];
+	for (const left of removed) {
+		const shape = `${left.entry.definition.kind}\u0000${left.entry.definition.shape}`;
+		const candidates = byShape.get(shape) ?? [];
+		const d = left.entry.definition;
+		const pick = candidates.find((c) => c.entry.definition.name === d.name) ?? candidates.at(0);
+		if (pick === undefined) {
+			gone.push(left);
+			continue;
+		}
+		candidates.splice(candidates.indexOf(pick), 1);
+		if (pick.entry.definition.name !== d.name) {
+			movedTo.set(pick, { kind: 'renamed', from: d.name });
+		} else if (pick.file.path !== left.file.path) {
+			const path = left.file.oldPath ?? left.file.path;
+			movedTo.set(pick, { kind: 'moved', from: { kind: 'file', path } });
+		} else {
+			const holder = left.entry.containers.at(-1);
+			movedTo.set(pick, {
+				kind: 'moved',
+				from: holder === undefined ? { kind: 'top' } : { kind: 'container', name: holder.name }
+			});
+		}
+	}
+	for (const left of gone) {
+		const touched = { old: changedWithin(left.file.changed.old, left.entry, false), new: NONE };
+		if (touched.old.isEmpty) continue;
+		rows.get(left.file.path)?.push(rowOf(left.entry, 'old', { kind: 'removed' }, touched));
+	}
+	for (const left of added) {
+		const touched = { old: NONE, new: changedWithin(left.file.changed.new, left.entry, false) };
+		if (touched.new.isEmpty) continue;
+		const state = movedTo.get(left) ?? { kind: 'added' };
+		rows.get(left.file.path)?.push(rowOf(left.entry, 'new', state, touched));
+	}
+	for (const list of rows.values()) {
+		list.sort((a, b) => a.first - b.first || a.last - b.last);
+	}
+	return rows;
+}

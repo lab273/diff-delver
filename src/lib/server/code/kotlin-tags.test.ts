@@ -133,4 +133,26 @@ describe("Kotlin's tag query", () => {
 		expect(a?.shape).toBe(c?.shape);
 		expect(a?.shape).not.toBe(d?.shape);
 	});
+
+	it('hashes the own text of a definition without its members, but with its locals', async () => {
+		const [before, after] = await Promise.all(
+			[
+				'class Cart {\n    fun total() = 1\n}\nfun f() {\n    val x = 1\n}',
+				'class Cart {\n\n    fun total() = 2\n}\nfun f() {\n    val x = 2\n}'
+			].map(async (source) => (await tagsOf(source)).definitions)
+		);
+		const named = (
+			definitions: typeof before,
+			name: string
+		): { text: string | undefined; shape: string | undefined } => {
+			const found = definitions?.find((d) => d.name === name);
+			return { text: found?.text, shape: found?.shape };
+		};
+		// The class's own text is the same: only its member changed.
+		expect(named(before, 'Cart').text).toBe(named(after, 'Cart').text);
+		expect(named(before, 'Cart').shape).not.toBe(named(after, 'Cart').shape);
+		expect(named(before, 'total').text).not.toBe(named(after, 'total').text);
+		// A function's local is its own text.
+		expect(named(before, 'f').text).not.toBe(named(after, 'f').text);
+	});
 });

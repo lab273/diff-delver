@@ -87,6 +87,7 @@ import {
 	SummaryReadSchema,
 	PartLinesSchema,
 	ChangesSinceSchema,
+	DeclarationsSchema,
 	SinceFileLinesSchema,
 	ThreadChangeSchema,
 	type ThreadChangeView,
@@ -130,6 +131,7 @@ import {
 	type SummaryReadRequest,
 	type PartLines,
 	type ChangesSinceView,
+	type DeclarationsView,
 	type SinceFileLines,
 	type SincePartLines,
 	type PartQuery,
@@ -434,6 +436,19 @@ export class ApiClient {
 	): Promise<Result<ChangesSinceView, ApiError>> {
 		const query = sinceQuery(version, start);
 		return this.#call('GET', `/api/diffs/${id}/since?${query.toString()}`, ChangesSinceSchema);
+	}
+
+	/** Declarations changed (DESIGN 8.7) of a version, as the groups of a view list them. */
+	readDeclarations(
+		id: ReportId,
+		{ version, view }: { readonly version: RevisionNumber; readonly view: ViewName }
+	): Promise<Result<DeclarationsView, ApiError>> {
+		const query = new URLSearchParams({ version: String(version), view });
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/declarations?${query.toString()}`,
+			DeclarationsSchema
+		);
 	}
 
 	/** One file of the changes since, by its path in them, as it draws. */
