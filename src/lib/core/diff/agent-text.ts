@@ -49,6 +49,8 @@ import { FILE_UNIT_LABEL } from './line-spec.ts';
 export interface AgentTextOptions {
 	/** Longer lines are cut, with a note of how much was left out. */
 	readonly maxLineLength?: CharacterCount;
+	/** Lines said after how the file changed, before its hunks: its declarations changed (DESIGN 8.7). */
+	readonly declarations?: readonly string[];
 }
 
 /** Lines longer than this are cut by default. Minified code would otherwise flood the agent. */
@@ -82,7 +84,11 @@ export function agentPathPieces(path: RepoPath): { quoted: boolean; pieces: read
 /** One file's diff as labelled text. */
 export function renderAgentFile(file: DiffFile, options: AgentTextOptions = {}): TextForAgent {
 	const max = options.maxLineLength ?? DEFAULT_MAX_LINE_LENGTH;
-	const out: string[] = [`## ${agentPath(file.file.path)}`, describeChange(file)];
+	const out: string[] = [
+		`## ${agentPath(file.file.path)}`,
+		describeChange(file),
+		...(options.declarations ?? [])
+	];
 	const width = labelWidth(file);
 	if (file.hasFileUnit) {
 		out.push(

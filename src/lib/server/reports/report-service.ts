@@ -1747,13 +1747,8 @@ export class ReportService {
 	}
 
 	/** Declarations changed of the diff an agent reads (DESIGN 7.1), by file. */
-	async declarationsOf(
-		report: Report,
-		revision: Revision
-	): Promise<Result<DiffDeclarations, ReportError>> {
-		const content = await this.#contentOf(report, revision);
-		if (!content.ok) return content;
-		return this.#declarations.of(content.value.snapshot, content.value.diff);
+	declarationsOf(page: LoadedReport): Promise<Result<DiffDeclarations, ReportError>> {
+		return this.#declarations.of(page.snapshot, page.diff);
 	}
 
 	/** The changes since an earlier version of the Delve (DESIGN 6.5); see `Comparisons.changesSince`. */

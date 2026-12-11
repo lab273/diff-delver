@@ -31,6 +31,14 @@ export interface DiffPageInput {
 	readonly key: string;
 	/** How to repeat the call, as JSON fields after "report": `"files": ["src/**"]`. */
 	readonly repeat: string;
+	/** The lines a file starts with that say its declarations changed (DESIGN 8.7); none when left out. */
+	readonly declarations?: (file: DiffFile) => readonly string[];
+}
+
+/** A file's text as a page shows it. */
+function fileText(file: DiffFile, input: DiffPageInput): readonly string[] {
+	const declarations = input.declarations?.(file);
+	return renderAgentFile(file, declarations === undefined ? {} : { declarations }).split('\n');
 }
 
 /**
@@ -48,7 +56,7 @@ export interface PageStart {
 export function diffPosition(position: CursorPosition, input: DiffPageInput): boolean {
 	if (position.key !== input.key || position.version !== input.heading.version) return false;
 	const file = input.files[position.file];
-	return file !== undefined && position.line < renderAgentFile(file).split('\n').length;
+	return file !== undefined && position.line < fileText(file, input).length;
 }
 
 export function renderDiffPage(
@@ -85,7 +93,7 @@ export function renderDiffPage(
 	while (file < files.length) {
 		const current = files[file];
 		if (current === undefined) break;
-		const text = renderAgentFile(current).split('\n');
+		const text = fileText(current, input);
 		const from = line;
 		const rest = text.slice(from);
 		const restLength = rest.reduce((n, l) => n + l.length + 1, 0);

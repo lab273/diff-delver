@@ -1,0 +1,113 @@
+/**
+ * The words of Declarations changed (DESIGN 8.5, 8.7), the same on the page
+ * and for the agent: each row's state, always a word ("Added", "Removed",
+ * "Changed", "Signature changed", "Renamed from x", "Moved from x"), and its
+ * header shortened in the language's own syntax: on one line, and, where
+ * room is short, with its parameters shortened to `(…)`.
+ */
+import type { CodeHeader } from './code-header.tiny.ts';
+import type { CodeName } from './code-name.tiny.ts';
+import type { DeclarationRow, DeclarationState } from './declarations.ts';
+import type { RangeSet } from '../range-set.ts';
+import type { RepoPath } from '../repo-path.tiny.ts';
+
+/** What the block's heading says: what it lists, never that it is complete. */
+export const DECLARATIONS_HEADING = 'Declarations changed';
+
+/** A row's state in words; `writePath` writes a file's path as the reader sees it. */
+export function stateWords<P = RepoPath>(
+	state: DeclarationState<P>,
+	writePath: (path: P) => string
+): string {
+	switch (state.kind) {
+		case 'added':
+			return 'Added';
+		case 'removed':
+			return 'Removed';
+		case 'changed':
+			return 'Changed';
+		case 'signature changed':
+			return 'Signature changed';
+		case 'renamed':
+			return `Renamed from ${state.from}`;
+		case 'moved': {
+			const { from } = state;
+			switch (from.kind) {
+				case 'file':
+					return `Moved from ${writePath(from.path)}`;
+				case 'container':
+					return `Moved from ${from.name}`;
+				case 'top':
+					return 'Moved from the top level';
+			}
+		}
+	}
+}
+
+/** A header on one line, its white space each one space. */
+export function oneLine(header: CodeHeader | string): string {
+	return header.replace(/\s+/gu, ' ').trim();
+}
+
+/**
+ * A header on one line with its parameters, the first brackets after its
+ * name, shortened to `(…)`; one with no parameters is left as it is.
+ */
+export function shortParameters(header: CodeHeader | string, name: CodeName | string): string {
+	const line = oneLine(header);
+	const at = line.indexOf(name);
+	const open = line.indexOf('(', at < 0 ? 0 : at + name.length);
+	if (open < 0) return line;
+	let depth = 0;
+	for (let i = open; i < line.length; i += 1) {
+		const c = line.charAt(i);
+		if (c === '(') depth += 1;
+		else if (c === ')') {
+			depth -= 1;
+			if (depth === 0) {
+				return i === open + 1 ? line : `${line.slice(0, open)}(…)${line.slice(i + 1)}`;
+			}
+		}
+	}
+	return line;
+}
+
+/** The longest header the agent is given, past which it is cut short with "…". */
+const LONGEST_AGENT_HEADER = 240;
+
+function cut(text: string): string {
+	return text.length > LONGEST_AGENT_HEADER ? `${text.slice(0, LONGEST_AGENT_HEADER - 1)}…` : text;
+}
+
+/** Change lines as assign takes them: "+40..+62,-38". */
+function labels(lines: DeclarationRow['touched']): string {
+	const side = (set: RangeSet, sign: string): string[] =>
+		set.intervals.map(({ first, last }) =>
+			first === last ? `${sign}${String(first)}` : `${sign}${String(first)}..${sign}${String(last)}`
+		);
+	return [...side(lines.new, '+'), ...side(lines.old, '-')].join(',');
+}
+
+/**
+ * The lines `get_diff` starts a file with (DESIGN 7.1, 8.7): its declarations
+ * changed, one line each, with its state, its header on one line, what holds
+ * it, and its change lines as assign takes them; none for a file with no rows.
+ */
+export function agentDeclarationLines(
+	rows: readonly DeclarationRow[],
+	writePath: (path: RepoPath) => string
+): readonly string[] {
+	if (rows.length === 0) return [];
+	return [
+		`${DECLARATIONS_HEADING} (found by diff delver from the code; not every change is a declaration):`,
+		...rows.map((row) => {
+			const holder =
+				row.containers.length === 0
+					? ''
+					: `, in ${row.containers.map((c) => `${c.kind} ${c.name}`).join(' > ')}`;
+			const was =
+				row.state.kind === 'signature changed' ? `; was: ${cut(oneLine(row.state.old))}` : '';
+			return `- ${stateWords(row.state, writePath)}: ${cut(oneLine(row.header))}${holder}${was} (${labels(row.touched)})`;
+		})
+	];
+}

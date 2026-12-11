@@ -7,7 +7,7 @@
  * `Receipt`; and `Discount.kt` added, with more declarations than the block
  * shows at first. `Money.kt` is not changed.
  */
-import type { GitRepo } from './git-repo.ts';
+import { defineFixture, type Fixture, type GitRepo } from './git-repo.ts';
 
 const lines = (...text: readonly string[]): string => `${text.join('\n')}\n`;
 
@@ -114,3 +114,6 @@ export async function buildKotlinShop(repo: GitRepo): Promise<void> {
 	await repo.write('src/main/kotlin/shop/Receipt.kt', RECEIPT_AFTER);
 	await repo.write('src/main/kotlin/shop/Discount.kt', DISCOUNT);
 }
+
+/** The shop as a fixture repository, built once per run. */
+export const kotlinShop: Fixture = defineFixture('kotlin-shop', buildKotlinShop);
