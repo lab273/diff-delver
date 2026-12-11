@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
@@ -390,6 +390,36 @@ describe('the released package', () => {
 		const licensed = await thirdPartyNotices(root);
 		expect(licensed.ok ? licensed.value : licensed.error).toContain(
 			'quiet 1.0.0\nLicence: MIT\n\n----- LICENSE -----\n\nCopyright (c) Quiet\n\nMIT\n'
+		);
+	});
+
+	it('refuses a build whose Kotlin grammar is not the file its record describes', async () => {
+		const root = await tempDirectory();
+		for (const output of ['client', 'server', 'cli']) {
+			const list = join(root, 'build', output, BUNDLED_PACKAGES_FILE);
+			await mkdir(dirname(list), { recursive: true });
+			await writeFile(list, '[]');
+		}
+		const own = join('src', 'lib', 'server', 'code', 'grammars', 'kotlin');
+		await mkdir(join(root, own), { recursive: true });
+		for (const file of ['grammar.json', 'LICENSE']) {
+			await copyFile(join(ROOT, own, file), join(root, own, file));
+		}
+		const built = join(root, 'build', 'cli', GRAMMARS_FOLDER, 'tree-sitter-kotlin.wasm');
+		await mkdir(dirname(built), { recursive: true });
+		await writeFile(built, 'not the grammar its record describes');
+		const refused = await thirdPartyNotices(root);
+		expect(refused.ok ? undefined : refused.error).toEqual({
+			kind: 'CodeGrammarWithoutLicence',
+			grammar: 'tree-sitter-kotlin.wasm',
+			detail: 'the build holds another file than the one its record describes'
+		});
+		if (!refused.ok)
+			expect(describePackageError(refused.error)).toContain('tree-sitter-kotlin.wasm');
+		await copyFile(join(ROOT, own, 'tree-sitter-kotlin.wasm'), built);
+		const made = await thirdPartyNotices(root);
+		expect(made.ok ? made.value : made.error).toContain(
+			'kotlin: tree-sitter-kotlin.wasm, built from'
 		);
 	});
 

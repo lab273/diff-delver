@@ -13,9 +13,10 @@
  * have a file `CODE_TIME_LIMIT_MS` after it took it, when it is ended, the
  * files it had are answered as unavailable, never left waiting, and a new
  * worker is started for those still waiting and for the next. A worker that
- * ends `MOST_FAILED_STARTS` times in a row before it says it is ready, as from
- * an incomplete install, is not started again until the daemon is: reading
- * code is off, said once in the log.
+ * ends before it says it is ready, as from an incomplete install, or is still
+ * not ready `CODE_START_LIMIT_MS` after it was started, when it is ended, has
+ * failed to start; after `MOST_FAILED_STARTS` such starts in a row it is not
+ * started again until the daemon is: reading code is off, said once in the log.
  */
 import { Worker } from 'node:worker_threads';
 import { grammarOf } from '#lib/core/code/grammars.ts';
@@ -35,6 +36,12 @@ export const MOST_WAITING = 1024;
  * ended: 30 seconds, far past the 50 milliseconds a file of 2,000 lines takes.
  */
 export const CODE_TIME_LIMIT_MS = 30_000;
+/**
+ * How long a worker may take to say it is ready, from when it was started,
+ * before it is ended as a failed start: 10 seconds, far past the tenth of a
+ * second loading the runtime takes.
+ */
+export const CODE_START_LIMIT_MS = 10_000;
 /** How many starts in a row that end before the worker is ready turn reading code off. */
 export const MOST_FAILED_STARTS = 3;
 
@@ -85,11 +92,16 @@ export interface CodeReaderOptions {
 	readonly file?: URL;
 	/** How long the worker may have a file; tests give a short one. */
 	readonly timeLimitMs?: number;
+	/** How long the worker may take to be ready; tests give a short one. */
+	readonly startLimitMs?: number;
 }
 
 export class CodeReader {
 	readonly #file: URL;
 	readonly #timeLimitMs: number;
+	readonly #startLimitMs: number;
+	/** The timer that ends the running worker should it not be ready in time. */
+	#startTimer: NodeJS.Timeout | undefined;
 	readonly #log: (line: string) => void;
 	#worker: Worker | undefined;
 	/** Whether the running worker has said it is ready. */
@@ -109,6 +121,7 @@ export class CodeReader {
 		this.#log = log;
 		this.#file = options.file ?? CODE_WORKER;
 		this.#timeLimitMs = options.timeLimitMs ?? CODE_TIME_LIMIT_MS;
+		this.#startLimitMs = options.startLimitMs ?? CODE_START_LIMIT_MS;
 	}
 
 	/** Whether a worker is running now. */
@@ -137,6 +150,7 @@ export class CodeReader {
 		this.#closed = true;
 		const worker = this.#worker;
 		this.#worker = undefined;
+		clearTimeout(this.#startTimer);
 		this.#answerAll({ kind: 'unavailable', why: 'closed' });
 		if (worker !== undefined) await worker.terminate();
 	}
@@ -189,6 +203,15 @@ export class CodeReader {
 		const worker = new Worker(this.#file);
 		this.#worker = worker;
 		this.#ready = false;
+		this.#startTimer = setTimeout(() => {
+			if (this.#worker !== worker || this.#ready) return;
+			const seconds = String(this.#startLimitMs / 1000);
+			this.#log(`The code worker was not ready after ${seconds} seconds; ending it.`);
+			void worker.terminate();
+			this.#ended(`it was not ready after ${seconds} seconds`);
+		}, this.#startLimitMs);
+		// Only while the worker has work, which holds the process open itself, does it matter.
+		this.#startTimer.unref();
 		worker.on('message', (message: unknown) => {
 			if (this.#worker !== worker) return;
 			this.#received(message, worker);
@@ -207,6 +230,7 @@ export class CodeReader {
 	#ended(why: string): void {
 		const wasReady = this.#ready;
 		this.#worker = undefined;
+		clearTimeout(this.#startTimer);
 		this.#ready = false;
 		this.#answerWorking({ kind: 'unavailable', why: 'ended', detail: why });
 		if (wasReady) {
@@ -234,6 +258,7 @@ export class CodeReader {
 		}
 		if (!this.#ready) {
 			this.#ready = true;
+			clearTimeout(this.#startTimer);
 			// What it was given while it was getting ready is timed from now.
 			for (const working of this.#working.values()) {
 				if (working.timer === undefined) this.#timed(working, worker);

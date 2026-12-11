@@ -21,7 +21,13 @@ import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { ReportService } from '../reports/index.ts';
-import { CodeReader, MOST_FAILED_STARTS, type CodeReaderOptions } from './code-reader.ts';
+import {
+	CodeReader,
+	MOST_AT_ONCE,
+	MOST_FAILED_STARTS,
+	MOST_WAITING,
+	type CodeReaderOptions
+} from './code-reader.ts';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 
@@ -161,6 +167,10 @@ function reader(
 	return made;
 }
 
+function standIn(name: string): URL {
+	return pathToFileURL(join(ROOT, 'tests', 'support', name));
+}
+
 afterEach(async () => {
 	await Promise.all(readers.splice(0).map((each) => each.close()));
 });
@@ -231,6 +241,60 @@ describe('reading code in the code worker', () => {
 			error: { kind: 'unavailable', why: 'off' }
 		});
 		expect(await code.read(sample, 'python')).toMatchObject({ error: { why: 'off' } });
+		expect(said.filter((line) => line.startsWith('Reading code is off'))).toHaveLength(1);
+		expect(code.running).toBe(false);
+	});
+
+	it('ends a worker that takes longer than the time limit over a file, and says why', async () => {
+		const said: string[] = [];
+		const code = reader({ file: standIn('silent-code-worker.ts'), timeLimitMs: 50 }, (line) =>
+			said.push(line)
+		);
+		expect(await code.read(SAMPLES.get('java') ?? [], 'java')).toEqual({
+			ok: false,
+			error: { kind: 'unavailable', why: 'ended', detail: 'it took longer than 0.05 seconds' }
+		});
+		expect(said).toContain('The code worker took longer than 0.05 seconds over a file; ending it.');
+	});
+
+	it('starts another worker whenever one that was ready ends, however often', async () => {
+		const code = reader({ file: standIn('exiting-code-worker.ts') });
+		for (let ending = 1; ending <= MOST_FAILED_STARTS + 2; ending += 1) {
+			expect(await code.read(SAMPLES.get('rust') ?? [], 'rust')).toEqual({
+				ok: false,
+				error: { kind: 'unavailable', why: 'ended', detail: 'exit code 3' }
+			});
+		}
+	});
+
+	it('refuses a file as busy once as many as it holds are waiting', async () => {
+		const code = reader({ file: standIn('silent-code-worker.ts') });
+		const sample = SAMPLES.get('python') ?? [];
+		const held = Array.from({ length: MOST_AT_ONCE + MOST_WAITING }, () =>
+			code.read(sample, 'python')
+		);
+		expect(await code.read(sample, 'python')).toEqual({
+			ok: false,
+			error: { kind: 'unavailable', why: 'busy' }
+		});
+		await code.close();
+		const answers = await Promise.all(held);
+		expect(answers.every((answer) => !answer.ok && answer.error.kind === 'unavailable')).toBe(true);
+	});
+
+	it('ends a worker not ready within the start-up limit, as a start that failed', async () => {
+		const said: string[] = [];
+		const code = reader({ file: standIn('unready-worker.ts'), startLimitMs: 50 }, (line) =>
+			said.push(line)
+		);
+		const sample = SAMPLES.get('typescript') ?? [];
+		for (let start = 1; start <= MOST_FAILED_STARTS; start += 1) {
+			expect(await code.read(sample, 'typescript')).toEqual({
+				ok: false,
+				error: { kind: 'unavailable', why: 'ended', detail: 'it was not ready after 0.05 seconds' }
+			});
+		}
+		expect(await code.read(sample, 'typescript')).toMatchObject({ error: { why: 'off' } });
 		expect(said.filter((line) => line.startsWith('Reading code is off'))).toHaveLength(1);
 		expect(code.running).toBe(false);
 	});
