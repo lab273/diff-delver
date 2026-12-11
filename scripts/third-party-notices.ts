@@ -8,15 +8,24 @@
  * of its output folders. Shiki's grammars, which gather the work of many
  * projects, are each named with where it came from, its licence and that
  * licence's text, from the tm-grammars package Shiki's grammars were made
- * from (`grammarNotices`). The text holds no path and no time, so the same
+ * from (`grammarNotices`). The tree-sitter grammars the code worker reads
+ * code with (`build/cli/grammars/`) are each named after the packages, with
+ * where it came from: an npm package listed above, with its licence, or, for
+ * the one diff delver builds itself, Kotlin's, the repository and commit its
+ * record names and the grammar's LICENSE committed beside it
+ * (`codeGrammarNotices`). The text holds no path and no time, so the same
  * build gives the same notices on any machine.
  */
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { err, ok, type Result } from '../src/lib/core/result.ts';
 import { BUNDLED_PACKAGES_FILE } from './bundled-packages.ts';
+import { BUILT_GRAMMARS_FOLDER } from './code-grammars.ts';
+import { GRAMMARS, GRAMMARS_FOLDER } from '../src/lib/core/code/grammars.ts';
+import { parseGrammarRecord } from '../src/lib/core/code/grammar-record.ts';
 
 /** The notices' name in the package's `licences/`. */
 export const NOTICES_NAME = 'THIRD-PARTY-NOTICES.txt';
@@ -87,6 +96,11 @@ export type NoticesError =
 	| { readonly kind: 'NoBundledPackages'; readonly missing: string }
 	| { readonly kind: 'PackageWithoutLicence'; readonly name: string; readonly detail: string }
 	| { readonly kind: 'GrammarWithoutLicence'; readonly grammar: string; readonly detail: string }
+	| {
+			readonly kind: 'CodeGrammarWithoutLicence';
+			readonly grammar: string;
+			readonly detail: string;
+	  }
 	| {
 			readonly kind: 'GrammarListOutOfStep';
 			readonly wanted: string;
@@ -464,6 +478,77 @@ export async function bundledNotices(
 
 const RULE = '='.repeat(72);
 
+/** The words that introduce the tree-sitter grammars in the notices. */
+const CODE_GRAMMARS_INTRODUCED =
+	'Grammars bundled for reading code: tree-sitter grammars in WebAssembly, beside the code worker';
+
+/**
+ * The tree-sitter grammars the command's build holds (`build/cli/grammars/`),
+ * as the notices give them: each with where it came from. One from an npm
+ * package must be among the packages listed, which carry its licence; one
+ * diff delver built must be the file its record describes, and its LICENSE
+ * must be beside the record. A build with no grammars has none.
+ */
+async function codeGrammarNotices(
+	root: string,
+	notices: readonly Notice[]
+): Promise<Result<readonly string[], NoticesError>> {
+	const folder = join(root, 'build', 'cli', GRAMMARS_FOLDER);
+	const files = (await readdir(folder).catch(() => [])).filter((file) => file.endsWith('.wasm'));
+	if (files.length === 0) return ok([]);
+	const lines: string[] = ['', RULE, `${CODE_GRAMMARS_INTRODUCED}:`];
+	const licences: string[] = [];
+	for (const file of files.sort(byText)) {
+		const refused = (detail: string): Result<never, NoticesError> =>
+			err({ kind: 'CodeGrammarWithoutLicence', grammar: file, detail });
+		const grammar = GRAMMARS.find((each) => each.file === file);
+		if (grammar === undefined)
+			return refused('it is no grammar src/lib/core/code/grammars.ts names');
+		switch (grammar.source.kind) {
+			case 'package': {
+				const name = grammar.source.name;
+				const notice = notices.find((each) => each.name === name);
+				if (notice === undefined || !notice.bundled.includes(file)) {
+					return refused(`the package ${name} it comes from is not among those the build lists`);
+				}
+				lines.push(
+					`  ${grammar.name}: ${file}, from the npm package ${name} ${notice.version}, above`
+				);
+				break;
+			}
+			case 'built': {
+				const own = join(root, BUILT_GRAMMARS_FOLDER, grammar.name);
+				const record = parseGrammarRecord(
+					await readFile(join(own, 'grammar.json'), 'utf8').catch(() => '')
+				);
+				if (!record.ok) return refused(`its record cannot be read: ${record.error}`);
+				const built = await readFile(join(folder, file));
+				if (createHash('sha256').update(built).digest('hex') !== record.value.sha256) {
+					return refused('the build holds another file than the one its record describes');
+				}
+				const licence = await readFile(join(own, 'LICENSE'), 'utf8').catch(() => '');
+				if (licence.trim() === '') return refused(`there is no LICENSE beside its record`);
+				const { repository, commit, cli } = record.value;
+				lines.push(
+					`  ${grammar.name}: ${file}, built from ${repository} at commit ${commit} with the tree-sitter CLI ${cli.version}, under the licence ${record.value.licence}`
+				);
+				licences.push(
+					'',
+					`----- LICENSE of the ${grammar.name} grammar, from ${repository} at commit ${commit} -----`,
+					'',
+					licence.replace(/\r\n?/g, '\n').trimEnd()
+				);
+				break;
+			}
+			default: {
+				const never: never = grammar.source;
+				return never;
+			}
+		}
+	}
+	return ok([...lines, ...licences]);
+}
+
 /** The grammars as the notices give them, after the package that bundles them. */
 function grammarLines(grammars: Grammars): readonly string[] {
 	return [
@@ -481,8 +566,11 @@ function grammarLines(grammars: Grammars): readonly string[] {
 	];
 }
 
-/** The notices as the package carries them. */
-export function noticesText(notices: readonly Notice[]): string {
+/** The notices as the package carries them, the tree-sitter grammars' lines last. */
+export function noticesText(
+	notices: readonly Notice[],
+	codeGrammars: readonly string[] = []
+): string {
 	const lines = [
 		'diff delver: notices of the software it bundles',
 		'',
@@ -501,6 +589,7 @@ export function noticesText(notices: readonly Notice[]): string {
 		}
 		if (notice.grammars !== undefined) lines.push(...grammarLines(notice.grammars));
 	}
+	lines.push(...codeGrammars);
 	return `${lines.join('\n')}\n`;
 }
 
@@ -508,5 +597,7 @@ export function noticesText(notices: readonly Notice[]): string {
 export async function thirdPartyNotices(root: string): Promise<Result<string, NoticesError>> {
 	const notices = await bundledNotices(root);
 	if (!notices.ok) return notices;
-	return ok(noticesText(notices.value));
+	const grammars = await codeGrammarNotices(root, notices.value);
+	if (!grammars.ok) return grammars;
+	return ok(noticesText(notices.value, grammars.value));
 }

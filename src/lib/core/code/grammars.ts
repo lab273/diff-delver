@@ -8,7 +8,9 @@
  * package, pinned in package.json's devDependencies; Kotlin's is built by
  * diff delver from a pinned commit of the grammar's repository, since no
  * released Kotlin grammar parses Kotlin 2.x, and is committed with a record of
- * how it was made (`grammar-record.ts`, `pnpm grammars:build`).
+ * how it was made (`grammar-record.ts`, `pnpm grammars:build`). The command's
+ * build puts every one beside the code worker, in `GRAMMARS_FOLDER`
+ * (`scripts/code-grammars.ts`).
  *
  * To add a grammar, add it here, and its package to devDependencies, with
  * `allowBuilds` false for it in pnpm-workspace.yaml so that installing it

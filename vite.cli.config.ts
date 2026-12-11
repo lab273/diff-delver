@@ -1,6 +1,9 @@
 /**
  * The build of the `diff-delver` command (`build/cli/diff-delver.js`), and of
- * its daemon's highlighting worker beside it (`build/cli/highlight-worker.js`), made
+ * its daemon's highlighting worker (`build/cli/highlight-worker.js`) and code
+ * worker (`build/cli/code-worker.js`) beside it, with the code worker's
+ * WebAssembly, the tree-sitter runtime's and every grammar's, beside them
+ * (`scripts/code-grammars.ts`), made
  * after the app's (`vite build`, which empties `build/` first). Everything the
  * command runs is bundled, so it needs no TypeScript at run time: Node does not
  * strip types from files under node_modules, which is where `npx` or `pnpm
@@ -41,6 +44,7 @@ import {
 import { worktreeOf } from './scripts/worktree-folder.ts';
 import { bundledPackages } from './scripts/bundled-packages.ts';
 import { leftOutGrammars } from './scripts/left-out-grammars.ts';
+import { codeGrammars, copiedPackageFiles } from './scripts/code-grammars.ts';
 
 const root = import.meta.dirname;
 
@@ -128,7 +132,11 @@ function worktreeFolder(): string | null {
 }
 
 export default defineConfig({
-	plugins: [leftOutGrammars(root), bundledPackages(root)],
+	plugins: [
+		leftOutGrammars(root),
+		codeGrammars(root),
+		bundledPackages(root, () => copiedPackageFiles(root))
+	],
 	define: {
 		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash(root)}`),
 		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),
@@ -142,15 +150,26 @@ export default defineConfig({
 		minify: false,
 		sourcemap: true,
 		rolldownOptions: {
-			// The command, and the daemon's highlighting worker, which runs in a thread
-			// of its own and alone holds Shiki and its grammars (`highlight-worker.ts`).
-			// The daemon finds it beside itself (`HIGHLIGHT_WORKER`), so what the two
-			// share goes in chunks beside them too, never in a folder of their own.
+			// The command, and the daemon's two workers, each a thread of its own: the
+			// highlighting worker, which alone holds Shiki and its grammars
+			// (`highlight-worker.ts`), and the code worker, which alone holds tree-sitter
+			// (`code-worker.ts`). The daemon finds them beside itself (`HIGHLIGHT_WORKER`,
+			// `CODE_WORKER`), so what they share goes in chunks beside them too, never in
+			// a folder of their own.
 			input: {
 				'diff-delver': 'src/lib/server/cli/run.ts',
-				'highlight-worker': 'src/lib/server/highlight/highlight-worker.ts'
+				'highlight-worker': 'src/lib/server/highlight/highlight-worker.ts',
+				'code-worker': 'src/lib/server/code/code-worker.ts'
 			},
 			external: ['#build/handler.js'],
+			// The tree-sitter runtime's Emscripten code calls `eval` directly, to run the
+			// JavaScript a grammar's WebAssembly may carry; Rolldown warns of it, since
+			// it stops renaming in that module. The build is not minified, so it changes
+			// nothing here; that one warning, from that one package, is left unsaid.
+			onLog(level, log, handler) {
+				if (log.code === 'EVAL' && /[/\\]web-tree-sitter[/\\]/.test(log.id ?? '')) return;
+				handler(level, log);
+			},
 			output: { entryFileNames: '[name].js', chunkFileNames: 'shared-[hash].js', format: 'es' }
 		}
 	},

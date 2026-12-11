@@ -25,6 +25,7 @@ export const CODE_FILES = [
 	'scripts/code-hash.ts',
 	'scripts/worktree-folder.ts',
 	'scripts/bundled-packages.ts',
+	'scripts/code-grammars.ts',
 	'plugins/claude-code/skills/diff-delver/SKILL.md'
 ];
 

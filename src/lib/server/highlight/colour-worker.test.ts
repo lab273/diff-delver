@@ -254,7 +254,7 @@ describe('colouring off the daemon’s thread', () => {
 	it('gives up on a worker that cannot start, saying so once', async () => {
 		const logged: string[] = [];
 		const colours = worker(
-			{ file: pathToFileURL(join(ROOT, 'tests', 'support', 'unloadable-highlight-worker.ts')) },
+			{ file: pathToFileURL(join(ROOT, 'tests', 'support', 'unloadable-worker.ts')) },
 			(line) => logged.push(line)
 		);
 		// Each file is with a worker that ends before it is ready, the last of them too.

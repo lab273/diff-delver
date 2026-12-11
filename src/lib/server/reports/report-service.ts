@@ -270,6 +270,7 @@ import {
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
+import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
@@ -468,6 +469,8 @@ export class ReportService {
 	readonly #search: Searches;
 	/** Colouring code by language, with the colours kept and the worker that makes them. */
 	readonly #colours: Colours;
+	/** Reading code with its language's grammar, in the code worker, started when first needed (DESIGN 8.7). */
+	readonly #code: CodeReader;
 	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
 	readonly #housekeeping: Housekeeping;
 	/** The threads of earlier reviews: following them, replies, resolutions and their changes. */
@@ -518,6 +521,7 @@ export class ReportService {
 			this.#comparisons.compare(id, version, start)
 		);
 		this.#colours = new Colours(this.#context, this.#comparisons);
+		this.#code = new CodeReader(this.#log);
 		this.#threads = new Threads(this.#context, () => this.list());
 		this.#reviewFinishing = new ReviewFinishing(this.#context, this.#pullRequestChecks, {
 			catchUpThreads: (id) => this.#threads.catchUp(id),
@@ -562,8 +566,18 @@ export class ReportService {
 		this.#agentRequests.close();
 		// What it is colouring is answered as not coloured, and the thread ends.
 		this.#colours.close();
+		// What it is reading is answered as unavailable, and its thread ends.
+		void this.#code.close();
 		this.#db.close();
 	}
+
+	/**
+	 * What a side of a file's lines hold, read with its language's grammar in the
+	 * code worker (DESIGN 8.7): for now, the lines with syntax errors. Undefined
+	 * for a language with no grammar. Nothing calls it yet but the tests;
+	 * codebase exploration builds on it.
+	 */
+	readonly readCode: ReadCode = (lines, language) => this.#code.read(lines, language);
 
 	/** The no-argument start (DESIGN 3): opens what a person most plausibly wants to review. */
 	start(directory: AbsolutePath): Promise<Result<StartOutcome, ReportError>> {

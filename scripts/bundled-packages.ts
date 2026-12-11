@@ -10,6 +10,10 @@
  * has no file under `node_modules`, is recorded as theirs; any other module
  * that is neither a package's nor the repository's stops the build.
  *
+ * Files of a package a build copies as they are, rather than bundles, such as
+ * the code worker's WebAssembly (`code-grammars.ts`), are given to the plugin
+ * (`copied`) and recorded with the rest.
+ *
  * The client's list is written where SvelteKit leaves out `.vite`, so the
  * app's adapter is wrapped to copy it into the build
  * (`withClientBundledPackages`).
@@ -80,13 +84,22 @@ export function packageOfModule(
 	return undefined;
 }
 
-/** The plugin that records which packages each output of a build bundled. */
-export function bundledPackages(root: string): Plugin {
+/**
+ * The plugin that records which packages each output of a build bundled, and
+ * the files of packages it copies as they are (`copied`).
+ */
+export function bundledPackages(
+	root: string,
+	copied: () => readonly BundledPackage[] = () => []
+): Plugin {
 	return {
 		name: 'diff-delver:bundled-packages',
 		apply: 'build',
 		generateBundle(_options, bundle) {
 			const packages = new Map<string, Set<string>>();
+			for (const { folder, files } of copied()) {
+				packages.set(folder, new Set([...(packages.get(folder) ?? []), ...files]));
+			}
 			for (const output of Object.values(bundle)) {
 				if (output.type !== 'chunk') continue;
 				for (const id of output.moduleIds) {

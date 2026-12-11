@@ -1,7 +1,7 @@
 /**
  * The production build, for the integration tests that run the real command
- * and its daemon (`build/cli/diff-delver.js`, its highlighting worker beside it,
- * and `build/handler.js`). It is made
+ * and its daemon (`build/cli/diff-delver.js`, its highlighting and code workers
+ * beside it, and `build/handler.js`). It is made
  * again only when something it is built from is newer than it: `pnpm verify`
  * builds before the tests, so there it is never made twice.
  */
@@ -25,6 +25,8 @@ const INPUTS = [
 	'scripts/worktree-folder.ts',
 	// What records the packages the build bundled.
 	'scripts/bundled-packages.ts',
+	// What puts the code worker's WebAssembly beside it.
+	'scripts/code-grammars.ts',
 	// The skill, which the command bundles for diff-delver setup.
 	'plugins/claude-code/skills'
 ];
@@ -34,6 +36,7 @@ export const BUILT_COMMAND = join(ROOT, 'bin', 'diff-delver.js');
 const OUTPUTS = [
 	join(ROOT, 'build', 'cli', 'diff-delver.js'),
 	join(ROOT, 'build', 'cli', 'highlight-worker.js'),
+	join(ROOT, 'build', 'cli', 'code-worker.js'),
 	join(ROOT, 'build', 'handler.js')
 ];
 

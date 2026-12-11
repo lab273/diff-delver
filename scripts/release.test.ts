@@ -15,6 +15,8 @@ import { describe, expect, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
 import { LEFT_OUT_GRAMMARS } from '../src/lib/server/highlight/left-out-grammars.ts';
+import { GRAMMARS, GRAMMARS_FOLDER, RUNTIME_FILE } from '../src/lib/core/code/grammars.ts';
+import { parseGrammarRecord } from '../src/lib/core/code/grammar-record.ts';
 import { ensureBuild } from '../tests/support/build.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import { codeHash } from './code-hash.ts';
@@ -68,7 +70,7 @@ describe('the released package', () => {
 		expect(checked.value.downloaded).toBeGreaterThanOrEqual(bytes.length);
 	});
 
-	it('packs the same build into the same bytes every time, owned by nobody and dated by no clock', async () => {
+	it("packs the same build into the same bytes every time, owned by nobody and dated by no clock, the code worker's WebAssembly with it", async () => {
 		ensureBuild();
 		const tarballs = [];
 		for (const out of [await tempDirectory(), await tempDirectory()]) {
@@ -94,15 +96,38 @@ describe('the released package', () => {
 					.trim() || '0',
 				8
 			);
+		const text = (at: number, length: number): string =>
+			tar
+				.subarray(at, at + length)
+				.toString('latin1')
+				.replace(/\0.*$/s, '');
 		const times = new Set<number>();
-		let entries = 0;
-		for (let at = 0; at + 512 <= tar.length && tar[at] !== 0; entries += 1) {
+		const sizes = new Map<string, number>();
+		for (let at = 0; at + 512 <= tar.length && tar[at] !== 0;) {
 			expect([field(at + 108, 8), field(at + 116, 8)]).toEqual([0, 0]);
 			times.add(field(at + 136, 12));
+			const prefix = text(at + 345, 155);
+			const name = text(at, 100);
+			sizes.set(prefix === '' ? name : `${prefix}/${name}`, field(at + 124, 12));
 			at += 512 + Math.ceil(field(at + 124, 12) / 512) * 512;
 		}
-		expect(entries).toBeGreaterThan(100);
+		expect(sizes.size).toBeGreaterThan(100);
 		expect(times.size).toBe(1);
+
+		// The code worker, with the tree-sitter runtime's and every grammar's WebAssembly beside it, and no other.
+		const cli = 'package/build/cli';
+		expect(sizes.has(`${cli}/code-worker.js`)).toBe(true);
+		const files = [
+			RUNTIME_FILE,
+			...GRAMMARS.map((grammar) => `${GRAMMARS_FOLDER}/${grammar.file}`)
+		];
+		for (const file of files) {
+			const built = await readFile(join(ROOT, 'build', 'cli', file));
+			expect(sizes.get(`${cli}/${file}`), file).toBe(built.length);
+		}
+		expect([...sizes.keys()].filter((name) => name.endsWith('.wasm')).sort()).toEqual(
+			files.map((file) => `${cli}/${file}`).sort()
+		);
 	});
 
 	it('is built with a version made of its code, not the time it was built, and fonts as WOFF2 alone', async () => {
@@ -290,6 +315,48 @@ describe('the released package', () => {
 		expect(
 			[...(await named('client'))].filter((name) => !server.has(name) && !bundlers.has(name))
 		).toEqual([]);
+	});
+
+	it('names every tree-sitter grammar the build holds, with the package it came from or, for Kotlin, its record and licence', async () => {
+		ensureBuild();
+		const made = await thirdPartyNotices(ROOT);
+		if (!made.ok) throw new Error(describePackageError(made.error));
+		const notices = made.value;
+		const listed = new Map(
+			[...notices.matchAll(/^ {2}(\S+) (\S+) \((.+)\)$/gm)].map((match) => [
+				match[1] ?? '',
+				match[2] ?? ''
+			])
+		);
+		expect(listed.get('web-tree-sitter')).toMatch(/^\d+\.\d+\.\d+$/);
+		const named = new Map(
+			[...notices.matchAll(/^ {2}([a-z]+): (tree-sitter-[a-z]+\.wasm), (.+)$/gm)].map((match) => [
+				match[1] ?? '',
+				{ file: match[2] ?? '', from: match[3] ?? '' }
+			])
+		);
+		expect([...named.keys()].sort()).toEqual(GRAMMARS.map((grammar) => grammar.name).sort());
+		for (const grammar of GRAMMARS) {
+			const said = named.get(grammar.name);
+			expect(said?.file, grammar.name).toBe(grammar.file);
+			if (grammar.source.kind !== 'package') continue;
+			const version = listed.get(grammar.source.name);
+			expect(version, grammar.source.name).toMatch(/^\d+\.\d+\.\d+$/);
+			expect(said?.from, grammar.name).toBe(
+				`from the npm package ${grammar.source.name} ${version ?? ''}, above`
+			);
+		}
+		const folder = join(ROOT, 'src', 'lib', 'server', 'code', 'grammars', 'kotlin');
+		const record = parseGrammarRecord(await readFile(join(folder, 'grammar.json'), 'utf8'));
+		if (!record.ok) throw new Error(record.error);
+		const { repository, commit } = record.value;
+		expect(named.get('kotlin')?.from).toBe(
+			`built from ${repository} at commit ${commit} with the tree-sitter CLI ${record.value.cli.version}, under the licence ${record.value.licence}`
+		);
+		const licence = (await readFile(join(folder, 'LICENSE'), 'utf8')).trimEnd();
+		expect(notices).toContain(
+			`----- LICENSE of the kotlin grammar, from ${repository} at commit ${commit} -----\n\n${licence}\n`
+		);
 	});
 
 	it('refuses a bundled package that carries no licence, and a build that does not say what it bundled', async () => {
