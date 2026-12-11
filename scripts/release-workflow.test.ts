@@ -183,12 +183,7 @@ describe('the release workflow', () => {
 			let text = code(await workflow(name));
 			if (name === 'grammars.yml') {
 				// Its own branch, and the permission to push it, are its one write (below).
-				text = text
-					.replace(
-						/^ {12}push --force-with-lease=.* origin HEAD:refs\/heads\/grammar-updates$/m,
-						''
-					)
-					.replace(/^ {6}contents: write$/m, '');
+				text = text.replace(/^ {6}contents: write$/m, '');
 			}
 			expect(text, name).not.toMatch(
 				/gh release|releases|git tag|git push|contents: write|write-all/
@@ -335,18 +330,24 @@ describe('the weekly grammar workflow', () => {
 		const at = (pattern: RegExp): number => proposing.findIndex((step) => pattern.test(step));
 		const download = at(/uses: actions\/download-artifact@/);
 		const apply = at(/git apply --index/);
+		const check = at(/name: Check that only the pins moved/);
 		const commit = at(/commit --quiet/);
 		const guard = at(/id: guard\n/);
 		const push = at(/name: Push grammar-updates/);
 		const opens = at(/gh pr create/);
-		expect([download, apply, commit, guard, push, opens].every((index) => index > -1)).toBe(true);
-		expect([download, apply, commit, guard, push, opens]).toEqual(
-			[download, apply, commit, guard, push, opens].toSorted((a, b) => a - b)
-		);
+		const order = [download, apply, check, commit, guard, push, opens];
+		expect(order.every((index) => index > -1)).toBe(true);
+		expect(order).toEqual(order.toSorted((a, b) => a - b));
 		const applying = proposing[apply] ?? '';
-		expect(applying).toContain(
-			'package.json | pnpm-lock.yaml | src/lib/server/code/grammars/kotlin/*) ;;'
-		);
+		for (const allowed of [
+			'package.json | pnpm-lock.yaml) ;;',
+			'src/lib/server/code/grammars/kotlin/grammar.json) ;;',
+			'src/lib/server/code/grammars/kotlin/LICENSE) ;;',
+			'src/lib/server/code/grammars/kotlin/tree-sitter-kotlin.wasm) ;;'
+		]) {
+			expect(applying).toContain(`              ${allowed}\n`);
+		}
+		expect(applying.match(/^ {14}\S.*\) ;;$/gm)).toHaveLength(4);
 		expect(applying).toMatch(/\*\)\n {16}echo "::error::.*\n {16}exit 1/);
 		expect(applying).toMatch(/if \[ "\$mode" != 100644 \]/);
 		expect(proposing[commit]).toContain(
@@ -354,18 +355,52 @@ describe('the weekly grammar workflow', () => {
 		);
 		const guarding = proposing[guard] ?? '';
 		expect(guarding).toContain(
-			'$2 != "plog-agents@lab273.com" || $3 != "plog-agents@lab273.com" || $4 != "Move the grammars to the newest"'
+			'git ls-remote origin refs/heads/grammar-updates refs/grammar-updates/pushed'
 		);
+		expect(guarding).toContain('if [ -z "$branch" ] || [ "$branch" = "$pushed" ]; then');
+		expect(guarding).not.toMatch(/github\.token|plog-agents/);
 		expect(guarding).toMatch(/>> "\$GITHUB_STEP_SUMMARY"/);
 		expect(guarding).toMatch(/^ {10}echo "::warning /m);
 		for (const step of proposing.slice(guard + 1)) {
 			expect(step).toMatch(/^ {8}if: steps\.guard\.outputs\.push == 'true'$/m);
 		}
-		const pushes = text.match(/^\s*(git( -c \S+)* )?push\b.*$/gm) ?? [];
-		expect(pushes.map((line) => line.trim())).toEqual([
-			'push --force-with-lease="refs/heads/grammar-updates:$SEEN" origin HEAD:refs/heads/grammar-updates'
+		// One push, of the branch and the record of it together, each with a lease on what the guard saw.
+		const pushing = proposing[push] ?? '';
+		expect(text.match(/^\s*(git( -c \S+)* )?push\b.*$/gm)?.map((line) => line.trim())).toEqual([
+			'push --atomic \\'
 		]);
+		expect(pushing).toContain('--force-with-lease="refs/heads/grammar-updates:$BRANCH"');
+		expect(pushing).toContain('--force-with-lease="refs/grammar-updates/pushed:$PUSHED"');
+		expect(pushing).toMatch(
+			/^ {12}origin HEAD:refs\/heads\/grammar-updates HEAD:refs\/grammar-updates\/pushed$/m
+		);
 		expect(text).not.toMatch(/continue-on-error|always\(\)/);
+	});
+
+	it("refuses a patch that changes more of package.json or Kotlin's record than the pins", async () => {
+		const { proposing } = await grammarJobs();
+		const checking =
+			proposing.find((step) => step.includes('name: Check that only the pins moved')) ?? '';
+		// Everything but the grammars' entries is the same as at the commit.
+		expect(checking).toContain('git show HEAD:package.json');
+		expect(checking).toContain(
+			'def others: reduce $names[] as $n (.; del(.dependencies[$n], .devDependencies[$n]));'
+		);
+		expect(checking).toContain(
+			'names=\'["tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]\''
+		);
+		// A version that moved is three whole numbers, and stays out of dependencies.
+		expect(checking).toContain('$old[0].dependencies[$n] == $new[0].dependencies[$n]');
+		expect(checking).toContain('test("^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$")');
+		// Of Kotlin's record, only the commit, the CLI's version and sha256, and the file's sha256 move.
+		expect(checking).toContain('def others: del(.commit, .cli.version, .cli.sha256, .sha256);');
+		expect(checking).toContain('($new[0].commit | type == "string" and test("^[0-9a-f]{40}$"))');
+		expect(checking.match(/test\("\^\[0-9a-f\]\{64\}\$"\)/g)).toHaveLength(2);
+		// Every check refuses with jq's exit status, says why in the summary, and fails the run.
+		expect(checking.match(/jq -e -n /g)).toHaveLength(3);
+		expect(checking.match(/^ {12}refuse "/gm)).toHaveLength(3);
+		expect(checking).toMatch(/>> "\$GITHUB_STEP_SUMMARY"/);
+		expect(checking).toMatch(/echo "::error::\$1 Nothing was pushed\."\n {12}exit 1/);
 	});
 
 	it('opens or updates the pull request, and when GitHub refuses, says so, why and where to open it', async () => {
@@ -373,7 +408,9 @@ describe('the weekly grammar workflow', () => {
 		const opening = proposing.find((step) => step.includes('gh pr create')) ?? '';
 		expect(opening).toMatch(/gh pr create --base main --head grammar-updates/);
 		expect(opening).toMatch(/gh pr edit "\$open"/);
-		expect(opening).toContain('Review it as any package before it is merged');
+		expect(opening).toContain('Review it as any package before it reaches main');
+		expect(opening).not.toMatch(/before it is merged/);
+		expect(opening).toContain('First read the diff of package.json,');
 		expect(opening).toContain("Do not merge it with GitHub's button");
 		// Only that refusal is passed over; any other failure fails the run.
 		expect(opening).toContain(

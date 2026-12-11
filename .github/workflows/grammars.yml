@@ -6,12 +6,13 @@
 # there when nothing moved. Otherwise it runs `pnpm verify` and hands on what
 # changed as a patch, with what moved, in an artifact.
 #
-# The second job runs no code of the project and nothing it installs: only git
-# and gh. It refuses a patch that touches any file but package.json,
-# pnpm-lock.yaml and Kotlin's grammar, applies it to the commit the first job
+# The second job runs no code of the project and nothing it installs: only git,
+# jq and gh. It refuses a patch that touches any file but package.json,
+# pnpm-lock.yaml and Kotlin's grammar, or that changes more of package.json or
+# Kotlin's record than the pins, applies it to the commit the first job
 # verified, commits it as the agent identity and force-pushes the branch
-# grammar-updates, unless that branch holds a commit this workflow did not
-# make, which it then leaves alone and says so. Then it opens a pull request
+# grammar-updates, unless the branch is not what this workflow last pushed,
+# which it then leaves alone and says so. Then it opens a pull request
 # against main, or updates the open one. The token reaches git only in the step
 # that pushes, and gh only in the step that opens the pull request.
 #
@@ -129,18 +130,15 @@ jobs:
     if: needs.update.outputs.moved == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Runs only git and gh, never the project's code or anything it installs.
+    # Runs only git, jq and gh, never the project's code or anything it installs.
     permissions:
       contents: write
       pull-requests: write
     steps:
-      # The commit the first job verified, with the history of every branch
-      # but no file contents beyond its own, to see what grammar-updates holds.
+      # The commit the first job verified.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.update.outputs.base }}
-          fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -161,7 +159,10 @@ jobs:
           while IFS=$'\t' read -r meta path; do
             mode=$(echo "$meta" | cut -d ' ' -f 2)
             case "$path" in
-              package.json | pnpm-lock.yaml | src/lib/server/code/grammars/kotlin/*) ;;
+              package.json | pnpm-lock.yaml) ;;
+              src/lib/server/code/grammars/kotlin/grammar.json) ;;
+              src/lib/server/code/grammars/kotlin/LICENSE) ;;
+              src/lib/server/code/grammars/kotlin/tree-sitter-kotlin.wasm) ;;
               *)
                 echo "::error::The patch changes $path, which is not a grammar's pin; nothing was pushed."
                 exit 1
@@ -173,6 +174,45 @@ jobs:
             fi
           done < "$RUNNER_TEMP/changed.txt"
 
+      # Within those files, only the pins may move: jq, which runs nothing of
+      # the project's, compares them with the commit's. The lockfile cannot be
+      # checked so; the pull request asks the reviewer to read it.
+      - name: Check that only the pins moved
+        run: |
+          refuse() {
+            {
+              echo "## Grammars moved, but the update was refused"
+              echo
+              echo "$1 Nothing was pushed."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$1 Nothing was pushed."
+            exit 1
+          }
+          names='["tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]'
+          git show HEAD:package.json > "$RUNNER_TEMP/package.before.json"
+          jq -e -n --argjson names "$names" \
+            --slurpfile old "$RUNNER_TEMP/package.before.json" --slurpfile new package.json '
+              def others: reduce $names[] as $n (.; del(.dependencies[$n], .devDependencies[$n]));
+              ($old[0] | others) == ($new[0] | others)' > /dev/null ||
+            refuse "The patch changes package.json beyond the grammars' versions."
+          jq -e -n --argjson names "$names" \
+            --slurpfile old "$RUNNER_TEMP/package.before.json" --slurpfile new package.json '
+              all($names[]; . as $n
+                | $old[0].dependencies[$n] == $new[0].dependencies[$n]
+                and ($old[0].devDependencies[$n] == $new[0].devDependencies[$n]
+                  or ($new[0].devDependencies[$n] | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))))' > /dev/null ||
+            refuse "The patch moves a grammar's package to a version that is not three whole numbers, or into dependencies."
+          record=src/lib/server/code/grammars/kotlin/grammar.json
+          git show "HEAD:$record" > "$RUNNER_TEMP/grammar.before.json"
+          jq -e -n --slurpfile old "$RUNNER_TEMP/grammar.before.json" --slurpfile new "$record" '
+            def others: del(.commit, .cli.version, .cli.sha256, .sha256);
+            ($old[0] | others) == ($new[0] | others)
+            and ($new[0].commit | type == "string" and test("^[0-9a-f]{40}$"))
+            and ($new[0].cli.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
+            and ($new[0].cli.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
+            and ($new[0].sha256 | type == "string" and test("^[0-9a-f]{64}$"))' > /dev/null ||
+            refuse "The patch changes Kotlin's grammar.json beyond its commit, its CLI's version and sha256, and its sha256."
+
       - name: Commit as the agent
         run: |
           {
@@ -183,23 +223,22 @@ jobs:
           git -c user.name="Agent Plog" -c user.email="plog-agents@lab273.com" \
             commit --quiet --no-verify --file "$RUNNER_TEMP/message.txt"
 
-      # A person may have pushed to grammar-updates; their work is never forced over.
-      - name: See whether grammar-updates holds only this workflow's commits
+      # The workflow forces grammar-updates only over what it pushed itself,
+      # which it records in refs/grammar-updates/pushed, a ref nothing else
+      # writes, in the same push. Everyone commits as the agent, so a commit's
+      # author cannot tell a person's push from the workflow's; that ref can.
+      # The repository is public, so asking what the two refs are needs no token.
+      - name: See whether grammar-updates is what this workflow last pushed
         id: guard
         env:
           BRANCH: ${{ github.server_url }}/${{ github.repository }}/tree/grammar-updates
         run: |
-          if ! git rev-parse --verify --quiet refs/remotes/origin/grammar-updates > /dev/null; then
-            echo "seen=" >> "$GITHUB_OUTPUT"
-            echo "push=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "seen=$(git rev-parse refs/remotes/origin/grammar-updates)" >> "$GITHUB_OUTPUT"
-          git log --format='%h%x09%ae%x09%ce%x09%s' \
-            refs/remotes/origin/main..refs/remotes/origin/grammar-updates > "$RUNNER_TEMP/theirs.txt"
-          awk -F '\t' '$2 != "plog-agents@lab273.com" || $3 != "plog-agents@lab273.com" || $4 != "Move the grammars to the newest" { print $1 }' \
-            "$RUNNER_TEMP/theirs.txt" > "$RUNNER_TEMP/foreign.txt"
-          if [ ! -s "$RUNNER_TEMP/foreign.txt" ]; then
+          git ls-remote origin refs/heads/grammar-updates refs/grammar-updates/pushed > "$RUNNER_TEMP/refs.txt"
+          branch=$(awk '$2 == "refs/heads/grammar-updates" { print $1 }' "$RUNNER_TEMP/refs.txt")
+          pushed=$(awk '$2 == "refs/grammar-updates/pushed" { print $1 }' "$RUNNER_TEMP/refs.txt")
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "pushed=$pushed" >> "$GITHUB_OUTPUT"
+          if [ -z "$branch" ] || [ "$branch" = "$pushed" ]; then
             echo "push=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -209,27 +248,32 @@ jobs:
             echo
             cat "$RUNNER_TEMP/update/moved.md"
             echo
-            echo "\`pnpm verify\` passed on the update, but the branch grammar-updates holds"
-            echo "commits this workflow did not make, which pushing would have forced over:"
+            echo "\`pnpm verify\` passed on the update, but the branch grammar-updates is not"
+            echo "what this workflow last pushed: someone else pushed to it, which pushing again"
+            echo "would have forced over."
             echo
-            sed 's/^/- /' "$RUNNER_TEMP/foreign.txt"
-            echo
-            echo "Take what is wanted from $BRANCH, then delete the branch; next week's run"
+            echo "Take what is wanted from $BRANCH, then delete the branch; the next run"
             echo "proposes the update again."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning title=grammar-updates left alone::It holds commits this workflow did not make, so the update was not pushed. See the run's summary."
+          echo "::warning title=grammar-updates left alone::It is not what this workflow last pushed, so the update was not pushed. See the run's summary."
 
-      # The token reaches git here alone, as a header for this one command.
+      # The token reaches git here alone, as a header for this one command. The
+      # branch and the record of it move together or not at all, each only if
+      # it is still what the step before saw.
       - name: Push grammar-updates
         if: steps.guard.outputs.push == 'true'
         env:
           TOKEN: ${{ github.token }}
           SERVER: ${{ github.server_url }}
-          SEEN: ${{ steps.guard.outputs.seen }}
+          BRANCH: ${{ steps.guard.outputs.branch }}
+          PUSHED: ${{ steps.guard.outputs.pushed }}
         run: |
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w 0)
           git -c "http.$SERVER/.extraheader=AUTHORIZATION: basic $auth" \
-            push --force-with-lease="refs/heads/grammar-updates:$SEEN" origin HEAD:refs/heads/grammar-updates
+            push --atomic \
+            --force-with-lease="refs/heads/grammar-updates:$BRANCH" \
+            --force-with-lease="refs/grammar-updates/pushed:$PUSHED" \
+            origin HEAD:refs/heads/grammar-updates HEAD:refs/grammar-updates/pushed
 
       - name: Open or update the pull request
         if: steps.guard.outputs.push == 'true'
@@ -242,9 +286,12 @@ jobs:
             echo
             cat "$RUNNER_TEMP/update/moved.md"
             echo
-            echo "\`pnpm verify\` passed on it. Review it as any package before it is merged"
-            echo "(docs/DEVELOPING.md, \"How we work\"), and check that the rebuilt Kotlin"
-            echo "grammar matches its record: \`pnpm grammars:build\` builds it again and compares."
+            echo "\`pnpm verify\` passed on it. Review it as any package before it reaches main"
+            echo "(docs/DEVELOPING.md, \"How we work\"). First read the diff of package.json,"
+            echo "pnpm-lock.yaml and grammar.json, before running anything from the branch: the"
+            echo "workflow checks that only the pins moved in package.json and grammar.json, but"
+            echo "cannot check the lockfile. Then check that the rebuilt Kotlin grammar matches"
+            echo "its record: \`pnpm grammars:build\` builds it again and compares."
             echo
             echo "Do not merge it with GitHub's button: rebase grammar-updates onto main with the"
             echo "agent identity set, run \`pnpm verify\` and \`pnpm push:check\`, push main, then"
