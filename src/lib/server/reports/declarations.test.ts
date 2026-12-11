@@ -124,7 +124,8 @@ describe('declarations changed', () => {
 		expect(said(value(await again.readDeclarations(id, FIRST, 'sections')))).toEqual(said(parts));
 		const kept = await keptFiles(data);
 		expect(kept).toHaveLength(5);
-		// Every blob kept is one the store holds; a blob it has not is not, and is dropped after a collection.
+		// Every blob kept is one the store holds, and a blob it has not is not: what a
+		// collection asks before it drops a kept file (kept-code.test.ts drops one).
 		const blobs = kept.map((name) => value(parseBlobId(basename(name, '.json'))));
 		const unknown = value(parseBlobId('0123456789abcdef0123456789abcdef01234567'));
 		expect(value(await blobsHeld(data, [...blobs, unknown]))).toEqual(new Set(blobs));

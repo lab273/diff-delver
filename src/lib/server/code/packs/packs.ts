@@ -20,8 +20,8 @@ export interface Pack {
 	/**
 	 * The rules' own version, written by hand: raise it whenever a rule
 	 * changes what a file yields, so what was kept on disk from the earlier
-	 * rules is found again. A change to the query needs nothing: its text is
-	 * part of what is kept's key (`packKey`).
+	 * rules is not taken for theirs. A change to the query, the grammar or the
+	 * runtime needs nothing: each is part of what is kept's key (`packKey`).
 	 */
 	readonly rules: number;
 	/** The kind a node captured as `@definition.<captured>` is, or undefined to leave it out. */

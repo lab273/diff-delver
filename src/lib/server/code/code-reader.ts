@@ -62,7 +62,9 @@ export const CODE_WORKER: URL = new URL(workerFile, import.meta.url);
  * Why a file was not read. `unavailable` has nothing to do with the file: the
  * worker ended while it had it (`ended`), was stopped (`closed`), had too much
  * waiting (`busy`) or could not be started (`off`). `failed` is the file's
- * own: reading it went wrong.
+ * own: reading it went wrong, or took longer than the time limit, when the
+ * worker was ended over it (`tooLong`) and the other files it had are
+ * `ended`.
  */
 export type CodeFailure =
 	| {
@@ -70,7 +72,7 @@ export type CodeFailure =
 			readonly why: 'ended' | 'closed' | 'busy' | 'off';
 			readonly detail?: string;
 	  }
-	| { readonly kind: 'failed'; readonly why: string };
+	| { readonly kind: 'failed'; readonly why: string; readonly tooLong?: true };
 
 /** What a side of a file's lines hold, read with the grammar of `language`; undefined when it has none. */
 export type ReadCode = (
@@ -195,6 +197,11 @@ export class CodeReader {
 			if (this.#worker !== worker) return;
 			const seconds = String(this.#timeLimitMs / 1000);
 			this.#log(`The code worker took longer than ${seconds} seconds over a file; ending it.`);
+			// This file is why: it is answered as its own failure, the others as ended.
+			this.#working.delete(working.job.request.id);
+			working.job.answer(
+				err({ kind: 'failed', why: `it took longer than ${seconds} seconds`, tooLong: true })
+			);
 			void worker.terminate();
 			this.#ended(`it took longer than ${seconds} seconds`);
 		}, this.#timeLimitMs);

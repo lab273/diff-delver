@@ -2,18 +2,23 @@
  * What reading code found, kept on disk by blob (`kept-code.ts`): read once
  * and then taken from the data folder, by another service on the same folder
  * too; one kept file damaged is read again; a language with no pack keeps
- * nothing; its size is counted; and tidying drops the blobs no store holds,
- * the folders of packs that are no longer current and half-written files.
+ * nothing; its size is counted; a blob asked for twice at once is read once;
+ * one the worker could not read is kept as such and not read again; the key
+ * changes with the grammar's WebAssembly; and tidying drops the blobs no
+ * store holds, the folders of packs that are no longer current and
+ * half-written files.
  */
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { ok } from '#lib/core/result.ts';
+import { err, ok } from '#lib/core/result.ts';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { CodeReader, type ReadCode } from './code-reader.ts';
+import { GRAMMARS } from '#lib/core/code/grammars.ts';
+import { sourceGrammarFiles, type GrammarFiles } from './grammar-files.ts';
 import { CODE_FOLDER, KeptCode, packKey } from './kept-code.ts';
 import { KOTLIN_PACK } from './packs/kotlin.ts';
 
@@ -50,17 +55,20 @@ function counting(): { read: ReadCode; count: () => number } {
 
 const lines = () => Promise.resolve(ok(LINES));
 
+const FILES = sourceGrammarFiles();
+const key = () => packKey(KOTLIN_PACK, FILES);
+
 describe('what reading code found, kept by blob', () => {
 	it('reads a blob once, and later, in another service on the same folder, takes what it kept', async () => {
 		const data = await tempDirectory();
 		const first = counting();
-		const kept = new KeptCode(data, first.read, () => undefined);
+		const kept = new KeptCode(data, first.read, () => undefined, FILES);
 		const tags = value(await kept.tagsOf(blob('a'), 'kotlin', lines));
 		expect(tags?.definitions.map((d) => d.name)).toEqual(['Cart', 'total']);
 		expect(value(await kept.tagsOf(blob('a'), 'kotlin', lines))).toEqual(tags);
 		expect(first.count()).toBe(1);
 		const second = counting();
-		const again = new KeptCode(data, second.read, () => undefined);
+		const again = new KeptCode(data, second.read, () => undefined, FILES);
 		expect(value(await again.tagsOf(blob('a'), 'kotlin', lines))).toEqual(tags);
 		expect(second.count()).toBe(0);
 		expect(await again.size()).toBeGreaterThan(0);
@@ -69,23 +77,23 @@ describe('what reading code found, kept by blob', () => {
 	it('reads again a kept file that cannot be read, and keeps nothing for a language with no pack', async () => {
 		const data = await tempDirectory();
 		const reader = counting();
-		const kept = new KeptCode(data, reader.read, () => undefined);
-		const folder = join(data, CODE_FOLDER, packKey(KOTLIN_PACK), 'bb');
+		const kept = new KeptCode(data, reader.read, () => undefined, FILES);
+		const folder = join(data, CODE_FOLDER, await key(), 'bb');
 		await mkdir(folder, { recursive: true });
 		await writeFile(join(folder, `${blob('b')}.json`), '{"definitions": [');
 		expect(value(await kept.tagsOf(blob('b'), 'kotlin', lines))?.definitions).toHaveLength(2);
 		expect(reader.count()).toBe(1);
 		expect(value(await kept.tagsOf(blob('c'), 'rust', lines))).toBeUndefined();
 		expect(reader.count()).toBe(1);
-		expect(await readdir(join(data, CODE_FOLDER))).toEqual([packKey(KOTLIN_PACK)]);
+		expect(await readdir(join(data, CODE_FOLDER))).toEqual([await key()]);
 	});
 
 	it('drops the blobs no store holds, the folders of other packs and half-written files', async () => {
 		const data = await tempDirectory();
-		const kept = new KeptCode(data, counting().read, () => undefined);
+		const kept = new KeptCode(data, counting().read, () => undefined, FILES);
 		value(await kept.tagsOf(blob('a'), 'kotlin', lines));
 		value(await kept.tagsOf(blob('d'), 'kotlin', lines));
-		const pack = join(data, CODE_FOLDER, packKey(KOTLIN_PACK));
+		const pack = join(data, CODE_FOLDER, await key());
 		await writeFile(join(pack, 'aa', `${blob('a')}.json.1-1.partial`), '{');
 		await mkdir(join(data, CODE_FOLDER, 'kotlin-000000000000'), { recursive: true });
 		const asked: BlobId[][] = [];
@@ -95,8 +103,60 @@ describe('what reading code found, kept by blob', () => {
 		});
 		expect(value(dropped)).toBe(1);
 		expect(asked.map((blobs) => blobs.toSorted())).toEqual([[blob('a'), blob('d')]]);
-		expect(await readdir(join(data, CODE_FOLDER))).toEqual([packKey(KOTLIN_PACK)]);
+		expect(await readdir(join(data, CODE_FOLDER))).toEqual([await key()]);
 		expect(await readdir(join(pack, 'aa'))).toEqual([`${blob('a')}.json`]);
 		expect(await readdir(join(pack, 'dd'))).toEqual([]);
+	});
+
+	it('reads a blob asked for twice at once only once', async () => {
+		const data = await tempDirectory();
+		const reader = counting();
+		const kept = new KeptCode(data, reader.read, () => undefined, FILES);
+		const [one, two] = await Promise.all([
+			kept.tagsOf(blob('e'), 'kotlin', lines),
+			kept.tagsOf(blob('e'), 'kotlin', lines)
+		]);
+		expect(value(one)).toEqual(value(two));
+		expect(reader.count()).toBe(1);
+	});
+
+	it('keeps that the worker could not read a blob, but not that the worker was not there', async () => {
+		const data = await tempDirectory();
+		let count = 0;
+		const failing: ReadCode = () => {
+			count += 1;
+			return Promise.resolve(
+				count === 1
+					? err({ kind: 'unavailable', why: 'ended' })
+					: err({ kind: 'failed', why: 'it took longer than 30 seconds', tooLong: true })
+			);
+		};
+		const kept = new KeptCode(data, failing, () => undefined, FILES);
+		const unavailable = await kept.tagsOf(blob('f'), 'kotlin', lines);
+		expect(unavailable).toEqual(err({ kind: 'unavailable', why: 'ended' }));
+		const failed = await kept.tagsOf(blob('f'), 'kotlin', lines);
+		expect(failed.ok).toBe(false);
+		// Asked again, here or in another service on the same folder, it is not read again.
+		const again = new KeptCode(data, failing, () => undefined, FILES);
+		expect(await again.tagsOf(blob('f'), 'kotlin', lines)).toEqual(
+			err({ kind: 'failed', why: 'it took longer than 30 seconds' })
+		);
+		expect(count).toBe(2);
+	});
+
+	it('keys what it keeps by the grammar and the runtime it was read with', async () => {
+		const folder = await tempDirectory();
+		const kotlin = GRAMMARS.find((g) => g.name === 'kotlin');
+		if (kotlin === undefined) throw new Error('kotlin');
+		await copyFile(FILES.grammar(kotlin), join(folder, 'kotlin.wasm'));
+		const copied: GrammarFiles = {
+			runtime: FILES.runtime,
+			grammar: () => join(folder, 'kotlin.wasm')
+		};
+		expect(await packKey(KOTLIN_PACK, copied)).toBe(await key());
+		await writeFile(join(folder, 'kotlin.wasm'), 'another build');
+		expect(await packKey(KOTLIN_PACK, copied)).not.toBe(await key());
+		const otherRuntime: GrammarFiles = { ...FILES, runtime: join(folder, 'kotlin.wasm') };
+		expect(await packKey(KOTLIN_PACK, otherRuntime)).not.toBe(await key());
 	});
 });

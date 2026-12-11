@@ -247,14 +247,14 @@ describe('reading code in the code worker', () => {
 		expect(code.running).toBe(false);
 	});
 
-	it('ends a worker that takes longer than the time limit over a file, and says why', async () => {
+	it('ends a worker that takes longer than the time limit over a file, and says the file is why', async () => {
 		const said: string[] = [];
 		const code = reader({ file: standIn('silent-code-worker.ts'), timeLimitMs: 50 }, (line) =>
 			said.push(line)
 		);
 		expect(await code.read(SAMPLES.get('java') ?? [], 'java')).toEqual({
 			ok: false,
-			error: { kind: 'unavailable', why: 'ended', detail: 'it took longer than 0.05 seconds' }
+			error: { kind: 'failed', why: 'it took longer than 0.05 seconds', tooLong: true }
 		});
 		expect(said).toContain('The code worker took longer than 0.05 seconds over a file; ending it.');
 	});
