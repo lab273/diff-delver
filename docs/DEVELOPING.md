@@ -178,7 +178,7 @@ github:` does when it fetches diff delver.
 | `scripts/ci-commits.sh`, `ci-install-jj.sh` | `ci-commits.sh` lists the commits a push must verify, for CI, and splits them into jobs; `ci-install-jj.sh` installs one release of jj, checked by its SHA-256, before every CI job that runs `pnpm verify`. |
 | `.github/workflows/verify.yml` | CI: `pnpm verify` on every commit of every push to `main`, including every rewritten commit of a force push. |
 | `.github/workflows/pages.yml` | The website on GitHub Pages: on a push to `main` that changes `site/`, the journey screenshots or itself, and by hand, it copies `site/` and each screenshot `site/index.html` names, failing on one that is missing, and deploys them. It never builds or releases. Pages is turned on once in the repository's settings (Pages, Source: GitHub Actions). |
-| `.github/workflows/grammars.yml` | Newer grammars, proposed each week and when started by hand: `pnpm grammars:update`, stopping quietly when nothing moved; otherwise `pnpm verify`, a commit as the agent identity on the branch `grammar-updates`, force-pushed, and a pull request against `main`, opened or updated with the workflow's token, saying what moved and that it is reviewed before it is merged. Opening the pull request needs "Allow GitHub Actions to create and approve pull requests", in the organisation's settings as well as the repository's; when GitHub refuses it, the branch is still pushed, and the run's summary says what moved, GitHub's reason and the address to open the pull request by hand, with a warning on the run. It asks only to push and to open pull requests, and its actions are pinned to commits. |
+| `.github/workflows/grammars.yml` | Newer grammars, proposed each week and when started by hand, in two jobs, so no code fetched from the network runs where a token can write. The first may only read: `pnpm grammars:update`, stopping quietly when nothing moved; otherwise `pnpm verify`, and what changed handed on as a patch in an artifact. The second, alone allowed to push and to open pull requests, runs only git and gh: it refuses a patch that changes any file but `package.json`, `pnpm-lock.yaml` and the files of `src/lib/server/code/grammars/kotlin/`, or makes one other than a plain file; applies it to the commit the first job verified; commits it as the agent identity; and force-pushes the branch `grammar-updates`, with the token given to git for that one command, unless the branch holds a commit the workflow did not make, which it then leaves alone, saying so in the run's summary and with a warning. Then it opens or updates a pull request against `main`, saying what moved and that it is reviewed before it reaches `main`. Opening the pull request needs "Allow GitHub Actions to create and approve pull requests", in the organisation's settings as well as the repository's; when GitHub refuses it, the branch is still pushed, and the run's summary says what moved, GitHub's reason and the address to open the pull request by hand, with a warning on the run. No checkout keeps the token, and its actions are pinned to commits. |
 | `.github/workflows/release.yml` | The release, started only by hand: checks, `pnpm verify`, packing and trying the package, then the GitHub release. See [Releasing](#releasing). |
 | `.beads/` | The beads issue tracker's settings. The issue database itself is not in git; it syncs through `pnpm bd push` and `pnpm bd dolt pull`. After cloning, `pnpm bd bootstrap` fetches it. `private-terms.txt`, if you make one, is ignored by git. |
 
@@ -280,9 +280,12 @@ the terminal or agent that started it. Tests never start one: they set
 - **Straight to `main`.** No feature branches and no pull requests. Work lands as
   a series of small commits on `main`. The one exception is the weekly grammar
   workflow's pull request (`grammars.yml`), from the branch `grammar-updates`: it
-  is reviewed like any package before it is merged, and the person reviewing it
-  checks that the rebuilt Kotlin grammar matches its record, by running `pnpm
-  grammars:build`, which builds it again and compares.
+  is reviewed like any package before it reaches `main`, and the person reviewing
+  it checks that the rebuilt Kotlin grammar matches its record, by running `pnpm
+  grammars:build`, which builds it again and compares. It reaches `main` as any
+  package does, never by GitHub's merge button: fetch `grammar-updates`, rebase it
+  onto `main` with the agent identity set, run `pnpm verify` and `pnpm
+  push:check`, push `main`, then close the pull request.
 - **Reviewed before it is pushed.** Work is done in packages: a handful of commits
   with one purpose. When a package is finished and passes `pnpm verify`, a separate
   review agent that did not write it reviews its commits against this guidance and

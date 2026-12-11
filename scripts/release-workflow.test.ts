@@ -4,8 +4,10 @@
  * passed, lets only its last job write, checks everything again just before it
  * creates the release, runs its steps in bash with pipefail, and never touches npm; nothing else in
  * the repository makes a release or a tag; and the package stays private. The
- * weekly grammar workflow, the one other that writes, pushes only its own
- * branch and opens only its pull request, after `pnpm verify`. Also the
+ * weekly grammar workflow, the one other that writes, runs what it fetches only
+ * in a job that may only read, and pushes only its own branch and opens only
+ * its pull request from a job that runs none of the project's code, after
+ * `pnpm verify`. Also the
  * release's first checks (`release-preflight.ts`), run as the workflow runs
  * them.
  */
@@ -182,8 +184,11 @@ describe('the release workflow', () => {
 			if (name === 'grammars.yml') {
 				// Its own branch, and the permission to push it, are its one write (below).
 				text = text
-					.replace(/^ {10}git push --force origin grammar-updates$/m, '')
-					.replace(/^ {2}contents: write$/m, '');
+					.replace(
+						/^ {12}push --force-with-lease=.* origin HEAD:refs\/heads\/grammar-updates$/m,
+						''
+					)
+					.replace(/^ {6}contents: write$/m, '');
 			}
 			expect(text, name).not.toMatch(
 				/gh release|releases|git tag|git push|contents: write|write-all/
@@ -199,7 +204,9 @@ describe('every workflow that runs pnpm verify', () => {
 		for (const name of ['verify.yml', 'release.yml', 'grammars.yml']) {
 			for (const [job, body] of jobs(code(await workflow(name)))) {
 				const all = steps(body);
-				const verify = all.findIndex((step) => /\bpnpm verify\b/.test(step));
+				const verify = all.findIndex((step) =>
+					step.split('\n').some((line) => !/^\s*echo /.test(line) && /\bpnpm verify\b/.test(line))
+				);
 				if (verify === -1) continue;
 				verifying += 1;
 				const jj = all.findIndex((step) => /run: scripts\/ci-install-jj\.sh$/m.test(step));
@@ -212,18 +219,72 @@ describe('every workflow that runs pnpm verify', () => {
 });
 
 describe('the weekly grammar workflow', () => {
-	it('runs each week and when a person starts it, and asks only to push and to open a pull request', async () => {
-		const text = await workflow('grammars.yml');
-		expect(keysOf(block(text, 'on'))).toEqual(['schedule', 'workflow_dispatch']);
-		expect(block(text, 'on').join('\n')).toMatch(/^ {4}- cron: '[0-9 *,/-]+'$/m);
-		const permissions = block(code(text), 'permissions')
-			.map((line) => line.trim())
-			.filter((line) => line !== '');
-		expect(permissions.toSorted()).toEqual(['contents: write', 'pull-requests: write']);
-		for (const [name, body] of jobs(code(text))) {
-			expect(body, `job ${name}`).not.toMatch(/^ {4}permissions:/m);
-		}
-		expect(code(text)).not.toMatch(/write-all|secrets\./);
+	/** The workflow's jobs, as their steps, the update's and the proposal's. */
+	async function grammarJobs(): Promise<{
+		text: string;
+		update: string;
+		propose: string;
+		updating: readonly string[];
+		proposing: readonly string[];
+	}> {
+		const text = code(await workflow('grammars.yml'));
+		const found = jobs(text);
+		const update = found.get('update') ?? '';
+		const propose = found.get('propose') ?? '';
+		expect([...found.keys()]).toEqual(['update', 'propose']);
+		return { text, update, propose, updating: steps(update), proposing: steps(propose) };
+	}
+
+	/** A job's permissions, sorted. */
+	function permissionsOf(body: string): readonly string[] {
+		const lines = body.split('\n');
+		const start = lines.indexOf('    permissions:');
+		if (start === -1) return [];
+		const rest = lines.slice(start + 1);
+		const end = rest.findIndex((line) => !/^ {6}\S/.test(line));
+		return (end === -1 ? rest : rest.slice(0, end)).map((line) => line.trim()).toSorted();
+	}
+
+	it('runs each week and when a person starts it, and gives write permission to the job that proposes alone', async () => {
+		const raw = await workflow('grammars.yml');
+		expect(keysOf(block(raw, 'on'))).toEqual(['schedule', 'workflow_dispatch']);
+		expect(block(raw, 'on').join('\n')).toMatch(/^ {4}- cron: '[0-9 *,/-]+'$/m);
+		const { text, update, propose } = await grammarJobs();
+		expect(text).toMatch(/^permissions: \{\}$/m);
+		expect(permissionsOf(update)).toEqual(['contents: read']);
+		expect(permissionsOf(propose)).toEqual(['contents: write', 'pull-requests: write']);
+		expect(propose).toMatch(/^ {4}needs: update$/m);
+		expect(propose).toMatch(/^ {4}if: needs\.update\.outputs\.moved == 'true'$/m);
+		expect(text).not.toMatch(/write-all|secrets\./);
+	});
+
+	it('keeps every token from code fetched from the network', async () => {
+		const { text, update, propose, proposing } = await grammarJobs();
+		// No checkout leaves a token in git's settings.
+		const checkouts = text.split('uses: actions/checkout@').length - 1;
+		expect(checkouts).toBe(2);
+		expect(text.match(/^ {10}persist-credentials: false$/gm)).toHaveLength(checkouts);
+		// The job that runs what it fetches is given no token.
+		expect(update).not.toMatch(/github\.token|GITHUB_TOKEN|GH_TOKEN/);
+		// The job that holds one runs none of the project's code, nor anything it installs; it
+		// only says those words to people.
+		const commands = propose
+			.split('\n')
+			.filter((line) => !/^\s*echo /.test(line))
+			.join('\n')
+			.replace('pnpm-lock.yaml', '');
+		expect(commands).not.toMatch(
+			/\bpnpm\b|\bnpm\b|\bnpx\b|\bnode\b|setup-node|action-setup|scripts\//
+		);
+		// It has the token only where it pushes, as a header for that command, and where gh opens the pull request.
+		const holding = proposing.filter((step) => step.includes('github.token'));
+		expect(holding.map((step) => /name: (.*)/.exec(step)?.[1])).toEqual([
+			'Push grammar-updates',
+			'Open or update the pull request'
+		]);
+		expect(holding[0]).toMatch(
+			/git -c "http\.\$SERVER\/\.extraheader=AUTHORIZATION: basic \$auth"/
+		);
 	});
 
 	it('pins every action it uses to a commit, with the version it is', async () => {
@@ -236,35 +297,71 @@ describe('the weekly grammar workflow', () => {
 		}
 	});
 
-	it('moves the pins, and stops when none moved; else verifies, commits as the agent, then pushes only its branch', async () => {
-		const all = steps(jobs(code(await workflow('grammars.yml'))).get('update') ?? '');
-		const at = (pattern: RegExp): number => all.findIndex((step) => pattern.test(step));
+	it('moves the pins, and stops when none moved; else takes the patch, verifies, and hands it on', async () => {
+		const { updating } = await grammarJobs();
+		const at = (pattern: RegExp): number => updating.findIndex((step) => pattern.test(step));
 		const update = at(/run: pnpm grammars:update /);
 		const moved = at(/id: moved\n/);
+		const patch = at(/git diff --cached --binary/);
 		const verify = at(/run: pnpm verify$/m);
-		const push = at(/git push/);
-		const opens = at(/gh pr create/);
-		expect([update, moved, verify, push, opens].every((index) => index > -1)).toBe(true);
+		const upload = at(/uses: actions\/upload-artifact@/);
+		expect([update, moved, patch, verify, upload].every((index) => index > -1)).toBe(true);
 		expect(update).toBeLessThan(moved);
-		expect(moved).toBeLessThan(verify);
-		expect(verify).toBeLessThan(push);
-		expect(push).toBeLessThan(opens);
-		for (const step of all.slice(moved + 1)) {
+		expect(moved).toBeLessThan(patch);
+		expect(patch).toBeLessThan(verify);
+		expect(verify).toBe(upload - 1);
+		for (const step of updating.slice(moved + 1)) {
 			expect(step).toMatch(/^ {8}if: steps\.moved\.outputs\.moved == 'true'$/m);
 		}
-		expect(all[moved]).toMatch(/git status --porcelain/);
-		const pushing = all[push] ?? '';
-		expect(pushing).toContain('-c user.name="Agent Plog" -c user.email="plog-agents@lab273.com"');
-		expect(pushing.match(/git push.*/g)).toEqual(['git push --force origin grammar-updates']);
-		expect(code(await workflow('grammars.yml'))).not.toMatch(/continue-on-error|always\(\)/);
+		expect(updating[moved]).toMatch(/git status --porcelain/);
+		expect(updating.join('\n')).not.toMatch(/git push|git commit/);
+	});
+
+	it("applies only a patch of the grammars' pins, commits it as the agent, and pushes only its branch, never over work of another", async () => {
+		const { text, proposing } = await grammarJobs();
+		const at = (pattern: RegExp): number => proposing.findIndex((step) => pattern.test(step));
+		const download = at(/uses: actions\/download-artifact@/);
+		const apply = at(/git apply --index/);
+		const commit = at(/commit --quiet/);
+		const guard = at(/id: guard\n/);
+		const push = at(/name: Push grammar-updates/);
+		const opens = at(/gh pr create/);
+		expect([download, apply, commit, guard, push, opens].every((index) => index > -1)).toBe(true);
+		expect([download, apply, commit, guard, push, opens]).toEqual(
+			[download, apply, commit, guard, push, opens].toSorted((a, b) => a - b)
+		);
+		const applying = proposing[apply] ?? '';
+		expect(applying).toContain(
+			'package.json | pnpm-lock.yaml | src/lib/server/code/grammars/kotlin/*) ;;'
+		);
+		expect(applying).toMatch(/\*\)\n {16}echo "::error::.*\n {16}exit 1/);
+		expect(applying).toMatch(/if \[ "\$mode" != 100644 \]/);
+		expect(proposing[commit]).toContain(
+			'-c user.name="Agent Plog" -c user.email="plog-agents@lab273.com"'
+		);
+		const guarding = proposing[guard] ?? '';
+		expect(guarding).toContain(
+			'$2 != "plog-agents@lab273.com" || $3 != "plog-agents@lab273.com" || $4 != "Move the grammars to the newest"'
+		);
+		expect(guarding).toMatch(/>> "\$GITHUB_STEP_SUMMARY"/);
+		expect(guarding).toMatch(/^ {10}echo "::warning /m);
+		for (const step of proposing.slice(guard + 1)) {
+			expect(step).toMatch(/^ {8}if: steps\.guard\.outputs\.push == 'true'$/m);
+		}
+		const pushes = text.match(/^\s*(git( -c \S+)* )?push\b.*$/gm) ?? [];
+		expect(pushes.map((line) => line.trim())).toEqual([
+			'push --force-with-lease="refs/heads/grammar-updates:$SEEN" origin HEAD:refs/heads/grammar-updates'
+		]);
+		expect(text).not.toMatch(/continue-on-error|always\(\)/);
 	});
 
 	it('opens or updates the pull request, and when GitHub refuses, says so, why and where to open it', async () => {
-		const all = steps(jobs(code(await workflow('grammars.yml'))).get('update') ?? '');
-		const opening = all.find((step) => step.includes('gh pr create')) ?? '';
+		const { proposing } = await grammarJobs();
+		const opening = proposing.find((step) => step.includes('gh pr create')) ?? '';
 		expect(opening).toMatch(/gh pr create --base main --head grammar-updates/);
 		expect(opening).toMatch(/gh pr edit "\$open"/);
 		expect(opening).toContain('Review it as any package before it is merged');
+		expect(opening).toContain("Do not merge it with GitHub's button");
 		// Only that refusal is passed over; any other failure fails the run.
 		expect(opening).toContain(
 			'if ! grep -q "not permitted to create or approve pull requests" "$RUNNER_TEMP/gh.txt"; then\n            exit "$status"'

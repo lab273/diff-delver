@@ -1,11 +1,24 @@
-# Proposes newer tree-sitter grammars each week (DESIGN 8.7): moves every
-# grammar pin to the newest with `pnpm grammars:update`, which builds Kotlin's
-# grammar again, and stops there when nothing moved. Otherwise it runs
-# `pnpm verify`, commits as the agent identity on the branch grammar-updates,
-# force-pushed, and opens a pull request against main, or updates the open one.
+# Proposes newer tree-sitter grammars each week (DESIGN 8.7), in two jobs, so
+# no code fetched from the network runs where a token can write.
+#
+# The first job, which may only read, moves every grammar pin to the newest
+# with `pnpm grammars:update`, which builds Kotlin's grammar again, and stops
+# there when nothing moved. Otherwise it runs `pnpm verify` and hands on what
+# changed as a patch, with what moved, in an artifact.
+#
+# The second job runs no code of the project and nothing it installs: only git
+# and gh. It refuses a patch that touches any file but package.json,
+# pnpm-lock.yaml and Kotlin's grammar, applies it to the commit the first job
+# verified, commits it as the agent identity and force-pushes the branch
+# grammar-updates, unless that branch holds a commit this workflow did not
+# make, which it then leaves alone and says so. Then it opens a pull request
+# against main, or updates the open one. The token reaches git only in the step
+# that pushes, and gh only in the step that opens the pull request.
+#
 # The pull request is the one exception to working straight on main: it is
-# reviewed like any package before it is merged. See docs/DEVELOPING.md,
-# "How we work". Its actions are pinned to commits, each with the version it is.
+# reviewed like any package, then rebased onto main and pushed by hand, never
+# merged with GitHub's button. See docs/DEVELOPING.md, "How we work". Its
+# actions are pinned to commits, each with the version it is.
 #
 # Opening the pull request needs "Allow GitHub Actions to create and approve pull
 # requests", in the organisation's settings as well as the repository's. When
@@ -19,10 +32,8 @@ on:
     - cron: '17 5 * * 1'
   workflow_dispatch:
 
-# To push grammar-updates and open its pull request; nothing more.
-permissions:
-  contents: write
-  pull-requests: write
+# None by default; each job asks for what it needs.
+permissions: {}
 
 # bash with -e and pipefail, so a failing command in a pipeline fails its step.
 defaults:
@@ -38,10 +49,17 @@ jobs:
     name: Move the grammars to the newest
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # It runs what it fetches, the packages and the CLI, so it may only read.
+    permissions:
+      contents: read
+    outputs:
+      moved: ${{ steps.moved.outputs.moved }}
+      base: ${{ steps.moved.outputs.base }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: main
+          persist-credentials: false
 
       # Reads the pnpm version from package.json "packageManager".
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -55,13 +73,12 @@ jobs:
 
       # The CLI and the toolchain it downloads go in .grammars/, which git ignores.
       - name: Move every grammar pin to the newest
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: pnpm grammars:update --summary "$RUNNER_TEMP/moved.md"
 
       - name: See whether anything moved
         id: moved
         run: |
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if [ -z "$(git status --porcelain)" ]; then
             echo "Every grammar pin is already the newest; nothing to propose."
             echo "moved=false" >> "$GITHUB_OUTPUT"
@@ -69,6 +86,15 @@ jobs:
             git status --short
             echo "moved=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # Taken before the tests run, so it holds only what the update changed.
+      - name: Write what changed as a patch
+        if: steps.moved.outputs.moved == 'true'
+        run: |
+          mkdir "$RUNNER_TEMP/update"
+          git add --all
+          git diff --cached --binary > "$RUNNER_TEMP/update/grammars.patch"
+          cp "$RUNNER_TEMP/moved.md" "$RUNNER_TEMP/update/moved.md"
 
       # jj is not on GitHub's runners; the test of a build in a jj workspace
       # (scripts/worktree-folder.test.ts) needs it.
@@ -84,22 +110,125 @@ jobs:
         if: steps.moved.outputs.moved == 'true'
         run: pnpm verify
 
-      - name: Commit and push grammar-updates
+      - name: Hand on the patch
         if: steps.moved.outputs.moved == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: grammar-update
+          path: ${{ runner.temp }}/update/
+          if-no-files-found: error
+          retention-days: 7
+
+  propose:
+    name: Propose them in a pull request
+    needs: update
+    if: needs.update.outputs.moved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Runs only git and gh, never the project's code or anything it installs.
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The commit the first job verified, with the history of every branch
+      # but no file contents beyond its own, to see what grammar-updates holds.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ needs.update.outputs.base }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: grammar-update
+          path: ${{ runner.temp }}/update
+
+      # package.json and pnpm-lock.yaml are what pnpm add changes, and the
+      # rest is Kotlin's grammar, its record and its LICENSE; each a plain file.
+      - name: Apply the patch, if it changes only the grammars' pins
         run: |
-          git switch --create grammar-updates
-          git add --all
+          git apply --index "$RUNNER_TEMP/update/grammars.patch"
+          git diff --cached --raw --no-renames > "$RUNNER_TEMP/changed.txt"
+          if [ ! -s "$RUNNER_TEMP/changed.txt" ]; then
+            echo "::error::The patch changes nothing."
+            exit 1
+          fi
+          while IFS=$'\t' read -r meta path; do
+            mode=$(echo "$meta" | cut -d ' ' -f 2)
+            case "$path" in
+              package.json | pnpm-lock.yaml | src/lib/server/code/grammars/kotlin/*) ;;
+              *)
+                echo "::error::The patch changes $path, which is not a grammar's pin; nothing was pushed."
+                exit 1
+                ;;
+            esac
+            if [ "$mode" != 100644 ]; then
+              echo "::error::The patch makes $path other than a plain file; nothing was pushed."
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/changed.txt"
+
+      - name: Commit as the agent
+        run: |
           {
             echo "Move the grammars to the newest"
             echo
-            cat "$RUNNER_TEMP/moved.md"
+            cat "$RUNNER_TEMP/update/moved.md"
           } > "$RUNNER_TEMP/message.txt"
           git -c user.name="Agent Plog" -c user.email="plog-agents@lab273.com" \
-            commit --quiet --file "$RUNNER_TEMP/message.txt"
-          git push --force origin grammar-updates
+            commit --quiet --no-verify --file "$RUNNER_TEMP/message.txt"
+
+      # A person may have pushed to grammar-updates; their work is never forced over.
+      - name: See whether grammar-updates holds only this workflow's commits
+        id: guard
+        env:
+          BRANCH: ${{ github.server_url }}/${{ github.repository }}/tree/grammar-updates
+        run: |
+          if ! git rev-parse --verify --quiet refs/remotes/origin/grammar-updates > /dev/null; then
+            echo "seen=" >> "$GITHUB_OUTPUT"
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "seen=$(git rev-parse refs/remotes/origin/grammar-updates)" >> "$GITHUB_OUTPUT"
+          git log --format='%h%x09%ae%x09%ce%x09%s' \
+            refs/remotes/origin/main..refs/remotes/origin/grammar-updates > "$RUNNER_TEMP/theirs.txt"
+          awk -F '\t' '$2 != "plog-agents@lab273.com" || $3 != "plog-agents@lab273.com" || $4 != "Move the grammars to the newest" { print $1 }' \
+            "$RUNNER_TEMP/theirs.txt" > "$RUNNER_TEMP/foreign.txt"
+          if [ ! -s "$RUNNER_TEMP/foreign.txt" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "push=false" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Grammars moved, but grammar-updates was left alone"
+            echo
+            cat "$RUNNER_TEMP/update/moved.md"
+            echo
+            echo "\`pnpm verify\` passed on the update, but the branch grammar-updates holds"
+            echo "commits this workflow did not make, which pushing would have forced over:"
+            echo
+            sed 's/^/- /' "$RUNNER_TEMP/foreign.txt"
+            echo
+            echo "Take what is wanted from $BRANCH, then delete the branch; next week's run"
+            echo "proposes the update again."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning title=grammar-updates left alone::It holds commits this workflow did not make, so the update was not pushed. See the run's summary."
+
+      # The token reaches git here alone, as a header for this one command.
+      - name: Push grammar-updates
+        if: steps.guard.outputs.push == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          SEEN: ${{ steps.guard.outputs.seen }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w 0)
+          git -c "http.$SERVER/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force-with-lease="refs/heads/grammar-updates:$SEEN" origin HEAD:refs/heads/grammar-updates
 
       - name: Open or update the pull request
-        if: steps.moved.outputs.moved == 'true'
+        if: steps.guard.outputs.push == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           COMPARE: ${{ github.server_url }}/${{ github.repository }}/compare/main...grammar-updates?expand=1
@@ -107,11 +236,15 @@ jobs:
           {
             echo "The weekly grammar update moved these pins:"
             echo
-            cat "$RUNNER_TEMP/moved.md"
+            cat "$RUNNER_TEMP/update/moved.md"
             echo
             echo "\`pnpm verify\` passed on it. Review it as any package before it is merged"
             echo "(docs/DEVELOPING.md, \"How we work\"), and check that the rebuilt Kotlin"
             echo "grammar matches its record: \`pnpm grammars:build\` builds it again and compares."
+            echo
+            echo "Do not merge it with GitHub's button: rebase grammar-updates onto main with the"
+            echo "agent identity set, run \`pnpm verify\` and \`pnpm push:check\`, push main, then"
+            echo "close this pull request."
           } > "$RUNNER_TEMP/body.md"
           open=$(gh pr list --head grammar-updates --base main --state open --json number --jq '.[0].number // empty')
           status=0
@@ -127,7 +260,7 @@ jobs:
             {
               echo "## Grammars moved"
               echo
-              cat "$RUNNER_TEMP/moved.md"
+              cat "$RUNNER_TEMP/update/moved.md"
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -138,7 +271,7 @@ jobs:
           {
             echo "## Grammars moved, but no pull request could be opened"
             echo
-            cat "$RUNNER_TEMP/moved.md"
+            cat "$RUNNER_TEMP/update/moved.md"
             echo
             echo "The branch grammar-updates was pushed after \`pnpm verify\` passed, but GitHub"
             echo "refused to let this workflow open a pull request. It said:"
