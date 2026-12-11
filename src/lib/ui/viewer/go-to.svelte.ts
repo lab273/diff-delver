@@ -355,6 +355,32 @@ export class GoTo {
 	};
 
 	/**
+	 * Goes from a row of Declarations changed to its first changed line in
+	 * the group that lists it (DESIGN 8.7), with the keyboard on its number.
+	 */
+	goToDeclaration = async (
+		path: EscapedPath,
+		at: { readonly side: Side; readonly line: LineNumber }
+	): Promise<void> => {
+		const shown = this.#how.viewer();
+		if (shown === undefined) return;
+		await this.#goToLine(
+			path,
+			at,
+			(text) => {
+				shown.announcement = text;
+			},
+			(element) => {
+				element
+					.querySelector<HTMLElement>(
+						`button.pick-line[data-reading-line="${at.side}:${String(at.line)}"]`
+					)
+					?.focus({ preventScroll: true });
+			}
+		);
+	};
+
+	/**
 	 * Goes from a rendered Markdown block's marker to what is on its lines,
 	 * in the file's source, with the keyboard on it, as the review's lists go to it.
 	 */

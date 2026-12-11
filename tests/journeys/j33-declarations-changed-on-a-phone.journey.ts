@@ -1,0 +1,68 @@
+import { test, usePhoneViewport } from '../support/journey.ts';
+import type { Journey } from '../support/journey.ts';
+
+usePhoneViewport();
+
+// J33 on a phone: each row of Declarations changed is one line, its
+// parameters shortened to (…), and a long list is folded to its first rows.
+
+/** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
+async function sortTheShop(journey: Journey, address: string): Promise<void> {
+	const report = new URL(address).pathname.split('/').at(-1) ?? '';
+	await journey.agentCalls([
+		{
+			tool: 'upsert_sections',
+			args: {
+				report,
+				version: 1,
+				sections: [
+					{
+						id: 'discounts',
+						title: 'A cart takes a discount',
+						summary: 'Discount.kt adds the discounts; total() takes one.'
+					},
+					{
+						id: 'cart',
+						title: 'The cart’s other changes',
+						summary: 'total() applies the discount; count(), emptied() and add() change.'
+					},
+					{
+						id: 'receipt',
+						title: 'A receipt formats its own lines',
+						summary: 'formatLine() moves into Receipt.'
+					}
+				]
+			}
+		},
+		{
+			tool: 'assign',
+			args: {
+				report,
+				version: 1,
+				items: [
+					{ file: 'src/main/kotlin/shop/Discount.kt', section: 'discounts' },
+					{ file: 'src/main/kotlin/shop/Cart.kt', lines: '+4,-4', section: 'discounts' },
+					{
+						file: 'src/main/kotlin/shop/Cart.kt',
+						lines: '+6,+9,+11,+13,-6,-9,-11,-13',
+						section: 'cart'
+					},
+					{ file: 'src/main/kotlin/shop/Receipt.kt', section: 'receipt' }
+				]
+			}
+		}
+	]);
+}
+
+test('J33 Declarations changed on a phone: one line a row', async ({ journey }) => {
+	const shop = await journey.repository('kotlin');
+	const opened = await journey.command([], shop);
+	await sortTheShop(journey, opened.address);
+	await journey.open(opened.address);
+	const discounts = journey.within(
+		journey.byRole('region', { name: 'Declarations changed in A cart takes a discount' })
+	);
+	await journey.expectVisible(discounts.byText('fun total(…): Money'));
+	await journey.expectVisible(discounts.byRole('button', { name: 'and 6 more' }));
+	await journey.step('Declarations changed, one line a row');
+});

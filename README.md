@@ -305,6 +305,7 @@ offered as the Delve's next version, with your ticks kept.
   pictures, added blocks marked, the words a changed block added and removed,
   removed ones struck through, footnotes and fenced code coloured by its language,
   each block leading to its source, with a marker for what is on its lines.
+- For Kotlin, the declarations each section changes, listed above its files.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, and an overall review, finished as a numbered review that is copied for

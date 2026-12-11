@@ -1,11 +1,13 @@
 <!--
 	The by-file view (DESIGN 8.2): every file of the diff once, in path order,
 	with how it changed, its size, how far its review has got, the groups its
-	parts are in (each a way to that part), and a tick for the whole file. The
-	direct answer to "is every file accounted for".
+	parts are in (each a way to that part), a tick for the whole file, and the
+	declarations it changes (DESIGN 8.7). The direct answer to "is every file
+	accounted for".
 -->
 <script lang="ts">
-	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
+	import type { DeclarationRowView, FileView, GroupKeyView } from '#lib/api/schemas.ts';
+	import Declarations from './Declarations.svelte';
 	import { describeTally } from '#lib/core/viewer/words.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -25,6 +27,7 @@
 		readOnly = false,
 		ontick,
 		ongo,
+		ondeclaration,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -32,6 +35,8 @@
 		readOnly?: boolean;
 		ontick: (file: FileView, reviewed: boolean) => Promise<void>;
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
+		/** Goes to the lines of a row of Declarations changed. */
+		ondeclaration: (path: EscapedPath, row: DeclarationRowView) => void;
 		/** Shows the diff's newer version, when a tick was refused for being behind it. */
 		onshownewer: () => void;
 	} = $props();
@@ -128,6 +133,19 @@
 							Reviewed
 						</label>
 					{/if}
+					{#if viewer.fileDeclarations(file.path).length > 0}
+						<div class="declared">
+							<Declarations
+								id="file-{String(i)}-declarations"
+								of={shownPath(file.path)}
+								files={viewer.fileDeclarations(file.path)}
+								folded={false}
+								groupName={() => ''}
+								ongo={ondeclaration}
+								ongroup={() => undefined}
+							/>
+						</div>
+					{/if}
 					{#if viewer.refused?.kind === 'file' && viewer.refused.key === file.path}
 						{@const refused = viewer.refused}
 						<div class="refused">
@@ -164,7 +182,8 @@
 		margin-left: auto;
 	}
 
-	.refused {
+	.refused,
+	.declared {
 		flex-basis: 100%;
 	}
 </style>

@@ -1,0 +1,130 @@
+import { test } from '../support/journey.ts';
+import type { Journey } from '../support/journey.ts';
+
+// J33 Declarations changed: a Kotlin change sorted into three sections. Above
+// each section's first file, under its summary, a block lists the
+// declarations its lines change, each with what became of it in words: a
+// signature change shows the old header under the new one, a container not
+// itself changed is shown for context, and a long list shows its first rows
+// and "and 6 more". A row goes to its lines. A section of one file starts
+// with its block closed. `total()`, whose header is in one section and its
+// body in another, is listed in both, each naming the other.
+
+/** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
+async function sortTheShop(journey: Journey, address: string): Promise<void> {
+	const report = new URL(address).pathname.split('/').at(-1) ?? '';
+	await journey.agentCalls([
+		{
+			tool: 'upsert_sections',
+			args: {
+				report,
+				version: 1,
+				sections: [
+					{
+						id: 'discounts',
+						title: 'A cart takes a discount',
+						summary: 'Discount.kt adds the discounts; total() takes one.'
+					},
+					{
+						id: 'cart',
+						title: 'The cart’s other changes',
+						summary: 'total() applies the discount; count(), emptied() and add() change.'
+					},
+					{
+						id: 'receipt',
+						title: 'A receipt formats its own lines',
+						summary: 'formatLine() moves into Receipt.'
+					}
+				]
+			}
+		},
+		{
+			tool: 'assign',
+			args: {
+				report,
+				version: 1,
+				items: [
+					{ file: 'src/main/kotlin/shop/Discount.kt', section: 'discounts' },
+					{ file: 'src/main/kotlin/shop/Cart.kt', lines: '+4,-4', section: 'discounts' },
+					{
+						file: 'src/main/kotlin/shop/Cart.kt',
+						lines: '+6,+9,+11,+13,-6,-9,-11,-13',
+						section: 'cart'
+					},
+					{ file: 'src/main/kotlin/shop/Receipt.kt', section: 'receipt' }
+				]
+			}
+		}
+	]);
+}
+
+test.describe('J33 Declarations changed', () => {
+	test('the reviewer sees what a section changes, before its lines', async ({ journey }) => {
+		const shop = await journey.repository('kotlin');
+		const opened = await journey.command([], shop);
+		await sortTheShop(journey, opened.address);
+		await journey.open(opened.address);
+
+		const inDiscounts = journey.byRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		const discounts = journey.within(inDiscounts);
+		const total = discounts.byRole('link', { name: 'Signature changed', exact: false });
+		await journey.expectVisible(total);
+		await journey.expectText(inDiscounts, 'was fun total(): Money');
+		await journey.step('Declarations changed in a section');
+
+		// A long list shows its first rows; the rest come with "and 6 more".
+		await journey.activate(discounts.byRole('button', { name: 'and 6 more' }));
+		await journey.expectFocused(
+			discounts.byRole('link', { name: 'Added: val WELCOME', exact: false })
+		);
+		await journey.expectVisible(
+			discounts.byRole('link', { name: 'Added: private val CODES', exact: false })
+		);
+		await journey.step('The whole list');
+
+		// A row goes to its lines, with the keyboard on its first line's number.
+		await journey.activate(total);
+		const cartLines = journey.nth(
+			journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }),
+			1
+		);
+		await journey.expectFocused(
+			journey.within(cartLines).byRole('button', {
+				name: 'Comment on, flag or ask about line 4, after',
+				exact: false
+			})
+		);
+		await journey.step('A row’s lines');
+
+		// The next section is one file, Cart.kt: its block starts closed.
+		const inCart = journey.byRole('region', {
+			name: 'Declarations changed in The cart’s other changes'
+		});
+		const cart = journey.within(inCart);
+		const closed = cart.byRole('button', { name: 'Declarations changed', exact: false });
+		await journey.expectState(closed, { expanded: false });
+		await journey.tabTo(closed);
+		await journey.step('The block of a section of one file, closed');
+
+		// total()'s body is in it: it lists it too, and names the first section.
+		await journey.press('Enter');
+		await journey.expectState(closed, { expanded: true });
+		await journey.expectVisible(cart.byRole('link', { name: 'also in A cart takes a discount' }));
+		await journey.expectVisible(cart.byRole('link', { name: 'Renamed from clear', exact: false }));
+		await journey.expectVisible(cart.byRole('link', { name: 'Removed', exact: false }));
+		await journey.step('A declaration split between two sections');
+
+		// The receipt's formatLine() moved into Receipt.
+		const receipt = journey.within(
+			journey.byRole('region', { name: 'Declarations changed in A receipt formats its own lines' })
+		);
+		const receiptBlock = receipt.byRole('button', { name: 'Declarations changed', exact: false });
+		await journey.activate(receiptBlock);
+		await journey.expectVisible(
+			receipt.byRole('link', { name: 'Moved from the top level', exact: false })
+		);
+		await journey.step('A declaration moved into an object');
+	});
+});

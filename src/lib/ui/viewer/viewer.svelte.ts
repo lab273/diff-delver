@@ -24,6 +24,8 @@
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';
 import type {
+	DeclarationRowView,
+	DeclarationsView,
 	DiffPage,
 	DiffPageGroup,
 	DiffSummary,
@@ -84,7 +86,8 @@ import { markdownProblem, type MarkdownRead } from './markdown-sides.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import type { Layout, ViewSettings } from '#lib/core/settings.ts';
 import { spansOf } from '#lib/core/viewer/line-spans.ts';
-import { couldBeColoured } from '#lib/core/highlight/language.ts';
+import { couldBeColoured, languageOf } from '#lib/core/highlight/language.ts';
+import { hasPack } from '#lib/core/code/packs.ts';
 import {
 	quietWhiteSpace,
 	type LineForWhiteSpace,
@@ -186,6 +189,18 @@ export function shownLineNumbers(blocks: readonly BlockState[]): {
 	}
 	return { old, new: now };
 }
+
+/** Whether a file's language has a pack, so it may have declarations changed (DESIGN 8.7). */
+function mayDeclare(path: EscapedPath): boolean {
+	const language = languageOf(path);
+	return language !== undefined && hasPack(language);
+}
+
+/** Declarations changed of some files, each file's rows in the order of its lines (DESIGN 8.7). */
+export type DeclaredFiles = readonly {
+	readonly path: EscapedPath;
+	readonly rows: readonly DeclarationRowView[];
+}[];
 
 export interface GroupInfo {
 	readonly key: GroupKeyView;
@@ -385,6 +400,15 @@ export class Viewer {
 	readonly since: SinceStart | undefined;
 	/** The comparison the changes since are of, with its files; null for the whole diff. */
 	readonly comparison: DiffPage['comparison'];
+	/**
+	 * Declarations changed (DESIGN 8.7), each file's part's rows in each group,
+	 * once they have come; null while they are on their way. Asked for once
+	 * per viewer, so a regroup asks again, and only when a file's language
+	 * has a pack, so a page with none waits for nothing.
+	 */
+	declarations = $state.raw<DeclarationsView['parts'] | null>(null);
+	/** Whether Declarations changed is still on its way, so the page says it is busy. */
+	declarationsWaiting = $state(true);
 	/**
 	 * Why the changes since could not be shown when they were asked for, in
 	 * words, for the page to say in place and show the whole diff instead.
@@ -635,6 +659,13 @@ export class Viewer {
 		this.groups = $state.raw(groups);
 		this.#byKey = byKey;
 		this.parts = $state(parts);
+		// Only a diff with a file in a language with a pack can have any.
+		if (parts.some((p) => mayDeclare(p.part.path)) && this.since === undefined) {
+			void this.#readDeclarations();
+		} else {
+			this.declarations = [];
+			this.declarationsWaiting = false;
+		}
 		if (previous?.current !== undefined) {
 			const before = previous.parts[previous.current];
 			this.current = before === undefined ? undefined : this.nearestPart(before);
@@ -741,6 +772,51 @@ export class Viewer {
 	}
 
 	/** The group with this key, if the page has it. */
+	/** Asks for Declarations changed of the version and view shown. */
+	async #readDeclarations(): Promise<void> {
+		const read = await this.client.readDeclarations(this.id, {
+			version: this.version,
+			view: this.view
+		});
+		// Not there, the page shows the diff without them.
+		this.declarations = read.ok ? read.value.parts : [];
+		this.declarationsWaiting = false;
+	}
+
+	/**
+	 * The rows a group lists, each file's in the order the group shows its
+	 * files; none for Ignored, and none in the changes since, whose files are
+	 * another comparison's.
+	 */
+	groupDeclarations(group: GroupInfo): DeclaredFiles {
+		const all = this.declarations;
+		if (all === null || group.key.kind === 'ignored' || this.since !== undefined) return [];
+		const id = groupKeyId(group.key);
+		const paths: EscapedPath[] = [];
+		for (const state of this.parts.slice(group.first, group.first + group.count)) {
+			if (!paths.includes(state.part.path)) paths.push(state.part.path);
+		}
+		return paths.flatMap((path) => {
+			const found = all.find((p) => p.path === path && groupKeyId(p.group) === id);
+			return found === undefined || found.rows.length === 0 ? [] : [{ path, rows: found.rows }];
+		});
+	}
+
+	/** A file's own rows, in every group but Ignored, each once, as By file lists them. */
+	fileDeclarations(path: EscapedPath): DeclaredFiles {
+		const all = this.declarations;
+		if (all === null || this.since !== undefined) return [];
+		const rows: DeclarationRowView[] = [];
+		for (const part of all) {
+			if (part.path !== path || part.group.kind === 'ignored') continue;
+			for (const row of part.rows) {
+				if (!rows.some((r) => r.number === row.number)) rows.push({ ...row, others: [] });
+			}
+		}
+		const sorted = rows.toSorted((a, b) => a.number - b.number);
+		return sorted.length === 0 ? [] : [{ path, rows: sorted }];
+	}
+
 	groupWithKey(key: GroupKeyView): GroupInfo | undefined {
 		const id = groupKeyId(key);
 		return this.groups.find((g) => g.id === id);

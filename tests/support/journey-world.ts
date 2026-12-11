@@ -27,6 +27,7 @@
  * The run's folder is made by the journeys' global setup and named in
  * `JOURNEY_ROOT_VARIABLE`.
  */
+import { kotlinShop } from './kotlin-fixtures.ts';
 import { randomUUID } from 'node:crypto';
 import { access, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -983,6 +984,9 @@ export const JOURNEY_REPOSITORIES = {
 	images: defineFixture('images', buildImages),
 	/** A README changed, uncommitted, with pictures from the repository and the web (J32). */
 	readme: defineFixture('readme', buildReadme),
+
+	/** A Kotlin shop whose cart takes discounts, uncommitted (J33, `kotlin-fixtures.ts`). */
+	kotlin: kotlinShop,
 
 	/**
 	 * A clone of acme/shop on GitHub (J11), with nothing uncommitted: its origin

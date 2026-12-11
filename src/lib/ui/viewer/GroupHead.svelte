@@ -5,15 +5,25 @@
 	it, what it says to look for, where it says so (DESIGN
 	7.4), and its cross-references under "See also", each a link to its lines
 	where they are read (DESIGN 4.3); or what the group is and, for what is not sorted, how to have an agent sort
-	it; and the reviewer's questions for the agent about the section.
+	it; then Declarations changed, the declarations its lines change, found by
+	diff delver from the code (DESIGN 8.7), except where nothing is sorted,
+	where each file shows its own; and the reviewer's questions for the agent
+	about the section.
 -->
 <script lang="ts">
-	import type { CrossReferenceView, TallyView } from '#lib/api/schemas.ts';
+	import type {
+		CrossReferenceView,
+		DeclarationRowView,
+		GroupKeyView,
+		TallyView
+	} from '#lib/api/schemas.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { describeNotShown, describeReference } from '#lib/core/viewer/cross-references.ts';
 	import { countOf, describeTally } from '#lib/core/viewer/words.ts';
 	import AgentMarkdown from './AgentMarkdown.svelte';
 	import AgentRequest from './AgentRequest.svelte';
+	import Declarations from './Declarations.svelte';
+	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import SortWithAgent from './SortWithAgent.svelte';
 	import TickRefused from './TickRefused.svelte';
@@ -38,6 +48,7 @@
 		ontick,
 		ongroup,
 		onreference,
+		ondeclaration,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -58,6 +69,8 @@
 		ongroup: (group: GroupInfo) => void;
 		/** Goes to the lines of one of its cross-references. */
 		onreference: (reference: CrossReferenceView) => void;
+		/** Goes to the lines of a row of Declarations changed. */
+		ondeclaration: (path: EscapedPath, row: DeclarationRowView) => void;
 		onshownewer: () => void;
 	} = $props();
 
@@ -91,6 +104,23 @@
 		const { group, step } = reference.home;
 		const part = viewer.partOf(group, reference.path, step);
 		return part === undefined ? (viewer.groupWithKey(group)?.anchor ?? '') : `part-${String(part)}`;
+	}
+
+	/** Declarations changed: each file shows its own where nothing is sorted. */
+	const declared = $derived(
+		group.key.kind === 'uncategorised' ? [] : viewer.groupDeclarations(group)
+	);
+	/** Whether it is a section of one file, whose block starts folded. */
+	const oneFile = $derived(
+		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
+			.size === 1
+	);
+
+	/** The name of another group a row is listed in, as the page names it. */
+	function nameOf(key: GroupKeyView): string {
+		const title =
+			key.kind === 'section' || key.kind === 'tests' ? viewer.sectionTitle(key.section) : null;
+		return viewer.groupWithKey(key)?.name ?? groupName(key, title);
 	}
 
 	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
@@ -195,6 +225,20 @@
 			{/each}
 		</ul>
 	</div>
+{/if}
+{#if declared.length > 0}
+	<Declarations
+		id="{group.anchor}-declarations"
+		of={group.name}
+		files={declared}
+		folded={oneFile}
+		groupName={nameOf}
+		ongo={ondeclaration}
+		ongroup={(key: GroupKeyView) => {
+			const to = viewer.groupWithKey(key);
+			if (to !== undefined) ongroup(to);
+		}}
+	/>
 {/if}
 {#if group.key.kind === 'uncategorised'}
 	<div class="unsorted" class:can-sort={writable}>
