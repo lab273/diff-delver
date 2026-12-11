@@ -341,18 +341,21 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 		const shape = shapeOf(left);
 		const candidates = byShape.get(shape) ?? [];
 		const d = left.entry.definition;
-		const pick = candidates.find((c) => c.entry.definition.name === d.name) ?? candidates.at(0);
-		if (pick !== undefined) {
-			candidates.splice(candidates.indexOf(pick), 1);
-			movedTo.set(pick, movedState(left, pick));
-			continue;
-		}
+		// Its own name first, beside or inside an added definition; then another name, renamed.
 		const inside = byShapeInside.get(shape) ?? [];
-		const into = inside.find((c) => c.entry.definition.name === d.name);
+		const same = candidates.find((c) => c.entry.definition.name === d.name);
+		const into =
+			same === undefined ? inside.find((c) => c.entry.definition.name === d.name) : undefined;
 		if (into !== undefined) {
 			inside.splice(inside.indexOf(into), 1);
 			movedTo.set(into, movedState(left, into));
 			movedInside.push(into);
+			continue;
+		}
+		const pick = same ?? candidates.at(0);
+		if (pick !== undefined) {
+			candidates.splice(candidates.indexOf(pick), 1);
+			movedTo.set(pick, movedState(left, pick));
 			continue;
 		}
 		gone.push(left);

@@ -35,8 +35,7 @@ import {
 	agentDeclarationLines,
 	agentDeclarationsMissing
 } from '#lib/core/code/declaration-words.ts';
-import { hasPack } from '#lib/core/code/packs.ts';
-import { languageOf } from '#lib/core/highlight/language.ts';
+import { mayDeclare } from '#lib/core/code/packs.ts';
 import { type DiffPageInput, diffPosition, renderDiffPage } from '#lib/core/agent/diff-pages.ts';
 import { filterKey } from '#lib/core/agent/page-cursor.tiny.ts';
 import type { DiffFile } from '#lib/core/diff/diff.ts';
@@ -186,6 +185,9 @@ export const getDiff = tool({
 			declarations: (file) => {
 				if (!mayDeclare(file)) return [];
 				if (declarations === undefined) return agentDeclarationsMissing('not read yet');
+				if (declarations.ok && declarations.value.pending.has(file.file.path)) {
+					return agentDeclarationsMissing('not read yet');
+				}
 				// Not there when the code could not be read: the diff is given without them.
 				if (!declarations.ok) return [];
 				if (declarations.value.unread.has(file.file.path)) {
@@ -233,15 +235,6 @@ async function withinTime<T>(promise: Promise<T>, ms: number): Promise<T | undef
 	} finally {
 		clearTimeout(timer);
 	}
-}
-
-/** Whether a file is in a language diff delver reads, so it may have declarations changed. */
-function mayDeclare(file: DiffFile): boolean {
-	if (file.file.content.kind !== 'text' || !file.hasLines) return false;
-	return [file.file.old, file.file.new].some((side) => {
-		const language = side === undefined ? undefined : languageOf(side.path);
-		return language !== undefined && hasPack(language);
-	});
 }
 
 /** The most entries a refusal names. */

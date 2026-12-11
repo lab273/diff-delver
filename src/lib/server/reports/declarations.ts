@@ -7,7 +7,8 @@
  * A side that is too large, looks generated or minified, or is not text, is
  * not read, as colouring leaves it plain (DESIGN 8.3); nor is a side the
  * code worker could not read, and such a file is named as unread, so what
- * shows them can say so. A file with a side not read has no rows, since
+ * shows them can say so; one the code worker was not there for, as when it
+ * was ended over another file, is named as pending, not read yet. A file with a side not read has no rows, since
  * matching one side alone would call everything added or removed. A file
  * whose language has no pack has none either.
  *
@@ -17,7 +18,7 @@
  */
 import { MOST_BYTES_TO_COLOUR, tooMuchToColour } from '#lib/core/highlight/limits.ts';
 import { languageOf, type Language } from '#lib/core/highlight/language.ts';
-import { hasPack } from '#lib/core/code/packs.ts';
+import { hasPack, mayDeclare } from '#lib/core/code/packs.ts';
 import {
 	declarationsOf,
 	type DiffDeclarations,
@@ -45,15 +46,20 @@ type SideTags =
 	| { readonly kind: 'tags'; readonly tags: CodeTags | undefined }
 	| {
 			readonly kind: 'unread';
-			readonly lasting: boolean;
-			/** Whether it could not be read, rather than was left unread by rule, as too large. */
-			readonly failed: boolean;
+			/**
+			 * Why: its code could not be read (`failed`); the code worker was
+			 * not there for it, and it is read when next asked for (`not yet`);
+			 * or it is not read by rule, as too large (`left out`).
+			 */
+			readonly why: 'failed' | 'not yet' | 'left out';
 	  };
 
 /** The declarations a diff changes, by file, and the files whose code could not be read. */
 export interface FoundDeclarations {
 	readonly rows: DiffDeclarations;
 	readonly unread: ReadonlySet<RepoPath>;
+	/** The files not read yet, since the code worker was not there for them: read when next asked for. */
+	readonly pending: ReadonlySet<RepoPath>;
 }
 
 export class Declarations {
@@ -80,15 +86,8 @@ export class Declarations {
 		const made = (async () => {
 			const files: FileTags[] = [];
 			const unread = new Set<RepoPath>();
-			const wanted = diff.files.filter(
-				(file) =>
-					file.file.content.kind === 'text' &&
-					file.hasLines &&
-					[file.file.old, file.file.new].some((side) => {
-						const language = side === undefined ? undefined : languageOf(side.path);
-						return language !== undefined && hasPack(language);
-					})
-			);
+			const pending = new Set<RepoPath>();
+			const wanted = diff.files.filter(mayDeclare);
 			for (let at = 0; at < wanted.length; at += AT_ONCE) {
 				const some = await Promise.all(
 					wanted.slice(at, at + AT_ONCE).map(async (file) => {
@@ -97,8 +96,11 @@ export class Declarations {
 						if (old.kind === 'unread' || now.kind === 'unread') {
 							for (const side of [old, now]) {
 								if (side.kind !== 'unread') continue;
-								if (!side.lasting) lasting = false;
-								if (side.failed) unread.add(file.file.path);
+								if (side.why === 'not yet') {
+									lasting = false;
+									pending.add(file.file.path);
+								}
+								if (side.why === 'failed') unread.add(file.file.path);
 							}
 							return undefined;
 						}
@@ -107,7 +109,8 @@ export class Declarations {
 				);
 				for (const each of some) if (each !== undefined) files.push(each);
 			}
-			return { rows: declarationsOf(files), unread };
+			for (const path of pending) unread.delete(path);
+			return { rows: declarationsOf(files), unread, pending };
 		})();
 		this.#bySnapshot.set(key, made);
 		void made.then(() => {
@@ -138,14 +141,14 @@ export class Declarations {
 		if (!read.ok) {
 			const { error } = read;
 			if ('kind' in error && error.kind === 'unavailable')
-				return { kind: 'unread', lasting: false, failed: true };
+				return { kind: 'unread', why: 'not yet' };
 			this.#log(
 				`diff delver could not read the declarations of ${side.path}: ${JSON.stringify(error)}`
 			);
-			return { kind: 'unread', lasting: true, failed: true };
+			return { kind: 'unread', why: 'failed' };
 		}
 		return read.value === undefined
-			? { kind: 'unread', lasting: true, failed: false }
+			? { kind: 'unread', why: 'left out' }
 			: { kind: 'tags', tags: read.value };
 	}
 }

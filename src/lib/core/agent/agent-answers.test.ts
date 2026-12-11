@@ -19,6 +19,12 @@ import { parseByteSize } from '../byte-size.tiny.ts';
 import { bytesInWords } from './file-answer.ts';
 import { decodePathBytes } from '../path-bytes.ts';
 import { parseRepoPath } from '../repo-path.tiny.ts';
+import { lineNumberOf } from '../line-number.tiny.ts';
+import { RangeSet } from '../range-set.ts';
+import { parseCodeHeader } from '../code/code-header.tiny.ts';
+import { parseCodeName } from '../code/code-name.tiny.ts';
+import { agentDeclarationLines } from '../code/declaration-words.ts';
+import type { DeclarationRow } from '../code/declarations.ts';
 import {
 	boundedAnswer,
 	grouped,
@@ -305,6 +311,53 @@ describe('answers for an agent', () => {
 			expect(second).not.toMatch(/Declarations changed/);
 			expect(labelsOf(second)[0]).toBe((labelsOf(first).at(-1) ?? 0) + 1);
 		}
+	});
+
+	it('keep the cursor on a page whose file declares very much, after files that fill most of it', () => {
+		const diff = syntheticDiff([
+			{ path: 'a.kt', change: 'added', lines: 1_500 },
+			{ path: 'Big.kt', change: 'added', lines: 3_000 }
+		]);
+		const header = 'x'.repeat(200);
+		const rows: DeclarationRow[] = Array.from({ length: 1_000 }, (_, i) => ({
+			kind: 'property',
+			name: value(parseCodeName(`p${String(i)}`)),
+			header: value(parseCodeHeader(`val p${String(i)}: ${header}`)),
+			state: {
+				kind: 'signature changed',
+				old: value(parseCodeHeader(`val p${String(i)}: ${header}`))
+			},
+			containers: [],
+			side: 'new',
+			first: lineNumberOf(i + 1),
+			last: lineNumberOf(i + 1),
+			touched: { old: RangeSet.fromNumbers([i + 1]), new: RangeSet.fromNumbers([i + 1]) }
+		}));
+		const input: DiffPageInput = {
+			heading,
+			files: diff.files,
+			selected: () => true,
+			stable: true,
+			asked: 'the whole diff',
+			key: 'k1',
+			repeat: '',
+			declarations: (file) =>
+				file.file.path === 'Big.kt' ? agentDeclarationLines(rows, (path) => path) : []
+		};
+		let start = { file: 0, line: 0 };
+		for (let page = 0; page < 20; page += 1) {
+			const text = renderDiffPage(input, start);
+			expect(text.length).toBeLessThanOrEqual(MAX_ANSWER_LENGTH);
+			expect(boundedAnswer(text)).toBe(text);
+			const cursor = cursorOf(text);
+			if (cursor === undefined) {
+				expect(text).toMatch(/That was the last page\./);
+				return;
+			}
+			const position = value(parsePageCursor(cursor));
+			start = { file: position.file, line: position.line };
+		}
+		throw new Error('Too many pages');
 	});
 
 	it('page only what is not sorted yet without skipping a file, however it is sorted between pages', () => {

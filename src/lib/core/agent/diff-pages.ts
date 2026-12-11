@@ -131,11 +131,14 @@ export function renderDiffPage(
 		// Too long for what is left of this page: start the next page with it,
 		// unless it is longer than a page by itself, when it is split.
 		if (body.length > 0 && restLength <= budget) break;
+		// A file's heading and declarations go together, however long, so they
+		// start the next page when they do not fit on what is left of this one.
+		const together = from === 0 ? HEADING_LINES + declared : 1;
+		const togetherLength = rest.slice(0, together).reduce((n, l) => n + l.length + 1, 0);
+		if (body.length > 0 && length + togetherLength > budget) break;
 		if (body.length > 0) body.push('');
 		if (from > 0) body.push(...continued(current, text, from));
 		let taken = 0;
-		// A file's heading and declarations go together, however long.
-		const together = from === 0 ? HEADING_LINES + declared : 1;
 		for (const piece of rest) {
 			if (taken >= together && length + piece.length + 1 > budget) break;
 			body.push(piece);

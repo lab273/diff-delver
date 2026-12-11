@@ -89,11 +89,6 @@ function labels(lines: DeclarationRow['touched']): string {
 }
 
 /**
- * The lines `get_diff` starts a file with (DESIGN 7.1, 8.7): its declarations
- * changed, one line each, with its state, its header on one line, what holds
- * it, and its change lines as assign takes them; none for a file with no rows.
- */
-/**
  * The line a file starts with, for an agent, when its declarations changed
  * are not given: not read yet, or its code could not be read.
  */
@@ -114,21 +109,39 @@ export function agentDeclarationsMissing(why: 'not read yet' | 'unreadable'): re
 	}
 }
 
+/** The most rows of a file `get_diff` lists; the rest are counted. */
+export const MOST_AGENT_ROWS = 40;
+/** The longest a row's line is for the agent, past which it is cut short with "…". */
+const LONGEST_AGENT_ROW = 500;
+
+/**
+ * The lines `get_diff` starts a file with (DESIGN 7.1, 8.7): its declarations
+ * changed, one line each, with its state, its header on one line, what holds
+ * it, and its change lines as assign takes them; none for a file with no rows.
+ * At most `MOST_AGENT_ROWS`, each at most `LONGEST_AGENT_ROW` characters, so
+ * they always fit on a page with room to spare; the rest are counted.
+ */
 export function agentDeclarationLines(
 	rows: readonly DeclarationRow[],
 	writePath: (path: RepoPath) => string
 ): readonly string[] {
 	if (rows.length === 0) return [];
+	const listed = rows.slice(0, MOST_AGENT_ROWS).map((row) => {
+		const holder =
+			row.containers.length === 0
+				? ''
+				: `, in ${row.containers.map((c) => `${c.kind} ${c.name}`).join(' > ')}`;
+		const was =
+			row.state.kind === 'signature changed' ? `; was: ${cut(oneLine(row.state.old))}` : '';
+		const line = `- ${stateWords(row.state, writePath)}: ${cut(oneLine(row.header))}${holder}${was} (${labels(row.touched)})`;
+		return line.length > LONGEST_AGENT_ROW ? `${line.slice(0, LONGEST_AGENT_ROW - 1)}…` : line;
+	});
+	const more = rows.length - listed.length;
 	return [
 		`${DECLARATIONS_HEADING} (found by diff delver from the code; not every change is a declaration):`,
-		...rows.map((row) => {
-			const holder =
-				row.containers.length === 0
-					? ''
-					: `, in ${row.containers.map((c) => `${c.kind} ${c.name}`).join(' > ')}`;
-			const was =
-				row.state.kind === 'signature changed' ? `; was: ${cut(oneLine(row.state.old))}` : '';
-			return `- ${stateWords(row.state, writePath)}: ${cut(oneLine(row.header))}${holder}${was} (${labels(row.touched)})`;
-		})
+		...listed,
+		...(more > 0
+			? [`- and ${String(more)} more, not listed here: the diff below shows their lines.`]
+			: [])
 	];
 }

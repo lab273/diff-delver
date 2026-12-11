@@ -318,6 +318,27 @@ describe('declarations changed in a file', () => {
 		]);
 	});
 
+	it('takes one moved into an added container by its name before one renamed at the top', () => {
+		// `fun a()` wrapped in a new `object Utils`, beside a new top-level `fun z()` of the same shape.
+		const old = tags({ name: 'a', lines: [1, 1], body: 'one' });
+		const now = tags(
+			{ kind: 'object', name: 'Utils', lines: [1, 3], header: 'object Utils' },
+			{ name: 'a', lines: [2, 2], parent: 0, body: 'one' },
+			{ name: 'z', lines: [4, 4], body: 'one' }
+		);
+		expect(
+			said(
+				declarationsOf([file('A.kt', old, now, { old: lines(1), new: lines([1, 4]) })]).get(
+					path('A.kt')
+				)
+			)
+		).toEqual([
+			'object Utils: added (new 1-3)',
+			'function Utils.a: moved from the top (new 2-2)',
+			'function z: added (new 4-4)'
+		]);
+	});
+
 	it('lists nothing for a file compared with itself, whatever its definitions', () => {
 		const def = fc.record({
 			kind: fc.constantFrom<DefinitionKind>('class', 'function', 'property'),

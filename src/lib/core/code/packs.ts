@@ -5,7 +5,8 @@
  * exploration: it has no Declarations changed. The packs themselves are in
  * the daemon (`src/lib/server/code/packs/`).
  */
-import type { Language } from '../highlight/language.ts';
+import type { DiffFile } from '../diff/diff.ts';
+import { languageOf, type Language } from '../highlight/language.ts';
 import { grammarOf, type GrammarName } from './grammars.ts';
 
 /** The grammars that have a pack. */
@@ -15,4 +16,16 @@ export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>(['ko
 export function hasPack(language: Language): boolean {
 	const grammar = grammarOf(language);
 	return grammar !== undefined && PACK_GRAMMARS.has(grammar.name);
+}
+
+/**
+ * Whether a changed file may have Declarations changed: text with change
+ * lines, with a side in a language with a pack.
+ */
+export function mayDeclare(file: DiffFile): boolean {
+	if (file.file.content.kind !== 'text' || !file.hasLines) return false;
+	return [file.file.old, file.file.new].some((side) => {
+		const language = side === undefined ? undefined : languageOf(side.path);
+		return language !== undefined && hasPack(language);
+	});
 }

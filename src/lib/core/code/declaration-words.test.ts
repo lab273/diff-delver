@@ -12,6 +12,7 @@ import { parseCodeName } from './code-name.tiny.ts';
 import {
 	agentDeclarationsMissing,
 	agentDeclarationLines,
+	MOST_AGENT_ROWS,
 	oneLine,
 	shortParameters,
 	stateWords
@@ -88,6 +89,34 @@ describe('the words of declarations changed', () => {
 			'- Signature changed: fun total(discount: Discount), in class Cart; was: fun total() (+4..+6,-4)'
 		]);
 		expect(agentDeclarationLines([], writePath)).toEqual([]);
+	});
+
+	it('lists at most a few dozen rows for the agent, each cut short, and counts the rest', () => {
+		const long = 'x'.repeat(200);
+		const rows: DeclarationRow[] = Array.from({ length: 1_000 }, (_, i) => ({
+			kind: 'property',
+			name: named(parseCodeName(`p${String(i)}`)),
+			header: named(parseCodeHeader(`val p${String(i)}: ${long}`)),
+			state: {
+				kind: 'signature changed',
+				old: named(parseCodeHeader(`val p${String(i)}: ${long}`))
+			},
+			containers: Array.from({ length: 20 }, () => ({
+				kind: 'object' as const,
+				name: named(parseCodeName(long)),
+				header: named(parseCodeHeader(`object ${long}`))
+			})),
+			side: 'new',
+			first: lineNumberOf(i + 1),
+			last: lineNumberOf(i + 1),
+			touched: { old: RangeSet.fromNumbers([i + 1]), new: RangeSet.fromNumbers([i + 1]) }
+		}));
+		const lines = agentDeclarationLines(rows, writePath);
+		expect(lines).toHaveLength(1 + MOST_AGENT_ROWS + 1);
+		expect(lines.at(-1)).toBe(
+			`- and ${String(1_000 - MOST_AGENT_ROWS)} more, not listed here: the diff below shows their lines.`
+		);
+		expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(500);
 	});
 
 	it("tells the agent when a file's declarations are not read yet, or cannot be", () => {
