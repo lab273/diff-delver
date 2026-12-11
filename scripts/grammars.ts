@@ -16,7 +16,10 @@
  * `pnpm add`), and the CLI to the release of the newest `web-tree-sitter`,
  * since the two move together (`grammar-pins.ts`); then it builds Kotlin
  * again, writing it when its commit or the CLI moved and checking it
- * otherwise. It leaves the change in the working tree, prints what moved, and
+ * otherwise. It builds from the new pins before it writes any of them, and
+ * runs `pnpm add` only once that build has succeeded; when anything fails, it
+ * puts back every file it changed, so the working tree is as it was. It
+ * leaves the change in the working tree, prints what moved, and
  * with `--summary` writes that as Markdown to the file given, for the weekly
  * workflow's pull request (`.github/workflows/grammars.yml`).
  *
@@ -27,11 +30,12 @@
  * default, which git ignores; `--cache` puts the toolchain elsewhere, such as
  * one already downloaded. Nothing goes in the home folder: the CLI runs with a
  * home of its own in the work folder. Only x86_64 Linux is supported, the
- * platform of the CLI file the record names.
+ * platform of the CLI file the record names. No GitHub token reaches what it
+ * runs, nor its own requests, which are of public data.
  */
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -55,14 +59,25 @@ const ROOT = join(import.meta.dirname, '..');
 
 /** Kotlin's grammar as committed: the record, the built file and its LICENSE. */
 export const KOTLIN_FOLDER = join(ROOT, 'src', 'lib', 'server', 'code', 'grammars', 'kotlin');
-export const KOTLIN_RECORD = join(KOTLIN_FOLDER, 'grammar.json');
-export const KOTLIN_LICENCE = join(KOTLIN_FOLDER, 'LICENSE');
+const RECORD_FILE = 'grammar.json';
+const LICENCE_FILE = 'LICENSE';
+
+/** What the package manager pins, which `pnpm add` changes. */
+const MANIFESTS = [join(ROOT, 'package.json'), join(ROOT, 'pnpm-lock.yaml')];
+
+/** A version as npm's registry gives the newest: three whole numbers, and nothing that could be read otherwise. */
+const VERSION = /^\d+\.\d+\.\d+$/;
+
+/** The variables that may hold a GitHub token, which nothing this script runs is given. */
+const TOKEN_VARIABLES: readonly string[] = ['GITHUB_TOKEN', 'GH_TOKEN'];
 
 /** The tree-sitter project on GitHub, whose releases hold the CLI. */
 const CLI_REPOSITORY = 'tree-sitter/tree-sitter';
 
-interface Options {
+export interface Options {
 	readonly write: boolean;
+	/** Where Kotlin's grammar is committed: `KOTLIN_FOLDER`, or another in a test. */
+	readonly folder: string;
 	readonly work: string;
 	readonly cache: string;
 	readonly summary: string | undefined;
@@ -76,20 +91,31 @@ async function exists(path: string): Promise<boolean> {
 	return (await stat(path).catch(() => undefined)) !== undefined;
 }
 
-export async function readRecord(): Promise<GrammarRecord> {
-	const read = parseGrammarRecord(await readFile(KOTLIN_RECORD, 'utf8'));
-	if (!read.ok) throw new Error(`${KOTLIN_RECORD} cannot be read: ${read.error}.`);
+export async function readRecord(folder: string): Promise<GrammarRecord> {
+	const path = join(folder, RECORD_FILE);
+	const read = parseGrammarRecord(await readFile(path, 'utf8'));
+	if (!read.ok) throw new Error(`${path} cannot be read: ${read.error}.`);
 	return read.value;
 }
 
-/**
- * The environment git and the CLI run in: none of git's variables, such as a
- * `GIT_DIR` a rebase's `--exec` sets, and no git or tree-sitter settings of the
- * machine's; the home folder and caches are the work folder's.
- */
-function isolated(options: Options): NodeJS.ProcessEnv {
+/** The environment with no GitHub token in it. */
+function withoutTokens(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	const env: NodeJS.ProcessEnv = {};
-	for (const [name, value] of Object.entries(process.env)) {
+	for (const [name, value] of Object.entries(environment)) {
+		if (!TOKEN_VARIABLES.includes(name)) env[name] = value;
+	}
+	return env;
+}
+
+/**
+ * The environment git and the CLI run in: no GitHub token, none of git's
+ * variables, such as a `GIT_DIR` a rebase's `--exec` sets, and no git or
+ * tree-sitter settings of the machine's; the home folder and caches are the
+ * work folder's.
+ */
+export function isolated(options: Options, environment = process.env): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(withoutTokens(environment))) {
 		if (!name.startsWith('GIT_') && !name.startsWith('TREE_SITTER_')) env[name] = value;
 	}
 	return {
@@ -116,12 +142,9 @@ async function download(url: string, headers: Record<string, string> = {}): Prom
 	return new Uint8Array(await response.arrayBuffer());
 }
 
+/** Public data, asked for with no token: the few requests a week are well within what GitHub allows. */
 async function json(url: string): Promise<unknown> {
-	const headers: Record<string, string> = { accept: 'application/json' };
-	const token = process.env['GITHUB_TOKEN'];
-	if (url.startsWith('https://api.github.com/') && token !== undefined && token !== '') {
-		headers['authorization'] = `Bearer ${token}`;
-	}
+	const headers = { accept: 'application/json' };
 	return JSON.parse(new TextDecoder().decode(await download(url, headers)));
 }
 
@@ -132,14 +155,14 @@ function fieldOf(value: unknown, name: string): unknown {
 
 /** The CLI the record pins, downloaded and checked once into the work folder. */
 async function cli(options: Options, record: GrammarRecord): Promise<string> {
+	const folder = join(options.work, 'cli', record.cli.version);
+	const program = join(folder, 'tree-sitter');
+	if (await exists(program)) return program;
 	if (`${process.platform}-${process.arch}` !== 'linux-x64') {
 		throw new Error(
 			`The grammars are built only on x86_64 Linux, the platform of the CLI the record names (${record.cli.asset}), not on ${process.platform} ${process.arch}.`
 		);
 	}
-	const folder = join(options.work, 'cli', record.cli.version);
-	const program = join(folder, 'tree-sitter');
-	if (await exists(program)) return program;
 	const url = `https://github.com/${CLI_REPOSITORY}/releases/download/v${record.cli.version}/${record.cli.asset}`;
 	console.log(`Downloading the tree-sitter CLI ${record.cli.version}…`);
 	const packed = await download(url);
@@ -195,12 +218,13 @@ function runCli(options: Options, program: string, args: readonly string[]): Pro
 }
 
 /**
- * Builds Kotlin's grammar from the record, then checks it and its LICENSE
- * against what is committed, or, with `write`, writes them. Returns whether
+ * Builds Kotlin's grammar from `record`, which need not be written yet, then
+ * checks it and its LICENSE against what is committed in `options.folder`, or,
+ * with `write`, writes the file, the LICENSE and the record with the file's
+ * sha256 there, together, only once the build has succeeded. Returns whether
  * they matched (always true when writing).
  */
-export async function buildKotlin(options: Options): Promise<boolean> {
-	const record = await readRecord();
+export async function buildKotlin(options: Options, record: GrammarRecord): Promise<boolean> {
 	const program = await cli(options, record);
 	const grammar = await source(options, record);
 	await mkdir(join(options.work, 'home'), { recursive: true });
@@ -211,12 +235,15 @@ export async function buildKotlin(options: Options): Promise<boolean> {
 	await runCli(options, program, ['build', '--wasm', '--output', out, grammar]);
 	const built = await readFile(out);
 	const sha256 = sha256Of(built);
-	const licence = await readFile(join(grammar, 'LICENSE'), 'utf8');
-	const committed = join(KOTLIN_FOLDER, record.file);
+	const licence = await readFile(join(grammar, LICENCE_FILE), 'utf8');
+	const committed = join(options.folder, record.file);
+	const committedLicence = join(options.folder, LICENCE_FILE);
 	if (options.write) {
-		await copyFile(out, committed);
-		await writeFile(KOTLIN_LICENCE, licence);
-		await writeFile(KOTLIN_RECORD, grammarRecordText({ ...record, sha256 }));
+		await writeTogether([
+			[committed, built],
+			[committedLicence, licence],
+			[join(options.folder, RECORD_FILE), grammarRecordText({ ...record, sha256 })]
+		]);
 		console.log(`Wrote ${record.file} (sha256 ${sha256}), its LICENSE and its record.`);
 		return true;
 	}
@@ -232,7 +259,7 @@ export async function buildKotlin(options: Options): Promise<boolean> {
 		console.error(`The committed ${record.file} does not have the sha256 its record says.`);
 		matched = false;
 	}
-	if ((await readFile(KOTLIN_LICENCE, 'utf8').catch(() => '')) !== licence) {
+	if ((await readFile(committedLicence, 'utf8').catch(() => '')) !== licence) {
 		console.error(`The committed LICENSE is not the grammar's at ${record.commit}.`);
 		matched = false;
 	}
@@ -240,15 +267,31 @@ export async function buildKotlin(options: Options): Promise<boolean> {
 	return matched;
 }
 
+/**
+ * Writes each file beside itself first, then renames them all into place, so
+ * a failure while writing leaves none of them changed.
+ */
+async function writeTogether(
+	files: readonly (readonly [string, Uint8Array | string])[]
+): Promise<void> {
+	try {
+		for (const [path, content] of files) await writeFile(`${path}.partial`, content);
+	} catch (error) {
+		await Promise.all(files.map(([path]) => rm(`${path}.partial`, { force: true })));
+		throw error;
+	}
+	for (const [path] of files) await rename(`${path}.partial`, path);
+}
+
 /** The pins as the working tree has them. */
-async function currentPins(): Promise<GrammarPins> {
-	const record = await readRecord();
+async function currentPins(folder: string): Promise<GrammarPins> {
+	const record = await readRecord(folder);
 	const manifest: unknown = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
 	const pinned = fieldOf(manifest, 'devDependencies');
 	const packages = new Map<string, string>();
 	for (const name of GRAMMAR_PACKAGES) {
 		const version = fieldOf(pinned, name);
-		if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) {
+		if (typeof version !== 'string' || !VERSION.test(version)) {
 			throw new Error(`package.json pins no exact version of ${name} in devDependencies.`);
 		}
 		packages.set(name, version);
@@ -272,7 +315,9 @@ async function branchHead(options: Options, record: GrammarRecord): Promise<stri
 
 async function newestVersion(name: string): Promise<string> {
 	const version = fieldOf(await json(`https://registry.npmjs.org/${name}/latest`), 'version');
-	if (typeof version !== 'string') throw new Error(`npm gives no newest version of ${name}.`);
+	if (typeof version !== 'string' || !VERSION.test(version)) {
+		throw new Error(`npm gives no newest version of ${name} that is three whole numbers.`);
+	}
 	return version;
 }
 
@@ -294,42 +339,74 @@ async function cliSha256(version: string, asset: string): Promise<string> {
 	);
 }
 
+/** Each file's bytes now, or none where it is not there, to put back with `restore`. */
+async function saved(
+	paths: readonly string[]
+): Promise<ReadonlyMap<string, Uint8Array | undefined>> {
+	const kept = new Map<string, Uint8Array | undefined>();
+	for (const path of paths) kept.set(path, await readFile(path).catch(() => undefined));
+	return kept;
+}
+
+async function restore(kept: ReadonlyMap<string, Uint8Array | undefined>): Promise<void> {
+	for (const [path, bytes] of kept) {
+		if (bytes === undefined) await rm(path, { force: true });
+		else await writeFile(path, bytes);
+	}
+}
+
 async function update(options: Options): Promise<void> {
-	const before = await currentPins();
-	const record = await readRecord();
+	const before = await currentPins(options.folder);
+	const record = await readRecord(options.folder);
 	const kotlin = await branchHead(options, record);
 	const versions = new Map<string, string>();
 	for (const name of GRAMMAR_PACKAGES) versions.set(name, await newestVersion(name));
 	const runtime = versions.get(RUNTIME_PACKAGE) ?? before.cli;
 
 	const kotlinMoved = kotlin !== record.commit || runtime !== record.cli.version;
-	if (kotlinMoved) {
-		const commit = parseCommitId(kotlin);
-		if (!commit.ok) throw new Error(`${kotlin} is not a commit.`);
-		const cliPin =
-			runtime === record.cli.version
-				? record.cli
-				: { ...record.cli, version: runtime, sha256: await cliSha256(runtime, record.cli.asset) };
-		await writeFile(
-			KOTLIN_RECORD,
-			grammarRecordText({ ...record, commit: commit.value, cli: cliPin })
-		);
-	}
-	const moving = [...versions].filter(([name, version]) => before.packages.get(name) !== version);
-	if (moving.length > 0) {
-		await run(
-			'pnpm',
-			['add', '--save-dev', '--save-exact', ...moving.map(([n, v]) => `${n}@${v}`)],
-			{
-				cwd: ROOT
+	const commit = parseCommitId(kotlin);
+	if (!commit.ok) throw new Error(`${kotlin} is not a commit.`);
+	const next: GrammarRecord = kotlinMoved
+		? {
+				...record,
+				commit: commit.value,
+				cli:
+					runtime === record.cli.version
+						? record.cli
+						: {
+								...record.cli,
+								version: runtime,
+								sha256: await cliSha256(runtime, record.cli.asset)
+							}
 			}
-		);
-	}
-	const matched = await buildKotlin({ ...options, write: kotlinMoved });
-	if (!matched)
-		throw new Error("Kotlin's grammar, built again with no pin moved, does not match its record.");
+		: record;
+	const moving = [...versions].filter(([name, version]) => before.packages.get(name) !== version);
 
-	const moved = describeMoves(pinsMoved(before, await currentPins()));
+	const kept = await saved([
+		...[record.file, LICENCE_FILE, RECORD_FILE].map((file) => join(options.folder, file)),
+		...MANIFESTS
+	]);
+	try {
+		const matched = await buildKotlin({ ...options, write: kotlinMoved }, next);
+		if (!matched) {
+			throw new Error(
+				"Kotlin's grammar, built again with no pin moved, does not match its record."
+			);
+		}
+		if (moving.length > 0) {
+			await run(
+				'pnpm',
+				['add', '--save-dev', '--save-exact', ...moving.map(([n, v]) => `${n}@${v}`)],
+				{ cwd: ROOT, env: withoutTokens(process.env) }
+			);
+		}
+	} catch (error) {
+		await restore(kept);
+		const why = error instanceof Error ? error.message : String(error);
+		throw new Error(`${why}\nEvery file the update changed is as it was.`, { cause: error });
+	}
+
+	const moved = describeMoves(pinsMoved(before, await currentPins(options.folder)));
 	console.log(moved);
 	if (options.summary !== undefined) await writeFile(options.summary, `${moved}\n`);
 }
@@ -344,6 +421,7 @@ function optionsOf(args: readonly string[]): { command: string | undefined; opti
 		command: args[0],
 		options: {
 			write: args.includes('--write'),
+			folder: KOTLIN_FOLDER,
 			work,
 			cache: resolve(valueOf('--cache') ?? join(work, 'cache')),
 			summary: valueOf('--summary')
@@ -353,7 +431,9 @@ function optionsOf(args: readonly string[]): { command: string | undefined; opti
 
 async function main(): Promise<number> {
 	const { command, options } = optionsOf(process.argv.slice(2));
-	if (command === 'build') return (await buildKotlin(options)) ? 0 : 1;
+	if (command === 'build') {
+		return (await buildKotlin(options, await readRecord(options.folder))) ? 0 : 1;
+	}
 	if (command === 'update') {
 		await update(options);
 		return 0;
