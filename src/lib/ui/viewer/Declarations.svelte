@@ -6,7 +6,8 @@
 	container not itself listed is shown muted above what it holds; a
 	signature change shows the old header under the new, with the words it
 	changed marked as on a changed line. Each row goes to its lines, and a row
-	whose lines are split between groups names the others as quiet links. A
+	whose lines are split between groups names the others as quiet links. On a
+	phone the header is cut short before its state is. A
 	long list shows its first rows and "and N more". Open to begin with,
 	unless `folded`.
 -->
@@ -45,8 +46,9 @@
 		ongroup: (group: GroupKeyView) => void;
 	} = $props();
 
-	// svelte-ignore state_referenced_locally
-	let open = $state(!folded);
+	/** Opened or closed by the reader; until then, as `folded` says. */
+	let toggled = $state<boolean | undefined>();
+	const open = $derived(toggled ?? !folded);
 	let unfolded = $state(false);
 	const count = $derived(files.reduce((n, f) => n + f.rows.length, 0));
 	const laid = $derived(blockLines(files, rowLimit(count, unfolded)));
@@ -103,7 +105,7 @@
 			class="quiet small"
 			aria-expanded={open}
 			aria-controls="{id}-rows"
-			onclick={() => (open = !open)}
+			onclick={() => (toggled = !open)}
 		>
 			<span class="chevron" aria-hidden="true"></span>
 			Declarations changed
@@ -125,39 +127,41 @@
 					{@const file = files.find((f) => f.rows.includes(row))}
 					{@const signed = signature(row)}
 					<li class="row" class:inside={line.depth === 1} class:deeper={line.depth > 1}>
-						<a
-							class="go"
-							href="#{id}-rows"
-							aria-label="{stateOf(row)}: {oneLine(row.header)}. Go to its lines"
-							onclick={(event) => {
-								event.preventDefault();
-								if (file !== undefined) ongo(file.path, row);
-							}}
-						>
-							{#if signed === undefined}
-								<code class="full">{oneLine(row.header)}</code>
-							{:else}
-								<code class="full">
-									{#each signed.now as piece, j (j)}{#if piece.changed}<ins class="changed-word">
-												{piece.text}
-											</ins>{:else}{piece.text}{/if}{/each}
-								</code>
-							{/if}
-							<code class="short">{shortParameters(row.header, row.name)}</code>
-						</a>
-						<span class="state">{stateOf(row)}</span>
-						{#each row.others as other, j (j)}
+						<div class="line">
 							<a
-								class="aside"
+								class="go"
 								href="#{id}-rows"
+								aria-label="{stateOf(row)}: {oneLine(row.header)}. Go to its lines"
 								onclick={(event) => {
 									event.preventDefault();
-									ongroup(other);
+									if (file !== undefined) ongo(file.path, row);
 								}}
 							>
-								also in {groupName(other)}
+								{#if signed === undefined}
+									<code class="full">{oneLine(row.header)}</code>
+								{:else}
+									<code class="full">
+										{#each signed.now as piece, j (j)}{#if piece.changed}<ins class="changed-word">
+													{piece.text}
+												</ins>{:else}{piece.text}{/if}{/each}
+									</code>
+								{/if}
+								<code class="short">{shortParameters(row.header, row.name)}</code>
 							</a>
-						{/each}
+							<span class="state">{stateOf(row)}</span>
+							{#each row.others as other, j (j)}
+								<a
+									class="quiet aside"
+									href="#{id}-rows"
+									onclick={(event) => {
+										event.preventDefault();
+										ongroup(other);
+									}}
+								>
+									also in {groupName(other)}
+								</a>
+							{/each}
+						</div>
 						{#if signed !== undefined}
 							<div class="was">
 								<span class="muted">was</span>
@@ -284,6 +288,22 @@
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
+		}
+
+		/* The header gives way, cut short, before the state, which always shows. */
+		.line {
+			display: flex;
+			align-items: baseline;
+		}
+
+		.line > a {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.state {
+			flex-shrink: 0;
 		}
 	}
 </style>

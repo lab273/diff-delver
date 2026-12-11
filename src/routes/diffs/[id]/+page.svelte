@@ -1471,7 +1471,6 @@
 							<section
 								class="group"
 								id={group.anchor}
-								aria-busy={viewer.declarationsWaiting}
 								aria-labelledby="{group.anchor}-heading"
 								use:reading.watch={{ section: group.id }}
 							>

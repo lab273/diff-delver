@@ -110,6 +110,16 @@
 	const declared = $derived(
 		group.key.kind === 'uncategorised' ? [] : viewer.groupDeclarations(group)
 	);
+	/** The files of the group whose code could not be read, named in a quiet line. */
+	const unread = $derived(viewer.groupUnread(group));
+	const unreadWords = $derived(
+		unread.length <= 3
+			? unread.map((path) => shownPath(path)).join(', ')
+			: `${unread
+					.slice(0, 2)
+					.map((path) => shownPath(path))
+					.join(', ')} and ${String(unread.length - 2)} more files`
+	);
 	/** Whether it is a section of one file, whose block starts folded. */
 	const oneFile = $derived(
 		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
@@ -226,6 +236,22 @@
 		</ul>
 	</div>
 {/if}
+{#if viewer.groupMayDeclare(group)}
+	{#if viewer.declarationsWaiting}
+		<!-- Where the block will be: busy until it comes. Nothing but the journeys waits on it. -->
+		<div class="declarations-waiting" aria-busy="true" data-declarations></div>
+	{:else if viewer.declarationsProblem !== null}
+		<p class="muted declarations-note">
+			Declarations changed could not be shown. {viewer.declarationsProblem}
+		</p>
+	{/if}
+	{#if unread.length > 0}
+		<p class="muted declarations-note">
+			diff delver could not read the code of {unreadWords}, so Declarations changed lists nothing
+			for {unread.length === 1 ? 'it' : 'them'}.
+		</p>
+	{/if}
+{/if}
 {#if declared.length > 0}
 	<Declarations
 		id="{group.anchor}-declarations"
@@ -263,6 +289,12 @@
 {/each}
 
 <style>
+	/* Why Declarations changed is not there, or not whole: one small, quiet line. */
+	.declarations-note {
+		margin: var(--space-4) 0 var(--space-8);
+		font-size: var(--size-small);
+	}
+
 	.group-head {
 		display: flex;
 		flex-wrap: wrap;

@@ -36,7 +36,7 @@ import {
 	type PlaceLeft
 } from './bookmark.ts';
 import type { LineTarget } from './file-reading.svelte.ts';
-import { keepInPlace } from './keep-in-place.ts';
+import { BUSY_NOT_DECLARATIONS, keepInPlace } from './keep-in-place.ts';
 import { cannotReturnWords, restoredOffset, scrollWithin } from './kept-place.ts';
 import type { Move, PageMover } from './page-mover.ts';
 import { whenReaderMoves } from './reader-input.ts';
@@ -320,7 +320,7 @@ export class PlaceKeeping {
 							!shown.isLarge(p) &&
 							(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
 					);
-					const busy = diff.querySelector('[aria-busy="true"]') !== null;
+					const busy = diff.querySelector(BUSY_NOT_DECLARATIONS) !== null;
 					// A page too short to put it at the top may still grow while parts after it
 					// are drawn or fetch their lines; once they are, it is as long as it gets.
 					const last = shown.parts.at(-1);

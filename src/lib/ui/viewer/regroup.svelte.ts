@@ -22,7 +22,7 @@ import { isOwnChange, lineInView } from './bookmark.ts';
 import { describeSinceShown, type ChangesSince } from './changes-since.svelte.ts';
 import { linesHome } from './go-to.svelte.ts';
 import { focusLost } from './hand-focus.ts';
-import { keepInPlace } from './keep-in-place.ts';
+import { BUSY_NOT_DECLARATIONS, keepInPlace } from './keep-in-place.ts';
 import type { PageMover } from './page-mover.ts';
 import type { PageSettings } from './page-settings.svelte.ts';
 import { nextFrame, partAtElement, type PlaceKeeping } from './place-keeping.svelte.ts';
@@ -351,7 +351,7 @@ export class Regroup {
 				},
 				place: () => false,
 				waiting: () =>
-					diff.querySelector('[aria-busy="true"]') !== null ||
+					diff.querySelector(BUSY_NOT_DECLARATIONS) !== null ||
 					current.parts.some(
 						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
 					),

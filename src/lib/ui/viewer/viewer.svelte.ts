@@ -407,8 +407,15 @@ export class Viewer {
 	 * has a pack, so a page with none waits for nothing.
 	 */
 	declarations = $state.raw<DeclarationsView['parts'] | null>(null);
-	/** Whether Declarations changed is still on its way, so the page says it is busy. */
+	/**
+	 * Whether Declarations changed is still on its way, so a placeholder where
+	 * it will be says it is busy; nothing else waits on it.
+	 */
 	declarationsWaiting = $state(true);
+	/** Why Declarations changed could not be read, in words, to say where it would be. */
+	declarationsProblem = $state<string | null>(null);
+	/** The files whose code diff delver could not read, which list no declarations. */
+	declarationsUnread = $state.raw<readonly EscapedPath[]>([]);
 	/**
 	 * Why the changes since could not be shown when they were asked for, in
 	 * words, for the page to say in place and show the whole diff instead.
@@ -778,8 +785,10 @@ export class Viewer {
 			version: this.version,
 			view: this.view
 		});
-		// Not there, the page shows the diff without them.
+		// Not there, the page shows the diff without them, and says why.
 		this.declarations = read.ok ? read.value.parts : [];
+		this.declarationsUnread = read.ok ? read.value.unread : [];
+		this.declarationsProblem = read.ok ? null : describeApiError(read.error);
 		this.declarationsWaiting = false;
 	}
 
@@ -815,6 +824,24 @@ export class Viewer {
 		}
 		const sorted = rows.toSorted((a, b) => a.number - b.number);
 		return sorted.length === 0 ? [] : [{ path, rows: sorted }];
+	}
+
+	/**
+	 * Whether a group shows a file in a language with a pack, so it may list
+	 * Declarations changed; not in the changes since.
+	 */
+	groupMayDeclare(group: GroupInfo): boolean {
+		if (group.key.kind === 'ignored' || this.since !== undefined) return false;
+		return this.parts
+			.slice(group.first, group.first + group.count)
+			.some((state) => mayDeclare(state.part.path));
+	}
+
+	/** The files of a group whose code could not be read, each once. */
+	groupUnread(group: GroupInfo): readonly EscapedPath[] {
+		if (!this.groupMayDeclare(group)) return [];
+		const paths = this.parts.slice(group.first, group.first + group.count).map((s) => s.part.path);
+		return this.declarationsUnread.filter((path) => paths.includes(path));
 	}
 
 	groupWithKey(key: GroupKeyView): GroupInfo | undefined {

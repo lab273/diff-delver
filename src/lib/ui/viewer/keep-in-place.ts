@@ -13,7 +13,15 @@
  * which a hidden tab never gets. The bound only ends the keeping if something
  * never comes.
  */
+
 import { whenReaderMoves } from './reader-input.ts';
+
+/**
+ * What on the page is still coming, for keeping a place: anything busy but
+ * the placeholder of Declarations changed, which may take as long as reading
+ * the code does and is not waited for.
+ */
+export const BUSY_NOT_DECLARATIONS = '[aria-busy="true"]:not([data-declarations])';
 
 /** How many frames, at most, something is kept in its place. */
 export const SETTLE_FRAMES_AT_MOST = 300;
