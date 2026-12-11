@@ -15,11 +15,16 @@
  *   since what it contains comes and goes with it. A removed and an added
  *   definition of the same kind with the same text, name aside, anywhere in
  *   the diff, are one definition: **renamed from** its old name when the name
- *   differs, and otherwise **moved from** its old file or container.
+ *   differs, and otherwise **moved from** its old file or container. One
+ *   removed with no such partner may have moved, keeping its name, into an
+ *   added definition, as functions wrapped in a new object: it is listed as
+ *   moved, inside it.
  * - A row is only for a declaration whose lines the diff changes: what
  *   decides where it is listed (`touched`). A removed one is listed where its
  *   removed lines are; an added, moved or renamed one where its added lines
- *   are; a changed one where its own changed lines are, on either side.
+ *   are; a changed one where its own changed lines are, on either side, or,
+ *   when it changed only on its first or last line and shares them with what
+ *   it holds, those.
  * - Locals, what a function or an initialiser defines inside itself, are left
  *   out: they are part of their function's own lines.
  */
@@ -193,6 +198,12 @@ function changedWithin(changed: RangeSet, entry: Entry, own: boolean): RangeSet 
 	return own ? within.subtract(entry.inner) : within;
 }
 
+/** The changed lines of a side that are a definition's first or last. */
+function endsOf(changed: RangeSet, entry: Entry): RangeSet {
+	const { first, last } = entry.definition;
+	return changed.within(first, first).union(changed.within(last, last));
+}
+
 /** A definition left unmatched, with whether what holds it was matched. */
 interface Left {
 	readonly file: FileTags;
@@ -232,11 +243,45 @@ function rowOf(
 	};
 }
 
+function shapeOf(left: Left): string {
+	return `${left.entry.definition.kind}\u0000${left.entry.definition.shape}`;
+}
+
+/** Definitions left unmatched, by kind and shape. */
+function shapes(lefts: readonly Left[]): Map<string, Left[]> {
+	const byShape = new Map<string, Left[]>();
+	for (const left of lefts) {
+		const list = byShape.get(shapeOf(left)) ?? [];
+		list.push(left);
+		byShape.set(shapeOf(left), list);
+	}
+	return byShape;
+}
+
+/** What an added definition is that one removed, of its kind and shape, became. */
+function movedState(removed: Left, added: Left): DeclarationState {
+	const { name } = removed.entry.definition;
+	if (added.entry.definition.name !== name) return { kind: 'renamed', from: name };
+	if (added.file.path !== removed.file.path) {
+		return {
+			kind: 'moved',
+			from: { kind: 'file', path: removed.file.oldPath ?? removed.file.path }
+		};
+	}
+	const holder = removed.entry.containers.at(-1);
+	return {
+		kind: 'moved',
+		from: holder === undefined ? { kind: 'top' } : { kind: 'container', name: holder.name }
+	};
+}
+
 /** The declarations a diff changes, by file. */
 export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 	const rows = new Map<RepoPath, DeclarationRow[]>();
 	const removed: Left[] = [];
 	const added: Left[] = [];
+	/** Those added inside an added definition, which come with it. */
+	const addedInside: Left[] = [];
 	for (const file of files) {
 		const { old, new: now } = file;
 		const list: DeclarationRow[] = [];
@@ -247,12 +292,18 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 		const news = newAll.filter((e) => e !== undefined);
 		const { pairs, oldLeft, newLeft } = pairEntries(olds, news);
 		for (const [o, n] of pairs) {
-			const touched = {
+			// Its own text is the same: only what it holds changed, or where it is.
+			if (o.definition.text === n.definition.text) continue;
+			const own = {
 				old: changedWithin(file.changed.old, o, true),
 				new: changedWithin(file.changed.new, n, true)
 			};
-			// Its own text is the same: only what it holds changed, or where it is.
-			if (o.definition.text === n.definition.text) continue;
+			// Its own change may be on its first or last line, shared with what it
+			// holds, as in `object Config { const val X = 1 }`: those lines are its too.
+			const touched =
+				own.old.isEmpty && own.new.isEmpty
+					? { old: endsOf(file.changed.old, o), new: endsOf(file.changed.new, n) }
+					: own;
 			// Its own lines are not in the diff, as when only white space changed there.
 			if (touched.old.isEmpty && touched.new.isEmpty) continue;
 			list.push(
@@ -272,48 +323,46 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 			if (!heldByLeft(entry, oldGone, oldAll)) removed.push({ file, entry, side: 'old' });
 		}
 		for (const entry of newLeft) {
-			if (!heldByLeft(entry, newCome, newAll)) added.push({ file, entry, side: 'new' });
+			(heldByLeft(entry, newCome, newAll) ? addedInside : added).push({
+				file,
+				entry,
+				side: 'new'
+			});
 		}
 	}
 	// A removed and an added definition of the same kind and shape are one, renamed or moved.
-	const byShape = new Map<string, Left[]>();
-	for (const left of added) {
-		const shape = `${left.entry.definition.kind}\u0000${left.entry.definition.shape}`;
-		const list = byShape.get(shape) ?? [];
-		list.push(left);
-		byShape.set(shape, list);
-	}
+	const byShape = shapes(added);
+	// One removed may also have moved into an added container, keeping its name.
+	const byShapeInside = shapes(addedInside);
 	const movedTo = new Map<Left, DeclarationState>();
+	const movedInside: Left[] = [];
 	const gone: Left[] = [];
 	for (const left of removed) {
-		const shape = `${left.entry.definition.kind}\u0000${left.entry.definition.shape}`;
+		const shape = shapeOf(left);
 		const candidates = byShape.get(shape) ?? [];
 		const d = left.entry.definition;
 		const pick = candidates.find((c) => c.entry.definition.name === d.name) ?? candidates.at(0);
-		if (pick === undefined) {
-			gone.push(left);
+		if (pick !== undefined) {
+			candidates.splice(candidates.indexOf(pick), 1);
+			movedTo.set(pick, movedState(left, pick));
 			continue;
 		}
-		candidates.splice(candidates.indexOf(pick), 1);
-		if (pick.entry.definition.name !== d.name) {
-			movedTo.set(pick, { kind: 'renamed', from: d.name });
-		} else if (pick.file.path !== left.file.path) {
-			const path = left.file.oldPath ?? left.file.path;
-			movedTo.set(pick, { kind: 'moved', from: { kind: 'file', path } });
-		} else {
-			const holder = left.entry.containers.at(-1);
-			movedTo.set(pick, {
-				kind: 'moved',
-				from: holder === undefined ? { kind: 'top' } : { kind: 'container', name: holder.name }
-			});
+		const inside = byShapeInside.get(shape) ?? [];
+		const into = inside.find((c) => c.entry.definition.name === d.name);
+		if (into !== undefined) {
+			inside.splice(inside.indexOf(into), 1);
+			movedTo.set(into, movedState(left, into));
+			movedInside.push(into);
+			continue;
 		}
+		gone.push(left);
 	}
 	for (const left of gone) {
 		const touched = { old: changedWithin(left.file.changed.old, left.entry, false), new: NONE };
 		if (touched.old.isEmpty) continue;
 		rows.get(left.file.path)?.push(rowOf(left.entry, 'old', { kind: 'removed' }, touched));
 	}
-	for (const left of added) {
+	for (const left of [...added, ...movedInside]) {
 		const touched = { old: NONE, new: changedWithin(left.file.changed.new, left.entry, false) };
 		if (touched.new.isEmpty) continue;
 		const state = movedTo.get(left) ?? { kind: 'added' };

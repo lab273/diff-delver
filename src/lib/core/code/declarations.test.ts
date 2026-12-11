@@ -2,7 +2,9 @@
  * Declarations changed, matched from two sides' definitions (`declarations.ts`):
  * signature changes, changes, additions and removals, renames and moves,
  * within a file and across files; overloads paired by header, then in order;
- * locals left out; containers listed only for their own lines; and only
+ * declarations moved into a container the diff adds; locals left out;
+ * containers listed only for their own lines, or their first or last line,
+ * shared with what they hold, when their own change is there; and only
  * declarations whose lines the diff changes. A property holds for any
  * definitions: a file compared with itself has no rows, whichever lines are
  * said to have changed.
@@ -254,6 +256,65 @@ describe('declarations changed in a file', () => {
 		expect(said(rows.get(path('a/Money.kt')))).toEqual([]);
 		expect(said(rows.get(path('b/Money.kt')))).toEqual([
 			'class Money: moved from a/Money.kt (new 1-7)'
+		]);
+	});
+
+	it('lists a container whose own change is on a line it shares with what it holds', () => {
+		// `fun interface Rule { fun check(c: Cart): Boolean }` became `fun interface Rule<T> { … }`.
+		const old = tags(
+			{ kind: 'interface', name: 'Rule', lines: [1, 1], header: 'fun interface Rule' },
+			{ name: 'check', lines: [1, 1], parent: 0, header: 'fun check(c: Cart): Boolean' }
+		);
+		const now = tags(
+			{ kind: 'interface', name: 'Rule', lines: [1, 1], header: 'fun interface Rule<T>' },
+			{ name: 'check', lines: [1, 1], parent: 0, header: 'fun check(c: Cart): Boolean' }
+		);
+		expect(
+			said(
+				declarationsOf([file('A.kt', old, now, { old: lines(1), new: lines(1) })]).get(path('A.kt'))
+			)
+		).toEqual(['interface Rule: signature changed from fun interface Rule (new 1-1)']);
+		// `object Config { const val X = 1 }` given a body of its own on the same line.
+		const before = tags(
+			{ kind: 'object', name: 'Config', lines: [1, 1], header: 'object Config' },
+			{ kind: 'property', name: 'X', lines: [1, 1], parent: 0, header: 'const val X' }
+		);
+		const after = tags(
+			{ kind: 'object', name: 'Config', lines: [1, 1], header: 'object Config', body: 'init' },
+			{ kind: 'property', name: 'X', lines: [1, 1], parent: 0, header: 'const val X' }
+		);
+		expect(
+			said(
+				declarationsOf([file('A.kt', before, after, { old: lines(1), new: lines(1) })]).get(
+					path('A.kt')
+				)
+			)
+		).toEqual(['object Config: changed (new 1-1)']);
+	});
+
+	it('finds declarations moved into a container the diff adds', () => {
+		// Top-level `fun a()` and `fun b()` wrapped in a new `object Utils { … }`.
+		const old = tags(
+			{ name: 'a', lines: [1, 1], body: 'one' },
+			{ name: 'b', lines: [2, 2], body: 'two' },
+			{ name: 'c', lines: [3, 3], body: 'three' }
+		);
+		const now = tags(
+			{ kind: 'object', name: 'Utils', lines: [1, 4], header: 'object Utils' },
+			{ name: 'a', lines: [2, 2], parent: 0, body: 'one' },
+			{ name: 'b', lines: [3, 3], parent: 0, body: 'two' }
+		);
+		expect(
+			said(
+				declarationsOf([file('A.kt', old, now, { old: lines([1, 3]), new: lines([1, 4]) })]).get(
+					path('A.kt')
+				)
+			)
+		).toEqual([
+			'object Utils: added (new 1-4)',
+			'function Utils.a: moved from the top (new 2-2)',
+			'function c: removed (old 3-3)',
+			'function Utils.b: moved from the top (new 3-3)'
 		]);
 	});
 
