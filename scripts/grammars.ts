@@ -234,29 +234,51 @@ async function source(options: Options, record: GrammarRecord): Promise<string> 
 }
 
 /**
- * Runs the CLI, its output shown, failing when it fails. It runs in a process
- * group of its own, so that when the update is interrupted the compilers it
- * starts end with it, and none is left writing.
+ * Runs a program, its output shown, failing when it fails. It runs in a
+ * process group of its own, so that when the signal aborts, everything it
+ * started is ended with it, and the promise settles only once it has exited:
+ * nothing it started is left writing when what it changed is put back.
  */
-function runCli(options: Options, program: string, args: readonly string[]): Promise<void> {
+function runInGroup(
+	what: string,
+	program: string,
+	args: readonly string[],
+	settings: { cwd?: string; env: NodeJS.ProcessEnv; signal: AbortSignal | undefined }
+): Promise<void> {
 	return new Promise((done, failed) => {
-		options.signal?.throwIfAborted();
+		settings.signal?.throwIfAborted();
 		const child = spawn(program, args, {
-			env: isolated(options),
+			...(settings.cwd === undefined ? {} : { cwd: settings.cwd }),
+			env: settings.env,
 			stdio: 'inherit',
 			detached: true
 		});
 		const stop = (): void => {
-			if (child.pid !== undefined) process.kill(-child.pid, 'SIGTERM');
+			if (child.pid === undefined) return;
+			try {
+				process.kill(-child.pid, 'SIGTERM');
+			} catch {
+				// The group has already gone.
+			}
 		};
-		options.signal?.addEventListener('abort', stop, { once: true });
-		child.on('error', failed);
-		child.on('exit', (code, signal) => {
-			options.signal?.removeEventListener('abort', stop);
-			if (code === 0) done();
-			else
-				failed(new Error(`The tree-sitter CLI failed (${signal ?? `exit code ${String(code)}`}).`));
+		settings.signal?.addEventListener('abort', stop, { once: true });
+		child.on('error', (error) => {
+			settings.signal?.removeEventListener('abort', stop);
+			failed(error);
 		});
+		child.on('exit', (code, signal) => {
+			settings.signal?.removeEventListener('abort', stop);
+			if (code === 0) done();
+			else failed(new Error(`${what} failed (${signal ?? `exit code ${String(code)}`}).`));
+		});
+	});
+}
+
+/** Runs the tree-sitter CLI in a process group of its own (`runInGroup`). */
+function runCli(options: Options, program: string, args: readonly string[]): Promise<void> {
+	return runInGroup('The tree-sitter CLI', program, args, {
+		env: isolated(options),
+		signal: options.signal
 	});
 }
 
@@ -326,10 +348,9 @@ async function writeTogether(
 		await Promise.all(files.map(([path]) => rm(`${path}.partial`, { force: true })));
 		throw error;
 	}
-	for (const [path] of files) {
-		signal?.throwIfAborted();
-		await rename(`${path}.partial`, path);
-	}
+	// Once every file is written, all are renamed, even when interrupted: the
+	// renames take a moment, and finishing them is the consistent outcome.
+	for (const [path] of files) await rename(`${path}.partial`, path);
 }
 
 /** Removes what a write that never finished left in the folder. */
@@ -418,13 +439,12 @@ function networkSources(options: Options): UpdateSources {
 		branchHead: (record, signal) => branchHead({ ...options, signal }, record),
 		newestVersion,
 		cliSha256,
-		add: async (root, specs, signal) => {
-			await run('pnpm', ['add', '--save-dev', '--save-exact', ...specs], {
+		add: (root, specs, signal) =>
+			runInGroup('pnpm add', 'pnpm', ['add', '--save-dev', '--save-exact', ...specs], {
 				cwd: root,
 				env: withoutTokens(process.env),
 				signal
-			});
-		}
+			})
 	};
 }
 
@@ -465,6 +485,9 @@ export async function update(
 async function interruptible<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
 	const controller = new AbortController();
 	const stop = (signal: NodeJS.Signals): void => {
+		// Both go, so that a second signal of either kind ends the process at once.
+		process.off('SIGINT', stop);
+		process.off('SIGTERM', stop);
 		controller.abort(new Interrupted(signal));
 	};
 	process.once('SIGINT', stop);
@@ -522,6 +545,7 @@ async function updating(
 		...[record.file, LICENCE_FILE, RECORD_FILE].map((file) => join(options.folder, file)),
 		...MANIFESTS.map((file) => join(root, file))
 	]);
+	let added = false;
 	try {
 		const matched = await buildKotlin({ ...options, write: kotlinMoved }, next);
 		if (!matched) {
@@ -531,6 +555,7 @@ async function updating(
 		}
 		if (moving.length > 0) {
 			signal.throwIfAborted();
+			added = true;
 			await sources.add(
 				root,
 				moving.map(([name, version]) => `${name}@${version}`),
@@ -541,7 +566,7 @@ async function updating(
 	} catch (error) {
 		await restore(kept);
 		await removePartials(options.folder);
-		const put = `Every file the update changes is as it was${moving.length > 0 ? '; run pnpm install to put node_modules back as well' : ''}.`;
+		const put = `Every file the update changes is as it was${added ? '; run pnpm install to put node_modules back as well' : ''}.`;
 		if (signal.aborted && signal.reason instanceof Interrupted) {
 			console.error(put);
 			throw signal.reason;

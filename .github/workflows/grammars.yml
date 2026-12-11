@@ -200,17 +200,17 @@ jobs:
               all($names[]; . as $n
                 | $old[0].dependencies[$n] == $new[0].dependencies[$n]
                 and ($old[0].devDependencies[$n] == $new[0].devDependencies[$n]
-                  or ($new[0].devDependencies[$n] | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))))' > /dev/null ||
+                  or ($new[0].devDependencies[$n] | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+\\z"))))' > /dev/null ||
             refuse "The patch moves a grammar's package to a version that is not three whole numbers, or into dependencies."
           record=src/lib/server/code/grammars/kotlin/grammar.json
           git show "HEAD:$record" > "$RUNNER_TEMP/grammar.before.json"
           jq -e -n --slurpfile old "$RUNNER_TEMP/grammar.before.json" --slurpfile new "$record" '
             def others: del(.commit, .cli.version, .cli.sha256, .sha256);
             ($old[0] | others) == ($new[0] | others)
-            and ($new[0].commit | type == "string" and test("^[0-9a-f]{40}$"))
-            and ($new[0].cli.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))
-            and ($new[0].cli.sha256 | type == "string" and test("^[0-9a-f]{64}$"))
-            and ($new[0].sha256 | type == "string" and test("^[0-9a-f]{64}$"))' > /dev/null ||
+            and ($new[0].commit | type == "string" and test("^[0-9a-f]{40}\\z"))
+            and ($new[0].cli.version | type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+\\z"))
+            and ($new[0].cli.sha256 | type == "string" and test("^[0-9a-f]{64}\\z"))
+            and ($new[0].sha256 | type == "string" and test("^[0-9a-f]{64}\\z"))' > /dev/null ||
             refuse "The patch changes Kotlin's grammar.json beyond its commit, its CLI's version and sha256, and its sha256."
 
       - name: Commit as the agent

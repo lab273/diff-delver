@@ -283,8 +283,8 @@ the terminal or agent that started it. Tests never start one: they set
   is reviewed like any package before it reaches `main`. The person reviewing it
   first reads the diff of `package.json`, `pnpm-lock.yaml` and `grammar.json`,
   before running anything from the branch: the workflow checks that only the pins
-  moved in the first and last, but cannot check the lockfile, which `pnpm install`
-  follows. Then they check that the rebuilt Kotlin grammar matches its record, by
+  moved in `package.json` and `grammar.json`, but cannot check the lockfile, which
+  `pnpm install` follows. Then they check that the rebuilt Kotlin grammar matches its record, by
   running `pnpm grammars:build`, which builds it again and compares. It reaches `main` as any
   package does, never by GitHub's merge button: fetch `grammar-updates`, rebase it
   onto `main` with the agent identity set, run `pnpm verify` and `pnpm

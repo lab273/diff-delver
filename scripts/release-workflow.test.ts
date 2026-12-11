@@ -391,11 +391,13 @@ describe('the weekly grammar workflow', () => {
 		);
 		// A version that moved is three whole numbers, and stays out of dependencies.
 		expect(checking).toContain('$old[0].dependencies[$n] == $new[0].dependencies[$n]');
-		expect(checking).toContain('test("^[0-9]+\\\\.[0-9]+\\\\.[0-9]+$")');
+		expect(checking).toContain('test("^[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\z")');
 		// Of Kotlin's record, only the commit, the CLI's version and sha256, and the file's sha256 move.
 		expect(checking).toContain('def others: del(.commit, .cli.version, .cli.sha256, .sha256);');
-		expect(checking).toContain('($new[0].commit | type == "string" and test("^[0-9a-f]{40}$"))');
-		expect(checking.match(/test\("\^\[0-9a-f\]\{64\}\$"\)/g)).toHaveLength(2);
+		expect(checking).toContain(
+			'($new[0].commit | type == "string" and test("^[0-9a-f]{40}\\\\z"))'
+		);
+		expect(checking.match(/test\("\^\[0-9a-f\]\{64\}\\\\z"\)/g)).toHaveLength(2);
 		// Every check refuses with jq's exit status, says why in the summary, and fails the run.
 		expect(checking.match(/jq -e -n /g)).toHaveLength(3);
 		expect(checking.match(/^ {12}refuse "/gm)).toHaveLength(3);
