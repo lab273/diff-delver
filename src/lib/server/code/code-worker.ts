@@ -8,7 +8,10 @@
  * the grammar the first time a file of it arrives, parses the lines and sends
  * back what it found as plain data (`ParsedCode`): whether the tree has
  * errors, and on which lines, and, for a grammar with a pack, what the pack's
- * tag query finds (`tags-of.ts`). `code-reader.ts` starts it and sends it work.
+ * tag query finds (`tags-of.ts`), with which WebAssembly it read it. It says
+ * when it starts on a file, so the time limit counts from there, and says
+ * whose a failure is: the grammar's, the request's or the file's.
+ * `code-reader.ts` starts it and sends it work.
  *
  * In the build it is an entry of its own, `build/cli/code-worker.js`, beside
  * the command, with the runtime's and the grammars' WebAssembly beside it
@@ -20,7 +23,7 @@ import { parentPort, type MessagePort } from 'node:worker_threads';
 import { Language, Parser, Query, type Node } from 'web-tree-sitter';
 import { errorLinesOf, type ErrorSpan } from '#lib/core/code/parsed-code.ts';
 import { GRAMMARS, type GrammarName } from '#lib/core/code/grammars.ts';
-import { grammarFilesFor } from './grammar-files.ts';
+import { bytesHash, grammarFilesFor, wasmIdentity } from './grammar-files.ts';
 import { CodeRequestIdSchema, CodeRequestSchema, type CodeReply } from './code-messages.ts';
 import { PACKS } from './packs/packs.ts';
 import { tagsOf } from './tags-of.ts';
@@ -38,13 +41,18 @@ function say(line: string): void {
 	process.stderr.write(`The code worker: ${line}\n`);
 }
 
-/** The runtime, loaded once, before anything else. */
-const runtime = Parser.init({ locateFile: () => files.runtime });
+/** The runtime, loaded once, before anything else, with the hash of its WebAssembly. */
+const runtime = (async () => {
+	const bytes = await readFile(files.runtime);
+	await Parser.init({ wasmBinary: bytes, locateFile: () => files.runtime });
+	return bytesHash(bytes);
+})();
 
-/** A grammar's parser, and its pack's tag query when it has a pack. */
+/** A grammar's parser, its pack's tag query when it has a pack, and the WebAssembly loaded. */
 interface Reading {
 	readonly parser: Parser;
 	readonly query: Query | undefined;
+	readonly wasm: string;
 }
 
 /** Each grammar's parser and query, made the first time a file of it arrives. */
@@ -56,12 +64,17 @@ function parserFor(name: GrammarName): Promise<Reading> {
 	const made = (async () => {
 		const grammar = GRAMMARS.find((each) => each.name === name);
 		if (grammar === undefined) throw new Error(`There is no grammar ${name}`);
-		await runtime;
-		const language = await Language.load(await readFile(files.grammar(grammar)));
+		const runtimeHash = await runtime;
+		const bytes = await readFile(files.grammar(grammar));
+		const language = await Language.load(bytes);
 		const parser = new Parser();
 		parser.setLanguage(language);
 		const pack = PACKS.get(name);
-		return { parser, query: pack === undefined ? undefined : new Query(language, pack.tags) };
+		return {
+			parser,
+			query: pack === undefined ? undefined : new Query(language, pack.tags),
+			wasm: wasmIdentity(runtimeHash, bytesHash(bytes))
+		};
 	})();
 	// A grammar that failed to load is tried again with the next file of it.
 	made.catch(() => parsers.delete(name));
@@ -93,6 +106,7 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 			return {
 				id: id.data.id,
 				kind: 'failed',
+				cause: 'request',
 				why: `It was sent what it cannot read: ${request.error.message}`
 			};
 		}
@@ -100,11 +114,21 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 		return undefined;
 	}
 	const { id, grammar, lines } = request.data;
+	let reading: Reading;
 	try {
-		const { parser, query } = await parserFor(grammar);
+		reading = await parserFor(grammar);
+	} catch (error) {
+		// Nothing to do with the file: the next file of it tries again.
+		return { id, kind: 'failed', cause: 'grammar', why: String(error) };
+	}
+	const { parser, query, wasm } = reading;
+	// Timed from now, not from when it was sent.
+	port.postMessage({ kind: 'started', id } satisfies CodeReply);
+	try {
 		const source = lines.join('\n');
 		const tree = parser.parse(source);
-		if (tree === null) return { id, kind: 'failed', why: 'The parser gave no tree' };
+		if (tree === null)
+			return { id, kind: 'failed', cause: 'parse', why: 'The parser gave no tree' };
 		try {
 			const root = tree.rootNode;
 			const errorLines = root.hasError ? errorLinesOf(errorSpans(root), lines.length) : [];
@@ -114,6 +138,7 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 			return {
 				id,
 				kind: 'parsed',
+				wasm,
 				found: {
 					hasErrors: root.hasError,
 					errorLines: [...errorLines],
@@ -124,7 +149,7 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 			tree.delete();
 		}
 	} catch (error) {
-		return { id, kind: 'failed', why: String(error) };
+		return { id, kind: 'failed', cause: 'parse', why: String(error) };
 	}
 }
 

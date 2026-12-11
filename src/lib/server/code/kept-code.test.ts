@@ -56,7 +56,11 @@ function counting(): { read: ReadCode; count: () => number } {
 const lines = () => Promise.resolve(ok(LINES));
 
 const FILES = sourceGrammarFiles();
-const key = () => packKey(KOTLIN_PACK, FILES);
+async function key(files: GrammarFiles = FILES): Promise<string> {
+	const found = await packKey(KOTLIN_PACK, files);
+	if (found === undefined) throw new Error('The grammar cannot be read');
+	return found;
+}
 
 describe('what reading code found, kept by blob', () => {
 	it('reads a blob once, and later, in another service on the same folder, takes what it kept', async () => {
@@ -120,28 +124,83 @@ describe('what reading code found, kept by blob', () => {
 		expect(reader.count()).toBe(1);
 	});
 
-	it('keeps that the worker could not read a blob, but not that the worker was not there', async () => {
+	it('keeps a blob that took too long, remembers one that failed while it runs, and neither of the others', async () => {
 		const data = await tempDirectory();
+		const answers: Awaited<ReturnType<ReadCode>>[] = [
+			err({ kind: 'unavailable', why: 'ended' }),
+			err({ kind: 'unavailable', why: 'grammar', detail: 'out of memory' }),
+			err({ kind: 'failed', why: 'it took longer than 30 seconds', tooLong: true }),
+			err({ kind: 'failed', why: 'RuntimeError: unreachable' })
+		];
 		let count = 0;
 		const failing: ReadCode = () => {
+			const answer = answers[count] ?? err({ kind: 'failed', why: 'asked too often' });
 			count += 1;
-			return Promise.resolve(
-				count === 1
-					? err({ kind: 'unavailable', why: 'ended' })
-					: err({ kind: 'failed', why: 'it took longer than 30 seconds', tooLong: true })
-			);
+			return Promise.resolve(answer);
 		};
 		const kept = new KeptCode(data, failing, () => undefined, FILES);
-		const unavailable = await kept.tagsOf(blob('f'), 'kotlin', lines);
-		expect(unavailable).toEqual(err({ kind: 'unavailable', why: 'ended' }));
-		const failed = await kept.tagsOf(blob('f'), 'kotlin', lines);
-		expect(failed.ok).toBe(false);
-		// Asked again, here or in another service on the same folder, it is not read again.
-		const again = new KeptCode(data, failing, () => undefined, FILES);
-		expect(await again.tagsOf(blob('f'), 'kotlin', lines)).toEqual(
-			err({ kind: 'failed', why: 'it took longer than 30 seconds' })
+		// Not there, or no grammar: read again when next asked for.
+		expect(await kept.tagsOf(blob('f'), 'kotlin', lines)).toEqual(answers[0]);
+		expect(await kept.tagsOf(blob('f'), 'kotlin', lines)).toEqual(answers[1]);
+		expect((await kept.tagsOf(blob('f'), 'kotlin', lines)).ok).toBe(false);
+		expect((await kept.tagsOf(blob('1'), 'kotlin', lines)).ok).toBe(false);
+		expect(count).toBe(4);
+		// Asked again here, neither is read again.
+		const tooLong = err({ kind: 'failed', why: 'it took longer than 30 seconds' });
+		expect(await kept.tagsOf(blob('f'), 'kotlin', lines)).toEqual(tooLong);
+		expect(await kept.tagsOf(blob('1'), 'kotlin', lines)).toEqual(
+			err({ kind: 'failed', why: 'RuntimeError: unreachable' })
 		);
-		expect(count).toBe(2);
+		expect(count).toBe(4);
+		// In another service on the same folder, only the one that took too long is remembered.
+		const again = new KeptCode(data, failing, () => undefined, FILES);
+		expect(await again.tagsOf(blob('f'), 'kotlin', lines)).toEqual(tooLong);
+		expect(count).toBe(4);
+		await again.tagsOf(blob('1'), 'kotlin', lines);
+		expect(count).toBe(5);
+	});
+
+	it('keeps nothing read with other WebAssembly, or while its own cannot be read, and then drops no pack', async () => {
+		const data = await tempDirectory();
+		const reader = counting();
+		const stale: ReadCode = async (read, language) => {
+			const parsed = await reader.read(read, language);
+			return parsed.ok && parsed.value !== undefined
+				? ok({ ...parsed.value, wasm: 'another build' })
+				: parsed;
+		};
+		const kept = new KeptCode(data, stale, () => undefined, FILES);
+		expect(value(await kept.tagsOf(blob('2'), 'kotlin', lines))?.definitions).toHaveLength(2);
+		expect(await readdir(data)).toEqual([]);
+		const folder = await tempDirectory();
+		const missing: GrammarFiles = {
+			runtime: FILES.runtime,
+			grammar: () => join(folder, 'none.wasm')
+		};
+		const unreadable = new KeptCode(data, reader.read, () => undefined, missing);
+		expect(value(await unreadable.tagsOf(blob('2'), 'kotlin', lines))?.definitions).toHaveLength(2);
+		expect(await readdir(data)).toEqual([]);
+		await mkdir(join(data, CODE_FOLDER, await key()), { recursive: true });
+		value(await unreadable.dropUnheld(() => Promise.resolve(ok(new Set<BlobId>()))));
+		expect(await readdir(join(data, CODE_FOLDER))).toEqual([await key()]);
+	});
+
+	it('keys what it keeps anew when its WebAssembly changes under it', async () => {
+		const data = await tempDirectory();
+		const folder = await tempDirectory();
+		const kotlin = GRAMMARS.find((g) => g.name === 'kotlin');
+		if (kotlin === undefined) throw new Error('kotlin');
+		await copyFile(FILES.grammar(kotlin), join(folder, 'kotlin.wasm'));
+		const copied: GrammarFiles = {
+			runtime: FILES.runtime,
+			grammar: () => join(folder, 'kotlin.wasm')
+		};
+		const kept = new KeptCode(data, counting().read, () => undefined, copied);
+		value(await kept.tagsOf(blob('3'), 'kotlin', lines));
+		expect(await readdir(join(data, CODE_FOLDER))).toEqual([await key()]);
+		await writeFile(join(folder, 'kotlin.wasm'), 'another build, a different size');
+		value(await kept.dropUnheld(() => Promise.resolve(ok(new Set<BlobId>()))));
+		expect(await readdir(join(data, CODE_FOLDER))).toEqual([]);
 	});
 
 	it('keys what it keeps by the grammar and the runtime it was read with', async () => {

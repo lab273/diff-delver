@@ -3,8 +3,15 @@
  * `code-worker.ts`): a side of a file's lines and the grammar to read them
  * with go in; what the grammar found comes back (`ParsedCode`), or why it
  * could not be read. The worker says once that it is ready, its runtime
- * loaded. Each side reads what the other sent with these schemas, since a
- * message crosses between threads as plain data.
+ * loaded, and that it has started on a file, before it parses it. Each side
+ * reads what the other sent with these schemas, since a message crosses
+ * between threads as plain data.
+ *
+ * A failure says whose it is (`cause`): the grammar's, which could not be
+ * loaded; the request's, which the worker could not read; or the file's,
+ * which went wrong while it was parsed. A parsed file says which WebAssembly
+ * it was read with (`wasm`, `wasmIdentity`), so what is kept of it is kept
+ * under the key of what was really loaded.
  *
  * What comes back is an object of its own (`found`): the error lines and,
  * for a grammar with a pack, its tags (`tags-of.ts`).
@@ -54,8 +61,19 @@ export const FoundSchema = z.object({
 });
 
 export const CodeReplySchema = z.discriminatedUnion('kind', [
-	z.object({ id: z.number().int().nonnegative(), kind: z.literal('parsed'), found: FoundSchema }),
-	z.object({ id: z.number().int().nonnegative(), kind: z.literal('failed'), why: z.string() }),
+	z.object({
+		id: z.number().int().nonnegative(),
+		kind: z.literal('parsed'),
+		found: FoundSchema,
+		wasm: z.string()
+	}),
+	z.object({
+		id: z.number().int().nonnegative(),
+		kind: z.literal('failed'),
+		cause: z.enum(['grammar', 'request', 'parse']),
+		why: z.string()
+	}),
+	z.object({ id: z.number().int().nonnegative(), kind: z.literal('started') }),
 	z.object({ kind: z.literal('ready') })
 ]);
 export type CodeReply = z.infer<typeof CodeReplySchema>;

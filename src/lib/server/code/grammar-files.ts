@@ -8,6 +8,7 @@
  * Vitest, they are where they are: the runtime's and the npm grammars' in
  * their packages, Kotlin's committed here (`grammars/kotlin/`).
  */
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -63,4 +64,14 @@ export function grammarFilesFor(url: string): GrammarFiles {
 	return url.endsWith('.ts')
 		? sourceGrammarFiles()
 		: builtGrammarFiles(dirname(fileURLToPath(url)));
+}
+
+/** The hash of a file's bytes, as the worker and what is kept compare them. */
+export function bytesHash(bytes: Uint8Array): string {
+	return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** Which runtime and grammar WebAssembly a file was read with, from their hashes. */
+export function wasmIdentity(runtime: string, grammar: string): string {
+	return `${runtime}/${grammar}`;
 }

@@ -247,16 +247,44 @@ describe('reading code in the code worker', () => {
 		expect(code.running).toBe(false);
 	});
 
-	it('ends a worker that takes longer than the time limit over a file, and says the file is why', async () => {
+	it('ends a worker that takes longer than the time limit over a file, and says only that file is why', async () => {
 		const said: string[] = [];
 		const code = reader({ file: standIn('silent-code-worker.ts'), timeLimitMs: 50 }, (line) =>
 			said.push(line)
 		);
-		expect(await code.read(SAMPLES.get('java') ?? [], 'java')).toEqual({
+		const [stuck, behind] = await Promise.all([
+			code.read(SAMPLES.get('java') ?? [], 'java'),
+			code.read(SAMPLES.get('java') ?? [], 'java')
+		]);
+		expect(stuck).toEqual({
 			ok: false,
 			error: { kind: 'failed', why: 'it took longer than 0.05 seconds', tooLong: true }
 		});
+		// Waiting behind it, never started on: not its own fault.
+		expect(behind).toEqual({
+			ok: false,
+			error: { kind: 'unavailable', why: 'ended', detail: 'it took longer than 0.05 seconds' }
+		});
 		expect(said).toContain('The code worker took longer than 0.05 seconds over a file; ending it.');
+	});
+
+	it('says a grammar it could not load has nothing to do with the file, and ends a worker a file went wrong in', async () => {
+		const said: string[] = [];
+		const code = reader({ file: standIn('failing-code-worker.ts') }, (line) => said.push(line));
+		const sample = SAMPLES.get('kotlin') ?? [];
+		expect(await code.read(sample, 'kotlin')).toEqual({
+			ok: false,
+			error: { kind: 'unavailable', why: 'grammar', detail: 'ENOMEM' }
+		});
+		expect(code.running).toBe(true);
+		expect(await code.read(sample, 'kotlin')).toEqual({
+			ok: false,
+			error: { kind: 'failed', why: 'RuntimeError: unreachable' }
+		});
+		expect(code.running).toBe(false);
+		expect(said).toContain(
+			'The code worker failed over a file (RuntimeError: unreachable); ending it.'
+		);
 	});
 
 	it('starts another worker whenever one that was ready ends, however often', async () => {
@@ -311,7 +339,7 @@ describe('reading code in the code worker', () => {
 			})
 		);
 		const rust = SAMPLES.get('rust') ?? [];
-		expect(value(await service.readCode(rust, 'rust'))).toEqual({
+		expect(value(await service.readCode(rust, 'rust'))).toMatchObject({
 			hasErrors: false,
 			errorLines: []
 		});

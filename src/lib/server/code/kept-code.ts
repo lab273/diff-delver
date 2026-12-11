@@ -9,12 +9,19 @@
  * (`packKey`): its query and rules, the grammar's and the runtime's
  * WebAssembly, and the form of what the worker sends (`TAGS_FORMAT`), so tags
  * found by an earlier pack, grammar, runtime or worker are never read as the
- * current one's; and `<aa>` is the blob id's first two characters. A file is
+ * current one's; and `<aa>` is the blob id's first two characters. The
+ * WebAssembly's hashes are worked out again whenever its files change, and
+ * tags are kept only when the worker says it read them with the WebAssembly
+ * they are keyed by, so a build replaced under a running daemon keys apart
+ * too; while a file of it cannot be read, nothing is kept or taken. A file is
  * written whole, by renaming, so it is never read half written; one that
- * cannot be read is read again from its blob. A blob the worker could not
- * read, as when reading it went wrong or took longer than the time limit, is
- * kept as such, so it is not tried again, and ends the worker again, every
- * time it is asked for; a blob the worker was not there for is not kept.
+ * cannot be read is read again from its blob.
+ *
+ * A blob that took the worker longer than the time limit is kept as such, so
+ * it does not end the worker again every time it is asked for. One that went
+ * wrong while it was parsed is remembered only while this runs, since what
+ * went wrong may have been the worker's; one the worker was not there for, or
+ * could not load the grammar for, is not remembered at all.
  *
  * `size` is what they take, shown on the Storage page beside the database's.
  * `dropUnheld`, run after a store is collected, removes the files of blobs no
@@ -35,7 +42,7 @@ import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import { TagsMessageSchema, type TagsMessage } from './code-messages.ts';
 import { z } from 'zod';
 import { CODE_WORKER, tagsFromMessage, type CodeFailure, type ReadCode } from './code-reader.ts';
-import { grammarFilesFor, type GrammarFiles } from './grammar-files.ts';
+import { bytesHash, grammarFilesFor, wasmIdentity, type GrammarFiles } from './grammar-files.ts';
 import { PACKS, type Pack } from './packs/packs.ts';
 
 /** The folder of the data folder that holds what was found. */
@@ -47,25 +54,39 @@ export const CODE_FOLDER = 'code';
  */
 export const TAGS_FORMAT = 1;
 
+/** A pack's folder name, and the WebAssembly it is of (`wasmIdentity`). */
+interface PackIdentity {
+	readonly key: string;
+	readonly wasm: string;
+}
+
 /**
- * The name of a pack's folder: its grammar, and a hash of its query, its
- * rules' version, `TAGS_FORMAT`, and the bytes of the grammar's and the
- * runtime's WebAssembly the worker loads (`files`), so a grammar or runtime
- * updated, built again or moved to another version keys apart.
+ * A pack's identity: its folder's name, made of its grammar and a hash of its
+ * query, its rules' version, `TAGS_FORMAT`, and the bytes of the grammar's and
+ * the runtime's WebAssembly the worker loads (`files`), so a grammar or
+ * runtime updated, built again or moved to another version keys apart; with
+ * the WebAssembly's identity, to compare with what the worker loaded.
+ * Undefined while a file of it cannot be read.
  */
-export async function packKey(pack: Pack, files: GrammarFiles): Promise<string> {
+export async function packIdentity(
+	pack: Pack,
+	files: GrammarFiles
+): Promise<PackIdentity | undefined> {
 	const grammar = GRAMMARS.find((g) => g.name === pack.grammar);
+	if (grammar === undefined) return undefined;
+	const runtime = await readFile(files.runtime).catch(() => undefined);
+	const bytes = await readFile(files.grammar(grammar)).catch(() => undefined);
+	if (runtime === undefined || bytes === undefined) return undefined;
+	const wasm = wasmIdentity(bytesHash(runtime), bytesHash(bytes));
 	const hash = createHash('sha256').update(
-		`${String(TAGS_FORMAT)}\n${String(pack.rules)}\n${pack.tags}\n`
+		`${String(TAGS_FORMAT)}\n${String(pack.rules)}\n${pack.tags}\n${wasm}`
 	);
-	for (const file of [files.runtime, ...(grammar === undefined ? [] : [files.grammar(grammar)])]) {
-		// A file not there is one the worker cannot load either: it keys apart from any that is.
-		const bytes = await readFile(file).catch(() => undefined);
-		hash.update(
-			bytes === undefined ? `missing ${file}\n` : createHash('sha256').update(bytes).digest('hex')
-		);
-	}
-	return `${pack.grammar}-${hash.digest('hex').slice(0, 12)}`;
+	return { key: `${pack.grammar}-${hash.digest('hex').slice(0, 12)}`, wasm };
+}
+
+/** A pack's folder name (`packIdentity`). */
+export async function packKey(pack: Pack, files: GrammarFiles): Promise<string | undefined> {
+	return (await packIdentity(pack, files))?.key;
 }
 
 /** What is kept of a blob: its tags, or that the worker could not read it, and why. */
@@ -83,9 +104,17 @@ export class KeptCode {
 	/** Counts writes, for a temporary file's name. */
 	#writes = 0;
 
-	/** Each pack's folder name, worked out once (`packKey`). */
-	readonly #keys = new Map<Pack, Promise<string>>();
+	/**
+	 * Each pack's identity, with what its WebAssembly files were when it was
+	 * worked out, so it is worked out again when they change.
+	 */
+	readonly #identities = new Map<
+		Pack,
+		{ readonly files: string; readonly identity: Promise<PackIdentity | undefined> }
+	>();
 	readonly #files: GrammarFiles;
+	/** Blobs that went wrong while they were parsed, by file, while this runs. */
+	readonly #failed = new Map<string, string>();
 
 	constructor(
 		dataDirectory: AbsolutePath,
@@ -100,17 +129,33 @@ export class KeptCode {
 		this.#files = files;
 	}
 
-	#keyOf(pack: Pack): Promise<string> {
-		let key = this.#keys.get(pack);
-		if (key === undefined) {
-			key = packKey(pack, this.#files);
-			this.#keys.set(pack, key);
-		}
-		return key;
+	/** A pack's identity, worked out again only when its files changed; undefined while one cannot be read. */
+	async #identityOf(pack: Pack): Promise<PackIdentity | undefined> {
+		const grammar = GRAMMARS.find((g) => g.name === pack.grammar);
+		const paths = [
+			this.#files.runtime,
+			...(grammar === undefined ? [] : [this.#files.grammar(grammar)])
+		];
+		const stats = await Promise.all(paths.map((path) => stat(path).catch(() => undefined)));
+		if (stats.some((each) => each === undefined)) return undefined;
+		const files = stats
+			.map((each) => `${String(each?.ino)}:${String(each?.size)}:${String(each?.mtimeMs)}`)
+			.join(' ');
+		const known = this.#identities.get(pack);
+		if (known?.files === files) return known.identity;
+		const identity = packIdentity(pack, this.#files);
+		this.#identities.set(pack, { files, identity });
+		// Only one worked out from files that could be read is kept.
+		void identity.then((found) => {
+			if (found === undefined && this.#identities.get(pack)?.identity === identity) {
+				this.#identities.delete(pack);
+			}
+		});
+		return identity;
 	}
 
-	async #fileOf(pack: Pack, blob: BlobId): Promise<string> {
-		return join(this.#folder, await this.#keyOf(pack), blob.slice(0, 2), `${blob}.json`);
+	#fileOf(identity: PackIdentity, blob: BlobId): string {
+		return join(this.#folder, identity.key, blob.slice(0, 2), `${blob}.json`);
 	}
 
 	/**
@@ -126,7 +171,12 @@ export class KeptCode {
 		const grammar = grammarOf(language);
 		const pack = grammar === undefined ? undefined : PACKS.get(grammar.name);
 		if (pack === undefined) return ok(undefined);
-		const file = await this.#fileOf(pack, blob);
+		const identity = await this.#identityOf(pack);
+		// Its WebAssembly cannot be read now: read without keeping, as the worker may still have it.
+		if (identity === undefined) return this.#readNow(undefined, language, lines);
+		const file = this.#fileOf(identity, blob);
+		const failed = this.#failed.get(file);
+		if (failed !== undefined) return err({ kind: 'failed', why: failed });
 		const kept = await this.#readKept(file);
 		if (kept !== undefined) return kept;
 		const known = this.#reading.get(file);
@@ -134,11 +184,13 @@ export class KeptCode {
 		if (known !== undefined) {
 			const again = await known;
 			if (again.ok) return ok(again.value);
-			// A failure it kept is the same failure for this one.
+			// A failure it remembered is the same failure for this one.
+			const failedSince = this.#failed.get(file);
+			if (failedSince !== undefined) return err({ kind: 'failed', why: failedSince });
 			const keptSince = await this.#readKept(file);
 			if (keptSince !== undefined) return keptSince;
 		}
-		const reading = this.#readNow(file, language, lines);
+		const reading = this.#readNow({ file, wasm: identity.wasm }, language, lines);
 		this.#reading.set(file, reading);
 		try {
 			return await reading;
@@ -163,8 +215,9 @@ export class KeptCode {
 		return tags.ok ? ok(tags.value) : undefined;
 	}
 
+	/** Reads a blob now, and keeps what it found in `keep.file` when it was read with `keep.wasm`. */
 	async #readNow<E>(
-		file: string,
+		keep: { readonly file: string; readonly wasm: string } | undefined,
 		language: Language,
 		lines: LinesToRead<E>
 	): Promise<Result<CodeTags | undefined, E | CodeFailure>> {
@@ -173,13 +226,20 @@ export class KeptCode {
 		if (read.value === undefined) return ok(undefined);
 		const parsed = await this.#read(read.value, language);
 		if (!parsed.ok) {
-			// The file's own failure is kept; the worker not being there is not.
-			if (parsed.error.kind === 'failed') await this.#keep(file, { unreadable: parsed.error.why });
+			const { error } = parsed;
+			// The file's own failure is remembered; one that has nothing to do with it is not.
+			if (keep !== undefined && error.kind === 'failed') {
+				if (error.tooLong === true) await this.#keep(keep.file, { unreadable: error.why });
+				else this.#failed.set(keep.file, error.why);
+			}
 			return parsed;
 		}
 		const tags = parsed.value?.tags;
 		if (tags === undefined) return ok(undefined);
-		await this.#keep(file, messageOf(tags));
+		// Read with other WebAssembly than it is keyed by, as by a worker started before a rebuild.
+		if (keep !== undefined && parsed.value?.wasm === keep.wasm) {
+			await this.#keep(keep.file, messageOf(tags));
+		}
 		return ok(tags);
 	}
 
@@ -215,21 +275,22 @@ export class KeptCode {
 
 	/**
 	 * Removes what was kept of blobs that `held` says no store holds, and the
-	 * folders of packs that are not the current ones. Returns how many blobs'
-	 * files it removed.
+	 * folders of packs that are not the current ones, once every current one
+	 * is known. Returns how many blobs' files it removed.
 	 */
 	async dropUnheld<E>(
 		held: (blobs: readonly BlobId[]) => Promise<Result<ReadonlySet<BlobId>, E>>
 	): Promise<Result<number, E>> {
-		const current = new Set(
-			await Promise.all([...PACKS.values()].map((pack) => this.#keyOf(pack)))
-		);
+		const identities = await Promise.all([...PACKS.values()].map((pack) => this.#identityOf(pack)));
+		// While a pack's WebAssembly cannot be read, which folder is current is not known.
+		const sure = identities.every((identity) => identity !== undefined);
+		const current = new Set(identities.map((identity) => identity?.key));
 		const packs = await readdir(this.#folder, { withFileTypes: true }).catch(() => []);
 		const kept = new Map<BlobId, string[]>();
 		for (const entry of packs) {
 			const folder = join(this.#folder, entry.name);
 			if (!entry.isDirectory() || !current.has(entry.name)) {
-				await rm(folder, { recursive: true, force: true });
+				if (sure) await rm(folder, { recursive: true, force: true });
 				continue;
 			}
 			for (const prefix of await readdir(folder).catch(() => [])) {

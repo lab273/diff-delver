@@ -10,9 +10,11 @@
  * alive. At most `MOST_AT_ONCE` files are with it at a time; the rest wait
  * here in order, at most `MOST_WAITING` of them, and one more is refused at
  * once. Should the worker end, as it would if it ran out of memory, or still
- * have a file `CODE_TIME_LIMIT_MS` after it took it, when it is ended, the
- * files it had are answered as unavailable, never left waiting, and a new
- * worker is started for those still waiting and for the next. A worker that
+ * have a file `CODE_TIME_LIMIT_MS` after it said it started on it, when it is
+ * ended and that file is answered as too long, the other files it had are
+ * answered as unavailable, never left waiting, and a new worker is started
+ * for those still waiting and for the next. A file that went wrong while it
+ * was parsed ends the worker too, since what went wrong may have damaged it. A worker that
  * ends before it says it is ready, as from an incomplete install, or is still
  * not ready `CODE_START_LIMIT_MS` after it was started, when it is ended, has
  * failed to start; after `MOST_FAILED_STARTS` such starts in a row it is not
@@ -61,36 +63,45 @@ export const CODE_WORKER: URL = new URL(workerFile, import.meta.url);
 /**
  * Why a file was not read. `unavailable` has nothing to do with the file: the
  * worker ended while it had it (`ended`), was stopped (`closed`), had too much
- * waiting (`busy`) or could not be started (`off`). `failed` is the file's
- * own: reading it went wrong, or took longer than the time limit, when the
- * worker was ended over it (`tooLong`) and the other files it had are
+ * waiting (`busy`), could not be started (`off`), could not load the grammar
+ * (`grammar`) or could not read what it was sent (`request`). `failed` is the
+ * file's own: parsing it went wrong, or took longer than the time limit, when
+ * the worker was ended over it (`tooLong`) and the other files it had are
  * `ended`.
  */
 export type CodeFailure =
 	| {
 			readonly kind: 'unavailable';
-			readonly why: 'ended' | 'closed' | 'busy' | 'off';
+			readonly why: 'ended' | 'closed' | 'busy' | 'off' | 'grammar' | 'request';
 			readonly detail?: string;
 	  }
 	| { readonly kind: 'failed'; readonly why: string; readonly tooLong?: true };
+
+/** What a side of a file's lines hold, and which WebAssembly read it (`wasmIdentity`). */
+export type CodeRead = ParsedCode & { readonly wasm: string };
 
 /** What a side of a file's lines hold, read with the grammar of `language`; undefined when it has none. */
 export type ReadCode = (
 	lines: readonly LineText[],
 	language: Language
-) => Promise<Result<ParsedCode | undefined, CodeFailure>>;
+) => Promise<Result<CodeRead | undefined, CodeFailure>>;
 
-type Answer = (result: Result<ParsedCode, CodeFailure>) => void;
+type Answer = (result: Result<CodeRead, CodeFailure>) => void;
 
 interface Job {
 	readonly request: CodeRequest;
 	readonly answer: Answer;
 }
 
-/** A file with the worker, and the timer that ends the worker should it keep it too long. */
+/**
+ * A file with the worker, the timer that ends the worker should it keep it too
+ * long, and whether the worker has started on it, so that only then is it
+ * the file's own fault.
+ */
 interface Working {
 	readonly job: Job;
 	timer: NodeJS.Timeout | undefined;
+	started: boolean;
 }
 
 export interface CodeReaderOptions {
@@ -181,7 +192,7 @@ export class CodeReader {
 			const job = this.#waiting.shift();
 			if (job === undefined) break;
 			const worker = this.#started();
-			const working: Working = { job, timer: undefined };
+			const working: Working = { job, timer: undefined, started: false };
 			this.#working.set(job.request.id, working);
 			if (this.#ready) this.#timed(working, worker);
 			worker.postMessage(job.request);
@@ -191,17 +202,30 @@ export class CodeReader {
 		else this.#worker?.unref();
 	}
 
-	/** Starts the time limit on a file the worker now has. */
+	/**
+	 * Starts the time limit on a file the worker now has, again when it says
+	 * it started on it. Past it, the worker is ended: the file is answered as
+	 * too long when the worker had started on it, and otherwise, held up
+	 * behind another, as ended. A file not started on waits longer while
+	 * another is, since that one's own limit decides.
+	 */
 	#timed(working: Working, worker: Worker): void {
+		clearTimeout(working.timer);
 		working.timer = setTimeout(() => {
 			if (this.#worker !== worker) return;
+			// Waiting behind a file the worker started on, whose own time limit decides.
+			if (!working.started && [...this.#working.values()].some((other) => other.started)) {
+				this.#timed(working, worker);
+				return;
+			}
 			const seconds = String(this.#timeLimitMs / 1000);
 			this.#log(`The code worker took longer than ${seconds} seconds over a file; ending it.`);
-			// This file is why: it is answered as its own failure, the others as ended.
-			this.#working.delete(working.job.request.id);
-			working.job.answer(
-				err({ kind: 'failed', why: `it took longer than ${seconds} seconds`, tooLong: true })
-			);
+			if (working.started) {
+				this.#working.delete(working.job.request.id);
+				working.job.answer(
+					err({ kind: 'failed', why: `it took longer than ${seconds} seconds`, tooLong: true })
+				);
+			}
 			void worker.terminate();
 			this.#ended(`it took longer than ${seconds} seconds`);
 		}, this.#timeLimitMs);
@@ -275,19 +299,49 @@ export class CodeReader {
 				if (working.timer === undefined) this.#timed(working, worker);
 			}
 		}
-		if (reply.data.kind === 'ready') return;
-		const working = this.#working.get(reply.data.id);
+		const { data } = reply;
+		if (data.kind === 'ready') return;
+		const working = this.#working.get(data.id);
 		if (working === undefined) return;
-		this.#working.delete(reply.data.id);
+		if (data.kind === 'started') {
+			working.started = true;
+			this.#timed(working, worker);
+			return;
+		}
+		this.#working.delete(data.id);
 		clearTimeout(working.timer);
 		const { answer } = working.job;
-		if (reply.data.kind === 'failed') {
-			answer(err({ kind: 'failed', why: reply.data.why }));
+		if (data.kind === 'failed') {
+			switch (data.cause) {
+				case 'grammar':
+				case 'request':
+					answer(err({ kind: 'unavailable', why: data.cause, detail: data.why }));
+					break;
+				case 'parse': {
+					answer(err({ kind: 'failed', why: data.why }));
+					// What went wrong may have left the worker damaged: another is started.
+					this.#log(`The code worker failed over a file (${data.why}); ending it.`);
+					void worker.terminate();
+					this.#ended('it failed over a file');
+					return;
+				}
+				default: {
+					const never: never = data.cause;
+					return never;
+				}
+			}
 		} else {
-			const { hasErrors, errorLines, tags } = reply.data.found;
+			const { hasErrors, errorLines, tags } = data.found;
 			const read = tags === undefined ? ok(undefined) : tagsFromMessage(tags);
 			if (read.ok) {
-				answer(ok({ hasErrors, errorLines: errorLines.map(lineNumberOf), tags: read.value }));
+				answer(
+					ok({
+						hasErrors,
+						errorLines: errorLines.map(lineNumberOf),
+						tags: read.value,
+						wasm: data.wasm
+					})
+				);
 			} else {
 				answer(err({ kind: 'failed', why: read.error }));
 			}
