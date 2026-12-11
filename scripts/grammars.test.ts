@@ -1,18 +1,27 @@
 /**
  * `pnpm grammars:build` and `pnpm grammars:update` without the network: a
  * stand-in tree-sitter CLI and a grammar's source already in the work folder,
- * as a build that fetched them leaves them, so what is written, and when, is
- * checked here. Building the real grammar is `pnpm grammars:build`'s own, run
+ * as a build that fetched them leaves them, and stand-ins for the network and
+ * `pnpm add`, so what is written, when, and what is put back, is checked here. Building the real grammar is `pnpm grammars:build`'s own, run
  * by hand and each week.
  */
-import { chmod, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCommitId } from '../src/lib/core/commit-id.tiny.ts';
 import { parseGrammarRecord, type GrammarRecord } from '../src/lib/core/code/grammar-record.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
-import { buildKotlin, isolated, KOTLIN_FOLDER, readRecord, type Options } from './grammars.ts';
+import {
+	buildKotlin,
+	Interrupted,
+	isolated,
+	KOTLIN_FOLDER,
+	readRecord,
+	update,
+	type Options,
+	type UpdateSources
+} from './grammars.ts';
 
 const COMMITTED = ['grammar.json', 'LICENSE', 'tree-sitter-kotlin.wasm'];
 
@@ -113,5 +122,104 @@ describe("building Kotlin's grammar", () => {
 		expect(env['GITHUB_TOKEN']).toBeUndefined();
 		expect(env['GH_TOKEN']).toBeUndefined();
 		expect(env['GIT_DIR']).toBeUndefined();
+	});
+});
+
+const MANIFESTS = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
+const REPOSITORY = join(import.meta.dirname, '..');
+
+/** Kotlin's grammar and the package's manifests as they are now, byte for byte, with every file in the grammar's folder. */
+async function everything(options: Options, root: string): Promise<readonly unknown[]> {
+	return [
+		(await readdir(options.folder)).toSorted(),
+		await contents(options.folder),
+		...(await Promise.all(MANIFESTS.map((file) => readFile(join(root, file), 'utf8'))))
+	];
+}
+
+/** A package of its own with the repository's manifests, and an update whose Kotlin moved and tree-sitter-java has a newer version. */
+async function updating(
+	add: UpdateSources['add']
+): Promise<{ options: Options; root: string; sources: UpdateSources }> {
+	if (!NEWER.ok) throw new Error('not a commit');
+	const commit = NEWER.value;
+	const { options } = await prepared(BUILDS, (committed) => ({ ...committed, commit }));
+	const root = await tempDirectory();
+	for (const file of MANIFESTS) await copyFile(join(REPOSITORY, file), join(root, file));
+	const manifest: unknown = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+	const pinned = new Map(
+		Object.entries(
+			(typeof manifest === 'object' && manifest !== null && 'devDependencies' in manifest
+				? manifest.devDependencies
+				: {}) ?? {}
+		)
+	);
+	const sources: UpdateSources = {
+		branchHead: () => Promise.resolve(commit),
+		newestVersion: (name) =>
+			Promise.resolve(name === 'tree-sitter-java' ? '9.9.9' : String(pinned.get(name))),
+		cliSha256: () => Promise.reject(new Error('the CLI did not move')),
+		add
+	};
+	return { options, root, sources };
+}
+
+/** What `pnpm add` may leave when it fails part way: every manifest changed or gone. */
+async function spoil(root: string): Promise<void> {
+	await writeFile(join(root, 'package.json'), '{}');
+	await writeFile(join(root, 'pnpm-lock.yaml'), 'spoilt');
+	await rm(join(root, 'pnpm-workspace.yaml'));
+}
+
+describe("moving the grammars' pins", () => {
+	it('puts back every file, byte for byte, when pnpm add fails after the grammar was written', async () => {
+		const world = await updating(async (where) => {
+			await spoil(where);
+			throw new Error('pnpm add failed');
+		});
+		const before = await everything(world.options, world.root);
+		await expect(update(world.options, world.sources, world.root)).rejects.toThrow(
+			/pnpm add failed\nEvery file the update changes is as it was; run pnpm install/
+		);
+		expect(await everything(world.options, world.root)).toEqual(before);
+	});
+
+	it('puts back every file when interrupted, and says how the process ends', async () => {
+		const world = await updating(async (where, _specs, signal) => {
+			await spoil(where);
+			process.emit('SIGTERM', 'SIGTERM');
+			signal.throwIfAborted();
+			throw new Error('not stopped');
+		});
+		const before = await everything(world.options, world.root);
+		const ending = update(world.options, world.sources, world.root);
+		await expect(ending).rejects.toBeInstanceOf(Interrupted);
+		await expect(ending).rejects.toMatchObject({ exitCode: 143 });
+		expect(await everything(world.options, world.root)).toEqual(before);
+		expect(process.listenerCount('SIGTERM')).toBe(0);
+	});
+
+	it('writes the new pins and says what moved when everything succeeds', async () => {
+		const world = await updating(async (where, specs) => {
+			expect(specs).toEqual(['tree-sitter-java@9.9.9']);
+			const text = await readFile(join(where, 'package.json'), 'utf8');
+			await writeFile(
+				join(where, 'package.json'),
+				text.replace(/"tree-sitter-java": "[^"]+"/, '"tree-sitter-java": "9.9.9"')
+			);
+		});
+		const summary = join(world.options.work, 'moved.md');
+		await writeFile(join(world.options.folder, 'grammar.json.partial'), 'left by a killed run');
+		await update({ ...world.options, summary }, world.sources, world.root);
+		const moved = await readFile(summary, 'utf8');
+		expect(moved).toContain("- Kotlin's grammar:");
+		expect(moved).toContain('- tree-sitter-java:');
+		expect(moved).toContain('→ 9.9.9');
+		expect(await readFile(join(world.options.folder, 'tree-sitter-kotlin.wasm'), 'utf8')).toBe(
+			'built'
+		);
+		expect(
+			(await readdir(world.options.folder)).filter((file) => file.endsWith('.partial'))
+		).toEqual([]);
 	});
 });

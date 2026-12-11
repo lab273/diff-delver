@@ -17,8 +17,12 @@
  * since the two move together (`grammar-pins.ts`); then it builds Kotlin
  * again, writing it when its commit or the CLI moved and checking it
  * otherwise. It builds from the new pins before it writes any of them, and
- * runs `pnpm add` only once that build has succeeded; when anything fails, it
- * puts back every file it changed, so the working tree is as it was. It
+ * runs `pnpm add` only once that build has succeeded; when anything fails, or
+ * it is interrupted (SIGINT or SIGTERM, after which it exits 130 or 143), it
+ * stops what it started and puts back every file it may change, so the working
+ * tree is as it was but for `node_modules`, which `pnpm install` puts back.
+ * Only a kill it cannot catch can leave the files half changed; DEVELOPING
+ * gives the command that undoes that. It
  * leaves the change in the working tree, prints what moved, and
  * with `--summary` writes that as Markdown to the file given, for the weekly
  * workflow's pull request (`.github/workflows/grammars.yml`).
@@ -35,7 +39,7 @@
  */
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -62,8 +66,8 @@ export const KOTLIN_FOLDER = join(ROOT, 'src', 'lib', 'server', 'code', 'grammar
 const RECORD_FILE = 'grammar.json';
 const LICENCE_FILE = 'LICENSE';
 
-/** What the package manager pins, which `pnpm add` changes. */
-const MANIFESTS = [join(ROOT, 'package.json'), join(ROOT, 'pnpm-lock.yaml')];
+/** What the package manager pins, which `pnpm add` may change, in the folder of the package. */
+const MANIFESTS: readonly string[] = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
 
 /** A version as npm's registry gives the newest: three whole numbers, and nothing that could be read otherwise. */
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -81,6 +85,22 @@ export interface Options {
 	readonly work: string;
 	readonly cache: string;
 	readonly summary: string | undefined;
+	/** Stops what the script runs and fetches, when the update is interrupted. */
+	readonly signal?: AbortSignal;
+}
+
+/** The update was interrupted by a signal; the process exits with `exitCode`. */
+export class Interrupted extends Error {
+	readonly exitCode: number;
+	constructor(signal: NodeJS.Signals) {
+		super(`Interrupted by ${signal}.`);
+		this.exitCode = signal === 'SIGINT' ? 130 : 143;
+	}
+}
+
+/** `signal` as an option of what takes one, or nothing. */
+function stoppedBy(signal: AbortSignal | undefined): { signal?: AbortSignal } {
+	return signal === undefined ? {} : { signal };
 }
 
 function sha256Of(bytes: Uint8Array): string {
@@ -131,21 +151,30 @@ export function isolated(options: Options, environment = process.env): NodeJS.Pr
 }
 
 async function git(options: Options, cwd: string, ...args: string[]): Promise<string> {
-	const { stdout } = await run('git', args, { cwd, env: isolated(options), maxBuffer: 1 << 24 });
+	const { stdout } = await run('git', args, {
+		cwd,
+		env: isolated(options),
+		maxBuffer: 1 << 24,
+		...stoppedBy(options.signal)
+	});
 	return stdout;
 }
 
 /** Bytes from an address, failing with what was asked for when it cannot. */
-async function download(url: string, headers: Record<string, string> = {}): Promise<Uint8Array> {
-	const response = await fetch(url, { headers, redirect: 'follow' });
+async function download(
+	url: string,
+	signal: AbortSignal | undefined,
+	headers: Record<string, string> = {}
+): Promise<Uint8Array> {
+	const response = await fetch(url, { headers, redirect: 'follow', signal: signal ?? null });
 	if (!response.ok) throw new Error(`${url} answered ${String(response.status)}.`);
 	return new Uint8Array(await response.arrayBuffer());
 }
 
 /** Public data, asked for with no token: the few requests a week are well within what GitHub allows. */
-async function json(url: string): Promise<unknown> {
+async function json(url: string, signal: AbortSignal | undefined): Promise<unknown> {
 	const headers = { accept: 'application/json' };
-	return JSON.parse(new TextDecoder().decode(await download(url, headers)));
+	return JSON.parse(new TextDecoder().decode(await download(url, signal, headers)));
 }
 
 function fieldOf(value: unknown, name: string): unknown {
@@ -165,7 +194,7 @@ async function cli(options: Options, record: GrammarRecord): Promise<string> {
 	}
 	const url = `https://github.com/${CLI_REPOSITORY}/releases/download/v${record.cli.version}/${record.cli.asset}`;
 	console.log(`Downloading the tree-sitter CLI ${record.cli.version}…`);
-	const packed = await download(url);
+	const packed = await download(url, options.signal);
 	const found = sha256Of(packed);
 	if (found !== record.cli.sha256) {
 		throw new Error(
@@ -204,12 +233,26 @@ async function source(options: Options, record: GrammarRecord): Promise<string> 
 	return folder;
 }
 
-/** Runs the CLI, its output shown, failing when it fails. */
+/**
+ * Runs the CLI, its output shown, failing when it fails. It runs in a process
+ * group of its own, so that when the update is interrupted the compilers it
+ * starts end with it, and none is left writing.
+ */
 function runCli(options: Options, program: string, args: readonly string[]): Promise<void> {
 	return new Promise((done, failed) => {
-		const child = spawn(program, args, { env: isolated(options), stdio: 'inherit' });
+		options.signal?.throwIfAborted();
+		const child = spawn(program, args, {
+			env: isolated(options),
+			stdio: 'inherit',
+			detached: true
+		});
+		const stop = (): void => {
+			if (child.pid !== undefined) process.kill(-child.pid, 'SIGTERM');
+		};
+		options.signal?.addEventListener('abort', stop, { once: true });
 		child.on('error', failed);
 		child.on('exit', (code, signal) => {
+			options.signal?.removeEventListener('abort', stop);
 			if (code === 0) done();
 			else
 				failed(new Error(`The tree-sitter CLI failed (${signal ?? `exit code ${String(code)}`}).`));
@@ -225,6 +268,7 @@ function runCli(options: Options, program: string, args: readonly string[]): Pro
  * they matched (always true when writing).
  */
 export async function buildKotlin(options: Options, record: GrammarRecord): Promise<boolean> {
+	await removePartials(options.folder);
 	const program = await cli(options, record);
 	const grammar = await source(options, record);
 	await mkdir(join(options.work, 'home'), { recursive: true });
@@ -239,7 +283,7 @@ export async function buildKotlin(options: Options, record: GrammarRecord): Prom
 	const committed = join(options.folder, record.file);
 	const committedLicence = join(options.folder, LICENCE_FILE);
 	if (options.write) {
-		await writeTogether([
+		await writeTogether(options.signal, [
 			[committed, built],
 			[committedLicence, licence],
 			[join(options.folder, RECORD_FILE), grammarRecordText({ ...record, sha256 })]
@@ -272,21 +316,32 @@ export async function buildKotlin(options: Options, record: GrammarRecord): Prom
  * a failure while writing leaves none of them changed.
  */
 async function writeTogether(
+	signal: AbortSignal | undefined,
 	files: readonly (readonly [string, Uint8Array | string])[]
 ): Promise<void> {
+	signal?.throwIfAborted();
 	try {
 		for (const [path, content] of files) await writeFile(`${path}.partial`, content);
 	} catch (error) {
 		await Promise.all(files.map(([path]) => rm(`${path}.partial`, { force: true })));
 		throw error;
 	}
-	for (const [path] of files) await rename(`${path}.partial`, path);
+	for (const [path] of files) {
+		signal?.throwIfAborted();
+		await rename(`${path}.partial`, path);
+	}
+}
+
+/** Removes what a write that never finished left in the folder. */
+async function removePartials(folder: string): Promise<void> {
+	const left = (await readdir(folder).catch(() => [])).filter((file) => file.endsWith('.partial'));
+	await Promise.all(left.map((file) => rm(join(folder, file), { force: true })));
 }
 
 /** The pins as the working tree has them. */
-async function currentPins(folder: string): Promise<GrammarPins> {
+async function currentPins(folder: string, root: string): Promise<GrammarPins> {
 	const record = await readRecord(folder);
-	const manifest: unknown = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+	const manifest: unknown = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 	const pinned = fieldOf(manifest, 'devDependencies');
 	const packages = new Map<string, string>();
 	for (const name of GRAMMAR_PACKAGES) {
@@ -313,8 +368,11 @@ async function branchHead(options: Options, record: GrammarRecord): Promise<stri
 	return commit.value;
 }
 
-async function newestVersion(name: string): Promise<string> {
-	const version = fieldOf(await json(`https://registry.npmjs.org/${name}/latest`), 'version');
+async function newestVersion(name: string, signal: AbortSignal): Promise<string> {
+	const version = fieldOf(
+		await json(`https://registry.npmjs.org/${name}/latest`, signal),
+		'version'
+	);
 	if (typeof version !== 'string' || !VERSION.test(version)) {
 		throw new Error(`npm gives no newest version of ${name} that is three whole numbers.`);
 	}
@@ -322,9 +380,10 @@ async function newestVersion(name: string): Promise<string> {
 }
 
 /** The sha256 of the CLI's file in a release, from GitHub's digest of it or else by downloading it. */
-async function cliSha256(version: string, asset: string): Promise<string> {
+async function cliSha256(version: string, asset: string, signal: AbortSignal): Promise<string> {
 	const release = await json(
-		`https://api.github.com/repos/${CLI_REPOSITORY}/releases/tags/v${version}`
+		`https://api.github.com/repos/${CLI_REPOSITORY}/releases/tags/v${version}`,
+		signal
 	);
 	const assets = fieldOf(release, 'assets');
 	const listed: readonly unknown[] = Array.isArray(assets) ? assets : [];
@@ -335,8 +394,38 @@ async function cliSha256(version: string, asset: string): Promise<string> {
 	const digest = fieldOf(found, 'digest');
 	if (typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest)) return digest.slice(7);
 	return sha256Of(
-		await download(`https://github.com/${CLI_REPOSITORY}/releases/download/v${version}/${asset}`)
+		await download(
+			`https://github.com/${CLI_REPOSITORY}/releases/download/v${version}/${asset}`,
+			signal
+		)
 	);
+}
+
+/**
+ * Where the update learns the newest pins, and how it adds packages: the
+ * network and pnpm, or stand-ins in a test.
+ */
+export interface UpdateSources {
+	branchHead(record: GrammarRecord, signal: AbortSignal): Promise<string>;
+	newestVersion(name: string, signal: AbortSignal): Promise<string>;
+	cliSha256(version: string, asset: string, signal: AbortSignal): Promise<string>;
+	/** Pins each `name@version` exactly in devDependencies, in the package at `root`. */
+	add(root: string, specs: readonly string[], signal: AbortSignal): Promise<void>;
+}
+
+function networkSources(options: Options): UpdateSources {
+	return {
+		branchHead: (record, signal) => branchHead({ ...options, signal }, record),
+		newestVersion,
+		cliSha256,
+		add: async (root, specs, signal) => {
+			await run('pnpm', ['add', '--save-dev', '--save-exact', ...specs], {
+				cwd: root,
+				env: withoutTokens(process.env),
+				signal
+			});
+		}
+	};
 }
 
 /** Each file's bytes now, or none where it is not there, to put back with `restore`. */
@@ -355,12 +444,58 @@ async function restore(kept: ReadonlyMap<string, Uint8Array | undefined>): Promi
 	}
 }
 
-async function update(options: Options): Promise<void> {
-	const before = await currentPins(options.folder);
+/**
+ * Moves every pin to the newest (see the top of this file). SIGINT and SIGTERM
+ * while it runs stop it, put back what it changed, and reject with
+ * `Interrupted`; a second one ends the process at once.
+ */
+export async function update(
+	options: Options,
+	sources: UpdateSources = networkSources(options),
+	root: string = ROOT
+): Promise<void> {
+	await interruptible((signal) => updating({ ...options, signal }, sources, root, signal));
+}
+
+/**
+ * Runs `work` so that SIGINT or SIGTERM aborts the signal it is given, and it
+ * then rejects with `Interrupted`, once `work` has stopped; a second signal
+ * ends the process at once.
+ */
+async function interruptible<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+	const controller = new AbortController();
+	const stop = (signal: NodeJS.Signals): void => {
+		controller.abort(new Interrupted(signal));
+	};
+	process.once('SIGINT', stop);
+	process.once('SIGTERM', stop);
+	try {
+		return await work(controller.signal);
+	} catch (error) {
+		if (controller.signal.reason instanceof Interrupted) throw controller.signal.reason;
+		throw error;
+	} finally {
+		process.off('SIGINT', stop);
+		process.off('SIGTERM', stop);
+	}
+}
+
+async function updating(
+	options: Options,
+	sources: UpdateSources,
+	root: string,
+	signal: AbortSignal
+): Promise<void> {
+	await removePartials(options.folder);
+	const before = await currentPins(options.folder, root);
 	const record = await readRecord(options.folder);
-	const kotlin = await branchHead(options, record);
+	const kotlin = await sources.branchHead(record, signal);
 	const versions = new Map<string, string>();
-	for (const name of GRAMMAR_PACKAGES) versions.set(name, await newestVersion(name));
+	for (const name of GRAMMAR_PACKAGES) {
+		const version = await sources.newestVersion(name, signal);
+		if (!VERSION.test(version)) throw new Error(`${name} ${version} is not three whole numbers.`);
+		versions.set(name, version);
+	}
 	const runtime = versions.get(RUNTIME_PACKAGE) ?? before.cli;
 
 	const kotlinMoved = kotlin !== record.commit || runtime !== record.cli.version;
@@ -376,15 +511,16 @@ async function update(options: Options): Promise<void> {
 						: {
 								...record.cli,
 								version: runtime,
-								sha256: await cliSha256(runtime, record.cli.asset)
+								sha256: await sources.cliSha256(runtime, record.cli.asset, signal)
 							}
 			}
 		: record;
 	const moving = [...versions].filter(([name, version]) => before.packages.get(name) !== version);
 
+	signal.throwIfAborted();
 	const kept = await saved([
 		...[record.file, LICENCE_FILE, RECORD_FILE].map((file) => join(options.folder, file)),
-		...MANIFESTS
+		...MANIFESTS.map((file) => join(root, file))
 	]);
 	try {
 		const matched = await buildKotlin({ ...options, write: kotlinMoved }, next);
@@ -394,19 +530,27 @@ async function update(options: Options): Promise<void> {
 			);
 		}
 		if (moving.length > 0) {
-			await run(
-				'pnpm',
-				['add', '--save-dev', '--save-exact', ...moving.map(([n, v]) => `${n}@${v}`)],
-				{ cwd: ROOT, env: withoutTokens(process.env) }
+			signal.throwIfAborted();
+			await sources.add(
+				root,
+				moving.map(([name, version]) => `${name}@${version}`),
+				signal
 			);
 		}
+		signal.throwIfAborted();
 	} catch (error) {
 		await restore(kept);
+		await removePartials(options.folder);
+		const put = `Every file the update changes is as it was${moving.length > 0 ? '; run pnpm install to put node_modules back as well' : ''}.`;
+		if (signal.aborted && signal.reason instanceof Interrupted) {
+			console.error(put);
+			throw signal.reason;
+		}
 		const why = error instanceof Error ? error.message : String(error);
-		throw new Error(`${why}\nEvery file the update changed is as it was.`, { cause: error });
+		throw new Error(`${why}\n${put}`, { cause: error });
 	}
 
-	const moved = describeMoves(pinsMoved(before, await currentPins(options.folder)));
+	const moved = describeMoves(pinsMoved(before, await currentPins(options.folder, root)));
 	console.log(moved);
 	if (options.summary !== undefined) await writeFile(options.summary, `${moved}\n`);
 }
@@ -432,7 +576,9 @@ function optionsOf(args: readonly string[]): { command: string | undefined; opti
 async function main(): Promise<number> {
 	const { command, options } = optionsOf(process.argv.slice(2));
 	if (command === 'build') {
-		return (await buildKotlin(options, await readRecord(options.folder))) ? 0 : 1;
+		const record = await readRecord(options.folder);
+		const matched = await interruptible((signal) => buildKotlin({ ...options, signal }, record));
+		return matched ? 0 : 1;
 	}
 	if (command === 'update') {
 		await update(options);
@@ -452,7 +598,7 @@ if (import.meta.main) {
 		},
 		(error: unknown) => {
 			console.error(error instanceof Error ? error.message : String(error));
-			process.exitCode = 1;
+			process.exit(error instanceof Interrupted ? error.exitCode : 1);
 		}
 	);
 }
