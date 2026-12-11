@@ -48,6 +48,8 @@
 		"fixtures:capture": "node scripts/capture-diff-fixtures.ts",
 		"fixtures:old-database": "node scripts/capture-old-database.ts",
 		"mcp:surface": "node scripts/mcp-surface.ts",
+		"grammars:build": "node scripts/grammars.ts build",
+		"grammars:update": "node scripts/grammars.ts update",
 		"trials:run": "node tests/agent-trials/run.ts",
 		"bd": "node scripts/bd.ts",
 		"push:check": "node scripts/push-check.ts"
@@ -81,10 +83,16 @@
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"tm-grammars": "1.32.22",
+		"tree-sitter-java": "0.23.5",
+		"tree-sitter-javascript": "0.25.0",
+		"tree-sitter-python": "0.25.0",
+		"tree-sitter-rust": "0.24.0",
+		"tree-sitter-typescript": "0.23.2",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
 		"vite": "^8.3.8",
 		"vitest": "^5.1.0",
+		"web-tree-sitter": "0.27.2",
 		"zod": "^4.6.7"
 	}
 }

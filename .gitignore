@@ -17,6 +17,9 @@ build
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
+# The CLI, toolchain and sources that build the grammars (pnpm grammars:build)
+/.grammars
+
 # Test output
 # An agent trial's own transcript, for a developer to read (pnpm trials:run)
 tests/agent-trials/transcripts
