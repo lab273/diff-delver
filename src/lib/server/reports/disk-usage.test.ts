@@ -127,6 +127,8 @@ describe('what each Delve takes on disk', () => {
 		expect(storage.stores[0]?.size?.measuredAt).toBe(clock.now());
 		expect(storage.stores[0]?.delves.map((d) => d.summary.id)).toEqual([uncommitted]);
 		expect(storage.database?.onDisk ?? 0).toBeGreaterThan(0);
+		// No code was read, so none is kept, measured with the database.
+		expect(storage.code).toEqual({ onDisk: 0, measuredAt: storage.database?.measuredAt });
 
 		// A daemon stopping stops measuring, and what it did not measure is measured next time.
 		await repo.write('e.txt', incompressible('e', 5));

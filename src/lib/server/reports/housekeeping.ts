@@ -81,11 +81,16 @@ export class Housekeeping {
 	 */
 	readonly #collectAfter = new Map<StoreId, number>();
 
+	/** Drops what was kept of the code read from blobs no store holds (`KeptCode.dropUnheld`). */
+	readonly #dropUnheldCode: () => Promise<void>;
+
 	constructor(
 		context: ServiceContext,
 		disk: DiskUsage,
-		forgetDiff: (store: StoreId, snapshot: SnapshotId) => void
+		forgetDiff: (store: StoreId, snapshot: SnapshotId) => void,
+		dropUnheldCode: () => Promise<void>
 	) {
+		this.#dropUnheldCode = dropUnheldCode;
 		this.#context = context;
 		this.#disk = disk;
 		this.#forgetDiff = forgetDiff;
@@ -269,11 +274,13 @@ export class Housekeeping {
 
 	/**
 	 * Collects the store (`collectGarbage`), which changes its size on disk, so
-	 * its figures are measured again.
+	 * its figures are measured again, then drops what codebase exploration
+	 * kept of blobs no store holds any more (DESIGN 9.1).
 	 */
 	async #collect(store: Store): Promise<Result<void, StoreError>> {
 		const collected = await collectGarbage(store);
 		this.#disk.storeChanged(store.id);
+		await this.#dropUnheldCode();
 		return collected;
 	}
 

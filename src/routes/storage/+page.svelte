@@ -2,7 +2,8 @@
 	Storage (DESIGN 9.1): what diff delver takes on disk, as last measured in
 	the background. Each repository's store with its size and when it was
 	measured, the Delves in it by what deleting each would free, with Delete,
-	and the database's size. A Delve's figures are estimates; one opened a
+	the database's size, and that of what was kept of the code read (DESIGN
+	8.7). A Delve's figures are estimates; one opened a
 	moment ago may have none yet.
 -->
 <script lang="ts">
@@ -91,6 +92,15 @@
 			</span>
 		</h2>
 		<p class="muted">Kept in one database, beside the stores.</p>
+	</section>
+	<section aria-labelledby="code-read">
+		<h2 id="code-read">
+			What diff delver has read of your code <span class="size muted">{storage.codeText}</span>
+		</h2>
+		<p class="muted">
+			The declarations found in each file, kept once for every Delve that has the file, and removed
+			once none has it.
+		</p>
 	</section>
 {/if}
 

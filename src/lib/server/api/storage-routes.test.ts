@@ -65,5 +65,6 @@ describe('what a Delve takes on disk, through the daemon', () => {
 			[opened.diff.id, 'Almost nothing on disk']
 		]);
 		expect(measured.databaseText).toMatch(/^\d[\d.,]* (bytes|KB|MB) on disk, measured just now$/);
+		expect(measured.codeText).toMatch(/^\d[\d.,]* (bytes|KB|MB) on disk, measured just now$/);
 	});
 });

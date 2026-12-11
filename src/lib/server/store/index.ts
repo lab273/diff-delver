@@ -18,6 +18,7 @@ export { ancestryIn, mergeTrees, mergeTreesHeld } from './merge-trees.ts';
 export { withStoreLock } from './store-lock.ts';
 export type { ShortLivedFolder } from './stale-folders.ts';
 export { GRACE_PERIOD, removeStaleFolders } from './stale-folders.ts';
+export { blobsHeld } from './held-blobs.ts';
 export type { Store } from './store.ts';
 export {
 	checkStoreUsable,

@@ -190,6 +190,8 @@ export type DiffList = z.output<typeof DiffListSchema>;
 export const StorageSchema = z.object({
 	/** The database's size on disk, exactly, with when: "1.2 MB on disk, measured just now", or "Not measured yet". */
 	databaseText: message,
+	/** What diff delver kept of the code it read (DESIGN 8.7), exactly, with when, or "Not measured yet". */
+	codeText: message,
 	/** Each repository's store, the largest first, then those not measured yet. */
 	stores: z.array(
 		z.object({

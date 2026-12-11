@@ -310,6 +310,11 @@ describe('the database', () => {
 				version: 27,
 				name: 'the full name of the ref each version was compared with',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 28,
+				name: 'the size of what codebase exploration has read',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });

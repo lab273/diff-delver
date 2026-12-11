@@ -135,6 +135,8 @@ export interface ReportSummary {
 export interface Storage {
 	/** The database's size on disk, when last measured. */
 	readonly database: MeasuredSize | undefined;
+	/** What codebase exploration has kept of the code it read, when last measured (DESIGN 8.7, 9.1). */
+	readonly code: MeasuredSize | undefined;
 	/** Every store, the largest first, then those not measured yet. */
 	readonly stores: readonly StoreStorage[];
 }

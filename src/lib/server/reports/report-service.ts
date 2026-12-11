@@ -247,6 +247,8 @@ import {
 	type SuggestedSource
 } from '../sources/git/index.ts';
 import {
+	blobsHeld,
+	describeStoreError,
 	generatedPaths,
 	snapshotEntry,
 	snapshotLineCountWithin,
@@ -271,6 +273,7 @@ import {
 import { DiskUsage } from './disk-usage.ts';
 import { Colours } from './colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
+import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
@@ -471,6 +474,8 @@ export class ReportService {
 	readonly #colours: Colours;
 	/** Reading code with its language's grammar, in the code worker, started when first needed (DESIGN 8.7). */
 	readonly #code: CodeReader;
+	/** What reading code found, kept on disk by blob (DESIGN 8.7, 9.1). */
+	readonly #keptCode: KeptCode;
 	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
 	readonly #housekeeping: Housekeeping;
 	/** The threads of earlier reviews: following them, replies, resolutions and their changes. */
@@ -493,7 +498,9 @@ export class ReportService {
 			((line) => {
 				console.error(line);
 			});
-		this.#disk = new DiskUsage(db, options.dataDirectory, options.clock, this.#log);
+		this.#disk = new DiskUsage(db, options.dataDirectory, options.clock, this.#log, () =>
+			this.#keptCode.size()
+		);
 		this.#context = {
 			db,
 			clock: options.clock,
@@ -522,6 +529,7 @@ export class ReportService {
 		);
 		this.#colours = new Colours(this.#context, this.#comparisons);
 		this.#code = new CodeReader(this.#log);
+		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
 		this.#threads = new Threads(this.#context, () => this.list());
 		this.#reviewFinishing = new ReviewFinishing(this.#context, this.#pullRequestChecks, {
 			catchUpThreads: (id) => this.#threads.catchUp(id),
@@ -529,9 +537,14 @@ export class ReportService {
 			readLinesAt: (id, version, side, path, first, last) =>
 				this.#readLinesAt(id, version, side, path, first, last)
 		});
-		this.#housekeeping = new Housekeeping(this.#context, this.#disk, (store, snapshot) => {
-			this.#diffs.delete(`${store}/${snapshot}`);
-		});
+		this.#housekeeping = new Housekeeping(
+			this.#context,
+			this.#disk,
+			(store, snapshot) => {
+				this.#diffs.delete(`${store}/${snapshot}`);
+			},
+			() => this.#dropUnheldCode()
+		);
 		this.#openUpdate = new OpenUpdate(
 			this.#context,
 			this.#sorting,
@@ -578,6 +591,18 @@ export class ReportService {
 	 * codebase exploration builds on it.
 	 */
 	readonly readCode: ReadCode = (lines, language) => this.#code.read(lines, language);
+
+	/** Drops what was kept of the code read from blobs no store holds any more (DESIGN 9.1). */
+	async #dropUnheldCode(): Promise<void> {
+		const dropped = await this.#keptCode.dropUnheld((blobs) =>
+			blobsHeld(this.#dataDirectory, blobs)
+		);
+		if (!dropped.ok) {
+			this.#logOnce(
+				`diff delver could not tidy what it kept of the code it read: ${describeStoreError(dropped.error)}`
+			);
+		}
+	}
 
 	/** The no-argument start (DESIGN 3): opens what a person most plausibly wants to review. */
 	start(directory: AbsolutePath): Promise<Result<StartOutcome, ReportError>> {
@@ -2523,14 +2548,14 @@ export class ReportService {
 			ok({
 				sizes: everyDelveSize(q),
 				stores: everyStoreSize(q),
-				database: databaseSizeOf(q),
+				measured: databaseSizeOf(q),
 				storeOf: new Map(
 					everyReport(q).flatMap((row) => (row.ok ? [[row.value.id, row.value.store]] : []))
 				)
 			})
 		);
 		if (!found.ok) return found;
-		const { sizes, stores, database, storeOf } = found.value;
+		const { sizes, stores, measured: database, storeOf } = found.value;
 		const measured = new Map(stores.map((s) => [s.store, s]));
 		const ids = [...new Set([...stores.map((s) => s.store), ...storeOf.values()])];
 		const shown = ids.map((id): StoreStorage => {
@@ -2553,7 +2578,14 @@ export class ReportService {
 			};
 		});
 		return ok({
-			database,
+			database:
+				database === undefined
+					? undefined
+					: { onDisk: database.onDisk, measuredAt: database.measuredAt },
+			code:
+				database?.code === undefined
+					? undefined
+					: { onDisk: database.code, measuredAt: database.measuredAt },
 			stores: shown.toSorted((a, b) => (b.size?.onDisk ?? -1) - (a.size?.onDisk ?? -1))
 		});
 	}

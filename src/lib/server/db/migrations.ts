@@ -982,6 +982,16 @@ ALTER TABLE agent_notes ADD COLUMN carried INTEGER NOT NULL DEFAULT 0 CHECK (car
 -- versions taken before this column, whose words guess from the source.
 ALTER TABLE revisions ADD COLUMN base_ref TEXT CHECK (base_ref IS NULL OR substr(base_ref, 1, 5) = 'refs/');
 `
+	},
+	{
+		version: schemaVersionOf(28),
+		name: 'the size of what codebase exploration has read',
+		sql: `
+-- What codebase exploration has read of files, kept per blob in the data
+-- folder's code folder (DESIGN 8.7, 9.1), measured with the database: NULL
+-- when it was last measured before this column.
+ALTER TABLE database_size ADD COLUMN code_bytes INTEGER CHECK (code_bytes IS NULL OR code_bytes >= 0);
+`
 	}
 ];
 

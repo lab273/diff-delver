@@ -42,6 +42,8 @@ export class DiskUsage {
 	readonly #dataDirectory: AbsolutePath;
 	readonly #clock: Clock;
 	readonly #log: (line: string) => void;
+	/** The size of what codebase exploration has kept of the code it read (`KeptCode.size`). */
+	readonly #codeSize: () => Promise<ByteSize>;
 	/** Stores whose figures are out of date, with when each last changed. */
 	readonly #due = new Map<StoreId, number>();
 	/** Whether the stores never measured have been added to `#due`. */
@@ -53,8 +55,10 @@ export class DiskUsage {
 		db: Database,
 		dataDirectory: AbsolutePath,
 		clock: Clock,
-		log: (line: string) => void
+		log: (line: string) => void,
+		codeSize: () => Promise<ByteSize>
 	) {
+		this.#codeSize = codeSize;
 		this.#db = db;
 		this.#dataDirectory = dataDirectory;
 		this.#clock = clock;
@@ -107,8 +111,9 @@ export class DiskUsage {
 		}
 		if (measured.length > 0) {
 			const size = await databaseSize(this.#db.file);
+			const code = await this.#codeSize();
 			this.#db.write((q) => {
-				recordDatabaseSize(q, { onDisk: size, measuredAt: this.#clock.now() });
+				recordDatabaseSize(q, { onDisk: size, code, measuredAt: this.#clock.now() });
 				return ok(undefined);
 			});
 		}

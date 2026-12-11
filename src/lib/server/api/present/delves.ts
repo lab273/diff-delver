@@ -112,6 +112,7 @@ export function summaryView(summary: ReportSummary): DiffSummary {
 export function storageView(storage: Storage, now: Timestamp): StorageView {
 	return {
 		databaseText: describeMeasuredSize(storage.database, now),
+		codeText: describeMeasuredSize(storage.code, now),
 		stores: storage.stores.map((store) => ({
 			repository: store.repository,
 			sizeText: describeMeasuredSize(store.size, now),
