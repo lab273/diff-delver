@@ -113,7 +113,11 @@
 						To ask it, press <kbd>q</kbd> on a line: it moves there.
 					</span>
 					<span class="muted touch-hint">
-						To ask it, tap the number of a line and choose Ask: it moves there.
+						To ask it, tap <span class="with-numbers">the number of a line</span><span
+							class="without-numbers"
+						>
+							beside a line
+						</span> and choose Ask: it moves there.
 					</span>
 					<button
 						type="button"
@@ -160,7 +164,9 @@
 					to look at again, press <kbd>f</kbd> on one.
 				</span>
 				<span class="touch-hint">
-					To write one, or to flag lines to look at again, tap the number of a line in a file.
+					To write one, or to flag lines to look at again, tap <span class="with-numbers">
+						the number of a line
+					</span><span class="without-numbers">beside a line</span> in a file.
 				</span>
 			</p>
 		{:else}

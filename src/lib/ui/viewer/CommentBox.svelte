@@ -167,8 +167,11 @@
 				To keep what you wrote, press the number of a line here, or press <kbd>c</kbd> on one: it moves
 				there with your words.
 			</span><span class="touch-hint">
-				To keep what you wrote, tap the number of a line here and choose Comment: it moves there
-				with your words.
+				To keep what you wrote, tap <span class="with-numbers">the number of a line here</span><span
+					class="without-numbers"
+				>
+					beside a line here
+				</span> and choose Comment: it moves there with your words.
 			</span>
 		</p>
 	{:else if where === 'waiting'}

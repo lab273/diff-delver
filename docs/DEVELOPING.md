@@ -743,7 +743,10 @@ line's number button stays and lies over its marker, so everything that finds a 
 by its button still finds it. `PartLines.svelte`, `FileReader.svelte` and
 `Declarations.svelte` each write their rules for it twice, once for the choice and
 once for a narrow window left automatic, since CSS cannot join a media query and an
-attribute in one selector.
+attribute in one selector. A hint that names a line's place says its number in a
+`with-numbers` span and the place beside it in a `without-numbers` one, of which
+`src/app.css` draws the one that fits by the same rule, so the words are right from
+the page's first drawing.
 
 `scripts/design-scale.test.ts` fails, naming the file and line, on a literal size,
 weight, corner, space or colour outside the tokens; the few allowed, such as a

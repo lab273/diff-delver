@@ -131,6 +131,28 @@ test.describe('on a phone', () => {
 		}
 	});
 
+	test('a touch screen is told to tap beside a line while numbers are hidden, and its number while shown', async ({
+		page
+	}) => {
+		const { close } = await open(page);
+		try {
+			const review = page.getByRole('button', { name: 'Your review', exact: true });
+			const empty = page.locator('p', { hasText: 'No comments yet.' });
+			await review.tap();
+			await expect(empty.getByText('beside a line', { exact: true })).toBeVisible();
+			await expect(empty.getByText('the number of a line', { exact: true })).toBeHidden();
+			await review.tap();
+			await expect(empty).toBeHidden();
+
+			await choose(page, 'Shown');
+			await review.tap();
+			await expect(empty.getByText('the number of a line', { exact: true })).toBeVisible();
+			await expect(empty.getByText('beside a line', { exact: true })).toBeHidden();
+		} finally {
+			await close();
+		}
+	});
+
 	test('lines show their markers, which take a tap and the keyboard as their numbers did', async ({
 		page
 	}) => {

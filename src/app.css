@@ -646,6 +646,35 @@ kbd {
 	}
 }
 
+/* Words for a line's place, as lines are drawn: `with-numbers` names its number and
+   `without-numbers` the place beside it, by the same rule as the lines (`data-line-numbers`,
+   `src/lib/ui/line-numbers.ts`): hidden when chosen, and on a narrow window left automatic. */
+.without-numbers {
+	display: none;
+}
+
+:root[data-line-numbers='hidden'] {
+	& .with-numbers {
+		display: none;
+	}
+
+	& .without-numbers {
+		display: revert;
+	}
+}
+
+@media (max-width: 60rem) {
+	:root:not([data-line-numbers='shown']) {
+		& .with-numbers {
+			display: none;
+		}
+
+		& .without-numbers {
+			display: revert;
+		}
+	}
+}
+
 /* Keep the speaker's words recognisable wherever they appear in a review. */
 .reviewer-voice {
 	border-inline-start: 3px solid var(--color-accent);
