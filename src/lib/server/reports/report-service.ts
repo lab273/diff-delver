@@ -274,13 +274,11 @@ import {
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
 import { Colours, type HeaderColourer } from './colours.ts';
-import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
-import type { CodeTags } from '#lib/core/code/tags.ts';
-import type { DeclarationRow } from '#lib/core/code/declarations.ts';
-import type { FileHeaderColours, RowHeaderColours } from '#lib/core/code/header-colours.ts';
+import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
+import { DeclarationColours } from './declaration-colours.ts';
 import { TreeIndexes } from '#lib/server/code/tree-index.ts';
 import {
 	Definitions,
@@ -495,6 +493,8 @@ export class ReportService {
 	readonly #keptCode: KeptCode;
 	/** Declarations changed, matched from what reading code found (DESIGN 8.7). */
 	readonly #declarations: Declarations;
+	/** The colours of the headers of Declarations changed, kept by snapshot and file (DESIGN 8.3, 8.7). */
+	readonly #declarationColours: DeclarationColours;
 	/** The indexes of trees' definitions by name, built when first needed (DESIGN 8.7). */
 	readonly #treeIndexes: TreeIndexes;
 	/** The names lines use, and where a name is defined (DESIGN 8.7). */
@@ -556,6 +556,7 @@ export class ReportService {
 		this.#code = new CodeReader(this.#log);
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
 		this.#declarations = new Declarations(this.#keptCode, this.#log);
+		this.#declarationColours = new DeclarationColours(this.#colours);
 		this.#treeIndexes = new TreeIndexes(this.#keptCode, this.#log, options.codeIndex);
 		this.#definitions = new Definitions(this.#keptCode, this.#treeIndexes, this.#log);
 		this.#references = new References(
@@ -1810,24 +1811,7 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const found = await this.#declarations.of(snapshot, diff);
 		if (!found.ok) return found;
-		const files: FileHeaderColours[] = [];
-		for (const [path, rows] of found.value.rows) {
-			const file = diff.byPath.get(path);
-			const tags = found.value.tags.get(path);
-			if (rows.length === 0 || file === undefined || tags === undefined) continue;
-			const colourer = async (side: Side): Promise<HeaderColourer | undefined> => {
-				const there = file.file[side];
-				return there === undefined
-					? undefined
-					: this.#colours.headerColourer(snapshot, side, there.path);
-			};
-			const sides = { old: await colourer('old'), new: await colourer('new') };
-			files.push({
-				path,
-				rows: rows.map((row, number) => rowHeaderColours(row, number, sides, tags))
-			});
-		}
-		return ok(files);
+		return ok(await this.#declarationColours.of(snapshot, diff, found.value));
 	}
 
 	/**
@@ -3235,42 +3219,4 @@ function forgetMarkedAgain(
 		unitRowsOf(withoutUnits(unmarked.value, marks), files)
 	);
 	return ok(undefined);
-}
-
-/**
- * A row's headers' colours, each laid over its lines on its side: the row's
- * own from its lines, the old header of a signature change from the
- * definition of its name and kind with that header in the base, and each
- * container's from the definition of its kind, name and header that holds
- * the row.
- */
-function rowHeaderColours(
-	row: DeclarationRow,
-	number: number,
-	sides: Readonly<Record<Side, HeaderColourer | undefined>>,
-	tags: { readonly old: CodeTags | undefined; readonly new: CodeTags | undefined }
-): RowHeaderColours {
-	const colour = sides[row.side];
-	const header = colour?.(row.header, row.first, row.last) ?? [];
-	const containers = row.containers.map((holder) => {
-		const at = tags[row.side]?.definitions.find(
-			(d) =>
-				!d.local &&
-				d.kind === holder.kind &&
-				d.name === holder.name &&
-				d.header === holder.header &&
-				d.first <= row.first &&
-				d.last >= row.last
-		);
-		return at === undefined ? [] : (colour?.(holder.header, at.first, at.last) ?? []);
-	});
-	let old: readonly ColourRun[] = [];
-	if (row.state.kind === 'signature changed') {
-		const was = row.state.old;
-		const at = tags.old?.definitions.find(
-			(d) => !d.local && d.kind === row.kind && d.name === row.name && d.header === was
-		);
-		if (at !== undefined) old = sides.old?.(was, at.first, at.last) ?? [];
-	}
-	return { number, header, old, containers };
 }

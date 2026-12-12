@@ -125,3 +125,64 @@ test('typing straight after a comment box opens puts it wholly in view rather th
 		await world.close();
 	}
 });
+
+test('a reveal of what is in view already, as the agent’s steps come, leaves a move under way to arrive', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('shop');
+		// Tall enough that the steps, once they come, are wholly in view as the move starts.
+		await page.setViewportSize({ width: 1280, height: 1100 });
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		// The steps' commands are held back until the move is under way.
+		const held = Promise.withResolvers<undefined>();
+		await page.route('**/api/diffs/*/agent', async (route) => {
+			await held.promise;
+			await route.continue();
+		});
+		const button = page.getByRole('button', { name: 'Have an agent sort this', exact: true });
+		await button.click();
+		const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
+		await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
+		const moving = page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					const watch = (): void => {
+						if (window.scrollY > 0) resolve();
+						else requestAnimationFrame(watch);
+					};
+					requestAnimationFrame(watch);
+				})
+		);
+		await page.keyboard.press('j');
+		await moving;
+		held.resolve(undefined);
+		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					let last = window.scrollY;
+					let still = 0;
+					const watch = (): void => {
+						still = window.scrollY === last ? still + 1 : 0;
+						last = window.scrollY;
+						if (still >= 20) resolve();
+						else requestAnimationFrame(watch);
+					};
+					requestAnimationFrame(watch);
+				})
+		);
+		// The move went on towards the first file, as far as the page goes, past the steps.
+		const { y, end } = await page.evaluate(() => ({
+			y: window.scrollY,
+			end: document.documentElement.scrollHeight - window.innerHeight
+		}));
+		expect(y).toBeGreaterThan(300);
+		expect(y).toBe(end);
+	} finally {
+		await world.close();
+	}
+});

@@ -211,6 +211,8 @@ describe('declarations changed', () => {
 		expect(words(old, colours?.old)).toContain('fun:keyword');
 		const holder = row?.containers[0]?.header ?? '';
 		expect(words(holder, colours?.containers[0])).toContain('class:keyword');
+		// Asked again, the same, from what was kept.
+		expect(value(await service.readDeclarationColours(id, FIRST))).toEqual(files);
 		service.close();
 	});
 

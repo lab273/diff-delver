@@ -50,18 +50,34 @@ export function revealInFooter(shown: Revealed): void {
 
 /**
  * Whether `element` is wholly where the reader can see it: within the visual
- * viewport, clear of the bars and the dock the page's scroll padding keeps
- * clear of, and within the footer's body when it is in it.
+ * viewport; in an open dialog, such as the file reader, within each box
+ * around it there that clips what it holds, up to the dialog, as its own
+ * scroller; elsewhere clear of the bars and the dock the page's scroll padding
+ * keeps clear of; and within the footer's body when it is in it.
  */
 function whollySeen(element: Element): boolean {
 	const box = element.getBoundingClientRect();
-	const style = getComputedStyle(document.documentElement);
-	let top = parseFloat(style.scrollPaddingTop) || 0;
-	let bottom = window.innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
+	let top = 0;
+	let bottom = window.innerHeight;
 	const visual = window.visualViewport;
 	if (visual !== null) {
 		top = Math.max(top, visual.offsetTop);
 		bottom = Math.min(bottom, visual.offsetTop + visual.height);
+	}
+	const dialog = element.closest('dialog');
+	if (dialog?.open === true) {
+		for (let at = element.parentElement; at !== null; at = at.parentElement) {
+			if (getComputedStyle(at).overflowY !== 'visible') {
+				const clip = at.getBoundingClientRect();
+				top = Math.max(top, clip.top);
+				bottom = Math.min(bottom, clip.bottom);
+			}
+			if (at === dialog) break;
+		}
+	} else {
+		const style = getComputedStyle(document.documentElement);
+		top = Math.max(top, parseFloat(style.scrollPaddingTop) || 0);
+		bottom = Math.min(bottom, window.innerHeight - (parseFloat(style.scrollPaddingBottom) || 0));
 	}
 	const body = element.closest(`[${FOOTER_BODY}]`);
 	if (body !== null) {

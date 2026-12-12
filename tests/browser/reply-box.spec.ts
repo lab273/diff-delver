@@ -2,7 +2,8 @@
  * Replying to a thread of an earlier review, in the journey browser: pressing
  * Reply brings the whole reply box into view, the field and Save reply under
  * it, clear of the bars at the top and the dock, as a new comment's box is;
- * on a phone among the lines, on a short window among the lines, with motion
+ * on a phone among the lines; on a short window among the lines, and in the
+ * file reader, within its own lines as an on-screen keyboard opens; with motion
  * allowed, where the page eases there in one move, and in the dock's list,
  * whose body scrolls within itself.
  */
@@ -15,6 +16,9 @@ const cart = (body: string): string =>
 
 /** A version 2 that rewrites cart.ts's line 2, so its thread is drawn among the lines. */
 const REWRITTEN = cart('\treturn items.reduce((sum, item) => sum + item, 1);');
+/** REWRITTEN with many lines after, so the file reader's lines scroll. */
+const REWRITTEN_LONG =
+	REWRITTEN + Array.from({ length: 60 }, (_, i) => `// note ${String(i + 1)}\n`).join('');
 /** A version 2 that removes cart.ts's line 2, so its thread is listed in full in the dock. */
 const REMOVED = 'export function total(items: number[]): number {\n}\n';
 
@@ -129,6 +133,59 @@ test.describe('on a short window', () => {
 		try {
 			await openWithEarlierThread(page, world, REWRITTEN);
 			await replyAmongLines(page);
+		} finally {
+			await world.close();
+		}
+	});
+
+	test('a reply in the file reader is brought back into the reader’s own room as the keyboard opens', async ({
+		page
+	}) => {
+		const world = await makeJourneyWorld();
+		try {
+			await openWithEarlierThread(page, world, REWRITTEN_LONG);
+			await page.keyboard.press('t');
+			const input = page.getByRole('combobox', { name: 'File name or path' });
+			await input.fill('cart');
+			await page.getByRole('option', { name: 'src/cart.ts Changed', exact: true }).click();
+			const reader = page.getByRole('dialog', { name: 'src/cart.ts' });
+			const body = reader.locator('.reader-body');
+			const thread = reader.locator('article[data-thread]');
+			await thread.getByRole('button', { name: /^Reply to / }).click();
+			const field = thread.getByRole('textbox', { name: 'Your reply', exact: true });
+			await expect(field).toBeFocused();
+			const save = thread.getByRole('button', { name: 'Save reply', exact: true });
+			await expectInRoom(save, body);
+			// The reader's lines scrolled with no input of the reader's, so Save reply is just
+			// above their top, under the reader's own header, though in the window's room.
+			await save.evaluate((element) => {
+				const scroller = element.closest('.reader-body');
+				if (!(scroller instanceof HTMLElement)) return;
+				scroller.scrollTop +=
+					element.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 1;
+			});
+			const hidden = await save.evaluate((element) => {
+				const room = element.closest('.reader-body')?.getBoundingClientRect();
+				const box = element.getBoundingClientRect();
+				const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+				return room !== undefined && box.bottom < room.top && box.top >= top;
+			});
+			console.log(
+				JSON.stringify(
+					await save.evaluate((element) => ({
+						room: element.closest('.reader-body')?.getBoundingClientRect(),
+						box: element.getBoundingClientRect(),
+						pad: getComputedStyle(document.documentElement).scrollPaddingTop,
+						st: element.closest('.reader-body')?.scrollTop,
+						dlg: element.closest('dialog')?.getBoundingClientRect()
+					}))
+				)
+			);
+			expect(hidden).toBe(true);
+			// The on-screen keyboard opening, as a shorter window.
+			await page.setViewportSize({ width: 1280, height: 420 });
+			await expect(field).toBeFocused();
+			await expectInRoom(save, body);
 		} finally {
 			await world.close();
 		}

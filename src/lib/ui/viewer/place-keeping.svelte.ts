@@ -441,13 +441,14 @@ export class PlaceKeeping {
 	 * (`page-reveal.ts`): told to the bar's fold as it starts, so it draws in
 	 * when the move goes down, and worked out each frame against the room as
 	 * it is then, under the bar at the height it has, the search and the dock.
-	 * Where it is in view already, no move is made, and none under way is
-	 * stopped. A key that cannot scroll the page puts it there at once rather
+	 * Where it is in view already, or gone, no move is made, and none under way
+	 * is stopped. A key that cannot scroll the page puts it there at once rather
 	 * than stopping it partway, so typing straight after leaves it in view.
 	 */
 	reveal = (shown: Revealed, block: RevealBlock = 'nearest'): void => {
 		const target = (): number | undefined => this.revealTarget(shown, block);
-		if (target() === window.scrollY) return;
+		const now = target();
+		if (now === undefined || now === window.scrollY) return;
 		this.#how.mover.move(target, { stillKeysFinish: true });
 	};
 

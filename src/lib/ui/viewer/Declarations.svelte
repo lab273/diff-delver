@@ -297,17 +297,17 @@
 		padding-inline-start: var(--space-16);
 	}
 
-	.declarations :global(.short) {
+	.declarations :global(.header-code.short) {
 		display: none;
 	}
 
 	/* On a phone, each row is one line, with its parameters shortened. */
 	@media (max-width: 40rem) {
-		.declarations :global(.full) {
+		.declarations :global(.header-code.full) {
 			display: none;
 		}
 
-		.declarations :global(.short) {
+		.declarations :global(.header-code.short) {
 			display: inline;
 		}
 

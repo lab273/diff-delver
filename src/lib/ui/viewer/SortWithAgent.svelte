@@ -47,16 +47,17 @@
 	let found = $state<AgentSorting>();
 	let problem = $state<string>();
 
+	let opener = $state<HTMLElement>();
 	let steps = $state<HTMLElement>();
 
 	/**
-	 * Brings the steps into view when they would end out of it: all of them, or
-	 * their start, clear of the bar and the dock, as a move the page makes
-	 * (`page-reveal.ts`). The steps alone, not the button above them, so all of
-	 * them fit where they can.
+	 * Brings the button, which keeps the focus, and the steps under it into
+	 * view, as one, when they would end out of it: all of them, or their start,
+	 * clear of the bar and the dock, as a move the page makes
+	 * (`page-reveal.ts`).
 	 */
 	function show(): void {
-		if (steps !== undefined) reveal(steps);
+		if (opener !== undefined && steps !== undefined) reveal([opener, steps]);
 	}
 
 	/**
@@ -101,6 +102,7 @@
 
 <div class="agent" data-agent-help>
 	<button
+		bind:this={opener}
 		type="button"
 		class="quiet"
 		aria-expanded={open}
@@ -256,10 +258,11 @@
 		margin: var(--space-4) 0 0;
 	}
 
+	/* Close under the button, so the two fit together on a laptop's window. */
 	.steps {
 		max-width: var(--measure);
-		margin-top: var(--space-12);
-		padding: var(--space-12) var(--space-16) var(--space-4);
+		margin-top: var(--space-4);
+		padding: var(--space-8) var(--space-16) var(--space-4);
 	}
 
 	h3 {
@@ -273,7 +276,7 @@
 	}
 
 	li {
-		margin-bottom: var(--space-16);
+		margin-bottom: var(--space-12);
 	}
 
 	li::marker {

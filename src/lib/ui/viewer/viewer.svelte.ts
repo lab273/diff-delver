@@ -436,6 +436,8 @@ export class Viewer {
 	declarationColours = $state.raw<ReadonlyMap<EscapedPath, ReadonlyMap<number, RowColoursView>>>(
 		new SvelteMap()
 	);
+	/** How many times the colours of Declarations changed were asked for: only the newest answer is drawn. */
+	#colourAsks = 0;
 	/** The timer that asks again for declarations not read yet. */
 	#askAgain: ReturnType<typeof setTimeout> | undefined;
 	/** Settled once the first answer for Declarations changed has come, or none is asked for. */
@@ -847,10 +849,16 @@ export class Viewer {
 		}
 	}
 
-	/** Asks for the colours of Declarations changed's headers; drawn plain when they cannot be had. */
+	/**
+	 * Asks for the colours of Declarations changed's headers; drawn plain when
+	 * they cannot be had. An answer to an earlier ask, which may know fewer
+	 * files, never replaces a later one's.
+	 */
 	async #readDeclarationColours(): Promise<void> {
+		this.#colourAsks += 1;
+		const ask = this.#colourAsks;
 		const read = await this.client.readDeclarationColours(this.id, this.version);
-		if (this.#stopped || !read.ok) return;
+		if (this.#stopped || !read.ok || ask !== this.#colourAsks) return;
 		this.declarationColours = new SvelteMap(
 			read.value.files.map((file) => [
 				file.path,

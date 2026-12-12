@@ -28,7 +28,7 @@
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import { asWritten } from '#lib/core/code/declaration-words.ts';
-	import { headerPieces } from '#lib/core/code/header-colours.ts';
+	import { headerColours, headerPieces } from '#lib/core/code/header-colours.ts';
 	import HeaderCode from './HeaderCode.svelte';
 	import { drawLine } from './draw-line.ts';
 	import { definitionQuery, type PeekAsk } from './peek.ts';
@@ -94,6 +94,22 @@
 		};
 	});
 	const index = $derived(answer === undefined ? undefined : indexWords(answer.index));
+	/**
+	 * The candidate's header's colours: the daemon's, when its file's colours
+	 * were ready, or else laid over its lines shown below once they and their
+	 * colours arrive, so the header and its lines take their colours together.
+	 */
+	const headerRuns = $derived.by((): readonly ColourRun[] => {
+		if (candidate === undefined || !colour) return [];
+		if (candidate.colours.length > 0) return candidate.colours;
+		const shown = lines;
+		const runs = colours;
+		if (place?.side !== candidate.side || shown?.kind !== 'text' || runs === undefined) return [];
+		return headerColours(
+			candidate.header,
+			shown.lines.map((line) => ({ text: line.text, runs: runs.get(line.number) ?? [] }))
+		);
+	});
 
 	$effect(() => {
 		dialog?.showModal();
@@ -294,7 +310,7 @@
 				{/each}
 			{:else if found !== undefined && candidate !== undefined && place !== undefined}
 				<p class="header">
-					<HeaderCode pieces={headerPieces(asWritten(candidate.header), candidate.colours)} />
+					<HeaderCode pieces={headerPieces(asWritten(candidate.header), headerRuns)} />
 				</p>
 				<p class="where">
 					<span class="path"><PathText path={place.path} /></span>
@@ -399,7 +415,10 @@
 							>
 								<HeaderCode
 									class="header"
-									pieces={headerPieces(asWritten(definition.header), definition.colours)}
+									pieces={headerPieces(
+										asWritten(definition.header),
+										colour ? definition.colours : []
+									)}
 								/>
 								<span class="path"><PathText path={definition.path} /></span>
 								<span class="muted">

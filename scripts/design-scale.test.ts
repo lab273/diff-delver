@@ -245,14 +245,20 @@ const ROWS = ['diff-added', 'diff-removed'];
 const GUTTERS = ['diff-added-gutter', 'diff-removed-gutter'];
 /** A rewritten line's changed words, over its row. */
 const WORDS = ['diff-added-word over diff-added', 'diff-removed-word over diff-removed'];
-/** Where code coloured by language is drawn: a diff's rows and changed words, the file reader and fenced code. */
-const CODE = [...PLAIN, ...ROWS, ...WORDS];
+/** A changed signature's words in Declarations changed, over the ground its rows are drawn on, never one under the pointer. */
+const PLAIN_WORDS = ['background', 'subtle'].flatMap((ground) => [
+	`diff-added-word over ${ground}`,
+	`diff-removed-word over ${ground}`
+]);
+/** Where code coloured by language is drawn: a diff's rows and changed words, the file reader, fenced code, a declaration's header and its changed words, and the peek. */
+const CODE = [...PLAIN, ...ROWS, ...WORDS, ...PLAIN_WORDS];
 const READ_ON: Readonly<Record<string, readonly string[]>> = {
 	text: [
 		...PLAIN,
 		...ROWS,
 		...GUTTERS,
 		...WORDS,
+		...PLAIN_WORDS,
 		'chosen',
 		'agent-background',
 		'attention-background',

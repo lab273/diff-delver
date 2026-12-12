@@ -792,29 +792,29 @@ mark.match.current {
 	border: 0;
 }
 
-/* Code coloured by language, in the diff, the file reader, a Markdown file's fenced code drawn rendered and a declaration's header; comments are in italics too, so they stand apart without colour. */
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-keyword {
+/* Code coloured by language, in the diff, the file reader, a Markdown file's fenced code drawn rendered, a declaration's header and the peek's lines of a definition; comments are in italics too, so they stand apart without colour. */
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-keyword {
 	color: var(--color-code-keyword);
 }
 
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-string {
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-string {
 	color: var(--color-code-string);
 }
 
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-comment {
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-comment {
 	color: var(--color-code-comment);
 	font-style: italic;
 }
 
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-function {
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-function {
 	color: var(--color-code-function);
 }
 
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-constant {
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-constant {
 	color: var(--color-code-constant);
 }
 
-:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-parameter {
+:is(.lines .code, .reader-code, .fenced-code, .header-code, .excerpt-code) .code-parameter {
 	color: var(--color-code-parameter);
 }
 

@@ -3,8 +3,9 @@
  * through the typed client: the names a line uses, and where one is defined,
  * with how far the side's index has got; a file outside the diff named by
  * its path on the side; where on the line a name is written, which tells
- * Python's `items = sorted(items)` apart; and a name or a column the page
- * cannot read refused in plain words.
+ * Python's `items = sorted(items)` apart; a name or a column the page
+ * cannot read refused in plain words; and the colours of Declarations
+ * changed, for a version the Delve has, a version it has not refused.
  */
 import { describe, expect, it } from 'vitest';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -158,5 +159,34 @@ describe('the routes of going to a definition', () => {
 				}
 			});
 		}
+	});
+
+	it('give the colours of Declarations changed for a version, and refuse a version there is not', async () => {
+		const repo = await useFixture(kotlinToExplore);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+
+		const coloured = value(await client.readDeclarationColours(id, version));
+		const checkout = coloured.files.find((file) => file.path === CHECKOUT);
+		expect(checkout?.rows.length).toBeGreaterThan(0);
+		expect(checkout?.rows.some((row) => row.header.some((run) => run.kind === 'keyword'))).toBe(
+			true
+		);
+
+		const refused = await rawRequest(daemon.port, {
+			path: `/api/diffs/${id}/declarations/colours?version=9`,
+			headers: { authorization: `Bearer ${daemon.token}` }
+		});
+		expect(refused.status).toBe(409);
+		expect(JSON.parse(refused.body)).toEqual({
+			error: {
+				kind: 'VersionNotFound',
+				message:
+					'This Delve has no version 9: its newest is version 1, so nothing was changed. Reload the page to see the current version, then do it again there.'
+			}
+		});
 	});
 });
