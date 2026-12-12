@@ -86,6 +86,8 @@ export const DeclarationRowSchema = z.object({
 	last: lineNumber,
 	/** Its first changed line in this group, which the row goes to. */
 	at: z.object({ side, line: lineNumber }),
+	/** Where its first change in this group is among its file's lines as the diff shows them. */
+	order: z.number().int().nonnegative(),
 	/** The other groups that list it. */
 	others: z.array(GroupKeySchema)
 });

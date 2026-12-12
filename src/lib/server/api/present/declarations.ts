@@ -50,7 +50,7 @@ export function declarationsView(
 		parts: parts.map((part) => ({
 			group: part.group,
 			path: escapedRepoPath(part.path),
-			rows: part.rows.map(({ number, row, at, others }) => ({
+			rows: part.rows.map(({ number, row, at, order, others }) => ({
 				number,
 				kind: row.kind,
 				name: row.name,
@@ -80,6 +80,7 @@ export function declarationsView(
 				first: row.first,
 				last: row.last,
 				at: { side: at.side, line: at.line },
+				order,
 				others: [...others]
 			}))
 		}))

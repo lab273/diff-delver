@@ -102,3 +102,18 @@ describe('placing declarations changed', () => {
 		`);
 	});
 });
+
+describe('the order of a group’s rows', () => {
+	it('places each row at its first change in the group among its file’s lines, a removed line before the added ones', () => {
+		// The hunk shows -1, -2, then +1..+6: places 0 to 7.
+		const requests: readonly AssignRequest[] = [
+			{ file: 'Cart.kt', lines: '+1..+6,-1..-2', section: 'one' }
+		];
+		const state = assign(diff, initialState(diff), requests).state;
+		const orders = placeDeclarations(declarations, diff, state, 'sections').flatMap((part) =>
+			part.rows.map(({ row: r, order }) => `${r.name} ${String(order)}`)
+		);
+		// `split` goes to its added line +2, but is read first at its removed line -1.
+		expect(orders).toEqual(['split 0', 'ignored 7']);
+	});
+});
