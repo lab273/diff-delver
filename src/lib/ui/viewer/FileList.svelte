@@ -38,7 +38,12 @@
 		ontick: (file: FileView, reviewed: boolean) => Promise<void>;
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
 		/** Goes to the lines of a row of Declarations changed. */
-		ondeclaration: (path: EscapedPath, row: DeclarationRowView) => void;
+		/** Goes to a row's lines, then does there what `c`, `f` or `q` does on a line. */
+		ondeclaration: (
+			path: EscapedPath,
+			row: DeclarationRowView,
+			then?: 'comment' | 'flag' | 'ask'
+		) => void;
 		/** Peeks at where a name in a header of Declarations changed is defined. */
 		onpeek: (ask: PeekAsk) => void;
 		/** Shows the diff's newer version, when a tick was refused for being behind it. */

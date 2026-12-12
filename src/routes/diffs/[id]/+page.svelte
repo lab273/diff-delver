@@ -1135,6 +1135,21 @@
 	});
 
 	/**
+	 * Goes from a row of Declarations changed to its first changed line in
+	 * the group that lists it and, for `c`, `f` or `q` pressed on the row's
+	 * number, does there what the key does on that line.
+	 */
+	function goToDeclaration(
+		path: EscapedPath,
+		row: DeclarationRowView,
+		then?: 'comment' | 'flag' | 'ask'
+	): void {
+		void toLines.goToDeclaration(path, row.at).then(async () => {
+			if (then !== undefined) await commentKey(then);
+		});
+	}
+
+	/**
 	 * The `c`, `f` and `q` keys. On a line's number, `c` comments on that line, or on
 	 * the lines taken with it, `f` flags them and `q` asks the agent about them; in the menu under them, each
 	 * presses its button. Anywhere else, they go to the lines of the file the
@@ -1534,9 +1549,7 @@
 							readOnly={pastView !== null}
 							ontick={ticking.tickFile}
 							ongo={goTo}
-							ondeclaration={(path: EscapedPath, row: DeclarationRowView) => {
-								void toLines.goToDeclaration(path, row.at);
-							}}
+							ondeclaration={goToDeclaration}
 							onpeek={files.peek}
 							onshownewer={changes.showNewer}
 						/>
@@ -1581,9 +1594,7 @@
 									onreference={(reference: CrossReferenceView) => {
 										void toLines.goToReference(reference);
 									}}
-									ondeclaration={(path: EscapedPath, row: DeclarationRowView) => {
-										void toLines.goToDeclaration(path, row.at);
-									}}
+									ondeclaration={goToDeclaration}
 									onpeek={files.peek}
 									onshownewer={changes.showNewer}
 								/>
@@ -1603,9 +1614,7 @@
 												report={viewer.id}
 												version={viewer.version}
 												split={viewer.layout === 'side-by-side'}
-												ongo={(path: EscapedPath, row: DeclarationRowView) => {
-													void toLines.goToDeclaration(path, row.at);
-												}}
+												ongo={goToDeclaration}
 												ongroup={() => undefined}
 												onpeek={files.peek}
 											/>

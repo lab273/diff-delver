@@ -12,8 +12,10 @@
 	A line's number, and the declaration's own name in its header, go to its
 	lines; every other name in a header peeks at its definition, chosen with a
 	click, a tap or `g` on the line's number, as in the diff (`PartLines`), the
-	old header's looked up in the base. The numbers take the keyboard in order,
-	with Tab and the arrow keys. A row whose lines are split between groups
+	old header's looked up in the base. The numbers take the keyboard as a
+	diff's do, one stop for Tab and the arrow keys between them; `c`, `f` and
+	`q` on one go to the row's first changed line and do there what they do on
+	a line. A row whose lines are split between groups
 	names the others as quiet links. A long list shows its first rows and "and
 	N more". Open to begin with, unless `folded`, as a file's own block is,
 	where the file's lines below say the same; folded, its heading still counts
@@ -81,8 +83,8 @@
 		version: RevisionNumber;
 		/** Whether lines are drawn side by side. */
 		split?: boolean;
-		/** Goes to a row's lines. */
-		ongo: (path: EscapedPath, row: DeclarationRowView) => void;
+		/** Goes to a row's lines, then, for `c`, `f` or `q`, does there what the key does on a line. */
+		ongo: (path: EscapedPath, row: DeclarationRowView, then?: 'comment' | 'flag' | 'ask') => void;
 		/** Goes to another group that lists a row. */
 		ongroup: (group: GroupKeyView) => void;
 		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
@@ -245,18 +247,19 @@
 		);
 	}
 
-	/** What each line's number is of, for `g` on it. */
-	const numbers = new WeakMap<
-		Element,
-		{ readonly line: DrawnLine<EscapedPath>; readonly number: number }
-	>();
-	function numberOf(
-		node: HTMLElement,
-		held: { readonly line: DrawnLine<EscapedPath>; readonly number: number }
-	) {
+	/** What a line's number is of: its line, and its row and file, which it goes to. */
+	interface NumberOf {
+		readonly line: DrawnLine<EscapedPath>;
+		readonly path: EscapedPath;
+		readonly row: DeclarationRowView;
+	}
+
+	/** What each line's number is of, for the keys on it. */
+	const numbers = new WeakMap<Element, NumberOf>();
+	function numberOf(node: HTMLElement, held: NumberOf) {
 		numbers.set(node, held);
 		return {
-			update(next: { readonly line: DrawnLine<EscapedPath>; readonly number: number }) {
+			update(next: NumberOf) {
 				numbers.set(node, next);
 			}
 		};
@@ -416,6 +419,18 @@
 		return rows === null ? [] : [...rows.querySelectorAll<HTMLButtonElement>('button.line-go')];
 	}
 
+	/** What `c`, `f` and `q` do on a line. */
+	function keyDoes(key: 'c' | 'f' | 'q'): 'comment' | 'flag' | 'ask' {
+		switch (key) {
+			case 'c':
+				return 'comment';
+			case 'f':
+				return 'flag';
+			case 'q':
+				return 'ask';
+		}
+	}
+
 	function onKey(event: KeyboardEvent): void {
 		const button =
 			event.target instanceof HTMLButtonElement && event.target.matches('button.line-go')
@@ -438,6 +453,17 @@
 				// The page's own `g` goes to the lines of the file the person is on: not here.
 				event.stopPropagation();
 				void showNames(button);
+				return;
+			}
+			case 'c':
+			case 'f':
+			case 'q': {
+				// As on the row's first changed line in the diff, which it goes to: not on the
+				// lines of the file the person is on, as the page's own keys are elsewhere.
+				event.preventDefault();
+				event.stopPropagation();
+				const held = numbers.get(button);
+				if (held !== undefined) ongo(held.path, held.row, keyDoes(event.key));
 				return;
 			}
 			case 'ArrowDown':
@@ -538,7 +564,7 @@
 				tabindex="-1"
 				data-key={key}
 				data-side={side}
-				use:numberOf={{ line, number: value }}
+				use:numberOf={{ line, path, row }}
 				data-first={first ? '' : undefined}
 				title="Go to its lines"
 				aria-label={numberLabel(line, row, side)}

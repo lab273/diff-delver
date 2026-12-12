@@ -148,6 +148,34 @@ test('the line numbers take the keyboard as a diff’s do: one Tab stop, the arr
 	}
 });
 
+test('c, f and q on a line number go to the row’s first changed line and do there what they do on it', async ({
+	page
+}) => {
+	const { world, block } = await openCart(page);
+	try {
+		const cart = page.getByRole('article', { name: CART });
+		await number(block, NOW).focus();
+		await page.keyboard.press('c');
+		const comment = cart.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		await expect(comment.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+		await comment.getByRole('button', { name: 'Discard', exact: true }).click();
+
+		await number(block, NOW).focus();
+		await page.keyboard.press('q');
+		const ask = cart.getByRole('form', { name: 'Ask the agent' });
+		await expect(ask.getByRole('button', { name: 'Explain this', exact: true })).toBeFocused();
+		await page.keyboard.press('Escape');
+
+		await number(block, WAS).focus();
+		await page.keyboard.press('f');
+		await expect(
+			cart.getByRole('article', { name: 'Your flag on After, line 4', exact: true })
+		).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
 test('a name in a header is underlined under the pointer and peeks at its definition with a click, and its own name goes to its lines', async ({
 	page
 }) => {
