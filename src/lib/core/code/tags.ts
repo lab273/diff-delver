@@ -14,7 +14,9 @@ import type { TextHash } from './text-hash.tiny.ts';
 
 /**
  * The kinds of definition every pack names its own by. A kind is a word the
- * page shows, so it is in plain words: "type alias", not "typealias".
+ * page shows, so it is in plain words: "type alias", not "typealias". Each
+ * pack uses the words of its language: Kotlin's functions and properties
+ * are Java's methods and fields, and Rust's structs and traits are its own.
  */
 export const DEFINITION_KINDS = [
 	'class',
@@ -22,8 +24,18 @@ export const DEFINITION_KINDS = [
 	'enum',
 	'annotation',
 	'object',
+	'record',
+	'struct',
+	'trait',
+	'impl',
+	'module',
 	'function',
+	'method',
+	'macro',
 	'property',
+	'field',
+	'constant',
+	'variable',
 	'type alias',
 	'constructor',
 	'enum entry',
@@ -92,6 +104,15 @@ export interface CodeTags {
 	readonly imports: readonly CodeName[];
 	/** Its package, where the language has one and it says it. */
 	readonly package: CodeName | undefined;
+}
+
+/**
+ * Whether a name is looked up to this definition: one that is not local,
+ * and not a Rust `impl` block, which holds the methods of a type defined
+ * elsewhere and is named after it only so that they are shown in it.
+ */
+export function isFoundByName(definition: Pick<CodeDefinition, 'local' | 'kind'>): boolean {
+	return !definition.local && definition.kind !== 'impl';
 }
 
 /** The definitions that hold the one at `index`, outermost first. */

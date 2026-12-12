@@ -5,12 +5,15 @@
  * of its grammar (`tags-of.ts`); a grammar with no pack gives no tags. Packs
  * stay in the daemon: the page receives what they find, never a pack.
  *
- * To add a pack, write its query and rules beside Kotlin's, add it to `PACKS`
- * and its grammar to `PACK_GRAMMARS` (`#lib/core/code/packs.ts`).
+ * To add a pack, write its query and rules beside the others, add it to
+ * `PACKS` and its grammar to `PACK_GRAMMARS` (`#lib/core/code/packs.ts`),
+ * and test it on a fixture of its own (`../fixtures/`), as `pack-tags.test.ts`
+ * does each.
  */
 import type { Node } from 'web-tree-sitter';
 import type { GrammarName } from '#lib/core/code/grammars.ts';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
+import { JAVA_PACK } from './java.ts';
 import { KOTLIN_PACK } from './kotlin.ts';
 
 export interface Pack {
@@ -34,7 +37,15 @@ export interface Pack {
 	readonly holdsLocals: (kind: DefinitionKind) => boolean;
 	/** Whether a node of this type is a comment, taken out of headers and of what is compared. */
 	readonly comment: (type: string) => boolean;
+	/** Whether a node of this type wraps the definition it holds, its text the start of the definition's, as `export` does. */
+	readonly wraps: (type: string) => boolean;
+	/** Whether a node of this type, just before a definition, is the start of its text, as an attribute is. */
+	readonly leads: (type: string) => boolean;
+	/** What an import captured as `@import`, with `@import.wildcard` when it takes all a package has, imports, as names such as `a.b.C` or `a.b.*`. */
+	readonly imports: (node: Node, wildcard: Node | undefined) => readonly string[];
 }
 
 /** Every pack, by its grammar. */
-export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map([[KOTLIN_PACK.grammar, KOTLIN_PACK]]);
+export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map(
+	[JAVA_PACK, KOTLIN_PACK].map((pack) => [pack.grammar, pack])
+);

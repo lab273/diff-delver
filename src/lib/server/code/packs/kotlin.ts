@@ -78,5 +78,8 @@ export const KOTLIN_PACK: Pack = {
 	},
 	localScope: (type) => LOCAL_SCOPES.has(type),
 	holdsLocals: (kind) => kind === 'function' || kind === 'property' || kind === 'constructor',
-	comment: (type) => type === 'line_comment' || type === 'multiline_comment'
+	comment: (type) => type === 'line_comment' || type === 'multiline_comment',
+	wraps: () => false,
+	leads: () => false,
+	imports: (node, wildcard) => [wildcard === undefined ? node.text : `${node.text}.*`]
 };

@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
+import { hasPack } from '#lib/core/code/packs.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
@@ -183,7 +184,7 @@ async function readsEveryGrammar(code: CodeReader): Promise<void> {
 		const read = value(await code.read(lines, language));
 		expect(read, language).toMatchObject({ hasErrors: false, errorLines: [] });
 		// Only a language with a pack has tags.
-		expect(read?.tags !== undefined, language).toBe(language === 'kotlin');
+		expect(read?.tags !== undefined, language).toBe(hasPack(language));
 		const line = BROKEN.get(language) ?? 0;
 		const wrong = value(await code.read(broken(language), language));
 		expect(wrong?.hasErrors, language).toBe(true);

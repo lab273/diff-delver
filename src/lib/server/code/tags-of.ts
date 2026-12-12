@@ -5,8 +5,13 @@
  * its package. What it finds crosses to the daemon as plain data
  * (`TagsMessage`).
  *
- * A definition's header is its text up to its body (`@body`), comments taken
- * out. Its text is compared by its tokens, comments aside, so white space
+ * A definition's header is its text up to its body (`@body`), or else up
+ * to its value (`@value`), comments taken out. Its text starts with the
+ * attributes before it and the wrapper around it that its pack names, such
+ * as `#[derive(…)]` or `export`; one of a declaration's several
+ * declarators (`@declaration`), as in `int a = 1, b = 2;`, starts with the
+ * declaration's text before its first declarator and goes on with its own,
+ * so `b`'s header is `int b`. Its text is compared by its tokens, comments aside, so white space
  * never counts. `text` hashes its own tokens, those of the definitions it
  * holds (its members, not its locals) taken out, so a class is not changed
  * when only a member is; `shape` hashes all of them with each token that is
@@ -24,7 +29,62 @@ interface Found {
 	readonly kind: DefinitionKind;
 	readonly name: string;
 	readonly nameNode: Node | undefined;
+	/** Where its header stops: its body, or else its value. */
 	readonly body: Node | undefined;
+	/** Where its text starts: its leading attributes, the wrapper around it, or its declaration. */
+	readonly start: Node;
+	/** Where its text ends. */
+	readonly end: Node;
+	/**
+	 * For one of a declaration's several declarators, as in `int a = 1, b = 2;`,
+	 * where the declaration's own text before its first declarator ends: its
+	 * text is that and then its own declarator.
+	 */
+	readonly prefixEnd: number | undefined;
+	/** A node that holds all of its text, to look for its tokens and comments in. */
+	readonly root: Node;
+}
+
+/** The start and end, as indexes, of each run of a definition's own text. */
+type Span = readonly [number, number];
+
+function spansOf(found: Found): readonly Span[] {
+	const { start, end, node, prefixEnd } = found;
+	if (prefixEnd === undefined || prefixEnd >= node.startIndex) {
+		return [[start.startIndex, end.endIndex]];
+	}
+	return [
+		[start.startIndex, prefixEnd],
+		[node.startIndex, end.endIndex]
+	];
+}
+
+/**
+ * Where a definition's text starts and ends: a declaration that holds it
+ * (`@declaration`) starts it, as do a wrapper such as `export`, which the
+ * pack names, and the attributes before it, which the pack names too.
+ */
+function extentOf(
+	node: Node,
+	declaration: Node | undefined,
+	pack: Pack
+): Pick<Found, 'start' | 'end' | 'prefixEnd' | 'root'> {
+	let outer = declaration ?? node;
+	const prefixEnd =
+		declaration === undefined
+			? undefined
+			: (declaration.namedChildren.find((child) => child.type === node.type)?.startIndex ??
+				node.startIndex);
+	while (outer.parent !== null && pack.wraps(outer.parent.type)) outer = outer.parent;
+	let start = outer;
+	for (let at = outer.previousSibling; at !== null; at = at.previousSibling) {
+		if (pack.leads(at.type)) start = at;
+		else if (!pack.comment(at.type)) break;
+	}
+	// One of a declaration's declarators ends with its own text, before the next.
+	const end = declaration === undefined ? outer : node;
+	const root = start === outer ? outer : (outer.parent ?? outer);
+	return { start, end, prefixEnd, root };
 }
 
 /** The definition a match is, if it is one. */
@@ -33,6 +93,10 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 	let captured = '';
 	let nameNode: Node | undefined;
 	let body: Node | undefined;
+	let value: Node | undefined;
+	let declaration: Node | undefined;
+	const earliest = (a: Node | undefined, b: Node): Node =>
+		a === undefined || b.startIndex < a.startIndex ? b : a;
 	for (const capture of match.captures) {
 		if (capture.name.startsWith('definition.')) {
 			node = capture.node;
@@ -40,7 +104,11 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 		} else if (capture.name === 'name') {
 			nameNode = capture.node;
 		} else if (capture.name === 'body') {
-			if (body === undefined || capture.node.startIndex < body.startIndex) body = capture.node;
+			body = earliest(body, capture.node);
+		} else if (capture.name === 'value') {
+			value = earliest(value, capture.node);
+		} else if (capture.name === 'declaration') {
+			declaration = capture.node;
 		}
 	}
 	if (node === undefined) return undefined;
@@ -48,20 +116,37 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 	if (kind === undefined) return undefined;
 	const name = nameNode?.text ?? pack.unnamed(kind, node);
 	if (name === undefined || name === '' || name.includes('\n')) return undefined;
-	return { node, kind, name, nameNode, body };
+	return {
+		node,
+		kind,
+		name,
+		nameNode,
+		body: body ?? value,
+		...extentOf(node, declaration, pack)
+	};
 }
 
-/** The 1-based lines a node is on: one that ends at the start of a line is not on it. */
-function linesOf(node: Node): { first: number; last: number } {
-	const { startPosition: start, endPosition: end } = node;
-	const last = end.row > start.row && end.column === 0 ? end.row - 1 : end.row;
-	return { first: start.row + 1, last: last + 1 };
+/** The 1-based lines from the start of one node to the end of another: one that ends at the start of a line is not on it. */
+function linesOf(node: Node, last: Node = node): { first: number; last: number } {
+	const { startPosition: start } = node;
+	const { endPosition: end } = last;
+	const lastRow = end.row > start.row && end.column === 0 ? end.row - 1 : end.row;
+	return { first: start.row + 1, last: lastRow + 1 };
 }
 
-/** The comments under a node, in order. */
-function commentsIn(node: Node, pack: Pack): readonly Node[] {
+function within(at: Node, spans: readonly Span[]): boolean {
+	return spans.some(([from, to]) => at.startIndex >= from && at.endIndex <= to);
+}
+
+function overlaps(at: Node, spans: readonly Span[]): boolean {
+	return spans.some(([from, to]) => at.startIndex < to && at.endIndex > from);
+}
+
+/** The comments under a node within the spans, in order. */
+function commentsIn(node: Node, spans: readonly Span[], pack: Pack): readonly Node[] {
 	const found: Node[] = [];
 	const visit = (at: Node): void => {
+		if (!overlaps(at, spans)) return;
 		if (pack.comment(at.type)) {
 			found.push(at);
 			return;
@@ -74,16 +159,21 @@ function commentsIn(node: Node, pack: Pack): readonly Node[] {
 
 /** A definition's text up to its body, with its comments taken out and its ends trimmed. */
 function headerOf(found: Found, source: string, pack: Pack): string {
-	const { node, body } = found;
-	const end = body === undefined ? node.endIndex : body.startIndex;
+	const stop = found.body === undefined ? found.end.endIndex : found.body.startIndex;
+	const spans: Span[] = spansOf(found).flatMap(([from, to]): Span[] =>
+		from < stop ? [[from, Math.min(to, stop)]] : []
+	);
+	const comments = commentsIn(found.root, spans, pack);
 	let text = '';
-	let at = node.startIndex;
-	for (const comment of commentsIn(node, pack)) {
-		if (comment.startIndex >= end) break;
-		text += source.slice(at, comment.startIndex);
-		at = Math.min(comment.endIndex, end);
+	for (const [from, to] of spans) {
+		let at = from;
+		for (const comment of comments) {
+			if (comment.endIndex <= at || comment.startIndex >= to) continue;
+			text += source.slice(at, Math.max(at, comment.startIndex));
+			at = Math.min(comment.endIndex, to);
+		}
+		text += source.slice(at, to);
 	}
-	text += source.slice(at, end);
 	return text
 		.split('\n')
 		.map((line) => line.trimEnd())
@@ -92,18 +182,19 @@ function headerOf(found: Found, source: string, pack: Pack): string {
 		.trim();
 }
 
-/** A node's tokens, its leaves but comments, leaving out the nodes in `skip`. */
-function tokensOf(node: Node, pack: Pack, skip: ReadonlySet<number> = new Set()): readonly Node[] {
+/** A definition's tokens, the leaves of its text but comments, leaving out those in `skip`. */
+function tokensOf(found: Found, pack: Pack, skip: readonly Span[] = []): readonly Node[] {
+	const spans = spansOf(found);
 	const tokens: Node[] = [];
 	const visit = (at: Node): void => {
-		if (pack.comment(at.type) || (at.id !== node.id && skip.has(at.id))) return;
+		if (pack.comment(at.type) || !overlaps(at, spans)) return;
 		if (at.childCount === 0) {
-			if (at.text !== '') tokens.push(at);
+			if (at.text !== '' && within(at, spans) && !within(at, skip)) tokens.push(at);
 			return;
 		}
 		for (const child of at.children) visit(child);
 	};
-	visit(node);
+	visit(found.root);
 	return tokens;
 }
 
@@ -162,13 +253,18 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		const reference = named('reference');
 		if (reference !== undefined) references.push(reference);
 		const imported = named('import');
-		if (imported !== undefined) {
-			imports.push(named('import.wildcard') === undefined ? imported.text : `${imported.text}.*`);
-		}
+		if (imported !== undefined) imports.push(...pack.imports(imported, named('import.wildcard')));
 		const declared = named('package');
 		if (declared !== undefined) packageName = declared.text;
 	}
-	found.sort((a, b) => a.node.startIndex - b.node.startIndex || b.node.endIndex - a.node.endIndex);
+	// In the order they start, a container before what it holds, and each of
+	// a declaration's declarators in its own order.
+	found.sort(
+		(a, b) =>
+			a.start.startIndex - b.start.startIndex ||
+			a.node.startIndex - b.node.startIndex ||
+			b.end.endIndex - a.end.endIndex
+	);
 	const byNode = new Map<number, number>();
 	const kinds: DefinitionKind[] = [];
 	const locals: boolean[] = [];
@@ -182,7 +278,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		// A parameter is local to what it is a parameter of.
 		const local = place.local || definition.kind === 'parameter';
 		const scoped = local && scope !== undefined ? { scope: linesOf(scope) } : {};
-		const tokens = tokensOf(definition.node, pack);
+		const tokens = tokensOf(definition, pack);
 		byNode.set(definition.node.id, kept.length);
 		kinds.push(definition.kind);
 		locals.push(local);
@@ -193,7 +289,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 				name: definition.name,
 				parent,
 				local,
-				...linesOf(definition.node),
+				...linesOf(definition.start, definition.end),
 				...scoped,
 				header,
 				shape: hashOf(
@@ -203,9 +299,16 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		});
 	}
 	// Its own text: what it holds that is not local is not its own.
-	const members = new Set(kept.flatMap((k) => (k.message.local ? [] : [k.definition.node.id])));
+	const members = kept.flatMap((k) => (k.message.local ? [] : [k.definition]));
 	for (const { definition, message } of kept) {
-		const own = tokensOf(definition.node, pack, members);
+		const skip = members
+			.filter(
+				(member) =>
+					member !== definition &&
+					within(member.node, [[definition.node.startIndex, definition.node.endIndex]])
+			)
+			.flatMap(spansOf);
+		const own = tokensOf(definition, pack, skip);
 		definitions.push({ ...message, text: hashOf(own.map((token) => token.text)) });
 	}
 	return {

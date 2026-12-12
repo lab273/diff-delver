@@ -20,7 +20,7 @@
 import type { LineNumber } from '../line-number.tiny.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import type { CodeName } from './code-name.tiny.ts';
-import type { CodeDefinition, CodeTags, DefinitionIndex } from './tags.ts';
+import { isFoundByName, type CodeDefinition, type CodeTags, type DefinitionIndex } from './tags.ts';
 
 /** How near a definition is to the name, nearest first. */
 export const NEARNESS = ['local', 'file', 'imported', 'package', 'folder', 'repository'] as const;
@@ -90,12 +90,17 @@ export function folderDistance(from: RepoPath, to: RepoPath): number {
 	return a.length - shared + (b.length - shared);
 }
 
-/** The package an import names a definition of, or the package a wildcard import takes all of. */
+/**
+ * The package an import names a definition of, or the package a wildcard
+ * import takes all of: `a.b` of `a.b.C` and of `a.b.*`, and, as Rust
+ * writes them, `a::b` of `a::b::C` and of `a::b::*`.
+ */
 function importedFrom(imported: CodeName, name: CodeName): string | undefined {
-	if (imported.endsWith('.*')) return imported.slice(0, -2);
-	const dot = imported.lastIndexOf('.');
-	if (dot === -1 || imported.slice(dot + 1) !== name) return undefined;
-	return imported.slice(0, dot);
+	const separator = imported.includes('::') ? '::' : '.';
+	if (imported.endsWith(`${separator}*`)) return imported.slice(0, -separator.length - 1);
+	const at = imported.lastIndexOf(separator);
+	if (at === -1 || imported.slice(at + separator.length) !== name) return undefined;
+	return imported.slice(0, at);
 }
 
 /** Whether the place's file imports a definition of `name` in a file of `file`'s package. */
@@ -175,7 +180,7 @@ export function rankDefinitions(
 ): RankedLookup {
 	const ranked: RankedCandidate[] = [...localsInScope(place, name)];
 	for (const candidate of others) {
-		if (candidate.definition.local || candidate.definition.name !== name) continue;
+		if (!isFoundByName(candidate.definition) || candidate.definition.name !== name) continue;
 		ranked.push({ ...candidate, ...nearnessOf(place, name, candidate.file) });
 	}
 	ranked.sort(compareRanked);
@@ -225,7 +230,7 @@ export function whyNoDefinition(
 		packages === undefined
 			? undefined
 			: tags.imports.find((imported) => {
-					if (imported.endsWith('.*')) return false;
+					if (imported.endsWith('.*') || imported.endsWith('::*')) return false;
 					const from = importedFrom(imported, name);
 					return from !== undefined && !packages.has(from);
 				});

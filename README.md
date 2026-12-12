@@ -305,7 +305,7 @@ offered as the Delve's next version, with your ticks kept.
   pictures, added blocks marked, the words a changed block added and removed,
   removed ones struck through, footnotes and fenced code coloured by its language,
   each block leading to its source, with a marker for what is on its lines.
-- For Kotlin, the declarations each section changes, listed above its files, and
+- For Kotlin and Java, the declarations each section changes, listed above its files, and
   where a name is defined: click it, press `g` on its line, or tap it on a phone, and
   open the definition in the file reader, along a trail back to the review; and
   where a definition is used, the lines the Delve changes first.

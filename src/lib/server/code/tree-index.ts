@@ -39,6 +39,7 @@ import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { grammarOf } from '#lib/core/code/grammars.ts';
 import { grammarLanguageName, hasPack } from '#lib/core/code/packs.ts';
+import { isFoundByName } from '#lib/core/code/tags.ts';
 import { languageOf } from '#lib/core/highlight/language.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -346,7 +347,7 @@ export class TreeIndexes {
 		const names: CodeName[] = [];
 		const places: number[] = [];
 		for (const [at, definition] of (read.tags?.definitions ?? []).entries()) {
-			if (definition.local) continue;
+			if (!isFoundByName(definition)) continue;
 			names.push(this.#name(definition.name));
 			places.push(at);
 		}

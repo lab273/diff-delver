@@ -30,7 +30,12 @@ import {
 	type NoDefinition,
 	type RankedCandidate
 } from '#lib/core/code/lookup.ts';
-import { containersOf, type CodeTags, type DefinitionKind } from '#lib/core/code/tags.ts';
+import {
+	containersOf,
+	isFoundByName,
+	type CodeTags,
+	type DefinitionKind
+} from '#lib/core/code/tags.ts';
 import type { Diff, DiffFile } from '#lib/core/diff/diff.ts';
 import { fileCountOf, type FileCount } from '#lib/core/file-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -215,7 +220,7 @@ export class Definitions {
 				const tags = found.tags;
 				read.set(version.path, tags);
 				for (const [index, definition] of tags.definitions.entries()) {
-					if (definition.local) continue;
+					if (!isFoundByName(definition)) continue;
 					const list = byName.get(definition.name) ?? [];
 					list.push({
 						file: { path: version.path, package: tags.package },
@@ -271,7 +276,7 @@ export class Definitions {
 		const ownFile = sideDefinitions.files.get(file.path);
 		const others: Candidate[] = [];
 		for (const [at, definition] of tags.definitions.entries()) {
-			if (definition.local || definition.name !== name) continue;
+			if (!isFoundByName(definition) || definition.name !== name) continue;
 			others.push({
 				file: { path: file.path, package: tags.package },
 				index: at,

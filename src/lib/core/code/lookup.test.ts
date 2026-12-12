@@ -250,4 +250,21 @@ describe('going to a definition by name', () => {
 		// Not knowing the repository's packages, it cannot tell.
 		expect(whyNoDefinition(imported, name('max'), undefined, 0, []).library).toBeUndefined();
 	});
+
+	it('reads an import as Rust writes it, by its paths', () => {
+		const used = tags([], { imports: ['std::fmt::Display', 'core::ops::*'] });
+		const packages = new Set<string>();
+		expect(whyNoDefinition(used, name('Display'), packages, 0, []).library).toBe(
+			'std::fmt::Display'
+		);
+		expect(whyNoDefinition(used, name('fmt'), packages, 0, []).library).toBeUndefined();
+	});
+
+	it('leaves a Rust impl block out of the definitions a name finds', () => {
+		const found = rankDefinitions(place(15), name('Money'), [
+			candidate('src/A.rs', undefined, definition('struct', 'Money', 3)),
+			candidate('src/A.rs', undefined, definition('impl', 'Money', 5, 9))
+		]);
+		expect(found.candidates.map((c) => c.definition.kind)).toEqual(['struct']);
+	});
 });
