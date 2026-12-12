@@ -26,8 +26,9 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	// The hint that a name can be tapped stands above the diff, on one line, until it is put
 	// away. With it, under the full bar, whose title has a line of its own, the Sections row and
 	// the dock's line, what is read first starts in the top half: the budget this journey keeps
-	// for code coming first on a phone. In an unsorted diff that is Declarations changed, whose
-	// rows are the headers of the code it changes, the files' lines under it. Without the hint,
+	// for code coming first on a phone. In an unsorted diff that is Declarations changed, under
+	// the words on how to have an agent sort it, whose rows are the headers of the code it
+	// changes, the files' lines under it. Without the hint,
 	// it starts a line higher still.
 	const hint = journey.byText(
 		'Tap beside a line to comment on it, or a name to see where it is defined.',
@@ -41,6 +42,10 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	expect(rowTop).toBeLessThan(844 * 0.5);
 	expect(rowTop - hintHeight).toBeLessThan(844 * 0.46);
 	await journey.expectUncovered(firstRead);
+	// And the first file is still on the first screen, under the panel: its header, and its
+	// first line clear of the dock.
+	await journey.expectInView(cart.byRole('button', { name: 'src/cart.ts', exact: true }));
+	await journey.expectUncovered(firstRow);
 	await journey.expectVisible(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);

@@ -67,7 +67,8 @@
 		version,
 		ongo,
 		ongroup,
-		onpeek
+		onpeek,
+		read
 	}: {
 		/** The panel's id on the page, unique on it: the place a reader is taken to. */
 		id: string;
@@ -94,6 +95,8 @@
 		ongroup: (group: GroupKeyView) => void;
 		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
 		onpeek: (ask: PeekAsk) => void;
+		/** Whether the reader has read it, where it is a step of reading; said with its name. */
+		read?: boolean | undefined;
 	} = $props();
 
 	/** A phone: each row's state and file over its header, its parameters shortened. */
@@ -297,8 +300,12 @@
 		return goButtons().find((each) => each.dataset['key'] === key);
 	}
 
-	/** The names menu open under a row: its key and what it is of in words. */
-	let menu = $state.raw<{ key: string; words: string }>();
+	/**
+	 * The names menu open under a row: its key, what it is of in words, and how
+	 * it reads its names, made once as it opens, so a redraw of the panel, as a
+	 * frame that comes again redraws it, does not read them again.
+	 */
+	let menu = $state.raw<{ key: string; words: string; read: () => Promise<LineNamesAnswer> }>();
 	let menuElement: HTMLElement | undefined = $state();
 	/** The names the open menu lists, each by its place in the list, which it gives as its column. */
 	let menuNames: readonly MenuName[] = [];
@@ -306,7 +313,8 @@
 	async function showNames(go: HTMLElement): Promise<void> {
 		const held = drawn.get(go.dataset['key'] ?? '')?.go;
 		if (held === undefined) return;
-		menu = { key: held.key, words: held.target.name };
+		const key = held.key;
+		menu = { key, words: held.target.name, read: () => readMenu(key) };
 		await tick();
 		menuElement?.focus({ preventScroll: true });
 	}
@@ -662,7 +670,7 @@
 			>
 				<span class="muted">Names in the header of {shown.words}</span>
 				<NamesMenu
-					read={() => readMenu(shown.key)}
+					read={shown.read}
 					onpick={(name: NameOnLine) => {
 						const picked = menuNames[name.column];
 						if (picked !== undefined) peekAt({ line: picked.line, key: shown.key }, picked.placed);
@@ -674,12 +682,23 @@
 	{/if}
 {/snippet}
 
-<section class="declarations" {id} tabindex="-1" aria-label="Declarations changed in {of}">
+<section
+	class="declarations"
+	{id}
+	tabindex="-1"
+	aria-label="Declarations changed in {of}"
+	aria-describedby={read === undefined ? undefined : `${id}-read`}
+>
+	<!-- Heard as its description; hidden, so it takes no place on the page. -->
+	{#if read !== undefined}
+		<span id="{id}-read" hidden>{read ? 'Read' : 'Not read yet'}</span>
+	{/if}
 	<div class="panel">
 		<h3 class="head" id="{id}-heading">
 			<button
 				type="button"
 				class="quiet small toggle"
+				aria-label="Declarations changed, {count} {count === 1 ? 'declaration' : 'declarations'}"
 				aria-expanded={open}
 				aria-controls="{id}-rows"
 				onclick={() => (toggled = !open)}

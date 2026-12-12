@@ -583,13 +583,13 @@
 		if (part !== null && scroll) places.scrollToTop(part);
 	}
 
-	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
 	/** What a group's panel of Declarations changed is, in words, as the page takes the reader to it. */
 	function declarationsWords(shown: Viewer, group: GroupInfo): string {
 		const count = shown.groupDeclarations(group).length;
 		return `Declarations changed in ${group.name}: ${countOf(count, 'declaration', 'declarations')}, in the order you will read them.`;
 	}
 
+	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
 	function writingWords(group: GroupInfo): string {
 		if (group.lookFor === null) return `The agent’s summary of ${group.name}.`;
 		return group.summary === null
@@ -1105,14 +1105,26 @@
 			return;
 		}
 		viewer.current = part.index;
-		// Going on from a panel of Declarations changed to the lines a row names reads the panel.
-		if (viewer.atSummary?.kind === 'declarations') viewer.moveOnFromSummary();
-		else viewer.atSummary = undefined;
+		const moved = keyboardMoved(target);
+		const group = viewer.groupOfPart(part.index);
+		// Going on by their own move from a panel of Declarations changed into a
+		// file of its group reads the panel; going anywhere else only leaves it.
+		const at = viewer.atSummary;
+		if (
+			at?.kind === 'declarations' &&
+			moved &&
+			group !== undefined &&
+			viewer.groups[at.group] === group
+		) {
+			viewer.moveOnFromSummary();
+		} else {
+			viewer.atSummary = undefined;
+		}
 		// Told here as well as by the change of `current`, which a move within the
 		// file it already names is not: the outline goes back to it from wherever
 		// the reader has scrolled since.
-		const section = viewer.groupOfPart(part.index)?.id;
-		if (keyboardMoved(target) && section !== undefined) reading.goTo({ section, part: part.index });
+		const section = group?.id;
+		if (moved && section !== undefined) reading.goTo({ section, part: part.index });
 		if (target.closest('.body') === null) return;
 		const header = target.closest('article.part')?.querySelector('header');
 		const pinned = header?.getBoundingClientRect();
@@ -1168,10 +1180,6 @@
 		at: { readonly side: Side; readonly line: LineNumber },
 		then?: 'comment' | 'flag' | 'ask'
 	): void {
-		// Using a row reads the panel it is in, as moving on from it does.
-		const from = document.activeElement?.closest('section.group')?.id;
-		const group = viewer?.groups.find((g) => g.anchor === from);
-		if (group !== undefined) viewer?.readPanel(group);
 		void toLines.goToDeclaration(path, at).then(async (arrived) => {
 			// Only on the line it went to: not when it did not get there, was replaced by
 			// another jump, or the line takes no comment, when what was said stands.
@@ -1642,7 +1650,15 @@
 									onreference={(reference: CrossReferenceView) => {
 										void toLines.goToReference(reference);
 									}}
-									ondeclaration={goToDeclaration}
+									ondeclaration={(
+										path: EscapedPath,
+										at: { readonly side: Side; readonly line: LineNumber },
+										then?: 'comment' | 'flag' | 'ask'
+									) => {
+										// Using a row reads the panel it is in, as moving on from it does.
+										viewer.readPanel(group);
+										goToDeclaration(path, at, then);
+									}}
 									onpeek={files.peek}
 									onshownewer={changes.showNewer}
 								/>

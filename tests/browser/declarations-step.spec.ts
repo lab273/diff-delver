@@ -1,10 +1,13 @@
-import { expect, test } from '@playwright/test';
-import { makeJourneyWorld } from '../support/journey-world.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 // The panel of Declarations changed as a step of reading (DESIGN 8.1, 8.7),
 // beside what J0, J22 and J33 walk through: Tab passing through a panel does
 // not read it, only being taken there and going on does; and once read, it
-// stays read when the page is loaded again.
+// stays read when the page is loaded again; and a panel the reader is taken
+// to and leaves for a file of another section stays unread, while going on by
+// their own move into a file of its own section reads it. And a header's
+// names, open under a row, stay as they are while the page takes a new frame.
 
 test('Tab through a panel leaves it unread; n from it reads it, and a reload keeps it read', async ({
 	page
@@ -41,6 +44,124 @@ test('Tab through a panel leaves it unread; n from it reads it, and a reload kee
 		await page.reload();
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await expect(read).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+/** The Kotlin shop sorted as J33 sorts it: the discounts over Cart.kt and Discount.kt, the cart's rest, the receipt. */
+async function openSortedShop(page: Page): Promise<JourneyWorld> {
+	const world = await makeJourneyWorld();
+	const shop = await world.repository('kotlin');
+	const address = (await world.command([], shop)).address;
+	const report = new URL(address).pathname.split('/').at(-1) ?? '';
+	await world.agentCall('upsert_sections', {
+		report,
+		version: 1,
+		sections: [
+			{ id: 'discounts', title: 'A cart takes a discount', summary: 'Discounts.' },
+			{ id: 'cart', title: 'The cart’s other changes', summary: 'The cart.' },
+			{ id: 'receipt', title: 'A receipt formats its own lines', summary: 'The receipt.' }
+		]
+	});
+	await world.agentCall('assign', {
+		report,
+		version: 1,
+		items: [
+			{ file: 'src/main/kotlin/shop/Discount.kt', section: 'discounts' },
+			{ file: 'src/main/kotlin/shop/Cart.kt', lines: '+4,-4', section: 'discounts' },
+			{
+				file: 'src/main/kotlin/shop/Cart.kt',
+				lines: '+6,+9,+11,+13,-6,-9,-11,-13',
+				section: 'cart'
+			},
+			{ file: 'src/main/kotlin/shop/Receipt.kt', section: 'receipt' }
+		]
+	});
+	await page.goto(address);
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	return world;
+}
+
+test('a panel taken to and left for a file of another section stays unread; Tab on into a file of its own reads it', async ({
+	page
+}) => {
+	const world = await openSortedShop(page);
+	try {
+		const outline = page.getByRole('complementary', { name: 'Outline' });
+		const unread = outline.getByRole('link', { name: 'Declarations changed, not read' });
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		await expect(unread).toBeVisible();
+		await unread.click();
+		await expect(panel).toBeFocused();
+		await expect(panel).toHaveAccessibleDescription('Not read yet');
+
+		// Into the receipt's lines, another section's: the panel is left, not read.
+		const receipt = page.getByRole('table', { name: 'Lines of src/main/kotlin/shop/Receipt.kt' });
+		await receipt.scrollIntoViewIfNeeded();
+		await receipt
+			.getByRole('button', { name: /^Comment on, flag or ask about line/ })
+			.first()
+			.click();
+		await expect(
+			outline.getByText('Left to read: 41 changes, 3 summaries, 1 list of declarations', {
+				exact: true
+			})
+		).toBeVisible();
+
+		// Taken there again, then Tab on, past its rows, into its section's first file: read.
+		await page.keyboard.press('Escape');
+		await outline.getByRole('link', { name: 'A cart takes a discount', exact: true }).click();
+		await unread.click();
+		await expect(panel).toBeFocused();
+		const inFile = page.locator('article :focus');
+		for (let presses = 0; presses < 6 && (await inFile.count()) === 0; presses += 1) {
+			await page.keyboard.press('Tab');
+		}
+		await expect(
+			page.getByRole('article', { name: 'src/main/kotlin/shop/Cart.kt' }).first().locator(':focus')
+		).toHaveCount(1);
+		await expect(outline.getByRole('link', { name: 'Declarations changed, read' })).toBeVisible();
+		await expect(panel).toHaveAccessibleDescription('Read');
+	} finally {
+		await world.close();
+	}
+});
+
+test('the names of a header, open under a row, are not read again when the frame comes again', async ({
+	page
+}) => {
+	const world = await openSortedShop(page);
+	try {
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		const total = panel.getByRole('button', { name: /^Signature changed: function total,/ });
+		await total.focus();
+		await page.keyboard.press('g');
+		const discount = panel
+			.getByRole('group', { name: /^Names in the header of total/ })
+			.getByRole('button', { name: 'Discount', exact: true });
+		await expect(discount).toBeFocused();
+		const shown = await discount.elementHandle();
+
+		// The agent writes an overview: a new frame, which the page takes and draws.
+		const frame = page.locator('main[data-frame]');
+		const before = await frame.getAttribute('data-frame');
+		const report = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+		await world.agentCall('set_overview', {
+			report,
+			version: 1,
+			markdown: 'The cart takes discounts.'
+		});
+		await expect(frame).not.toHaveAttribute('data-frame', before ?? '');
+		await expect(page.getByText('The cart takes discounts.')).toBeVisible();
+
+		// The same names, the same button, with the keyboard still on it.
+		expect(await shown.evaluate((button) => button.isConnected)).toBe(true);
+		await expect(discount).toBeFocused();
 	} finally {
 		await world.close();
 	}

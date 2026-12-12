@@ -5,7 +5,7 @@
 	it, what it says to look for, where it says so (DESIGN
 	7.4), and its cross-references under "See also", each a link to its lines
 	where they are read (DESIGN 4.3); or what the group is and, for what is not sorted, how to have an agent sort
-	it; then Declarations changed, the declarations its lines change, found by
+	it; then, under all of that, Declarations changed, the declarations its lines change, found by
 	diff delver from the code (DESIGN 8.7), a panel apart from the code; and
 	the reviewer's questions for the agent about the section.
 -->
@@ -247,6 +247,24 @@
 		</ul>
 	</div>
 {/if}
+{#if group.key.kind === 'uncategorised'}
+	<div class="unsorted" class:can-sort={writable}>
+		<p class="muted">
+			{viewer.sorted
+				? started
+					? 'The agent has not placed these, so they are listed here.'
+					: 'The agent did not place these, so they are listed here.'
+				: 'No agent has sorted this diff into sections, so every file is listed here.'}
+		</p>
+		{#if writable}
+			<SortWithAgent id={viewer.id} bind:open={helpOpen} {started} />
+		{/if}
+	</div>
+{:else if group.key.kind === 'ignored'}
+	<p class="explain muted">
+		These need no review and are not counted; each says why. Open one to read it.
+	</p>
+{/if}
 {#if viewer.groupMayDeclare(group)}
 	{#if viewer.declarationsWaiting}
 		<!-- Where the block will be: busy until it comes. Nothing but the journeys waits on it. -->
@@ -282,29 +300,12 @@
 		version={viewer.version}
 		ongo={ondeclaration}
 		{onpeek}
+		read={viewer.declarationsStep(group) ? !viewer.panelUnread(group) : undefined}
 		ongroup={(key: GroupKeyView) => {
 			const to = viewer.groupWithKey(key);
 			if (to !== undefined) ongroup(to);
 		}}
 	/>
-{/if}
-{#if group.key.kind === 'uncategorised'}
-	<div class="unsorted" class:can-sort={writable}>
-		<p class="muted">
-			{viewer.sorted
-				? started
-					? 'The agent has not placed these, so they are listed here.'
-					: 'The agent did not place these, so they are listed here.'
-				: 'No agent has sorted this diff into sections, so every file is listed here.'}
-		</p>
-		{#if writable}
-			<SortWithAgent id={viewer.id} bind:open={helpOpen} {started} />
-		{/if}
-	</div>
-{:else if group.key.kind === 'ignored'}
-	<p class="explain muted">
-		These need no review and are not counted; each says why. Open one to read it.
-	</p>
 {/if}
 {#each questions as request (request.id)}
 	<AgentRequest {request} {viewer} {comments} act={writable} />

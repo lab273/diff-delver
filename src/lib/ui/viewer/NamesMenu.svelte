@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import { namesOnce, type NameOnLine } from '#lib/core/code/names-on-line.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { LineNamesAnswer } from './line-names.ts';
 
 	let {
@@ -30,7 +30,9 @@
 		const asked = read;
 		let stopped = false;
 		answer = undefined;
-		void asked().then(async (found) => {
+		// Read again only for another line: what the reading looks at as it starts, such as
+		// the rows a redraw gives again, is not what this follows.
+		void untrack(asked).then(async (found) => {
 			if (stopped) return;
 			answer = found;
 			await tick();

@@ -935,26 +935,39 @@ export class Viewer {
 	}
 
 	/**
-	 * The rows a group lists, in the order they are read: its files in the
-	 * order the group shows them, each file's by where its first change in
-	 * the group is; none for Ignored, and none in the changes since, whose
-	 * files are another comparison's.
+	 * The rows each group lists, by its key, in the order they are read: its
+	 * files in the order the group shows them, each file's by where its first
+	 * change in the group is; none for Ignored, and none in the changes since,
+	 * whose files are another comparison's. Worked out once each time
+	 * Declarations changed comes or is shown or hidden, as the page asks for
+	 * a group's rows many times a tick.
 	 */
-	groupDeclarations(group: GroupInfo): DeclaredRows {
+	readonly #declaredByGroup: ReadonlyMap<string, DeclaredRows> = $derived.by(() => {
+		const byGroup = new SvelteMap<string, DeclaredRows>();
 		const all = this.declarations;
-		if (all === null || !this.showDeclarations || group.key.kind === 'ignored') return [];
-		if (this.since !== undefined) return [];
-		const id = groupKeyId(group.key);
-		const paths: EscapedPath[] = [];
-		for (const state of this.parts.slice(group.first, group.first + group.count)) {
-			if (!paths.includes(state.part.path)) paths.push(state.part.path);
+		if (all === null || !this.showDeclarations || this.since !== undefined) return byGroup;
+		const listed = new SvelteMap<string, DeclarationsView['parts'][number]>();
+		for (const part of all) listed.set(`${groupKeyId(part.group)} ${part.path}`, part);
+		for (const group of this.groups) {
+			if (group.key.kind === 'ignored') continue;
+			const id = groupKeyId(group.key);
+			const seen = new SvelteSet<EscapedPath>();
+			const files: { path: EscapedPath; rows: DeclarationRowView[] }[] = [];
+			for (const state of this.parts.slice(group.first, group.first + group.count)) {
+				const path = state.part.path;
+				if (seen.has(path)) continue;
+				seen.add(path);
+				const found = listed.get(`${id} ${path}`);
+				if (found !== undefined) files.push({ path, rows: found.rows });
+			}
+			byGroup.set(id, inReadingOrder(files));
 		}
-		return inReadingOrder(
-			paths.flatMap((path) => {
-				const found = all.find((p) => p.path === path && groupKeyId(p.group) === id);
-				return found === undefined ? [] : [{ path, rows: found.rows }];
-			})
-		);
+		return byGroup;
+	});
+
+	/** The rows a group lists, in the order they are read (`#declaredByGroup`). */
+	groupDeclarations(group: GroupInfo): DeclaredRows {
+		return this.#declaredByGroup.get(groupKeyId(group.key)) ?? [];
 	}
 
 	/** A file's own rows, in every group but Ignored, each once, in its order, as By file lists them. */
