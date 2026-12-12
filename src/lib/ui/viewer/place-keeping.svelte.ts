@@ -177,6 +177,19 @@ export class PlaceKeeping {
 		);
 	}
 
+	/** The parts between what covers the window's top and its foot, from the top. */
+	partsOnScreen(): readonly HTMLElement[] {
+		const padding = this.scrollPadding();
+		const found: HTMLElement[] = [];
+		for (const part of document.querySelectorAll<HTMLElement>('article.part')) {
+			const box = part.getBoundingClientRect();
+			// The parts are drawn in order down the page: none after one below the screen is on it.
+			if (box.top >= window.innerHeight - padding.bottom) break;
+			if (box.bottom > padding.top) found.push(part);
+		}
+		return found;
+	}
+
 	/**
 	 * Changes how the diff is drawn without moving the reader: the part at the
 	 * top of the screen (or the one they are on, when it is on the screen) stays

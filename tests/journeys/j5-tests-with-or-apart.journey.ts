@@ -137,14 +137,13 @@ test.describe('J5 Tests with or apart', () => {
 			journey.byText('Left to read: 16 changes, 3 summaries', { exact: true })
 		);
 		// The keyboard has gone back up out of the diff, so the outline marks what is on the
-		// screen, not the file the keyboard was last in: the snapshot, the first file on the
-		// screen, stays where it was, now among the tests of A cart adds up its items.
+		// screen, the code of A cart adds up its items, not where its tests went.
 		await journey.expectState(
-			journey.within(groups).byRole('button', { name: `Files in ${totalsTests}`, exact: true }),
+			journey.within(groups).byRole('button', { name: `Files in ${totals}`, exact: true }),
 			{ expanded: true }
 		);
 		await journey.expectState(
-			journey.within(groups).byRole('button', { name: `Files in ${totals}`, exact: true }),
+			journey.within(groups).byRole('button', { name: `Files in ${totalsTests}`, exact: true }),
 			{ expanded: false }
 		);
 		await journey.step('Tests apart');

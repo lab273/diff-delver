@@ -1,9 +1,10 @@
 import { test } from '../support/journey.ts';
 
 // J34 Exploring the code, in TypeScript: Declarations changed lists what each
-// file of the shop changes, a signature changed with what it was, and `g` on a
-// line peeks at the definition of a name it uses, in another file of the Delve.
-// Escape puts the peek away, back on the line.
+// file of the shop changes, folded above the file, whose lines say the same,
+// until the reader opens it: a signature changed with what it was. `g` on a
+// line peeks at the definition of a name it uses, in another file of the
+// Delve. Escape puts the peek away, back on the line.
 
 test('J34 Exploring the code in TypeScript: declarations changed, and a peek at a definition', async ({
 	journey
@@ -13,6 +14,11 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	const declarations = journey.within(
 		journey.byRole('region', { name: 'Declarations changed in src/cart.ts', exact: true })
 	);
+	const fold = declarations.byRole('button', { name: /^Declarations changed/ });
+	await journey.expectState(fold, { expanded: false });
+	await journey.expectHidden(declarations.byText('Signature changed', { exact: true }));
+	await journey.activate(fold);
+	await journey.expectState(fold, { expanded: true });
 	await journey.expectVisible(declarations.byText('Signature changed', { exact: true }));
 	await journey.expectVisible(
 		declarations.byText('was export function total(items: readonly number[]): number', {

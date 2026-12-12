@@ -201,7 +201,12 @@
 		const options = { capture: true, passive: true } as const;
 		// Tab only moves the keyboard through it, which counts while the keyboard is there.
 		const moved = (event: Event): void => {
-			if (event instanceof KeyboardEvent && !keyMayScroll(event.key, 'pressed')) return;
+			if (
+				event instanceof KeyboardEvent &&
+				(event.key === 'Tab' || !keyMayScroll(event.key, 'pressed'))
+			) {
+				return;
+			}
 			readerMoved = true;
 		};
 		for (const type of READER_INPUT) list.addEventListener(type, moved, options);

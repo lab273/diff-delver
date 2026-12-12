@@ -90,6 +90,20 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		);
 		await journey.step('An agent has connected');
 
+		// The declarations each file changes are folded above its lines once they are read,
+		// which moves the files under them: the agent sorts once they are there, so the
+		// page keeps the same place each time.
+		for (const file of ['src/cart.ts', 'src/pricing.ts']) {
+			await journey.expectState(
+				journey
+					.within(
+						journey.byRole('region', { name: `Declarations changed in ${file}`, exact: true })
+					)
+					.byRole('button', { name: /^Declarations changed/ }),
+				{ expanded: false }
+			);
+		}
+
 		// The agent's first sections arrive: the instructions give way to them, and the
 		// button stays while something is still not sorted.
 		await journey.agentCalls([

@@ -126,7 +126,7 @@
 					.map((path) => shownPath(path))
 					.join(', ')} and ${String(paths.length - 2)} more files`;
 	}
-	/** Whether it is a section of one file, whose block starts folded. */
+	/** Whether it is a section of one file, whose block starts folded, as a file's own does. */
 	const oneFile = $derived(
 		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
 			.size === 1

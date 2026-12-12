@@ -426,7 +426,11 @@ export interface Journey extends Finder {
 	expectHidden(target: Target): Promise<void>;
 	/** Waits until the target is scrolled into the part of the page on the screen. */
 	expectInView(target: Target): Promise<void>;
-	/** Where a visible control is relative to the top of the screen, in pixels. */
+	/**
+	 * Where a visible control is relative to the top of the screen, in pixels,
+	 * once Declarations changed, which moves what is below it when it comes,
+	 * is not still coming.
+	 */
 	verticalPosition(target: Target): Promise<number>;
 	/**
 	 * Waits until the whole of the target is on the screen with nothing drawn
@@ -1406,6 +1410,7 @@ export async function startJourney(
 			).toBeInViewport();
 		},
 		async verticalPosition(target) {
+			await expect(page.locator('[data-declarations][aria-busy="true"]')).toHaveCount(0);
 			const box = await locatorOf(target).boundingBox();
 			if (box === null) throw new Error(`${target.description} has no place on the screen.`);
 			return box.y;

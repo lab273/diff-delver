@@ -133,13 +133,14 @@ export function keyHolderOf(target: EventTarget | null): KeyHolder {
 
 /**
  * Whether a key the reader pressed in `holder` may scroll the page: one the
- * browser scrolls with that what it was pressed in does not keep. Space on a
- * file's tick box ticks it, so a scroll that comes after is the page's. (The
- * page may still take a key for itself, which the event says once its
- * listeners have run.)
+ * browser scrolls with that what it was pressed in does not keep, or Tab,
+ * with Shift or without, wherever it is pressed, since the browser scrolls
+ * to what it moves the keyboard to. Space on a file's tick box ticks it, so
+ * a scroll that comes after is the page's. (The page may still take a key
+ * for itself, which the event says once its listeners have run.)
  */
 export function keyMayScroll(key: string, holder: KeyHolder): boolean {
-	return SCROLLING_KEYS.has(key) && !KEPT[holder].has(key);
+	return key === 'Tab' || (SCROLLING_KEYS.has(key) && !KEPT[holder].has(key));
 }
 
 /** The events by which a reader moves the page themselves. */

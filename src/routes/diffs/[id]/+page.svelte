@@ -90,7 +90,8 @@
 	import { pressKey, type KeyCommands } from '#lib/ui/viewer/key-commands.ts';
 	import SearchBar from '#lib/ui/viewer/SearchBar.svelte';
 	import { lineInView, type PlaceLeft } from '#lib/ui/viewer/bookmark.ts';
-	import { partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
+	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
+	import { BUSY_NOT_DECLARATIONS, keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
 	import { NEXT_BATCH, startOf, Viewer, type GroupInfo } from '#lib/ui/viewer/viewer.svelte.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
@@ -340,9 +341,41 @@
 		agentStarted = true;
 		agentHelpOpen = false;
 		if (!within) return;
-		void tick().then(() => {
+		const shown = viewer;
+		void tick().then(async () => {
 			const toggle = document.querySelector('[data-agent-help] button');
-			if (toggle instanceof HTMLElement) toggle.focus();
+			if (!(toggle instanceof HTMLElement)) return;
+			toggle.focus({ preventScroll: true });
+			// The regroup keeps the reader's place, and Declarations changed and the files' lines
+			// that come move what is below them: the button, with what it says of the agent, is
+			// brought into view and kept there while they settle (`keep-in-place.ts`), so where
+			// the page stops does not hang on which came first.
+			await shown.declarationsSoon();
+			const shownWhole = toggle.closest('[data-agent-help]') ?? toggle;
+			const diff = document.querySelector('main.content') ?? document.body;
+			await keepInPlace({
+				keeping: () => document.activeElement === toggle && viewer === shown,
+				place: () => {
+					const before = window.scrollY;
+					shownWhole.scrollIntoView({ block: 'nearest' });
+					return window.scrollY !== before;
+				},
+				waiting: () =>
+					diff.querySelector(BUSY_NOT_DECLARATIONS) !== null ||
+					shown.parts.some(
+						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
+					),
+				onResize: (resized) => {
+					const observer = new ResizeObserver(resized);
+					observer.observe(diff);
+					return () => {
+						observer.disconnect();
+					};
+				},
+				input: window,
+				nextFrame,
+				signal: pageLeft.signal
+			});
 		});
 	});
 
@@ -1547,7 +1580,7 @@
 												id="part-{String(state.index)}-declarations"
 												of={shownPath(state.part.path)}
 												files={own}
-												folded={false}
+												folded={true}
 												groupName={() => ''}
 												ongo={(path: EscapedPath, row: DeclarationRowView) => {
 													void toLines.goToDeclaration(path, row.at);

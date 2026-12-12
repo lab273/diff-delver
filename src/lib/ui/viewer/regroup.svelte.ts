@@ -27,6 +27,7 @@ import type { PageMover } from './page-mover.ts';
 import type { PageSettings } from './page-settings.svelte.ts';
 import { nextFrame, partAtElement, type PlaceKeeping } from './place-keeping.svelte.ts';
 import { focusNow, heldFocus } from './regroup-focus.ts';
+import type { PartState } from './part-state.ts';
 import { startOf, type FrameRead, type Viewer } from './viewer.svelte.ts';
 
 /** A regroup waiting for the reviewer to finish choosing lines, or typing a comment. */
@@ -211,25 +212,72 @@ export class Regroup {
 		const held = shows(shown.view, shown.since) ? undefined : heldFocus(shown, active);
 		const keeping = places.placeToKeep(shown);
 		const atTop = keeping === undefined && window.scrollY === 0;
+		/** The line the reader is in, so its new part is found by what it holds. */
+		const inView = (element: HTMLElement): ReturnType<typeof lineInView> =>
+			lineInView(
+				element,
+				Math.max(
+					how.stickyTop(),
+					element.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+				),
+				window.innerHeight
+			);
 		const anchor = atTop || keeping !== undefined ? undefined : places.viewportPart(shown);
-		const before = keeping?.part ?? partAtElement(shown, anchor);
-		const top = keeping?.top ?? anchor?.getBoundingClientRect().top;
+		let before = keeping?.part ?? partAtElement(shown, anchor);
+		let top = keeping?.top ?? anchor?.getBoundingClientRect().top;
 		// The line the reader was in, so its new part is found by what it holds: a
 		// regroup can move a file's lines into another part of it, as a reading order does.
-		const seen =
+		let seen = anchor === undefined ? null : inView(anchor);
+		// What else is on the screen, and the heading of the group the reader is in, as they are now.
+		const onScreen =
 			anchor === undefined
-				? null
-				: lineInView(
-						anchor,
-						Math.max(
-							how.stickyTop(),
-							anchor.querySelector('header')?.getBoundingClientRect().bottom ?? 0
-						),
-						window.innerHeight
-					);
+				? []
+				: places.partsOnScreen().flatMap((element) => {
+						const part = partAtElement(shown, element);
+						return part === undefined ? [] : [{ element, part }];
+					});
+		const groupAnchor = before === undefined ? undefined : shown.groupOfPart(before.index)?.anchor;
+		const headingTop =
+			groupAnchor === undefined
+				? undefined
+				: document.getElementById(`${groupAnchor}-heading`)?.getBoundingClientRect().top;
 		this.refreshed = { initial, read };
 		const next = how.viewer();
 		if (next === undefined) return;
+		/** Whether a regroup keeps a part in its group, as it does a file unless it puts tests apart or back. */
+		const staysInGroup = (part: PartState): boolean => {
+			const at = next.nearestPart(part);
+			return (
+				at !== undefined && shown.groupOfPart(part.index)?.anchor === next.groupOfPart(at)?.anchor
+			);
+		};
+		// With tests shown another way, a part that goes to another group, as a test put apart,
+		// is not where the reader stays, unless the keyboard is in it: the first on the screen
+		// that stays in its group is, or else the heading of the group they were in, so they
+		// stay among what they were reading. A file an agent sorts again is followed.
+		let keptHeading: { readonly id: string; readonly top: number } | undefined;
+		if (
+			keeping === undefined &&
+			before !== undefined &&
+			next.view !== shown.view &&
+			focused !== before &&
+			(held?.kind !== 'part' || held.part !== before) &&
+			!staysInGroup(before)
+		) {
+			const stays = onScreen.find(({ part }) => staysInGroup(part));
+			if (stays !== undefined) {
+				before = stays.part;
+				top = stays.element.getBoundingClientRect().top;
+				seen = inView(stays.element);
+			} else {
+				if (groupAnchor !== undefined && headingTop !== undefined) {
+					keptHeading = { id: `${groupAnchor}-heading`, top: headingTop };
+				}
+				before = undefined;
+				top = undefined;
+				seen = null;
+			}
+		}
 		let anchorAt = before === undefined ? undefined : next.nearestPart(before);
 		if (before !== undefined && seen !== null) {
 			const files = next.parts.filter((p) => p.part.path === before.part.path);
@@ -267,8 +315,12 @@ export class Regroup {
 		await tick();
 		if (how.viewer() !== next) return;
 		const anchorNow = anchorAt === undefined ? null : document.getElementById(`part-${anchorAt}`);
+		const keptHeadingNow =
+			keptHeading === undefined ? null : document.getElementById(keptHeading.id);
 		if (atTop) {
 			window.scrollTo(0, 0);
+		} else if (keptHeading !== undefined && keptHeadingNow !== null) {
+			window.scrollBy(0, keptHeadingNow.getBoundingClientRect().top - keptHeading.top);
 		} else if (anchorNow !== null && top !== undefined && !waitingForHeight) {
 			// A neighbouring file gives focus somewhere to go when the old one is
 			// gone. Its contents cannot stand in for the old viewport offset.

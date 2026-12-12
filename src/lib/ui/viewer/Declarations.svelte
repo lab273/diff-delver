@@ -10,7 +10,8 @@
 	phone the header is cut short before its state is, and where else it is
 	listed goes on a line of its own. A
 	long list shows its first rows and "and N more". Open to begin with,
-	unless `folded`.
+	unless `folded`, as a file's own block is, where the file's lines below say
+	the same; folded, its heading still counts its rows.
 -->
 <script lang="ts">
 	import type { DeclarationRowView, GroupKeyView } from '#lib/api/schemas.ts';
@@ -37,7 +38,7 @@
 		/** What it is of, for its name: a section's name or a file's path. */
 		of: string;
 		files: readonly { readonly path: EscapedPath; readonly rows: readonly DeclarationRowView[] }[];
-		/** Whether it starts folded, as in a section of one file. */
+		/** Whether it starts folded: a file's own, or a section's of one file. */
 		folded: boolean;
 		/** The name of another group a row is also listed in. */
 		groupName: (group: GroupKeyView) => string;

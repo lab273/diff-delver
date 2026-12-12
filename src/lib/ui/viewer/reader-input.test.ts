@@ -104,7 +104,8 @@ describe('telling a click that says where the reader is from one that selects te
 			for (const key of keys) {
 				expect(keyMayScroll(key, holder), `${holder} ${key}`).toBe(scrolling[holder].includes(key));
 			}
-			expect(keyMayScroll('Tab', holder)).toBe(false);
+			// The browser scrolls to what Tab moves the keyboard to, wherever it is pressed.
+			expect(keyMayScroll('Tab', holder)).toBe(true);
 			expect(keyMayScroll('j', holder)).toBe(false);
 		}
 	});

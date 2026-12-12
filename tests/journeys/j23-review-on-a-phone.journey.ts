@@ -16,9 +16,24 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
 	const firstRow = cart.byRole('row', { name: /import.*discount/ });
 	await journey.expectVisible(firstRow);
-	// Under the full bar, whose title has a line of its own, the Sections row, the dock's
-	// line and the declarations the file changes, code starts within the top half.
-	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.5);
+	// The declarations the file changes are one folded line above it, since its lines say the
+	// same: measured once it is there.
+	const declarations = journey.within(
+		journey.byRole('region', { name: 'Declarations changed in src/cart.ts', exact: true })
+	);
+	await journey.expectState(declarations.byRole('button', { name: /^Declarations changed/ }), {
+		expanded: false
+	});
+	// The hint that a name can be tapped stands above the diff until it is put away. Under it,
+	// the full bar, whose title has a line of its own, the Sections row, the dock's line and
+	// that one, code starts well within the top half.
+	const hint = journey.byText('Tap a name in the code to see where it is defined.', {
+		exact: true
+	});
+	const notSorted = journey.byRole('heading', { name: 'Not sorted yet', level: 2 });
+	const hintHeight =
+		(await journey.verticalPosition(notSorted)) - (await journey.verticalPosition(hint));
+	expect((await journey.verticalPosition(firstRow)) - hintHeight).toBeLessThan(844 * 0.46);
 	await journey.expectUncovered(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);
