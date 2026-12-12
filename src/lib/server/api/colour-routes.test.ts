@@ -228,7 +228,8 @@ describe('the person’s settings', () => {
 				markdownView: 'source',
 				codeFont: 'automatic',
 				codeSpacing: 'automatic',
-				checkReleases: true
+				checkReleases: true,
+				namesHint: true
 			});
 			value(await client.changeSetting({ name: 'colours', value: false }));
 			value(await client.changeSetting({ name: 'tests', value: 'apart' }));
@@ -242,6 +243,7 @@ describe('the person’s settings', () => {
 			value(await client.changeSetting({ name: 'code-font', value: 'iosevka' }));
 			value(await client.changeSetting({ name: 'code-spacing', value: 'tight' }));
 			value(await client.changeSetting({ name: 'check-releases', value: false }));
+			value(await client.changeSetting({ name: 'names-hint', value: false }));
 			expect(value(await client.changeSetting({ name: 'layout', value: 'side-by-side' }))).toEqual({
 				colours: false,
 				layout: 'side-by-side',
@@ -256,7 +258,8 @@ describe('the person’s settings', () => {
 				markdownView: 'rendered',
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
-				checkReleases: false
+				checkReleases: false,
+				namesHint: false
 			});
 		} finally {
 			await first.stop();
@@ -277,7 +280,8 @@ describe('the person’s settings', () => {
 				markdownView: 'rendered',
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
-				checkReleases: false
+				checkReleases: false,
+				namesHint: false
 			});
 		} finally {
 			await second.stop();

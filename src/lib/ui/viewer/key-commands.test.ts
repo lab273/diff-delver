@@ -41,6 +41,7 @@ function page({ takesKeys = true, asOf }: { takesKeys?: boolean; asOf?: ReviewNu
 		comment: does('comment'),
 		flag: does('flag'),
 		ask: does('ask'),
+		names: does('names'),
 		'next-flag': does('next-flag'),
 		'next-thread': does('next-thread'),
 		'whole-file': does('whole-file'),

@@ -7,7 +7,8 @@
  * in Gmail; `c` to comment, as in Gerrit and GitLab; `f` to flag lines to
  * look at again, and `F` to go from flag to flag, as `b` and `B` do for the
  * bookmark; `p` to go to the next open comment from a previous review; `q`
- * to ask the agent about lines; `d` to open another
+ * to ask the agent about lines; `g`, for go to definition, for the names a
+ * line uses, to see where one is defined; `d` to open another
  * Delve; `v`, for review, to write the overall review; `a` to hide or show
  * the agent's notes; `m` to draw Markdown files rendered or as their
  * source; `T` to show tests apart or with their section; `C` to
@@ -26,6 +27,7 @@ export type KeyAction =
 	| 'comment'
 	| 'flag'
 	| 'ask'
+	| 'names'
 	| 'next-flag'
 	| 'next-thread'
 	| 'whole-file'
@@ -106,6 +108,12 @@ export const SHORTCUTS: readonly {
 		does: 'Ask the agent about the line you are on, or the lines taken. From anywhere else, go to the lines of the file you are on',
 		action: 'ask',
 		purpose: 'write'
+	},
+	{
+		keys: ['g'],
+		does: 'Show the names used on the line you are on, to see where one is defined. From anywhere else, go to the lines of the file you are on',
+		action: 'names',
+		purpose: 'find'
 	},
 	{
 		keys: ['e'],

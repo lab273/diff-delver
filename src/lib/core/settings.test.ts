@@ -44,6 +44,16 @@ describe('asking for a newer release', () => {
 	});
 });
 
+describe('the hint on going to a definition', () => {
+	it('is shown until the person puts it away', () => {
+		expect(DEFAULT_SETTINGS.namesHint).toBe(true);
+		expect(withSetting(DEFAULT_SETTINGS, { name: 'names-hint', value: false })).toEqual({
+			...DEFAULT_SETTINGS,
+			namesHint: false
+		});
+	});
+});
+
 describe('the typeface code is drawn in', () => {
 	it('is chosen by the width of the window until the person chooses one', () => {
 		expect(DEFAULT_SETTINGS.codeFont).toBe('automatic');

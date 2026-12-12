@@ -25,7 +25,8 @@ export const SettingsSchema = z.object({
 	markdownView: MarkdownViewSchema,
 	codeFont: CodeFontSchema,
 	codeSpacing: CodeSpacingSchema,
-	checkReleases: z.boolean()
+	checkReleases: z.boolean(),
+	namesHint: z.boolean()
 });
 export type SettingsView = z.output<typeof SettingsSchema>;
 
@@ -44,6 +45,7 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('markdown-view'), value: MarkdownViewSchema }),
 	z.object({ name: z.literal('code-font'), value: CodeFontSchema }),
 	z.object({ name: z.literal('code-spacing'), value: CodeSpacingSchema }),
-	z.object({ name: z.literal('check-releases'), value: z.boolean() })
+	z.object({ name: z.literal('check-releases'), value: z.boolean() }),
+	z.object({ name: z.literal('names-hint'), value: z.boolean() })
 ]);
 export type SettingChangeRequest = z.output<typeof SettingChangeSchema>;

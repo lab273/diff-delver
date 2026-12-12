@@ -76,6 +76,13 @@
 
 	import { bookmarkContext, openedContext, type BookmarkLine } from './bookmark.ts';
 	import { handFocusTo } from './hand-focus.ts';
+	import { hasPack } from '#lib/core/code/packs.ts';
+	import { languageOf } from '#lib/core/highlight/language.ts';
+	import { nameAt, namesOnce, nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
+	import { columnAt, drawnCode, rangeOf } from './code-column.ts';
+	import { LineNames } from './line-names.ts';
+	import NamesMenu from './NamesMenu.svelte';
+	import type { PeekAsk } from './peek.ts';
 
 	let {
 		bookmarkLine,
@@ -94,7 +101,8 @@
 		comments,
 		canComment,
 		showNewer,
-		canOpenLines
+		canOpenLines,
+		onpeek = () => {}
 	}: {
 		bookmarkLine?: BookmarkLine | undefined;
 		viewer: Viewer;
@@ -123,6 +131,8 @@
 		showNewer: () => void;
 		/** Whether unchanged lines can be opened: not in a file too large to read them. */
 		canOpenLines: boolean;
+		/** Peeks at where a name on a line is defined (DESIGN 8.7). */
+		onpeek?: (ask: PeekAsk) => void;
 	} = $props();
 
 	/**
@@ -506,6 +516,8 @@
 	let drag = $state<number>();
 	/** The lines whose menu, Comment, Flag or Ask, is open under them. */
 	let menu = $state.raw<LineSelection>();
+	/** Whether the menu shows the names on its line instead, to peek at one's definition. */
+	let menuNames = $state(false);
 	/** The questions for the agent being written under lines of this file, kept by the tab. */
 	const asksHere = $derived(comments.asksOn(viewer.version, path));
 	let menuElement = $state<HTMLElement>();
@@ -806,6 +818,7 @@
 
 	/** Opens the menu, Comment or Flag, for the lines taken, or for this line alone. */
 	async function compose(line: GutterLine): Promise<void> {
+		menuNames = false;
 		menu = linesFor(line);
 		await tick();
 		// The whole menu on the screen, clear of the bar at the foot of the page.
@@ -839,6 +852,7 @@
 	/** Puts the menu away, and the keyboard back on the line it was opened from. */
 	async function closeMenu(lines: LineSelection): Promise<void> {
 		menu = undefined;
+		menuNames = false;
 		await tick();
 		afterBox(lines);
 	}
@@ -856,6 +870,183 @@
 			table.removeEventListener('diffdelver:raise', onRaise);
 		};
 	});
+
+	// The `g` key on a line's number shows the names on its line.
+	$effect(() => {
+		const onNames = (event: Event): void => {
+			const line = lineAt(event.target);
+			if (line !== undefined) void showNames(line);
+		};
+		table.addEventListener('diffdelver:names', onNames);
+		return () => {
+			table.removeEventListener('diffdelver:names', onNames);
+		};
+	});
+
+	// Choosing a name to see where it is defined (DESIGN 8.7): the names menu,
+	// the pointer over a name, and a tap, which takes the nearest name.
+
+	/** Whether this file's language has a pack, so its names can be chosen. */
+	const explorable = $derived.by(() => {
+		const language = languageOf(path);
+		return language !== undefined && hasPack(language);
+	});
+	/** The names of this file's lines asked for, kept while the version shown is the same. */
+	let namesKept: { readonly key: string; readonly names: LineNames } | undefined;
+	function lineNames(): LineNames {
+		const key = `${viewer.id}:${String(viewer.version)}:${path}`;
+		if (namesKept?.key !== key) {
+			namesKept = {
+				key,
+				names: new LineNames({ id: viewer.id, version: viewer.version, path, exact: false })
+			};
+		}
+		return namesKept.names;
+	}
+
+	/** Opens the menu of the names on a line, the keyboard on its first. */
+	async function showNames(line: GutterLine): Promise<void> {
+		cursor = { side: line.side, line: line.line };
+		from = line.line;
+		menu = selectionBetween(line.side, line.line, line.line);
+		menuNames = true;
+		await tick();
+		menuElement?.scrollIntoView({ block: 'nearest' });
+		menuElement?.focus({ preventScroll: true });
+	}
+
+	/** Peeks at a name on a line, the keyboard on the line's number to come back to. */
+	function peekAt(
+		side: Side,
+		line: LineNumber,
+		name: NameOnLine,
+		others?: readonly NameOnLine[]
+	): void {
+		menu = undefined;
+		menuNames = false;
+		buttonFor({ side, line })?.focus({ preventScroll: true });
+		onpeek({
+			version: viewer.version,
+			side,
+			path,
+			exact: false,
+			line,
+			name: name.name,
+			...(others === undefined
+				? {}
+				: { others: namesOnce(others).flatMap((on) => (on.name === name.name ? [] : [on.name])) })
+		});
+	}
+
+	/** The line a cell of code is on, and its side: the side clicked side by side, else the new one if it has it. */
+	function lineOfCell(cell: Element): GutterLine | undefined {
+		const row = cell.parentElement;
+		if (!(row instanceof HTMLTableRowElement) || row.closest('table') !== table) return undefined;
+		const numbers = [...row.querySelectorAll<HTMLElement>('[data-reading-line]')];
+		let side: Side = numbers.some((n) => n.dataset['readingLine']?.startsWith('new:') === true)
+			? 'new'
+			: 'old';
+		if (split) {
+			const start = row.querySelector('td.side-start');
+			side =
+				start !== null &&
+				(start === cell ||
+					(start.compareDocumentPosition(cell) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+					? 'new'
+					: 'old';
+		}
+		// The earlier code of the changes since a review is not this version's.
+		if (side === 'old' && earlierSide) return undefined;
+		const number = numbers.find((n) => n.dataset['readingLine']?.startsWith(`${side}:`) === true);
+		const line = parseLineNumber(Number(number?.dataset['readingLine']?.split(':')[1] ?? ''));
+		return line.ok ? { side, line: line.value } : undefined;
+	}
+
+	/** The name under the pointer, underlined while it is there. */
+	let overName = $state.raw<{ side: Side; line: LineNumber; name: NameOnLine }>();
+	const NAME_HIGHLIGHT = 'code-name';
+
+	function underline(range: Range | undefined): void {
+		if (typeof CSS === 'undefined' || !('highlights' in CSS)) return;
+		if (range === undefined) CSS.highlights.delete(NAME_HIGHLIGHT);
+		else CSS.highlights.set(NAME_HIGHLIGHT, new Highlight(range));
+	}
+
+	function leaveName(): void {
+		if (overName === undefined) return;
+		overName = undefined;
+		underline(undefined);
+	}
+
+	/** A name in code under a mouse's pointer, if any; asks for the line's names the first time. */
+	function nameUnder(event: PointerEvent | MouseEvent, exact: boolean) {
+		const cell = event.target instanceof Element ? event.target.closest('td.code') : null;
+		if (cell === null || !table.contains(cell)) return undefined;
+		const line = lineOfCell(cell);
+		const code = drawnCode(cell);
+		if (line === undefined || code === undefined) return undefined;
+		const column = columnAt(code, event.clientX, event.clientY, exact);
+		return { ...line, code, column };
+	}
+
+	/** The pointer's last move, to look again once a line's names come. */
+	let lastMove: PointerEvent | undefined;
+
+	function hoverName(event: PointerEvent, again = false): void {
+		lastMove = event;
+		if (!explorable || event.pointerType !== 'mouse' || drag !== undefined) return;
+		const under = nameUnder(event, true);
+		const known = under === undefined ? undefined : lineNames().known(under.side, under.line);
+		if (under !== undefined && known === undefined && !again)
+			void lineNames()
+				.of(under.side, under.line)
+				.then(() => {
+					if (lastMove === event) hoverName(event, true);
+				});
+		const name =
+			under?.column === undefined || known?.kind !== 'names'
+				? undefined
+				: nameAt(known.names, under.column);
+		if (under === undefined || name === undefined) {
+			leaveName();
+			return;
+		}
+		if (overName?.side === under.side && overName.line === under.line && overName.name === name)
+			return;
+		overName = { side: under.side, line: under.line, name };
+		underline(rangeOf(under.code, name.column, name.column + name.name.length));
+	}
+
+	$effect(() => () => {
+		underline(undefined);
+	});
+
+	/** How the last press began: a finger's tap takes the nearest name. */
+	let pressedBy = '';
+
+	/** A click on code: on a name with a mouse, or anywhere on a line with a finger, peeks. */
+	function clickName(event: MouseEvent): boolean {
+		if (!explorable || event.detail === 0) return false;
+		const touched = pressedBy === 'touch';
+		if (!touched) {
+			const over = overName;
+			if (over === undefined) return false;
+			peekAt(over.side, over.line, over.name);
+			leaveName();
+			return true;
+		}
+		const under = nameUnder(event, false);
+		if (under === undefined || under.column === undefined) return false;
+		const column = under.column;
+		void lineNames()
+			.of(under.side, under.line)
+			.then((answer) => {
+				if (answer.kind !== 'names') return;
+				const name = nearestName(answer.names, column);
+				if (name !== undefined) peekAt(under.side, under.line, name, answer.names);
+			});
+		return false;
+	}
 
 	async function drawAndFocus(
 		line: GutterLine & { readonly chunk: string | undefined }
@@ -919,6 +1110,7 @@
 
 	/** A press with the mouse or a pen starts a drag; a touch scrolls the page, and its tap is a click. */
 	function beginDrag(event: PointerEvent): void {
+		pressedBy = event.pointerType;
 		selectedAtPress = textSelected();
 		const line = lineAt(event.target);
 		if (line === undefined || event.button !== 0 || !event.isPrimary) return;
@@ -999,6 +1191,10 @@
 	function onClick(event: MouseEvent): void {
 		const line = lineAt(event.target);
 		if (line === undefined) {
+			if (isPlainClick(event, selectedAtPress, textSelected()) && clickName(event)) {
+				selectedAtPress = false;
+				return;
+			}
 			placeKeyboard(event);
 			return;
 		}
@@ -1193,7 +1389,9 @@
 							class="line-menu"
 							role="group"
 							tabindex="-1"
-							aria-label="{words}: comment, flag or ask"
+							aria-label={menuNames
+								? `Names on ${words}: choose one to see where it is defined`
+								: `${words}: comment, flag or ask`}
 							data-line-menu
 							bind:this={menuElement}
 							onkeydown={(event) => {
@@ -1210,51 +1408,85 @@
 								if (menu === lines) menu = undefined;
 							}}
 						>
-							<span class="muted">{words}</span>
-							<button
-								type="button"
-								class="small"
-								data-raise="comment"
-								aria-label="Comment on {words}"
-								onclick={() => {
-									raise(lines, 'comment');
-								}}
-							>
-								Comment
-							</button>
-							<button
-								type="button"
-								class="small quiet tool"
-								data-raise="flag"
-								aria-label="Flag {words} to look at again"
-								onclick={async () => {
-									raise(lines, 'flag');
-									await tick();
-									afterBox(lines);
-								}}
-							>
-								Flag
-							</button>
-							<button
-								type="button"
-								class="small quiet tool"
-								data-raise="ask"
-								aria-label="Ask the agent about {words}"
-								onclick={() => {
-									raise(lines, 'ask');
-								}}
-							>
-								Ask
-							</button>
-							<button
-								type="button"
-								class="small quiet tool"
-								onclick={() => {
-									void closeMenu(lines);
-								}}
-							>
-								Cancel
-							</button>
+							{#if menuNames}
+								<span class="muted">Names on {words}</span>
+								<NamesMenu
+									names={lineNames()}
+									side={lines.side}
+									line={lines.last}
+									onpick={(name: NameOnLine) => {
+										peekAt(lines.side, lines.last, name);
+									}}
+								/>
+								<button
+									type="button"
+									class="small quiet tool"
+									onclick={() => {
+										void closeMenu(lines);
+									}}
+								>
+									Cancel
+								</button>
+							{:else}
+								<span class="muted">{words}</span>
+								<button
+									type="button"
+									class="small"
+									data-raise="comment"
+									aria-label="Comment on {words}"
+									onclick={() => {
+										raise(lines, 'comment');
+									}}
+								>
+									Comment
+								</button>
+								<button
+									type="button"
+									class="small quiet tool"
+									data-raise="flag"
+									aria-label="Flag {words} to look at again"
+									onclick={async () => {
+										raise(lines, 'flag');
+										await tick();
+										afterBox(lines);
+									}}
+								>
+									Flag
+								</button>
+								<button
+									type="button"
+									class="small quiet tool"
+									data-raise="ask"
+									aria-label="Ask the agent about {words}"
+									onclick={() => {
+										raise(lines, 'ask');
+									}}
+								>
+									Ask
+								</button>
+								{#if explorable && lines.first === lines.last && !(earlierSide && lines.side === 'old')}
+									<button
+										type="button"
+										class="small quiet tool"
+										onclick={() => {
+											// The menu keeps the keyboard as its buttons give way to the names.
+											menuElement?.focus({ preventScroll: true });
+											menuNames = true;
+										}}
+									>
+										Names on this line
+									</button>
+								{/if}
+								<button
+									type="button"
+									class="small quiet tool"
+									onclick={() => {
+										void closeMenu(lines);
+									}}
+								>
+									Cancel
+								</button>
+							{/if}
 						</div>
 					{/if}
 				{/each}
@@ -1618,8 +1850,13 @@
 	onkeydown={onKey}
 	onclick={onClick}
 	onpointerdown={beginDrag}
-	onpointermove={dragOver}
+	onpointermove={(event) => {
+		dragOver(event);
+		hoverName(event);
+	}}
+	onpointerleave={leaveName}
 	onlostpointercapture={endDrag}
+	class:over-name={overName !== undefined}
 >
 	{#if split}
 		<colgroup>
@@ -1937,6 +2174,11 @@
 	/* A press on its words gives the group the focus, only to keep it open. */
 	.line-menu:focus {
 		outline: none;
+	}
+
+	/* A name under the pointer, underlined (`::highlight(code-name)`), is chosen by a click. */
+	.lines.over-name :global(td.code) {
+		cursor: pointer;
 	}
 
 	.lines {

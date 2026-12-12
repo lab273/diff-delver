@@ -1,0 +1,519 @@
+<!--
+	A peek at where a name is defined (DESIGN 8.7), over the review: nothing
+	behind it moves, and closing it, or Back, leaves the page as it was. It
+	shows the definition's header, file, line and side, a few of its lines,
+	coloured, and whether this Delve changes it, with the other candidates one
+	press away; or the list, when no one candidate is nearest; or what can be
+	told of a name with no definition. On a phone it is a sheet along the
+	foot, with the line's other names as buttons when a tap opened it.
+-->
+<script lang="ts">
+	import { describeApiError } from '#lib/api/client.ts';
+	import type { DefinitionView, FileReaderView, FoundDefinitionView } from '#lib/api/schemas.ts';
+	import {
+		indexWords,
+		kindWords,
+		nearnessWords,
+		noDefinitionWords,
+		sideWords
+	} from '#lib/core/code/definition-words.ts';
+	import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
+	import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
+	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
+	import type { EscapedPath } from '#lib/core/path-bytes.ts';
+	import type { ReportId } from '#lib/core/report-id.tiny.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
+	import { pageClient } from '#lib/ui/client.ts';
+	import PathText from '#lib/ui/PathText.svelte';
+	import { drawLine } from './draw-line.ts';
+	import { definitionQuery, type PeekAsk } from './peek.ts';
+
+	let {
+		id,
+		ask,
+		colour,
+		sectionOf,
+		onclose,
+		onopen,
+		onchange,
+		onagain
+	}: {
+		id: ReportId;
+		ask: PeekAsk;
+		colour: boolean;
+		/** The section of the Delve a changed file is in, if any. */
+		sectionOf: (path: EscapedPath) => string | undefined;
+		onclose: () => void;
+		/** Opens the definition in the file reader. */
+		onopen: (path: EscapedPath, side: Side, line: LineNumber) => void;
+		/** Goes to the change the Delve makes to it. */
+		onchange: (path: EscapedPath, side: Side, line: LineNumber) => void;
+		/** Peeks at another of the line's names in its place. */
+		onagain: (ask: PeekAsk) => void;
+	} = $props();
+
+	/** The lines of a definition shown at most. */
+	const EXCERPT_LINES = 8;
+	/** How often the index's progress is asked for while it is read. */
+	const ASK_AGAIN_MS = 1000;
+
+	let dialog: HTMLDialogElement | undefined = $state();
+	let answer = $state.raw<DefinitionView>();
+	let problem = $state('');
+	/** The candidate shown with its code, or none for the list. */
+	let chosen = $state<number>();
+	/** The side its code is shown from, when it is on both. */
+	let shownSide = $state<Side>();
+	let lines = $state.raw<FileReaderView>();
+	let colours = $state.raw<ReadonlyMap<LineNumber, readonly ColourRun[]>>();
+	/** Whether its lines, or their colours, are on their way. */
+	let excerptBusy = $state(false);
+
+	const found = $derived(answer?.found.kind === 'found' ? answer.found : undefined);
+	const candidate = $derived(
+		chosen === undefined || found === undefined ? undefined : found.candidates[chosen]
+	);
+	/** Where the candidate's code is shown from: its own side, or the other. */
+	const place = $derived.by(() => {
+		if (candidate === undefined) return undefined;
+		const other = candidate.other;
+		if (shownSide !== undefined && shownSide !== candidate.side && other !== null) {
+			return { side: shownSide, path: other.path, first: other.first, last: other.last };
+		}
+		return {
+			side: candidate.side,
+			path: candidate.path,
+			first: candidate.first,
+			last: candidate.last
+		};
+	});
+	const index = $derived(answer === undefined ? undefined : indexWords(answer.index));
+
+	$effect(() => {
+		dialog?.showModal();
+	});
+
+	// The answer, asked again while the index is read, until it is done.
+	$effect(() => {
+		const query = definitionQuery(ask);
+		const report = id;
+		let stopped = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		answer = undefined;
+		problem = '';
+		chosen = undefined;
+		if (query === undefined) {
+			problem = 'This name can no longer be looked up. Close this and choose it again.';
+			return;
+		}
+		const askNow = async (): Promise<void> => {
+			const read = await pageClient().findDefinition(report, query);
+			if (stopped) return;
+			if (!read.ok) {
+				problem = describeApiError(read.error);
+				return;
+			}
+			const before = answer;
+			answer = read.value;
+			// A new ranking starts again from what it shows first; the same one stays where it is.
+			if (before === undefined || before.index.kind !== read.value.index.kind) {
+				const now = read.value.found;
+				chosen = now.kind === 'found' && now.showFirst ? 0 : undefined;
+				shownSide = undefined;
+			}
+			if (read.value.index.kind === 'building') {
+				timer = setTimeout(() => void askNow(), ASK_AGAIN_MS);
+			}
+		};
+		void askNow();
+		return () => {
+			stopped = true;
+			if (timer !== undefined) clearTimeout(timer);
+		};
+	});
+
+	// The lines of the definition shown, coloured when the page colours code.
+	$effect(() => {
+		const at = place;
+		lines = undefined;
+		colours = undefined;
+		excerptBusy = false;
+		if (at === undefined) return;
+		const report = id;
+		const version = definitionQuery(ask)?.version;
+		const withColour = colour;
+		if (version === undefined) return;
+		let stopped = false;
+		const abandoned = (): boolean => stopped;
+		const last = lineNumberOf(Math.min(at.last, at.first + EXCERPT_LINES - 1));
+		const query = { version, path: at.path, side: at.side, first: at.first, last };
+		excerptBusy = true;
+		void pageClient()
+			.readFile(report, query)
+			.then(async (read) => {
+				if (abandoned()) return;
+				if (!read.ok) {
+					excerptBusy = false;
+					return;
+				}
+				lines = read.value;
+				if (!withColour || read.value.kind !== 'text') {
+					excerptBusy = false;
+					return;
+				}
+				const spans = [{ first: at.first, last }];
+				const coloured = await pageClient().readColours(report, {
+					version,
+					path: at.path,
+					exact: '1',
+					old: at.side === 'old' ? spans : [],
+					new: at.side === 'new' ? spans : []
+				});
+				if (abandoned()) return;
+				excerptBusy = false;
+				if (!coloured.ok) return;
+				const side = coloured.value[at.side];
+				if (side?.kind === 'coloured')
+					colours = new Map(side.lines.map((line) => [line.number, line.runs]));
+			});
+		return () => {
+			stopped = true;
+		};
+	});
+
+	function close(event: Event): void {
+		event.preventDefault();
+		onclose();
+	}
+
+	function choose(at: number): void {
+		chosen = at;
+		shownSide = undefined;
+	}
+
+	function where(definition: FoundDefinitionView): string {
+		return `${kindWords(definition.kind, definition.nearness)}, line ${String(definition.first)}`;
+	}
+
+	/** Where a name with no definition was looked for, as the index had got. */
+	function lookedIn(index: DefinitionView['index']): string {
+		switch (index.kind) {
+			case 'ready':
+				return 'in this repository';
+			case 'building':
+				return 'in the files read so far';
+			case 'too large':
+			case 'failed':
+				return 'in the files this Delve changes';
+		}
+	}
+
+	/** Another of the line's names in its place, this one among the others now. */
+	function again(name: string): void {
+		const others = [ask.name, ...(ask.others ?? [])].filter(
+			(other, at, all) => other !== name && all.indexOf(other) === at
+		);
+		onagain({ ...ask, name, others });
+	}
+</script>
+
+<dialog bind:this={dialog} class="peek" aria-labelledby="peek-heading" oncancel={close}>
+	<header>
+		<h2 id="peek-heading">Definition of <code class="name">{ask.name}</code></h2>
+		<button type="button" class="quiet tool" onclick={onclose}>Close</button>
+	</header>
+	<p class="muted looked">
+		Looked up {ask.side === 'old' ? 'before the changes' : 'after the changes'}{found?.byName ===
+		true
+			? ' · Found by name'
+			: ''}
+	</p>
+	{#if index !== undefined}
+		<p class="index" role="status">{index}</p>
+	{/if}
+	<div class="peek-body" aria-busy={answer === undefined && problem === ''}>
+		{#if problem !== ''}
+			<p role="alert">{problem}</p>
+		{:else if answer === undefined}
+			<p role="status">Looking it up…</p>
+		{:else if answer.found.kind === 'not read'}
+			<p>
+				{answer.found.later
+					? 'This file’s code is not read yet. Try again in a moment.'
+					: 'This file’s code was not read, as generated or too large, so its names cannot be looked up.'}
+			</p>
+		{:else if answer.found.kind === 'none'}
+			<p>
+				No definition of <code class="name">{answer.name}</code> was found {lookedIn(answer.index)}.
+			</p>
+			{#each noDefinitionWords(answer.found) as said (said)}
+				<p class="muted">{said}</p>
+			{/each}
+		{:else if found !== undefined && candidate !== undefined && place !== undefined}
+			<p class="header"><code>{candidate.header}</code></p>
+			<p class="where">
+				<span class="path"><PathText path={place.path} /></span>
+				<span class="muted">
+					{where(candidate)} · {sideWords(place.side)} · {nearnessWords(candidate.nearness)}
+				</span>
+			</p>
+			{#if candidate.changedAt !== null}
+				{@const at = candidate.changedAt}
+				{@const section = sectionOf(candidate.path)}
+				<p class="changed">
+					<span class="chip">Changed in this Delve</span>
+					<button
+						type="button"
+						class="small quiet"
+						onclick={() => {
+							onchange(candidate.path, candidate.side, at);
+						}}
+					>
+						{section === undefined ? 'See the change' : `See the change in ${section}`}
+					</button>
+				</p>
+			{/if}
+			<div class="excerpt" aria-label="Its first lines" aria-busy={excerptBusy}>
+				{#if lines?.kind === 'text'}
+					{#each lines.lines as line (line.number)}
+						<div class="excerpt-row">
+							<span class="gutter">{line.number}</span>
+							{#if line.text.length > LONGEST_LINE_TO_COLOUR}
+								<code class="excerpt-code">{line.text.slice(0, LONGEST_LINE_TO_COLOUR)}</code>
+							{:else}
+								<code
+									class="excerpt-code"
+									use:drawLine={{
+										text: line.text,
+										changed: false,
+										runs: colours?.get(line.number)
+									}}
+								></code>
+							{/if}
+						</div>
+					{/each}
+				{/if}
+			</div>
+			<div class="actions">
+				{#if found.candidates.length > 1}
+					<button
+						type="button"
+						class="quiet tool"
+						onclick={() => {
+							chosen = undefined;
+						}}
+					>
+						All {found.candidates.length + found.more} definitions
+					</button>
+				{/if}
+				{#if candidate.other !== null}
+					{@const other = place.side === 'old' ? 'new' : 'old'}
+					<button
+						type="button"
+						class="quiet tool"
+						onclick={() => {
+							shownSide = other;
+						}}
+					>
+						{other === 'old' ? 'Show before the changes' : 'Show after the changes'}
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="primary"
+					onclick={() => {
+						onopen(place.path, place.side, place.first);
+					}}
+				>
+					Open in file
+				</button>
+			</div>
+		{:else if found !== undefined}
+			<p>
+				{found.candidates.length + found.more} definitions of
+				<code class="name">{answer.name}</code>, nearest first:
+			</p>
+			<ul class="bare candidates">
+				{#each found.candidates as definition, at (at)}
+					<li>
+						<button
+							type="button"
+							class="candidate"
+							onclick={() => {
+								choose(at);
+							}}
+						>
+							<code class="header">{definition.header}</code>
+							<span class="path"><PathText path={definition.path} /></span>
+							<span class="muted">
+								{where(definition)} · {nearnessWords(definition.nearness)}{definition.changedAt ===
+								null
+									? ''
+									: ' · Changed in this Delve'}
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+			{#if found.more > 0}
+				<p class="muted">
+					{found.more === 1
+						? 'And one more, further away.'
+						: `And ${String(found.more)} more, further away.`}
+				</p>
+			{/if}
+		{/if}
+		{#if ask.others !== undefined && ask.others.length > 0}
+			<section class="others" aria-labelledby="peek-others">
+				<h3 id="peek-others">Other names on this line</h3>
+				<div class="other-names">
+					{#each ask.others as name (name)}
+						<button
+							type="button"
+							onclick={() => {
+								again(name);
+							}}
+						>
+							<code class="name">{name}</code>
+						</button>
+					{/each}
+				</div>
+			</section>
+		{/if}
+	</div>
+</dialog>
+
+<style>
+	.peek {
+		width: min(48rem, calc(100% - var(--space-32)));
+		padding: 0;
+	}
+
+	.peek[open] {
+		display: flex;
+		flex-direction: column;
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		padding: var(--space-12) var(--space-16) 0;
+	}
+
+	h2 {
+		margin: 0 auto 0 0;
+		font-size: var(--size-body);
+	}
+
+	h3 {
+		margin: 0 0 var(--space-8);
+		font-size: var(--size-body);
+	}
+
+	.looked,
+	.index {
+		margin: 0;
+		padding: 0 var(--space-16);
+	}
+
+	.index {
+		margin-top: var(--space-8);
+	}
+
+	.peek-body {
+		overflow: auto;
+		padding: var(--space-8) var(--space-16) var(--space-16);
+	}
+
+	.peek-body p {
+		margin: 0 0 var(--space-8);
+	}
+
+	.name,
+	.header,
+	.excerpt {
+		font-family: var(--font-code);
+		font-variant-ligatures: none;
+		font-size: var(--size-code);
+	}
+
+	.where {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-8);
+	}
+
+	.changed {
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+	}
+
+	.excerpt {
+		overflow-x: auto;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		line-height: var(--line-code);
+		letter-spacing: var(--code-spacing);
+	}
+
+	.excerpt-row {
+		display: grid;
+		grid-template-columns: 6.5ch 1fr;
+		min-width: max-content;
+	}
+
+	.excerpt-code {
+		white-space: pre;
+		tab-size: 4;
+		padding-inline: var(--space-12);
+	}
+
+	.gutter {
+		padding-right: var(--space-8);
+		text-align: right;
+		color: var(--color-muted);
+		background: var(--color-subtle);
+	}
+
+	.candidates li + li {
+		margin-top: var(--space-4);
+	}
+
+	.candidate {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		width: 100%;
+		text-align: left;
+	}
+
+	.others {
+		margin-top: var(--space-16);
+	}
+
+	.other-names {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-8);
+	}
+
+	/* On a phone, a sheet along the foot, over the draft review, at most most of the window. */
+	@media (max-width: 40rem) {
+		.peek {
+			width: 100%;
+			max-width: 100%;
+			max-height: 60vh;
+			margin: auto 0 0;
+			border-bottom-left-radius: 0;
+			border-bottom-right-radius: 0;
+		}
+
+		.other-names button,
+		.actions button,
+		header button {
+			min-height: 2.75rem;
+		}
+	}
+</style>

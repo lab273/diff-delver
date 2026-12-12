@@ -59,8 +59,12 @@ function nodeOf(piece: LinePiece): Node {
 			return span('tab', '\t');
 		case 'trailing':
 			return span('trailing', piece.text, 'White space at the end of the line');
-		case 'escape':
-			return span('escape', piece.shown, `A character that is not seen: ${piece.shown}`);
+		case 'escape': {
+			const element = span('escape', piece.shown, `A character that is not seen: ${piece.shown}`);
+			// How much of the line's text it stands for, so a column can be read back (`code-column.ts`).
+			element.dataset['length'] = String(piece.character.length);
+			return element;
+		}
 	}
 }
 
@@ -311,6 +315,9 @@ export const drawPlainLine: Action<HTMLElement, PlainLine> = (node, line) => {
 		}
 		shown = drawn;
 		const marks = drawn.marks ?? [];
+		// Shown otherwise than written, its columns cannot be read back (`code-column.ts`).
+		if (visibleText(drawn.text) === drawn.text) delete node.dataset['unread'];
+		else node.dataset['unread'] = '';
 		keepingSelection(node, () => {
 			if (marks.length === 0) {
 				node.textContent = visibleText(drawn.text);

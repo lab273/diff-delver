@@ -105,6 +105,11 @@ export interface ViewSettings {
 	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
 	 */
 	readonly checkReleases: boolean;
+	/**
+	 * Whether a Delve with code diff delver reads says once, quietly, how to
+	 * see where a name is defined (DESIGN 8.7), until the person puts it away.
+	 */
+	readonly namesHint: boolean;
 }
 
 export const DEFAULT_SETTINGS: ViewSettings = {
@@ -123,7 +128,8 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	markdownView: 'source',
 	codeFont: 'automatic',
 	codeSpacing: 'automatic',
-	checkReleases: true
+	checkReleases: true,
+	namesHint: true
 };
 
 /** One setting changed: its name and its new value. */
@@ -141,7 +147,8 @@ export type SettingChange =
 	| { readonly name: 'markdown-view'; readonly value: MarkdownView }
 	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
-	| { readonly name: 'check-releases'; readonly value: boolean };
+	| { readonly name: 'check-releases'; readonly value: boolean }
+	| { readonly name: 'names-hint'; readonly value: boolean };
 
 /** The settings with one changed. */
 export function withSetting(settings: ViewSettings, change: SettingChange): ViewSettings {
@@ -174,5 +181,7 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, codeSpacing: change.value };
 		case 'check-releases':
 			return { ...settings, checkReleases: change.value };
+		case 'names-hint':
+			return { ...settings, namesHint: change.value };
 	}
 }

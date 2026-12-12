@@ -3,8 +3,10 @@
  * file reader the page's address opens (`file`, `side` and `version`, with
  * the `line` and `search` a search of the repository chose), Back and Forward
  * between the reader and the Delve, and jumping from the reader to the file's
- * change in the diff. The page gives it the viewer it shows, its address and
- * how to go to a part.
+ * change in the diff. A definition is peeked at over the page and opened in
+ * the reader, along a trail Back to the review leaves in one press
+ * (`peek.ts`). The page gives it the viewer it shows, its address and how to
+ * go to a part.
  */
 
 import { tick } from 'svelte';
@@ -19,9 +21,16 @@ import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import { OPEN_FILE } from './bar-ids.ts';
 import { bookmarkDestination, bookmarkedRow, isOwnChange, type BookmarkLine } from './bookmark.ts';
-import { readerQuery, shownAddress, withoutReader, type Address } from './reader-address.ts';
+import {
+	queryOf,
+	readerQuery,
+	shownAddress,
+	withoutReader,
+	type Address
+} from './reader-address.ts';
 import type { Viewer } from './viewer.svelte.ts';
 import type { PartState } from './part-state.ts';
+import type { PeekAsk, TrailStep } from './peek.ts';
 
 /** A line the page goes to, drawn marked while it does. */
 export interface LineTarget {
@@ -78,6 +87,9 @@ export class FileReading {
 	#focus: HTMLElement | undefined;
 	#jump: FileJump | undefined;
 	#hadReader = false;
+	/** What had the keyboard when a definition was peeked at, to go back to. */
+	#peekFrom: HTMLElement | undefined;
+	#hadPeek = false;
 
 	/** The address the reader reads: the shallow one shown over the page, else the page's. */
 	readonly address = $derived.by(() => this.#how.shallowUrl() ?? this.#how.url());
@@ -90,6 +102,15 @@ export class FileReading {
 	);
 	/** Whether the reader is open. */
 	readonly readerOpen = $derived(this.path.ok && this.side.ok && this.version.ok);
+	/** The definition peeked at, if any. */
+	readonly peeked = $derived.by(() => this.#how.pageState().peek);
+	/** The files and lines the reader went to from the Delve. */
+	readonly trail = $derived.by(() => (this.readerOpen ? (this.#how.pageState().trail ?? []) : []));
+	/** How many history entries the reader is from the Delve. */
+	readonly #depth = $derived.by(() => {
+		const state = this.#how.pageState();
+		return state.depth ?? (state.fileOpenedFromDelve === true ? 1 : 0);
+	});
 	/** The line the reader opens at, when a search of the repository chose one. */
 	readonly line = $derived.by(() => {
 		const line = parseLineNumber(Number(this.address.searchParams.get('line') ?? ''));
@@ -195,6 +216,94 @@ export class FileReading {
 		});
 	};
 
+	/** Peeks at where a name is defined, over the page: a history entry of its own. */
+	peek = async (ask: PeekAsk): Promise<void> => {
+		this.#peekFrom =
+			document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+		const state = this.#how.pageState();
+		const query = queryOf(this.address);
+		await goto(
+			resolve(query.size === 0 ? '/diffs/[id]' : `/diffs/[id]?${query}`, { id: this.#how.id() }),
+			{
+				shallow: true,
+				state: { ...state, peek: ask },
+				persistState: true
+			}
+		);
+	};
+
+	/** Shows another definition, or another of the line's names, in the peek. */
+	peekAgain = async (ask: PeekAsk): Promise<void> => {
+		const query = queryOf(this.address);
+		await goto(
+			resolve(query.size === 0 ? '/diffs/[id]' : `/diffs/[id]?${query}`, { id: this.#how.id() }),
+			{
+				shallow: true,
+				replace: true,
+				state: { ...this.#how.pageState(), peek: ask },
+				persistState: true
+			}
+		);
+	};
+
+	/** Closes the peek, as Back does. */
+	closePeek = (): void => {
+		if (this.peeked !== undefined) history.back();
+	};
+
+	/**
+	 * Opens a peeked definition in the reader, in place of the peek: a step of
+	 * the trail, which Back goes back from.
+	 */
+	openDefinition = async (path: EscapedPath, side: Side, line: LineNumber): Promise<void> => {
+		const version = this.version.ok ? this.version.value : this.#how.viewer()?.version;
+		if (version === undefined) return;
+		const reading = this.readerOpen;
+		if (!reading) {
+			this.#jump = undefined;
+			this.#focus = this.#peekFrom;
+		}
+		// The peek's place goes to the step: nothing is left to go back to in it.
+		this.#peekFrom = undefined;
+		const state = this.#how.pageState();
+		const step: TrailStep = { path, side, line };
+		const query = readerQuery(this.address, path, side, version);
+		query.set('line', String(line));
+		await goto(resolve(`/diffs/[id]?${query}`, { id: this.#how.id() }), {
+			shallow: true,
+			replace: true,
+			state: {
+				fileOpenedFromDelve: true,
+				depth: (reading ? this.#depth : 0) + 1,
+				trail: [...(reading ? (state.trail ?? []) : []), step]
+			},
+			persistState: true
+		});
+	};
+
+	/** Back to the Delve from the reader, however far along the trail, in one press. */
+	backToReview = async (): Promise<void> => {
+		const depth = this.#depth + (this.peeked === undefined ? 0 : 1);
+		if (depth > 0) history.go(-depth);
+		else await this.close();
+	};
+
+	/** Back along the trail to its step `at`. */
+	backToStep = (at: number): void => {
+		const back = this.#depth - (at + 1);
+		if (back > 0) history.go(-back);
+	};
+
+	/** From a peek to the change the Delve makes to a definition, back on the Delve. */
+	showChange = async (path: EscapedPath, side: Side, line: LineNumber): Promise<void> => {
+		const viewer = this.#how.viewer();
+		const version = this.version.ok ? this.version.value : viewer?.version;
+		if (viewer === undefined || version === undefined) return;
+		this.#peekFrom = undefined;
+		this.#jump = { id: viewer.id, version, path, side, line };
+		await this.backToReview();
+	};
+
 	close = async (): Promise<void> => {
 		if (this.#how.pageState().fileOpenedFromDelve === true) {
 			history.back();
@@ -240,6 +349,23 @@ export class FileReading {
 	 */
 	watch(): void {
 		const open = this.readerOpen;
+		const peek = this.peeked !== undefined;
+		if (!peek && this.#hadPeek && open === this.#hadReader) {
+			// Closed over the same page: the keyboard goes back where it was.
+			const from = this.#peekFrom;
+			this.#peekFrom = undefined;
+			const jump = this.#jump;
+			void tick().then(async () => {
+				if (jump !== undefined && !open && this.#jump === jump) {
+					try {
+						await this.#showFileChange(jump);
+					} finally {
+						if (this.#jump === jump) this.#jump = undefined;
+					}
+				} else if (from?.isConnected === true) from.focus({ preventScroll: true });
+			});
+		}
+		this.#hadPeek = peek;
 		if (open && !this.#hadReader) this.#jump = undefined;
 		if (!open && this.#hadReader) {
 			const jump = this.#jump;

@@ -3,7 +3,7 @@
 	import { marksOf, MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
-	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
+	import { lineNumberOf, parseLineNumber, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -13,7 +13,15 @@
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import { tick, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { drawLine, drawPlainLine } from './draw-line.ts';
+	import { hasPack } from '#lib/core/code/packs.ts';
+	import { languageOf } from '#lib/core/highlight/language.ts';
+	import { nameAt, namesOnce, nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
+	import { columnAt, drawnCode, rangeOf } from './code-column.ts';
+	import { LineNames } from './line-names.ts';
+	import NamesMenu from './NamesMenu.svelte';
+	import { fileName, type PeekAsk, type TrailStep } from './peek.ts';
 
 	let {
 		id,
@@ -25,7 +33,11 @@
 		colour,
 		onclose,
 		onswitch,
-		onjump
+		onjump,
+		trail = [],
+		onback,
+		onstep,
+		onpeek
 	}: {
 		id: ReportId;
 		version: RevisionNumber;
@@ -39,6 +51,14 @@
 		onclose: () => void;
 		onswitch: (path: EscapedPath, side: Side) => void;
 		onjump: (path: EscapedPath, side: Side, line?: LineNumber) => void;
+		/** The files and lines gone to from the Delve, this one last. */
+		trail?: readonly TrailStep[];
+		/** Back to the Delve, however far along the trail. */
+		onback: () => void;
+		/** Back along the trail to a step of it. */
+		onstep: (at: number) => void;
+		/** Peeks at where a name on a line is defined (DESIGN 8.7). */
+		onpeek: (ask: PeekAsk) => void;
 	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -60,6 +80,154 @@
 	let colouring = $state(false);
 	let lineInput = $state<number>();
 	const other = $derived(side === 'old' ? 'new' : 'old');
+
+	// Choosing a name to see where it is defined (DESIGN 8.7): each line's
+	// number takes the keyboard, the arrow keys moving between them, and `g`,
+	// or Enter on an unchanged line, shows the names on its line; the pointer
+	// underlines a name, which a click peeks at, and a tap takes the nearest.
+
+	/** Whether this file's language has a pack, so its names can be chosen. */
+	const explorable = $derived.by(() => {
+		const language = languageOf(path);
+		return language !== undefined && hasPack(language);
+	});
+	const lineNames = $derived(new LineNames({ id, version, path, exact: true }));
+	/** The line whose names are shown under it. */
+	let namesOn = $state<LineNumber>();
+	/** The line number the keyboard stops at, by Tab. */
+	let stop = $state<LineNumber>();
+	const tabStop = $derived(stop ?? target ?? file?.lines[0]?.number);
+
+	function numberButton(line: LineNumber): HTMLButtonElement | null {
+		return body?.querySelector(`button.gutter[data-line="${String(line)}"]`) ?? null;
+	}
+
+	function peek(line: LineNumber, name: NameOnLine, others?: readonly NameOnLine[]): void {
+		namesOn = undefined;
+		stop = line;
+		numberButton(line)?.focus({ preventScroll: true });
+		onpeek({
+			version,
+			side,
+			path,
+			exact: true,
+			line,
+			name: name.name,
+			...(others === undefined
+				? {}
+				: { others: namesOnce(others).flatMap((on) => (on.name === name.name ? [] : [on.name])) })
+		});
+	}
+
+	async function showNames(line: LineNumber): Promise<void> {
+		namesOn = line;
+		await tick();
+		body?.querySelector<HTMLElement>('[data-line-menu]')?.focus({ preventScroll: true });
+	}
+
+	async function closeNames(): Promise<void> {
+		const line = namesOn;
+		namesOn = undefined;
+		await tick();
+		if (line !== undefined) numberButton(line)?.focus({ preventScroll: true });
+	}
+
+	function onNumberKey(event: KeyboardEvent, line: LineNumber): void {
+		if (!explorable || event.altKey || event.ctrlKey || event.metaKey) return;
+		if (event.key === 'g') {
+			event.preventDefault();
+			void showNames(line);
+			return;
+		}
+		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+		event.preventDefault();
+		const lines = file?.kind === 'text' ? file.lines : [];
+		const at = lines.findIndex((l) => l.number === line);
+		const next = lines[at + (event.key === 'ArrowUp' ? -1 : 1)];
+		if (next === undefined) return;
+		stop = next.number;
+		void tick().then(() => numberButton(next.number)?.focus());
+	}
+
+	/** The name under the pointer, underlined while it is there. */
+	let overName = $state.raw<{ line: LineNumber; name: NameOnLine }>();
+	const NAME_HIGHLIGHT = 'code-name';
+
+	function underline(range: Range | undefined): void {
+		if (typeof CSS === 'undefined' || !('highlights' in CSS)) return;
+		if (range === undefined) CSS.highlights.delete(NAME_HIGHLIGHT);
+		else CSS.highlights.set(NAME_HIGHLIGHT, new Highlight(range));
+	}
+
+	function leaveName(): void {
+		if (overName === undefined) return;
+		overName = undefined;
+		underline(undefined);
+	}
+
+	$effect(() => () => {
+		underline(undefined);
+	});
+
+	function codeUnder(event: MouseEvent, exact: boolean) {
+		const code = event.target instanceof Element ? event.target.closest('code.reader-code') : null;
+		const row = code?.closest<HTMLElement>('.reader-row');
+		const line = parseLineNumber(Number(row?.dataset['line'] ?? ''));
+		const drawn = code === null ? undefined : drawnCode(code);
+		if (!line.ok || drawn === undefined) return undefined;
+		return {
+			line: line.value,
+			code: drawn,
+			column: columnAt(drawn, event.clientX, event.clientY, exact)
+		};
+	}
+
+	/** The pointer's last move, to look again once a line's names come. */
+	let lastMove: PointerEvent | undefined;
+
+	function hoverName(event: PointerEvent, again = false): void {
+		lastMove = event;
+		if (!explorable || event.pointerType !== 'mouse') return;
+		const under = codeUnder(event, true);
+		const known = under === undefined ? undefined : lineNames.known(side, under.line);
+		if (under !== undefined && known === undefined && !again)
+			void lineNames.of(side, under.line).then(() => {
+				if (lastMove === event) hoverName(event, true);
+			});
+		const name =
+			under?.column === undefined || known?.kind !== 'names'
+				? undefined
+				: nameAt(known.names, under.column);
+		if (under === undefined || name === undefined) {
+			leaveName();
+			return;
+		}
+		if (overName?.line === under.line && overName.name === name) return;
+		overName = { line: under.line, name };
+		underline(rangeOf(under.code, name.column, name.column + name.name.length));
+	}
+
+	let pressedBy = '';
+
+	function clickName(event: MouseEvent): void {
+		if (!explorable || event.detail === 0 || (window.getSelection()?.toString() ?? '') !== '')
+			return;
+		if (pressedBy !== 'touch') {
+			const over = overName;
+			if (over === undefined) return;
+			leaveName();
+			peek(over.line, over.name);
+			return;
+		}
+		const under = codeUnder(event, false);
+		if (under?.column === undefined) return;
+		const column = under.column;
+		void lineNames.of(side, under.line).then((answer) => {
+			if (answer.kind !== 'names') return;
+			const name = nearestName(answer.names, column);
+			if (name !== undefined) peek(under.line, name, answer.names);
+		});
+	}
 
 	$effect(() => {
 		dialog?.showModal();
@@ -94,6 +262,9 @@
 			void tick().then(() => {
 				const row = body?.querySelector('[aria-current="location"]');
 				row?.scrollIntoView({ block: 'center' });
+				// Opened at a line, as at a definition: its number has the keyboard.
+				if (row !== null && row !== undefined)
+					row.querySelector<HTMLElement>('.gutter')?.focus({ preventScroll: true });
 				if (body !== undefined) showSideways(body, row?.querySelector('mark.current'));
 			});
 			if (!withColour || read.value.kind !== 'text' || read.value.lines.length === 0) return;
@@ -161,7 +332,42 @@
 					{side === 'old' ? 'Before the changes' : 'After the changes'}
 				{/if}
 			</span>
-			<button type="button" class="quiet tool" onclick={onclose}>Back to Delve</button>
+			<button type="button" class="quiet tool" onclick={onback}>Back to the review</button>
+			{#if trail.length > 0}
+				<nav class="trail" aria-label="Trail">
+					<ol class="bare">
+						{#each trail as step, at (at)}
+							{#if at === trail.length - 1}
+								<li aria-current="location">
+									{#if trail.length > 1}<span class="count muted">{trail.length} steps:</span>{/if}
+									<span class="path">{fileName(step.path)}:{step.line}</span>
+								</li>
+							{:else}
+								<li class="earlier">
+									<a
+										class="quiet path"
+										href={resolve(
+											`/diffs/[id]?${new URLSearchParams({
+												file: step.path,
+												side: step.side,
+												version: String(version),
+												line: String(step.line)
+											})}`,
+											{ id }
+										)}
+										onclick={(event) => {
+											event.preventDefault();
+											onstep(at);
+										}}
+									>
+										{fileName(step.path)}:{step.line}
+									</a>
+								</li>
+							{/if}
+						{/each}
+					</ol>
+				</nav>
+			{/if}
 			{#if file?.otherPath}
 				{@const destination = file.otherPath}
 				<button
@@ -187,7 +393,22 @@
 			{/if}
 		</div>
 	</header>
-	<div class="reader-body" bind:this={body} aria-busy={loading || colouring}>
+	<!-- The pointer over a name underlines it, and a click peeks; the keyboard has the line numbers. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+	<div
+		class="reader-body"
+		class:over-name={overName !== undefined}
+		bind:this={body}
+		aria-busy={loading || colouring}
+		onpointerdown={(event) => {
+			pressedBy = event.pointerType;
+		}}
+		onpointermove={(event) => {
+			hoverName(event);
+		}}
+		onpointerleave={leaveName}
+		onclick={clickName}
+	>
 		{#if loading}
 			<p role="status">Opening file…</p>
 		{:else if problem !== ''}
@@ -212,17 +433,43 @@
 						class:changed
 						class:target={number === target}
 						aria-current={number === target ? 'location' : undefined}
+						data-line={number}
 					>
 						{#if changed && destination !== null}
 							<button
 								type="button"
 								class="gutter"
+								data-line={number}
+								tabindex={explorable && number !== tabStop ? -1 : 0}
 								aria-label="Show change at line {number} in the diff"
 								onclick={() => {
 									onjump(destination, side, number);
 								}}
+								onkeydown={(event) => {
+									onNumberKey(event, number);
+								}}
+								onfocus={() => {
+									stop = number;
+								}}
 							>
 								{side === 'old' ? '−' : '+'}
+								{number}
+							</button>
+						{:else if explorable}
+							<button
+								type="button"
+								class="gutter names-line"
+								data-line={number}
+								tabindex={number === tabStop ? 0 : -1}
+								aria-label="Names on line {number}"
+								onclick={() => void showNames(number)}
+								onkeydown={(event) => {
+									onNumberKey(event, number);
+								}}
+								onfocus={() => {
+									stop = number;
+								}}
+							>
 								{number}
 							</button>
 						{:else}
@@ -261,6 +508,36 @@
 							></code>
 						{/if}
 					</div>
+					{#if namesOn === number}
+						<!-- Escape puts it away, and the keyboard back on the line's number, not the reader. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="reader-names"
+							role="group"
+							tabindex="-1"
+							aria-label="Names on line {number}: choose one to see where it is defined"
+							data-line-menu
+							onkeydown={(event) => {
+								if (event.key !== 'Escape') return;
+								event.preventDefault();
+								event.stopPropagation();
+								void closeNames();
+							}}
+						>
+							<span class="muted">Names on line {number}</span>
+							<NamesMenu
+								names={lineNames}
+								{side}
+								line={number}
+								onpick={(name: NameOnLine) => {
+									peek(number, name);
+								}}
+							/>
+							<button type="button" class="small quiet tool" onclick={() => void closeNames()}>
+								Cancel
+							</button>
+						</div>
+					{/if}
 				{/each}
 			{/if}
 		{/if}
@@ -433,6 +710,67 @@
 
 	footer {
 		border-top: 1px solid var(--color-border);
+	}
+
+	.trail ol {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-8);
+		margin: 0;
+	}
+
+	.trail li + li::before {
+		content: '›';
+		margin-right: var(--space-8);
+		color: var(--color-muted);
+	}
+
+	.trail .count {
+		display: none;
+	}
+
+	/* On a phone, the trail folds to its last step and a count; Back goes along it. */
+	@media (max-width: 40rem) {
+		.trail .earlier {
+			display: none;
+		}
+
+		.trail .count {
+			display: inline;
+		}
+
+		.trail li + li::before {
+			content: none;
+		}
+	}
+
+	.reader-names {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-8);
+		margin: var(--space-8) var(--space-12);
+	}
+
+	.reader-names:focus {
+		outline: none;
+	}
+
+	.over-name .reader-code {
+		cursor: pointer;
+	}
+
+	button.names-line {
+		display: block;
+		border: 0;
+		border-radius: 0;
+		background: var(--color-background);
+		color: var(--color-muted);
+	}
+
+	button.names-line:hover {
+		color: var(--color-text);
+		text-decoration: underline;
 	}
 
 	form {

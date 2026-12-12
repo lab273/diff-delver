@@ -45,6 +45,11 @@ export function withoutReader(address: Address): URLSearchParams {
 	return query;
 }
 
+/** The query of `address`, everything it says kept. */
+export function queryOf(address: Address): URLSearchParams {
+	return new URL(address.href).searchParams;
+}
+
 /** The address the window shows now. */
 export function shownAddress(): Address {
 	return new URL(window.location.href);

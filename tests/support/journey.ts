@@ -356,6 +356,12 @@ export interface Journey extends Finder {
 	 * the page asks is held.
 	 */
 	holdLooks(): Promise<{ release: () => Promise<void> }>;
+	/**
+	 * Holds the daemon's index of each tree, for going to a definition, once
+	 * `read` of its files are read, until the journey lets it go on: the page
+	 * meanwhile answers from the Delve's own files and says how far it has got.
+	 */
+	holdIndex(read: number): { release: () => void };
 	/** Opens a page of the app by its path, as a person does from a link: `/`, `/reports/1`. */
 	open(path: string): Promise<void>;
 	/** Returns to the previous entry, including an in-page history entry. */
@@ -1237,6 +1243,10 @@ export async function startJourney(
 				}
 			};
 		},
+		holdIndex(read) {
+			if (world === undefined) throw new Error('This journey has no daemon whose index to hold.');
+			return world.holdIndex(read);
+		},
 		async holdLooks() {
 			const released = Promise.withResolvers<undefined>();
 			const looks = (url: URL): boolean =>
@@ -1675,6 +1685,15 @@ export const test = base.extend<{ journey: Journey; journeyWorld: JourneyWorldOp
  */
 export function useNewerRelease(running: string, newest: string): void {
 	test.use({ journeyWorld: { release: { running, newest } } });
+}
+
+/**
+ * The journey's daemon indexes for going to a definition only a tree with at
+ * most `files` files in languages with packs, so a small repository is past
+ * the limit (J34); the daemon's own limit is far higher.
+ */
+export function useMostIndexedFiles(files: number): void {
+	test.use({ journeyWorld: { mostIndexedFiles: files } });
 }
 
 /** The narrowest phone width the layout is designed for, with a touch pointer. */

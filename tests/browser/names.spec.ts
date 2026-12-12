@@ -1,0 +1,195 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
+
+// Choosing a name in the code to see where it is defined (DESIGN 8.7), with
+// the pointer and a finger, which the journeys (J34, J35) leave to the
+// keyboard: a name is underlined only while the pointer is over it, and a
+// click peeks; Escape closes the peek with the keyboard back on the line,
+// and Back closes it too. A tap takes the nearest name, and the sheet it
+// opens lists the line's other names.
+
+const CHECKOUT = 'src/main/kotlin/shop/checkout/Checkout.kt';
+
+/** Opens the shop to explore, with every file of its trees read. */
+async function openShop(page: Page): Promise<JourneyWorld> {
+	const world = await makeJourneyWorld();
+	const shop = await world.repository('kotlin-explore');
+	await page.goto((await world.command([], shop)).address);
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	// What comes after the page, which moves its lines, has come: each file's Declarations changed.
+	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(3);
+	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+	return world;
+}
+
+/** The code of the line of the checkout that holds `text`. */
+function codeOf(page: Page, text: string): Locator {
+	return page
+		.getByRole('article', { name: CHECKOUT })
+		.getByRole('row', { name: text, exact: false })
+		.locator('td.code');
+}
+
+/** Where on the screen the character at `column` of a line's code is drawn, at its middle. */
+async function pointAt(code: Locator, column: number): Promise<{ x: number; y: number }> {
+	await code.scrollIntoViewIfNeeded();
+	return code.evaluate((cell, at) => {
+		const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+		let seen = 0;
+		for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+			const length = node.textContent?.length ?? 0;
+			if (at < seen + length) {
+				const range = document.createRange();
+				range.setStart(node, at - seen);
+				range.setEnd(node, at - seen + 1);
+				const box = range.getBoundingClientRect();
+				return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+			}
+			seen += length;
+		}
+		throw new Error(`The line has no column ${String(at)}.`);
+	}, column);
+}
+
+/** The text the pointer's underline is on, if any. */
+function underlined(page: Page): Promise<string | undefined> {
+	return page.evaluate(() => {
+		const highlight = CSS.highlights.get('code-name');
+		if (highlight === undefined) return undefined;
+		return [...highlight].map((range) => (range instanceof Range ? range.toString() : '')).join('');
+	});
+}
+
+/**
+ * Points at the character at `column` of a line's code until the name
+ * `name` is underlined there, and gives where: the page may still move as
+ * what it asks for comes, so the point is found again each time.
+ */
+async function pointOver(
+	page: Page,
+	code: Locator,
+	column: number,
+	name: string | undefined
+): Promise<{ x: number; y: number }> {
+	await expect
+		.poll(async () => {
+			const point = await pointAt(code, column);
+			await page.mouse.move(point.x, point.y);
+			return underlined(page);
+		})
+		.toBe(name);
+	return pointAt(code, column);
+}
+
+test('a name is underlined while the pointer is over it, and a click peeks at its definition', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		// `    val due = cart.total(Percent(10))`: total is at column 19.
+		const due = codeOf(page, 'val due = cart.total');
+		await pointOver(page, due, 21, 'total');
+		// Between names, nothing is.
+		await pointOver(page, due, 12, undefined);
+
+		const total = await pointOver(page, due, 21, 'total');
+		await page.mouse.click(total.x, total.y);
+		const peek = page.getByRole('dialog', { name: 'Definition of total' });
+		await expect(peek).toBeVisible();
+		await expect(peek).toContainText('fun total(discount: Discount? = null): Money');
+
+		// Escape closes it, and the keyboard is on the line it came from.
+		await page.keyboard.press('Escape');
+		await expect(peek).toBeHidden();
+		await expect(
+			page
+				.getByRole('article', { name: CHECKOUT })
+				.getByRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
+		).toBeFocused();
+
+		// The peek is a history entry: Back closes it, and the page stays as it was.
+		const again = await pointOver(page, due, 21, 'total');
+		await page.mouse.click(again.x, again.y);
+		await expect(peek).toBeVisible();
+		const before = await page.evaluate(() => window.scrollY);
+		await page.goBack();
+		await expect(peek).toBeHidden();
+		expect(await page.evaluate(() => window.scrollY)).toBe(before);
+		await expect(page.getByRole('article', { name: CHECKOUT })).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+test('in the file reader, a click on a name peeks over it, and opening it is a step of the trail', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		const total = await pointOver(page, codeOf(page, 'val due = cart.total'), 21, 'total');
+		await page.mouse.click(total.x, total.y);
+		await page
+			.getByRole('dialog', { name: 'Definition of total' })
+			.getByRole('button', { name: 'Open in file' })
+			.click();
+		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+		await expect(reader).toBeVisible();
+
+		// `        val sum = subtotal()`: subtotal is at column 18.
+		const sum = reader.locator('.reader-row', { hasText: 'val sum = subtotal()' }).locator('code');
+		const subtotal = await pointOver(page, sum, 20, 'subtotal');
+		await page.mouse.click(subtotal.x, subtotal.y);
+		const peek = page.getByRole('dialog', { name: 'Definition of subtotal' });
+		await peek.getByRole('button', { name: 'Open in file' }).click();
+		await expect(peek).toBeHidden();
+		const trail = reader.getByRole('navigation', { name: 'Trail' });
+		await expect(trail).toContainText('Cart.kt:4');
+		await expect(trail).toContainText('Cart.kt:9');
+
+		// Back goes a step back along it; Back to the review leaves the reader in one press.
+		await page.goBack();
+		await expect(trail.getByRole('link')).toHaveCount(0);
+		await reader.getByRole('button', { name: 'Back to the review' }).click();
+		await expect(reader).toBeHidden();
+	} finally {
+		await world.close();
+	}
+});
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('a tap takes the nearest name, and the sheet offers the line’s others', async ({ page }) => {
+		const world = await openShop(page);
+		try {
+			// `    return receipt(cart, max(cart.count(), 1))`: the space before receipt is column 10.
+			const line = codeOf(page, 'return receipt(cart');
+			const beside = await pointAt(line, 10);
+			await page.touchscreen.tap(beside.x, beside.y);
+			const sheet = page.getByRole('dialog', { name: 'Definition of receipt' });
+			await expect(sheet).toBeVisible();
+			await expect(sheet).toContainText('fun receipt(cart: Cart, copies: Int): String');
+			// A sheet along the foot, no taller than 60% of the window, in place of the draft review.
+			const box = await sheet.boundingBox();
+			if (box === null) throw new Error('The sheet must be drawn');
+			expect(box.y + box.height).toBeCloseTo(844, 0);
+			expect(box.height).toBeLessThanOrEqual(844 * 0.6 + 1);
+			await expect(page.getByRole('region', { name: 'Your review' })).toBeHidden();
+
+			// A near miss is put right from the line's other names, each a full-size button.
+			const others = sheet.getByRole('region', { name: 'Other names on this line' });
+			const max = others.getByRole('button', { name: 'max', exact: true });
+			expect((await max.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+			await max.tap();
+			const maxSheet = page.getByRole('dialog', { name: 'Definition of max' });
+			await expect(maxSheet).toContainText('imported from a library: kotlin.math.max');
+
+			// The back gesture closes it, and the draft review is back.
+			await page.goBack();
+			await expect(maxSheet).toBeHidden();
+			await expect(page.getByRole('region', { name: 'Your review' })).toBeVisible();
+		} finally {
+			await world.close();
+		}
+	});
+});

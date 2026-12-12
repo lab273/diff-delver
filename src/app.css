@@ -758,6 +758,11 @@ mark.match.current {
 	outline: 2px solid var(--color-match-current-border);
 }
 
+/* A name in code under the pointer, which a click peeks at the definition of (`PartLines.svelte`, `FileReader.svelte`). */
+::highlight(code-name) {
+	text-decoration-line: underline;
+}
+
 /* Text for screen readers only, such as a count's unit beside its number. */
 .visually-hidden {
 	position: absolute;

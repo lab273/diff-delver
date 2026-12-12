@@ -27,7 +27,7 @@
  * The run's folder is made by the journeys' global setup and named in
  * `JOURNEY_ROOT_VARIABLE`.
  */
-import { kotlinShop } from './kotlin-fixtures.ts';
+import { kotlinShop, kotlinToExplore, manyKotlinFiles } from './kotlin-fixtures.ts';
 import { randomUUID } from 'node:crypto';
 import { access, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -987,6 +987,10 @@ export const JOURNEY_REPOSITORIES = {
 
 	/** A Kotlin shop whose cart takes discounts, uncommitted (J33, `kotlin-fixtures.ts`). */
 	kotlin: kotlinShop,
+	/** A Kotlin shop whose checkout is new, to explore its names' definitions (J34, J35). */
+	'kotlin-explore': kotlinToExplore,
+	/** Twelve Kotlin products, one changed: more files than a journey's index takes (J34). */
+	'kotlin-many': manyKotlinFiles,
 
 	/**
 	 * A clone of acme/shop on GitHub (J11), with nothing uncommitted: its origin
@@ -1196,6 +1200,12 @@ export interface JourneyWorld {
 	 * (`useNewerRelease`), or in a test.
 	 */
 	releaseLooksAgain(): Promise<void>;
+	/**
+	 * Holds the index of each tree read for going to a definition (DESIGN
+	 * 8.7) once `read` of its files are read, until released: for the step
+	 * that shows a peek while the index is still being read.
+	 */
+	holdIndex(read: number): { release: () => void };
 	/** Stops the daemon and removes the journey's folder. */
 	close(): Promise<void>;
 }
@@ -1209,6 +1219,12 @@ export interface JourneyWorldOptions {
 	 * build is no release.
 	 */
 	readonly release?: { readonly running: string; readonly newest: string };
+	/**
+	 * The most files in languages with packs whose tree the daemon indexes
+	 * for going to a definition, lowered so a small repository is past it
+	 * (J34); by default the daemon's own.
+	 */
+	readonly mostIndexedFiles?: number;
 }
 
 export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promise<JourneyWorld> {
@@ -1256,7 +1272,16 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 	// The daemon's repeating check, run as a daemon runs it, and on demand by tailnetLooksAgain.
 	let check: (() => Promise<void>) | undefined;
 	const dataDirectory = absolutePath(join(dir, 'data'));
+	/** Where the index of each tree is held, until released (`holdIndex`). */
+	let indexHold: { readonly at: number; readonly gate: Promise<undefined> } | undefined;
 	const started = await startDaemon({
+		codeIndex: {
+			...(options.mostIndexedFiles === undefined ? {} : { mostFiles: options.mostIndexedFiles }),
+			beforeFile: (file) =>
+				indexHold !== undefined && file >= indexHold.at
+					? indexHold.gate.then(() => undefined)
+					: Promise.resolve()
+		},
 		dataDirectory,
 		clock,
 		repeat: (repeated) => {
@@ -1490,6 +1515,16 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 			return { address: state.address, through: `http://127.0.0.1:${String(serve.reachedAt)}` };
 		},
 		setTailscale: (changes) => tailscale.set(changes),
+		holdIndex(read) {
+			const gate = Promise.withResolvers<undefined>();
+			indexHold = { at: read, gate: gate.promise };
+			return {
+				release: () => {
+					indexHold = undefined;
+					gate.resolve(undefined);
+				}
+			};
+		},
 		async releaseLooksAgain() {
 			await daemon.releases.checkIfDue();
 		},

@@ -6,6 +6,7 @@
 	pictures.
 -->
 <script lang="ts">
+	import type { PeekAsk } from './peek.ts';
 	import type { GroupKeyView, PlaceView } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -69,6 +70,7 @@
 		onsource = () => {},
 		onthing = () => {},
 		onopenfile = () => {},
+		onpeek = () => {},
 		ontop = (element: HTMLElement) => {
 			element.scrollIntoView({ block: 'start' });
 		}
@@ -111,6 +113,8 @@
 		onthing?: (thing: BlockThing) => void;
 		/** Opens a file a rendered Markdown file links to, in the file reader. */
 		onopenfile?: (path: EscapedPath, side: Side, line: LineNumber | undefined) => void;
+		/** Peeks at where a name on a line is defined (DESIGN 8.7). */
+		onpeek?: (ask: PeekAsk) => void;
 		/** Brings an element of the part to the top of the screen, through the page's mover. */
 		ontop?: (element: HTMLElement) => void;
 	} = $props();
@@ -309,6 +313,7 @@
 			ongo(part.path, place.group, place.step);
 		}}
 		{marks}
+		{onpeek}
 	/>
 {/snippet}
 

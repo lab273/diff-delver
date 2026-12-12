@@ -3,6 +3,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { DaemonContext } from '#lib/server/daemon/context.ts';
 import type { KeptPress } from '#lib/ui/early-input.ts';
+import type { PeekAsk, TrailStep } from '#lib/ui/viewer/peek.ts';
 
 declare global {
 	namespace App {
@@ -14,6 +15,12 @@ declare global {
 		// interface PageData {}
 		interface PageState {
 			fileOpenedFromDelve?: boolean;
+			/** A definition peeked at over the page (`peek.ts`); Back closes it. */
+			peek?: PeekAsk;
+			/** The files and lines the reader went to from the Delve, this entry's last. */
+			trail?: readonly TrailStep[];
+			/** How many history entries the reader is from the Delve, for Back to the review. */
+			depth?: number;
 		}
 		// interface Platform {}
 	}

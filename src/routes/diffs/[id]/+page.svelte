@@ -27,6 +27,9 @@
 	import FileOpener from '#lib/ui/viewer/FileOpener.svelte';
 	import { delveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import FileReader from '#lib/ui/viewer/FileReader.svelte';
+	import PeekPanel from '#lib/ui/viewer/PeekPanel.svelte';
+	import { hasPack } from '#lib/core/code/packs.ts';
+	import { languageOf } from '#lib/core/highlight/language.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { previousRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import type { Shown } from '#lib/ui/change-checks.ts';
@@ -806,6 +809,7 @@
 			tailnet.dialogOpen ||
 			files.openerOpen ||
 			files.readerOpen ||
+			files.peeked !== undefined ||
 			switcher.open ||
 			sectionsOpen ||
 			document.querySelector('dialog[open]') !== null
@@ -852,6 +856,7 @@
 			comment: () => void commentKey('comment'),
 			flag: () => void commentKey('flag'),
 			ask: () => void commentKey('ask'),
+			names: () => void commentKey('names'),
 			'next-flag': () => void toLines.nextFlag(),
 			'next-thread': () => void toLines.nextThread(),
 			'whole-file': () => {
@@ -1079,16 +1084,20 @@
 	 * presses its button. Anywhere else, they go to the lines of the file the
 	 * person is on, at the first one on the screen, from where the arrow keys move.
 	 */
-	async function commentKey(kind: 'comment' | 'flag' | 'ask'): Promise<void> {
+	async function commentKey(kind: 'comment' | 'flag' | 'ask' | 'names'): Promise<void> {
 		const shown = viewer;
 		if (shown === undefined) return;
 		if (byFile) {
-			shown.announcement = `${kind === 'flag' ? 'Flags are raised' : kind === 'ask' ? 'Questions are asked' : 'Comments are written'} on lines. Choose By section to see them.`;
+			shown.announcement = `${kind === 'flag' ? 'Flags are raised' : kind === 'ask' ? 'Questions are asked' : kind === 'names' ? 'Names are chosen' : 'Comments are written'} on lines. Choose By section to see them.`;
 			return;
 		}
 		const on = document.activeElement;
 		if (on instanceof HTMLButtonElement && on.matches('.pick-line')) {
-			on.dispatchEvent(new CustomEvent('diffdelver:raise', { bubbles: true, detail: kind }));
+			on.dispatchEvent(
+				kind === 'names'
+					? new CustomEvent('diffdelver:names', { bubbles: true })
+					: new CustomEvent('diffdelver:raise', { bubbles: true, detail: kind })
+			);
 			return;
 		}
 		const menu = on?.closest('[data-line-menu]');
@@ -1128,7 +1137,7 @@
 		// Shown as a move of the page's, so the bar draws in when it goes down past it: the keys
 		// that put the keyboard here may have come long before the lines did.
 		focusAndShow(line);
-		shown.announcement = `On ${line.getAttribute('aria-label')?.replace('Comment on, flag or ask about ', '') ?? 'a line'} of ${name}. Press ${kind === 'flag' ? 'f again to flag it' : kind === 'ask' ? 'q again to ask the agent about it' : 'c again to comment on it'}; the arrow keys move between lines, and Shift with them takes several.`;
+		shown.announcement = `On ${line.getAttribute('aria-label')?.replace('Comment on, flag or ask about ', '') ?? 'a line'} of ${name}. Press ${kind === 'flag' ? 'f again to flag it' : kind === 'ask' ? 'q again to ask the agent about it' : kind === 'names' ? 'g again for the names on it' : 'c again to comment on it'}; the arrow keys move between lines, and Shift with them takes several.`;
 	}
 </script>
 
@@ -1425,6 +1434,28 @@
 				/>
 			{/if}
 
+			{#if prefs.settings.namesHint && pastView === null && viewer.parts.some(({ part }) => {
+					const language = languageOf(part.path);
+					return language !== undefined && hasPack(language);
+				})}
+				<p class="names-hint muted">
+					<span class="by-keys">
+						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
+					</span>
+					<span class="by-touch">Tap a name in the code to see where it is defined.</span>
+					<button
+						type="button"
+						class="small quiet"
+						onclick={() =>
+							void prefs.changeSetting(
+								{ name: 'names-hint', value: false },
+								'The hint is put away. Press ? for every shortcut.'
+							)}
+					>
+						Put away
+					</button>
+				</p>
+			{/if}
 			{#if viewer.overview !== null}
 				<section
 					class="agent-overview"
@@ -1553,6 +1584,7 @@
 											void files.openLinkedFile(path, side, line);
 										}}
 										ontop={places.scrollToTop}
+										onpeek={files.peek}
 									/>
 								{/each}
 							</section>
@@ -1574,7 +1606,7 @@
 	</div>
 	<!-- The dock's place along the foot, after the diff; on a narrow window it is moved under the bars. -->
 	<div class="dock-foot" class:unplaced={!room.placed} bind:this={room.footSlot}>
-		<div class="dock-place" bind:this={room.place}>
+		<div class="dock-place" class:under-peek={files.peeked !== undefined} bind:this={room.place}>
 			<DelveDock
 				{viewer}
 				{comments}
@@ -1634,6 +1666,28 @@
 				onclose={files.close}
 				onswitch={files.switchFile}
 				onjump={files.jumpFromFile}
+				trail={files.trail}
+				onback={() => void files.backToReview()}
+				onstep={files.backToStep}
+				onpeek={files.peek}
+			/>
+		{/key}
+	{/if}
+	{#if files.peeked !== undefined}
+		{@const ask = files.peeked}
+		{#key ask}
+			<PeekPanel
+				id={viewer.id}
+				{ask}
+				colour={prefs.settings.colours}
+				sectionOf={(path: EscapedPath) => {
+					const part = viewer.parts.find((p) => p.part.path === path);
+					return part === undefined ? undefined : viewer.groupOfPart(part.index)?.name;
+				}}
+				onclose={files.closePeek}
+				onopen={files.openDefinition}
+				onchange={files.showChange}
+				onagain={files.peekAgain}
 			/>
 		{/key}
 	{/if}
@@ -1675,6 +1729,13 @@
 	.dock-place,
 	.dock-top {
 		display: contents;
+	}
+
+	/* On a phone the peek's sheet takes the draft review's place while it is open; nothing moves. */
+	@media (max-width: 40rem) {
+		.under-peek {
+			visibility: hidden;
+		}
 	}
 
 	.content {
@@ -1754,6 +1815,29 @@
 
 	.since-problem > p {
 		margin: 0;
+	}
+
+	.names-hint {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-8);
+		max-width: var(--measure);
+		margin: 0 0 var(--space-12);
+	}
+
+	.names-hint .by-touch {
+		display: none;
+	}
+
+	@media (pointer: coarse) {
+		.names-hint .by-keys {
+			display: none;
+		}
+
+		.names-hint .by-touch {
+			display: inline;
+		}
 	}
 
 	.agent-overview {
