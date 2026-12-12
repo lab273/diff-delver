@@ -11,6 +11,7 @@
 import { cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
@@ -22,6 +23,7 @@ import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { ReportService } from '../reports/index.ts';
 import {
+	CODE_WORKER,
 	CodeReader,
 	MOST_AT_ONCE,
 	MOST_FAILED_STARTS,
@@ -247,25 +249,59 @@ describe('reading code in the code worker', () => {
 		expect(code.running).toBe(false);
 	});
 
-	it('ends a worker that takes longer than the time limit over a file, and says only that file is why', async () => {
+	it('ends a worker that takes longer than the time limit over a file, says only that file is why, and reads the rest again', async () => {
 		const said: string[] = [];
-		const code = reader({ file: standIn('silent-code-worker.ts'), timeLimitMs: 50 }, (line) =>
+		const code = reader({ file: standIn('hanging-code-worker.ts'), timeLimitMs: 100 }, (line) =>
 			said.push(line)
 		);
 		const [stuck, behind] = await Promise.all([
-			code.read(SAMPLES.get('java') ?? [], 'java'),
-			code.read(SAMPLES.get('java') ?? [], 'java')
+			code.read(linesOf('hang'), 'java'),
+			code.read(linesOf('class A {}'), 'java')
 		]);
 		expect(stuck).toEqual({
 			ok: false,
-			error: { kind: 'failed', why: 'it took longer than 0.05 seconds', tooLong: true }
+			error: { kind: 'failed', why: 'it took longer than 0.1 seconds', tooLong: true }
 		});
-		// Waiting behind it, never started on: not its own fault.
-		expect(behind).toEqual({
+		// Held up behind it, never started on: read by the next worker.
+		expect(value(behind)).toMatchObject({ hasErrors: false, wasm: 'stand-in' });
+		expect(said).toContain('The code worker took longer than 0.1 seconds over a file; ending it.');
+	});
+
+	it('says a file is why when the worker ends while it reads it, and reads the rest again', async () => {
+		const code = reader({ file: standIn('hanging-code-worker.ts') });
+		const [ending, behind] = await Promise.all([
+			code.read(linesOf('exit'), 'java'),
+			code.read(linesOf('class A {}'), 'java')
+		]);
+		expect(ending).toEqual({
 			ok: false,
-			error: { kind: 'unavailable', why: 'ended', detail: 'it took longer than 0.05 seconds' }
+			error: { kind: 'failed', why: 'the code worker ended while it read it (exit code 4)' }
 		});
-		expect(said).toContain('The code worker took longer than 0.05 seconds over a file; ending it.');
+		expect(value(behind)).toMatchObject({ hasErrors: false });
+	});
+
+	it('starts, parses and answers one file at a time, each started when the one before is answered', async () => {
+		// The real worker, sent four files before it is ready.
+		const worker = new Worker(CODE_WORKER);
+		try {
+			const heard: string[] = [];
+			const done = new Promise<void>((resolve) => {
+				worker.on('message', (message: { kind: string; id?: number }) => {
+					if (message.kind === 'ready') return;
+					heard.push(`${message.kind} ${String(message.id)}`);
+					if (heard.filter((m) => m.startsWith('parsed')).length === 4) resolve();
+				});
+			});
+			for (let id = 0; id < 4; id += 1) {
+				worker.postMessage({ id, grammar: 'kotlin', lines: [...(SAMPLES.get('kotlin') ?? [])] });
+			}
+			await done;
+			expect(heard).toEqual(
+				[0, 1, 2, 3].flatMap((id) => [`started ${String(id)}`, `parsed ${String(id)}`])
+			);
+		} finally {
+			await worker.terminate();
+		}
 	});
 
 	it('says a grammar it could not load has nothing to do with the file, and ends a worker a file went wrong in', async () => {

@@ -96,8 +96,23 @@ function errorSpans(root: Node): readonly ErrorSpan[] {
 	return spans;
 }
 
-/** The reply to a request: what its lines' tree holds, or why it could not be read. */
-async function replyTo(message: unknown): Promise<CodeReply | undefined> {
+/**
+ * Answers a request: what its lines' tree holds, or why it could not be read.
+ * Once the grammar is loaded, it says it started, parses and replies with
+ * nothing in between, so the two bracket exactly one parse.
+ */
+async function answer(message: unknown): Promise<void> {
+	const reply = await replyTo(message, (started) => {
+		port.postMessage(started);
+	});
+	if (reply !== undefined) port.postMessage(reply);
+}
+
+/** The reply to a request, saying with `start` when it starts parsing. */
+async function replyTo(
+	message: unknown,
+	start: (started: CodeReply) => void
+): Promise<CodeReply | undefined> {
 	const request = CodeRequestSchema.safeParse(message);
 	if (!request.success) {
 		// Never thrown, which would end the worker and every file it has.
@@ -123,7 +138,7 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 	}
 	const { parser, query, wasm } = reading;
 	// Timed from now, not from when it was sent.
-	port.postMessage({ kind: 'started', id } satisfies CodeReply);
+	start({ kind: 'started', id });
 	try {
 		const source = lines.join('\n');
 		const tree = parser.parse(source);
@@ -153,15 +168,15 @@ async function replyTo(message: unknown): Promise<CodeReply | undefined> {
 	}
 }
 
+/** The requests, answered one at a time, in the order they came. */
+let answering: Promise<void> = Promise.resolve();
+
 port.on('message', (message: unknown) => {
-	replyTo(message).then(
-		(reply) => {
-			if (reply !== undefined) port.postMessage(reply);
-		},
-		(error: unknown) => {
+	answering = answering
+		.then(() => answer(message))
+		.catch((error: unknown) => {
 			say(`it could not answer: ${String(error)}`);
-		}
-	);
+		});
 });
 
 // Loaded at once: the worker is started only when a file is about to be read.

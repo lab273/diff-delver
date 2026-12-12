@@ -11,10 +11,13 @@
  * here in order, at most `MOST_WAITING` of them, and one more is refused at
  * once. Should the worker end, as it would if it ran out of memory, or still
  * have a file `CODE_TIME_LIMIT_MS` after it said it started on it, when it is
- * ended and that file is answered as too long, the other files it had are
- * answered as unavailable, never left waiting, and a new worker is started
- * for those still waiting and for the next. A file that went wrong while it
- * was parsed ends the worker too, since what went wrong may have damaged it. A worker that
+ * ended and that file is answered as too long. A file the worker had started
+ * on when it ended otherwise is answered as failed, since it may be why; the
+ * other files it had, held up behind it, are given to the next worker, once,
+ * and answered as unavailable if they are held up again, never left waiting.
+ * A new worker is started for them and for the next. A file that went wrong
+ * while it was parsed ends the worker too, since what went wrong may have
+ * damaged it. A worker that
  * ends before it says it is ready, as from an incomplete install, or is still
  * not ready `CODE_START_LIMIT_MS` after it was started, when it is ended, has
  * failed to start; after `MOST_FAILED_STARTS` such starts in a row it is not
@@ -91,6 +94,8 @@ type Answer = (result: Result<CodeRead, CodeFailure>) => void;
 interface Job {
 	readonly request: CodeRequest;
 	readonly answer: Answer;
+	/** Whether it was given back to wait for another worker once already. */
+	givenBack?: true;
 }
 
 /**
@@ -267,7 +272,23 @@ export class CodeReader {
 		this.#worker = undefined;
 		clearTimeout(this.#startTimer);
 		this.#ready = false;
-		this.#answerWorking({ kind: 'unavailable', why: 'ended', detail: why });
+		const had = [...this.#working.values()];
+		this.#working.clear();
+		const back: Job[] = [];
+		for (const { job, timer, started } of had) {
+			clearTimeout(timer);
+			if (started) {
+				// It ended while it read this file: the file may be why, so it is the file's failure.
+				job.answer(err({ kind: 'failed', why: `the code worker ended while it read it (${why})` }));
+			} else if (wasReady && job.givenBack !== true) {
+				// Not started on, held up behind another: the next worker reads it, once.
+				job.givenBack = true;
+				back.push(job);
+			} else {
+				job.answer(err({ kind: 'unavailable', why: 'ended', detail: why }));
+			}
+		}
+		this.#waiting.unshift(...back);
 		if (wasReady) {
 			this.#failedStarts = 0;
 		} else {
