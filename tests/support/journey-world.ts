@@ -985,6 +985,27 @@ export const JOURNEY_REPOSITORIES = {
 	/** A README changed, uncommitted, with pictures from the repository and the web (J32). */
 	readme: defineFixture('readme', buildReadme),
 
+	/**
+	 * A TypeScript till indented with tabs, uncommitted: a method of a class
+	 * whose header runs over several lines takes one more parameter (J34).
+	 */
+	till: defineFixture('till', async (repo) => {
+		const till = (parameters: readonly string[]): string =>
+			lines(
+				'export class Till {',
+				'\t/** Adds up what the till rang up. */',
+				'\tasync total(',
+				...parameters.map((parameter) => `\t\t${parameter},`),
+				'\t): Promise<number> {',
+				'\t\treturn items.reduce((sum, item) => sum + item, 0);',
+				'\t}',
+				'}'
+			);
+		await repo.write('src/till.ts', till(['items: readonly number[]']));
+		await repo.commit('A till');
+		await repo.write('src/till.ts', till(['items: readonly number[]', 'code?: string']));
+	}),
+
 	/** A Kotlin shop whose cart takes discounts, uncommitted (J33, `kotlin-fixtures.ts`). */
 	kotlin: kotlinShop,
 	/** A Kotlin shop whose checkout is new, to explore its names' definitions (J34, J35). */

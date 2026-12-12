@@ -20,6 +20,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Node, Query, QueryMatch } from 'web-tree-sitter';
+import { lineLeadOf } from '#lib/core/code/line-lead.tiny.ts';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import type { ImportFound, Pack } from './packs/packs.ts';
 import type { DefinitionMessage, TagsMessage } from './code-messages.ts';
@@ -184,14 +185,16 @@ function placeAt(index: number, starts: readonly number[]): { line: number; colu
 
 /**
  * A definition's text up to its body, with its comments taken out and its
- * ends trimmed, and where each of its lines starts in the file.
+ * ends trimmed, where each of its lines starts in the file, and what its
+ * first line has before it there, as white space: its tabs and spaces, and a
+ * space for any other character.
  */
 function headerOf(
 	found: Found,
 	source: string,
 	pack: Pack,
 	starts: readonly number[]
-): { text: string; at: { line: number; column: number }[] } {
+): { text: string; at: { line: number; column: number }[]; lead: string } {
 	const stop = found.body === undefined ? found.end.endIndex : found.body.startIndex;
 	const spans: Span[] = spansOf(found).flatMap(([from, to]): Span[] =>
 		from < stop ? [[from, Math.min(to, stop)]] : []
@@ -234,9 +237,13 @@ function headerOf(
 			kept.push({ text: text.slice(lead), start: each.start + lead });
 		} else kept.push({ text, start: each.start });
 	}
+	const at = kept.map((each) => placeAt(each.start, starts));
+	const first = kept[0];
+	const lineStart = starts[(at[0]?.line ?? 1) - 1] ?? 0;
 	return {
 		text: kept.map((each) => each.text).join('\n'),
-		at: kept.map((each) => placeAt(each.start, starts))
+		at,
+		lead: first === undefined ? '' : lineLeadOf(source.slice(lineStart, first.start))
 	};
 }
 
@@ -390,7 +397,11 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		[];
 	const starts = lineStartsOf(source);
 	for (const definition of found) {
-		const { text: header, at: headerAt } = headerOf(definition, source, pack, starts);
+		const {
+			text: header,
+			at: headerAt,
+			lead: headerLead
+		} = headerOf(definition, source, pack, starts);
 		if (header === '') continue;
 		const place = placeOf(definition.placed ?? definition.node, byNode, kinds, locals, pack);
 		const { parent, scope } = place;
@@ -416,6 +427,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 				...valued,
 				header,
 				headerAt,
+				headerLead,
 				shape: hashOf(
 					tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text))
 				)

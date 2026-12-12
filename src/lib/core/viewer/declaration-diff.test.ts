@@ -32,6 +32,7 @@ function row(more: Partial<DrawnRow<string>> & Pick<DrawnRow<string>, 'state'>):
 		name: 'total',
 		header,
 		headerAt: at(header, 4, 4),
+		headerLead: '    ',
 		side: 'new',
 		before: null,
 		...more
@@ -76,7 +77,12 @@ describe('Declarations changed drawn as a diff', () => {
 				header,
 				headerAt: at(header, 5, 4),
 				state: { kind: 'signature changed', old: 'fun total(): Money' },
-				before: { path: 'Cart.kt', header: 'fun total(): Money', headerAt: at('', 4, 4) }
+				before: {
+					path: 'Cart.kt',
+					header: 'fun total(): Money',
+					headerAt: at('', 4, 4),
+					headerLead: '    '
+				}
 			}),
 			'Cart.kt',
 			false
@@ -98,7 +104,12 @@ describe('Declarations changed drawn as a diff', () => {
 				header: 'fun emptied(): Cart',
 				headerAt: at('', 12, 4),
 				state: { kind: 'renamed', from: 'clear' },
-				before: { path: 'Cart.kt', header: 'fun clear(): Cart', headerAt: at('', 11, 4) }
+				before: {
+					path: 'Cart.kt',
+					header: 'fun clear(): Cart',
+					headerAt: at('', 11, 4),
+					headerLead: '    '
+				}
 			}),
 			'Cart.kt',
 			false
@@ -113,7 +124,12 @@ describe('Declarations changed drawn as a diff', () => {
 		const drawn = drawRow(
 			row({
 				state: { kind: 'changed' },
-				before: { path: 'Cart.kt', header: 'fun total(): Money', headerAt: at('', 3, 4) }
+				before: {
+					path: 'Cart.kt',
+					header: 'fun total(): Money',
+					headerAt: at('', 3, 4),
+					headerLead: '    '
+				}
 			}),
 			'Cart.kt',
 			false
@@ -126,7 +142,7 @@ describe('Declarations changed drawn as a diff', () => {
 		const header = 'fun total(\n    a: Int,\n    b: Int,\n): Money';
 		expect(
 			drawRow(
-				row({ header, headerAt: at(header, 4), state: { kind: 'added' } }),
+				row({ header, headerAt: at(header, 4), headerLead: '', state: { kind: 'added' } }),
 				'C.kt',
 				false
 			).lines.map(said)
@@ -137,7 +153,7 @@ describe('Declarations changed drawn as a diff', () => {
 			')'
 		].join('\n');
 		const lines = drawRow(
-			row({ header: long, headerAt: at(long, 1), state: { kind: 'added' } }),
+			row({ header: long, headerAt: at(long, 1), headerLead: '', state: { kind: 'added' } }),
 			'C.kt',
 			false
 		).lines;
@@ -157,7 +173,12 @@ describe('Declarations changed drawn as a diff', () => {
 				header: multi,
 				headerAt: at(multi, 5, 4),
 				state: { kind: 'signature changed', old: 'fun total(): Money' },
-				before: { path: 'Cart.kt', header: 'fun total(): Money', headerAt: at('', 4, 4) }
+				before: {
+					path: 'Cart.kt',
+					header: 'fun total(): Money',
+					headerAt: at('', 4, 4),
+					headerLead: '    '
+				}
 			}),
 			'Cart.kt',
 			true
@@ -176,14 +197,39 @@ describe('Declarations changed drawn as a diff', () => {
 			header: 'class Cart(\n    val items: List<Item>,\n)',
 			old: 3,
 			new: 3,
-			column: 0
+			column: 0,
+			lead: ''
 		};
 		expect(said(drawContainer<string>(container, false))).toBe(
 			'3|3|.class Cart( val items: List<Item>, )'
 		);
-		expect(said(drawContainer<string>({ ...container, column: 4 }, true))).toBe(
+		expect(said(drawContainer<string>({ ...container, column: 4, lead: '    ' }, true))).toBe(
 			'3|3|.    class Cart(…)'
 		);
+		// Indented with a tab in its file, it is indented with the tab.
+		expect(said(drawContainer<string>({ ...container, column: 1, lead: '\t' }, true))).toBe(
+			'3|3|.\tclass Cart(…)'
+		);
+	});
+
+	it('indents a header’s first line with the tabs its file has there, so it lines up with the lines after it', () => {
+		const header = 'async of(\n\t\tside: Side,\n\t): Promise<X>';
+		const drawn = drawRow(
+			row({
+				name: 'of',
+				header,
+				headerAt: at(header, 10, 1),
+				headerLead: '\t',
+				state: { kind: 'added' }
+			}),
+			'names.ts',
+			false
+		);
+		expect(drawn.lines.map(said)).toEqual([
+			'|10|+\tasync {of}(',
+			'|11|+\t\tside: Side,',
+			'|12|+\t): Promise<X>'
+		]);
 	});
 
 	it('finds a name as a word of its own', () => {

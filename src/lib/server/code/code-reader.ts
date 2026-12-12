@@ -34,6 +34,7 @@ import { err, ok, type Result } from '#lib/core/result.ts';
 import { CodeReplySchema, type CodeRequest, type TagsMessage } from './code-messages.ts';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
+import { parseLineLead } from '#lib/core/code/line-lead.tiny.ts';
 import type { CodeDefinition, CodeImport, CodeReference, CodeTags } from '#lib/core/code/tags.ts';
 import { parseTextHash } from '#lib/core/code/text-hash.tiny.ts';
 
@@ -378,12 +379,14 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 	for (const each of message.definitions) {
 		const name = parseCodeName(each.name);
 		const header = parseCodeHeader(each.header);
+		const lead = parseLineLead(each.headerLead);
 		const text = parseTextHash(each.text);
 		const shape = parseTextHash(each.shape);
 		const { scope, value } = each;
 		if (
 			!name.ok ||
 			!header.ok ||
+			!lead.ok ||
 			!text.ok ||
 			!shape.ok ||
 			each.last < each.first ||
@@ -422,6 +425,7 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 				line: lineNumberOf(at.line),
 				column: textColumnOf(at.column)
 			})),
+			headerLead: lead.value,
 			text: text.value,
 			shape: shape.value
 		});

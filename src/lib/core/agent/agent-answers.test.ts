@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { textColumnOf } from '../code/text-column.tiny.ts';
+import { NO_LEAD } from '../code/line-lead.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
 import { assign } from '../diff/assign.ts';
@@ -330,6 +331,7 @@ describe('answers for an agent', () => {
 			},
 			containers: [],
 			headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+			headerLead: NO_LEAD,
 			before: undefined,
 			side: 'new',
 			first: lineNumberOf(i + 1),

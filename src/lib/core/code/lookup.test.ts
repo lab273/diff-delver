@@ -7,6 +7,7 @@
  * be told of a name with no definition.
  */
 import { textColumnOf } from './text-column.tiny.ts';
+import { NO_LEAD } from './line-lead.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf } from '../line-number.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -83,6 +84,7 @@ function definition(
 				}),
 		header: header.value,
 		headerAt: [{ line: lineNumberOf(first), column: textColumnOf(0) }],
+		headerLead: NO_LEAD,
 		text: HASH,
 		shape: HASH
 	};

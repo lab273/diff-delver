@@ -4,7 +4,8 @@ import { test } from '../support/journey.ts';
 // file of the shop changes, folded above the file, whose lines say the same,
 // until the reader opens it: a signature change as its old header over its new. `g` on a
 // line peeks at the definition of a name it uses, in another file of the
-// Delve. Escape puts the peek away, back on the line.
+// Delve. Escape puts the peek away, back on the line. A method indented with
+// tabs, in a class, has its header indented as its lines are below it.
 
 test('J34 Exploring the code in TypeScript: declarations changed, and a peek at a definition', async ({
 	journey
@@ -54,4 +55,19 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.press('Escape');
 	await journey.expectHidden(peek);
 	await journey.expectFocused(line);
+
+	// A till's method, indented with tabs, takes one more parameter.
+	const till = await journey.repository('till');
+	await journey.open((await journey.command([], till)).address);
+	const tillBlock = journey.within(
+		journey.byRole('region', { name: 'Declarations changed in src/till.ts', exact: true })
+	);
+	await journey.activate(tillBlock.byRole('button', { name: /^Declarations changed/ }));
+	await journey.expectVisible(
+		tillBlock.byRole('button', {
+			name: 'Signature changed: async total( items: readonly number[], code?: string, ): Promise<number>, line 3 after',
+			exact: false
+		})
+	);
+	await journey.step('A method indented with tabs, lined up with its lines');
 });

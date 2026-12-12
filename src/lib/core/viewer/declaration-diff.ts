@@ -45,6 +45,8 @@ export interface DrawnRow<P> {
 	readonly name: string;
 	readonly header: string;
 	readonly headerAt: readonly WrittenAt[];
+	/** What its header's first line has before it in its file, as white space. */
+	readonly headerLead: string;
 	readonly side: Side;
 	readonly state:
 		| { readonly kind: 'added' | 'removed' | 'changed' | 'moved' }
@@ -54,6 +56,7 @@ export interface DrawnRow<P> {
 		readonly path: P;
 		readonly header: string;
 		readonly headerAt: readonly WrittenAt[];
+		readonly headerLead: string;
 	} | null;
 }
 
@@ -64,6 +67,7 @@ export interface DrawnContainer {
 	readonly old: number | null;
 	readonly new: number | null;
 	readonly column: number;
+	readonly lead: string;
 }
 
 /** A header a line is drawn from: its side, its file and where each of its lines is written. */
@@ -72,6 +76,7 @@ export interface HeaderSource<P> {
 	readonly path: P;
 	readonly header: string;
 	readonly headerAt: readonly WrittenAt[];
+	readonly headerLead: string;
 }
 
 /** How a line is drawn: as a diff draws an added, a removed or an unchanged line, or muted. */
@@ -107,9 +112,12 @@ export interface RowDrawing<P> {
 	readonly pairs: readonly DrawnPair<P>[];
 }
 
-/** Text put in front of a line: `count` spaces, from nowhere in the header. */
-function indented(shown: ShownHeader, count: number): ShownHeader {
-	const lead = ' '.repeat(Math.max(0, count));
+/**
+ * Text put in front of a line, from nowhere in the header: the white space
+ * its file has there, tabs and all, so it lines up with the lines after it,
+ * which keep their own.
+ */
+function indented(shown: ShownHeader, lead: string): ShownHeader {
 	return { text: lead + shown.text, from: [...Array.from(lead, () => -1), ...shown.from] };
 }
 
@@ -195,7 +203,7 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 			const other = drawing.others[i]?.line;
 			const shown = indented(
 				{ text: line.text, from: Array.from(line.text, (_, at) => line.start + at) },
-				i === 0 ? (written?.column ?? 0) : 0
+				i === 0 ? source.headerLead : ''
 			);
 			return {
 				kind,
@@ -214,7 +222,7 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 			kind,
 			old: undefined,
 			new: undefined,
-			shown: indented({ text: '…', from: [-1] }, last === undefined ? 0 : leadOf(last.shown.text)),
+			shown: indented({ text: '…', from: [-1] }, last === undefined ? '' : leadOf(last.shown.text)),
 			header: drawing.header,
 			changed: [],
 			own: undefined,
@@ -224,9 +232,9 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 	return drawn;
 }
 
-/** How many spaces a line starts with. */
-function leadOf(text: string): number {
-	return text.length - text.trimStart().length;
+/** The white space a line starts with. */
+function leadOf(text: string): string {
+	return text.slice(0, text.length - text.trimStart().length);
 }
 
 /** A line's numbers: its own side's, and, on a plain line, the other side's. */
@@ -250,10 +258,7 @@ function numbers(
 /** A header on one line, its parameters shortened to `(…)`. */
 function oneLine<P>(drawing: HeaderDrawing<P>): DrawnLine<P> {
 	const { source, kind } = drawing;
-	const shown = indented(
-		shortParametersFrom(source.header, drawing.name),
-		source.headerAt[0]?.column ?? 0
-	);
+	const shown = indented(shortParametersFrom(source.header, drawing.name), source.headerLead);
 	const own = nameIn(source.header, drawing.name);
 	return {
 		kind,
@@ -303,7 +308,8 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 		side: row.side,
 		path,
 		header: row.header,
-		headerAt: row.headerAt
+		headerAt: row.headerAt,
+		headerLead: row.headerLead
 	};
 	const lines = ((): readonly DrawnLine<P>[] => {
 		const { state, before } = row;
@@ -355,7 +361,8 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 							side: 'old',
 							path: before.path,
 							header: oldHeader,
-							headerAt: before.headerAt
+							headerAt: before.headerAt,
+							headerLead: before.headerLead
 						},
 						others: [],
 						changed: words.removed,
@@ -385,7 +392,7 @@ export function drawContainer<P>(container: DrawnContainer, compact: boolean): D
 		kind: 'context',
 		old: container.old ?? undefined,
 		new: container.new ?? undefined,
-		shown: indented(one, container.column),
+		shown: indented(one, container.lead),
 		header: 'own',
 		changed: [],
 		own: undefined,

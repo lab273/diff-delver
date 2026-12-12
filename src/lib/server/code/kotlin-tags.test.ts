@@ -146,6 +146,7 @@ describe("Kotlin's tag query", () => {
 			'6:0',
 			'7:0'
 		]);
+		expect(f?.headerLead).toBe('    ');
 	});
 
 	it('takes parameters for locals, and a class’s val and var parameters for its properties', async () => {

@@ -34,6 +34,7 @@ import type { RepoPath } from '../repo-path.tiny.ts';
 import type { Side } from '../side.tiny.ts';
 import type { CodeHeader } from './code-header.tiny.ts';
 import type { CodeName } from './code-name.tiny.ts';
+import { NO_LEAD, type LineLead } from './line-lead.tiny.ts';
 import { textColumnOf, type TextColumn } from './text-column.tiny.ts';
 import type { CodeDefinition, CodeTags, DefinitionKind, TextPlace } from './tags.ts';
 
@@ -54,7 +55,7 @@ export type DeclarationState<P = RepoPath> =
 /**
  * A definition that holds a row's, for context: its kind, name and header,
  * the first line of its header on each side it is on, and the column that
- * line starts at on the row's side.
+ * line starts at on the row's side, with what is before it there.
  */
 export interface DeclarationContainer {
 	readonly kind: DefinitionKind;
@@ -62,6 +63,7 @@ export interface DeclarationContainer {
 	readonly header: CodeHeader;
 	readonly lines: { readonly old: LineNumber | undefined; readonly new: LineNumber | undefined };
 	readonly column: TextColumn;
+	readonly lead: LineLead;
 }
 
 /**
@@ -73,6 +75,7 @@ export interface DeclarationBefore {
 	readonly path: RepoPath;
 	readonly header: CodeHeader;
 	readonly headerAt: readonly TextPlace[];
+	readonly headerLead: LineLead;
 }
 
 /** One declaration the diff changes. */
@@ -83,6 +86,8 @@ export interface DeclarationRow {
 	readonly header: CodeHeader;
 	/** Where each line of its header is written, on its side. */
 	readonly headerAt: readonly TextPlace[];
+	/** What its header's first line has before it, as white space. */
+	readonly headerLead: LineLead;
 	readonly state: DeclarationState;
 	/** Where it was in the base, unless it was added or removed. */
 	readonly before: DeclarationBefore | undefined;
@@ -118,7 +123,7 @@ interface Entry {
 	readonly index: number;
 	readonly key: string;
 	/** What holds it, outermost first: each one's kind, name and header, and its index. */
-	readonly containers: readonly (Omit<DeclarationContainer, 'lines' | 'column'> & {
+	readonly containers: readonly (Omit<DeclarationContainer, 'lines' | 'column' | 'lead'> & {
 		readonly at: number;
 	})[];
 	/** The lines of the definitions it holds directly, locals aside. */
@@ -259,7 +264,7 @@ const NO_PARTNERS: Partners = { old: new Map(), new: new Map() };
 /** Where a definition of one side was or is in the base. */
 function beforeOf(file: FileTags, entry: Entry): DeclarationBefore {
 	const d = entry.definition;
-	return { path: file.path, header: d.header, headerAt: d.headerAt };
+	return { path: file.path, header: d.header, headerAt: d.headerAt, headerLead: d.headerLead };
 }
 
 function rowOf(
@@ -274,13 +279,15 @@ function rowOf(
 	const d = entry.definition;
 	const definitions = file[side]?.definitions ?? [];
 	const containers = entry.containers.map(({ at, ...holder }): DeclarationContainer => {
-		const written = definitions[at]?.headerAt[0];
+		const holding = definitions[at];
+		const written = holding?.headerAt[0];
 		const here = written?.line;
 		const there = partners[side].get(at)?.definition.headerAt[0]?.line;
 		return {
 			...holder,
 			lines: side === 'new' ? { old: there, new: here } : { old: here, new: there },
-			column: written?.column ?? textColumnOf(0)
+			column: written?.column ?? textColumnOf(0),
+			lead: holding?.headerLead ?? NO_LEAD
 		};
 	});
 	return {
@@ -288,6 +295,7 @@ function rowOf(
 		name: d.name,
 		header: d.header,
 		headerAt: d.headerAt,
+		headerLead: d.headerLead,
 		state,
 		before,
 		containers,

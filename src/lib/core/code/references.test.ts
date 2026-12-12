@@ -7,6 +7,7 @@
  * cut at the limit; and what the list says.
  */
 import { textColumnOf } from './text-column.tiny.ts';
+import { NO_LEAD } from './line-lead.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -63,6 +64,7 @@ function definition(
 			: { scope: { first: lineNumberOf(more.scope[0]), last: lineNumberOf(more.scope[1]) } }),
 		header: header.value,
 		headerAt: [{ line: lineNumberOf(first), column: textColumnOf(0) }],
+		headerLead: NO_LEAD,
 		text: HASH,
 		shape: HASH
 	};

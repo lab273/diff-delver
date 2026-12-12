@@ -517,6 +517,19 @@ describe("TypeScript's pack", () => {
 		expect(found.get('Till.opened')).toBe('readonly opened: number');
 	});
 
+	it('gives what a header’s first line has before it as white space, tabs kept and other text as spaces', async () => {
+		const tags = await tagsOf(
+			'class Names {\n\tasync of(\n\t\tside: Side,\n\t): Promise<X> {}\n}\nconst x = 1; function f(): void {}',
+			'typescript'
+		);
+		const of = tags.definitions.find((d) => d.name === 'of');
+		expect(of?.header).toBe('async of(\n\t\tside: Side,\n\t): Promise<X>');
+		expect(of?.headerLead).toBe('\t');
+		expect(of?.headerAt.map((place) => place.column)).toEqual([1, 0, 0]);
+		expect(tags.definitions.find((d) => d.name === 'Names')?.headerLead).toBe('');
+		expect(tags.definitions.find((d) => d.name === 'f')?.headerLead).toBe(' '.repeat(13));
+	});
+
 	it('lists the names a file uses, types, calls and keys alike', async () => {
 		const tags = await fixture('checkout.ts.txt', 'typescript');
 		expect(namesOn(tags, 5)).toEqual(['T', 'Item', 'Base', 'Priced']);

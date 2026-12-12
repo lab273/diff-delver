@@ -10,6 +10,7 @@
 import type { LineNumber } from '../line-number.tiny.ts';
 import type { CodeHeader } from './code-header.tiny.ts';
 import type { CodeName } from './code-name.tiny.ts';
+import type { LineLead } from './line-lead.tiny.ts';
 import type { TextColumn } from './text-column.tiny.ts';
 import type { TextHash } from './text-hash.tiny.ts';
 
@@ -100,6 +101,11 @@ export interface CodeDefinition {
 	 * found in the header where it is written.
 	 */
 	readonly headerAt: readonly TextPlace[];
+	/**
+	 * What its header's first line has before it on its line, as white space,
+	 * so it can be drawn indented as in its file, tabs and all.
+	 */
+	readonly headerLead: LineLead;
 	/**
 	 * A hash of its own text, with comments and white space taken out, and
 	 * the definitions it holds that are not local: a class whose member alone

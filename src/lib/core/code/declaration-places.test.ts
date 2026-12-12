@@ -4,6 +4,7 @@
  * first one there, with the other groups named; never in Ignored.
  */
 import { textColumnOf } from './text-column.tiny.ts';
+import { NO_LEAD } from './line-lead.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
 import { assign, type AssignRequest } from '../diff/assign.ts';
@@ -43,6 +44,7 @@ function row(name: string, touched: { old?: RangeSet; new?: RangeSet }): Declara
 		state: { kind: 'changed' },
 		containers: [],
 		headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+		headerLead: NO_LEAD,
 		before: undefined,
 		side: 'new',
 		first: lineNumberOf(1),

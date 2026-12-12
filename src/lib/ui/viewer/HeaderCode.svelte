@@ -3,8 +3,9 @@
 	the colour the same code has in its file, or plain, with the words a change
 	changed marked over the colours, added or removed, as on a changed line
 	(`header-colours.ts`). Its pieces are the same text however they are
-	coloured, so colour arriving moves nothing. A run of it, the declaration's
-	own name in Declarations changed, may be a link of its own.
+	coloured, so colour arriving moves nothing. A tab is marked as the diff
+	marks one, so the two line up and look alike. A run of it, the
+	declaration's own name in Declarations changed, may be a link of its own.
 -->
 <script lang="ts">
 	import { piecesAround, type HeaderPiece } from '#lib/core/code/header-colours.ts';
@@ -33,24 +34,30 @@
 		class?: string;
 	} = $props();
 
+	const TAB = '\t';
+
 	const cut = $derived(
 		link === undefined ? undefined : piecesAround(pieces, link.start, link.start + link.length)
 	);
 </script>
 
+{#snippet text(value: string)}{#each value.split(TAB) as part, t (t)}{#if t > 0}<span class="tab">
+				{TAB}
+			</span>{/if}{part}{/each}{/snippet}
+
 {#snippet run(
 	list: readonly HeaderPiece[]
 )}{#each list as piece, j (j)}{#if piece.changed && marks === 'added'}<ins class="changed-word">
 				<span class={piece.kind === undefined ? undefined : `code-${piece.kind}`}>
-					{piece.text}
+					{@render text(piece.text)}
 				</span>
 			</ins>{:else if piece.changed}<del class="changed-word">
 				<span class={piece.kind === undefined ? undefined : `code-${piece.kind}`}>
-					{piece.text}
+					{@render text(piece.text)}
 				</span>
 			</del>{:else if piece.kind !== undefined}<span class="code-{piece.kind}">
-				{piece.text}
-			</span>{:else}{piece.text}{/if}{/each}{/snippet}
+				{@render text(piece.text)}
+			</span>{:else}{@render text(piece.text)}{/if}{/each}{/snippet}
 
 <code class="header-code {className}">
 	{#if cut === undefined || link === undefined}{@render run(pieces)}{:else}{@render run(

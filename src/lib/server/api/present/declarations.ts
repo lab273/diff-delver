@@ -56,6 +56,7 @@ export function declarationsView(
 				name: row.name,
 				header: row.header,
 				headerAt: row.headerAt.map(placeView),
+				headerLead: row.headerLead,
 				state: stateView(row.state),
 				before:
 					row.before === undefined
@@ -63,7 +64,8 @@ export function declarationsView(
 						: {
 								path: escapedRepoPath(row.before.path),
 								header: row.before.header,
-								headerAt: row.before.headerAt.map(placeView)
+								headerAt: row.before.headerAt.map(placeView),
+								headerLead: row.before.headerLead
 							},
 				containers: row.containers.map((c) => ({
 					kind: c.kind,
@@ -71,7 +73,8 @@ export function declarationsView(
 					header: c.header,
 					old: c.lines.old ?? null,
 					new: c.lines.new ?? null,
-					column: c.column
+					column: c.column,
+					lead: c.lead
 				})),
 				side: row.side,
 				first: row.first,

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
+import { parseLineLead } from '#lib/core/code/line-lead.tiny.ts';
 import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseTextColumn } from '#lib/core/code/text-column.tiny.ts';
@@ -29,6 +30,8 @@ const kind = z.enum(DEFINITION_KINDS);
 const headerAt = z
 	.array(z.object({ line: lineNumber, column: parsed(z.number(), parseTextColumn) }))
 	.min(1);
+/** What a header's first line has before it on its line, as white space. */
+const lead = parsed(z.string(), parseLineLead);
 
 const StateSchema = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('added') }),
@@ -54,12 +57,15 @@ export const DeclarationRowSchema = z.object({
 	name: codeName,
 	header: codeHeader,
 	headerAt,
+	headerLead: lead,
 	state: StateSchema,
 	/**
 	 * Where it was in the base, unless it was added or removed: the file it
 	 * was in, by its path in the diff, and its header there.
 	 */
-	before: z.object({ path: escapedPath, header: codeHeader, headerAt }).nullable(),
+	before: z
+		.object({ path: escapedPath, header: codeHeader, headerAt, headerLead: lead })
+		.nullable(),
 	/** What holds it, outermost first, for context, with its header's first line on each side. */
 	containers: z.array(
 		z.object({
@@ -69,7 +75,9 @@ export const DeclarationRowSchema = z.object({
 			old: lineNumber.nullable(),
 			new: lineNumber.nullable(),
 			/** The column its header starts at, on the row's side. */
-			column: parsed(z.number(), parseTextColumn)
+			column: parsed(z.number(), parseTextColumn),
+			/** What its header's first line has before it there, as white space. */
+			lead
 		})
 	),
 	/** Its side and whole lines. */

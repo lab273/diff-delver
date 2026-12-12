@@ -46,6 +46,7 @@ export const DefinitionMessageSchema = z.object({
 	value: z.object({ from: place, to: place }).optional(),
 	header: z.string().min(1),
 	headerAt: z.array(place).min(1),
+	headerLead: z.string().regex(/^[ \t]*$/u),
 	text: z.string().regex(/^[0-9a-f]{32}$/),
 	shape: z.string().regex(/^[0-9a-f]{32}$/)
 });

@@ -5,6 +5,7 @@
  * coloured again when next asked for. The colourer is a stand-in passed in.
  */
 import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
+import { NO_LEAD } from '#lib/core/code/line-lead.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -24,6 +25,7 @@ const row: DeclarationRow = {
 	state: { kind: 'changed' },
 	containers: [],
 	headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+	headerLead: NO_LEAD,
 	before: undefined,
 	side: 'new',
 	first: lineNumberOf(1),
@@ -79,7 +81,8 @@ describe('the colours of Declarations changed', () => {
 			headerAt: [
 				{ line: lineNumberOf(7), column: textColumnOf(4) },
 				{ line: lineNumberOf(8), column: textColumnOf(0) }
-			]
+			],
+			headerLead: NO_LEAD
 		});
 		const renamed: DeclarationRow = {
 			...row,
