@@ -39,8 +39,10 @@
 		readOnly?: boolean;
 		ontick: (file: FileView, reviewed: boolean) => Promise<void>;
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
-		/** Goes to the lines of a row of Declarations changed. */
-		/** Goes to the lines of a row of Declarations changed, or of what holds it, then does there what `c`, `f` or `q` does on a line. */
+		/**
+		 * Goes to the lines of a row of Declarations changed, or of what holds
+		 * it, then does there what `c`, `f` or `q` does on a line.
+		 */
 		ondeclaration: (
 			path: EscapedPath,
 			at: { readonly side: Side; readonly line: LineNumber },
