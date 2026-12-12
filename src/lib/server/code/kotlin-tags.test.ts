@@ -54,30 +54,46 @@ describe("Kotlin's tag query", () => {
 		const tags = await tagsOf(text);
 		expect(described(tags)).toEqual([
 			'class Line 8-27',
+			'property Line.item 9',
+			'property Line.count 9',
 			'property Line.price 10',
 			'function Line.compareTo 12',
+			'parameter Line.compareTo.other 12 local',
 			'function Line.next 15-19',
+			'parameter Line.next.by 15 local',
 			'property Line.next.more 16 local',
 			'function Line.next.times 17 local',
+			'parameter Line.next.times.n 17 local',
 			'object Line.Companion 21-24',
 			'property Line.Companion.MOST 22',
 			'function Line.Companion.of 23',
+			'parameter Line.Companion.of.item 23 local',
 			'constructor Line.constructor 26',
+			'parameter Line.constructor.item 26 local',
 			'interface Discount 29-31',
 			'function Discount.apply 30',
+			'parameter Discount.apply.money 30 local',
 			'interface Rule 33',
 			'function Rule.check 33',
+			'parameter Rule.check.cart 33 local',
 			'enum Tier 35-39',
+			'property Tier.percent 35',
 			'enum entry Tier.GOLD 36',
 			'enum entry Tier.SILVER 36',
 			'function Tier.off 38',
+			'parameter Tier.off.money 38 local',
 			'object Checkout 41-46',
 			'property Checkout.opened 42',
 			'property Checkout.rules 45',
 			'type alias Lines 48',
 			'annotation Audited 50',
 			'class Cents 52-53',
+			'property Cents.value 53',
 			'function total 55-57',
+			'parameter total.log 55 local',
+			'parameter total.pick 56 local',
+			'parameter total.sum 57 local',
+			'parameter total.each 57 local',
 			'property second 59'
 		]);
 		expect(tags.package).toBe('shop.checkout');
@@ -105,10 +121,25 @@ describe("Kotlin's tag query", () => {
 		);
 	});
 
+	it('takes parameters for locals, and a class’s val and var parameters for its properties', async () => {
+		const tags = await tagsOf(
+			'class Box(val size: Int, var label: String, scale: Int) {\n    fun f(a: Int) = listOf(a).map { b -> b + scale }\n}'
+		);
+		expect(described(tags)).toEqual([
+			'class Box 1-3',
+			'property Box.size 1',
+			'property Box.label 1',
+			'parameter Box.scale 1 local',
+			'function Box.f 2',
+			'parameter Box.f.a 2 local',
+			'parameter Box.f.b 2 local'
+		]);
+		expect(tags.definitions.map((d) => d.header)).toContain('val size: Int');
+	});
+
 	it('lists the names a file uses, but not a definition’s own', async () => {
 		const tags = await tagsOf('fun total(items: List<Item>) = items.size + max(1, 2)');
 		expect(tags.references.map((r) => `${r.name}@${String(r.line)}:${String(r.column)}`)).toEqual([
-			'items@1:10',
 			'List@1:17',
 			'Item@1:22',
 			'items@1:31',
@@ -127,7 +158,7 @@ describe("Kotlin's tag query", () => {
 					'fun total(x: Int) = x + 2'
 				].join('\n')
 			)
-		).definitions;
+		).definitions.filter((d) => d.kind === 'function');
 		expect(a?.text).toBe(b?.text);
 		expect(a?.text).not.toBe(c?.text);
 		expect(a?.shape).toBe(c?.shape);

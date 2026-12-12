@@ -171,7 +171,10 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	for (const definition of found) {
 		const header = headerOf(definition, source, pack);
 		if (header === '') continue;
-		const { parent, local } = placeOf(definition.node, byNode, kinds, locals, pack);
+		const place = placeOf(definition.node, byNode, kinds, locals, pack);
+		const { parent } = place;
+		// A parameter is local to what it is a parameter of.
+		const local = place.local || definition.kind === 'parameter';
 		const tokens = tokensOf(definition.node, pack);
 		byNode.set(definition.node.id, kept.length);
 		kinds.push(definition.kind);

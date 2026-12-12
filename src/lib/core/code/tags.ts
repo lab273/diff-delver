@@ -26,7 +26,8 @@ export const DEFINITION_KINDS = [
 	'property',
 	'type alias',
 	'constructor',
-	'enum entry'
+	'enum entry',
+	'parameter'
 ] as const;
 export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
 
@@ -40,8 +41,8 @@ export interface CodeDefinition {
 	readonly parent: DefinitionIndex | undefined;
 	/**
 	 * Whether it is local: defined inside a function's body or an initialiser,
-	 * as a variable or a function within a function is. Declarations changed
-	 * leaves locals out.
+	 * as a variable or a function within a function is, or a parameter.
+	 * Declarations changed leaves locals out.
 	 */
 	readonly local: boolean;
 	/** Its whole lines, its annotations among them. */

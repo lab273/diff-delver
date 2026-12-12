@@ -4,7 +4,8 @@
  * the keyword `interface` (as `fun interface` and `sealed interface` do), an
  * enum when it has `enum`, an annotation class when its modifiers say
  * `annotation`, and otherwise a class, data, value, sealed and inner ones
- * alike.
+ * alike. A class's parameter is a property when it says `val` or `var`, and
+ * otherwise a parameter.
  */
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
@@ -40,7 +41,7 @@ const LOCAL_SCOPES: ReadonlySet<string> = new Set([
 export const KOTLIN_PACK: Pack = {
 	grammar: 'kotlin',
 	tags: KOTLIN_TAGS,
-	rules: 2,
+	rules: 3,
 	kindOf: (captured, node) => {
 		switch (captured) {
 			case 'class':
@@ -57,6 +58,12 @@ export const KOTLIN_PACK: Pack = {
 				return 'constructor';
 			case 'enum_entry':
 				return 'enum entry';
+			case 'class_parameter':
+				return node.namedChildren.some((child) => child.type === 'binding_pattern_kind')
+					? 'property'
+					: 'parameter';
+			case 'parameter':
+				return 'parameter';
 			default:
 				return undefined;
 		}

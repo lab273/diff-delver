@@ -9,6 +9,9 @@
  * keywords (`kotlin.ts`). A companion object may have no name; it is then
  * `Companion`, as Kotlin calls it. A property's body is what follows its
  * type: its initialiser from `=`, its delegate from `by`, or its getter.
+ * A class's parameter is a property when it says `val` or `var`, and
+ * otherwise a parameter, as a function's and a lambda's are (`kotlin.ts`);
+ * a parameter is always local.
  *
  * `@reference` is every name written, `@import` each import and `@package`
  * the package: the worker leaves out a reference that is a definition's own
@@ -44,6 +47,19 @@ export const KOTLIN_TAGS = String.raw`
 (enum_entry
   (simple_identifier) @name
   (class_body)? @body) @definition.enum_entry
+
+(class_parameter
+  (simple_identifier) @name) @definition.class_parameter
+
+(parameter
+  (simple_identifier) @name) @definition.parameter
+
+(lambda_parameters
+  (variable_declaration (simple_identifier) @name) @definition.parameter)
+
+(lambda_parameters
+  (multi_variable_declaration
+    (variable_declaration (simple_identifier) @name) @definition.parameter))
 
 (simple_identifier) @reference
 (type_identifier) @reference
