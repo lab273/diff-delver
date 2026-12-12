@@ -9,10 +9,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { GrammarName } from '#lib/core/code/grammars.ts';
+import { PACK_GRAMMARS } from '#lib/core/code/packs.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { CodeReader } from './code-reader.ts';
+import { PACKS } from './packs/packs.ts';
 
 const readers: CodeReader[] = [];
 afterEach(async () => {
@@ -59,24 +61,31 @@ function described(tags: CodeTags): readonly string[] {
 	});
 }
 
-/** Each definition's header, by its containers' names and its own. */
+/** Each definition's header, by its containers' names and its own: the first, where two share them. */
 function headers(tags: CodeTags): ReadonlyMap<string, string> {
 	const { definitions } = tags;
-	return new Map(
-		definitions.map((d) => {
-			const names: string[] = [d.name];
-			for (let at = d.parent; at !== undefined; at = definitions[at]?.parent) {
-				names.unshift(definitions[at]?.name ?? '?');
-			}
-			return [names.join('.'), d.header];
-		})
-	);
+	const found = new Map<string, string>();
+	for (const d of definitions) {
+		const names: string[] = [d.name];
+		for (let at = d.parent; at !== undefined; at = definitions[at]?.parent) {
+			names.unshift(definitions[at]?.name ?? '?');
+		}
+		const key = names.join('.');
+		if (!found.has(key)) found.set(key, d.header);
+	}
+	return found;
 }
 
 /** The names used on a line, in order. */
 function namesOn(tags: CodeTags, line: number): readonly string[] {
 	return tags.references.filter((r) => r.line === line).map((r) => r.name);
 }
+
+describe('the packs', () => {
+	it('are the ones the pages and the routes take a language to have', () => {
+		expect([...PACKS.keys()].sort()).toEqual([...PACK_GRAMMARS].sort());
+	});
+});
 
 describe("Java's pack", () => {
 	it('finds every definition, by kind, in its container, with its lines and its scope', async () => {
@@ -205,5 +214,67 @@ describe("Python's pack", () => {
 	it('lists every name a file uses, not only those called', async () => {
 		const tags = await fixture('checkout.py', 'python');
 		expect(namesOn(tags, 38)).toEqual(['sum', 'line', 'next', 'cart', 'lines']);
+	});
+});
+
+describe("Rust's pack", () => {
+	it('finds every definition, by kind, in its container, an impl block’s in it, with its lines and its scope', async () => {
+		const tags = await fixture('checkout.rs', 'rust');
+		expect(described(tags)).toEqual([
+			'struct Line 6-10',
+			'field Line.item 8',
+			'field Line.count 9',
+			'struct Cents 12',
+			'enum Tier 14-17',
+			'enum entry Tier.Gold 15',
+			'enum entry Tier.Silver 16',
+			'field Tier.Silver.off 16',
+			'trait Priced 19-25',
+			'method Priced.price 20',
+			'method Priced.twice 22-24',
+			'impl Line 27-46',
+			'constant Line.MOST 28',
+			'method Line.next 31-45',
+			'parameter Line.next.by 31 local',
+			'variable Line.next.more 32 local in 31-45',
+			'variable Line.next.low 33 local in 31-45',
+			'variable Line.next.high 33 local in 31-45',
+			'variable Line.next.i 34 local in 34-36',
+			'variable Line.next.each 34 local in 34-36',
+			'variable Line.next.times 37 local in 31-45',
+			'parameter Line.next.times.n 37 local in 37',
+			'variable Line.next.found 38 local in 38-40',
+			'variable Line.next.money 42 local in 42',
+			'impl Display for Line 48-52',
+			'method Display for Line.fmt 49-51',
+			'parameter Display for Line.fmt.f 49 local',
+			'type alias Lines 54',
+			'variable OPENED 56',
+			'module rules 58-60',
+			'function rules.check 59',
+			'macro log 62-64'
+		]);
+		// What a use takes from this crate is left out.
+		expect(tags.imports).toEqual(['std::fmt', 'std::fmt::Display', 'std::collections::HashMap']);
+	});
+
+	it('gives each header up to its body, with its attributes and without its comments', async () => {
+		const found = headers(await fixture('checkout.rs', 'rust'));
+		expect(found.get('Line')).toBe('#[derive(Debug, Clone)]\npub struct Line<T: Item>');
+		expect(found.get('Cents')).toBe('pub struct Cents(u64)');
+		expect(found.get('Priced.price')).toBe('fn price(&self) -> Money');
+		expect(found.get('Line.MOST')).toBe('pub const MOST: u32');
+		expect(found.get('Line.next')).toBe('pub fn next(&mut self, by: u32 ) -> Result<Money, Oops>');
+		expect(found.get('Line.next.more')).toBe('let more');
+		expect(found.get('Display for Line')).toBe('impl<T: Item> fmt::Display for Line<T>');
+		expect(found.get('Lines')).toBe('type Lines = Vec<Line<Cents>>');
+		expect(found.get('log')).toBe('macro_rules! log');
+	});
+
+	it('takes a macro for a name used, and an enum variant matched for no binding', async () => {
+		const tags = await fixture('checkout.rs', 'rust');
+		expect(namesOn(tags, 35)).toEqual(['log', 'i', 'each']);
+		expect(namesOn(tags, 43)).toEqual(['None', 'Err', 'Oops', 'new', 'times', 'more']);
+		expect(tags.definitions.map((d) => d.name)).not.toContain('None');
 	});
 });

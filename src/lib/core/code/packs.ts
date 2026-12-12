@@ -13,7 +13,8 @@ import { grammarOf, type GrammarName } from './grammars.ts';
 export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>([
 	'java',
 	'kotlin',
-	'python'
+	'python',
+	'rust'
 ]);
 
 /** Whether files in `language` have a pack. */

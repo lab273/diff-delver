@@ -16,6 +16,7 @@ import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { JAVA_PACK } from './java.ts';
 import { KOTLIN_PACK } from './kotlin.ts';
 import { PYTHON_PACK } from './python.ts';
+import { RUST_PACK } from './rust.ts';
 
 export interface Pack {
 	readonly grammar: GrammarName;
@@ -48,5 +49,5 @@ export interface Pack {
 
 /** Every pack, by its grammar. */
 export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map(
-	[JAVA_PACK, KOTLIN_PACK, PYTHON_PACK].map((pack) => [pack.grammar, pack])
+	[JAVA_PACK, KOTLIN_PACK, PYTHON_PACK, RUST_PACK].map((pack) => [pack.grammar, pack])
 );
