@@ -1433,6 +1433,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
 | the structure summary (8.7) | "Declarations changed", each row a declaration's header with "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
+| a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
 
 ### 8.6 Finishing a review
