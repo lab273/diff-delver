@@ -1699,16 +1699,41 @@ block lists the declarations the section changes.
     name, and otherwise **Moved from *x*** when its file or containing
     declaration differs, *x* the old file or container, even a container the
     change adds.
-- **How rows look.**
-  - Each row is the declaration's header, shortened, in the language's own
-    syntax, so no words are needed per language beyond the kinds. It is
-    coloured as the same code is in the diff (8.3), and plain until its
-    colours are ready, without moving when they come.
-  - Containers whose own header did not change are shown muted, for context.
-  - A signature change shows the old header under the new one, with the words
-    changed marked as on a changed line (8.3).
-  - Each row goes to its lines.
-  - The state is always a word, never colour alone.
+- **How rows look: as a diff.** The block is drawn as a file's lines are in the
+  diff (8.3), so it reads the same way and needs nothing new to learn.
+  - **Lines.** Each row is the declaration's header, in the language's own
+    syntax, as code: in the code typeface, coloured as the same code is in the
+    diff, plain until its colours are ready and without moving when they come.
+    A header is shortened only where it runs past a few lines, so no words are
+    needed per language beyond the kinds.
+  - **Markers and colours.** An added declaration is an added line, `+` on the
+    added colour, and a removed one a removed line. A signature change or a
+    rename is a removed line, the old header, over an added line, the new one,
+    so the two line up character for character, with the words changed marked
+    as on a changed line. In the side-by-side layout (8.3) the old header is on
+    the left and the new on the right, on one row, as a changed line is. A
+    declaration changed only in its body, or moved, is a plain line, as an
+    unchanged line is.
+  - **The state.** Each row ends with its state as a word: **Added**,
+    **Removed**, **Signature changed**, **Changed**, **Renamed from *x***,
+    **Moved from *x***. The state is never colour or marker alone.
+  - **Context.** Containers whose own header did not change are drawn as
+    unchanged lines, muted, above what they hold, indented as in the code.
+    When the block holds more than one file, each file's rows sit under a bar
+    with its path, as a file's lines sit under its bar in the diff.
+  - **Line numbers.** Each line has the gutters a diff's line has: the old
+    number on a removed line, the new on an added one, both on a plain one.
+- **Using rows.**
+  - **Going to a row's lines.** The line number, and the declaration's own name
+    in its header, go to the declaration's lines in the diff, by pointer, tap or
+    Enter. Each says so when pointed at and to a screen reader.
+  - **Browsing the names.** Every other name in a header, a parameter's type, a
+    supertype, a return type, is code as in the diff: chosen with a click, a tap
+    or `g` on the line number, it peeks at its definition, looked up on the
+    header's side, the old header in the base and the new in the head.
+  - **The keyboard.** Each line number takes the focus in order, Tab and the
+    arrow keys move between them as between a diff's line numbers, Enter goes
+    to the lines and `g` lists the line's names.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each, with a quiet link to the others, as a
   file's part says when its other lines are elsewhere (4.3). A removed
@@ -1720,7 +1745,10 @@ block lists the declarations the section changes.
     file's own lines say the same and code comes first. Folded, its heading
     still says how many rows it holds.
   - Past about twelve rows it shows the first few and "and 23 more".
-  - On a phone each row is one line, with parameters shortened to `(…)`.
+  - On a phone, a line wraps as the diff's lines do. An added, removed,
+    changed or moved row, and a container, is one line, with parameters
+    shortened to `(…)`; a signature change or a rename is shown whole, since
+    what changed is the point.
 - **Other views.** In "By file", and for the files under "Not sorted yet", each
   file shows its own rows. Ignored files show none.
 - **The block is diff delver's own words.** The agent does not write it and
@@ -2139,7 +2167,7 @@ dropped, and their numbers are not used again.
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 | J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
-| J33 | Declarations changed | open a section of a Kotlin change and see, before its lines, the classes and functions it adds, removes, changes, renames and moves, a signature change with the old header under the new one, go from a row to its lines, see a declaration split between two sections listed in both, see the block closed in a section of one file, and on a phone read its rows one line each, with a long list folded to its first rows |
+| J33 | Declarations changed | open a section of a Kotlin change and see, before its lines, the classes and functions it adds, removes, changes, renames and moves, a signature change as its old header removed over its new one added, lined up, go from a row's line number or its name to its lines, peek at a type named in a header, see a declaration split between two sections listed in both, see the block closed in a section of one file, and on a phone read its rows one line each and a signature change whole, with a long list folded to its first rows |
 | J34 | Exploring the code | see the one-time hint, peek with the keyboard at the definition of a name on a changed line while the first index is built and see how far it has got, see it is changed in this Delve and go there, look up a name on a removed line before the changes and switch to the other side, open another definition in the file reader, go on from name to name, walk back along the trail, return to the review in one press, find a definition's references, comment on a line of a file the diff does not change, find that comment from the draft review's list and in the finished review's text, and see what the page says when a name has several candidates, none, or a repository past the limit |
 | J35 | Exploring on a phone | at 390 px, tap a name to peek at its definition in a sheet, correct a near miss from the line's names, choose a name from Names on this line in the line number's menu, open the definition, go on to two more, see the trail folded to its last step and a count, close a sheet with the back gesture, and get back to the review from the reader's bar |
 
