@@ -82,6 +82,7 @@ function definition(
 					}
 				}),
 		header: header.value,
+		headerAt: [{ line: lineNumberOf(first), column: textColumnOf(0) }],
 		text: HASH,
 		shape: HASH
 	};

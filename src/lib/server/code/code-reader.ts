@@ -388,7 +388,8 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 			!shape.ok ||
 			each.last < each.first ||
 			(scope !== undefined && scope.last < scope.first) ||
-			(value !== undefined && value.to.line < value.from.line)
+			(value !== undefined && value.to.line < value.from.line) ||
+			each.headerAt.length !== each.header.split('\n').length
 		) {
 			return err(`a definition it found cannot be read: ${each.name}`);
 		}
@@ -417,6 +418,10 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 						}
 					}),
 			header: header.value,
+			headerAt: each.headerAt.map((at) => ({
+				line: lineNumberOf(at.line),
+				column: textColumnOf(at.column)
+			})),
 			text: text.value,
 			shape: shape.value
 		});

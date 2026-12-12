@@ -11,6 +11,7 @@
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { textColumnOf } from './text-column.tiny.ts';
 import { lineNumberOf } from '../line-number.tiny.ts';
 import { RangeSet } from '../range-set.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -62,6 +63,10 @@ function tags(...defs: readonly Def[]): CodeTags {
 				first: lineNumberOf(d.lines[0]),
 				last: lineNumberOf(d.lines[1]),
 				header: header.value,
+				headerAt: headerText.split('\n').map((_, i) => ({
+					line: lineNumberOf(d.lines[0] + i),
+					column: textColumnOf(0)
+				})),
 				text: hash(text.replace(/\s/g, '')),
 				shape: hash(text.replaceAll(d.name, '\u0000').replace(/\s/g, ''))
 			};

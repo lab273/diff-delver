@@ -62,6 +62,7 @@ function definition(
 			? {}
 			: { scope: { first: lineNumberOf(more.scope[0]), last: lineNumberOf(more.scope[1]) } }),
 		header: header.value,
+		headerAt: [{ line: lineNumberOf(first), column: textColumnOf(0) }],
 		text: HASH,
 		shape: HASH
 	};

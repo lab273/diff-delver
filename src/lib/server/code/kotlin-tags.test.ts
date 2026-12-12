@@ -124,6 +124,30 @@ describe("Kotlin's tag query", () => {
 		);
 	});
 
+	it('says where each line of a header is written, past the comments taken out', async () => {
+		const text = await readFile(join(import.meta.dirname, 'fixtures', 'Checkout.kt'), 'utf8');
+		const at = new Map<string, readonly string[]>(
+			(await tagsOf(text)).definitions.map((d) => [
+				d.name,
+				d.headerAt.map((place) => `${String(place.line)}:${String(place.column)}`)
+			])
+		);
+		expect(at.get('Line')).toEqual(['8:0', '9:0']);
+		expect(at.get('price')).toEqual(['10:4']);
+		expect(at.get('next')).toEqual(['15:4']);
+		const tags = await tagsOf(
+			'class Box {\n    fun f(\n        // the width\n        a: Int,\n\n        b: Int,\n    ) {}\n}'
+		);
+		const f = tags.definitions.find((d) => d.name === 'f');
+		expect(f?.header).toBe('fun f(\n        a: Int,\n        b: Int,\n    )');
+		expect(f?.headerAt.map((place) => `${String(place.line)}:${String(place.column)}`)).toEqual([
+			'2:4',
+			'4:0',
+			'6:0',
+			'7:0'
+		]);
+	});
+
 	it('takes parameters for locals, and a class’s val and var parameters for its properties', async () => {
 		const tags = await tagsOf(
 			'class Box(val size: Int, var label: String, scale: Int) {\n    fun f(a: Int) = listOf(a).map { b -> b + scale }\n}'

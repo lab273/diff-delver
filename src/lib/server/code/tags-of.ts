@@ -162,29 +162,82 @@ function commentsIn(node: Node, spans: readonly Span[], pack: Pack): readonly No
 	return found;
 }
 
-/** A definition's text up to its body, with its comments taken out and its ends trimmed. */
-function headerOf(found: Found, source: string, pack: Pack): string {
+/** Where each line of a file starts, as an index into its text. */
+function lineStartsOf(source: string): readonly number[] {
+	const starts = [0];
+	for (let at = source.indexOf('\n'); at >= 0; at = source.indexOf('\n', at + 1))
+		starts.push(at + 1);
+	return starts;
+}
+
+/** Where an index into a file's text is written: its line from 1 and its column from 0. */
+function placeAt(index: number, starts: readonly number[]): { line: number; column: number } {
+	let low = 0;
+	let high = starts.length - 1;
+	while (low < high) {
+		const middle = (low + high + 1) >> 1;
+		if ((starts[middle] ?? 0) <= index) low = middle;
+		else high = middle - 1;
+	}
+	return { line: low + 1, column: index - (starts[low] ?? 0) };
+}
+
+/**
+ * A definition's text up to its body, with its comments taken out and its
+ * ends trimmed, and where each of its lines starts in the file.
+ */
+function headerOf(
+	found: Found,
+	source: string,
+	pack: Pack,
+	starts: readonly number[]
+): { text: string; at: { line: number; column: number }[] } {
 	const stop = found.body === undefined ? found.end.endIndex : found.body.startIndex;
 	const spans: Span[] = spansOf(found).flatMap(([from, to]): Span[] =>
 		from < stop ? [[from, Math.min(to, stop)]] : []
 	);
 	const comments = commentsIn(found.root, spans, pack);
-	let text = '';
+	// Each piece of its text kept, as where it starts and ends in the file.
+	const pieces: Span[] = [];
 	for (const [from, to] of spans) {
 		let at = from;
 		for (const comment of comments) {
 			if (comment.endIndex <= at || comment.startIndex >= to) continue;
-			text += source.slice(at, Math.max(at, comment.startIndex));
+			if (comment.startIndex > at) pieces.push([at, comment.startIndex]);
 			at = Math.min(comment.endIndex, to);
 		}
-		text += source.slice(at, to);
+		if (to > at) pieces.push([at, to]);
 	}
-	return text
-		.split('\n')
-		.map((line) => line.trimEnd())
-		.filter((line) => line.trim() !== '')
-		.join('\n')
-		.trim();
+	// Its lines, each with where its first character is in the file.
+	const lines: { text: string; start: number }[] = [];
+	let line = { text: '', start: -1 };
+	for (const [from, to] of pieces) {
+		for (let at = from; at < to; at += 1) {
+			const c = source.charAt(at);
+			if (c === '\n') {
+				lines.push(line);
+				line = { text: '', start: -1 };
+				continue;
+			}
+			if (line.start < 0) line.start = at;
+			line.text += c;
+		}
+	}
+	lines.push(line);
+	const kept: { text: string; start: number }[] = [];
+	for (const each of lines) {
+		const text = each.text.trimEnd();
+		if (text.trim() === '') continue;
+		if (kept.length === 0) {
+			// The first line starts at its first character, past the white space before it.
+			const lead = text.length - text.trimStart().length;
+			kept.push({ text: text.slice(lead), start: each.start + lead });
+		} else kept.push({ text, start: each.start });
+	}
+	return {
+		text: kept.map((each) => each.text).join('\n'),
+		at: kept.map((each) => placeAt(each.start, starts))
+	};
 }
 
 /** Spans sorted by where they start, those that overlap or touch joined into one. */
@@ -335,8 +388,9 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	const locals: boolean[] = [];
 	const kept: { readonly definition: Found; readonly message: Omit<DefinitionMessage, 'text'> }[] =
 		[];
+	const starts = lineStartsOf(source);
 	for (const definition of found) {
-		const header = headerOf(definition, source, pack);
+		const { text: header, at: headerAt } = headerOf(definition, source, pack, starts);
 		if (header === '') continue;
 		const place = placeOf(definition.placed ?? definition.node, byNode, kinds, locals, pack);
 		const { parent, scope } = place;
@@ -361,6 +415,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 				...scoped,
 				...valued,
 				header,
+				headerAt,
 				shape: hashOf(
 					tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text))
 				)

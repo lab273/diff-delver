@@ -95,6 +95,12 @@ export interface CodeDefinition {
 	/** Its own text up to its body, comments taken out. */
 	readonly header: CodeHeader;
 	/**
+	 * Where each line of its header is written in the file: the line, and the
+	 * column its first character is at, so a name the file's line uses is
+	 * found in the header where it is written.
+	 */
+	readonly headerAt: readonly TextPlace[];
+	/**
 	 * A hash of its own text, with comments and white space taken out, and
 	 * the definitions it holds that are not local: a class whose member alone
 	 * changed keeps it.
