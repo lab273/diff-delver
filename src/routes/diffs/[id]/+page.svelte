@@ -309,6 +309,8 @@
 					again === undefined ? undefined : lastViewer
 				)
 		);
+		// The one it replaces asks for nothing more by itself.
+		lastViewer?.stop();
 		lastViewer = made;
 		return made;
 	});
@@ -815,6 +817,7 @@
 	onDestroy(() => {
 		left = true;
 		pageLeft.abort();
+		lastViewer?.stop();
 	});
 	/** Asked anew after each wait, since the page may have been left meanwhile. */
 	function leftPage(): boolean {

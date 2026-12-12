@@ -425,6 +425,10 @@ export class Viewer {
 	declarationsPending = $state.raw<readonly EscapedPath[]>([]);
 	/** Whether the page asks again, in a moment, for the files not read yet. */
 	declarationsAskingAgain = $state(false);
+	/** The timer that asks again for declarations not read yet. */
+	#askAgain: ReturnType<typeof setTimeout> | undefined;
+	/** Set once a newer viewer replaced this one, or the page was left: it asks for nothing more. */
+	#stopped = false;
 	/**
 	 * Why the changes since could not be shown when they were asked for, in
 	 * words, for the page to say in place and show the whole diff instead.
@@ -797,6 +801,7 @@ export class Viewer {
 			version: this.version,
 			view: this.view
 		});
+		if (this.#stopped) return;
 		// Not there, the page shows the diff without them, and says why.
 		this.declarations = read.ok ? read.value.parts : [];
 		this.declarationsUnread = read.ok ? read.value.unread : [];
@@ -806,10 +811,21 @@ export class Viewer {
 		this.declarationsAskingAgain =
 			this.declarationsPending.length > 0 && tries < DECLARATIONS_TRIES;
 		if (this.declarationsAskingAgain) {
-			setTimeout(() => {
+			this.#askAgain = setTimeout(() => {
 				void this.#readDeclarations(tries + 1);
 			}, DECLARATIONS_AGAIN_MS);
 		}
+	}
+
+	/**
+	 * Stops what this viewer would still ask the daemon for by itself: called
+	 * when a newer viewer replaces it, as on a regroup or a refresh, and when
+	 * the page is left.
+	 */
+	stop(): void {
+		this.#stopped = true;
+		clearTimeout(this.#askAgain);
+		this.#askAgain = undefined;
 	}
 
 	/**
