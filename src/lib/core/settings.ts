@@ -109,6 +109,13 @@ export function describeLineNumbers(choice: LineNumbers): string {
 	}
 }
 
+/** What the page says once the person chose whether Declarations changed is shown. */
+export function describeDeclarationsShown(shown: boolean): string {
+	return shown
+		? 'Declarations changed is shown at the head of each section.'
+		: 'Declarations changed is hidden, and no longer counted as something to read.';
+}
+
 /** The view of the diff that shows tests so. */
 export function viewShowing(tests: TestsShown): ViewKind {
 	switch (tests) {
@@ -150,6 +157,11 @@ export interface ViewSettings {
 	/** Whether lines show their numbers. */
 	readonly lineNumbers: LineNumbers;
 	/**
+	 * Whether each group shows Declarations changed (DESIGN 8.7), a panel and
+	 * a step to read, or none, nothing counting them.
+	 */
+	readonly declarations: boolean;
+	/**
 	 * Whether a release asks GitHub, at most once a day, whether a newer release
 	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
 	 */
@@ -178,6 +190,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	codeFont: 'automatic',
 	codeSpacing: 'automatic',
 	lineNumbers: 'automatic',
+	declarations: true,
 	checkReleases: true,
 	namesHint: true
 };
@@ -198,6 +211,7 @@ export type SettingChange =
 	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
 	| { readonly name: 'line-numbers'; readonly value: LineNumbers }
+	| { readonly name: 'declarations'; readonly value: boolean }
 	| { readonly name: 'check-releases'; readonly value: boolean }
 	| { readonly name: 'names-hint'; readonly value: boolean };
 
@@ -232,6 +246,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, codeSpacing: change.value };
 		case 'line-numbers':
 			return { ...settings, lineNumbers: change.value };
+		case 'declarations':
+			return { ...settings, declarations: change.value };
 		case 'check-releases':
 			return { ...settings, checkReleases: change.value };
 		case 'names-hint':

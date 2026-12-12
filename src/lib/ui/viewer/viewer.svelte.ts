@@ -447,6 +447,20 @@ export class Viewer {
 	 * replaced, so the daemon has them kept and answers at once.
 	 */
 	#declarationsKept = false;
+	/**
+	 * Whether Declarations changed is shown (DESIGN 8.7), the person's
+	 * setting: hidden, no group lists any, nor has it as a step, and it is
+	 * not asked for (`showDeclarationsNow`).
+	 */
+	showDeclarations = $state(true);
+	/** Whether the diff has a file in a language with a pack, outside the changes since. */
+	readonly #mayDeclare: boolean;
+	/** Whether the diff may have Declarations changed, so the View menu offers to hide it. */
+	get mayDeclare(): boolean {
+		return this.#mayDeclare;
+	}
+	/** Whether Declarations changed was asked for, as it is once it is shown. */
+	#declarationsAsked = false;
 	/** Set once a newer viewer replaced this one, or the page was left: it asks for nothing more. */
 	#stopped = false;
 	/**
@@ -708,8 +722,11 @@ export class Viewer {
 		this.groups = $state.raw(groups);
 		this.#byKey = byKey;
 		this.parts = $state(parts);
-		// Only a diff with a file in a language with a pack can have any.
-		if (parts.some((p) => mayDeclare(p.part.path)) && this.since === undefined) {
+		// Only a diff with a file in a language with a pack can have any, and only shown are they asked for.
+		this.#mayDeclare = parts.some((p) => mayDeclare(p.part.path)) && this.since === undefined;
+		this.showDeclarations = settings.declarations;
+		if (this.#mayDeclare && this.showDeclarations) {
+			this.#declarationsAsked = true;
 			void this.#readDeclarations();
 		} else {
 			this.declarations = [];
@@ -872,6 +889,20 @@ export class Viewer {
 		this.colouring ? this.declarationColours.get(path)?.get(number) : undefined;
 
 	/**
+	 * Shows Declarations changed, or hides it, as the person chose: shown for
+	 * the first time, it is asked for then, the page drawn without it till it
+	 * comes.
+	 */
+	showDeclarationsNow(shown: boolean): void {
+		this.showDeclarations = shown;
+		if (!shown || this.#declarationsAsked || !this.#mayDeclare || this.#stopped) return;
+		this.#declarationsAsked = true;
+		this.declarations = null;
+		this.declarationsWaiting = true;
+		void this.#readDeclarations();
+	}
+
+	/**
 	 * Settles once Declarations changed has come, when it comes at once
 	 * because the viewer this one replaced had it all, as on a regroup: what is
 	 * kept in place waits for it, since it moves everything below it. Settles
@@ -900,7 +931,8 @@ export class Viewer {
 	 */
 	groupDeclarations(group: GroupInfo): DeclaredFiles {
 		const all = this.declarations;
-		if (all === null || group.key.kind === 'ignored' || this.since !== undefined) return [];
+		if (all === null || !this.showDeclarations || group.key.kind === 'ignored') return [];
+		if (this.since !== undefined) return [];
 		const id = groupKeyId(group.key);
 		const paths: EscapedPath[] = [];
 		for (const state of this.parts.slice(group.first, group.first + group.count)) {
@@ -915,7 +947,7 @@ export class Viewer {
 	/** A file's own rows, in every group but Ignored, each once, as By file lists them. */
 	fileDeclarations(path: EscapedPath): DeclaredFiles {
 		const all = this.declarations;
-		if (all === null || this.since !== undefined) return [];
+		if (all === null || !this.showDeclarations || this.since !== undefined) return [];
 		const rows: DeclarationRowView[] = [];
 		for (const part of all) {
 			if (part.path !== path || part.group.kind === 'ignored') continue;
@@ -932,7 +964,9 @@ export class Viewer {
 	 * Declarations changed; not in the changes since.
 	 */
 	groupMayDeclare(group: GroupInfo): boolean {
-		if (group.key.kind === 'ignored' || this.since !== undefined) return false;
+		if (!this.showDeclarations || group.key.kind === 'ignored' || this.since !== undefined) {
+			return false;
+		}
 		return this.parts
 			.slice(group.first, group.first + group.count)
 			.some((state) => mayDeclare(state.part.path));

@@ -229,6 +229,7 @@ describe('the person’s settings', () => {
 				codeFont: 'automatic',
 				codeSpacing: 'automatic',
 				lineNumbers: 'automatic',
+				declarations: true,
 				checkReleases: true,
 				namesHint: true
 			});
@@ -244,6 +245,7 @@ describe('the person’s settings', () => {
 			value(await client.changeSetting({ name: 'code-font', value: 'iosevka' }));
 			value(await client.changeSetting({ name: 'code-spacing', value: 'tight' }));
 			value(await client.changeSetting({ name: 'line-numbers', value: 'hidden' }));
+			value(await client.changeSetting({ name: 'declarations', value: false }));
 			value(await client.changeSetting({ name: 'check-releases', value: false }));
 			value(await client.changeSetting({ name: 'names-hint', value: false }));
 			expect(value(await client.changeSetting({ name: 'layout', value: 'side-by-side' }))).toEqual({
@@ -261,6 +263,7 @@ describe('the person’s settings', () => {
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
 				lineNumbers: 'hidden',
+				declarations: false,
 				checkReleases: false,
 				namesHint: false
 			});
@@ -284,6 +287,7 @@ describe('the person’s settings', () => {
 				codeFont: 'iosevka',
 				codeSpacing: 'tight',
 				lineNumbers: 'hidden',
+				declarations: false,
 				checkReleases: false,
 				namesHint: false
 			});

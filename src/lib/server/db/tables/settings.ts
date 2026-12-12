@@ -56,6 +56,10 @@ const row = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('code-spacing'), value: z.enum(CODE_SPACINGS) }),
 	z.object({ name: z.literal('line-numbers'), value: z.enum(LINE_NUMBERS) }),
 	z.object({
+		name: z.literal('declarations'),
+		value: z.enum(['on', 'off']).transform((v) => v === 'on')
+	}),
+	z.object({
 		name: z.literal('check-releases'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
 	}),
@@ -107,6 +111,7 @@ function stored(change: SettingChange): string {
 		case 'agent-notes':
 		case 'check-releases':
 		case 'names-hint':
+		case 'declarations':
 			return change.value ? 'on' : 'off';
 		case 'layout':
 		case 'tests':

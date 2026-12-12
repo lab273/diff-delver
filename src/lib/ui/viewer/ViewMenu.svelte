@@ -1,7 +1,7 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
 	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
-	changes, colours, the agent's notes, whether lines show their numbers, and the typeface and letter spacing code is drawn in. While it hides something its button
+	changes, colours, the agent's notes, Declarations changed (DESIGN 8.7), whether lines show their numbers, and the typeface and letter spacing code is drawn in. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
 <script lang="ts">
@@ -36,6 +36,7 @@
 		settings,
 		wide,
 		hasNotes,
+		hasDeclarations,
 		hasTests,
 		since,
 		comparing,
@@ -50,6 +51,7 @@
 		onwhitespace,
 		oncolours,
 		onnotes,
+		ondeclarations,
 		oncodefont,
 		oncodespacing,
 		onlinenumbers
@@ -61,6 +63,8 @@
 		wide: boolean;
 		/** Whether the agent left notes on this version. */
 		hasNotes: boolean;
+		/** Whether the diff has code diff delver reads, so it may have Declarations changed. */
+		hasDeclarations: boolean;
 		/** Whether the diff has tests to show apart. */
 		hasTests: boolean;
 		/** Where the changes since start, shown or offered; undefined while there is nothing to compare with. */
@@ -82,6 +86,7 @@
 		onwhitespace: (hide: boolean) => void;
 		oncolours: (colours: boolean) => void;
 		onnotes: (shown: boolean) => void;
+		ondeclarations: (shown: boolean) => void;
 		oncodefont: (font: CodeFont) => void;
 		oncodespacing: (spacing: CodeSpacing) => void;
 		onlinenumbers: (choice: LineNumbers) => void;
@@ -257,6 +262,16 @@
 				key="a"
 				onpick={() => {
 					onnotes(!settings.agentNotes);
+				}}
+			/>
+		{/if}
+		{#if hasDeclarations}
+			<MenuChoice
+				kind="checkbox"
+				checked={settings.declarations}
+				words="Show Declarations changed"
+				onpick={() => {
+					ondeclarations(!settings.declarations);
 				}}
 			/>
 		{/if}

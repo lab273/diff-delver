@@ -470,6 +470,7 @@ describe('the tables', () => {
 				writeSetting(q, { name: 'code-font', value: 'jetbrains-mono' });
 				writeSetting(q, { name: 'code-spacing', value: 'normal' });
 				writeSetting(q, { name: 'line-numbers', value: 'shown' });
+				writeSetting(q, { name: 'declarations', value: false });
 				writeSetting(q, { name: 'check-releases', value: false });
 				writeSetting(q, { name: 'names-hint', value: false });
 				// A newer diff delver's setting, and one this one knows with a value it does not.
@@ -488,6 +489,7 @@ describe('the tables', () => {
 			codeFont: 'jetbrains-mono',
 			codeSpacing: 'normal',
 			lineNumbers: 'shown',
+			declarations: false,
 			checkReleases: false,
 			namesHint: false
 		});

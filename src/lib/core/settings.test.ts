@@ -6,6 +6,7 @@ import {
 	DEFAULT_SETTINGS,
 	describeCodeFont,
 	describeCodeSpacing,
+	describeDeclarationsShown,
 	describeLineNumbers,
 	drawsLineNumbers,
 	LINE_NUMBERS,
@@ -140,5 +141,22 @@ describe('line numbers', () => {
 		expect(describeLineNumbers('hidden')).toBe(
 			'Line numbers are hidden: a line is chosen by its marker.'
 		);
+	});
+});
+
+describe('Declarations changed', () => {
+	it('is shown until the person hides it', () => {
+		expect(DEFAULT_SETTINGS.declarations).toBe(true);
+		expect(withSetting(DEFAULT_SETTINGS, { name: 'declarations', value: false })).toEqual({
+			...DEFAULT_SETTINGS,
+			declarations: false
+		});
+	});
+
+	it('says what was chosen, and that hidden it is not counted', () => {
+		expect(describeDeclarationsShown(true)).toBe(
+			'Declarations changed is shown at the head of each section.'
+		);
+		expect(describeDeclarationsShown(false)).toContain('no longer counted');
 	});
 });

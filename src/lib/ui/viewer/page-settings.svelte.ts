@@ -12,6 +12,7 @@ import { markdownViewName, type MarkdownView } from '#lib/core/markdown/markdown
 import {
 	describeCodeFont,
 	describeCodeSpacing,
+	describeDeclarationsShown,
 	describeLineNumbers,
 	viewShowing,
 	withSetting,
@@ -204,6 +205,7 @@ export class PageSettings {
 			viewer.colouring = this.settings.colours;
 			viewer.hideWhiteSpace = this.settings.hideWhiteSpace;
 			viewer.showNotes = this.settings.agentNotes;
+			viewer.showDeclarationsNow(this.settings.declarations);
 			viewer.announcement = said;
 		}
 		const saved = await this.#how.client().changeSetting(change);
@@ -261,6 +263,13 @@ export class PageSettings {
 
 	setCodeSpacing = (spacing: CodeSpacing): void => {
 		void this.changeSetting({ name: 'code-spacing', value: spacing }, describeCodeSpacing(spacing));
+	};
+
+	setShowDeclarations = (shown: boolean): void => {
+		void this.changeSetting(
+			{ name: 'declarations', value: shown },
+			describeDeclarationsShown(shown)
+		);
 	};
 
 	setLineNumbers = (choice: LineNumbers): void => {

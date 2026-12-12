@@ -1318,6 +1318,7 @@
 				settings={prefs.settings}
 				{wide}
 				hasNotes={viewer.notes.length > 0}
+				hasDeclarations={viewer.mayDeclare}
 				hasTests={viewer.hasTests}
 				since={changesSince.compare ?? defaultSince(viewer)}
 				comparing={changesSince.compare !== undefined}
@@ -1334,6 +1335,7 @@
 				onwhitespace={prefs.setHideWhiteSpace}
 				oncolours={prefs.setColours}
 				onnotes={prefs.setShowNotes}
+				ondeclarations={prefs.setShowDeclarations}
 				oncodefont={prefs.setCodeFont}
 				oncodespacing={prefs.setCodeSpacing}
 				onlinenumbers={prefs.setLineNumbers}
