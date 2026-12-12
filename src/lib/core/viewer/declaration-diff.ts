@@ -325,14 +325,20 @@ function pairsOf<P>(lines: readonly DrawnLine<P>[]): readonly DrawnPair<P>[] {
 
 /**
  * Where a header's lines were in the base, to number a plain line's other
- * side: each line's own when it was written over as many lines, or else
- * only the first's, since a header written over other lines does not pair
- * its lines one for one; and none when it was in another file.
+ * side: each line's own when every line reads as it did, white space at its
+ * ends aside, or else only the first's, since a header whose lines read
+ * otherwise does not pair them one for one; and none when it was in
+ * another file.
  */
 function othersOf<P>(before: DrawnRow<P>['before'], path: P, header: string): readonly WrittenAt[] {
 	if (before === null || before.path !== path) return [];
-	if (before.headerAt.length === linesOf(header).length) return before.headerAt;
-	return before.headerAt.slice(0, 1);
+	const was = linesOf(before.header);
+	const now = linesOf(header);
+	const same =
+		was.length === now.length &&
+		before.headerAt.length === now.length &&
+		now.every((line, i) => line.text.trim() === was[i]?.text.trim());
+	return same ? before.headerAt : before.headerAt.slice(0, 1);
 }
 
 /** A row's lines, its own file's path `path`; on a phone with `compact`. */

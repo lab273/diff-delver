@@ -175,24 +175,33 @@ describe('Declarations changed drawn as a diff', () => {
 		]);
 	});
 
-	it('gives a header written over other lines than before the old number of its first line alone', () => {
+	it('pairs a header’s old numbers line by line only where each line reads as it did, or else numbers its first line alone', () => {
 		const header = 'fun total(\n    a: Int,\n): Money';
-		const drawn = drawRow(
-			row({
-				header,
-				headerAt: at(header, 4, 4),
-				state: { kind: 'changed' },
-				before: {
-					path: 'Cart.kt',
-					header: 'fun total(a: Int): Money',
-					headerAt: at('', 3, 4),
-					headerLead: '    '
-				}
-			}),
-			'Cart.kt',
-			false
-		);
-		expect(drawn.lines.map(said)).toEqual([
+		const drawnFrom = (old: string): readonly string[] =>
+			drawRow(
+				row({
+					header,
+					headerAt: at(header, 4, 4),
+					state: { kind: 'changed' },
+					before: { path: 'Cart.kt', header: old, headerAt: at(old, 3, 4), headerLead: '    ' }
+				}),
+				'Cart.kt',
+				false
+			).lines.map(said);
+		// The same lines, indented otherwise: each has its old number.
+		expect(drawnFrom('fun total(\n        a: Int,\n    ): Money')).toEqual([
+			'3|4|     fun {total}(',
+			'4|5|     a: Int,',
+			'5|6| ): Money'
+		]);
+		// Written over other lines.
+		expect(drawnFrom('fun total(a: Int): Money')).toEqual([
+			'3|4|     fun {total}(',
+			'|5|     a: Int,',
+			'|6| ): Money'
+		]);
+		// As many lines, but broken in other places.
+		expect(drawnFrom('fun total(a:\n    Int,\n): Money')).toEqual([
 			'3|4|     fun {total}(',
 			'|5|     a: Int,',
 			'|6| ): Money'
