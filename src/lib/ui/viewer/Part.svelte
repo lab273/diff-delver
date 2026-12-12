@@ -71,9 +71,7 @@
 		onthing = () => {},
 		onopenfile = () => {},
 		onpeek = () => {},
-		ontop = (element: HTMLElement) => {
-			element.scrollIntoView({ block: 'start' });
-		}
+		ontop
 	}: {
 		closing?: boolean;
 		bookmarkLine?: BookmarkLine | undefined;
@@ -116,7 +114,7 @@
 		/** Peeks at where a name on a line is defined (DESIGN 8.7). */
 		onpeek?: (ask: PeekAsk) => void;
 		/** Brings an element of the part to the top of the screen, through the page's mover. */
-		ontop?: (element: HTMLElement) => void;
+		ontop: (element: HTMLElement) => void;
 	} = $props();
 
 	const at = $derived(state.index);

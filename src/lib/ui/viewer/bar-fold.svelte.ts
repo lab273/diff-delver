@@ -160,7 +160,14 @@ export class BarFold {
 				asked = { at: new InputMoment(win), key: event, y: win.scrollY };
 			// A key that scrolls nothing comes after the one before: a scroll that follows is not
 			// that key's, as when Tab reached a button already on the screen and Enter pressed it.
-			else if (asked !== undefined && 'key' in asked) asked = undefined;
+			// What the earlier key did is settled first: a Tab whose scroll has moved the window,
+			// with its event still to come in the same frame, was the reader's.
+			else if (asked !== undefined && 'key' in asked) {
+				if (win.scrollY !== asked.y && !asked.key.defaultPrevented && asked.at.scrollIsSoon()) {
+					theirs = true;
+				}
+				asked = undefined;
+			}
 		};
 		const scrolled = (): void => {
 			const y = win.scrollY;

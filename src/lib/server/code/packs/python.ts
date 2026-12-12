@@ -64,6 +64,16 @@ const COMPREHENSIONS: ReadonlySet<string> = new Set([
 	'generator_expression'
 ]);
 
+/**
+ * Whether what is defined inside a node is local to it: a lambda's, an
+ * `except`'s and a comprehension's, but not a name `:=` assigns in a
+ * comprehension, which is the code around it's (PEP 572).
+ */
+function localScope(node: Node, defined: Node): boolean {
+	if (!LOCAL_SCOPES.has(node.type)) return false;
+	return !(defined.type === 'named_expression' && COMPREHENSIONS.has(node.type));
+}
+
 const PARAMETERS: ReadonlySet<string> = new Set(['parameters', 'lambda_parameters']);
 
 const EXCEPT: ReadonlySet<string> = new Set(['except_clause']);
@@ -162,10 +172,10 @@ function importsOf(statement: Node): readonly string[] {
 export const PYTHON_PACK: Pack = {
 	grammar: 'python',
 	tags: PYTHON_TAGS,
-	rules: 3,
+	rules: 4,
 	kindOf,
 	unnamed: () => undefined,
-	localScope: (node) => LOCAL_SCOPES.has(node.type),
+	localScope,
 	holdsLocals: (kind) =>
 		kind === 'function' ||
 		kind === 'method' ||

@@ -20,6 +20,7 @@
 	import CopyText from '#lib/ui/CopyText.svelte';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
+	import { reveal } from './page-reveal.ts';
 
 	let {
 		id,
@@ -48,12 +49,13 @@
 
 	let whole = $state<HTMLElement>();
 
-	/** Brings the steps into view when they would end below the screen: all of them, or their start. */
+	/**
+	 * Brings the steps into view when they would end out of it: all of them, or
+	 * their start, clear of the bar and the dock, as a move the page makes
+	 * (`page-reveal.ts`).
+	 */
 	function show(): void {
-		if (whole === undefined) return;
-		const box = whole.getBoundingClientRect();
-		if (box.bottom <= window.innerHeight) return;
-		whole.scrollIntoView({ block: box.height <= window.innerHeight ? 'end' : 'start' });
+		if (whole !== undefined) reveal(whole);
 	}
 
 	/**

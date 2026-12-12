@@ -835,3 +835,94 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 		await world.close();
 	}
 });
+
+test('a Tab that scrolls nothing, then Enter, leaves the page’s own scrolling after them the page’s', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		const reviewed = page.getByRole('checkbox', { name: 'Reviewed: second.txt', exact: true });
+		/** Tab to the Reviewed box beside a file's name on the screen, Enter on it, and the page scrolls by `by`. */
+		const tabEnterThenScroll = async (by: number): Promise<void> => {
+			await page.getByRole('button', { name: 'second.txt', exact: true }).focus();
+			const at = await settledScroll(page);
+			await page.keyboard.press('Tab');
+			await expect(reviewed).toBeFocused();
+			expect(await page.evaluate(() => window.scrollY)).toBe(at);
+			await page.keyboard.press('Enter');
+			await page.evaluate((y) => {
+				window.scrollBy(0, y);
+			}, by);
+			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(at + by);
+			await settledScroll(page);
+		};
+
+		// Drawn in, the page scrolling up after them leaves it drawn in.
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, 900);
+		await expect(compact(page)).toHaveCount(1);
+		await tabEnterThenScroll(-40);
+		await expect(compact(page)).toHaveCount(1);
+
+		// Full, the page scrolling down after them leaves it full.
+		await page.mouse.move(600, 400);
+		await page.mouse.wheel(0, -200);
+		await expect(compact(page)).toHaveCount(0);
+		await tabEnterThenScroll(40);
+		await expect(compact(page)).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('a Tab that scrolls the page down, with Enter in the same frame, is the reader’s scroll', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		await expect(compact(page)).toHaveCount(0);
+		// Tab's own scroll, as focus moving to a file far down makes it, and Enter's key before
+		// the frame that tells of the scroll.
+		await page.evaluate(() => {
+			const key = (name: string): void => {
+				window.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+			};
+			const toggle = [...document.querySelectorAll('button')].find(
+				(button) => button.textContent.trim() === 'third.txt'
+			);
+			if (toggle === undefined) throw new Error('The third file is not drawn.');
+			key('Tab');
+			toggle.focus();
+			key('Enter');
+		});
+		await settledScroll(page);
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+		await expect(compact(page)).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
+
+test('the steps for having an agent sort a Delve, brought into view, start clear of the bar', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('shop');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.getByRole('button', { name: 'Have an agent sort this', exact: true }).click();
+		const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
+		await expect(steps).toBeVisible();
+		await settledScroll(page);
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+		await expect(compact(page)).toHaveCount(1);
+		const barBottom = await bar(page).evaluate((header) => header.getBoundingClientRect().bottom);
+		const start = await steps.evaluate((region) => region.getBoundingClientRect().top);
+		expect(start).toBeGreaterThanOrEqual(barBottom);
+	} finally {
+		await world.close();
+	}
+});

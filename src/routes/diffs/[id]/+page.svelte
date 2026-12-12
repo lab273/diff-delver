@@ -93,6 +93,7 @@
 	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
 	import { BUSY_NOT_DECLARATIONS, keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
 	import { whenReaderMoves } from '#lib/ui/viewer/reader-input.ts';
+	import { useReveal } from '#lib/ui/viewer/page-reveal.ts';
 	import { NEXT_BATCH, startOf, Viewer, type GroupInfo } from '#lib/ui/viewer/viewer.svelte.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
@@ -217,6 +218,8 @@
 		},
 		pageLeft: pageLeft.signal
 	});
+	// What the page brings into view, it brings as a move of its own (`page-reveal.ts`).
+	$effect(() => useReveal(places.reveal));
 
 	/** Read from the address once, when the page opens: by file, and only what waits. */
 	const startByFile = untrack(() => shownPage.url.searchParams.get('view') === 'files');
@@ -356,34 +359,38 @@
 			const stopListening = whenReaderMoves(window, () => {
 				moved.abort();
 			});
-			await shown.declarationsSoon();
-			const shownWhole = toggle.closest('[data-agent-help]') ?? toggle;
-			const diff = document.querySelector('main.content') ?? document.body;
-			await keepInPlace({
-				keeping: () => document.activeElement === toggle && viewer === shown,
-				place: () => {
-					const before = window.scrollY;
-					shownWhole.scrollIntoView({ block: 'nearest' });
-					return window.scrollY !== before;
-				},
-				waiting: () =>
-					diff.querySelector(BUSY_NOT_DECLARATIONS) !== null ||
-					shown.parts.some(
-						(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
-					),
-				onResize: (resized) => {
-					const observer = new ResizeObserver(resized);
-					observer.observe(diff);
-					return () => {
-						observer.disconnect();
-					};
-				},
-				// Heard above instead, from before the wait.
-				input: new EventTarget(),
-				nextFrame,
-				signal: AbortSignal.any([moved.signal, pageLeft.signal])
-			});
-			stopListening();
+			try {
+				await shown.declarationsSoon();
+				const shownWhole = toggle.closest('[data-agent-help]') ?? toggle;
+				const diff = document.querySelector('main.content') ?? document.body;
+				await keepInPlace({
+					keeping: () => document.activeElement === toggle && viewer === shown,
+					place: () => {
+						const before = window.scrollY;
+						// A move the page makes, so the bar draws in when it goes down (`page-reveal.ts`).
+						mover.follow(() => places.revealTarget(shownWhole));
+						return window.scrollY !== before;
+					},
+					waiting: () =>
+						diff.querySelector(BUSY_NOT_DECLARATIONS) !== null ||
+						shown.parts.some(
+							(p) => p.open && p.near && (p.lines.kind === 'waiting' || p.lines.kind === 'loading')
+						),
+					onResize: (resized) => {
+						const observer = new ResizeObserver(resized);
+						observer.observe(diff);
+						return () => {
+							observer.disconnect();
+						};
+					},
+					// Heard above instead, from before the wait.
+					input: new EventTarget(),
+					nextFrame,
+					signal: AbortSignal.any([moved.signal, pageLeft.signal])
+				});
+			} finally {
+				stopListening();
+			}
 		});
 	});
 

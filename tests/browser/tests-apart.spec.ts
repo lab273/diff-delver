@@ -281,23 +281,33 @@ test('putting tests back with the pointer, in among them, keeps the test the rea
 		await expect(apart).toHaveCount(1);
 		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
 
-		// The pointer's wheel takes the reader into the tests, the test file at the top.
+		// The pointer's wheel takes the reader into the tests, the test file at the top, just under
+		// the bar, the files above it off the screen.
 		const test = page.getByRole('article', { name: 'src/discount.test.ts' });
-		const header = test.locator('header');
-		for (let n = 0; n < 20; n += 1) {
-			const box = await header.boundingBox();
+		const topOf = async (): Promise<number> => {
+			const box = await test.boundingBox();
 			if (box === null) throw new Error('The test file is not drawn.');
-			if (Math.abs(box.y - 160) < 40) break;
-			await page.mouse.wheel(0, box.y - 160);
+			return box.y;
+		};
+		const underBar = async (): Promise<number> =>
+			(await page.locator('header.delve').evaluate((bar) => bar.getBoundingClientRect().bottom)) +
+			8;
+		for (let n = 0; n < 20; n += 1) {
+			const by = (await topOf()) - (await underBar());
+			if (Math.abs(by) < 4) break;
+			await page.mouse.move(600, 300);
+			await page.mouse.wheel(0, by);
 			await page.waitForFunction(() => true);
 		}
-		await expect(test).toBeInViewport();
+		const before = await topOf();
+		expect(Math.abs(before - (await underBar()))).toBeLessThan(4);
 
 		await page.getByRole('button', { name: 'View', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: 'Tests with their section' }).click();
 		await expect(apart).toHaveCount(0);
 		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
-		await expect(test).toBeInViewport();
+		// Where it was on the screen, not only somewhere in view.
+		await expect.poll(topOf).toBeCloseTo(before, 0);
 	} finally {
 		await world.close();
 	}

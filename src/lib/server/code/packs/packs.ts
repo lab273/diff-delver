@@ -49,8 +49,12 @@ export interface Pack {
 	readonly kindOf: (captured: string, node: Node) => DefinitionKind | undefined;
 	/** The name of a definition captured without one, as Kotlin calls a companion object with none. */
 	readonly unnamed: (kind: DefinitionKind, node: Node) => string | undefined;
-	/** Whether a definition inside this node, within its container, is local. */
-	readonly localScope: (node: Node) => boolean;
+	/**
+	 * Whether a definition inside this node, within its container, is local to
+	 * it: `defined` is the definition's own node, as Python's `:=` in a
+	 * comprehension defines its name in the code around the comprehension.
+	 */
+	readonly localScope: (node: Node, defined: Node) => boolean;
 	/** Whether a definition of this kind holds only locals: what a function or a property defines. */
 	readonly holdsLocals: (kind: DefinitionKind) => boolean;
 	/** Whether a node of this type is a comment, taken out of headers and of what is compared. */

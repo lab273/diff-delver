@@ -38,6 +38,7 @@ import {
 import type { LineTarget } from './file-reading.svelte.ts';
 import { BUSY_NOT_DECLARATIONS, keepInPlace } from './keep-in-place.ts';
 import { cannotReturnWords, restoredOffset, scrollWithin } from './kept-place.ts';
+import { revealBy, type RevealBlock } from './page-reveal.ts';
 import type { Move, PageMover } from './page-mover.ts';
 import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 import type { Viewer } from './viewer.svelte.ts';
@@ -432,6 +433,40 @@ export class PlaceKeeping {
 		return Math.max(
 			0,
 			window.scrollY + element.getBoundingClientRect().top - this.#placeAtTop(element)
+		);
+	}
+
+	/**
+	 * Brings an element into view as a move the page makes on its own
+	 * (`page-reveal.ts`): told to the bar's fold as it starts, so it draws in
+	 * when the move goes down, and worked out each frame against the room as
+	 * it is then, under the bar at the height it has, the search and the dock.
+	 */
+	reveal = (element: Element, block: RevealBlock = 'nearest'): void => {
+		this.#how.mover.move(() => this.revealTarget(element, block));
+	};
+
+	/**
+	 * Where the window's scroll brings an element into view (`reveal`), as far
+	 * as the page goes: within the room the page's scroll padding keeps, and
+	 * the visual viewport, which an on-screen keyboard makes shorter, past the
+	 * element's own scroll margins. Undefined once it is gone.
+	 */
+	revealTarget(element: Element, block: RevealBlock = 'nearest'): number | undefined {
+		if (!element.isConnected) return undefined;
+		const padding = this.scrollPadding();
+		const style = getComputedStyle(element);
+		const visual = window.visualViewport;
+		const foot = window.innerHeight - padding.bottom;
+		const top = padding.top + (parseFloat(style.scrollMarginTop) || 0);
+		const bottom =
+			(visual === null ? foot : Math.min(foot, visual.offsetTop + visual.height)) -
+			(parseFloat(style.scrollMarginBottom) || 0);
+		const by = revealBy(element.getBoundingClientRect(), top, bottom, block);
+		return scrollWithin(
+			window.scrollY + by,
+			document.documentElement.scrollHeight,
+			window.innerHeight
 		);
 	}
 

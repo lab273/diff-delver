@@ -305,6 +305,29 @@ describe("Python's pack", () => {
 		]);
 		expect(headers(tags).get('f.x')).toBe('x');
 	});
+
+	it('defines a name `:=` assigns in a comprehension in the code around it', async () => {
+		const tags = await tagsOf(
+			[
+				'def f(xs):',
+				'    if any((hit := x) > 3 for x in xs):',
+				'        print(hit)',
+				'',
+				'if any((found := y) for y in []):',
+				'    print(found)',
+				''
+			].join('\n'),
+			'python'
+		);
+		expect(described(tags)).toEqual([
+			'function f 1-3',
+			'parameter f.xs 1 local',
+			'variable f.hit 2 local',
+			'variable f.x 2 local in 2',
+			'variable found 5',
+			'variable y 5 local in 5'
+		]);
+	});
 });
 
 describe("Rust's pack", () => {

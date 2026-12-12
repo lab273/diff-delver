@@ -83,6 +83,7 @@
 	import { LineNames } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import type { PeekAsk } from './peek.ts';
+	import { reveal } from './page-reveal.ts';
 
 	let {
 		bookmarkLine,
@@ -822,7 +823,7 @@
 		menu = linesFor(line);
 		await tick();
 		// The whole menu on the screen, clear of the bar at the foot of the page.
-		menuElement?.scrollIntoView({ block: 'nearest' });
+		if (menuElement !== undefined) reveal(menuElement);
 		menuElement?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 	}
 
@@ -845,7 +846,7 @@
 				flag === undefined
 					? buttonFor({ side: lines.side, line: lines.last })
 					: table.querySelector(`[data-comment="${String(flag.id)}"]`);
-			shown?.scrollIntoView({ block: 'nearest' });
+			if (shown != null) reveal(shown);
 		});
 	}
 
@@ -911,7 +912,7 @@
 		menu = selectionBetween(line.side, line.line, line.line);
 		menuNames = true;
 		await tick();
-		menuElement?.scrollIntoView({ block: 'nearest' });
+		if (menuElement !== undefined) reveal(menuElement);
 		menuElement?.focus({ preventScroll: true });
 	}
 
@@ -1251,7 +1252,7 @@
 				: document.querySelector(`[data-agent-request="${String(asked)}"]`);
 		if (shown instanceof HTMLElement) {
 			handFocusTo(shown, { preventScroll: true });
-			shown.scrollIntoView({ block: 'nearest' });
+			reveal(shown);
 		} else afterBox(lines);
 		return undefined;
 	}

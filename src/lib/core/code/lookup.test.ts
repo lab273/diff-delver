@@ -218,6 +218,23 @@ describe('going to a definition by name', () => {
 		expect(loop(6, 1, 'y')).toEqual(['variable 6']);
 	});
 
+	it('takes a name `:=` assigns in a Python comprehension for one of the function around it', () => {
+		// def f(xs):                                  1
+		//     if any((hit := x) > 3 for x in xs):     2   (hit's value from column 19 to 20)
+		//         print(hit)                          3
+		const python = tags([
+			definition('function', 'f', 1, 3),
+			definition('parameter', 'xs', 1, 1, { parent: 0, local: true }),
+			definition('variable', 'hit', 2, 2, { parent: 0, local: true, value: [2, 19, 2, 20] }),
+			definition('variable', 'x', 2, 2, { parent: 0, local: true, scope: [2, 2] })
+		]);
+		expect(
+			localsInScope(place(3, 'f.py', python, 14), name('hit')).map(
+				(c) => `${c.definition.kind} ${String(c.definition.first)}`
+			)
+		).toEqual(['variable 2']);
+	});
+
 	it('takes a name in a Python default value for the one outside the function, and in `:=`’s value for the one before', () => {
 		// def f(x=x):                1   (the default from column 8 to 9)
 		//     if (x := x + 1) > 2:   2   (its value from column 13 to 18)

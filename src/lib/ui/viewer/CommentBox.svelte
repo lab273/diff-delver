@@ -112,7 +112,7 @@
 		await tick();
 		if (outcome.kind !== 'saved') {
 			// Why it was not saved, and what to do, are on the screen with the box.
-			form?.scrollIntoView({ block: 'nearest' });
+			if (form !== undefined) revealInFooter(form);
 			return;
 		}
 		onclosed();

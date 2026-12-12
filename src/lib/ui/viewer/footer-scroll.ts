@@ -4,6 +4,7 @@
  * page, which keeps clear of the footer with its scroll padding and would
  * otherwise move the diff behind it.
  */
+import { reveal } from './page-reveal.ts';
 import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 
 /** The attribute that marks the footer's scrolling body. */
@@ -22,13 +23,13 @@ function seenOf(body: Element): { top: number; bottom: number } {
 
 /**
  * Scrolls the footer's body so `element` is in it, as little as it takes, its
- * top first when it is taller than the body. Outside the footer, the nearest
- * scrolling the browser does.
+ * top first when it is taller than the body. Outside the footer, as the page
+ * brings things into view (`page-reveal.ts`).
  */
 export function revealInFooter(element: Element): void {
 	const body = element.closest(`[${FOOTER_BODY}]`);
 	if (!(body instanceof HTMLElement)) {
-		element.scrollIntoView({ block: 'nearest' });
+		reveal(element);
 		return;
 	}
 	const box = element.getBoundingClientRect();

@@ -13,6 +13,7 @@
 	import type { AskDraft } from './comments.svelte.ts';
 	import { revealAsKeyboardOpens } from './footer-scroll.ts';
 	import { Said, wordsOf } from './said.ts';
+	import { reveal } from './page-reveal.ts';
 	import { reviewerMessage } from '#lib/core/reviewer-message.tiny.ts';
 
 	type About = 'lines' | 'file' | 'section';
@@ -53,7 +54,7 @@
 	]);
 
 	onMount(() => {
-		form?.scrollIntoView({ block: 'nearest' });
+		if (form !== undefined) reveal(form);
 		// Words kept from before go on where they were left; else the ready-made questions come first.
 		if (draft.worthKeeping) input?.focus({ preventScroll: true });
 		else

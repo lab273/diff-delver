@@ -275,7 +275,7 @@ function placeOf(
 				(kind !== undefined && pack.holdsLocals(kind));
 			return { parent: index, local, scope };
 		}
-		if (scope === undefined && pack.localScope(at)) scope = at;
+		if (scope === undefined && pack.localScope(at, node)) scope = at;
 	}
 	return { parent: undefined, local: scope !== undefined, scope };
 }

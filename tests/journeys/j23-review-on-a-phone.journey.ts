@@ -26,7 +26,9 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	});
 	// The hint that a name can be tapped stands above the diff, on one line, until it is put
 	// away. With it, under the full bar, whose title has a line of its own, the Sections row and
-	// the dock's line, code starts in the top half; without it, a line higher still.
+	// the dock's line, code starts in the top half: the budget this journey keeps for code coming
+	// first on a phone, met with under a pixel to spare, on purpose, so anything more drawn above
+	// the code fails here. Without the hint, code starts a line higher still.
 	const hint = journey.byText('Tap a name to see where it is defined.', { exact: true });
 	const notSorted = journey.byRole('heading', { name: 'Not sorted yet', level: 2 });
 	const hintHeight =
