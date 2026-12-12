@@ -141,6 +141,7 @@
 								files={viewer.fileDeclarations(file.path)}
 								folded={false}
 								groupName={() => ''}
+								colours={viewer.declarationColoursOf}
 								ongo={ondeclaration}
 								ongroup={() => undefined}
 							/>

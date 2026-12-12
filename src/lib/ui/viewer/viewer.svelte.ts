@@ -26,6 +26,7 @@ import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client
 import type {
 	DeclarationRowView,
 	DeclarationsView,
+	RowColoursView,
 	DiffPage,
 	DiffPageGroup,
 	DiffSummary,
@@ -426,6 +427,15 @@ export class Viewer {
 	declarationsPending = $state.raw<readonly EscapedPath[]>([]);
 	/** Whether the page asks again, in a moment, for the files not read yet. */
 	declarationsAskingAgain = $state(false);
+	/**
+	 * The colours of Declarations changed's headers (DESIGN 8.3), by file and
+	 * by row's place among its file's rows, once they have come: until then,
+	 * and where they cannot be had, the rows are drawn plain. Asked for after
+	 * the rows, which never wait for them.
+	 */
+	declarationColours = $state.raw<ReadonlyMap<EscapedPath, ReadonlyMap<number, RowColoursView>>>(
+		new SvelteMap()
+	);
 	/** The timer that asks again for declarations not read yet. */
 	#askAgain: ReturnType<typeof setTimeout> | undefined;
 	/** Settled once the first answer for Declarations changed has come, or none is asked for. */
@@ -614,6 +624,10 @@ export class Viewer {
 		this.sinceChoices = page.sinceChoices;
 		this.threads = page.threads;
 		this.#takeRead(page);
+		// The same version's colours, drawn at once after a regroup.
+		if (previous !== undefined && previous.version === this.version) {
+			this.declarationColours = previous.declarationColours;
+		}
 		this.#declarationsKept =
 			previous !== undefined &&
 			previous.version === this.version &&
@@ -823,6 +837,7 @@ export class Viewer {
 		this.declarationsProblem = read.ok ? null : describeApiError(read.error);
 		this.declarationsWaiting = false;
 		this.#declarationsCame.resolve(undefined);
+		if (read.ok && read.value.parts.length > 0) void this.#readDeclarationColours();
 		this.declarationsAskingAgain =
 			this.declarationsPending.length > 0 && tries < DECLARATIONS_TRIES;
 		if (this.declarationsAskingAgain) {
@@ -831,6 +846,22 @@ export class Viewer {
 			}, DECLARATIONS_AGAIN_MS);
 		}
 	}
+
+	/** Asks for the colours of Declarations changed's headers; drawn plain when they cannot be had. */
+	async #readDeclarationColours(): Promise<void> {
+		const read = await this.client.readDeclarationColours(this.id, this.version);
+		if (this.#stopped || !read.ok) return;
+		this.declarationColours = new SvelteMap(
+			read.value.files.map((file) => [
+				file.path,
+				new SvelteMap(file.rows.map((r) => [r.number, r]))
+			])
+		);
+	}
+
+	/** The colours of a row's headers, by its file and its place among the file's rows, while code is coloured. */
+	declarationColoursOf = (path: EscapedPath, number: number): RowColoursView | undefined =>
+		this.colouring ? this.declarationColours.get(path)?.get(number) : undefined;
 
 	/**
 	 * Settles once Declarations changed has come, when it comes at once

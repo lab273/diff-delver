@@ -112,6 +112,16 @@
 	--color-code-constant: #0550ae;
 	--color-code-parameter: #953800;
 	/*
+	 * The same, half way to muted, for code shown muted for context: what holds
+	 * a declaration listed in Declarations changed, which is not itself listed.
+	 */
+	--color-code-keyword-muted: #884349;
+	--color-code-string-muted: #324a6c;
+	--color-code-comment-muted: #59636e;
+	--color-code-function-muted: #604e94;
+	--color-code-constant-muted: #2f5a8e;
+	--color-code-parameter-muted: #774e37;
+	/*
 	 * A search's matches; the one the person is on is outlined too, so colour is
 	 * not all that tells it. Code's colours keep 4.5 to 1 on both, on every row.
 	 */
@@ -209,6 +219,12 @@
 		--color-code-function: #d2a8ff;
 		--color-code-constant: #79c0ff;
 		--color-code-parameter: #ffa657;
+		--color-code-keyword-muted: #c88a8a;
+		--color-code-string-muted: #9bb7d0;
+		--color-code-comment-muted: #989ea8;
+		--color-code-function-muted: #b2a0d0;
+		--color-code-constant-muted: #85acd0;
+		--color-code-parameter-muted: #c89f7c;
 		--color-match: #bb80091a;
 		--color-match-current: #3a2a00;
 		--color-match-current-border: #e3b341;
@@ -776,30 +792,55 @@ mark.match.current {
 	border: 0;
 }
 
-/* Code coloured by language, in the diff, the file reader and a Markdown file's fenced code drawn rendered; comments are in italics too, so they stand apart without colour. */
-:is(.lines .code, .reader-code, .fenced-code) .code-keyword {
+/* Code coloured by language, in the diff, the file reader, a Markdown file's fenced code drawn rendered and a declaration's header; comments are in italics too, so they stand apart without colour. */
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-keyword {
 	color: var(--color-code-keyword);
 }
 
-:is(.lines .code, .reader-code, .fenced-code) .code-string {
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-string {
 	color: var(--color-code-string);
 }
 
-:is(.lines .code, .reader-code, .fenced-code) .code-comment {
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-comment {
 	color: var(--color-code-comment);
 	font-style: italic;
 }
 
-:is(.lines .code, .reader-code, .fenced-code) .code-function {
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-function {
 	color: var(--color-code-function);
 }
 
-:is(.lines .code, .reader-code, .fenced-code) .code-constant {
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-constant {
 	color: var(--color-code-constant);
 }
 
-:is(.lines .code, .reader-code, .fenced-code) .code-parameter {
+:is(.lines .code, .reader-code, .fenced-code, .header-code) .code-parameter {
 	color: var(--color-code-parameter);
+}
+
+/* A declaration's header shown muted, for context: its colours half way to muted. */
+.header-code.muted .code-keyword {
+	color: var(--color-code-keyword-muted);
+}
+
+.header-code.muted .code-string {
+	color: var(--color-code-string-muted);
+}
+
+.header-code.muted .code-comment {
+	color: var(--color-code-comment-muted);
+}
+
+.header-code.muted .code-function {
+	color: var(--color-code-function-muted);
+}
+
+.header-code.muted .code-constant {
+	color: var(--color-code-constant-muted);
+}
+
+.header-code.muted .code-parameter {
+	color: var(--color-code-parameter-muted);
 }
 
 /* Lines drawn read only: a file the changes since show apart (SinceApart.svelte) and a thread's change (ThreadChange.svelte). */

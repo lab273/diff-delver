@@ -13,6 +13,7 @@ import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { escapedPath, inQuery, lineNumber, parsed, ViewSchema } from './fields.ts';
 import { GroupKeySchema } from './places.ts';
 import { side } from './frame.ts';
+import { ColourRunsSchema } from './colours.ts';
 
 export const DeclarationsQuerySchema = z.object({
 	version: inQuery(parseRevisionNumber),
@@ -76,3 +77,35 @@ export const DeclarationsSchema = z.object({
 	pending: z.array(escapedPath)
 });
 export type DeclarationsView = z.output<typeof DeclarationsSchema>;
+
+export const DeclarationColoursQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber)
+});
+export type DeclarationColoursQuery = z.output<typeof DeclarationColoursQuerySchema>;
+
+/**
+ * GET /api/diffs/:id/declarations/colours?version=N: the colours of the
+ * headers of Declarations changed (DESIGN 8.3), as the same code is coloured
+ * in each file, for each file's rows by their place among them (`number`):
+ * each run over the header's own text, empty where it is drawn plain. The
+ * rows are drawn plain until it comes.
+ */
+export const DeclarationColoursSchema = z.object({
+	files: z.array(
+		z.object({
+			path: escapedPath,
+			rows: z.array(
+				z.object({
+					number: z.number().int().nonnegative(),
+					header: ColourRunsSchema,
+					/** The old header's, for a signature change. */
+					old: ColourRunsSchema,
+					/** Those of what holds it, outermost first. */
+					containers: z.array(ColourRunsSchema)
+				})
+			)
+		})
+	)
+});
+export type DeclarationColoursView = z.output<typeof DeclarationColoursSchema>;
+export type RowColoursView = DeclarationColoursView['files'][number]['rows'][number];

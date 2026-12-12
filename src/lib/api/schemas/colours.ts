@@ -34,6 +34,11 @@ export type ColoursQuery = z.output<typeof ColoursQuerySchema>;
 
 const characters = parsed(z.number(), parseCharacterCount);
 
+/** Runs of colour over a text: where each starts, how long it is and its kind. */
+export const ColourRunsSchema = z.array(
+	z.object({ start: characters, length: characters, kind: z.enum(TOKEN_KINDS) })
+);
+
 const SideColoursSchema = z
 	.discriminatedUnion('kind', [
 		z.object({
@@ -42,9 +47,7 @@ const SideColoursSchema = z
 			lines: z.array(
 				z.object({
 					number: lineNumber,
-					runs: z.array(
-						z.object({ start: characters, length: characters, kind: z.enum(TOKEN_KINDS) })
-					)
+					runs: ColourRunsSchema
 				})
 			)
 		}),

@@ -1,5 +1,10 @@
 /** Declarations changed (DESIGN 8.7) as the API sends them. */
-import type { DeclarationsView, DeclarationStateView } from '#lib/api/schemas.ts';
+import type {
+	DeclarationColoursView,
+	DeclarationsView,
+	DeclarationStateView
+} from '#lib/api/schemas.ts';
+import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
 import type { DeclarationState } from '#lib/core/code/declarations.ts';
 import type { PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
@@ -50,6 +55,23 @@ export function declarationsView(
 				last: row.last,
 				at: { side: at.side, line: at.line },
 				others: [...others]
+			}))
+		}))
+	};
+}
+
+/** The colours of the headers of Declarations changed, by file and row. */
+export function declarationColoursView(
+	files: readonly FileHeaderColours[]
+): DeclarationColoursView {
+	return {
+		files: files.map((file) => ({
+			path: escapedRepoPath(file.path),
+			rows: file.rows.map((row) => ({
+				number: row.number,
+				header: [...row.header],
+				old: [...row.old],
+				containers: row.containers.map((runs) => [...runs])
 			}))
 		}))
 	};

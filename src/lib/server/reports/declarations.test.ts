@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import type { PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
+import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
@@ -164,6 +165,55 @@ describe('declarations changed', () => {
 		]);
 		service.close();
 	});
+	it('colours each header as the same code in its file, joined from several lines, past a comment', async () => {
+		const repo = await emptyRepo();
+		const cart = (signature: readonly string[]): string =>
+			['package shop', '', 'class Cart {', ...signature, '        return 0', '    }', '}', ''].join(
+				'\n'
+			);
+		await repo.write('Cart.kt', cart(['    fun total(items: List<Int>): Int {']));
+		await repo.commit('Add the cart');
+		await repo.write(
+			'Cart.kt',
+			cart([
+				'    fun total(',
+				'        items: List<Int>, // what is summed',
+				'        rate: Double,',
+				'    ): Int {'
+			])
+		);
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		const id = created(
+			value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
+		);
+		const { parts } = value(await service.readDeclarations(id, FIRST, 'sections'));
+		const row = parts[0]?.rows[0]?.row;
+		expect(row?.state.kind).toBe('signature changed');
+		const files = value(await service.readDeclarationColours(id, FIRST));
+		const colours = files[0]?.rows[0];
+		/** The words each run colours in `header`, with their kind. */
+		const words = (header: string, runs: readonly ColourRun[] | undefined): readonly string[] =>
+			(runs ?? []).map((r) => `${header.slice(r.start, r.start + r.length)}:${r.kind}`);
+		const header = row?.header ?? '';
+		expect(header).toBe('fun total(\n        items: List<Int>,\n        rate: Double,\n    ): Int');
+		expect(words(header, colours?.header)).toContain('fun:keyword');
+		expect(words(header, colours?.header)).toContain('total:function');
+		// Nothing of the comment taken out, and Double after it coloured as it is in the file.
+		expect(words(header, colours?.header).some((w) => w.includes('summed'))).toBe(false);
+		const old = row?.state.kind === 'signature changed' ? row.state.old : '';
+		expect(words(old, colours?.old)).toContain('fun:keyword');
+		const holder = row?.containers[0]?.header ?? '';
+		expect(words(holder, colours?.containers[0])).toContain('class:keyword');
+		service.close();
+	});
+
 	it('reads a diff in several languages, each by its own pack, and a file with none', async () => {
 		const repo = await emptyRepo();
 		const before = new Map([

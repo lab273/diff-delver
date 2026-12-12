@@ -53,7 +53,8 @@ export function definitionView(answer: DefinitionAnswer): DefinitionView {
 											path: escapedRepoPath(c.other.path),
 											first: c.other.first,
 											last: c.other.last
-										}
+										},
+							colours: [...(c.colours ?? [])]
 						}))
 					}
 				: found.kind === 'none'

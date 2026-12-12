@@ -26,6 +26,8 @@ export type BlockLine<R, P> =
 			readonly depth: number;
 			readonly header: string;
 			readonly name: string;
+			/** The row it is shown above, whose container it is, at `depth` among them. */
+			readonly of: R;
 	  }
 	| { readonly kind: 'row'; readonly depth: number; readonly row: R };
 
@@ -63,7 +65,13 @@ export function blockLines<R extends LaidRow, P>(
 			for (let depth = common; depth < row.containers.length; depth += 1) {
 				const holder = row.containers[depth];
 				if (holder !== undefined) {
-					lines.push({ kind: 'context', depth, header: holder.header, name: holder.name });
+					lines.push({
+						kind: 'context',
+						depth,
+						header: holder.header,
+						name: holder.name,
+						of: row
+					});
 				}
 			}
 			lines.push({ kind: 'row', depth: row.containers.length, row });

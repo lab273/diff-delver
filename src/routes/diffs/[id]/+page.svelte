@@ -1597,6 +1597,7 @@
 												files={own}
 												folded={true}
 												groupName={() => ''}
+												colours={viewer.declarationColoursOf}
 												ongo={(path: EscapedPath, row: DeclarationRowView) => {
 													void toLines.goToDeclaration(path, row.at);
 												}}

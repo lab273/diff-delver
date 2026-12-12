@@ -27,6 +27,9 @@
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
+	import { asWritten } from '#lib/core/code/declaration-words.ts';
+	import { headerPieces } from '#lib/core/code/header-colours.ts';
+	import HeaderCode from './HeaderCode.svelte';
 	import { drawLine } from './draw-line.ts';
 	import { definitionQuery, type PeekAsk } from './peek.ts';
 	import PeekReferences from './PeekReferences.svelte';
@@ -290,7 +293,9 @@
 					<p class="muted">{said}</p>
 				{/each}
 			{:else if found !== undefined && candidate !== undefined && place !== undefined}
-				<p class="header"><code>{candidate.header}</code></p>
+				<p class="header">
+					<HeaderCode pieces={headerPieces(asWritten(candidate.header), candidate.colours)} />
+				</p>
 				<p class="where">
 					<span class="path"><PathText path={place.path} /></span>
 					<span class="muted">
@@ -392,7 +397,10 @@
 									choose(at);
 								}}
 							>
-								<code class="header">{definition.header}</code>
+								<HeaderCode
+									class="header"
+									pieces={headerPieces(asWritten(definition.header), definition.colours)}
+								/>
 								<span class="path"><PathText path={definition.path} /></span>
 								<span class="muted">
 									{where(definition)} · {nearnessWords(
@@ -481,6 +489,7 @@
 
 	.name,
 	.header,
+	.peek-body :global(.header-code),
 	.excerpt {
 		font-family: var(--font-code);
 		font-variant-ligatures: none;

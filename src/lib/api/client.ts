@@ -88,6 +88,7 @@ import {
 	PartLinesSchema,
 	ChangesSinceSchema,
 	DeclarationsSchema,
+	DeclarationColoursSchema,
 	NamesSchema,
 	DefinitionSchema,
 	ReferencesSchema,
@@ -141,6 +142,7 @@ import {
 	type PartLines,
 	type ChangesSinceView,
 	type DeclarationsView,
+	type DeclarationColoursView,
 	type SinceFileLines,
 	type SincePartLines,
 	type PartQuery,
@@ -457,6 +459,19 @@ export class ApiClient {
 			'GET',
 			`/api/diffs/${id}/declarations?${query.toString()}`,
 			DeclarationsSchema
+		);
+	}
+
+	/** The colours of the headers of a version's Declarations changed (DESIGN 8.3, 8.7). */
+	readDeclarationColours(
+		id: ReportId,
+		version: RevisionNumber
+	): Promise<Result<DeclarationColoursView, ApiError>> {
+		const query = new URLSearchParams({ version: String(version) });
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/declarations/colours?${query.toString()}`,
+			DeclarationColoursSchema
 		);
 	}
 

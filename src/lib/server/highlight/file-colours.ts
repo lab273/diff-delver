@@ -67,6 +67,8 @@ export class ColourCache {
 	#bytes = 0;
 	/** The files that took the worker too long, by blob and language, oldest first. */
 	readonly #tooLong = new Set<string>();
+	/** What each colouring came to, once it has: so what is ready can be had without waiting. */
+	readonly #settled = new WeakMap<Promise<FileColours>, FileColours>();
 	readonly #log: (line: string) => void;
 	readonly #colour: Colour;
 	readonly #most: number;
@@ -94,6 +96,20 @@ export class ColourCache {
 		lines: readonly LineText[]
 	): Promise<FileColours> {
 		return this.#coloursOf(blob, blob, language, size, lines);
+	}
+
+	/**
+	 * The colours of the file `blob` as `colours` gives them, if they are worked
+	 * out already; otherwise undefined, and they are begun, so they are ready
+	 * when next asked for. For what may show plain rather than wait.
+	 */
+	ready(
+		blob: BlobId,
+		language: Language | undefined,
+		size: ByteSize,
+		lines: readonly LineText[]
+	): FileColours | undefined {
+		return this.#settled.get(this.colours(blob, language, size, lines));
 	}
 
 	/**
@@ -125,11 +141,11 @@ export class ColourCache {
 		size: ByteSize,
 		lines: readonly LineText[]
 	): Promise<FileColours> {
-		if (language === undefined) return Promise.resolve({ kind: 'plain', reason: 'language' });
+		if (language === undefined) return this.#now({ kind: 'plain', reason: 'language' });
 		const tooMuch = tooMuchToColour(size, lineCountOf(lines.length));
-		if (tooMuch !== undefined) return Promise.resolve({ kind: 'plain', reason: tooMuch });
+		if (tooMuch !== undefined) return this.#now({ kind: 'plain', reason: tooMuch });
 		const key = `${what}\u0000${language}`;
-		if (this.#tooLong.has(key)) return Promise.resolve({ kind: 'plain', reason: 'failed' });
+		if (this.#tooLong.has(key)) return this.#now({ kind: 'plain', reason: 'failed' });
 		const found = this.#kept.get(key);
 		if (found !== undefined) {
 			// Used again: now the newest.
@@ -159,8 +175,18 @@ export class ColourCache {
 			}
 			return { kind: 'coloured', lines: result.value };
 		});
+		void colours.then((settled) => {
+			this.#settled.set(colours, settled);
+		});
 		this.#kept.set(key, { colours, bytes: 0 });
 		return colours;
+	}
+
+	/** Colours known at once, as settled already. */
+	#now(colours: FileColours): Promise<FileColours> {
+		const settled = Promise.resolve(colours);
+		this.#settled.set(settled, colours);
+		return settled;
 	}
 
 	/** Remembers a file as too long to colour, forgetting the oldest past the most; `kept` takes it out of the colours kept. */

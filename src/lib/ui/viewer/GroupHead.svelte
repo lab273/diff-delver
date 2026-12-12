@@ -272,6 +272,7 @@
 		files={declared}
 		folded={oneFile}
 		groupName={nameOf}
+		colours={viewer.declarationColoursOf}
 		ongo={ondeclaration}
 		ongroup={(key: GroupKeyView) => {
 			const to = viewer.groupWithKey(key);

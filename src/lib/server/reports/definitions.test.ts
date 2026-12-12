@@ -133,6 +133,26 @@ describe('going to a definition', () => {
 		service.close();
 	});
 
+	it('colours a definition’s header as its code once its file’s colours are ready, never waiting for them', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const find = () =>
+			service.findDefinition(id, FIRST, 'new', CHECKOUT, false, lineNumberOf(8), name('total'));
+		const first = (answer: DefinitionAnswer) =>
+			answer.found.kind === 'found' ? answer.found.candidates[0] : undefined;
+		const shown = first(value(await find()));
+		// The first answer comes before Cart.kt's colours, begun by asking, are worked out.
+		expect(shown?.colours ?? []).toEqual([]);
+		await expect
+			.poll(async () => {
+				const again = first(value(await find()));
+				return (again?.colours ?? []).map(
+					(r) => `${again?.header.slice(r.start, r.start + r.length) ?? ''}:${r.kind}`
+				);
+			})
+			.toContain('total:function');
+		service.close();
+	});
+
 	it('ranks a local first, and lists several definitions as near as each other', async () => {
 		const { service, id } = await opened(buildKotlinToExplore);
 		const find = (line: number, called: string) =>

@@ -14,14 +14,21 @@
 	the same; folded, its heading still counts its rows.
 -->
 <script lang="ts">
-	import type { DeclarationRowView, GroupKeyView } from '#lib/api/schemas.ts';
-	import { oneLine, shortParameters, stateWords } from '#lib/core/code/declaration-words.ts';
+	import type { DeclarationRowView, GroupKeyView, RowColoursView } from '#lib/api/schemas.ts';
+	import {
+		oneLine,
+		oneLineFrom,
+		shortParametersFrom,
+		stateWords
+	} from '#lib/core/code/declaration-words.ts';
+	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
 	import { blockLines, rowLimit } from '#lib/core/viewer/declaration-lines.ts';
-	import { lineWordChanges, type TextRange } from '#lib/core/viewer/changed-words.ts';
+	import { lineWordChanges } from '#lib/core/viewer/changed-words.ts';
 	import { parseLineText } from '#lib/core/line-text.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
+	import HeaderCode from './HeaderCode.svelte';
 	import { tick } from 'svelte';
 
 	let {
@@ -30,6 +37,7 @@
 		files,
 		folded,
 		groupName,
+		colours = () => undefined,
 		ongo,
 		ongroup
 	}: {
@@ -42,6 +50,8 @@
 		folded: boolean;
 		/** The name of another group a row is also listed in. */
 		groupName: (group: GroupKeyView) => string;
+		/** The colours of a row's headers, by its file and place among the file's rows, once they have come. */
+		colours?: (path: EscapedPath, number: number) => RowColoursView | undefined;
 		/** Goes to a row's lines. */
 		ongo: (path: EscapedPath, row: DeclarationRowView) => void;
 		/** Goes to another group that lists a row. */
@@ -55,36 +65,63 @@
 	const count = $derived(files.reduce((n, f) => n + f.rows.length, 0));
 	const laid = $derived(blockLines(files, rowLimit(count, unfolded)));
 
-	/** The header's text in pieces, the words changed marked, for a signature change. */
-	interface Piece {
-		readonly text: string;
-		readonly changed: boolean;
+	/** The file a row is listed under. */
+	function pathOf(row: DeclarationRowView): EscapedPath | undefined {
+		return files.find((f) => f.rows.includes(row))?.path;
 	}
 
-	function pieces(text: string, ranges: readonly TextRange[] | undefined): readonly Piece[] {
-		if (ranges === undefined || ranges.length === 0) return [{ text, changed: false }];
-		const out: Piece[] = [];
-		let at = 0;
-		for (const r of ranges) {
-			if (r.start > at) out.push({ text: text.slice(at, r.start), changed: false });
-			out.push({ text: text.slice(r.start, r.start + r.length), changed: true });
-			at = r.start + r.length;
-		}
-		if (at < text.length) out.push({ text: text.slice(at), changed: false });
-		return out;
+	function coloursOf(row: DeclarationRowView): RowColoursView | undefined {
+		const path = pathOf(row);
+		return path === undefined ? undefined : colours(path, row.number);
 	}
 
-	function signature(
-		row: DeclarationRowView
-	): { now: readonly Piece[]; was: readonly Piece[] } | undefined {
+	/** A row's header in pieces, coloured as its code: on one line, and with its parameters shortened. */
+	function headerOf(row: DeclarationRowView): {
+		full: readonly HeaderPiece[];
+		short: readonly HeaderPiece[];
+	} {
+		const runs = coloursOf(row)?.header;
+		return {
+			full: headerPieces(oneLineFrom(row.header), runs),
+			short: headerPieces(shortParametersFrom(row.header, row.name), runs)
+		};
+	}
+
+	/** A container's header in pieces, coloured as its code, above the row it holds. */
+	function containerOf(
+		header: string,
+		name: string,
+		row: DeclarationRowView,
+		depth: number
+	): { full: readonly HeaderPiece[]; short: readonly HeaderPiece[] } {
+		const runs = coloursOf(row)?.containers[depth];
+		return {
+			full: headerPieces(oneLineFrom(header), runs),
+			short: headerPieces(shortParametersFrom(header, name), runs)
+		};
+	}
+
+	/** A signature change's two headers in pieces, coloured, with the words it changed marked. */
+	function signature(row: DeclarationRowView):
+		| {
+				now: readonly HeaderPiece[];
+				was: readonly HeaderPiece[];
+				wasShort: readonly HeaderPiece[];
+		  }
+		| undefined {
 		if (row.state.kind !== 'signature changed') return undefined;
-		const was = oneLine(row.state.old);
-		const now = oneLine(row.header);
-		const before = parseLineText(was);
-		const after = parseLineText(now);
+		const runs = coloursOf(row);
+		const was = oneLineFrom(row.state.old);
+		const now = oneLineFrom(row.header);
+		const before = parseLineText(was.text);
+		const after = parseLineText(now.text);
 		const words =
 			before.ok && after.ok ? lineWordChanges(before.value, after.value, true) : undefined;
-		return { now: pieces(now, words?.added), was: pieces(was, words?.removed) };
+		return {
+			now: headerPieces(now, runs?.header, words?.added),
+			was: headerPieces(was, runs?.old, words?.removed),
+			wasShort: headerPieces(shortParametersFrom(row.state.old, row.name), runs?.old)
+		};
 	}
 
 	/** Shows every row, with the keyboard on the first that was not shown. */
@@ -120,14 +157,16 @@
 				{#if line.kind === 'file'}
 					<li class="file"><PathText path={line.path} /></li>
 				{:else if line.kind === 'context'}
+					{@const held = containerOf(line.header, line.name, line.of, line.depth)}
 					<li class="context" class:inside={line.depth === 1} class:deeper={line.depth > 1}>
-						<code class="full">{oneLine(line.header)}</code>
-						<code class="short">{shortParameters(line.header, line.name)}</code>
+						<HeaderCode class="full muted" pieces={held.full} />
+						<HeaderCode class="short muted" pieces={held.short} />
 					</li>
 				{:else}
 					{@const row = line.row}
-					{@const file = files.find((f) => f.rows.includes(row))}
+					{@const path = pathOf(row)}
 					{@const signed = signature(row)}
+					{@const shown = headerOf(row)}
 					<li class="row" class:inside={line.depth === 1} class:deeper={line.depth > 1}>
 						<div class="line">
 							<a
@@ -136,19 +175,11 @@
 								aria-label="{stateOf(row)}: {oneLine(row.header)}. Go to its lines"
 								onclick={(event) => {
 									event.preventDefault();
-									if (file !== undefined) ongo(file.path, row);
+									if (path !== undefined) ongo(path, row);
 								}}
 							>
-								{#if signed === undefined}
-									<code class="full">{oneLine(row.header)}</code>
-								{:else}
-									<code class="full">
-										{#each signed.now as piece, j (j)}{#if piece.changed}<ins class="changed-word">
-													{piece.text}
-												</ins>{:else}{piece.text}{/if}{/each}
-									</code>
-								{/if}
-								<code class="short">{shortParameters(row.header, row.name)}</code>
+								<HeaderCode class="full" pieces={signed?.now ?? shown.full} />
+								<HeaderCode class="short" pieces={shown.short} />
 							</a>
 							<span class="state">{stateOf(row)}</span>
 						</div>
@@ -171,16 +202,8 @@
 						{#if signed !== undefined}
 							<div class="was">
 								<span class="muted">was</span>
-								<code class="full">
-									{#each signed.was as piece, j (j)}{#if piece.changed}<del class="changed-word">
-												{piece.text}
-											</del>{:else}{piece.text}{/if}{/each}
-								</code>
-								<code class="short">
-									{row.state.kind === 'signature changed'
-										? shortParameters(row.state.old, row.name)
-										: ''}
-								</code>
+								<HeaderCode class="full" pieces={signed.was} marks="removed" />
+								<HeaderCode class="short" pieces={signed.wasShort} />
 							</div>
 						{/if}
 					</li>
@@ -232,7 +255,7 @@
 		font-weight: var(--weight-semibold);
 	}
 
-	code {
+	.declarations :global(.header-code) {
 		font-family: var(--font-code);
 		font-size: var(--size-code);
 		font-variant-ligatures: none;
@@ -244,11 +267,14 @@
 		text-decoration: none;
 	}
 
-	.row a code {
+	/* Its code in the colours it has in the diff, plain parts as text; the underline says it is a link. */
+	.row a :global(.header-code) {
+		color: var(--color-text);
 		text-decoration: underline;
+		text-decoration-color: var(--color-accent);
 	}
 
-	.context code {
+	.context :global(.header-code) {
 		color: var(--color-muted);
 	}
 
@@ -271,27 +297,17 @@
 		padding-inline-start: var(--space-16);
 	}
 
-	ins.changed-word {
-		background: var(--color-diff-added-word);
-		text-decoration: none;
-	}
-
-	del.changed-word {
-		background: var(--color-diff-removed-word);
-		text-decoration: none;
-	}
-
-	.short {
+	.declarations :global(.short) {
 		display: none;
 	}
 
 	/* On a phone, each row is one line, with its parameters shortened. */
 	@media (max-width: 40rem) {
-		.full {
+		.declarations :global(.full) {
 			display: none;
 		}
 
-		.short {
+		.declarations :global(.short) {
 			display: inline;
 		}
 

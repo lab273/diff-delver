@@ -273,7 +273,11 @@ import {
 	type TreeEntry
 } from '../store/index.ts';
 import { DiskUsage } from './disk-usage.ts';
-import { Colours } from './colours.ts';
+import { Colours, type HeaderColourer } from './colours.ts';
+import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
+import type { CodeTags } from '#lib/core/code/tags.ts';
+import type { DeclarationRow } from '#lib/core/code/declarations.ts';
+import type { FileHeaderColours, RowHeaderColours } from '#lib/core/code/header-colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
@@ -1788,6 +1792,45 @@ export class ReportService {
 	}
 
 	/**
+	 * The colours of the headers of a version's Declarations changed (DESIGN
+	 * 8.3, 8.7), as the same code is coloured in each file: for each file's
+	 * rows, by their place among them, the row's header, the old header of a
+	 * signature change and the headers of what holds it, each laid over its
+	 * lines (`header-colours.ts`), and empty where it is plain. Asked for
+	 * apart from the rows, which never wait for it.
+	 */
+	async readDeclarationColours(
+		id: ReportId,
+		version: RevisionNumber
+	): Promise<Result<readonly FileHeaderColours[], ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const found = await this.#declarations.of(snapshot, diff);
+		if (!found.ok) return found;
+		const files: FileHeaderColours[] = [];
+		for (const [path, rows] of found.value.rows) {
+			const file = diff.byPath.get(path);
+			const tags = found.value.tags.get(path);
+			if (rows.length === 0 || file === undefined || tags === undefined) continue;
+			const colourer = async (side: Side): Promise<HeaderColourer | undefined> => {
+				const there = file.file[side];
+				return there === undefined
+					? undefined
+					: this.#colours.headerColourer(snapshot, side, there.path);
+			};
+			const sides = { old: await colourer('old'), new: await colourer('new') };
+			files.push({
+				path,
+				rows: rows.map((row, number) => rowHeaderColours(row, number, sides, tags))
+			});
+		}
+		return ok(files);
+	}
+
+	/**
 	 * The file a page names on one side of a version, by its path in the diff,
 	 * whose old side is read at its old path, or with `exact` by its path on
 	 * that side, any file of it.
@@ -1859,7 +1902,34 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const file = await this.#sideFile(snapshot, diff, side, path, exact);
 		if (!file.ok) return file;
-		return this.#definitions.find(snapshot, diff, side, file.value, line, name, column);
+		const answer = await this.#definitions.find(
+			snapshot,
+			diff,
+			side,
+			file.value,
+			line,
+			name,
+			column
+		);
+		if (!answer.ok || answer.value.found.kind !== 'found') return answer;
+		// Each header coloured as its code, from colours already worked out: the peek never waits.
+		const colourers = new Map<string, Promise<HeaderColourer | undefined>>();
+		const candidates = await Promise.all(
+			answer.value.found.candidates.map(async (candidate) => {
+				const key = `${candidate.side}\u0000${candidate.path}`;
+				let colourer = colourers.get(key);
+				if (colourer === undefined) {
+					colourer = this.#colours.headerColourer(snapshot, candidate.side, candidate.path, true);
+					colourers.set(key, colourer);
+				}
+				const colour = await colourer;
+				return {
+					...candidate,
+					colours: colour?.(candidate.header, candidate.first, candidate.last) ?? []
+				};
+			})
+		);
+		return ok({ ...answer.value, found: { ...answer.value.found, candidates } });
 	}
 
 	/**
@@ -3165,4 +3235,42 @@ function forgetMarkedAgain(
 		unitRowsOf(withoutUnits(unmarked.value, marks), files)
 	);
 	return ok(undefined);
+}
+
+/**
+ * A row's headers' colours, each laid over its lines on its side: the row's
+ * own from its lines, the old header of a signature change from the
+ * definition of its name and kind with that header in the base, and each
+ * container's from the definition of its kind, name and header that holds
+ * the row.
+ */
+function rowHeaderColours(
+	row: DeclarationRow,
+	number: number,
+	sides: Readonly<Record<Side, HeaderColourer | undefined>>,
+	tags: { readonly old: CodeTags | undefined; readonly new: CodeTags | undefined }
+): RowHeaderColours {
+	const colour = sides[row.side];
+	const header = colour?.(row.header, row.first, row.last) ?? [];
+	const containers = row.containers.map((holder) => {
+		const at = tags[row.side]?.definitions.find(
+			(d) =>
+				!d.local &&
+				d.kind === holder.kind &&
+				d.name === holder.name &&
+				d.header === holder.header &&
+				d.first <= row.first &&
+				d.last >= row.last
+		);
+		return at === undefined ? [] : (colour?.(holder.header, at.first, at.last) ?? []);
+	});
+	let old: readonly ColourRun[] = [];
+	if (row.state.kind === 'signature changed') {
+		const was = row.state.old;
+		const at = tags.old?.definitions.find(
+			(d) => !d.local && d.kind === row.kind && d.name === row.name && d.header === was
+		);
+		if (at !== undefined) old = sides.old?.(was, at.first, at.last) ?? [];
+	}
+	return { number, header, old, containers };
 }

@@ -18,6 +18,7 @@
  */
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { CodeHeader } from '#lib/core/code/code-header.tiny.ts';
+import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import {
 	nearnessOf,
@@ -93,6 +94,8 @@ export interface FoundDefinition {
 	readonly changedAt: LineNumber | undefined;
 	readonly other:
 		{ readonly path: RepoPath; readonly first: LineNumber; readonly last: LineNumber } | undefined;
+	/** Its header's colours, as its code is coloured, where they were worked out already (`header-colours.ts`). */
+	readonly colours?: readonly ColourRun[];
 }
 
 /** Where the side's index is, as an answer says it. */

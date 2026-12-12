@@ -44,9 +44,83 @@ export function stateWords<P = RepoPath>(
 	}
 }
 
+/**
+ * Text as shown, with where each of its characters came from in the header
+ * it was made from: -1 for one put in, as a space joining lines or `…`.
+ */
+export interface ShownHeader {
+	readonly text: string;
+	readonly from: readonly number[];
+}
+
+/** A header as it is written, each character where it came from. */
+export function asWritten(header: CodeHeader | string): ShownHeader {
+	return { text: header, from: Array.from({ length: header.length }, (_, at) => at) };
+}
+
+/** A header on one line, its white space each one space, with where each character came from. */
+export function oneLineFrom(header: CodeHeader | string): ShownHeader {
+	let text = '';
+	const from: number[] = [];
+	let space = false;
+	for (let at = 0; at < header.length; at += 1) {
+		const c = header.charAt(at);
+		if (/\s/u.test(c)) {
+			space = true;
+			continue;
+		}
+		if (space && text !== '') {
+			text += ' ';
+			from.push(-1);
+		}
+		space = false;
+		text += c;
+		from.push(at);
+	}
+	return { text, from };
+}
+
 /** A header on one line, its white space each one space. */
 export function oneLine(header: CodeHeader | string): string {
-	return header.replace(/\s+/gu, ' ').trim();
+	return oneLineFrom(header).text;
+}
+
+/**
+ * A header on one line with its parameters, the first brackets after its
+ * name, shortened to `(…)`, with where each character came from; one with
+ * no parameters is left as it is.
+ */
+export function shortParametersFrom(
+	header: CodeHeader | string,
+	name: CodeName | string
+): ShownHeader {
+	const line = oneLineFrom(header);
+	const { text } = line;
+	const at = text.indexOf(name);
+	const open = text.indexOf('(', at < 0 ? 0 : at + name.length);
+	if (open < 0) return line;
+	let depth = 0;
+	for (let i = open; i < text.length; i += 1) {
+		const c = text.charAt(i);
+		if (c === '(') depth += 1;
+		else if (c === ')') {
+			depth -= 1;
+			if (depth === 0) {
+				if (i === open + 1) return line;
+				return {
+					text: `${text.slice(0, open)}(…)${text.slice(i + 1)}`,
+					from: [
+						...line.from.slice(0, open),
+						line.from[open] ?? -1,
+						-1,
+						line.from[i] ?? -1,
+						...line.from.slice(i + 1)
+					]
+				};
+			}
+		}
+	}
+	return line;
 }
 
 /**
@@ -54,22 +128,7 @@ export function oneLine(header: CodeHeader | string): string {
  * name, shortened to `(…)`; one with no parameters is left as it is.
  */
 export function shortParameters(header: CodeHeader | string, name: CodeName | string): string {
-	const line = oneLine(header);
-	const at = line.indexOf(name);
-	const open = line.indexOf('(', at < 0 ? 0 : at + name.length);
-	if (open < 0) return line;
-	let depth = 0;
-	for (let i = open; i < line.length; i += 1) {
-		const c = line.charAt(i);
-		if (c === '(') depth += 1;
-		else if (c === ')') {
-			depth -= 1;
-			if (depth === 0) {
-				return i === open + 1 ? line : `${line.slice(0, open)}(…)${line.slice(i + 1)}`;
-			}
-		}
-	}
-	return line;
+	return shortParametersFrom(header, name).text;
 }
 
 /** The longest header the agent is given, past which it is cut short with "…". */

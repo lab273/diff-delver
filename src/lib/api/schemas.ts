@@ -248,14 +248,19 @@ export {
 	DeclarationsQuerySchema,
 	DeclarationRowSchema,
 	PartDeclarationsSchema,
-	DeclarationsSchema
+	DeclarationsSchema,
+	DeclarationColoursQuerySchema,
+	DeclarationColoursSchema
 } from './schemas/declarations.ts';
 export type {
 	DeclarationsQuery,
 	DeclarationStateView,
 	DeclarationRowView,
 	PartDeclarationsView,
-	DeclarationsView
+	DeclarationsView,
+	DeclarationColoursQuery,
+	DeclarationColoursView,
+	RowColoursView
 } from './schemas/declarations.ts';
 export {
 	MOST_NAMED_LINES,

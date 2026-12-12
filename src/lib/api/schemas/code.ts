@@ -32,6 +32,7 @@ import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { escapedPath, fileCount, inQuery, lineNumber, parsed } from './fields.ts';
 import { side } from './frame.ts';
 import { lineText } from './lines.ts';
+import { ColourRunsSchema } from './colours.ts';
 
 const codeName = parsed(z.string(), parseCodeName);
 const codeHeader = parsed(z.string(), parseCodeHeader);
@@ -104,7 +105,9 @@ export const FoundDefinitionSchema = z.object({
 	/** The first of its lines the Delve changes, when it changes any. */
 	changedAt: lineNumber.nullable(),
 	/** The same definition on the other side, when it is there too. */
-	other: PlaceSchema.nullable()
+	other: PlaceSchema.nullable(),
+	/** Its header's colours, as its code is coloured, where they were ready: empty, it is drawn plain. */
+	colours: ColourRunsSchema
 });
 export type FoundDefinitionView = z.output<typeof FoundDefinitionSchema>;
 

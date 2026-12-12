@@ -279,6 +279,13 @@ const READ_ON: Readonly<Record<string, readonly string[]>> = {
 	'code-function': CODE,
 	'code-constant': CODE,
 	'code-parameter': CODE,
+	// Code shown muted for context: what holds a declaration in Declarations changed.
+	'code-keyword-muted': PLAIN,
+	'code-string-muted': PLAIN,
+	'code-comment-muted': PLAIN,
+	'code-function-muted': PLAIN,
+	'code-constant-muted': PLAIN,
+	'code-parameter-muted': PLAIN,
 	'on-primary': ['primary', 'primary-hover'],
 	'on-danger': ['danger', 'danger-hover']
 };

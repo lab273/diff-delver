@@ -20,6 +20,7 @@ import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
 import { colouredFences } from '#lib/core/markdown/fences.ts';
 import { parseLineText } from '#lib/core/line-text.tiny.ts';
 import { ColourCache, type FileColours } from '#lib/server/highlight/file-colours.ts';
+import { headerColours } from '#lib/core/code/header-colours.ts';
 import { ColourWorker, MOST_AT_ONCE } from '#lib/server/highlight/colour-worker.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -57,6 +58,16 @@ export interface SinceReads {
 	) => Promise<Result<T, ReportError>>;
 }
 
+/** Lays a header written from line `first` to `last` of a file over its code coloured: its runs of colour. */
+export type HeaderColourer = (
+	header: string,
+	first: LineNumber,
+	last: LineNumber
+) => readonly ColourRun[];
+
+/** The most of a definition's lines its header is looked for in: a header is its first few, comments aside. */
+const MOST_HEADER_LINES = 200;
+
 export class Colours {
 	readonly #context: ServiceContext;
 	readonly #since: SinceReads;
@@ -75,6 +86,40 @@ export class Colours {
 	/** Starts the highlighting worker if it is not running, so the first colours do not wait for it. */
 	prepare(): void {
 		this.#worker.prepare();
+	}
+
+	/**
+	 * A side of a file of a snapshot, by its path on that side, as what lays a
+	 * header written from line `first` to `last` over the same code coloured
+	 * (`header-colours.ts`): its runs of colour, empty where none of it could
+	 * be placed. Undefined where the side is shown plain: too large, not
+	 * text, in a language not coloured, or with `ready`, not coloured yet;
+	 * `ready` waits for nothing, but begins the colouring.
+	 */
+	async headerColourer(
+		snapshot: Snapshot,
+		side: Side,
+		path: RepoPath,
+		ready = false
+	): Promise<HeaderColourer | undefined> {
+		const file = await readSnapshotFileWithin(snapshot, side, path, MOST_BYTES_TO_COLOUR);
+		if (!file.ok || file.value.kind === 'symlink' || file.value.binary) return undefined;
+		const lines = linesOf(file.value.bytes);
+		const language = languageOf(path, lines[0]);
+		const { blob, size } = file.value;
+		const colours = ready
+			? this.#cache.ready(blob, language, size, lines)
+			: await this.#cache.colours(blob, language, size, lines);
+		if (colours?.kind !== 'coloured') return undefined;
+		const packed = colours.lines;
+		return (header, first, last) => {
+			const end = Math.min(last, first + MOST_HEADER_LINES - 1, lines.length);
+			const over: { text: string; runs: readonly ColourRun[] }[] = [];
+			for (let at: number = first; at <= end; at += 1) {
+				over.push({ text: lines[at - 1] ?? '', runs: packed.line(lineNumberOf(at)) ?? [] });
+			}
+			return headerColours(header, over);
+		};
 	}
 
 	/** Answers what is being coloured as not coloured, and ends the worker. */

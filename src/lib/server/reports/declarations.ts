@@ -45,6 +45,11 @@ export interface FoundDeclarations {
 	readonly unread: ReadonlySet<RepoPath>;
 	/** The files not read yet, since the code worker was not there for them: read when next asked for. */
 	readonly pending: ReadonlySet<RepoPath>;
+	/** The tags of each side of each file with rows, so where a row's headers are can be found. */
+	readonly tags: ReadonlyMap<
+		RepoPath,
+		{ readonly old: CodeTags | undefined; readonly new: CodeTags | undefined }
+	>;
 }
 
 export class Declarations {
@@ -95,7 +100,8 @@ export class Declarations {
 				for (const each of some) if (each !== undefined) files.push(each);
 			}
 			for (const path of unread) pending.delete(path);
-			return { rows: declarationsOf(files), unread, pending };
+			const tags = new Map(files.map((f) => [f.path, { old: f.old, new: f.new }] as const));
+			return { rows: declarationsOf(files), unread, pending, tags };
 		})();
 		this.#bySnapshot.set(key, made);
 		void made.then(() => {
