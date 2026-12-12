@@ -278,7 +278,7 @@ import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
-import { DeclarationColours } from './declaration-colours.ts';
+import { DeclarationColours, type SidePaths } from './declaration-colours.ts';
 import { TreeIndexes } from '#lib/server/code/tree-index.ts';
 import {
 	Definitions,
@@ -494,7 +494,7 @@ export class ReportService {
 	/** Declarations changed, matched from what reading code found (DESIGN 8.7). */
 	readonly #declarations: Declarations;
 	/** The colours of the headers of Declarations changed, kept by snapshot and file (DESIGN 8.3, 8.7). */
-	readonly #declarationColours: DeclarationColours;
+	readonly #declarationColours: DeclarationColours<Snapshot>;
 	/** The indexes of trees' definitions by name, built when first needed (DESIGN 8.7). */
 	readonly #treeIndexes: TreeIndexes;
 	/** The names lines use, and where a name is defined (DESIGN 8.7). */
@@ -556,7 +556,10 @@ export class ReportService {
 		this.#code = new CodeReader(this.#log);
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
 		this.#declarations = new Declarations(this.#keptCode, this.#log);
-		this.#declarationColours = new DeclarationColours(this.#colours);
+		this.#declarationColours = new DeclarationColours<Snapshot>(
+			(snapshot) => `${snapshot.store.id}/${snapshot.id}`,
+			(snapshot, side, path) => this.#colours.headerColourer(snapshot, side, path)
+		);
 		this.#treeIndexes = new TreeIndexes(this.#keptCode, this.#log, options.codeIndex);
 		this.#definitions = new Definitions(this.#keptCode, this.#treeIndexes, this.#log);
 		this.#references = new References(
@@ -1811,7 +1814,11 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const found = await this.#declarations.of(snapshot, diff);
 		if (!found.ok) return found;
-		return ok(await this.#declarationColours.of(snapshot, diff, found.value));
+		const sides = (path: RepoPath): SidePaths | undefined => {
+			const file = diff.byPath.get(path)?.file;
+			return file === undefined ? undefined : { old: file.old?.path, new: file.new?.path };
+		};
+		return ok(await this.#declarationColours.of(snapshot, sides, found.value));
 	}
 
 	/**

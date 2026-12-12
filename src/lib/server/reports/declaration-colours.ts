@@ -9,44 +9,76 @@
  * never changes, so it is kept by file for the last few snapshots asked for,
  * and a file whose rows were not read before, as when the code worker was not
  * there for it, is added when it is; one with a side not coloured, as when
- * colouring was ended, is not kept, and is worked out again when next asked
- * for, which for a side too large to colour is only asking git its size.
+ * colouring was ended or failed, is not kept, and is worked out again when
+ * next asked for, which for a side too large to colour is only asking git
+ * its size.
  */
 import type { DeclarationRow } from '#lib/core/code/declarations.ts';
 import type { FileHeaderColours, RowHeaderColours } from '#lib/core/code/header-colours.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
-import type { Diff } from '#lib/core/diff/diff.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
-import type { Snapshot } from '../store/index.ts';
-import type { Colours, HeaderColourer } from './colours.ts';
+import type { HeaderColourer } from './colours.ts';
 import type { FoundDeclarations } from './declarations.ts';
 
 /** How many snapshots' colours are kept in memory, as many as their declarations. */
 const KEPT_SNAPSHOTS = 8;
 
-/** A file's colours as they will be, and whether they may be kept. */
+/** A file's colours, and whether they may be kept. */
 interface FileColouring {
-	readonly colours: Promise<FileHeaderColours>;
-	readonly lasting: Promise<boolean>;
+	readonly colours: FileHeaderColours;
+	readonly lasting: boolean;
 }
 
-export class DeclarationColours {
-	readonly #colours: Colours;
+/** A file's paths on each side, where it has that side. */
+export type SidePaths = Readonly<Record<Side, RepoPath | undefined>>;
+
+/** What lays one side of a file's headers over its colours: undefined where it is plain. */
+export type SideColourer<S> = (
+	snapshot: S,
+	side: Side,
+	path: RepoPath
+) => Promise<HeaderColourer | undefined>;
+
+/** The plain colours of every row of a file. */
+function plainColours(path: RepoPath, rows: readonly DeclarationRow[]): FileHeaderColours {
+	return {
+		path,
+		rows: rows.map((row, number) => ({
+			number,
+			header: [],
+			old: [],
+			containers: row.containers.map(() => [])
+		}))
+	};
+}
+
+/**
+ * Kept by snapshot, of type `S`, named by `keyOf`; each side coloured by
+ * `colourer`. A colourer that fails, by refusing or throwing, leaves its
+ * side plain, and its file is not kept; nothing here rejects.
+ */
+export class DeclarationColours<S> {
+	readonly #keyOf: (snapshot: S) => string;
+	readonly #colourer: SideColourer<S>;
 	readonly #bySnapshot = new Map<string, Map<RepoPath, Promise<FileHeaderColours>>>();
 
-	constructor(colours: Colours) {
-		this.#colours = colours;
+	constructor(keyOf: (snapshot: S) => string, colourer: SideColourer<S>) {
+		this.#keyOf = keyOf;
+		this.#colourer = colourer;
 	}
 
-	/** The colours of the headers of `found`, the declarations the diff of `snapshot` changes. */
+	/**
+	 * The colours of the headers of `found`, the declarations the diff of
+	 * `snapshot` changes, whose files' paths on each side `sides` gives.
+	 */
 	async of(
-		snapshot: Snapshot,
-		diff: Diff,
-		found: FoundDeclarations
+		snapshot: S,
+		sides: (path: RepoPath) => SidePaths | undefined,
+		found: Pick<FoundDeclarations, 'rows' | 'tags'>
 	): Promise<readonly FileHeaderColours[]> {
-		const key = `${snapshot.store.id}/${snapshot.id}`;
+		const key = this.#keyOf(snapshot);
 		const kept = this.#bySnapshot.get(key) ?? new Map<RepoPath, Promise<FileHeaderColours>>();
 		// Asked for again: the most recent.
 		this.#bySnapshot.delete(key);
@@ -64,46 +96,52 @@ export class DeclarationColours {
 				continue;
 			}
 			const tags = found.tags.get(path);
-			if (rows.length === 0 || tags === undefined) continue;
-			const made = this.#fileColours(snapshot, diff, path, rows, tags);
-			if (made === undefined) continue;
-			kept.set(path, made.colours);
-			void made.lasting.then((lasting) => {
-				if (!lasting && kept.get(path) === made.colours) kept.delete(path);
+			const paths = sides(path);
+			if (rows.length === 0 || tags === undefined || paths === undefined) continue;
+			const made = this.#fileColours(snapshot, paths, path, rows, tags);
+			const colours = made.then((file) => file.colours);
+			kept.set(path, colours);
+			void made.then((file) => {
+				if (!file.lasting && kept.get(path) === colours) kept.delete(path);
 			});
-			files.push(made.colours);
+			files.push(colours);
 		}
 		return Promise.all(files);
 	}
 
-	#fileColours(
-		snapshot: Snapshot,
-		diff: Diff,
+	/** A file's colours; never rejects. */
+	async #fileColours(
+		snapshot: S,
+		paths: SidePaths,
 		path: RepoPath,
 		rows: readonly DeclarationRow[],
 		tags: { readonly old: CodeTags | undefined; readonly new: CodeTags | undefined }
-	): FileColouring | undefined {
-		const file = diff.byPath.get(path);
-		if (file === undefined) return undefined;
-		const colourer = (side: Side): Promise<HeaderColourer | undefined> => {
-			const there = file.file[side];
-			return there === undefined
-				? Promise.resolve(undefined)
-				: this.#colours.headerColourer(snapshot, side, there.path);
+	): Promise<FileColouring> {
+		const colourer = async (side: Side): Promise<HeaderColourer | undefined> => {
+			const there = paths[side];
+			if (there === undefined) return undefined;
+			try {
+				return await this.#colourer(snapshot, side, there);
+			} catch {
+				return undefined;
+			}
 		};
-		const sides = Promise.all([colourer('old'), colourer('new')]);
-		return {
-			colours: sides.then(([old, now]) => ({
-				path,
-				rows: rows.map((row, number) => rowHeaderColours(row, number, { old, new: now }, tags))
-			})),
-			// A side there and not coloured may be coloured when asked again.
-			lasting: sides.then(
-				([old, now]) =>
-					(file.file.old === undefined || old !== undefined) &&
-					(file.file.new === undefined || now !== undefined)
-			)
-		};
+		const [old, now] = await Promise.all([colourer('old'), colourer('new')]);
+		// A side there and not coloured may be coloured when asked again.
+		const lasting =
+			(paths.old === undefined || old !== undefined) &&
+			(paths.new === undefined || now !== undefined);
+		try {
+			return {
+				colours: {
+					path,
+					rows: rows.map((row, number) => rowHeaderColours(row, number, { old, new: now }, tags))
+				},
+				lasting
+			};
+		} catch {
+			return { colours: plainColours(path, rows), lasting: false };
+		}
 	}
 }
 
