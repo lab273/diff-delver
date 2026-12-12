@@ -2,7 +2,7 @@ import { expect, test } from '../support/journey.ts';
 
 // J0 First run, as far as this build step goes: the empty home page with the
 // one command to run, the command opening a repository's uncommitted changes,
-// reading a file, opening the unchanged lines around a change, ticking each
+// the declarations it changes as the first thing to read, reading a file, opening the unchanged lines around a change, ticking each
 // file with the keyboard and "next unread" until everything is reviewed, and
 // home showing it so.
 test.describe('J0 First run', () => {
@@ -60,8 +60,16 @@ test.describe('J0 First run', () => {
 		await journey.expectVisible(journey.within(ignored).byText('Lockfile'));
 		await journey.step('The uncommitted changes');
 
-		// One obvious action: it goes to the first file to read and shows its lines.
+		// One obvious action: it goes to the first thing to read, the declarations the diff
+		// changes, in the order they will be read; n goes on to the first file and shows its lines.
 		await journey.activate(journey.byRole('button', { name: /^Start reviewing/ }));
+		await journey.expectFocused(
+			journey.byRole('region', { name: 'Declarations changed in Not sorted yet' })
+		);
+		await journey.expectText(review, 'Left to read: 14 changes, 1 list of declarations');
+		await journey.step('Declarations changed first');
+		await journey.press('n');
+		await journey.expectHidden(journey.byText('Left to read:', { exact: false }));
 		const cart = journey.byRole('article', { name: 'src/cart.ts' });
 		await journey.expectFocused(
 			journey.within(cart).byRole('button', { name: 'src/cart.ts', exact: true })

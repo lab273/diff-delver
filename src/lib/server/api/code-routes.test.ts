@@ -4,8 +4,9 @@
  * with how far the side's index has got; a file outside the diff named by
  * its path on the side; where on the line a name is written, which tells
  * Python's `items = sorted(items)` apart; a name or a column the page
- * cannot read refused in plain words; and the colours of Declarations
- * changed, for a version the Delve has, a version it has not refused.
+ * cannot read refused in plain words; the colours of Declarations
+ * changed, for a version the Delve has, a version it has not refused; and
+ * its rows read, remembered by the token each is sent with.
  */
 import { describe, expect, it } from 'vitest';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -188,5 +189,46 @@ describe('the routes of going to a definition', () => {
 					'This Delve has no version 9: its newest is version 1, so nothing was changed. Reload the page to see the current version, then do it again there.'
 			}
 		});
+	});
+
+	it('remember the rows of Declarations changed read, by the token each is sent with', async () => {
+		const repo = await useFixture(kotlinToExplore);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+
+		const rows = async () =>
+			value(await client.readDeclarations(id, { version, view: 'sections' })).parts.flatMap(
+				(part) => part.rows
+			);
+		const before = await rows();
+		expect(before.length).toBeGreaterThan(1);
+		expect(before.every((row) => !row.read)).toBe(true);
+		expect(new Set(before.map((row) => row.token)).size).toBe(before.length);
+
+		const [first, ...rest] = before;
+		if (first === undefined) throw new Error('No rows.');
+		expect(value(await client.markDeclarationsRead(id, { tokens: [first.token] }))).toEqual({
+			read: true
+		});
+		const after = await rows();
+		expect(after.find((row) => row.token === first.token)?.read).toBe(true);
+		expect(after.filter((row) => row.read)).toHaveLength(1);
+		expect(rest.every((row) => after.find((r) => r.token === row.token)?.read === false)).toBe(
+			true
+		);
+
+		const refused = await rawRequest(daemon.port, {
+			method: 'POST',
+			path: `/api/diffs/${id}/declarations/read`,
+			headers: {
+				authorization: `Bearer ${daemon.token}`,
+				'content-type': 'application/json'
+			},
+			body: JSON.stringify({ tokens: ['not a token'] })
+		});
+		expect(refused.status).toBe(400);
 	});
 });

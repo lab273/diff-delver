@@ -1019,6 +1019,21 @@ ALTER TABLE review_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
 ALTER TABLE github_review_post_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
 	CHECK (file_in_diff IN (0, 1));
 `
+	},
+	{
+		version: schemaVersionOf(31),
+		name: 'which rows of Declarations changed the reviewer has read',
+		sql: `
+-- The reviewer's (DESIGN 8.7): one row for each row of Declarations changed
+-- they have read in a Delve, by a hash of what it says and where it is listed,
+-- never its lines (core/code/declaration-read.ts). A panel is read while every
+-- row it lists is, so one whose rows change in a new version is unread again.
+CREATE TABLE declarations_read (
+	report_id TEXT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+	row_hash TEXT NOT NULL CHECK (length(row_hash) = 64),
+	PRIMARY KEY (report_id, row_hash)
+) STRICT, WITHOUT ROWID;
+`
 	}
 ];
 

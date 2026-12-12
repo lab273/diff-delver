@@ -12,6 +12,7 @@ import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { TextColumn } from '#lib/core/code/text-column.tiny.ts';
 import type { TextPlace } from '#lib/core/code/tags.ts';
+import type { DeclarationReadOf } from '#lib/server/reports/index.ts';
 
 function placeView(at: TextPlace): { line: LineNumber; column: TextColumn } {
 	return { line: at.line, column: at.column };
@@ -42,7 +43,8 @@ function stateView(state: DeclarationState): DeclarationStateView {
 export function declarationsView(
 	parts: readonly PartDeclarations[],
 	unread: readonly RepoPath[],
-	pending: readonly RepoPath[]
+	pending: readonly RepoPath[],
+	readOf: DeclarationReadOf
 ): DeclarationsView {
 	return {
 		unread: unread.map((path) => escapedRepoPath(path)),
@@ -50,39 +52,45 @@ export function declarationsView(
 		parts: parts.map((part) => ({
 			group: part.group,
 			path: escapedRepoPath(part.path),
-			rows: part.rows.map(({ number, row, at, order, others }) => ({
-				number,
-				kind: row.kind,
-				name: row.name,
-				header: row.header,
-				headerAt: row.headerAt.map(placeView),
-				headerLead: row.headerLead,
-				state: stateView(row.state),
-				before:
-					row.before === undefined
-						? null
-						: {
-								path: escapedRepoPath(row.before.path),
-								header: row.before.header,
-								headerAt: row.before.headerAt.map(placeView),
-								headerLead: row.before.headerLead
-							},
-				containers: row.containers.map((c) => ({
-					kind: c.kind,
-					name: c.name,
-					header: c.header,
-					old: c.lines.old ?? null,
-					new: c.lines.new ?? null,
-					column: c.column,
-					lead: c.lead
-				})),
-				side: row.side,
-				first: row.first,
-				last: row.last,
-				at: { side: at.side, line: at.line },
-				order,
-				others: [...others]
-			}))
+			rows: part.rows.map((placed) => {
+				const { number, row, at, order, others } = placed;
+				const { token, read } = readOf(part, placed);
+				return {
+					number,
+					kind: row.kind,
+					name: row.name,
+					header: row.header,
+					headerAt: row.headerAt.map(placeView),
+					headerLead: row.headerLead,
+					state: stateView(row.state),
+					before:
+						row.before === undefined
+							? null
+							: {
+									path: escapedRepoPath(row.before.path),
+									header: row.before.header,
+									headerAt: row.before.headerAt.map(placeView),
+									headerLead: row.before.headerLead
+								},
+					containers: row.containers.map((c) => ({
+						kind: c.kind,
+						name: c.name,
+						header: c.header,
+						old: c.lines.old ?? null,
+						new: c.lines.new ?? null,
+						column: c.column,
+						lead: c.lead
+					})),
+					side: row.side,
+					first: row.first,
+					last: row.last,
+					at: { side: at.side, line: at.line },
+					order,
+					others: [...others],
+					token,
+					read
+				};
+			})
 		}))
 	};
 }

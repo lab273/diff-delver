@@ -1,7 +1,8 @@
 <!--
 	The files of a section in the outline, each with how far it has got, a page
 	of them at a time, the page with the one being read first. Each goes to its
-	part of the diff.
+	part of the diff. Before them, its panel of Declarations changed, where it
+	is a step to read (DESIGN 8.7), marked read or not, which goes to it.
 -->
 <script lang="ts">
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
@@ -15,14 +16,20 @@
 		viewer,
 		group,
 		reading,
-		ongo
+		ongo,
+		ondeclarations
 	}: {
 		viewer: Viewer;
 		group: GroupInfo;
 		/** The part being read, when it is in this section. */
 		reading: PartIndex | undefined;
 		ongo: (at: PartIndex) => void;
+		/** Goes to its panel of Declarations changed. */
+		ondeclarations: () => void;
 	} = $props();
+
+	const panel = $derived(viewer.declarationsStep(group));
+	const panelUnread = $derived(viewer.panelUnread(group));
 
 	const PAGE_SIZE = 30;
 	let page = $state(0);
@@ -60,6 +67,23 @@
 </script>
 
 <ul class="bare">
+	{#if panel && current === 0}
+		<li>
+			<a
+				href="#{group.anchor}-declarations"
+				class:done={!panelUnread}
+				aria-label="Declarations changed{panelUnread ? ', not read' : ', read'}"
+				onclick={(event) => {
+					if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+					event.preventDefault();
+					ondeclarations();
+				}}
+			>
+				<span class="mark"><Mark shape={panelUnread ? 'ring' : 'tick'} /></span>
+				<span class="name">Declarations changed</span>
+			</a>
+		</li>
+	{/if}
 	{#each parts as state, i (state.key)}
 		{@const which = whichPart(state)}
 		{@const path = shownPath(state.part.path)}

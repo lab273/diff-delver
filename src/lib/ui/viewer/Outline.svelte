@@ -38,6 +38,7 @@
 		onoverview,
 		ongroup,
 		onfile,
+		ondeclarations,
 		barHeight = $bindable(0),
 		sectionsOpen = $bindable(false)
 	}: {
@@ -55,6 +56,8 @@
 		onoverview: () => void;
 		ongroup: (group: GroupInfo) => void;
 		onfile: (at: PartIndex) => void;
+		/** Goes to a group's panel of Declarations changed. */
+		ondeclarations: (group: GroupInfo) => void;
 		barHeight?: number;
 		sectionsOpen?: boolean;
 	} = $props();
@@ -402,6 +405,10 @@
 					ongo={(at: PartIndex) => {
 						putSectionsAway();
 						onfile(at);
+					}}
+					ondeclarations={() => {
+						putSectionsAway();
+						ondeclarations(group);
 					}}
 				/>
 			{/if}

@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
+import { parseDeclarationToken } from '#lib/core/code/declaration-token.tiny.ts';
 import { parseLineLead } from '#lib/core/code/line-lead.tiny.ts';
 import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -16,6 +17,25 @@ import { escapedPath, inQuery, lineNumber, parsed, ViewSchema } from './fields.t
 import { GroupKeySchema } from './places.ts';
 import { side } from './frame.ts';
 import { ColourRunsSchema } from './colours.ts';
+
+const declarationToken = parsed(z.string(), parseDeclarationToken);
+
+/** The most rows one request says were read: more than any panel lists. */
+export const MOST_ROWS_READ = 5000;
+
+/**
+ * POST /api/diffs/:id/declarations/read: the reviewer has read these rows of
+ * Declarations changed, by the tokens the page was sent for them, as when
+ * they move on from a panel (DESIGN 8.7).
+ */
+export const DeclarationsReadRequestSchema = z.object({
+	tokens: z.array(declarationToken).min(1).max(MOST_ROWS_READ)
+});
+export type DeclarationsReadRequest = z.input<typeof DeclarationsReadRequestSchema>;
+
+/** That they were recorded. */
+export const DeclarationsReadSchema = z.object({ read: z.literal(true) });
+export type DeclarationsRead = z.output<typeof DeclarationsReadSchema>;
 
 export const DeclarationsQuerySchema = z.object({
 	version: inQuery(parseRevisionNumber),
@@ -89,7 +109,11 @@ export const DeclarationRowSchema = z.object({
 	/** Where its first change in this group is among its file's lines as the diff shows them. */
 	order: z.number().int().nonnegative(),
 	/** The other groups that list it. */
-	others: z.array(GroupKeySchema)
+	others: z.array(GroupKeySchema),
+	/** What names it as listed here, to say it was read (DESIGN 8.7). */
+	token: declarationToken,
+	/** Whether the reviewer has read it as listed here. */
+	read: z.boolean()
 });
 export type DeclarationRowView = z.output<typeof DeclarationRowSchema>;
 

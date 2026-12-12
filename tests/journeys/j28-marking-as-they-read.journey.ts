@@ -115,6 +115,11 @@ test.describe('J28 Marking as they read', () => {
 		});
 		await journey.expectState(tickOf('styles/site.css'), { checked: true });
 		await journey.expectState(tickOf('tools/workflow.yml'), { checked: true });
+		// Round at the top, its panel of Declarations changed is still to read; n reads it.
+		await journey.expectFocused(
+			journey.byRole('region', { name: 'Declarations changed in Not sorted yet' })
+		);
+		await journey.press('n');
 		await journey.expectFocused(nameOf('app/models.py'));
 
 		// In the list by file there is no file to be on, so r says how to mark one there.

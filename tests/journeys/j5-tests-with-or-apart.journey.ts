@@ -97,7 +97,9 @@ test.describe('J5 Tests with or apart', () => {
 
 		// With their section, each test says it is one; a snapshot too, and ticked.
 		await journey.expectVisible(
-			journey.byText('Left to read: 20 changes, 3 summaries', { exact: true })
+			journey.byText('Left to read: 20 changes, 3 summaries, 2 lists of declarations', {
+				exact: true
+			})
 		);
 		await journey.activate(tick('Reviewed: src/__snapshots__/cart.test.ts.snap'), 'Space');
 		await journey.expectState(tick('Reviewed: src/__snapshots__/cart.test.ts.snap'), {
@@ -134,7 +136,9 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectVisible(region(`Agent summary: ${smokeTests}`));
 		await journey.expectHidden(region(`Agent summary: ${totalsTests}`));
 		await journey.expectVisible(
-			journey.byText('Left to read: 16 changes, 3 summaries', { exact: true })
+			journey.byText('Left to read: 16 changes, 3 summaries, 2 lists of declarations', {
+				exact: true
+			})
 		);
 		// The keyboard has gone back up out of the diff, so the outline marks what is on the
 		// screen, the code of A cart adds up its items, not where its tests went.
@@ -168,18 +172,24 @@ test.describe('J5 Tests with or apart', () => {
 		);
 		await journey.expectFocused(journey.byRole('heading', { name: totals, exact: true }));
 
-		// Read on: the section, then the next, then the tests, with a summary read
-		// where it is shown and never where it is not.
+		// Read on: the section, its declarations, then the next, then the tests, with a
+		// summary read where it is shown and never where it is not.
+		await journey.press('n');
+		await journey.expectFocused(region(`Declarations changed in ${totals}`));
 		await journey.press('n');
 		const code = toggleIn(totals, 'src/rounding.rs, part 1 of 2');
 		await journey.expectFocused(code);
 		await journey.expectVisible(
-			journey.byText('Left to read: 16 changes, 2 summaries', { exact: true })
+			journey.byText('Left to read: 16 changes, 2 summaries, 1 list of declarations', {
+				exact: true
+			})
 		);
 		await journey.press('r');
 		await journey.expectFocused(region(`Agent summary: ${discounts}`));
 		await journey.press('r');
 		await journey.expectFocused(toggleIn(discounts, 'src/discount.ts'));
+		await journey.press('r');
+		await journey.expectFocused(region(`Declarations changed in ${totalsTests}`));
 		await journey.press('r');
 		await journey.expectFocused(toggleIn(totalsTests, 'src/cart.test.ts'));
 		await journey.expectVisible(

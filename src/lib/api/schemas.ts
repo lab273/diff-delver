@@ -250,7 +250,10 @@ export {
 	PartDeclarationsSchema,
 	DeclarationsSchema,
 	DeclarationColoursQuerySchema,
-	DeclarationColoursSchema
+	DeclarationColoursSchema,
+	DeclarationsReadRequestSchema,
+	DeclarationsReadSchema,
+	MOST_ROWS_READ
 } from './schemas/declarations.ts';
 export type {
 	DeclarationsQuery,
@@ -260,7 +263,9 @@ export type {
 	DeclarationsView,
 	DeclarationColoursQuery,
 	DeclarationColoursView,
-	RowColoursView
+	RowColoursView,
+	DeclarationsReadRequest,
+	DeclarationsRead
 } from './schemas/declarations.ts';
 export {
 	MOST_NAMED_LINES,

@@ -15,7 +15,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import type { DiffPage, FileView, GroupKeyView } from '#lib/api/schemas.ts';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import { shownPath } from '#lib/core/shown-path.tiny.ts';
-import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
+import type { HeadPlace } from '#lib/core/viewer/reading-places.ts';
 import { nextShown, previousShown } from '#lib/core/viewer/reading-order.ts';
 import { EVERYTHING_REVIEWED } from './change-check.svelte.ts';
 import { collapseReviewedPart } from './collapse-reviewed.ts';
@@ -69,8 +69,8 @@ export interface TickingHow {
 		open: boolean,
 		how?: { stillGoing?: () => boolean; scroll?: boolean }
 	) => Promise<void>;
-	/** Takes the reader to the agent's overview, or a group's summary. */
-	readonly goToSummary: (place: WritingPlace, how: { said?: string }) => Promise<void>;
+	/** Takes the reader to the agent's overview, a group's summary or its panel of Declarations changed. */
+	readonly goToSummary: (place: HeadPlace, how: { said?: string }) => Promise<void>;
 	/** Goes to the next thing waiting, saying `said` first. */
 	readonly nextUnread: (said?: string, stillGoing?: () => boolean) => Promise<void>;
 	/** Gives an element the keyboard, and shows it unless `show` is false. */
@@ -263,6 +263,14 @@ export class Ticking {
 						// Its summary is the next thing to read, before its files.
 						await how.goToSummary(
 							{ kind: 'summary', group: viewer.groups.indexOf(next) },
+							{ said: viewer.announcement }
+						);
+						return;
+					}
+					if (next !== undefined && viewer.panelUnread(next)) {
+						// Its panel of Declarations changed is, once its summary is read.
+						await how.goToSummary(
+							{ kind: 'declarations', group: viewer.groups.indexOf(next) },
 							{ said: viewer.announcement }
 						);
 						return;

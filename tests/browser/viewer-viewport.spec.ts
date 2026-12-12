@@ -152,6 +152,11 @@ test('a historical Delve with no draft still offers the next change on a phone',
 		const next = navigation.getByRole('button', { name: 'Start reviewing', exact: true });
 		await expect(next).toBeInViewport();
 		await next.click();
+		// The first thing to read is the declarations the diff changes, then its first file.
+		await expect(
+			page.getByRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
+		).toBeFocused();
+		await page.keyboard.press('n');
 		await expect(page.getByRole('button', { name: 'src/cart.ts', exact: true })).toBeFocused();
 
 		await page.getByRole('link', { name: 'Back to the current version' }).click();

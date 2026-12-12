@@ -123,7 +123,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectVisible(checkout);
 		await journey.expectVisible(journey.byRole('article', { name: 'src/discount.ts' }));
 		await journey.step('Only what is left to review');
-		// Ticking a file with r takes it from the page and goes on to the next file
+		// Ticking a file with r takes it from the page and goes on to the next thing
 		// waiting, round to the top when it was the last, and moving on goes from there.
 		const discountArticle = journey.byRole('article', { name: 'src/discount.ts' });
 		const checkoutName = journey.within(checkout).byRole('button', {
@@ -136,6 +136,11 @@ test.describe('J8 The diff changes mid-review', () => {
 		);
 		await journey.press('r');
 		await journey.expectHidden(discountArticle);
+		// Round at the top, its panel of Declarations changed is still to read; n reads it.
+		await journey.expectFocused(
+			journey.byRole('region', { name: 'Declarations changed in Not sorted yet' })
+		);
+		await journey.press('n');
 		await journey.expectFocused(checkoutName);
 		await journey.press('j');
 		await journey.expectFocused(checkoutName);

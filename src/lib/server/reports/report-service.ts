@@ -288,7 +288,18 @@ import {
 } from './definitions.ts';
 import { References, type ReferenceLimits, type ReferencesAnswer } from './references.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
-import { placeDeclarations, type PartDeclarations } from '#lib/core/code/declaration-places.ts';
+import {
+	placeDeclarations,
+	type PartDeclarations,
+	type PlacedDeclaration
+} from '#lib/core/code/declaration-places.ts';
+import { declarationReadText } from '#lib/core/code/declaration-read.ts';
+import type { DeclarationToken } from '#lib/core/code/declaration-token.tiny.ts';
+import {
+	declarationToken,
+	declarationsReadOf,
+	markDeclarationsRead
+} from '../db/tables/declarations-read.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
 import { shownThreads, threadAsOf, threadBehind, Threads } from './threads.ts';
@@ -431,6 +442,12 @@ function summariesReadIn(
 		)
 	};
 }
+
+/** What names a row of Declarations changed as listed in a part, and whether it was read. */
+export type DeclarationReadOf = (
+	part: PartDeclarations,
+	placed: PlacedDeclaration
+) => { readonly token: DeclarationToken; readonly read: boolean };
 
 /** A change to a revision's assignment state or marks, for `#changeState`. */
 type StateChange<T> = (
@@ -1773,6 +1790,8 @@ export class ReportService {
 				readonly parts: readonly PartDeclarations[];
 				readonly unread: readonly RepoPath[];
 				readonly pending: readonly RepoPath[];
+				/** What names each row as listed, and whether the reviewer has read it. */
+				readonly read: DeclarationReadOf;
 			},
 			ReportError
 		>
@@ -1788,11 +1807,35 @@ export class ReportService {
 		if (!state.ok) return state;
 		const found = await this.#declarations.of(snapshot, diff);
 		if (!found.ok) return found;
+		const seen = this.#db.read((q) => declarationsReadOf(q, id));
+		if (!seen.ok) return seen;
 		return ok({
 			parts: placeDeclarations(found.value.rows, diff, state.value, view),
 			unread: [...found.value.unread],
-			pending: [...found.value.pending]
+			pending: [...found.value.pending],
+			read: (part, placed) => {
+				const token = declarationToken(declarationReadText(part.group, part.path, placed.row));
+				return { token, read: seen.value.has(token) };
+			}
 		});
+	}
+
+	/**
+	 * The reviewer has read these rows of Declarations changed (DESIGN 8.7),
+	 * by the tokens the page was sent for them: moving on from a panel reads
+	 * the rows it lists. Never the agent's to say. A token of a row no
+	 * version lists reads nothing that is ever shown.
+	 */
+	markDeclarationsRead(
+		id: ReportId,
+		tokens: readonly DeclarationToken[]
+	): Result<undefined, ReportError> {
+		return this.#db.write((q) =>
+			andThen(current(q, id), (): Result<undefined, ReportError> => {
+				markDeclarationsRead(q, id, tokens);
+				return ok(undefined);
+			})
+		);
 	}
 
 	/**

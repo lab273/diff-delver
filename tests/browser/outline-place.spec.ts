@@ -17,6 +17,22 @@ async function openUpdatedShop(page: Page, world: JourneyWorld, dockOpen = false
 	const directory = await world.repository('shop');
 	await page.goto((await world.command([], directory)).address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	// Declarations changed hidden, as the View menu hides it, so the outline is its sections
+	// and their files alone, the room these measures are made of, with no list of them to read.
+	expect(
+		await page.evaluate(
+			async () =>
+				(
+					await fetch('/api/settings', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ name: 'declarations', value: false })
+					})
+				).ok
+		)
+	).toBe(true);
+	await page.reload();
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
 	if (dockOpen) {
 		const dock = page.getByRole('button', { name: 'Your review', exact: true });
 		await dock.click();

@@ -325,6 +325,11 @@ describe('the database', () => {
 				version: 30,
 				name: 'whether a finished comment is on a file the diff changes',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 31,
+				name: 'which rows of Declarations changed the reviewer has read',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
@@ -416,6 +421,7 @@ describe('the database', () => {
 			github_review_post_marks: [],
 			agent_notes: [],
 			summaries_read: [],
+			declarations_read: [],
 			agent_requests: [],
 			request_answers: [],
 			request_answer_excerpts: [],

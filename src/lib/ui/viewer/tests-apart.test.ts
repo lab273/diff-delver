@@ -93,7 +93,7 @@ describe('tests with their section or apart', () => {
 			['tests:alone', 'Tests: A test alone', 'Only a test.', null, 'alone', 1]
 		]);
 		expect(apart.hasTests).toBe(true);
-		expect(apart.summariesLeft).toEqual({ overview: false, summaries: 2 });
+		expect(apart.summariesLeft).toEqual({ overview: false, summaries: 2, declarations: 0 });
 		// Moving on from the tests of a section shown elsewhere reads nothing of it.
 		const tests = apart.groups.findIndex((g) => g.id === 'tests:code');
 		apart.atSummary = { kind: 'summary', group: tests };

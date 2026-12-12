@@ -37,6 +37,7 @@ export type TableName =
 	| 'github_review_post_marks'
 	| 'agent_notes'
 	| 'summaries_read'
+	| 'declarations_read'
 	| 'agent_requests'
 	| 'threads'
 	| 'thread_places'
@@ -231,6 +232,8 @@ function tableInWords(table: TableName): string {
 			return 'the agent’s notes on a Delve';
 		case 'summaries_read':
 			return 'which of the agent’s summaries you have read';
+		case 'declarations_read':
+			return 'which lists of Declarations changed you have read';
 		case 'agent_requests':
 			return 'your questions to the agent and its answers';
 		case 'threads':
@@ -265,6 +268,7 @@ function storedRowAdvice(table: TableName): string {
 		case 'overviews':
 		case 'agent_notes':
 		case 'summaries_read':
+		case 'declarations_read':
 		case 'agent_requests':
 		case 'section_references':
 		case 'reading_steps':

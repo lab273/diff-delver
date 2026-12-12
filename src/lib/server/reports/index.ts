@@ -69,6 +69,7 @@ export type {
 } from './service-types.ts';
 export type { SinceStart } from '#lib/core/since/since-files.ts';
 export { ReportService } from './report-service.ts';
+export type { DeclarationReadOf } from './report-service.ts';
 export {
 	PULL_REQUEST_CHECK_EVERY_MS,
 	PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS

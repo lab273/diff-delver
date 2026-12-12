@@ -96,7 +96,9 @@ test.describe("J22 Read a section in the agent's order", () => {
 		);
 		// The section's summary is the first thing to read, then its first step.
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes, 2 summaries', { exact: true })
+			journey.byText('Left to read: 14 changes, 2 summaries, 1 list of declarations', {
+				exact: true
+			})
 		);
 
 		// Following a section's link in the outline puts the reader on its summary:
@@ -108,7 +110,7 @@ test.describe("J22 Read a section in the agent's order", () => {
 		await journey.press('n');
 		await journey.expectFocused(toggle('src/checkout.ts'));
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes, 1 summary', { exact: true })
+			journey.byText('Left to read: 14 changes, 1 summary, 1 list of declarations', { exact: true })
 		);
 		// A summary the agent rewrites is unread again.
 		await journey.agentCall('upsert_sections', {
@@ -123,12 +125,21 @@ test.describe("J22 Read a section in the agent's order", () => {
 		});
 		await journey.returnToPage();
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes, 2 summaries', { exact: true })
+			journey.byText('Left to read: 14 changes, 2 summaries, 1 list of declarations', {
+				exact: true
+			})
 		);
 
 		await journey.press('n');
 		await journey.expectFocused(
 			journey.byRole('region', { name: 'Agent summary: A cart total can take a discount' })
+		);
+		// Then the declarations it changes, in the order its steps read them, before its first step.
+		await journey.press('n');
+		await journey.expectFocused(
+			journey.byRole('region', {
+				name: 'Declarations changed in A cart total can take a discount'
+			})
 		);
 		await journey.press('n');
 		await journey.expectFocused(first);

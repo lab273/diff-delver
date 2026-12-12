@@ -7,7 +7,9 @@ import type { Journey } from '../support/journey.ts';
 // state first, on a chip, its header as code and its file last: total()'s
 // signature change is its old header removed over its new one added, lined
 // up, under the muted class Cart that holds it; then Discount.kt's, a long
-// list showing its first rows and "and 6 more". A row's chip, and its name,
+// list showing its first rows and "and 6 more". Start reviewing reads the
+// first section's summary and then its panel, a step listed in the outline and
+// counted in what is left to read until it is gone on from. A row's chip, and its name,
 // go to its lines; `g` on its chip lists the names its header uses, and a
 // type among them peeks at its definition, as does one in what holds it. The
 // chips are one stop for Tab, which comes back to the one last used. A
@@ -70,11 +72,29 @@ test.describe('J33 Declarations changed', () => {
 		await sortTheShop(journey, opened.address);
 		await journey.open(opened.address);
 
-		// total()'s signature change, first as the section reads Cart.kt first, under the class that holds it.
+		// Start reviewing reads the section's summary, then its panel: a step of its own, listed in
+		// the outline under the section, before its files, and counted in what is left to read.
+		const outline = journey.byRole('complementary', { name: 'Outline' });
+		await journey.activate(journey.byRole('button', { name: /^Start reviewing/ }));
+		await journey.expectFocused(
+			journey.byRole('region', { name: 'Agent summary: A cart takes a discount' })
+		);
+		await journey.press('n');
 		const inDiscounts = journey.byRole('region', {
 			name: 'Declarations changed in A cart takes a discount'
 		});
 		const discounts = journey.within(inDiscounts);
+		await journey.expectFocused(inDiscounts);
+		await journey.expectVisible(
+			journey
+				.within(outline)
+				.byText('Left to read: 41 changes, 2 summaries, 1 list of declarations', { exact: true })
+		);
+		await journey.expectVisible(
+			journey.within(outline).byRole('link', { name: 'Declarations changed, not read' })
+		);
+
+		// total()'s signature change, first as the section reads Cart.kt first, under the class that holds it.
 		const total = discounts.byRole('button', {
 			name: 'Signature changed: function total, in src/main/kotlin/shop/Cart.kt. Go to its lines'
 		});
@@ -154,6 +174,13 @@ test.describe('J33 Declarations changed', () => {
 				name: 'Comment on, flag or ask about line 4, after',
 				exact: false
 			})
+		);
+		// Gone on from, the panel counts as read.
+		await journey.expectVisible(
+			journey.within(outline).byRole('link', { name: 'Declarations changed, read' })
+		);
+		await journey.expectVisible(
+			journey.within(outline).byText('Left to read: 41 changes, 2 summaries', { exact: true })
 		);
 		await journey.step('A row’s lines');
 

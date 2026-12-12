@@ -22,7 +22,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	const body: DeclarationsView = declarationsView(
 		read.value.parts,
 		read.value.unread,
-		read.value.pending
+		read.value.pending,
+		read.value.read
 	);
 	return Response.json(body);
 };

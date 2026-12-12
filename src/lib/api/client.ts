@@ -89,6 +89,7 @@ import {
 	ChangesSinceSchema,
 	DeclarationsSchema,
 	DeclarationColoursSchema,
+	DeclarationsReadSchema,
 	NamesSchema,
 	DefinitionSchema,
 	ReferencesSchema,
@@ -143,6 +144,8 @@ import {
 	type ChangesSinceView,
 	type DeclarationsView,
 	type DeclarationColoursView,
+	type DeclarationsRead,
+	type DeclarationsReadRequest,
 	type SinceFileLines,
 	type SincePartLines,
 	type PartQuery,
@@ -790,6 +793,19 @@ export class ApiClient {
 			`/api/diffs/${id}/reviews/${String(review)}/copied`,
 			HandoverNotedSchema,
 			{}
+		);
+	}
+
+	/** Records that the reviewer read rows of Declarations changed, by the tokens the page was sent. */
+	markDeclarationsRead(
+		id: ReportId,
+		request: DeclarationsReadRequest
+	): Promise<Result<DeclarationsRead, ApiError>> {
+		return this.#call(
+			'POST',
+			`/api/diffs/${id}/declarations/read`,
+			DeclarationsReadSchema,
+			request
 		);
 	}
 

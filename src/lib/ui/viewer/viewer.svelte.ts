@@ -71,12 +71,14 @@ import {
 	nextUnreadPlace,
 	summariesLeft,
 	summariesWaiting,
+	type HeadPlace,
+	type HeadsLeft,
 	type ReadingPlace,
-	type ToRead,
-	type WritingPlace
+	type ToRead
 } from '#lib/core/viewer/reading-places.ts';
 import { sectionStoodFor } from '#lib/core/viewer/parts.ts';
 import { inReadingOrder, type PlacedRow } from '#lib/core/viewer/declaration-lines.ts';
+import type { DeclarationToken } from '#lib/core/code/declaration-token.tiny.ts';
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -547,10 +549,13 @@ export class Viewer {
 	/** The part the person is on: the last moved to, or the one holding focus. */
 	current = $state<PartIndex>();
 	/**
-	 * The agent's overview or a group's summary, when the page took the person
-	 * there and they have not moved since: moving on from it marks it read.
+	 * The agent's overview, a group's summary or its panel of Declarations
+	 * changed, when the page took the person there and they have not moved
+	 * since: moving on from it marks it read.
 	 */
-	atSummary = $state<WritingPlace>();
+	atSummary = $state<HeadPlace>();
+	/** The rows of Declarations changed read on this page since its rows came, by their tokens. */
+	readonly #declarationsRead = new SvelteSet<DeclarationToken>();
 	/** What names the overview's words, when there is one. */
 	#overviewWriting = $state<WritingToken>();
 	/** The agent's texts the reviewer has read, by where each is and what names its words (`readKey`). */
@@ -649,6 +654,9 @@ export class Viewer {
 			previous.declarationsPending.length === 0;
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
+		if (previous !== undefined) {
+			for (const token of previous.#declarationsRead) this.#declarationsRead.add(token);
+		}
 		// Only the way tests are shown has changed: what is fetched of a part is kept.
 		const regrouped =
 			previous !== undefined &&
@@ -739,7 +747,11 @@ export class Viewer {
 		// The summary the person is on stays theirs, found again by its group, whose key names its section.
 		const was = previous?.atSummary;
 		if (was?.kind === 'overview') this.atSummary = was;
-		else if (was !== undefined && previous !== undefined) {
+		else if (was?.kind === 'declarations' && previous !== undefined) {
+			const id = previous.groups[was.group]?.id;
+			const group = groups.findIndex((g) => g.id === id);
+			if (group >= 0) this.atSummary = { kind: 'declarations', group };
+		} else if (was !== undefined && previous !== undefined) {
 			const id = previous.groups[was.group]?.id;
 			const found = groups.findIndex((g) => g.id === id);
 			const at = id === undefined ? undefined : this.groupAcross(previous, id);
@@ -1097,7 +1109,8 @@ export class Viewer {
 					count: group.count,
 					section: place?.kind === 'section' ? place.section : undefined,
 					unreadSummary:
-						place?.kind === 'section' && this.summaryUnread(group) ? place.section : undefined
+						place?.kind === 'section' && this.summaryUnread(group) ? place.section : undefined,
+					unreadDeclarations: this.panelUnread(group)
 				};
 			}),
 			waiting: this.waiting
@@ -1134,9 +1147,30 @@ export class Viewer {
 		return new SvelteSet(this.groups.filter((_, i) => waits[i] === true).map((g) => g.id));
 	});
 
-	/** How much of the agent's writing is left to read. */
-	get summariesLeft(): { overview: boolean; summaries: number } {
+	/** How much of the agent's writing, and how many panels of Declarations changed, are left to read. */
+	get summariesLeft(): HeadsLeft {
 		return summariesLeft(this.toRead);
+	}
+
+	/**
+	 * Whether a group's panel of Declarations changed is a step to read
+	 * (DESIGN 8.7): shown, with rows, and open to begin with, as it is but in a
+	 * section of one file, whose lines say the same.
+	 */
+	declarationsStep(group: GroupInfo): boolean {
+		if (this.groupDeclarations(group).length === 0) return false;
+		const parts = this.parts.slice(group.first, group.first + group.count);
+		return parts.some((p) => p.part.path !== parts[0]?.part.path);
+	}
+
+	/** Whether a group's panel is a step the person has not read: a row it lists is not read as listed. */
+	panelUnread(group: GroupInfo): boolean {
+		return (
+			this.declarationsStep(group) &&
+			this.groupDeclarations(group).some(
+				({ row }) => !row.read && !this.#declarationsRead.has(row.token)
+			)
+		);
 	}
 
 	/** Whether a group's summary, or what to look for in it, is unread. */
@@ -1158,6 +1192,11 @@ export class Viewer {
 		const at = this.atSummary;
 		this.atSummary = undefined;
 		if (at === undefined) return from;
+		if (at.kind === 'declarations') {
+			const group = this.groups[at.group];
+			if (group !== undefined) this.readPanel(group);
+			return from;
+		}
 		const group = at.kind === 'summary' ? this.groups[at.group] : undefined;
 		const place = group === undefined ? { kind: 'overview' as const } : sectionOf(group.key);
 		const writing = group === undefined ? this.#overviewWriting : group.writing;
@@ -1172,6 +1211,21 @@ export class Viewer {
 			});
 		}
 		return from;
+	}
+
+	/**
+	 * The person moves on from a group's panel of Declarations changed, or goes
+	 * from one of its rows to the row's lines: the rows it lists are read, at
+	 * once on the page and saved for the Delve, as a summary's words are.
+	 */
+	readPanel(group: GroupInfo): void {
+		const tokens = this.groupDeclarations(group)
+			.filter(({ row }) => !row.read && !this.#declarationsRead.has(row.token))
+			.map(({ row }) => row.token);
+		if (tokens.length === 0) return;
+		for (const token of tokens) this.#declarationsRead.add(token);
+		// As of a finished review nothing is saved: it is read on this page only.
+		if (this.asOf === undefined) void this.client.markDeclarationsRead(this.id, { tokens });
 	}
 
 	#isRead(place: SummaryPlace, writing: WritingToken): boolean {

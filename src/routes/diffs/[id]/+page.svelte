@@ -42,7 +42,7 @@
 	import type { GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown } from '#lib/core/viewer/reading-order.ts';
-	import type { WritingPlace } from '#lib/core/viewer/reading-places.ts';
+	import type { HeadPlace } from '#lib/core/viewer/reading-places.ts';
 	import { PageMover } from '#lib/ui/viewer/page-mover.ts';
 	import { focusHandedOn, handFocusTo } from '#lib/ui/viewer/hand-focus.ts';
 	import { BarFold } from '#lib/ui/viewer/bar-fold.svelte.ts';
@@ -497,7 +497,8 @@
 				case 'overview':
 					reading.goTo({ section: OVERVIEW });
 					return;
-				case 'summary': {
+				case 'summary':
+				case 'declarations': {
 					const section = shown.groups[here.group]?.id;
 					if (section !== undefined) reading.goTo({ section });
 					return;
@@ -583,6 +584,12 @@
 	}
 
 	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
+	/** What a group's panel of Declarations changed is, in words, as the page takes the reader to it. */
+	function declarationsWords(shown: Viewer, group: GroupInfo): string {
+		const count = shown.groupDeclarations(group).length;
+		return `Declarations changed in ${group.name}: ${countOf(count, 'declaration', 'declarations')}, in the order you will read them.`;
+	}
+
 	function writingWords(group: GroupInfo): string {
 		if (group.lookFor === null) return `The agent’s summary of ${group.name}.`;
 		return group.summary === null
@@ -591,19 +598,19 @@
 	}
 
 	/**
-	 * Takes the reader to the agent's overview, or a group's summary, as the
-	 * next thing to read (DESIGN 8.1): at the top of the screen with its
-	 * group's heading, focused, and said. Moving on from it, with `n` or `r`,
-	 * marks it read.
+	 * Takes the reader to the agent's overview, a group's summary or its panel
+	 * of Declarations changed, as the next thing to read (DESIGN 8.1, 8.7): at
+	 * the top of the screen, a summary with its group's heading, and a panel
+	 * with it too when both fit, focused, and said. Moving on from it, with `n` or `r`, marks it read.
 	 */
 	async function goToSummary(
-		place: WritingPlace,
+		place: HeadPlace,
 		{ said, stillGoing }: { said?: string; stillGoing?: () => boolean } = {}
 	): Promise<void> {
 		const shown = viewer;
 		if (shown === undefined) return;
-		const group = place.kind === 'summary' ? shown.groups[place.group] : undefined;
-		if (place.kind === 'summary' && group === undefined) return;
+		const group = place.kind === 'overview' ? undefined : shown.groups[place.group];
+		if (place.kind !== 'overview' && group === undefined) return;
 		if (byFile) {
 			byFile = false;
 			remember();
@@ -615,12 +622,28 @@
 		const where =
 			group === undefined
 				? 'The agent’s overview of the change. Press n to go on.'
-				: `${writingWords(group)} Press n to go on to its files.`;
+				: place.kind === 'declarations'
+					? `${declarationsWords(shown, group)} Press n to go on to its files.`
+					: `${writingWords(group)} Press n to go on to its files.`;
 		shown.announcement = said === undefined ? where : `${said} ${where}`;
 		if (group === undefined) {
 			const overview = document.getElementById(AGENT_OVERVIEW);
 			overview?.focus({ preventScroll: true });
 			if (overview !== null) places.scrollToTop(overview);
+			return;
+		}
+		if (place.kind === 'declarations') {
+			const panel = document.getElementById(`${group.anchor}-declarations`);
+			if (panel === null) return;
+			panel.focus({ preventScroll: true });
+			// With its group's heading above it when both fit on the screen, as a summary is.
+			const heading = document.getElementById(`${group.anchor}-heading`);
+			const { top, bottom } = places.scrollPadding();
+			const room = window.innerHeight - top - bottom;
+			const fits =
+				heading !== null &&
+				panel.getBoundingClientRect().bottom - heading.getBoundingClientRect().top <= room;
+			places.scrollToTop(fits ? heading : panel);
 			return;
 		}
 		const summary = document.getElementById(`${group.anchor}-summary`);
@@ -682,7 +705,7 @@
 		// and the next thing is the next after it.
 		const from = viewer.moveOnFromSummary();
 		const next = viewer.nextUnreadPlace(from);
-		if (next?.kind === 'overview' || next?.kind === 'summary') {
+		if (next?.kind === 'overview' || next?.kind === 'summary' || next?.kind === 'declarations') {
 			await goToSummary(next, {
 				...(said === undefined ? {} : { said }),
 				...(stillGoing === undefined ? {} : { stillGoing })
@@ -1082,7 +1105,9 @@
 			return;
 		}
 		viewer.current = part.index;
-		viewer.atSummary = undefined;
+		// Going on from a panel of Declarations changed to the lines a row names reads the panel.
+		if (viewer.atSummary?.kind === 'declarations') viewer.moveOnFromSummary();
+		else viewer.atSummary = undefined;
 		// Told here as well as by the change of `current`, which a move within the
 		// file it already names is not: the outline goes back to it from wherever
 		// the reader has scrolled since.
@@ -1143,6 +1168,10 @@
 		at: { readonly side: Side; readonly line: LineNumber },
 		then?: 'comment' | 'flag' | 'ask'
 	): void {
+		// Using a row reads the panel it is in, as moving on from it does.
+		const from = document.activeElement?.closest('section.group')?.id;
+		const group = viewer?.groups.find((g) => g.anchor === from);
+		if (group !== undefined) viewer?.readPanel(group);
 		void toLines.goToDeclaration(path, at).then(async (arrived) => {
 			// Only on the line it went to: not when it did not get there, was replaced by
 			// another jump, or the line takes no comment, when what was said stands.
@@ -1445,6 +1474,10 @@
 				void goToGroupHeading(group.anchor);
 			}}
 			onfile={goToSectionFile}
+			ondeclarations={(group: GroupInfo) => {
+				const at = viewer.groups.indexOf(group);
+				if (at >= 0) void goToSummary({ kind: 'declarations', group: at });
+			}}
 		/>
 		<!-- On a narrow window the page moves the dock here, under the Sections row (`PageRoom.placeDock`). -->
 		<div
