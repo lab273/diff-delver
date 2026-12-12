@@ -1,0 +1,14 @@
+import { Command } from 'cmdk';
+
+export function Palette({ items }: { items: string[] }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<Command.Dialog open={open} onOpenChange={setOpen}>
+			{items.map((item) => (
+				<Command.Item key={item} onSelect={() => choose(item)}>
+					{item}
+				</Command.Item>
+			))}
+		</Command.Dialog>
+	);
+}

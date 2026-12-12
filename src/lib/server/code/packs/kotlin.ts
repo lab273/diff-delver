@@ -76,7 +76,7 @@ export const KOTLIN_PACK: Pack = {
 		if (kind === 'constructor') return 'constructor';
 		return undefined;
 	},
-	localScope: (type) => LOCAL_SCOPES.has(type),
+	localScope: (node) => LOCAL_SCOPES.has(node.type),
 	holdsLocals: (kind) => kind === 'function' || kind === 'property' || kind === 'constructor',
 	comment: (type) => type === 'line_comment' || type === 'multiline_comment',
 	wraps: () => false,

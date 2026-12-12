@@ -87,7 +87,7 @@ describe('what reading code found, kept by blob', () => {
 		await writeFile(join(folder, `${blob('b')}.json`), '{"definitions": [');
 		expect(value(await kept.tagsOf(blob('b'), 'kotlin', lines))?.definitions).toHaveLength(2);
 		expect(reader.count()).toBe(1);
-		expect(value(await kept.tagsOf(blob('c'), 'javascript', lines))).toBeUndefined();
+		expect(value(await kept.tagsOf(blob('c'), 'go', lines))).toBeUndefined();
 		expect(reader.count()).toBe(1);
 		expect(await readdir(join(data, CODE_FOLDER))).toEqual([await key()]);
 	});

@@ -7,7 +7,8 @@
  * put the keyboard in, is where they are until they scroll by their own input,
  * even when the page is too short to put it at the line. A scroll is theirs
  * when it starts just after their input (`reader-input.ts`), never the page's
- * own later on.
+ * own later on. At the top of the page, with the line above every section, as
+ * under a hint, the reader is at the start of the first.
  *
  * `tests/browser/reading-line.spec.ts` checks it in the browser, and
  * `tests/browser/key-holder.spec.ts` the keys a control keeps, which never move
@@ -150,7 +151,22 @@ export class ReadingLine {
 			const place = this.#watched.get(element);
 			if (place !== undefined && (found === undefined || place.part !== undefined)) found = place;
 		}
+		// At the top of the page, above every section, as under a hint or a notice, the
+		// reader is at the start of the first.
+		if (found === undefined && window.scrollY <= 0) found = this.#first();
 		// Between two sections the reader is still in the one they left.
 		if (found !== undefined) this.#seen = found;
+	}
+
+	/** The place watched first on the page, which holds any other it starts with. */
+	#first(): SectionPlace | undefined {
+		let first: Element | undefined;
+		for (const element of this.#watched.keys()) {
+			const before =
+				first === undefined ||
+				(element.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+			if (before) first = element;
+		}
+		return first === undefined ? undefined : this.#watched.get(first);
 	}
 }

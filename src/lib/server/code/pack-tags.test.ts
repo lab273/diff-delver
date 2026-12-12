@@ -4,6 +4,8 @@
  * kind of definition, with its container, its lines and whether it is
  * local; each local's scope; headers up to the body, without comments; the
  * names used; and the imports and package where the language has them.
+ * The fixtures in JavaScript and TypeScript end in `.txt`, so that the
+ * project's own type check, lint and formatting leave them alone.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -276,5 +278,155 @@ describe("Rust's pack", () => {
 		expect(namesOn(tags, 35)).toEqual(['log', 'i', 'each']);
 		expect(namesOn(tags, 43)).toEqual(['None', 'Err', 'Oops', 'new', 'times', 'more']);
 		expect(tags.definitions.map((d) => d.name)).not.toContain('None');
+	});
+});
+
+describe("TypeScript's pack", () => {
+	it('finds every definition, by kind, in its container, with its lines and its scope', async () => {
+		const tags = await fixture('checkout.ts.txt', 'typescript');
+		expect(described(tags)).toEqual([
+			'class Line 4-26',
+			'property Line.items 6',
+			'property Line.MOST 7',
+			'constructor Line.constructor 9-11',
+			'parameter Line.constructor.store 9 local',
+			'parameter Line.constructor.label 9 local',
+			'method Line.next 14-25',
+			'parameter Line.next.by 14 local',
+			'constant Line.next.more 15 local in 14-25',
+			'function Line.next.times 15-16 local in 14-25',
+			'parameter Line.next.times.n 16 local in 16',
+			'variable Line.next.i 17 local in 17-19',
+			'variable Line.next.item 17 local in 17-19',
+			'parameter Line.next.e 22 local in 22-24',
+			'interface Discount 28-31',
+			'method Discount.apply 29',
+			'parameter Discount.apply.money 29 local',
+			'property Discount.name 30',
+			'type alias Lines 33',
+			'type alias Options 35-37',
+			'property Options.retries 36',
+			'enum Tier 39-42',
+			'enum entry Tier.GOLD 40',
+			'enum entry Tier.SILVER 41',
+			// An object literal's keys are not definitions; what they hold is the constant's.
+			'constant retry 44',
+			'parameter retry.n 44 local',
+			'function total 46-48',
+			'parameter total.items 46 local in 46-48',
+			'parameter total.rate 46 local in 46-48',
+			'parameter total.rest 46 local in 46-48',
+			'function checkout 50',
+			'parameter checkout.cart 50 local',
+			'function audit 52',
+			'parameter audit.cart 52 local',
+			'class Shape 54-56',
+			'method Shape.area 55',
+			'module Units 58-60',
+			'constant Units.CENT 59'
+		]);
+		expect(tags.imports).toEqual([]);
+	});
+
+	it('gives each header up to its body, with its decorators and export and without its comments', async () => {
+		const found = headers(await fixture('checkout.ts.txt', 'typescript'));
+		expect(found.get('Line')).toBe(
+			'@sealed\nexport class Line<T extends Item> extends Base implements Priced'
+		);
+		expect(found.get('Line.items')).toBe('private readonly items: T[]');
+		expect(found.get('Line.constructor')).toBe('constructor(private store: Store, label?: string)');
+		expect(found.get('Line.next')).toBe('next(by: number = 1 ): Money');
+		expect(found.get('Line.next.more')).toBe('const more');
+		expect(found.get('Line.next.times')).toBe('const times = (n: number) =>');
+		expect(found.get('Discount')).toBe('export interface Discount extends Rule');
+		expect(found.get('Lines')).toBe('export type Lines = Line<Item>[]');
+		expect(found.get('Options')).toBe('export type Options =');
+		expect(found.get('retry')).toBe('export const retry');
+		expect(found.get('total')).toBe(
+			'export const total = async ({ items, rate = 1 }: Cart, ...rest: Money[]): Promise<Money> =>'
+		);
+		expect(found.get('checkout')).toBe('export default function checkout(cart: Cart): void');
+		expect(found.get('audit')).toBe('declare function audit(cart: Cart): void');
+		expect(found.get('Shape.area')).toBe('abstract area(): number');
+	});
+
+	it('lists the names a file uses, types, calls and keys alike', async () => {
+		const tags = await fixture('checkout.ts.txt', 'typescript');
+		expect(namesOn(tags, 5)).toEqual(['T', 'Item', 'Base', 'Priced']);
+		expect(namesOn(tags, 44)).toEqual(['delay', 'limit', 'n']);
+		expect(namesOn(tags, 47)).toEqual(['Money', 'items', 'length', 'rate', 'add', 'rest']);
+	});
+});
+
+describe("TSX's pack", () => {
+	it('takes JSX elements for names used, and a type written in place for no definitions', async () => {
+		const tags = await fixture('Palette.tsx.txt', 'tsx');
+		expect(described(tags)).toEqual([
+			'function Palette 3-14',
+			'parameter Palette.items 3 local',
+			'variable Palette.open 4 local in 3-14',
+			'variable Palette.setOpen 4 local in 3-14',
+			'parameter Palette.item 7 local in 7-11'
+		]);
+		expect(headers(tags).get('Palette')).toBe(
+			'export function Palette({ items }: { items: string[] })'
+		);
+		expect(namesOn(tags, 8)).toEqual([
+			'Command',
+			'Item',
+			'key',
+			'item',
+			'onSelect',
+			'choose',
+			'item'
+		]);
+		expect(namesOn(tags, 12)).toEqual(['Command', 'Dialog']);
+	});
+});
+
+describe("JavaScript's pack", () => {
+	it('finds every definition, by kind, in its container, with its lines and its scope', async () => {
+		const tags = await fixture('cart.js.txt', 'javascript');
+		expect(described(tags)).toEqual([
+			'class Cart 4-29',
+			'property Cart.#items 5',
+			'property Cart.MOST 6',
+			'constructor Cart.constructor 8-11',
+			'parameter Cart.constructor.store 8 local',
+			'method Cart.size 13-15',
+			'method Cart.next 18-28',
+			'parameter Cart.next.by 18 local',
+			'parameter Cart.next.more 18 local',
+			'variable Cart.next.price 19 local in 18-28',
+			'variable Cart.next.n 19 local in 18-28',
+			'variable Cart.next.i 20 local in 20-22',
+			'variable Cart.next.item 20 local in 20-22',
+			'parameter Cart.next.e 25 local in 25-27',
+			'function delay 31',
+			'parameter delay.ms 31 local in 31',
+			'parameter delay.done 31 local in 31',
+			'constant retry 33',
+			'parameter retry.n 33 local',
+			'variable opened 35',
+			'variable closed 35-36',
+			'function lines 38-40',
+			'parameter lines.cart 38 local'
+		]);
+	});
+
+	it('gives each header up to its body, a function value’s with its parameters', async () => {
+		const found = headers(await fixture('cart.js.txt', 'javascript'));
+		expect(found.get('Cart')).toBe('export class Cart extends Base');
+		expect(found.get('Cart.size')).toBe('get size()');
+		expect(found.get('Cart.next')).toBe('next(by = 1 , ...more)');
+		expect(found.get('delay')).toBe('export const delay = (ms) =>');
+		expect(found.get('closed')).toBe('let closed');
+		expect(found.get('lines')).toBe('export default function* lines(cart)');
+	});
+
+	it('takes private names for names used, and an assignment for no definition', async () => {
+		const tags = await fixture('cart.js.txt', 'javascript');
+		expect(namesOn(tags, 14)).toEqual(['#items', 'length']);
+		expect(namesOn(tags, 42)).toEqual(['opened', 'closed', 'closed', 'opened']);
 	});
 });

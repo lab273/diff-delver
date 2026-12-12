@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { declarationsShown } from '../support/declarations-shown.ts';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
@@ -200,6 +201,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 		const repo = await world.repository('reading');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await declarationsShown(page);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 12, after', exact: true })
@@ -440,6 +442,7 @@ test('dragging a removed line into shared context keeps the before side in a nar
 			name: 'Comment on, flag or ask about line 3, after'
 		});
 		await expect(origin).toBeVisible();
+		await declarationsShown(page);
 		const from = await origin.boundingBox();
 		const to = await context.boundingBox();
 		if (from === null || to === null) throw new Error('The compact gutter must be drawn.');

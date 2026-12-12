@@ -16,9 +16,9 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
 	const firstRow = cart.byRole('row', { name: /import.*discount/ });
 	await journey.expectVisible(firstRow);
-	// Under the full bar, whose title has a line of its own, the Sections row and the dock's
-	// line, code starts well within the top half.
-	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.43);
+	// Under the full bar, whose title has a line of its own, the Sections row, the dock's
+	// line and the declarations the file changes, code starts within the top half.
+	expect(await journey.verticalPosition(firstRow)).toBeLessThan(844 * 0.5);
 	await journey.expectUncovered(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);

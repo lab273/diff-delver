@@ -14,6 +14,7 @@ import type { Node } from 'web-tree-sitter';
 import type { GrammarName } from '#lib/core/code/grammars.ts';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { JAVA_PACK } from './java.ts';
+import { JAVASCRIPT_PACK, TSX_PACK, TYPESCRIPT_PACK } from './javascript.ts';
 import { KOTLIN_PACK } from './kotlin.ts';
 import { PYTHON_PACK } from './python.ts';
 import { RUST_PACK } from './rust.ts';
@@ -33,8 +34,8 @@ export interface Pack {
 	readonly kindOf: (captured: string, node: Node) => DefinitionKind | undefined;
 	/** The name of a definition captured without one, as Kotlin calls a companion object with none. */
 	readonly unnamed: (kind: DefinitionKind, node: Node) => string | undefined;
-	/** Whether a definition inside a node of this type, within its container, is local. */
-	readonly localScope: (type: string) => boolean;
+	/** Whether a definition inside this node, within its container, is local. */
+	readonly localScope: (node: Node) => boolean;
 	/** Whether a definition of this kind holds only locals: what a function or a property defines. */
 	readonly holdsLocals: (kind: DefinitionKind) => boolean;
 	/** Whether a node of this type is a comment, taken out of headers and of what is compared. */
@@ -49,5 +50,7 @@ export interface Pack {
 
 /** Every pack, by its grammar. */
 export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map(
-	[JAVA_PACK, KOTLIN_PACK, PYTHON_PACK, RUST_PACK].map((pack) => [pack.grammar, pack])
+	[JAVA_PACK, JAVASCRIPT_PACK, KOTLIN_PACK, PYTHON_PACK, RUST_PACK, TSX_PACK, TYPESCRIPT_PACK].map(
+		(pack) => [pack.grammar, pack]
+	)
 );

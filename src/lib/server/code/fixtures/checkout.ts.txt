@@ -1,0 +1,60 @@
+import { Money } from './money';
+
+/** A line of an order. */
+@sealed
+export class Line<T extends Item> extends Base implements Priced {
+	private readonly items: T[] = [];
+	static MOST = 99;
+
+	constructor(private store: Store, label?: string) {
+		super();
+	}
+
+	// How much one more would cost.
+	next(by: number = 1 /* at least one */): Money {
+		const more = this.items.length + by,
+			times = (n: number) => n * more;
+		for (const [i, item] of this.items.entries()) {
+			log(i, item);
+		}
+		try {
+			return times(more);
+		} catch (e) {
+			throw e;
+		}
+	}
+}
+
+export interface Discount extends Rule {
+	apply(money: Money): Money;
+	readonly name: string;
+}
+
+export type Lines = Line<Item>[];
+
+export type Options = {
+	retries: number;
+};
+
+export enum Tier {
+	GOLD = 10,
+	SILVER
+}
+
+export const retry = { delay: () => 0, limit(n: number) { return n; } };
+
+export const total = async ({ items, rate = 1 }: Cart, ...rest: Money[]): Promise<Money> => {
+	return new Money(items.length * rate).add(...rest);
+};
+
+export default function checkout(cart: Cart): void {}
+
+declare function audit(cart: Cart): void;
+
+export abstract class Shape {
+	abstract area(): number;
+}
+
+namespace Units {
+	export const CENT = 1;
+}

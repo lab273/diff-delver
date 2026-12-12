@@ -12,9 +12,12 @@ import { grammarOf, type GrammarName } from './grammars.ts';
 /** The grammars that have a pack. */
 export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>([
 	'java',
+	'javascript',
 	'kotlin',
 	'python',
-	'rust'
+	'rust',
+	'tsx',
+	'typescript'
 ]);
 
 /** Whether files in `language` have a pack. */

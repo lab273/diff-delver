@@ -1,0 +1,42 @@
+import { Money } from './money.js';
+
+/** A cart. */
+export class Cart extends Base {
+	#items = [];
+	static MOST = 99;
+
+	constructor(store) {
+		super();
+		this.store = store;
+	}
+
+	get size() {
+		return this.#items.length;
+	}
+
+	// How much one more would cost.
+	next(by = 1 /* at least one */, ...more) {
+		const { price, count: n = 1 } = this.#items[0];
+		for (const [i, item] of this.#items.entries()) {
+			log(i, item);
+		}
+		try {
+			return price * n + by;
+		} catch (e) {
+			throw e;
+		}
+	}
+}
+
+export const delay = (ms) => new Promise((done) => setTimeout(done, ms));
+
+export const retry = { delay: () => 0, limit(n) { return n; } };
+
+let opened = 0,
+	closed;
+
+export default function* lines(cart) {
+	yield* cart.lines;
+}
+
+[opened, closed] = [closed, opened];

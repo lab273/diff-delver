@@ -128,7 +128,7 @@ export const PYTHON_PACK: Pack = {
 	rules: 1,
 	kindOf,
 	unnamed: () => undefined,
-	localScope: (type) => LOCAL_SCOPES.has(type),
+	localScope: (node) => LOCAL_SCOPES.has(node.type),
 	holdsLocals: (kind) =>
 		kind === 'function' ||
 		kind === 'method' ||

@@ -161,7 +161,7 @@ export const RUST_PACK: Pack = {
 	rules: 1,
 	kindOf,
 	unnamed: (kind, node) => (kind === 'impl' ? implName(node) : undefined),
-	localScope: (type) => LOCAL_SCOPES.has(type),
+	localScope: (node) => LOCAL_SCOPES.has(node.type),
 	holdsLocals: (kind) =>
 		kind === 'function' || kind === 'method' || kind === 'constant' || kind === 'variable',
 	comment: (type) => type === 'line_comment' || type === 'block_comment',

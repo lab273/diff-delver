@@ -414,7 +414,8 @@ export class Viewer {
 	declarations = $state.raw<DeclarationsView['parts'] | null>(null);
 	/**
 	 * Whether Declarations changed is still on its way, so a placeholder where
-	 * it will be says it is busy; nothing else waits on it.
+	 * it will be says it is busy; only a place kept after a regroup waits on
+	 * it (`declarationsSoon`).
 	 */
 	declarationsWaiting = $state(true);
 	/** Why Declarations changed could not be read, in words, to say where it would be. */
@@ -427,6 +428,13 @@ export class Viewer {
 	declarationsAskingAgain = $state(false);
 	/** The timer that asks again for declarations not read yet. */
 	#askAgain: ReturnType<typeof setTimeout> | undefined;
+	/** Settled once the first answer for Declarations changed has come, or none is asked for. */
+	#declarationsCame = Promise.withResolvers<undefined>();
+	/**
+	 * Whether the version's declarations were all read for the viewer this one
+	 * replaced, so the daemon has them kept and answers at once.
+	 */
+	#declarationsKept = false;
 	/** Set once a newer viewer replaced this one, or the page was left: it asks for nothing more. */
 	#stopped = false;
 	/**
@@ -606,6 +614,11 @@ export class Viewer {
 		this.sinceChoices = page.sinceChoices;
 		this.threads = page.threads;
 		this.#takeRead(page);
+		this.#declarationsKept =
+			previous !== undefined &&
+			previous.version === this.version &&
+			previous.declarations !== null &&
+			previous.declarationsPending.length === 0;
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
 		// Only the way tests are shown has changed: what is fetched of a part is kept.
@@ -685,6 +698,7 @@ export class Viewer {
 		} else {
 			this.declarations = [];
 			this.declarationsWaiting = false;
+			this.#declarationsCame.resolve(undefined);
 		}
 		if (previous?.current !== undefined) {
 			const before = previous.parts[previous.current];
@@ -808,6 +822,7 @@ export class Viewer {
 		this.declarationsPending = read.ok ? read.value.pending : [];
 		this.declarationsProblem = read.ok ? null : describeApiError(read.error);
 		this.declarationsWaiting = false;
+		this.#declarationsCame.resolve(undefined);
 		this.declarationsAskingAgain =
 			this.declarationsPending.length > 0 && tries < DECLARATIONS_TRIES;
 		if (this.declarationsAskingAgain) {
@@ -818,12 +833,23 @@ export class Viewer {
 	}
 
 	/**
+	 * Settles once Declarations changed has come, when it comes at once
+	 * because the viewer this one replaced had it all, as on a regroup: what is
+	 * kept in place waits for it, since it moves everything below it. Settles
+	 * now otherwise, as reading the code may take long and is not waited for.
+	 */
+	declarationsSoon(): Promise<undefined> {
+		return this.#declarationsKept ? this.#declarationsCame.promise : Promise.resolve(undefined);
+	}
+
+	/**
 	 * Stops what this viewer would still ask the daemon for by itself: called
 	 * when a newer viewer replaces it, as on a regroup or a refresh, and when
 	 * the page is left.
 	 */
 	stop(): void {
 		this.#stopped = true;
+		this.#declarationsCame.resolve(undefined);
 		clearTimeout(this.#askAgain);
 		this.#askAgain = undefined;
 	}

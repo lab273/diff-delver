@@ -47,7 +47,7 @@ export const JAVA_PACK: Pack = {
 		return KINDS.get(captured);
 	},
 	unnamed: (kind) => (kind === 'constructor' ? 'constructor' : undefined),
-	localScope: (type) => LOCAL_SCOPES.has(type),
+	localScope: (node) => LOCAL_SCOPES.has(node.type),
 	holdsLocals: (kind) =>
 		kind === 'method' || kind === 'constructor' || kind === 'field' || kind === 'variable',
 	comment: (type) => type === 'line_comment' || type === 'block_comment',

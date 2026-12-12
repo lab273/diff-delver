@@ -11,6 +11,7 @@
  * page's end.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { declarationsShown } from '../support/declarations-shown.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 async function boxOf(page: Page, selector: string) {
@@ -27,6 +28,8 @@ async function open(page: Page, size: { width: number; height: number }) {
 	const repo = await world.repository('shop');
 	await page.goto((await world.command([], repo)).address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	// Declarations changed moves what is below it as it comes, so it is waited for.
+	await declarationsShown(page);
 	const toggle = page.getByRole('button', { name: 'Your review', exact: true });
 	await expect(toggle).toBeVisible();
 	const width = await page.evaluate(() => document.documentElement.clientWidth);

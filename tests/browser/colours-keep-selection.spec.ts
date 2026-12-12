@@ -1,18 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { declarationsShown } from '../support/declarations-shown.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
-
-/**
- * Waits for Declarations changed above the files to be shown, which moves
- * the lines below it, so where a line is drawn stays put while it is
- * dragged over.
- */
-async function declarationsShown(page: Page): Promise<void> {
-	await expect(
-		page.getByRole('region', { name: /^Declarations changed in / }).first()
-	).toBeVisible();
-	await expect(page.locator('[data-declarations][aria-busy="true"]')).toHaveCount(0);
-	await expect(page.getByText('has not read the code of', { exact: false })).toHaveCount(0);
-}
 
 // A part's colours may come while the reader is selecting its code. Drawing the
 // lines again in colour must leave what they selected selected.

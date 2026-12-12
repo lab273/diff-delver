@@ -39,7 +39,7 @@ import type { LineTarget } from './file-reading.svelte.ts';
 import { BUSY_NOT_DECLARATIONS, keepInPlace } from './keep-in-place.ts';
 import { cannotReturnWords, restoredOffset, scrollWithin } from './kept-place.ts';
 import type { Move, PageMover } from './page-mover.ts';
-import { whenReaderMoves } from './reader-input.ts';
+import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 import type { Viewer } from './viewer.svelte.ts';
 import type { PartState } from './part-state.ts';
 import { wholeHunkHidden } from './white-space-notice.ts';
@@ -228,7 +228,13 @@ export class PlaceKeeping {
 			stopListening();
 			if (this.#viewportRestore?.stop === stop) this.#viewportRestore = undefined;
 		};
-		const stopListening = whenReaderMoves(window, stop);
+		// A key that scrolls nothing, as Escape closing the menu the regroup came from, moves no one.
+		const stopListening = whenReaderMoves(
+			window,
+			stop,
+			(input) =>
+				!(input instanceof KeyboardEvent) || keyMayScroll(input.key, keyHolderOf(input.target))
+		);
 		this.#viewportRestore = { viewer: shown, stop, place: { part, top, atTop } };
 		// Kept at the top, it goes as far under what stays at the top as it was, however that changes.
 		const below = top - this.scrollPadding().top;
@@ -254,6 +260,9 @@ export class PlaceKeeping {
 						(p === part || p.near) &&
 						(p.lines.kind === 'waiting' || p.lines.kind === 'loading')
 				);
+			// Declarations changed that comes at once is waited for, as it moves what is below it.
+			await shown.declarationsSoon();
+			await tick();
 			for (let waiting = filling(); waiting.length > 0; waiting = filling()) {
 				await Promise.all(waiting.map((p) => shown.load(p.index)));
 				await tick();
