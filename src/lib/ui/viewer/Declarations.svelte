@@ -7,7 +7,8 @@
 	signature change shows the old header under the new, with the words it
 	changed marked as on a changed line. Each row goes to its lines, and a row
 	whose lines are split between groups names the others as quiet links. On a
-	phone the header is cut short before its state is. A
+	phone the header is cut short before its state is, and where else it is
+	listed goes on a line of its own. A
 	long list shows its first rows and "and N more". Open to begin with,
 	unless `folded`.
 -->
@@ -149,19 +150,23 @@
 								<code class="short">{shortParameters(row.header, row.name)}</code>
 							</a>
 							<span class="state">{stateOf(row)}</span>
-							{#each row.others as other, j (j)}
-								<a
-									class="quiet aside"
-									href="#{id}-rows"
-									onclick={(event) => {
-										event.preventDefault();
-										ongroup(other);
-									}}
-								>
-									also in {groupName(other)}
-								</a>
-							{/each}
 						</div>
+						{#if row.others.length > 0}
+							<span class="others">
+								{#each row.others as other, j (j)}
+									<a
+										class="quiet aside"
+										href="#{id}-rows"
+										onclick={(event) => {
+											event.preventDefault();
+											ongroup(other);
+										}}
+									>
+										also in {groupName(other)}
+									</a>
+								{/each}
+							</span>
+						{/if}
 						{#if signed !== undefined}
 							<div class="was">
 								<span class="muted">was</span>
@@ -256,6 +261,11 @@
 		margin-inline-start: var(--space-8);
 	}
 
+	/* On a wide window, the row and where else it is are one line. */
+	.line {
+		display: inline;
+	}
+
 	.was {
 		padding-inline-start: var(--space-16);
 	}
@@ -300,6 +310,17 @@
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;
+		}
+
+		/* Where else it is, on a line of its own, so the header has the width. */
+		.others {
+			display: block;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.others .aside:first-child {
+			margin-inline-start: 0;
 		}
 
 		.state {
