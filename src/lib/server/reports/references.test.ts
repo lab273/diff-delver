@@ -4,7 +4,9 @@
  * files' other lines and the rest of the repository, from the diff's own
  * files while the tree's index is built and from the whole tree once it is;
  * a local's within its scope; each line shortened and marked as the
- * repository search's; and stopped by the time limit.
+ * repository search's; on the old side of a renamed file, with its path in
+ * the diff; and stopped at the count of lines, nearest first, a far file
+ * that imports the definition among them, and by the time limit.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
@@ -18,11 +20,17 @@ import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import type { TreeIndexOptions } from '../code/tree-index.ts';
 import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
-import { buildKotlinToExplore } from '../../../../tests/support/kotlin-fixtures.ts';
+import {
+	buildKotlinRenamed,
+	buildKotlinToExplore
+} from '../../../../tests/support/kotlin-fixtures.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
 import type { ReferencesAnswer } from './references.ts';
 import { ReportService } from './index.ts';
+import type { GitRepo } from '../../../../tests/support/git-repo.ts';
+
+const lines = (...text: readonly string[]): string => `${text.join('\n')}\n`;
 
 const FIRST = value(parseRevisionNumber(1));
 
@@ -38,10 +46,11 @@ const MONEY = path('src/main/kotlin/shop/Money.kt');
 const CART = path('src/main/kotlin/shop/Cart.kt');
 
 async function opened(
-	codeIndex: TreeIndexOptions = {}
+	codeIndex: TreeIndexOptions = {},
+	build: (repo: GitRepo) => Promise<void> = buildKotlinToExplore
 ): Promise<{ service: ReportService; id: ReportId }> {
 	const repo = await emptyRepo();
-	await buildKotlinToExplore(repo);
+	await build(repo);
 	const service = value(
 		await ReportService.open({
 			dataDirectory: await tempDirectory(),
@@ -132,7 +141,9 @@ describe('finding references', () => {
 			await service.findReferences(id, FIRST, 'new', CART, lineNumberOf(5), name('sum'))
 		);
 		expect(listed(sum)).toEqual(['changed Cart.kt:6 return discount?.applyTo([sum]) ?: [sum]']);
-		expect(sum.found).toMatchObject({ local: true });
+		expect(sum.found).toMatchObject({ local: true, notReadYet: 0 });
+		// A local's uses are not looked for in the index.
+		expect(sum.index).toBeUndefined();
 		service.close();
 	});
 
@@ -151,9 +162,9 @@ describe('finding references', () => {
 		await vi.waitFor(async () => {
 			expect(value(await find()).index).toEqual({ kind: 'ready' });
 		});
+		// The time covers reading the lines' text too: with none left, none is listed.
 		const stopped = value(await find(-1));
-		expect(stopped.found).toMatchObject({ stopped: 'time' });
-		expect(listed(stopped).every((line) => !line.startsWith('repository'))).toBe(true);
+		expect(stopped.found).toMatchObject({ stopped: 'time', lines: 0, files: 0, groups: [] });
 		service.close();
 	});
 
@@ -163,6 +174,63 @@ describe('finding references', () => {
 			await service.findReferences(id, FIRST, 'new', CART, lineNumberOf(2), name('Cart'))
 		);
 		expect(gone.found).toEqual({ kind: 'gone' });
+		expect(gone.index).toBeUndefined();
+		service.close();
+	});
+
+	it('stops at the count of lines, nearest first, with a far file that imports the definition before its package', async () => {
+		const { service, id } = await opened({}, async (repo) => {
+			await repo.write('src/main/kotlin/shop/Money.kt', lines('package shop', '', 'class Money'));
+			for (let n = 1; n <= 6; n += 1) {
+				const uses = Array.from(
+					{ length: 100 },
+					(_, k) => `val price${String(n)}x${String(k)}: Money? = null`
+				);
+				await repo.write(
+					`src/main/kotlin/shop/Uses${String(n)}.kt`,
+					lines('package shop', '', ...uses)
+				);
+			}
+			await repo.write(
+				'src/far/away/web/Page.kt',
+				lines('package web', '', 'import shop.Money', '', 'val page: Money? = null')
+			);
+			await repo.commit('Add the shop');
+			await repo.write('src/main/kotlin/shop/Note.kt', lines('package shop', '', 'val note = 1'));
+		});
+		const find = () =>
+			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'));
+		await vi.waitFor(async () => {
+			expect(value(await find()).index).toEqual({ kind: 'ready' });
+		});
+		const money = value(await find());
+		expect(money.found).toMatchObject({ stopped: 'lines', lines: 500 });
+		const found = listed(money);
+		expect(found.slice(0, 3)).toEqual([
+			'repository Page.kt:3 import shop.[Money]',
+			'repository Page.kt:5 val page: [Money]? = null',
+			'repository Uses1.kt:3 val price1x0: [Money]? = null'
+		]);
+		expect(found).toHaveLength(500);
+		service.close();
+	});
+
+	it('finds uses before the changes, in a renamed file, with its path in the diff', async () => {
+		const { service, id } = await opened({}, buildKotlinRenamed);
+		const money = value(
+			await service.findReferences(id, FIRST, 'old', MONEY, lineNumberOf(3), name('Money'))
+		);
+		expect(money.side).toBe('old');
+		expect(listed(money)).toEqual([
+			'changed Old.kt:4 fun tax(): [Money] = [Money]()',
+			'diff Old.kt:3 fun price(): [Money] = [Money]()'
+		]);
+		const files =
+			money.found.kind === 'found' ? money.found.groups.flatMap((group) => group.files) : [];
+		expect(files.map((file) => [file.path, file.diffPath])).toEqual([
+			[path('src/main/kotlin/shop/Old.kt'), path('src/main/kotlin/shop/New.kt')],
+			[path('src/main/kotlin/shop/Old.kt'), path('src/main/kotlin/shop/New.kt')]
+		]);
 		service.close();
 	});
 });

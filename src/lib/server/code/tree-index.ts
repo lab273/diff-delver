@@ -2,8 +2,9 @@
  * The index of a tree's definitions by name (DESIGN 8.7, 9.1), for going to
  * a definition: every definition that is not local, of every file of the
  * tree in a language with a pack, found by its name; and, for finding
- * references, the names each file uses, so the files that use a name are
- * found without reading the others.
+ * references, the names each file uses and what it imports, so the files
+ * that use a name are found, and ranked by nearness, without reading the
+ * others.
  *
  * It is kept in memory only, and made from what reading each file's blob
  * found, which is kept on disk (`kept-code.ts`): a tree's first index reads
@@ -23,9 +24,10 @@
  * the shared copies of the names: about 8 bytes a name, some 60 names and
  * 500 bytes a file, with no list by name, since looking through them all for
  * one name takes a few milliseconds; and the names used that no file
- * defines, as a library's, about 100 bytes each, once. A tree at the limit,
+ * defines, as a library's, about 100 bytes each, once; and what a file
+ * imports, kept as those names are, about 10 names and 80 bytes a file. A tree at the limit,
  * 100,000 files with some 20 such definitions each, 300,000 names defined
- * and 100,000 more used, then takes around 160 MB, and another tree that
+ * and 100,000 more used, then takes around 170 MB, and another tree that
  * shares most of its blobs, as the other side does, about 35 MB more. A tree dropped from those kept stops being built, and the names of
  * blobs no kept tree holds are let go once nothing builds with them.
  *
@@ -54,11 +56,12 @@ const KEPT_TREES = 4;
 /** How many files are read at once, as the code worker takes them. */
 const AT_ONCE = 4;
 
-/** A file of the index: its path, its blob and its package. */
+/** A file of the index: its path, its blob, its package and what it imports. */
 export interface IndexedFile {
 	readonly path: RepoPath;
 	readonly blob: BlobId;
 	readonly package: CodeName | undefined;
+	readonly imports: readonly CodeName[];
 }
 
 /** A definition the index holds: its file, and its place among the file's definitions. */
@@ -93,6 +96,8 @@ interface BlobNames {
 	readonly places: readonly number[];
 	/** The names it uses, each once, sorted. */
 	readonly uses: readonly CodeName[];
+	/** What it imports, as written. */
+	readonly imports: readonly CodeName[];
 	readonly package: CodeName | undefined;
 	/** Whether it was read: not when too large or generated, or when its code could not be read. */
 	readonly read: boolean;
@@ -309,6 +314,7 @@ export class TreeIndexes {
 		for (const blob of this.#blobs.values()) {
 			for (const name of blob.names) this.#names.set(name, name);
 			for (const name of blob.uses) this.#names.set(name, name);
+			for (const name of blob.imports) this.#names.set(name, name);
 		}
 	}
 
@@ -330,6 +336,7 @@ export class TreeIndexes {
 				names: [],
 				places: [],
 				uses: [],
+				imports: [],
 				package: undefined,
 				read: false
 			};
@@ -346,7 +353,14 @@ export class TreeIndexes {
 		const uses = [...new Set((read.tags?.references ?? []).map((each) => each.name))]
 			.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 			.map((name) => this.#name(name));
-		const found: BlobNames = { names, places, uses, package: read.tags?.package, read: true };
+		const found: BlobNames = {
+			names,
+			places,
+			uses,
+			imports: (read.tags?.imports ?? []).map((name) => this.#name(name)),
+			package: read.tags?.package,
+			read: true
+		};
 		this.#blobs.set(blob, found);
 		return found;
 	}
@@ -396,7 +410,12 @@ export class TreeIndexes {
 		for (const [at, file] of files.entries()) {
 			const found = names[at];
 			if (found === undefined) continue;
-			indexed.push({ path: file.path, blob: file.blob, package: found.package });
+			indexed.push({
+				path: file.path,
+				blob: file.blob,
+				package: found.package,
+				imports: found.imports
+			});
 			kept.push(found);
 		}
 		record.state = { kind: 'ready', index: new BuiltIndex(indexed, kept, otherLanguages) };

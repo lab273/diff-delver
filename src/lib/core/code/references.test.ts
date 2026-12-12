@@ -12,9 +12,10 @@ import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { parseCodeHeader } from './code-header.tiny.ts';
 import { parseCodeName, type CodeName } from './code-name.tiny.ts';
 import {
-	compareUnread,
 	describeReferences,
+	notReadYetWords,
 	rankReferences,
+	rankUnread,
 	referencesIn,
 	type ReferredDefinition,
 	type ReferringFile
@@ -205,17 +206,32 @@ describe('finding references', () => {
 		expect(found.cut).toBe(true);
 	});
 
-	it('reads the rest of the repository nearest first: its own file, its package, nearer folders', () => {
+	it('reads the rest of the repository in the order it lists it: its own file, an importer however far, its package, nearer folders', () => {
 		const at = { path: path('shop/Money.kt'), package: name('shop') };
+		const unread = (
+			where: string,
+			more: { imports?: readonly string[]; package?: string } = {}
+		) => ({
+			path: path(where),
+			tags: {
+				imports: (more.imports ?? []).map(name),
+				package: more.package === undefined ? undefined : name(more.package)
+			}
+		});
 		const files = [
-			{ path: path('web/far/away/Page.kt'), package: undefined },
-			{ path: path('web/Near.kt'), package: undefined },
-			{ path: path('other/Same.kt'), package: name('shop') },
-			{ path: path('shop/Money.kt'), package: name('shop') }
+			unread('web/far/away/Page.kt', { imports: ['shop.Money'] }),
+			unread('web/Near.kt'),
+			unread('other/Same.kt', { package: 'shop' }),
+			unread('shop/Money.kt', { package: 'shop' }),
+			unread('shop/Beside.kt')
 		];
-		expect(
-			[...files].sort((a, b) => compareUnread(at, a, b)).map((each) => String(each.path))
-		).toEqual(['shop/Money.kt', 'other/Same.kt', 'web/Near.kt', 'web/far/away/Page.kt']);
+		expect(rankUnread(at, name('Money'), files).map((each) => String(each.path))).toEqual([
+			'shop/Money.kt',
+			'web/far/away/Page.kt',
+			'other/Same.kt',
+			'shop/Beside.kt',
+			'web/Near.kt'
+		]);
 	});
 
 	it('says what it found and where it stopped', () => {
@@ -226,8 +242,20 @@ describe('finding references', () => {
 		expect(describeReferences({ lines: 500, files: 40, stopped: 'lines' })).toBe(
 			'Showing the first 500 lines, nearest first, in 40 files.'
 		);
+		expect(describeReferences({ lines: 0, files: 0, stopped: 'time' })).toBe(
+			'Stopped after 5 seconds with no uses found yet. Try again.'
+		);
 		expect(describeReferences({ lines: 12, files: 1, stopped: 'time' })).toBe(
 			'Stopped after 5 seconds: showing the 12 lines found by then, nearest first, in 1 file.'
+		);
+	});
+
+	it('says when files’ code is not read yet, and whether it asks again', () => {
+		expect(notReadYetWords(1, true)).toBe(
+			'diff delver has not read the code of 1 file yet; it asks again in a moment.'
+		);
+		expect(notReadYetWords(3, false)).toBe(
+			'diff delver has not read the code of 3 files yet. Find references again to try again.'
 		);
 	});
 });

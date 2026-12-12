@@ -116,6 +116,8 @@ export interface SideDefinitions {
 	/** What reading each of them found. */
 	readonly tags: ReadonlyMap<RepoPath, CodeTags>;
 	readonly byName: ReadonlyMap<CodeName, readonly Candidate[]>;
+	/** Those whose code is not read yet, by their path on this side: asked again, they may be. */
+	readonly notYet: ReadonlySet<RepoPath>;
 }
 
 /** Whether what a file's tags were read as may be asked for again and found. */
@@ -178,6 +180,7 @@ export class Definitions {
 			const files = new Map<RepoPath, DiffFile>();
 			const read = new Map<RepoPath, CodeTags>();
 			const byName = new Map<CodeName, Candidate[]>();
+			const notYet = new Set<RepoPath>();
 			const sides: { readonly file: DiffFile; readonly version: SideFile }[] = [];
 			for (const file of diff.files) {
 				const version = file.file[side];
@@ -204,7 +207,10 @@ export class Definitions {
 				const reading = reads[at];
 				if (reading === undefined) continue;
 				const found = await reading;
-				if (later(found)) lasting = false;
+				if (later(found)) {
+					lasting = false;
+					notYet.add(version.path);
+				}
 				if (found.kind !== 'tags' || found.tags === undefined) continue;
 				const tags = found.tags;
 				read.set(version.path, tags);
@@ -220,7 +226,7 @@ export class Definitions {
 					byName.set(definition.name, list);
 				}
 			}
-			return { files, tags: read, byName };
+			return { files, tags: read, byName, notYet };
 		})();
 		this.#sides.set(key, made);
 		void made.then(() => {

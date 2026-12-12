@@ -27,7 +27,7 @@
  * The run's folder is made by the journeys' global setup and named in
  * `JOURNEY_ROOT_VARIABLE`.
  */
-import { kotlinShop, kotlinToExplore, manyKotlinFiles } from './kotlin-fixtures.ts';
+import { kotlinRenamed, kotlinShop, kotlinToExplore, manyKotlinFiles } from './kotlin-fixtures.ts';
 import { randomUUID } from 'node:crypto';
 import { access, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -991,6 +991,8 @@ export const JOURNEY_REPOSITORIES = {
 	'kotlin-explore': kotlinToExplore,
 	/** Twelve Kotlin products, one changed: more files than a journey's index takes (J34). */
 	'kotlin-many': manyKotlinFiles,
+	/** A Kotlin file renamed, with a line that used `Money` rewritten (finding references). */
+	'kotlin-renamed': kotlinRenamed,
 
 	/**
 	 * A clone of acme/shop on GitHub (J11), with nothing uncommitted: its origin

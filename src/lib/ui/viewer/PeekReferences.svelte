@@ -12,7 +12,11 @@
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { ReferencesView } from '#lib/api/schemas.ts';
 	import { indexWords } from '#lib/core/code/definition-words.ts';
-	import { describeReferences, referenceGroupWords } from '#lib/core/code/references.ts';
+	import {
+		describeReferences,
+		notReadYetWords,
+		referenceGroupWords
+	} from '#lib/core/code/references.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -42,15 +46,22 @@
 
 	/** How often the index's progress is asked for while it is read. */
 	const ASK_AGAIN_MS = 1000;
+	/** How long it waits to ask again while files' code is not read yet, and how many times at most. */
+	const NOT_READ_AGAIN_MS = 3000;
+	const NOT_READ_TRIES = 3;
 
 	let answer = $state.raw<ReferencesView>();
 	let problem = $state('');
 	let list: HTMLElement | undefined = $state();
 	/** The line Tab stops at in the list: the one last moved to, or the first. */
 	let lastLine: string | undefined = $state();
+	/** Whether it asks again for files whose code is not read yet. */
+	let askingAgain = $state(false);
 
 	const found = $derived(answer?.found.kind === 'found' ? answer.found : undefined);
-	const index = $derived(answer === undefined ? undefined : indexWords(answer.index));
+	const index = $derived(
+		answer === undefined || answer.index === null ? undefined : indexWords(answer.index)
+	);
 	const keys = $derived(
 		found === undefined
 			? []
@@ -70,8 +81,10 @@
 		let stopped = false;
 		const abandoned = (): boolean => stopped;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		let tries = 0;
 		answer = undefined;
 		problem = '';
+		askingAgain = false;
 		if (query === undefined) {
 			problem = 'This definition can no longer be looked up. Close this and choose it again.';
 			return;
@@ -85,8 +98,13 @@
 			}
 			const first = answer === undefined;
 			answer = read.value;
-			if (read.value.index.kind === 'building') {
+			tries += 1;
+			const now = read.value.found;
+			askingAgain = now.kind === 'found' && now.notReadYet > 0 && tries < NOT_READ_TRIES;
+			if (read.value.index?.kind === 'building') {
 				timer = setTimeout(() => void askNow(), ASK_AGAIN_MS);
+			} else if (askingAgain) {
+				timer = setTimeout(() => void askNow(), NOT_READ_AGAIN_MS);
 			}
 			if (first) {
 				await tick();
@@ -164,6 +182,9 @@
 				stopped: found.stopped ?? undefined
 			})}
 		</p>
+		{#if found.notReadYet > 0}
+			<p class="muted">{notReadYetWords(found.notReadYet, askingAgain)}</p>
+		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div
 			class="uses"

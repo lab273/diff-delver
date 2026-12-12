@@ -26,6 +26,12 @@ import type { CodeDefinition, CodeTags, DefinitionIndex } from './tags.ts';
 export const NEARNESS = ['local', 'file', 'imported', 'package', 'folder', 'repository'] as const;
 export type Nearness = (typeof NEARNESS)[number];
 
+/** A file's place as nearness needs it: its path, and what it imports and its package. */
+export interface PlaceFile {
+	readonly path: RepoPath;
+	readonly tags: Pick<CodeTags, 'imports' | 'package'>;
+}
+
 /** Where a name is written: its file, with what reading it found, and its line. */
 export interface NamePlace {
 	readonly path: RepoPath;
@@ -93,11 +99,7 @@ function importedFrom(imported: CodeName, name: CodeName): string | undefined {
 }
 
 /** Whether the place's file imports a definition of `name` in a file of `file`'s package. */
-function imports(
-	place: Pick<NamePlace, 'path' | 'tags'>,
-	name: CodeName,
-	file: CandidateFile
-): boolean {
+function imports(place: PlaceFile, name: CodeName, file: CandidateFile): boolean {
 	if (file.package === undefined) return false;
 	return place.tags.imports.some((imported) => importedFrom(imported, name) === file.package);
 }
@@ -132,7 +134,7 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 
 /** How near a definition that is not local is to the place: where in its file the name is written does not count. */
 export function nearnessOf(
-	place: Pick<NamePlace, 'path' | 'tags'>,
+	place: PlaceFile,
 	name: CodeName,
 	file: CandidateFile
 ): { readonly nearness: Nearness; readonly distance: number } {

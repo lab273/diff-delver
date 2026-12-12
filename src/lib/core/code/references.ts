@@ -25,13 +25,13 @@ import { MOST_MATCHING_LINES, SEARCH_TIME_LIMIT_SECONDS } from '../search/reposi
 import { countOf } from '../viewer/words.ts';
 import type { CodeName } from './code-name.tiny.ts';
 import {
-	folderDistance,
 	localsInScope,
 	NEARNESS,
 	nearnessOf,
 	type CandidateFile,
 	type Nearness,
-	type NamePlace
+	type NamePlace,
+	type PlaceFile
 } from './lookup.ts';
 import type { CodeTags, DefinitionIndex } from './tags.ts';
 
@@ -160,27 +160,28 @@ export function referenceNearness(
 }
 
 /**
- * The order the rest of the repository's files are read in, before what
- * each imports is known: the definition's own file, then its package, then
- * nearer folders first, then by path. Reading stops at the limit, so the
- * files listed are the nearest.
+ * The order the rest of the repository's files are read in: by the same
+ * nearness they are listed by, from what the index keeps of each, what it
+ * imports and its package, then by path. Reading stops at the limit, so the
+ * files listed are the nearest. Each file's nearness is worked out once.
  */
-export function compareUnread(
-	definition: { readonly path: RepoPath; readonly package: CodeName | undefined },
-	a: { readonly path: RepoPath; readonly package: CodeName | undefined },
-	b: { readonly path: RepoPath; readonly package: CodeName | undefined }
-): number {
-	const rank = (file: typeof a): number =>
-		file.path === definition.path
-			? 0
-			: definition.package !== undefined && file.package === definition.package
-				? 1
-				: 2;
-	return (
-		rank(a) - rank(b) ||
-		folderDistance(definition.path, a.path) - folderDistance(definition.path, b.path) ||
-		(a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-	);
+export function rankUnread<F extends PlaceFile>(
+	definition: CandidateFile,
+	name: CodeName,
+	files: readonly F[]
+): readonly F[] {
+	return files
+		.map((file) => {
+			const near = nearnessOf(file, name, definition);
+			return { file, tier: NEARNESS.indexOf(near.nearness), distance: near.distance };
+		})
+		.sort(
+			(a, b) =>
+				a.tier - b.tier ||
+				a.distance - b.distance ||
+				(a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0)
+		)
+		.map(({ file }) => file);
 }
 
 /** The group a line of a file is in. */
@@ -261,6 +262,17 @@ export function referenceGroupWords(group: ReferenceGroup): string {
 	}
 }
 
+/**
+ * What the list says of files whose code is not read yet, as Declarations
+ * changed says it: that it asks again, or, once it has stopped asking, how
+ * to try again.
+ */
+export function notReadYetWords(files: number, askingAgain: boolean): string {
+	return `diff delver has not read the code of ${countOf(files, 'file', 'files')} yet${
+		askingAgain ? '; it asks again in a moment.' : '. Find references again to try again.'
+	}`;
+}
+
 /** What the list says of the references found, and where it stopped, as the repository search does. */
 export function describeReferences(found: {
 	readonly lines: number;
@@ -275,6 +287,9 @@ export function describeReferences(found: {
 		case 'lines':
 			return `Showing the first ${lines}, nearest first, in ${inFiles}.`;
 		case 'time':
+			if (found.lines === 0) {
+				return `Stopped after ${String(SEARCH_TIME_LIMIT_SECONDS)} seconds with no uses found yet. Try again.`;
+			}
 			return `Stopped after ${String(SEARCH_TIME_LIMIT_SECONDS)} seconds: showing the ${lines} found by then, nearest first, in ${inFiles}.`;
 	}
 }

@@ -181,7 +181,8 @@ export const ReferencesSchema = z.object({
 	name: codeName,
 	/** The side looked in: the definition's. */
 	side,
-	index: IndexStateSchema,
+	/** Where the side's index is, when it was looked in: not for a local, nor with no definition found. */
+	index: IndexStateSchema.nullable(),
 	found: z.discriminatedUnion('kind', [
 		z.object({
 			kind: z.literal('found'),
@@ -194,7 +195,9 @@ export const ReferencesSchema = z.object({
 			lines: z.number().int().nonnegative(),
 			files: z.number().int().nonnegative(),
 			/** Whether a limit stopped it: the count of lines, or the time. */
-			stopped: z.enum(['lines', 'time']).nullable()
+			stopped: z.enum(['lines', 'time']).nullable(),
+			/** How many files that may use the name have code not read yet: asked again, they may be. */
+			notReadYet: z.number().int().nonnegative()
 		}),
 		/** The file's code was not read, so its definitions are not known. */
 		z.object({ kind: z.literal('not read'), later: z.boolean() }),

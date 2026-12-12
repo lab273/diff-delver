@@ -1,7 +1,7 @@
 /**
  * Kotlin shops, for reading code (DESIGN 8.7): one for Declarations changed
- * (J33), one to go from name to definition in (J34, J35), and one with more
- * files than a test lets a tree index.
+ * (J33), one to go from name to definition in (J34, J35), one with more
+ * files than a test lets a tree index, and one with a renamed file.
  *
  * The first is a shop whose cart takes discounts, uncommitted on top of a
  * commit (J33, Declarations changed): in `Cart.kt`, `total()` takes a discount, a
@@ -255,3 +255,28 @@ export async function buildManyKotlinFiles(repo: GitRepo): Promise<void> {
 
 /** The large shop as a fixture repository, built once per run. */
 export const manyKotlinFiles: Fixture = defineFixture('kotlin-many', buildManyKotlinFiles);
+
+/**
+ * A Kotlin file renamed, uncommitted, with one line changed (finding
+ * references): `Old.kt` becomes `New.kt`, and the line `fun tax(): Money`,
+ * which uses `Money` from `Money.kt`, is rewritten to use none.
+ */
+export async function buildKotlinRenamed(repo: GitRepo): Promise<void> {
+	const shop = (tax: string): string =>
+		lines(
+			'package shop',
+			'',
+			'fun price(): Money = Money()',
+			tax,
+			'fun count(): Int = 1',
+			'fun name(): String = "shop"'
+		);
+	await repo.write('src/main/kotlin/shop/Money.kt', lines('package shop', '', 'class Money'));
+	await repo.write('src/main/kotlin/shop/Old.kt', shop('fun tax(): Money = Money()'));
+	await repo.commit('Add the shop');
+	await repo.remove('src/main/kotlin/shop/Old.kt');
+	await repo.write('src/main/kotlin/shop/New.kt', shop('fun tax(): Int = 0'));
+}
+
+/** The renamed file as a fixture repository, built once per run. */
+export const kotlinRenamed: Fixture = defineFixture('kotlin-renamed', buildKotlinRenamed);

@@ -10,7 +10,10 @@
  * reading them until `MOST_MATCHING_LINES` lines are found or the search's
  * time is up, as a search of the repository stops (DESIGN 8.3). Until the
  * index is ready, or when the tree has more files than are indexed, the
- * answer comes from the diff's own files and says why.
+ * answer comes from the diff's own files and says why. The time limit
+ * covers reading the listed lines' text too, a few files at once, and a
+ * file it leaves no room for is not listed. Files whose code is not read
+ * yet are counted, so the page can say so and ask again.
  *
  * Each line found is sent as the repository search sends one: its text,
  * shortened around the first use when long, with each use marked.
@@ -18,9 +21,9 @@
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import {
-	compareUnread,
 	isLocal,
 	rankReferences,
+	rankUnread,
 	referencesIn,
 	type ReferenceGroup,
 	type ReferencesStopped,
@@ -67,7 +70,8 @@ export interface ReferenceFileAnswer {
 export interface ReferencesAnswer {
 	readonly name: CodeName;
 	readonly side: Side;
-	readonly index: IndexAnswer;
+	/** Where the side's index is, when it was looked in: not for a local, nor when no definition was found. */
+	readonly index: IndexAnswer | undefined;
 	readonly found:
 		| {
 				readonly kind: 'found';
@@ -80,6 +84,8 @@ export interface ReferencesAnswer {
 				readonly lines: number;
 				readonly files: number;
 				readonly stopped: ReferencesStopped | undefined;
+				/** How many files that may use the name have code not read yet: asked again, they may be. */
+				readonly notReadYet: number;
 		  }
 		/** The file's code was not read, so its definitions are not known. */
 		| { readonly kind: 'not read'; readonly later: boolean }
@@ -87,7 +93,10 @@ export interface ReferencesAnswer {
 		| { readonly kind: 'gone' };
 }
 
-/** How long finding references may take, and when it is begun, for tests. */
+/** How many files' text is read at once, as a search's results are read. */
+const READ_AT_ONCE = 4;
+
+/** How long finding references may take, for tests. */
 export interface ReferenceLimits {
 	readonly timeLimitMs?: number;
 }
@@ -141,19 +150,19 @@ export class References {
 	): Promise<Result<ReferencesAnswer, ReportError>> {
 		const began = performance.now();
 		const timeLimitMs = limits.timeLimitMs ?? SEARCH_TIME_LIMIT_SECONDS * 1000;
+		const timeIsUp = (): boolean => performance.now() - began > timeLimitMs;
 		const own = await this.#tagsOf(snapshot, file.path, file.blob);
-		const notIndexed: IndexAnswer = { kind: 'ready' };
 		if (own.kind === 'unread' || own.tags === undefined) {
 			return ok({
 				name,
 				side,
-				index: notIndexed,
+				index: undefined,
 				found: { kind: 'not read', later: later(own) }
 			});
 		}
 		const tags = own.tags;
 		const at = tags.definitions.findIndex((each) => each.name === name && each.first === line);
-		if (at === -1) return ok({ name, side, index: notIndexed, found: { kind: 'gone' } });
+		if (at === -1) return ok({ name, side, index: undefined, found: { kind: 'gone' } });
 		const definition: ReferredDefinition = { path: file.path, tags, index: at };
 		const sideDefinitions = await this.#definitions.sideDefinitions(snapshot, diff, side);
 		const inDiff = (path: RepoPath, fileTags: CodeTags, blob: BlobId): LookedAt => {
@@ -170,13 +179,15 @@ export class References {
 			};
 		};
 		const files: LookedAt[] = [inDiff(file.path, tags, file.blob)];
-		let index: IndexAnswer = notIndexed;
+		let index: IndexAnswer | undefined;
 		let timedOut = false;
+		let notReadYet = 0;
 		if (!isLocal(definition)) {
 			for (const [path, fileTags] of sideDefinitions.tags) {
 				const blob = sideDefinitions.files.get(path)?.file[side]?.blob;
 				if (path !== file.path && blob !== undefined) files.push(inDiff(path, fileTags, blob));
 			}
+			for (const path of sideDefinitions.notYet) if (path !== file.path) notReadYet += 1;
 			const state = await this.#indexes.stateOf(snapshot, side);
 			index = indexAnswer(state);
 			if (!state.ok) {
@@ -187,19 +198,27 @@ export class References {
 					(sum, each) => sum + referencesIn(definition, name, each).length,
 					0
 				);
-				const at = { path: file.path, package: tags.package };
-				const rest = state.value.index
-					.filesUsing(name)
-					.filter((each) => each.path !== file.path && !sideDefinitions.files.has(each.path))
-					.sort((a, b) => compareUnread(at, a, b));
+				const rest = rankUnread(
+					{ path: file.path, package: tags.package },
+					name,
+					state.value.index
+						.filesUsing(name)
+						.filter((each) => each.path !== file.path && !sideDefinitions.files.has(each.path))
+						.map((each) => ({
+							path: each.path,
+							blob: each.blob,
+							tags: { imports: each.imports, package: each.package }
+						}))
+				);
 				// Read nearest first, until more lines are found than are listed, or the time is up.
 				for (const each of rest) {
 					if (found > MOST_MATCHING_LINES) break;
-					if (performance.now() - began > timeLimitMs) {
+					if (timeIsUp()) {
 						timedOut = true;
 						break;
 					}
 					const read = await this.#tagsOf(snapshot, each.path, each.blob);
+					if (later(read)) notReadYet += 1;
 					if (read.kind !== 'tags' || read.tags === undefined) continue;
 					const looked = inDiff(each.path, read.tags, each.blob);
 					found += referencesIn(definition, name, looked).length;
@@ -209,19 +228,37 @@ export class References {
 		}
 		const ranked = rankReferences(definition, name, files);
 		const byPath = new Map(files.map((each) => [each.path, each]));
+		// The lines' text, a few files at once in the order they are listed, while there is time.
 		const texts = new Map<RepoPath, readonly LineText[]>();
+		const toRead = [
+			...new Set(ranked.groups.flatMap(({ files: listed }) => listed.map((each) => each.path)))
+		];
+		for (let next = 0; next < toRead.length; next += READ_AT_ONCE) {
+			if (timeIsUp()) {
+				timedOut = true;
+				break;
+			}
+			const batch = toRead.slice(next, next + READ_AT_ONCE);
+			const read = await Promise.all(
+				batch.map((path) => {
+					const looked = byPath.get(path);
+					return looked === undefined
+						? Promise.resolve<readonly LineText[]>([])
+						: this.#linesOf(snapshot, looked.blob);
+				})
+			);
+			for (const [k, path] of batch.entries()) texts.set(path, read[k] ?? []);
+		}
 		const groups: { group: ReferenceGroup; files: ReferenceFileAnswer[] }[] = [];
+		let listedLines = 0;
+		let listedFiles = 0;
 		for (const group of ranked.groups) {
 			const listed: ReferenceFileAnswer[] = [];
 			for (const each of group.files) {
 				const looked = byPath.get(each.path);
-				if (looked === undefined) continue;
-				let lines = texts.get(each.path);
-				if (lines === undefined) {
-					lines = await this.#linesOf(snapshot, looked.blob);
-					texts.set(each.path, lines);
-				}
-				const fileLines = lines;
+				const fileLines = texts.get(each.path);
+				// A file whose text the time left no room for is not listed.
+				if (looked === undefined || fileLines === undefined) continue;
 				listed.push({
 					path: each.path,
 					diffPath: looked.diffPath,
@@ -233,8 +270,10 @@ export class References {
 						)
 					}))
 				});
+				listedLines += each.lines.length;
+				listedFiles += 1;
 			}
-			groups.push({ group: group.group, files: listed });
+			if (listed.length > 0) groups.push({ group: group.group, files: listed });
 		}
 		return ok({
 			name,
@@ -244,9 +283,10 @@ export class References {
 				kind: 'found',
 				local: isLocal(definition),
 				groups,
-				lines: ranked.lines,
-				files: ranked.files,
-				stopped: ranked.cut ? 'lines' : timedOut ? 'time' : undefined
+				lines: listedLines,
+				files: listedFiles,
+				stopped: timedOut ? 'time' : ranked.cut ? 'lines' : undefined,
+				notReadYet
 			}
 		});
 	}

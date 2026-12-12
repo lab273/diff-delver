@@ -74,13 +74,14 @@ export function referencesView(answer: ReferencesAnswer): ReferencesView {
 			return {
 				name: answer.name,
 				side: answer.side,
-				index: answer.index,
+				index: answer.index ?? null,
 				found: {
 					kind: 'found',
 					local: found.local,
 					lines: found.lines,
 					files: found.files,
 					stopped: found.stopped ?? null,
+					notReadYet: found.notReadYet,
 					groups: found.groups.map(({ group, files }) => ({
 						group,
 						files: files.map((file) => ({
@@ -101,10 +102,15 @@ export function referencesView(answer: ReferencesAnswer): ReferencesView {
 			return {
 				name: answer.name,
 				side: answer.side,
-				index: answer.index,
+				index: answer.index ?? null,
 				found: { kind: 'not read', later: found.later }
 			};
 		case 'gone':
-			return { name: answer.name, side: answer.side, index: answer.index, found: { kind: 'gone' } };
+			return {
+				name: answer.name,
+				side: answer.side,
+				index: answer.index ?? null,
+				found: { kind: 'gone' }
+			};
 	}
 }
