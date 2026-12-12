@@ -19,7 +19,12 @@ export function parseLineLead(value: string): Result<LineLead, InvalidLineLead> 
 	return ok(value as LineLead);
 }
 
-/** The text before something on its line, as a lead: its tabs kept, any other character a space. */
+/**
+ * The text before something on its line, as a lead: its tabs kept, and each
+ * other character, by code point, one space. A wide character, or a
+ * combining one, before a header is drawn a column wider or narrower than
+ * its space, so the header after it may be drawn a column off.
+ */
 export function lineLeadOf(text: string): LineLead {
 	return text.replace(/[^\t]/gu, ' ') as LineLead;
 }
