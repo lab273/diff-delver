@@ -86,7 +86,12 @@ export const DraftCommentSchema = draftThread.extend({
 	/** When its words were last changed, or null while they are as first written. */
 	editedAt: timestamp.nullable(),
 	/** How many times its words have been changed: sent back with a change or a deletion. */
-	edits: editCount
+	edits: editCount,
+	/**
+	 * Whether its file is one its version's diff changes; a comment on any
+	 * other file of the version is on its new side, read in the file reader.
+	 */
+	fileInDiff: z.boolean()
 });
 export type DraftCommentView = z.infer<typeof DraftCommentSchema>;
 

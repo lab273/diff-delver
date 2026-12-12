@@ -24,8 +24,11 @@ import {
 	reviewMarker,
 	GITHUB_TEXT_LIMIT,
 	gitHubLength,
+	linesAddress,
 	tooLongForGitHub
 } from './github-review.ts';
+import { parseCommitId } from '../commit-id.tiny.ts';
+import { gitHubRepositoryOf } from './github-repository.ts';
 
 function value<T>(parsed: { ok: true; value: T } | { ok: false }): T {
 	if (!parsed.ok) throw new Error('not valid');
@@ -325,6 +328,70 @@ describe('gitHubReview', () => {
 				reviewMarker(REPORT, REVIEW, MARK)
 			].join('\n')
 		);
+	});
+
+	it('puts a comment on a file the pull request does not change in the text, linked to its lines at the commit they were read from', () => {
+		const repository = gitHubRepositoryOf('https://github.com/owner/shop');
+		if (repository === undefined) throw new Error('a GitHub repository');
+		const head = value(parseCommitId('a'.repeat(40)));
+		const earlierBase = value(parseCommitId('b'.repeat(40)));
+		const outside: SubmittedComment = {
+			...comment('src/pricing/Money.kt', 'new', 7, 9, {
+				body: 'Rounds down.',
+				quoted: ['val x', 'val y', 'val z']
+			}),
+			fileInDiff: false
+		};
+		expect(placeComment(diff, V2, outside)).toEqual({ kind: 'text', because: 'outside-the-diff' });
+		const review = gitHubReview({
+			...base,
+			mark: undefined,
+			overall: '',
+			comments: [
+				outside,
+				comment('modified.txt', 'old', 1, 1, { version: 1, body: 'Before.' }),
+				comment('modified.txt', 'new', 3)
+			],
+			links: {
+				repository,
+				commits: new Map([
+					[V2, { base: undefined, head }],
+					[version(1), { base: earlierBase, head: undefined }]
+				])
+			}
+		});
+		expect(review.inText).toBe(2);
+		expect(review.body).toBe(
+			[
+				IN_TEXT_HEADING,
+				'',
+				'`src/pricing/Money.kt`, lines 7–9 (after the change, file not in the diff)',
+				'',
+				`[Lines 7–9 at aaaaaaa](https://github.com/owner/shop/blob/${'a'.repeat(40)}/src/pricing/Money.kt#L7-L9)`,
+				'',
+				'```kotlin',
+				'val x',
+				'val y',
+				'val z',
+				'```',
+				'> Rounds down.',
+				'',
+				'`modified.txt`, line 1 (before the change, in version 1)',
+				'',
+				`[Line 1 at bbbbbbb](https://github.com/owner/shop/blob/${'b'.repeat(40)}/modified.txt#L1)`,
+				'',
+				'> Before.'
+			].join('\n')
+		);
+	});
+
+	it('writes a path into a link to its lines with each part of it escaped', () => {
+		const repository = gitHubRepositoryOf('https://github.com/owner/shop');
+		if (repository === undefined) throw new Error('a GitHub repository');
+		const commit = value(parseCommitId('c'.repeat(40)));
+		expect(
+			linesAddress(repository, commit, path('docs/a b#c.md'), lineNumberOf(2), lineNumberOf(2))
+		).toBe(`https://github.com/owner/shop/blob/${'c'.repeat(40)}/docs/a%20b%23c.md#L2`);
 	});
 
 	it('puts every comment in the text when asked, as after GitHub refused their lines', () => {

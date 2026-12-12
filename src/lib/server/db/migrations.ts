@@ -992,6 +992,19 @@ ALTER TABLE revisions ADD COLUMN base_ref TEXT CHECK (base_ref IS NULL OR substr
 -- when it was last measured before this column.
 ALTER TABLE database_size ADD COLUMN code_bytes INTEGER CHECK (code_bytes IS NULL OR code_bytes >= 0);
 `
+	},
+	{
+		version: schemaVersionOf(29),
+		name: 'whether a draft comment is on a file the diff changes',
+		sql: `
+-- 0 for a comment or flag on lines of a file its version's diff does not
+-- change (DESIGN 8.7, comments anywhere), always on the new side, since such a
+-- file is the same on both: the page opens the file reader at its lines, and
+-- the review's text says so in its heading. Comments kept before this column
+-- were all on files of the diff.
+ALTER TABLE draft_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
+	CHECK (file_in_diff IN (0, 1));
+`
 	}
 ];
 

@@ -225,7 +225,8 @@ describe('posting a review to its pull request', () => {
 		const [onGitHub, ...others] = reviewsOnGitHub(w);
 		expect(others).toEqual([]);
 		expect(onGitHub?.state).toBe('COMMENTED');
-		expect(onGitHub?.commitId).toBe((await w.upstream.git('rev-parse', 'discount')).trim());
+		const head = (await w.upstream.git('rev-parse', 'discount')).trim();
+		expect(onGitHub?.commitId).toBe(head);
 		expect(onGitHub?.comments).toEqual([
 			{
 				path: 'src/discount.ts',
@@ -254,6 +255,8 @@ describe('posting a review to its pull request', () => {
 				'',
 				'`src/price.ts`, line 1 (after the change)',
 				'',
+				`[Line 1 at ${head.slice(0, 7)}](https://github.com/acme/shop/blob/${head}/src/price.ts#L1)`,
+				'',
 				'```typescript',
 				'export function price(cents: number): number {',
 				'```',
@@ -267,6 +270,51 @@ describe('posting a review to its pull request', () => {
 		expect(value(w.service.draftComments(w.id))).toEqual([]);
 		expect(value(w.service.overallReview(w.id)).body).toBe('');
 		expect(value(w.service.reviews(w.id)).map((r) => r.posted?.postedAs)).toEqual(['comment']);
+	});
+
+	it('posts a comment on a file the pull request does not change in the text, linked to its lines at the head', async () => {
+		const w = await world();
+		await comment(w, 'README.md', 'new', 1, 3, 'Say what a discount is.');
+		// A file outside the diff is the same on both sides: its lines are taken on the new side only.
+		expect(
+			failure(
+				await w.service.addDraftComment(
+					w.id,
+					FIRST,
+					{
+						path: value(parseRepoPath('README.md')),
+						side: 'old',
+						first: lineNumberOf(1),
+						last: lineNumberOf(1)
+					},
+					'Before?'
+				)
+			).kind
+		).toBe('InvalidCommentRange');
+		const [saved] = value(w.service.draftComments(w.id));
+		expect(saved?.fileInDiff).toBe(false);
+
+		const review = value(await post(w));
+
+		expect(review.posted?.inText).toBe(1);
+		const head = (await w.upstream.git('rev-parse', 'discount')).trim();
+		const [onGitHub] = reviewsOnGitHub(w);
+		expect(onGitHub?.comments).toEqual([]);
+		expect(onGitHub?.body).toContain(
+			[
+				'`README.md`, lines 1–3 (after the change, file not in the diff)',
+				'',
+				`[Lines 1–3 at ${head.slice(0, 7)}](https://github.com/acme/shop/blob/${head}/README.md#L1-L3)`,
+				'',
+				'```markdown',
+				'# Shop',
+				'',
+				'Prices and totals.',
+				'```',
+				'> Say what a discount is.'
+			].join('\n')
+		);
+		expect(review.text).toContain('### README.md:1-3 (new, file not in the diff)');
 	});
 
 	it('publishes as an approval or a request for changes, and as a draft on GitHub with no kind', async () => {
@@ -404,7 +452,7 @@ describe('posting a review to its pull request', () => {
 		}
 		const said = describeReportError(failure(await post(w)));
 		expect(said).toMatch(
-			/^The review is too long for GitHub, which takes at most 65,536 characters in a review's text and in each comment; this one has 70,\d{3}\. Nothing was finished, and your draft is as it was\. Shorten the overall review, the comments that go in the review's text, or your replies to comments of earlier reviews, which go in it too, or finish and copy only/
+			/^The review is too long for GitHub, which takes at most 65,536 characters in a review's text and in each comment; this one has 71,\d{3}\. Nothing was finished, and your draft is as it was\. Shorten the overall review, the comments that go in the review's text, or your replies to comments of earlier reviews, which go in it too, or finish and copy only/
 		);
 		expect(posts(w)).toEqual([]);
 		nothingFinished(w, 7);
@@ -842,6 +890,7 @@ describe('posting a review to its pull request', () => {
 		const asked = w.github.requests.length;
 
 		const preview = value(await w.service.previewReview(w.id, FIRST));
+		const head = (await w.upstream.git('rev-parse', 'discount')).trim();
 
 		expect(preview.github?.onLines).toEqual(new Set([online?.id]));
 		expect(far).toBeDefined();
@@ -852,6 +901,8 @@ describe('posting a review to its pull request', () => {
 				IN_TEXT_HEADING,
 				'',
 				'`src/price.ts`, line 1 (after the change)',
+				'',
+				`[Line 1 at ${head.slice(0, 7)}](https://github.com/acme/shop/blob/${head}/src/price.ts#L1)`,
 				'',
 				'```typescript',
 				'export function price(cents: number): number {',

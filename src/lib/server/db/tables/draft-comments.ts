@@ -2,7 +2,9 @@
  * The draft's comments and flags (`draft_comments`): each on the revision that
  * supplied its snapshot, with its path's bytes, side and lines in that tree,
  * when it was written and when its words last changed, and how many times
- * its words were changed. Its lines never change; its words can. A reply to
+ * its words were changed, and whether its file is one the diff changes (a
+ * comment on any other file of the version is on its new side). Its lines
+ * never change; its words can. A reply to
  * a thread of an earlier review is a comment that names it (`reply_to`). Ids
  * only count up, so a deleted comment's id is never given to another.
  */
@@ -40,7 +42,8 @@ const row = z
 		writtenAt: timestamp,
 		editedAt: nullable(timestamp),
 		edits: whole(parseEditCount),
-		replyTo: nullable(whole(parseThreadId))
+		replyTo: nullable(whole(parseThreadId)),
+		fileInDiff: z.union([z.literal(0), z.literal(1)])
 	})
 	.refine(({ kind, first, last, body }) => last >= first && (kind === 'flag' || body.trim() !== ''))
 	.transform(
@@ -56,7 +59,8 @@ const row = z
 			writtenAt,
 			editedAt,
 			edits,
-			replyTo
+			replyTo,
+			fileInDiff
 		}): DraftComment => ({
 			id,
 			kind,
@@ -66,14 +70,15 @@ const row = z
 			writtenAt,
 			editedAt,
 			edits,
-			replyTo
+			replyTo,
+			fileInDiff: fileInDiff === 1
 		})
 	);
 
 /** A comment's columns, with its revision's number as its version. */
 const COLUMNS = `c.id, c.kind, r.number AS version, c.path, c.side, c.first_line AS first,
 	c.last_line AS last, c.body, c.written_at AS writtenAt, c.edited_at AS editedAt, c.edits,
-	c.reply_to AS replyTo`;
+	c.reply_to AS replyTo, c.file_in_diff AS fileInDiff`;
 
 /** All comments in the Delve's draft, in the order they were saved. */
 export function draftCommentsOf(q: Queries, report: ReportId) {
@@ -112,12 +117,13 @@ export function insertDraftComment(
 	anchor: CommentAnchor,
 	body: string,
 	now: Timestamp,
-	replyTo?: ThreadId
+	replyTo?: ThreadId,
+	fileInDiff = true
 ): Result<DraftComment, StoredRowInvalid> {
 	const saved = q.get(
 		`INSERT INTO draft_comments (revision_id, kind, path, side, first_line, last_line, body,
-			written_at, edits, reply_to)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+			written_at, edits, reply_to, file_in_diff)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
 		 RETURNING id`,
 		revision,
 		kind,
@@ -127,7 +133,8 @@ export function insertDraftComment(
 		anchor.last,
 		body,
 		now,
-		replyTo ?? null
+		replyTo ?? null,
+		fileInDiff ? 1 : 0
 	);
 	// Read back as any comment is read, so what is answered is what was stored.
 	const stored = q.get(
@@ -201,9 +208,9 @@ export function updateDraftComment(
 export function renumberDraftComment(q: Queries, id: DraftCommentId): void {
 	q.run(
 		`INSERT INTO draft_comments (revision_id, kind, path, side, first_line, last_line, body,
-			written_at, edited_at, edits, reply_to)
+			written_at, edited_at, edits, reply_to, file_in_diff)
 		 SELECT revision_id, kind, path, side, first_line, last_line, body, written_at, edited_at, edits,
-			reply_to
+			reply_to, file_in_diff
 		 FROM draft_comments WHERE id = ?`,
 		id
 	);

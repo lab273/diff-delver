@@ -64,6 +64,12 @@ export interface SubmittedComment {
 	readonly body: string;
 	/** The first `MAX_QUOTED_LINES` lines of its range, from its version's snapshot; none for a flag. */
 	readonly quoted: readonly LineText[];
+	/**
+	 * False for one on a file its version's diff does not change (DESIGN 8.7),
+	 * which its heading says; left out, as for a comment kept with a finished
+	 * review, it is on a file of the diff.
+	 */
+	readonly fileInDiff?: boolean;
 }
 
 /**
@@ -81,6 +87,8 @@ export interface ExportedThread {
 	readonly replies: readonly { readonly review: ReviewNumber; readonly body: string }[];
 	/** Its lines in the version the review is finished on; undefined when they are gone. */
 	readonly at: CommentAnchor | undefined;
+	/** False when `at` is in a file the diff of that version does not change; left out, it is. */
+	readonly atFileInDiff?: boolean;
 	/** How it stood in that version before this review. */
 	readonly status: ThreadStatus;
 	/** This review's reply to it, exactly as typed. */
@@ -140,10 +148,13 @@ export function renderReviewExport(input: ReviewExportInput): TextForAgent {
 	const open = threads.filter(stillOpen);
 	const resolved = threads.filter((t) => t.action === 'resolved');
 	const answered = threads.filter(repliedWhileResolved);
+	const outside =
+		input.comments.some((c) => c.fileInDiff === false) ||
+		[...open, ...resolved, ...answered].some((t) => placedOutside(t));
 	const out: string[] = [
 		`# Review ${String(input.number)} of ${visibleText(input.title)} in ${visibleText(input.repository)}`,
 		'',
-		`A code review from diff delver: report ${input.report}, version ${String(input.version)}${input.headCommit === undefined ? '' : `, whose new side is commit ${input.headCommit.slice(0, 7)}`}. Each comment names a file, its lines, and the side they are on: (new) is the file after the change, (old) before it. The code each comment is on is quoted as it was when the review was finished, and the reviewer’s words follow it, each line after a >.${written ? ' The reviewer’s overall review of the change comes first, quoted the same way.' : ''}${open.length > 0 ? ' Comments from earlier reviews that are still open come before this review’s own, each at its lines in this version, with the review it is from and whether its code changed since then; it may have been dealt with.' : ''}${flags.length > 0 ? ' Lines the reviewer flagged to look at again are listed after the comments, named the same way, with any words they wrote quoted the same way.' : ''}`,
+		`A code review from diff delver: report ${input.report}, version ${String(input.version)}${input.headCommit === undefined ? '' : `, whose new side is commit ${input.headCommit.slice(0, 7)}`}. Each comment names a file, its lines, and the side they are on: (new) is the file after the change, (old) before it.${outside ? ` (new, file not in the diff) is a file the change does not touch, the same before and after it: the comment is on code outside the change.` : ''} The code each comment is on is quoted as it was when the review was finished, and the reviewer’s words follow it, each line after a >.${written ? ' The reviewer’s overall review of the change comes first, quoted the same way.' : ''}${open.length > 0 ? ' Comments from earlier reviews that are still open come before this review’s own, each at its lines in this version, with the review it is from and whether its code changed since then; it may have been dealt with.' : ''}${flags.length > 0 ? ' Lines the reviewer flagged to look at again are listed after the comments, named the same way, with any words they wrote quoted the same way.' : ''}`,
 		''
 	];
 	if (written) out.push('## Overall', '', ...wordsQuoted(input.overall), '');
@@ -172,12 +183,24 @@ export function renderReviewExport(input: ReviewExportInput): TextForAgent {
 	return textForAgent(`${out.join('\n')}\n`);
 }
 
-/** Where a comment or a flag is, as its heading or its item names it: `src/a.ts:3-5 (new)`. */
+/**
+ * Where a comment or a flag is, as its heading or its item names it:
+ * `src/a.ts:3-5 (new)`, and `(new, file not in the diff)` for one on a file
+ * the diff does not change.
+ */
 function placeOf(comment: SubmittedComment, version: RevisionNumber): string {
 	const { path, side, first, last } = comment.anchor;
 	const lines = first === last ? String(first) : `${String(first)}-${String(last)}`;
-	const where = comment.version === version ? side : `${side}, version ${String(comment.version)}`;
+	const on = comment.version === version ? side : `${side}, version ${String(comment.version)}`;
+	const where = comment.fileInDiff === false ? `${on}, file not in the diff` : on;
 	return `${agentPath(path)}:${lines} (${where})`;
+}
+
+/** Whether a thread is named as on a file the diff does not change: where it is now, or where it was. */
+function placedOutside(thread: ExportedThread): boolean {
+	return thread.at === undefined
+		? thread.start.fileInDiff === false
+		: thread.atFileInDiff === false;
 }
 
 /** How a thread's code stands, in a few words: "unchanged", "changed since", "its lines are gone". */
@@ -199,7 +222,10 @@ function threadLines(thread: ExportedThread, version: RevisionNumber): string[] 
 	const place =
 		thread.at === undefined
 			? placeOf(thread.start, version)
-			: placeOf({ ...thread.start, anchor: thread.at, version }, version);
+			: placeOf(
+					{ ...thread.start, anchor: thread.at, version, fileInDiff: thread.atFileInDiff ?? true },
+					version
+				);
 	const out = [`### ${place}, ${what} review ${String(thread.from)}, ${changed}`];
 	if (thread.at === undefined && thread.start.quoted.length > 0) {
 		const code = thread.start.quoted.map((text) => quotedLine(text));

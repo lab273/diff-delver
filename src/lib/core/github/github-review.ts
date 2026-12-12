@@ -14,12 +14,15 @@
  * GitHub shows. A comment goes on its lines when every one of them is in
  * one hunk of the file on its side; a run takes `start_line` as well, and
  * GitHub asks that both ends are in the same hunk. Otherwise it goes in the
- * review's text, with its file, its lines and the code it is on:
+ * review's text, with its file, its lines, a link to them at the commit they
+ * were read from and the code it is on:
  *
  * - its lines are in an earlier version than the one reviewed, since GitHub
  *   places comments on the reviewed version's commit;
  * - they are unchanged lines outside every hunk, opened from the folded
  *   lines, or a run that reaches outside a hunk or across two;
+ * - its file is one the pull request does not change, read in the file
+ *   reader (DESIGN 8.7);
  * - the file has no lines GitHub shows: a binary file, an image, a submodule;
  * - they are the old side of a copy, which GitHub shows as a new file;
  * - its path is not valid UTF-8, which GitHub cannot name.
@@ -30,7 +33,9 @@
  * service posts it again with every comment in its text (`allInText`).
  */
 import { commentCountOf, type CommentCount } from '../comment-count.tiny.ts';
-import type { Diff, DiffFile } from '../diff/diff.ts';
+import type { CommitId } from '../commit-id.tiny.ts';
+import type { GitHubRepository } from './github-repository.ts';
+import { diffFileAt, type Diff } from '../diff/diff.ts';
 import { hunksOf } from '../diff/file-diff.ts';
 import { agentPath } from '../diff/agent-text.ts';
 import { languageOf } from '../highlight/language.ts';
@@ -142,21 +147,6 @@ export type Placement =
 	| { readonly kind: 'line'; readonly comment: GitHubLineComment }
 	| { readonly kind: 'text'; readonly because: InTextBecause };
 
-/**
- * The file of the diff a comment's lines are in: the one whose side has the
- * comment's path. The old side of a file that was copied has its source's
- * path, as the source itself has, so the source is preferred.
- */
-function fileOf(diff: Diff, path: RepoPath, side: Side): DiffFile | undefined {
-	let copy: DiffFile | undefined;
-	for (const file of diff.files) {
-		if (file.file[side]?.path !== path) continue;
-		if (file.file.status !== 'copied') return file;
-		copy ??= file;
-	}
-	return copy;
-}
-
 /** Where `comment` goes on GitHub, when the review is posted on `version`, whose diff is `diff`. */
 export function placeComment(
 	diff: Diff,
@@ -167,7 +157,7 @@ export function placeComment(
 	if (comment.kind === 'flag') return { kind: 'text', because: 'flag' };
 	if (comment.version !== version) return { kind: 'text', because: 'earlier-version' };
 	const { path, side, first, last } = comment.anchor;
-	const file = fileOf(diff, path, side);
+	const file = diffFileAt(diff, path, side);
 	if (file === undefined) return { kind: 'text', because: 'outside-the-diff' };
 	if (hasOddBytes(file.file.path)) return { kind: 'text', because: 'path-not-shown' };
 	if (file.file.content.kind !== 'text') return { kind: 'text', because: 'no-lines-shown' };
@@ -217,10 +207,61 @@ export interface GitHubReviewInput {
 	/** Every comment in the text, as when GitHub refused to place them on their lines. */
 	readonly allInText: boolean;
 	/**
+	 * Where a comment in the text links its lines to (DESIGN 8.7): the pull
+	 * request's repository and the commits of each version. Left out, the
+	 * comments in the text have no links.
+	 */
+	readonly links?: LineLinks;
+	/**
 	 * The secret part of the review's mark, made for this post; undefined to
 	 * leave the mark out, as what will be posted is shown before it is made.
 	 */
 	readonly mark: ReviewMark | undefined;
+}
+
+/** The two commits of a version of the Delve: its base, and its head. */
+export interface VersionCommits {
+	readonly base: CommitId | undefined;
+	readonly head: CommitId | undefined;
+}
+
+/** What links a comment's lines on GitHub: the repository, and each version's commits. */
+export interface LineLinks {
+	readonly repository: GitHubRepository;
+	readonly commits: ReadonlyMap<RevisionNumber, VersionCommits>;
+}
+
+/**
+ * The address of lines of a file at a commit on GitHub:
+ * `https://github.com/owner/name/blob/<commit>/src/a.kt#L7-L9`.
+ */
+export function linesAddress(
+	repository: GitHubRepository,
+	commit: CommitId,
+	path: RepoPath,
+	first: LineNumber,
+	last: LineNumber
+): string {
+	const { host, owner, name } = repository;
+	const file = path.split('/').map(encodeURIComponent).join('/');
+	const lines = first === last ? `L${String(first)}` : `L${String(first)}-L${String(last)}`;
+	return `https://${host}/${owner}/${name}/blob/${commit}/${file}#${lines}`;
+}
+
+/**
+ * A link to a comment's lines at the commit they were read from: its
+ * version's head for the new side, its base for the old. None when that
+ * commit is not known, or its path is not valid UTF-8, which GitHub cannot name.
+ */
+function linkToLines(comment: SubmittedComment, links: LineLinks | undefined): string | undefined {
+	if (links === undefined) return undefined;
+	const { path, side, first, last } = comment.anchor;
+	if (hasOddBytes(path)) return undefined;
+	const commits = links.commits.get(comment.version);
+	const commit = side === 'old' ? commits?.base : commits?.head;
+	if (commit === undefined) return undefined;
+	const lines = first === last ? `Line ${String(first)}` : `Lines ${String(first)}–${String(last)}`;
+	return `[${lines} at ${commit.slice(0, 7)}](${linesAddress(links.repository, commit, path, first, last)})`;
 }
 
 /**
@@ -331,7 +372,9 @@ export function gitHubReview(input: GitHubReviewInput): GitHubReviewDraft {
 	}
 	if (inText.length > 0) {
 		parts.push(
-			[IN_TEXT_HEADING, ...inText.map((c) => inTextComment(c, input.version))].join('\n\n')
+			[IN_TEXT_HEADING, ...inText.map((c) => inTextComment(c, input.version, input.links))].join(
+				'\n\n'
+			)
 		);
 	}
 	if (flags.length > 0) {
@@ -342,16 +385,23 @@ export function gitHubReview(input: GitHubReviewInput): GitHubReviewDraft {
 }
 
 /**
- * A comment in the review's text: its file and lines, the code it is on, as
- * the text copied quotes it, and the reviewer's words as a quote, so nothing
- * in them opens structure in the text around them.
+ * A comment in the review's text: its file and lines, a link to those lines
+ * at the commit they were read from, the code it is on, as the text copied
+ * quotes it, and the reviewer's words as a quote, so nothing in them opens
+ * structure in the text around them.
  */
-function inTextComment(comment: SubmittedComment, version: RevisionNumber): string {
+function inTextComment(
+	comment: SubmittedComment,
+	version: RevisionNumber,
+	links: LineLinks | undefined
+): string {
 	const { path, first, last } = comment.anchor;
 	const code = comment.quoted.map(quotedLine);
 	const fence = '`'.repeat(Math.max(3, longestRun(code, '`') + 1));
 	const total = last - first + 1;
+	const link = linkToLines(comment, links);
 	const out = [placeInText(comment, version), ''];
+	if (link !== undefined) out.push(link, '');
 	if (code.length > 0) out.push(`${fence}${languageOf(path) ?? ''}`, ...code, fence);
 	if (code.length < total && code.length > 0) {
 		out.push(`(The first ${countOf(code.length, 'line', 'lines')} of ${String(total)}.)`);
@@ -366,7 +416,8 @@ function placeInText(comment: SubmittedComment, version: RevisionNumber): string
 	const lines = first === last ? `line ${String(first)}` : `lines ${String(first)}–${String(last)}`;
 	const shownSide = side === 'old' ? 'before the change' : 'after the change';
 	const earlier = comment.version === version ? '' : `, in version ${String(comment.version)}`;
-	return `${inlineCode(agentPath(path))}, ${lines} (${shownSide}${earlier})`;
+	const outside = comment.fileInDiff === false ? ', file not in the diff' : '';
+	return `${inlineCode(agentPath(path))}, ${lines} (${shownSide}${earlier}${outside})`;
 }
 
 /**
@@ -380,7 +431,10 @@ function inTextThread(thread: ExportedThread, version: RevisionNumber): string {
 	const where =
 		thread.at === undefined
 			? placeInText(thread.start, version)
-			: placeInText({ ...thread.start, anchor: thread.at, version }, version);
+			: placeInText(
+					{ ...thread.start, anchor: thread.at, version, fileInDiff: thread.atFileInDiff ?? true },
+					version
+				);
 	const out = [`${where}, from review ${String(thread.from)}, ${threadStanding(thread)}`];
 	if (thread.start.body.trim() !== '') out.push('', ...quote(thread.start.body));
 	for (const reply of thread.replies) {

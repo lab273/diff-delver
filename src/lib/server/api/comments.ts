@@ -16,7 +16,8 @@ export function commentView(comment: DraftComment): DraftCommentView {
 		writtenAt: comment.writtenAt,
 		editedAt: comment.editedAt ?? null,
 		edits: comment.edits,
-		replyTo: comment.replyTo ?? null
+		replyTo: comment.replyTo ?? null,
+		fileInDiff: comment.fileInDiff
 	};
 }
 

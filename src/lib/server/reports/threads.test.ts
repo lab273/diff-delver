@@ -204,6 +204,92 @@ describe('threads of earlier reviews', () => {
 		}
 	});
 
+	it('takes comments on a file the diff does not change, keeps them in place while it stays so, and follows them once it changes', async () => {
+		const repo = await emptyRepo();
+		await repo.write('src/cart.ts', lines(4));
+		await repo.write('src/money.ts', lines(12));
+		await repo.commit('first');
+		await repo.write(
+			'src/cart.ts',
+			lines(4, (i) => (i === 2 ? 'cart two' : undefined))
+		);
+		const who = await reviewer();
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: who.gitEnv }
+			})
+		);
+		try {
+			const opened = value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))));
+			if (opened.kind !== 'created') throw new Error(opened.kind);
+			const id = opened.report.id;
+			const on = (file: string, first: number, last = first, side: 'old' | 'new' = 'new') => ({
+				path: path(file),
+				side,
+				first: lineNumberOf(first),
+				last: lineNumberOf(last)
+			});
+			const money = value(
+				await service.addDraftComment(id, version(1), on('src/money.ts', 7, 9), 'Rounds down.')
+			);
+			expect(money).toMatchObject({ fileInDiff: false, anchor: on('src/money.ts', 7, 9) });
+			const flag = value(
+				await service.addDraftComment(id, version(1), on('src/money.ts', 12), '', 'flag')
+			);
+			const cart = value(
+				await service.addDraftComment(id, version(1), on('src/cart.ts', 4), 'Unchanged line.')
+			);
+			expect(cart.fileInDiff).toBe(true);
+			// Lines past its end, and the old side of a file outside the diff, are not taken.
+			expect(
+				await service.addDraftComment(id, version(1), on('src/money.ts', 13), 'Past the end.')
+			).toMatchObject({ ok: false, error: { kind: 'InvalidCommentRange' } });
+			expect(
+				await service.addDraftComment(id, version(1), on('src/money.ts', 1, 1, 'old'), 'Old side.')
+			).toMatchObject({ ok: false, error: { kind: 'InvalidCommentRange' } });
+
+			const finished = value(
+				await service.finishReview(id, version(1), {
+					comments: shown([money, flag, cart]),
+					overall: NO_EDITS
+				})
+			);
+			expect(finished.text).toContain(
+				'### src/money.ts:7-9 (new, file not in the diff)\n```typescript\nline 7\nline 8\nline 9\n```'
+			);
+			expect(finished.text).toContain('- src/money.ts:12 (new, file not in the diff)');
+			expect(finished.text).toContain('### src/cart.ts:4 (new)\n');
+
+			// A later version that leaves the file alone keeps its comments where they were.
+			await repo.write(
+				'src/cart.ts',
+				lines(4, (i) => (i === 2 ? 'cart two, again' : undefined))
+			);
+			expect(value(await service.update(id)).kind).toBe('updated');
+			const second = value(await service.load(id));
+			expect(second.threads.map((t) => ({ status: t.status, at: t.at }))).toEqual([
+				{ status: 'open', at: on('src/money.ts', 7, 9) },
+				{ status: 'open', at: on('src/money.ts', 12) },
+				{ status: 'open', at: on('src/cart.ts', 4) }
+			]);
+
+			// Once a version changes it, they follow their lines, and one whose line is gone is kept.
+			await repo.write('src/money.ts', `import x\n\n${lines(11)}`);
+			expect(value(await service.update(id)).kind).toBe('updated');
+			const third = value(await service.load(id));
+			const [moved, gone] = third.threads;
+			expect(moved).toMatchObject({ status: 'open', at: on('src/money.ts', 9, 11) });
+			expect(gone).toMatchObject({ status: 'changed', at: undefined });
+			const preview = value(await service.previewReview(id, version(3)));
+			expect(preview.text).toContain('### src/money.ts:9-11 (new), from review 1, unchanged');
+		} finally {
+			service.close();
+		}
+	});
+
 	it('follows threads left behind once the daemon starts following them', async () => {
 		const repo = await emptyRepo();
 		await repo.write('src/cart.ts', lines(10));

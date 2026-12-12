@@ -113,6 +113,58 @@ describe("where a thread's lines are in a later tree", () => {
 	});
 });
 
+describe('a thread on a file the diff does not change (DESIGN 8.7)', () => {
+	// The Delve changes a.ts; money.kt is read in the file reader, the same on both sides.
+	const money = numbered(12);
+	const base = { 'a.ts': numbered(4), 'money.kt': money };
+	const head = { 'a.ts': [...numbered(4), 'added'], 'money.kt': money };
+
+	it('keeps its lines, unchanged, while a later version leaves the file as it is', () => {
+		const later = { 'a.ts': [...numbered(4), 'added', 'more'], 'money.kt': money };
+		expect(
+			followThread(on('money.kt', 7, 9), {
+				heads: changes(head, later),
+				bases: changes(base, base),
+				before: diffOf(tree(base), tree(head)),
+				after: diffOf(tree(base), tree(later))
+			})
+		).toEqual({ kind: 'lines', anchor: on('money.kt', 7, 9), edited: false });
+	});
+
+	it('follows its lines once a later version changes the file, and is gone with the file', () => {
+		const moved = { 'a.ts': head['a.ts'], 'money.kt': ['import x', '', ...money] };
+		expect(
+			followThread(on('money.kt', 7, 9), {
+				heads: changes(head, moved),
+				bases: changes(base, base),
+				before: diffOf(tree(base), tree(head)),
+				after: diffOf(tree(base), tree(moved))
+			})
+		).toEqual({ kind: 'lines', anchor: on('money.kt', 9, 11), edited: false });
+		const rewritten = {
+			'a.ts': head['a.ts'],
+			'money.kt': [...money.slice(0, 7), 'eight!', ...money.slice(8)]
+		};
+		expect(
+			followThread(on('money.kt', 7, 9), {
+				heads: changes(head, rewritten),
+				bases: changes(base, base),
+				before: diffOf(tree(base), tree(head)),
+				after: diffOf(tree(base), tree(rewritten))
+			})
+		).toEqual({ kind: 'lines', anchor: on('money.kt', 7, 9), edited: true });
+		const deleted = { 'a.ts': head['a.ts'] };
+		expect(
+			followThread(on('money.kt', 7, 9), {
+				heads: changes(head, deleted),
+				bases: changes(base, base),
+				before: diffOf(tree(base), tree(head)),
+				after: diffOf(tree(base), tree(deleted))
+			})
+		).toEqual({ kind: 'gone' });
+	});
+});
+
 describe('an old-side thread', () => {
 	const base = { 'a.ts': numbered(6) };
 	const removing = { 'a.ts': [...numbered(6).slice(0, 2), ...numbered(6).slice(3)] };

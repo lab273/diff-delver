@@ -45,6 +45,12 @@ export interface DraftComment {
 	 * thread's lines; undefined for a comment of the reviewer's own.
 	 */
 	readonly replyTo: ThreadId | undefined;
+	/**
+	 * Whether its file is one its version's diff changes. A comment can be on
+	 * lines of any text file of the version (DESIGN 8.7): one the diff does not
+	 * change is the same on both sides, so such a comment is on the new side.
+	 */
+	readonly fileInDiff: boolean;
 }
 
 /** Whether `body` can be saved as a comment's words: something written, and not too long. */

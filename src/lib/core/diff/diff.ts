@@ -63,6 +63,21 @@ export interface DuplicateFilePath {
 	readonly path: RepoPath;
 }
 
+/**
+ * The file of the diff whose `side` is at `path`, the path in that side's
+ * tree, if the diff changes one there. The old side of a file that was copied
+ * has its source's path, as the source itself has, so the source is preferred.
+ */
+export function diffFileAt(diff: Diff, path: RepoPath, side: Side): DiffFile | undefined {
+	let copy: DiffFile | undefined;
+	for (const file of diff.files) {
+		if (file.file[side]?.path !== path) continue;
+		if (file.file.status !== 'copied') return file;
+		copy ??= file;
+	}
+	return copy;
+}
+
 /** Indexes the files of one diff, working out each file's change units. */
 export function makeDiff(files: readonly FileDiff[]): Result<Diff, DuplicateFilePath> {
 	const indexed: DiffFile[] = [];

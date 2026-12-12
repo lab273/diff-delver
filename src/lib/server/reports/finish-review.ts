@@ -6,7 +6,7 @@
  * each review handed over.
  */
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
-import type { Diff } from '#lib/core/diff/diff.ts';
+import { diffFileAt, type Diff } from '#lib/core/diff/diff.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -55,8 +55,12 @@ import {
 	reviewMarker,
 	tooLongForGitHub,
 	type GitHubPosting,
-	type GitHubReviewDraft
+	type GitHubReviewDraft,
+	type LineLinks,
+	type VersionCommits
 } from '#lib/core/github/github-review.ts';
+import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
+import type { SubmittedComment } from '#lib/core/review/review-export.ts';
 import { gitHubReviewAddress } from '#lib/core/github/github-review-address.tiny.ts';
 import {
 	MAX_QUOTED_LINES,
@@ -135,6 +139,7 @@ export function shownResolutions(rows: readonly ResolutionRow[]): readonly Shown
 function exportedThreads(
 	threads: readonly EarlierThread[],
 	draft: Draft,
+	diff: Diff,
 	quotedOf: (thread: EarlierThread) => readonly LineText[]
 ): readonly ExportedThread[] {
 	const replies = new Map(
@@ -157,6 +162,9 @@ function exportedThreads(
 				from: start.review,
 				replies: rest.map((m) => ({ review: m.review, body: m.body })),
 				at: thread.at,
+				...(thread.at === undefined
+					? {}
+					: { atFileInDiff: diffFileAt(diff, thread.at.path, thread.at.side) !== undefined }),
 				status: thread.status,
 				reply: replies.get(thread.id),
 				action: action === undefined ? undefined : action ? 'resolved' : 'reopened'
@@ -281,13 +289,38 @@ function frozenComments(
 				anchor: c.anchor,
 				version: c.version,
 				body: c.body,
-				quoted: quoted[i] ?? []
+				quoted: quoted[i] ?? [],
+				fileInDiff: c.fileInDiff
 			},
 			writtenAt: c.writtenAt,
 			replyTo: c.replyTo
 		});
 	}
 	return ok(rows);
+}
+
+/**
+ * What links the comments a review posted to GitHub puts in its text to their
+ * lines: the pull request's repository, and the commits of each version they
+ * are on.
+ */
+function lineLinksOf(
+	q: Queries,
+	report: ReportId,
+	repository: GitHubRepository,
+	comments: readonly SubmittedComment[]
+): Result<LineLinks, ReportError> {
+	const commits = new Map<RevisionNumber, VersionCommits>();
+	for (const { version } of comments) {
+		if (commits.has(version)) continue;
+		const revision = revisionAt(q, report, version);
+		if (!revision.ok) return revision;
+		commits.set(version, {
+			base: revision.value?.baseCommit,
+			head: revision.value?.headCommit
+		});
+	}
+	return ok({ repository, commits });
 }
 
 /**
@@ -392,27 +425,32 @@ export class ReviewFinishing {
 				const { number, text } = made;
 				const comments = made.comments.filter((r) => r.replyTo === undefined);
 				const version = found.revision.number;
-				const github: GitHubPreview | undefined =
-					found.report.source.kind === 'github'
-						? {
-								body: gitHubReview({
-									report: id,
-									number,
-									diff,
-									version,
-									overall: draft.overall.body,
-									comments: comments.map((r) => r.comment),
-									threads: made.threads.filter(touchedByReview),
-									allInText: false,
-									mark: undefined
-								}).body,
-								onLines: new Set(
-									comments
-										.filter((r) => placeComment(diff, version, r.comment).kind === 'line')
-										.map((r) => r.draft)
-								)
-							}
-						: undefined;
+				const { source } = found.report;
+				let github: GitHubPreview | undefined;
+				if (source.kind === 'github') {
+					const submitted = comments.map((r) => r.comment);
+					const links = lineLinksOf(q, id, source.pullRequest.repository, submitted);
+					if (!links.ok) return links;
+					github = {
+						body: gitHubReview({
+							report: id,
+							number,
+							diff,
+							version,
+							overall: draft.overall.body,
+							comments: submitted,
+							threads: made.threads.filter(touchedByReview),
+							allInText: false,
+							mark: undefined,
+							links: links.value
+						}).body,
+						onLines: new Set(
+							comments
+								.filter((r) => placeComment(diff, version, r.comment).kind === 'line')
+								.map((r) => r.draft)
+						)
+					};
+				}
 				return ok({
 					number,
 					text,
@@ -683,6 +721,13 @@ export class ReviewFinishing {
 		// A mark of its own for each review, so it is not known before it is posted; posted
 		// again, the same mark, so whichever of the two GitHub made is found by it.
 		const mark = earlier?.mark ?? this.#context.ids.reviewMark();
+		const submitted = text.value.comments
+			.filter((r) => r.replyTo === undefined)
+			.map((r) => r.comment);
+		const links = this.#context.db.read((q) =>
+			lineLinksOf(q, id, pullRequest.repository, submitted)
+		);
+		if (!links.ok) return links;
 		const review = (allInText: boolean): GitHubReviewDraft =>
 			gitHubReview({
 				report: id,
@@ -690,10 +735,11 @@ export class ReviewFinishing {
 				diff,
 				version: found.revision.number,
 				overall: draft.overall.body,
-				comments: text.value.comments.filter((r) => r.replyTo === undefined).map((r) => r.comment),
+				comments: submitted,
 				threads: text.value.threads.filter(touchedByReview),
 				allInText,
-				mark
+				mark,
+				links: links.value
 			});
 		const first = review(false);
 		const long = tooLongForGitHub(first);
@@ -969,7 +1015,7 @@ export class ReviewFinishing {
 							sections.map((s) => s.id)
 						)
 					);
-					const handed = exportedThreads(threads, draft, (t) => t.quoted);
+					const handed = exportedThreads(threads, draft, diff, (t) => t.quoted);
 					return andThen(frozenComments(q, report.id, draft.comments, quoted), (rows) =>
 						ok({
 							number,

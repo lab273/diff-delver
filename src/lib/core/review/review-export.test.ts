@@ -70,6 +70,80 @@ describe('a finished review as text', () => {
 		);
 	});
 
+	it('says in its heading when a comment or a flag is on a file the diff does not change, and explains it once', () => {
+		const money = path('src/pricing/Money.kt');
+		const text = renderReviewExport(
+			input({
+				comments: [
+					comment({
+						anchor: { path: money, side: 'new', first: line(7), last: line(9) },
+						quoted: [code('val cents: Long')],
+						fileInDiff: false
+					}),
+					comment({ fileInDiff: true }),
+					comment({
+						kind: 'flag',
+						body: '',
+						quoted: [],
+						anchor: { path: money, side: 'new', first: line(12), last: line(12) },
+						fileInDiff: false
+					})
+				]
+			})
+		);
+		expect(text).toContain(
+			'(new) is the file after the change, (old) before it. (new, file not in the diff) is a file the change does not touch, the same before and after it: the comment is on code outside the change.'
+		);
+		expect(text).toContain('### src/pricing/Money.kt:7-9 (new, file not in the diff)\n```kotlin');
+		expect(text).toContain('### src/cart.ts:2-3 (new)\n');
+		expect(text).toContain('- src/pricing/Money.kt:12 (new, file not in the diff)');
+		// Without one, the opening says nothing of it.
+		expect(renderReviewExport(input())).not.toContain('file not in the diff');
+	});
+
+	it('says so of a thread of an earlier review on a file the diff does not change, where it is now or was', () => {
+		const money = {
+			path: path('src/money.ts'),
+			side: 'new' as const,
+			first: line(4),
+			last: line(4)
+		};
+		const start = comment({
+			version: version(1),
+			anchor: money,
+			body: 'Rounds down.',
+			fileInDiff: false
+		});
+		const thread = {
+			start,
+			from: sure(parseReviewNumber(1)),
+			replies: [],
+			status: 'open' as const,
+			reply: undefined,
+			action: undefined
+		};
+		const now = renderReviewExport(
+			input({ comments: [], threads: [{ ...thread, at: money, atFileInDiff: false }] })
+		);
+		expect(now).toContain(
+			'### src/money.ts:4 (new, file not in the diff), from review 1, unchanged'
+		);
+		expect(now).toContain('(new, file not in the diff) is a file the change does not touch');
+		// Changed by this version, it is in the diff now.
+		const changed = renderReviewExport(
+			input({ comments: [], threads: [{ ...thread, at: money, atFileInDiff: true }] })
+		);
+		expect(changed).toContain('### src/money.ts:4 (new), from review 1, unchanged');
+		expect(changed).not.toContain('file not in the diff');
+		// Its lines gone, it is named where it was.
+		const gone = renderReviewExport(
+			input({ comments: [], threads: [{ ...thread, at: undefined }] })
+		);
+		expect(gone).toContain(
+			'### src/money.ts:4 (new, version 1, file not in the diff), from review 1, its lines are gone'
+		);
+	});
+
 	it('names the version of a comment written on an earlier one, and a single line by itself', () => {
 		const text = renderReviewExport(
 			input({

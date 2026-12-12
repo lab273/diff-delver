@@ -2297,6 +2297,9 @@ export class ReportService {
 	 * Saves a comment, or a flag, on the version the reviewer saw, at the exact
 	 * path in that side's tree. A flag needs no words; flagging lines that are
 	 * flagged already gives back the flag they have, so there is never a second.
+	 * Its lines may be in any text file of the version (DESIGN 8.7): one the
+	 * diff does not change is the same on both sides, so its lines are taken
+	 * only on the new side.
 	 */
 	async addDraftComment(
 		id: ReportId,
@@ -2313,12 +2316,15 @@ export class ReportService {
 		if (!content.ok) return content;
 		const { snapshot, diff, revision } = content.value;
 		const file = diff.byPath.get(anchor.path);
-		const side = file?.file[anchor.side];
-		if (file?.file.content.kind !== 'text' || side === undefined) {
+		const fileInDiff = file !== undefined;
+		const side = fileInDiff ? file.file[anchor.side] : { path: anchor.path };
+		if (fileInDiff ? file.file.content.kind !== 'text' : anchor.side !== 'new') {
 			return err({ kind: 'InvalidCommentRange' });
 		}
+		if (side === undefined) return err({ kind: 'InvalidCommentRange' });
 		// Only whether its last line is there is needed: the snapshot preserves the selected text.
-		// It is counted only as far as that line, so a file of any size is cheap to check.
+		// It is counted only as far as that line, so a file of any size is cheap to check; a
+		// file outside the diff is read as far, so a binary one is refused.
 		const reach = await snapshotLinesReach(snapshot, anchor.side, side.path, anchor.last);
 		if (!reach.ok) return reach;
 		if (reach.value.lineCount !== undefined) return err({ kind: 'InvalidCommentRange' });
@@ -2331,7 +2337,16 @@ export class ReportService {
 				const place = { ...anchor, path: side.path };
 				const insert = (): Result<DraftComment, ReportError> =>
 					andThen(
-						insertDraftComment(q, revision.id, kind, place, storedThreadBody(kind, body), at),
+						insertDraftComment(
+							q,
+							revision.id,
+							kind,
+							place,
+							storedThreadBody(kind, body),
+							at,
+							undefined,
+							fileInDiff
+						),
 						(saved) => {
 							touchReport(q, id, at);
 							return ok(saved);
