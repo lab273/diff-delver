@@ -22,7 +22,9 @@
 	import { LineNames } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import { stepName, type PeekAsk, type TrailStep } from './peek.ts';
-	import type { DraftCommentView } from '#lib/api/schemas.ts';
+	import type { DraftCommentView, EarlierThreadView } from '#lib/api/schemas.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
+	import EarlierThread from './EarlierThread.svelte';
 	import {
 		byLastLine,
 		inSelection,
@@ -53,7 +55,9 @@
 		comments,
 		canComment = false,
 		showNewer = () => undefined,
-		focusComment,
+		threads = [],
+		asOf,
+		focusOn,
 		onfocused = () => undefined
 	}: {
 		id: ReportId;
@@ -81,9 +85,13 @@
 		/** Whether lines can be commented on and flagged here: the Delve's current version, open. */
 		canComment?: boolean;
 		showNewer?: () => void;
-		/** The saved comment to put the keyboard on once the lines are read, as when the reader was opened for it. */
-		focusComment?: number | undefined;
-		/** Once that comment has the keyboard. */
+		/** The threads of earlier reviews on the version the page shows, drawn under their lines when this is that version. */
+		threads?: readonly EarlierThreadView[];
+		/** The finished review the page shows the Delve as of, if any. */
+		asOf?: ReviewNumber | undefined;
+		/** What to put the keyboard on once the lines are read, as when the reader was opened for a comment or a thread. */
+		focusOn?: string | undefined;
+		/** Once the lines are read after being opened for it, whether or not it was found. */
 		onfocused?: () => void;
 	} = $props();
 
@@ -186,9 +194,27 @@
 				w.place.anchor.path === at.path
 		);
 	});
+	/** The threads of earlier reviews on these lines, drawn as the diff draws them: not those resolved before. */
+	const threadsHere = $derived.by(
+		(): readonly (EarlierThreadView & { at: NonNullable<EarlierThreadView['at']> })[] => {
+			const at = anchoring;
+			if (at === undefined) return [];
+			return threads.flatMap((t) =>
+				t.at !== null && t.status !== 'resolved' && t.at.side === at.side && t.at.path === at.path
+					? [{ ...t, at: t.at }]
+					: []
+			);
+		}
+	);
 	type Under =
 		| { readonly kind: 'saved'; readonly key: string; readonly comment: DraftCommentView }
-		| { readonly kind: 'writing'; readonly key: string; readonly writing: Writing };
+		| { readonly kind: 'writing'; readonly key: string; readonly writing: Writing }
+		| {
+				readonly kind: 'thread';
+				readonly key: string;
+				readonly thread: EarlierThreadView;
+				readonly at: NonNullable<EarlierThreadView['at']>;
+		  };
 	const under = $derived(
 		byLastLine<Under>(
 			[
@@ -201,9 +227,20 @@
 					kind: 'writing',
 					key: `writing:${String(writing.key)}`,
 					writing
+				})),
+				...threadsHere.map((thread): Under => ({
+					kind: 'thread',
+					key: `thread:${String(thread.id)}`,
+					thread,
+					at: thread.at
 				}))
 			],
-			(item) => (item.kind === 'saved' ? item.comment.anchor : item.writing.place.anchor)
+			(item) =>
+				item.kind === 'saved'
+					? item.comment.anchor
+					: item.kind === 'writing'
+						? item.writing.place.anchor
+						: item.at
 		)
 	);
 
@@ -503,15 +540,13 @@
 			void tick().then(() => {
 				const row = body?.querySelector('[aria-current="location"]');
 				row?.scrollIntoView({ block: 'center' });
-				const comment =
-					focusComment === undefined
-						? null
-						: (body?.querySelector<HTMLElement>(`[data-comment="${String(focusComment)}"]`) ??
-							null);
-				if (comment !== null) {
-					// Opened to go to a comment: it has the keyboard.
-					comment.focus({ preventScroll: true });
-					onfocused();
+				const target =
+					focusOn === undefined ? null : (body?.querySelector<HTMLElement>(focusOn) ?? null);
+				// Asked once: a later page of the file, or the other side, puts the keyboard on its line.
+				if (focusOn !== undefined) onfocused();
+				if (target !== null) {
+					// Opened to go to a comment or a thread: it has the keyboard.
+					target.focus({ preventScroll: true });
 				} else if (
 					row !== null &&
 					row !== undefined &&
@@ -569,6 +604,15 @@
 		}
 	}
 
+	/**
+	 * The reader is put away by the page, never by closing its dialog: one
+	 * that closed by itself, as a browser may let Escape do however its cancel
+	 * is refused, puts the reader away too, so the page and its history agree.
+	 */
+	function closedByItself(): void {
+		onclose();
+	}
+
 	function close(event: Event): void {
 		event.preventDefault();
 		// Escape in a comment being written, with words in it, keeps the reader and the words.
@@ -577,7 +621,12 @@
 	}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="file-reader-heading" oncancel={close}>
+<dialog
+	bind:this={dialog}
+	aria-labelledby="file-reader-heading"
+	oncancel={close}
+	onclose={closedByItself}
+>
 	<header>
 		<h2 id="file-reader-heading" class="path"><PathText {path} /></h2>
 		<div class="actions" class:split={explorable && definitionShown !== undefined}>
@@ -927,6 +976,15 @@
 									onclosed={() => {
 										afterBox(item.writing.place.anchor);
 									}}
+								/>
+							{:else if item.kind === 'thread' && comments !== undefined}
+								<EarlierThread
+									thread={item.thread}
+									{comments}
+									shown={version}
+									{asOf}
+									act={canComment}
+									{showNewer}
 								/>
 							{/if}
 						</div>

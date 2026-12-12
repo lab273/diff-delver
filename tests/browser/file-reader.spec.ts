@@ -286,3 +286,40 @@ test('the reader marks a search on a line too long to colour, and brings its mat
 		await world.close();
 	}
 });
+
+test('Escape, pressed again and again in a comment with words in the reader, keeps the reader and the words', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('reading');
+		const repo = GitRepo.open(absolutePath(directory));
+		const path = 'src/price.ts';
+		await repo.write(path, 'export const original = 0;\n');
+		await repo.commit('Start price file');
+		await repo.write(path, 'export const first = "one";\n');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await openFile(page, path, 'price.ts');
+		const reader = page.getByRole('dialog', { name: path });
+		const address = page.url();
+		await changedNumber(reader, 1).focus();
+		await page.keyboard.press('c');
+		const box = reader
+			.getByRole('form', { name: /^New comment/ })
+			.getByRole('textbox', { name: 'Comment', exact: true });
+		await expect(box).toBeFocused();
+		await page.keyboard.type('Words worth keeping.');
+		for (let press = 0; press < 3; press += 1) await page.keyboard.press('Escape');
+		await expect(reader).toBeVisible();
+		await expect(box).toHaveValue('Words worth keeping.');
+		expect(page.url()).toBe(address);
+		// Put away from the line's number, the reader leaves the page as it was.
+		await changedNumber(reader, 1).focus();
+		await page.keyboard.press('Escape');
+		await expect(reader).toBeHidden();
+		expect(new URL(page.url()).searchParams.has('file')).toBe(false);
+	} finally {
+		await world.close();
+	}
+});

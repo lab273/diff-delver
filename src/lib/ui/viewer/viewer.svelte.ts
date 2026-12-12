@@ -938,6 +938,16 @@ export class Viewer {
 	readonly reachesAt = (anchor: { readonly path: EscapedPath; readonly side: Side }): boolean =>
 		this.drawsAt(anchor) || this.renderedAt(anchor.path);
 
+	/**
+	 * Whether lines of the version shown are read in the file reader, not
+	 * among the lines: the new side of a file this version's diff does not
+	 * change, which is the same on both (DESIGN 8.7).
+	 */
+	readonly readsInReader = (anchor: { readonly path: EscapedPath; readonly side: Side }): boolean =>
+		this.since === undefined &&
+		anchor.side === 'new' &&
+		!this.parts.some((p) => p.part.path === anchor.path);
+
 	/** How many changes the parts under Ignored have: in the changes since, only those since. */
 	get ignoredUnits(): number {
 		return this.parts

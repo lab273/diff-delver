@@ -174,6 +174,7 @@
 					threads={viewer.threads}
 					drawsAt={viewer.drawsAt}
 					reachesAt={viewer.reachesAt}
+					readsInReader={viewer.readsInReader}
 					{comments}
 					shown={viewer.version}
 					act={writable}

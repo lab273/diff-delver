@@ -8,8 +8,10 @@
 	gone, its file is not in this version's diff (as when the agent put it back
 	as it was), its lines are ones this version deletes while the changes since
 	a review are shown, or it was resolved in an earlier review, is drawn here in full,
-	to reply to, resolve or reopen, and `p` comes here for it. Drawn only when the Delve has threads on this
-	version.
+	to reply to, resolve or reopen, and `p` comes here for it; one on a file
+	this version's diff does not change is also drawn under its lines in the
+	file reader, which Go to its lines and `p` open (DESIGN 8.7). Drawn only
+	when the Delve has threads on this version.
 -->
 <script lang="ts">
 	import type { EarlierThreadView } from '#lib/api/schemas.ts';
@@ -31,6 +33,7 @@
 		threads,
 		drawsAt,
 		reachesAt,
+		readsInReader,
 		comments,
 		shown,
 		act,
@@ -46,6 +49,8 @@
 		drawsAt: (at: NonNullable<EarlierThreadView['at']>) => boolean;
 		/** Whether going to lines brings them into view, as in a Markdown file drawn rendered, whose source it shows. */
 		reachesAt: (at: NonNullable<EarlierThreadView['at']>) => boolean;
+		/** Whether its lines are read in the file reader, on a file this version's diff does not change. */
+		readsInReader: (at: NonNullable<EarlierThreadView['at']>) => boolean;
 		comments: Comments;
 		shown: RevisionNumber;
 		/** Whether they can be replied to or resolved here. */
@@ -144,7 +149,9 @@
 			{act}
 			listed
 			{showNewer}
-			ongo={thread.at !== null && thread.status !== 'resolved' && reachesAt(thread.at)
+			ongo={thread.at !== null &&
+			thread.status !== 'resolved' &&
+			(reachesAt(thread.at) || readsInReader(thread.at))
 				? () => {
 						ongo(thread);
 					}

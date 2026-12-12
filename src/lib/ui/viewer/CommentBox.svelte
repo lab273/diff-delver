@@ -133,6 +133,9 @@
 			// Nothing typed: Escape puts the box away. With words in it, only Discard does.
 			event.preventDefault();
 			void discard();
+		} else if (event.key === 'Escape' && form?.closest('dialog') != null) {
+			// With words in it, in the file reader: Escape asks nothing of the dialog, which keeps them.
+			event.preventDefault();
 		}
 	}
 </script>

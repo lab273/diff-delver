@@ -71,6 +71,11 @@ export interface GoToHow {
 	 * returns from.
 	 */
 	readonly openInReader: (place: CommentPlace, what: DraftCommentView | Writing) => Promise<void>;
+	/** Opens the file reader at the lines of a thread of an earlier review on a file the diff does not change. */
+	readonly openThreadInReader: (
+		thread: EarlierThreadView,
+		at: CommentPlace['anchor']
+	) => Promise<void>;
 }
 
 /** A place in reading order: the part, then the block and the row it is drawn in, in the layout shown. */
@@ -281,8 +286,10 @@ export class GoTo {
 
 	/**
 	 * Goes to a thread of an earlier review: among the lines of the version
-	 * shown when it is drawn there, else to where the list above the diff
-	 * draws it in full, as for one whose file is not in this version's diff.
+	 * shown when it is drawn there; in the file reader, as a step Back to the
+	 * review returns from, when its file is not in this version's diff
+	 * (DESIGN 8.7); else to where the list above the diff draws it in full, as
+	 * for one whose lines are gone.
 	 */
 	goToThread = async (thread: EarlierThreadView): Promise<void> => {
 		const shown = this.#how.viewer();
@@ -291,6 +298,10 @@ export class GoTo {
 		const at = thread.at;
 		if (at !== null && drawnAtLines(shown, thread)) {
 			await this.goToComment({ version: shown.version, anchor: at }, { thread: Number(thread.id) });
+			return;
+		}
+		if (at !== null && thread.status !== 'resolved' && shown.readsInReader(at)) {
+			await this.#how.openThreadInReader(thread, at);
 			return;
 		}
 		// In the dock, which is opened for it.

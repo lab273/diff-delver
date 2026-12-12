@@ -208,7 +208,7 @@ export class FileReading {
 	 * The comment the reader takes the keyboard to once its lines are read, as
 	 * when it was opened to go to it from the draft review's list.
 	 */
-	commentToFocus = $state<number>();
+	focusOn = $state<string>();
 
 	/**
 	 * Opens lines of a file the diff does not change in the reader, as Open
@@ -220,7 +220,17 @@ export class FileReading {
 		line: LineNumber,
 		comment: number | undefined
 	): Promise<void> => {
-		this.commentToFocus = comment;
+		this.focusOn = comment === undefined ? undefined : `[data-comment="${String(comment)}"]`;
+		await this.openLinkedFile(path, 'new', line);
+	};
+
+	/**
+	 * Opens lines of a file the diff does not change in the reader for a
+	 * thread of an earlier review on them, which takes the keyboard once they
+	 * are read (DESIGN 8.7).
+	 */
+	openAtThread = async (path: EscapedPath, line: LineNumber, thread: number): Promise<void> => {
+		this.focusOn = `[data-thread="${String(thread)}"]`;
 		await this.openLinkedFile(path, 'new', line);
 	};
 

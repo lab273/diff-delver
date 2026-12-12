@@ -194,6 +194,23 @@ test.describe('J34 Exploring the code', () => {
 				'> Say why cents are a Long.'
 			].join('\n')
 		);
+
+		// Finished, it is a thread of review 1, drawn under its lines in the reader, where the dock goes to it.
+		await journey.activate(
+			bar.byRole('button', {
+				name: 'Go to the lines of the comment from review 1 on src/main/kotlin/shop/Money.kt, After, lines 3–4',
+				exact: true
+			})
+		);
+		await journey.expectFocused(
+			money.byRole('article', {
+				name: 'Comment from review 1, Open, on After, lines 3–4',
+				exact: true
+			})
+		);
+		await journey.step('An earlier comment, in the file reader');
+		await journey.activate(money.byRole('button', { name: 'Back to the review' }));
+		await journey.expectHidden(journey.byRole('dialog', { name: 'src/main/kotlin/shop/Money.kt' }));
 		await journey.press('v');
 		await journey.tabTo(lineIn(checkout, 8, 'after'));
 

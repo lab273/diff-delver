@@ -262,7 +262,12 @@ page shows another (`file-reading.svelte.ts`). On the Delve's current version,
 while it is open, the reader's line numbers take lines as the diff's do,
 pointer, touch and keys (`c`, `f`, `g`, Shift with the arrow keys), and open a
 menu under them, Comment, Flag and, on a changed line, Show the change; the
-comments are drawn under their lines (`FileReader.svelte`). Asking the agent
+comments, and on the version the page shows the threads of earlier reviews,
+are drawn under their lines (`FileReader.svelte`), and a thread on a file the
+diff does not change is gone to there, from the dock and with `p`
+(`go-to.svelte.ts`). Escape in a comment with words in it asks nothing of the
+reader's dialog, which a browser may close however its cancel is refused,
+and a dialog that closes by itself puts the reader away. Asking the agent
 stays on the diff's lines.
 
 ## Going to a definition

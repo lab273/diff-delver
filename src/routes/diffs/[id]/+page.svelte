@@ -423,6 +423,9 @@
 			const comment = what instanceof Writing ? undefined : what.id;
 			await files.openAtComment(place.anchor.path, place.anchor.last, comment);
 			if (what instanceof Writing) what.focusAsked += 1;
+		},
+		openThreadInReader: async (thread, at) => {
+			await files.openAtThread(at.path, at.last, Number(thread.id));
 		}
 	});
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
@@ -1678,9 +1681,11 @@
 				{comments}
 				canComment={writable && files.version.value === viewer.version}
 				showNewer={changes.showNewer}
-				focusComment={files.commentToFocus}
+				threads={files.version.value === viewer.version ? viewer.threads : []}
+				asOf={viewer.asOf}
+				focusOn={files.focusOn}
 				onfocused={() => {
-					files.commentToFocus = undefined;
+					files.focusOn = undefined;
 				}}
 			/>
 		{/key}
