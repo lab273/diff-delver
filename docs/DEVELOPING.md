@@ -216,7 +216,8 @@ the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,
 from the diff or the file reader alike, so one comment is drawn in both; any
 other text file, not a symlink, is the same on both sides and is taken only
 on its new side, and its row says so (`file_in_diff`, kept on the finished
-comment too, and taken by a reply from its thread). The draft review's list
+comment too, and for a reply worked out from its lines in the version it is
+written on). The draft review's list
 goes to such a comment in the file reader, the review's text marks its
 heading `(new, file not in the diff)`, and a pull request's review puts it in
 its text, as every comment and flag GitHub cannot place, with a link to its

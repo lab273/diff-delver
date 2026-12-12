@@ -337,3 +337,40 @@ test.describe('on a phone', () => {
 		}
 	});
 });
+
+test('Escape pressed twice at once, two steps along the trail, goes back to the Delve once', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('kotlin-explore');
+		const address = (await world.command([], shop)).address;
+		// An entry before the Delve's, where a second way back would land.
+		await page.goto(new URL('/', address).href);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(3);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		const delve = page.url();
+
+		const total = await pointOver(page, codeOf(page, 'val due = cart.total'), 21, 'total');
+		await page.mouse.click(total.x, total.y);
+		await page
+			.getByRole('dialog', { name: 'Definition of total' })
+			.getByRole('button', { name: 'Open in file' })
+			.click();
+		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+		await openFromReader(page, reader, 'val sum = subtotal()', 20, 'subtotal');
+		await expect(reader.getByRole('navigation', { name: 'Trail' })).toContainText('Cart.kt:9');
+		await expect(reader.getByRole('button', { name: /^Comment on or flag line 9/ })).toBeFocused();
+
+		// The second Escape comes before the first has gone back: Chromium closes the dialog itself.
+		await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Escape')]);
+		await expect(reader).toBeHidden();
+		await expect(page.getByRole('article', { name: CHECKOUT })).toBeVisible();
+		expect(page.url()).toBe(delve);
+	} finally {
+		await world.close();
+	}
+});

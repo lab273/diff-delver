@@ -604,19 +604,23 @@
 		}
 	}
 
+	/** Whether the reader asked to be put away, which a dialog closing by itself then leaves to finish. */
+	let closing = false;
+
 	/**
 	 * The reader is put away by the page, never by closing its dialog: one
 	 * that closed by itself, as a browser may let Escape do however its cancel
 	 * is refused, puts the reader away too, so the page and its history agree.
 	 */
 	function closedByItself(): void {
-		onclose();
+		if (!closing) onclose();
 	}
 
 	function close(event: Event): void {
 		event.preventDefault();
 		// Escape in a comment being written, with words in it, keeps the reader and the words.
 		if (document.activeElement?.closest('.reader-under form') != null) return;
+		closing = true;
 		onclose();
 	}
 </script>

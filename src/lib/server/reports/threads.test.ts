@@ -281,13 +281,25 @@ describe('threads of earlier reviews', () => {
 				{ status: 'open', at: on('src/cart.ts', 4) }
 			]);
 
-			// Once a version changes it, they follow their lines, and one whose line is gone is kept.
+			// Once a version changes it, they follow their lines, and one whose line is gone is kept;
+			// cart.ts, put back as it was, is no longer in the diff.
 			await repo.write('src/money.ts', `import x\n\n${lines(11)}`);
+			await repo.write('src/cart.ts', lines(4));
 			expect(value(await service.update(id)).kind).toBe('updated');
 			const third = value(await service.load(id));
-			const [moved, gone] = third.threads;
+			const [moved, gone, cartThread] = third.threads;
 			expect(moved).toMatchObject({ status: 'open', at: on('src/money.ts', 9, 11) });
 			expect(gone).toMatchObject({ status: 'changed', at: undefined });
+			if (moved === undefined || cartThread === undefined) throw new Error('two threads');
+			// A reply is on a file of the diff, or not, as its lines are in the version it is written on.
+			const intoDiff = value(
+				await service.replyToThread(id, version(3), moved.id, 'Now it changed.')
+			);
+			expect(intoDiff.fileInDiff).toBe(true);
+			const outOfDiff = value(
+				await service.replyToThread(id, version(3), cartThread.id, 'Put back.')
+			);
+			expect(outOfDiff).toMatchObject({ fileInDiff: false, anchor: on('src/cart.ts', 4) });
 			const preview = value(await service.previewReview(id, version(3)));
 			expect(preview.text).toContain('### src/money.ts:9-11 (new), from review 1, unchanged');
 			// The flag whose line is gone is still named as on a file the diff did not change then.

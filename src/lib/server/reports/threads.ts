@@ -19,12 +19,7 @@ import {
 	type DraftComment
 } from '#lib/core/review/draft-comment.ts';
 import type { FinishedReview } from '#lib/core/review/review-export.ts';
-import {
-	lastSpokenTo,
-	startOf,
-	threadStatus,
-	type EarlierThread
-} from '#lib/core/review/threads.ts';
+import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
 import {
 	drawnAgainstByBases,
 	drawnAgainstByDiffs,
@@ -36,6 +31,7 @@ import {
 } from '#lib/core/review/thread-change.ts';
 import type { TreeChanges } from '#lib/core/update/line-map.ts';
 import { followThread, type Reanchored, type VersionChanges } from '#lib/core/update/reanchor.ts';
+import { diffFileAt } from '#lib/core/diff/diff.ts';
 import { draftReplyTo, insertDraftComment } from '../db/tables/draft-comments.ts';
 import { touchReport } from '../db/tables/reports.ts';
 import { reviewOf } from '../db/tables/reviews.ts';
@@ -363,9 +359,18 @@ export class Threads {
 	): Promise<Result<DraftComment, ReportError>> {
 		if (!isThreadBody('comment', body)) return err({ kind: 'InvalidCommentBody' });
 		await this.catchUp(id);
+		const shown = this.#context.db.read((q) => currentAsSeen(q, id, seen));
+		if (!shown.ok) return shown;
+		// The version's diff, to say whether the reply's lines are in it or read in the file reader.
+		const content = await this.#context.contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { diff } = content.value;
 		return this.#context.db.write((q) =>
 			andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> =>
 				andThen(draftReplyTo(q, id, thread), (replied) => {
+					if (now.revision.id !== content.value.revision.id) {
+						return err({ kind: 'RevisionChangedWhileSaving', report: id });
+					}
 					if (replied !== undefined) return err({ kind: 'ThreadReplied' });
 					return andThen(threadsOf(q, id), (stored): Result<DraftComment, ReportError> => {
 						const found = stored.find((t) => t.id === thread);
@@ -380,7 +385,7 @@ export class Threads {
 						if (lines === undefined) return err({ kind: 'ThreadNotFound' });
 						const at = this.#context.clock.now();
 						return andThen(
-							// A reply takes its thread's file: in the diff, or read in the file reader.
+							// On a file of this version's diff, or one read in the file reader, as its lines are now.
 							insertDraftComment(
 								q,
 								now.revision.id,
@@ -388,7 +393,7 @@ export class Threads {
 								lines,
 								body,
 								at,
-								startOf(found)?.fileInDiff ?? true,
+								diffFileAt(diff, lines.path, lines.side) !== undefined,
 								thread
 							),
 							(saved) => {

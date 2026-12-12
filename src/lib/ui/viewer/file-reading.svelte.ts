@@ -336,7 +336,18 @@ export class FileReading {
 	 * on to the Delve from there. Closing the reader, with Escape or from the
 	 * diff's side, does the same: Back is the browser's way along the trail.
 	 */
-	backToReview = async (): Promise<void> => {
+	backToReview = (): Promise<void> => {
+		// One at a time: the history's depth changes only once the browser has gone back.
+		this.#goingBack ??= this.#goBackToReview().finally(() => {
+			this.#goingBack = undefined;
+		});
+		return this.#goingBack;
+	};
+
+	/** The way back to the Delve under way, which a second ask joins instead of going back again. */
+	#goingBack: Promise<void> | undefined;
+
+	async #goBackToReview(): Promise<void> {
 		const back = this.#depth + (this.peeked === undefined ? 0 : 1);
 		if (back > 0) {
 			const arrived = new Promise<undefined>((done) => {
@@ -353,7 +364,7 @@ export class FileReading {
 			await tick();
 		}
 		if (!this.#rooted && this.readerOpen) await this.#leaveReader();
-	};
+	}
 
 	/** Back along the trail to its step `at`: each step is an entry of its own. */
 	backToStep = (at: number): void => {
