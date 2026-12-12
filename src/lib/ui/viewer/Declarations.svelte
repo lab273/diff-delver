@@ -172,12 +172,22 @@
 		readonly at: { readonly side: Side; readonly line: LineNumber };
 		readonly name: string;
 		readonly said: (line: DrawnLine<EscapedPath>) => string;
+		/** Its row's place among its file's rows, and which of the row's lines it is: the same however it is drawn. */
+		readonly row: number;
+		readonly of: string;
+	}
+
+	/** Where a target's row is, the same however the block is drawn. */
+	function rowPlace(path: EscapedPath, target: Target): string {
+		return `${path}\u0000${String(target.row)}`;
 	}
 
 	/** A row's: its state, and its name on the line, the old one on a rename's old header. */
 	function rowTarget(row: DeclarationRowView): Target {
 		return {
 			at: row.at,
+			row: row.number,
+			of: 'row',
 			name: row.name,
 			said: (line) =>
 				`${stateOf(row)}: ${line.header === 'old' && row.state.kind === 'renamed' ? row.state.from : row.name}`
@@ -191,6 +201,8 @@
 		if (holder === undefined || line === undefined || line === null) return undefined;
 		return {
 			at: { side: row.side, line },
+			row: row.number,
+			of: `holder ${String(depth)}`,
 			name: holder.name,
 			said: () => `${holder.kind} ${holder.name}`
 		};
@@ -534,6 +546,9 @@
 	 * The one number Tab stops at, as in a diff's lines (`PartLines`): the
 	 * one the keyboard was last on, or the first. The arrow keys move between
 	 * them; a row's own name, which does what its number does, is no stop.
+	 * Drawn again, as side by side, on a phone or regrouped, the block keeps
+	 * it, found by its place, or else a number of its row, and the first only
+	 * when its row is gone.
 	 */
 	let tabStop: HTMLButtonElement | undefined;
 	function stopAt(button: HTMLButtonElement | undefined): void {
@@ -556,8 +571,16 @@
 		if (rows === undefined) return;
 		const keep = (): void => {
 			if (tabStop?.isConnected === true) return;
+			const was = tabStop;
 			tabStop = undefined;
-			stopAt(numberButtons()[0]);
+			const all = numberButtons();
+			const place = was?.dataset['place'];
+			const row = was?.dataset['row'];
+			stopAt(
+				(place === undefined ? undefined : all.find((b) => b.dataset['place'] === place)) ??
+					(row === undefined ? undefined : all.find((b) => b.dataset['row'] === row)) ??
+					all[0]
+			);
 		};
 		keep();
 		const observer = new MutationObserver(keep);
@@ -605,6 +628,8 @@
 				tabindex="-1"
 				data-key={key}
 				data-side={side}
+				data-row={rowPlace(path, target)}
+				data-place={`${rowPlace(path, target)}\u0000${target.of}\u0000${side}\u0000${String(value)}`}
 				use:numberOf={{ line, path, target }}
 				data-first={first ? '' : undefined}
 				title="Go to its lines"

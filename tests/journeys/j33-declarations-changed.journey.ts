@@ -159,7 +159,8 @@ test.describe('J33 Declarations changed', () => {
 		await journey.tabBackTo(total);
 		await journey.press('ArrowDown');
 		await journey.press('ArrowDown');
-		await journey.activate(discounts.byRole('button', { name: 'Added: Percent,', exact: false }));
+		const percent = discounts.byRole('button', { name: 'Added: Percent,', exact: false });
+		await journey.activate(percent);
 		await journey.expectFocused(
 			journey
 				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))
@@ -200,9 +201,11 @@ test.describe('J33 Declarations changed', () => {
 
 		// Side by side, total()'s old header is on the left of its new one, on one row.
 		await journey.press('s');
-		// Drawn again, the block's numbers start again at their first.
-		await journey.tabBackTo(cartClass);
-		await journey.press('ArrowDown');
+		// Drawn again, the block keeps the number last used, Percent's, and the arrow keys
+		// go up its side, the new, to total()'s.
+		await journey.tabBackTo(percent);
+		await journey.press('ArrowUp');
+		await journey.press('ArrowUp');
 		await journey.expectFocused(total);
 		await journey.expectVisible(wasTotal);
 		await journey.step('A signature change side by side');

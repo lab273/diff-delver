@@ -72,9 +72,14 @@ test('a signature change lines up its old header over its new one, and side by s
 		expect(await offsetOf(wasCode, 'fun')).toBe(await offsetOf(nowCode, 'fun'));
 		expect(await offsetOf(wasCode, '(')).toBe(await offsetOf(nowCode, '('));
 
-		// Side by side, the old header is on the left of the new, in one row, lined up.
+		// Side by side, the old header is on the left of the new, in one row, lined up; drawn
+		// again so, the block keeps the number Tab stops at.
+		await number(block, NOW).focus();
 		await page.locator('body').click({ position: { x: 1, y: 1 } });
 		await page.keyboard.press('s');
+		await expect(block.locator('button.line-go[tabindex="0"]')).toHaveAccessibleName(
+			new RegExp(`^${NOW}`)
+		);
 		const pair = block.getByRole('row').filter({ has: line(block, WAS) });
 		await expect(pair.getByRole('button', { name: NOW, exact: false })).toBeVisible();
 		const cells = pair.locator('td.code');
