@@ -1197,7 +1197,7 @@ needed for a first review.
     its one action; pressing its words says the rest. What an update brought is said
     once, under the bar, and can be put away.
   - **View** holds how the diff is shown: by section or by file, tests with their
-    section or apart, only what is not reviewed, unified or side by side, white-space changes, colours, agent notes and
+    section or apart, only what is not reviewed, unified or side by side, white-space changes, colours, agent notes, Declarations changed (8.7) and
     the code's typeface: JetBrains Mono, or Iosevka, which is narrower and has more
     characters, so more of a line fits on a phone. Until the person chooses one, code is
     in Iosevka on a narrow window and in JetBrains Mono on a wide one; once chosen, it is
@@ -1439,7 +1439,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
-| the structure summary (8.7) | "Declarations changed", each row a declaration's header with "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*" |
+| the structure summary (8.7) | "Declarations changed", "in the order you will read them", each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*"; counted in what is left to read as "lists of declarations" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
 | a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
@@ -1688,8 +1688,11 @@ name, ranked by nearness.
   library's only when the file imports it from outside the repository: an
   import whose first part is a folder or module of the repository is not one.
 
-**Declarations changed.** Above a section's first file, under its summary, a
-block lists the declarations the section changes.
+**Declarations changed.** Reviewing how a program's structure changes is a
+step of its own, apart from reading its lines. At the head of each group, under
+its summary and before its first file, a panel lists the declarations the group
+changes, in the order the reader will meet their changes, so the reviewer sees
+what is added, removed and reshaped before reading how.
 - **How rows are found.**
   - Definitions on the two sides of a file are matched by kind, name and the
     definitions that contain them, with overloads paired by header and then by
@@ -1707,76 +1710,88 @@ block lists the declarations the section changes.
     name, and otherwise **Moved from *x*** when its file or containing
     declaration differs, *x* the old file or container, even a container the
     change adds.
-- **How rows look: as a diff.** The block is drawn as a file's lines are in the
-  diff (8.3), so it reads the same way and needs nothing new to learn.
-  - **Lines.** Each row is the declaration's header, in the language's own
-    syntax, as code: in the code typeface, coloured as the same code is in the
-    diff, plain until its colours are ready and without moving when they come.
-    A header is shortened only where it runs past a few lines, so no words are
-    needed per language beyond the kinds.
-  - **Markers and colours.** An added declaration is an added line, `+` on the
-    added colour, and a removed one a removed line. A signature change or a
-    rename is a removed line, the old header, over an added line, the new one,
-    so the two line up character for character, with the words changed marked
-    as on a changed line. In the side-by-side layout (8.3) the old header is on
-    the left and the new on the right, on one row, as a changed line is. A
-    declaration changed only in its body, or moved, is a plain line, as an
-    unchanged line is.
-  - **The state.** Each row ends with its state as a word: **Added**,
-    **Removed**, **Signature changed**, **Changed**, **Renamed from *x***,
-    **Moved from *x***. The state is never colour or marker alone.
-  - **Context.** Containers whose own header did not change are drawn as
-    unchanged lines, muted, above what they hold, indented as in the code.
-    When the block holds more than one file, each file's rows sit under a bar
-    with its path, as a file's lines sit under its bar in the diff.
-  - **Line numbers.** Each line has the gutters a diff's line has: the old
-    number on a removed line, the new on an added one, both on a plain one. An
-    old line of another file, as a declaration renamed or moved from one, has
-    no number in the gutter, and its name says which file.
+- **A panel apart from the code.** The panel is not drawn as lines of a file:
+  it has a ground and a border of its own, quietly tinted, with the heading
+  "Declarations changed", how many rows it holds, and "in the order you will
+  read them". Inside, each row is one declaration:
+  - **The state first.** Each row starts with its state, a word on a small
+    tinted chip in a column of its own, so the eye can run down the states:
+    **Added**, **Removed**, **Signature changed**, **Changed**, **Renamed from
+    *x***, **Moved from *x***. The state is never colour alone.
+  - **Then the header, as code.** The declaration's header in the language's
+    own syntax, in the code typeface, coloured as the same code is in the diff,
+    plain until its colours are ready and without moving when they come. A
+    header is shortened only where it runs past a few lines.
+  - **A signature change or a rename** is a small diff of its own: the old
+    header as a removed line, `−`, over the new as an added line, `+`, lined up
+    character for character, with the words changed marked as on a changed
+    line.
+  - **The file last.** Each row ends with its file's name, quiet, enough of its
+    path to tell it from the group's other files; its whole path is said when
+    pointed at and to a screen reader.
+  - **No line numbers.** The panel is about declarations, not lines; a row goes
+    to its lines instead.
+- **In reading order, by what holds what.** Rows are ordered by where the
+  first change of each comes as the group is read: its files in the group's
+  reading order, and within a file, line by line. They are not gathered by
+  file. Rows next to each other that a container holds sit under one muted
+  row for the container, indented beneath it with a quiet guide line; a
+  container met again further on is shown again there.
 - **Using rows.**
-  - **Going to a row's lines.** The line number, and the declaration's own name
-    in its header, go to the declaration's lines in the diff, by pointer, tap or
-    Enter. Each says so when pointed at and to a screen reader. A container's
-    number and name go to the container's lines.
+  - **Going to a row's lines.** The state chip and the declaration's own name in
+    its header go to the declaration's first changed line in the diff, by
+    pointer, tap or Enter, and say so when pointed at and to a screen reader. A
+    container's row goes to the container's lines.
   - **Browsing the names.** Every other name in a header, a container's
     included, a parameter's type, a supertype, a return type, is code as in the
-    diff: chosen with a click, a tap or `g` on the line number, it peeks at its
-    definition, looked up on the header's side, the old header in the base and
-    the new in the head.
-  - **The keyboard.** The block's line numbers take one Tab stop, as a diff
-    part's do, which remembers the last one used; the arrow keys move between
-    them. Enter goes to the lines and `g` lists the line's names. `c`, `f` and
-    `q` go to the row's first line in the diff and do there what they do on
-    any line: comment, flag, ask.
+    diff: chosen with a click or a tap it peeks at its definition, looked up on
+    the header's side, the old header in the base and the new in the head.
+  - **The keyboard.** The panel's rows take one Tab stop, which remembers the
+    last one used; the arrow keys move between rows. Enter goes to the lines,
+    `g` lists the row's names, and `c`, `f` and `q` go to the row's first line
+    in the diff and do there what they do on any line: comment, flag, ask.
+- **A step to read.** The panel is part of what there is to read, as a
+  summary is (8.1). It counts as unread until the reader has been to it, the
+  next unread thing may be it, so `n`, "Next step" and finishing a section stop
+  on it before the group's lines, and moving on from it marks it read. The
+  outline lists it under its group, before the files, and what is left to read
+  counts the panels apart from the changes, beside the summaries: "41 changes,
+  3 summaries, 2 lists of declarations". A list whose rows change in a new
+  version is unread again. A panel not read yet is no step until it arrives,
+  and the page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each, with a quiet link to the others, as a
   file's part says when its other lines are elsewhere (4.3). A removed
   declaration is listed where its removed lines are, and a renamed or moved one
   where its added lines are.
 - **Open or folded.**
-  - The block is open to begin with, except where it is one file's own: in a
-    section of one file, in "By file" and under "Not sorted yet", where the
-    file's own lines say the same and code comes first. Folded, its heading
-    still says how many rows it holds.
+  - The panel is open to begin with, except in a section of one file, where the
+    file's own lines say the same: there it is folded, its heading saying how
+    many rows it holds, and it is no step.
   - Past about twelve rows it shows the first few and "and 23 more".
-  - On a phone, a line wraps as the diff's lines do. An added, removed,
-    changed or moved row, and a container, is one line, with parameters
-    shortened to `(…)`; a signature change or a rename is shown whole, since
-    what changed is the point.
-- **Other views.** In "By file", and for the files under "Not sorted yet", each
-  file shows its own rows. Ignored files show none.
-- **The block is diff delver's own words.** The agent does not write it and
+  - On a phone each row is the state over the header, the file beside the
+    state. An added, removed, changed or moved row, and a container, has its
+    parameters shortened to `(…)`; a signature change or a rename is shown
+    whole, wrapping as the diff's lines do, since what changed is the point.
+- **Other views.** "Not sorted yet" and each Tests group have a panel as a
+  section has, in their own reading order. In "By file", the accounting view,
+  each file shows its own rows, folded and no step. Ignored files show none.
+- **A setting.** View holds whether Declarations changed is shown. Shown, as
+  it is to begin with, the panels are steps as above; hidden, there is no panel
+  and no step, and nothing counts them. `get_diff` gives the agent the
+  declarations either way.
+- **The panel is diff delver's own words.** The agent does not write it and
   cannot change it.
-- **No row means no block.** A section with no file in a language with a pack
-  shows none.
-- **Not read yet.** The page never waits for the block: the diff is shown at
-  once and the block arrives after it, without moving the reader. Files whose
+- **No row means no panel.** A group with no file in a language with a pack
+  shows none, and has no such step.
+- **Not read yet.** The page never waits for the panel: the diff is shown at
+  once and the panel arrives after it, without moving the reader. Files whose
   code is not read yet are named in one quiet line, and the page asks again a
   few times; a file whose code could not be read, or took too long, is named
   too. A file that took too long is not read again until diff delver or its
   grammar changes.
 - **Not exhaustive.** A declaration the tag query does not tag is not listed, so
-  the block's heading says what it lists, never that it is complete. Its lines
+  the panel's heading says what it lists, never that it is complete. Its lines
   are in the diff as always.
 
 **Going to a definition, and back.** There are three steps, each further from
@@ -2181,7 +2196,7 @@ dropped, and their numbers are not used again.
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 | J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
-| J33 | Declarations changed | open a section of a Kotlin change and see, before its lines, the classes and functions it adds, removes, changes, renames and moves, a signature change as its old header removed over its new one added, lined up, go from a row's line number or its name to its lines, peek at a type named in a header, see a declaration split between two sections listed in both, see the block closed in a section of one file, and on a phone read its rows one line each and a signature change whole, with a long list folded to its first rows |
+| J33 | Declarations changed | press Start reviewing on a Kotlin change and land, after the section's summary, on its declarations changed, a panel apart from the code: the classes and functions it adds, removes, changes, renames and moves, each with its state first and its file last, in the order the section reads, under what holds them; a signature change as its old header removed over its new one added, lined up; go from a row to its lines, peek at a type named in a header, press `n` from the panel to the section's lines and see it counted as read; see a declaration split between two sections listed in both, the panel folded in a section of one file, the panel and its step gone when View hides Declarations changed, and on a phone its rows with a signature change whole, a long list folded to its first rows |
 | J34 | Exploring the code | see the one-time hint, peek with the keyboard at the definition of a name on a changed line while the first index is built and see how far it has got, see it is changed in this Delve and go there, look up a name on a removed line before the changes and switch to the other side, open another definition in the file reader, go on from name to name, walk back along the trail, return to the review in one press, find a definition's references, comment on a line of a file the diff does not change, find that comment from the draft review's list and in the finished review's text, and see what the page says when a name has several candidates, none, or a repository past the limit |
 | J35 | Exploring on a phone | at 390 px, tap a name to peek at its definition in a sheet, correct a near miss from the line's names, choose a name from Names on this line in the line number's menu, open the definition, go on to two more, see the trail folded to its last step and a count, close a sheet with the back gesture, and get back to the review from the reader's bar |
 
