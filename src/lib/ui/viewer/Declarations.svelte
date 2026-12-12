@@ -815,9 +815,16 @@
 													)}
 												</td>
 												<td class="marker"></td>
-												<td class="code" use:cellOf={{ line, key, side: own }}>
-													{@render code(line, segment.path, each.of, each.depth, target)}
-												</td>
+												{#if side === own}
+													<td class="code" use:cellOf={{ line, key, side: own }}>
+														{@render code(line, segment.path, each.of, each.depth, target)}
+													</td>
+												{:else}
+													<!-- The other side's is its code alone: its names are looked up on its own side. -->
+													<td class="code">
+														{@render code(line, segment.path, each.of, each.depth, undefined)}
+													</td>
+												{/if}
 											{/each}
 										{:else}
 											{#if compact}
