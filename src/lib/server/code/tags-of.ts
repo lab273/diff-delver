@@ -182,14 +182,50 @@ function headerOf(found: Found, source: string, pack: Pack): string {
 		.trim();
 }
 
-/** A definition's tokens, the leaves of its text but comments, leaving out those in `skip`. */
+/** Spans sorted by where they start, those that overlap or touch joined into one. */
+function joined(spans: readonly Span[]): readonly Span[] {
+	const sorted = [...spans].sort((a, b) => a[0] - b[0]);
+	const out: [number, number][] = [];
+	for (const [from, to] of sorted) {
+		const last = out.at(-1);
+		if (last !== undefined && from <= last[1]) last[1] = Math.max(last[1], to);
+		else out.push([from, to]);
+	}
+	return out;
+}
+
+/** Whether a node lies wholly within one of `spans`, sorted and joined: by binary search. */
+function withinJoined(at: Node, spans: readonly Span[]): boolean {
+	let low = 0;
+	let high = spans.length - 1;
+	// The last span that starts at or before the node.
+	let found = -1;
+	while (low <= high) {
+		const middle = (low + high) >> 1;
+		const span = spans[middle];
+		if (span !== undefined && span[0] <= at.startIndex) {
+			found = middle;
+			low = middle + 1;
+		} else {
+			high = middle - 1;
+		}
+	}
+	const span = spans[found];
+	return span !== undefined && at.endIndex <= span[1];
+}
+
+/**
+ * A definition's tokens, the leaves of its text but comments, leaving out
+ * those in `skip`, sorted and joined: a subtree wholly within it is not
+ * walked at all.
+ */
 function tokensOf(found: Found, pack: Pack, skip: readonly Span[] = []): readonly Node[] {
 	const spans = spansOf(found);
 	const tokens: Node[] = [];
 	const visit = (at: Node): void => {
-		if (pack.comment(at.type) || !overlaps(at, spans)) return;
+		if (pack.comment(at.type) || !overlaps(at, spans) || withinJoined(at, skip)) return;
 		if (at.childCount === 0) {
-			if (at.text !== '' && within(at, spans) && !within(at, skip)) tokens.push(at);
+			if (at.text !== '' && within(at, spans)) tokens.push(at);
 			return;
 		}
 		for (const child of at.children) visit(child);
@@ -298,19 +334,17 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 			}
 		});
 	}
-	// Its own text: what it holds that is not local is not its own.
-	const members = kept.flatMap((k) => (k.message.local ? [] : [k.definition]));
+	// Its own text: what it holds that is not local is not its own. The members
+	// it holds itself cover those they hold, so only theirs are left out.
+	const held: Span[][] = kept.map(() => []);
 	for (const { definition, message } of kept) {
-		const skip = members
-			.filter(
-				(member) =>
-					member !== definition &&
-					within(member.node, [[definition.node.startIndex, definition.node.endIndex]])
-			)
-			.flatMap(spansOf);
-		const own = tokensOf(definition, pack, skip);
-		definitions.push({ ...message, text: hashOf(own.map((token) => token.text)) });
+		if (message.local || message.parent === undefined) continue;
+		held[message.parent]?.push(...spansOf(definition));
 	}
+	kept.forEach(({ definition, message }, index) => {
+		const own = tokensOf(definition, pack, joined(held[index] ?? []));
+		definitions.push({ ...message, text: hashOf(own.map((token) => token.text)) });
+	});
 	return {
 		definitions,
 		references: references

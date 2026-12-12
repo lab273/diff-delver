@@ -9,7 +9,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { GrammarName } from '#lib/core/code/grammars.ts';
 import { PACK_GRAMMARS } from '#lib/core/code/packs.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
@@ -18,9 +18,10 @@ import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { CodeReader } from './code-reader.ts';
 import { PACKS } from './packs/packs.ts';
 
-const readers: CodeReader[] = [];
-afterEach(async () => {
-	await Promise.all(readers.splice(0).map((each) => each.close()));
+// One code worker for the file, and each fixture read once.
+let code: CodeReader | undefined;
+afterAll(async () => {
+	await code?.close();
 });
 
 function linesOf(text: string): readonly LineText[] {
@@ -32,16 +33,25 @@ function linesOf(text: string): readonly LineText[] {
 }
 
 async function tagsOf(text: string, grammar: GrammarName): Promise<CodeTags> {
-	const code = new CodeReader(() => undefined);
-	readers.push(code);
+	code ??= new CodeReader(() => undefined);
 	const read = value(await code.read(linesOf(text), grammar));
 	if (read?.tags === undefined) throw new Error('No tags');
 	expect(read.hasErrors).toBe(false);
 	return read.tags;
 }
 
-async function fixture(name: string, grammar: GrammarName): Promise<CodeTags> {
-	return tagsOf(await readFile(join(import.meta.dirname, 'fixtures', name), 'utf8'), grammar);
+const fixtures = new Map<string, Promise<CodeTags>>();
+
+function fixture(name: string, grammar: GrammarName): Promise<CodeTags> {
+	const key = `${grammar} ${name}`;
+	let tags = fixtures.get(key);
+	if (tags === undefined) {
+		tags = readFile(join(import.meta.dirname, 'fixtures', name), 'utf8').then((text) =>
+			tagsOf(text, grammar)
+		);
+		fixtures.set(key, tags);
+	}
+	return tags;
 }
 
 /**
@@ -151,11 +161,11 @@ describe("Java's pack", () => {
 		expect(namesOn(tags, 30)).toEqual(['price', 'times', 'apply', 'max', 'more']);
 	});
 
-	it('keeps a class’s own text when only a member changed', async () => {
+	it('keeps a class’s own text when only a member changed, however deep', async () => {
 		const [before, after] = await Promise.all(
 			[
-				'class Cart {\n    int MOST = 1, LEAST = 0;\n    int total() { return 1; }\n}',
-				'class Cart {\n    int MOST = 2, LEAST = 0;\n    int total() { return 2; }\n}'
+				'class Cart {\n    int MOST = 1, LEAST = 0;\n    int total() { return 1; }\n    class Line { int count() { return 1; } }\n}',
+				'class Cart {\n    int MOST = 2, LEAST = 0;\n    int total() { return 2; }\n    class Line { int count() { return 2; } }\n}'
 			].map(async (source) => (await tagsOf(source, 'java')).definitions)
 		);
 		const text = (definitions: typeof before, name: string): string | undefined =>
@@ -164,6 +174,8 @@ describe("Java's pack", () => {
 		expect(text(before, 'LEAST')).toBe(text(after, 'LEAST'));
 		expect(text(before, 'MOST')).not.toBe(text(after, 'MOST'));
 		expect(text(before, 'total')).not.toBe(text(after, 'total'));
+		expect(text(before, 'Line')).toBe(text(after, 'Line'));
+		expect(text(before, 'count')).not.toBe(text(after, 'count'));
 	});
 });
 
