@@ -158,6 +158,9 @@ export class BarFold {
 		const keyed = (event: KeyboardEvent): void => {
 			if (keyMayScroll(event.key, keyHolderOf(event.target)))
 				asked = { at: new InputMoment(win), key: event, y: win.scrollY };
+			// A key that scrolls nothing comes after the one before: a scroll that follows is not
+			// that key's, as when Tab reached a button already on the screen and Enter pressed it.
+			else if (asked !== undefined && 'key' in asked) asked = undefined;
 		};
 		const scrolled = (): void => {
 			const y = win.scrollY;

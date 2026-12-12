@@ -254,7 +254,8 @@ export class Regroup {
 		// With tests shown another way, a part that goes to another group, as a test put apart,
 		// is not where the reader stays, unless the keyboard is in it: the first on the screen
 		// that stays in its group is, or else the heading of the group they were in, so they
-		// stay among what they were reading. A file an agent sorts again is followed.
+		// stay among what they were reading. Where neither is, as when tests go back and their
+		// group with them, the part is followed, as a file an agent sorts again is.
 		let keptHeading: { readonly id: string; readonly top: number } | undefined;
 		if (
 			keeping === undefined &&
@@ -269,10 +270,12 @@ export class Regroup {
 				before = stays.part;
 				top = stays.element.getBoundingClientRect().top;
 				seen = inView(stays.element);
-			} else {
-				if (groupAnchor !== undefined && headingTop !== undefined) {
-					keptHeading = { id: `${groupAnchor}-heading`, top: headingTop };
-				}
+			} else if (
+				groupAnchor !== undefined &&
+				headingTop !== undefined &&
+				next.groups.some((group) => group.anchor === groupAnchor)
+			) {
+				keptHeading = { id: `${groupAnchor}-heading`, top: headingTop };
 				before = undefined;
 				top = undefined;
 				seen = null;

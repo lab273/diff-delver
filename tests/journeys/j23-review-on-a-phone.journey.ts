@@ -24,16 +24,16 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectState(declarations.byRole('button', { name: /^Declarations changed/ }), {
 		expanded: false
 	});
-	// The hint that a name can be tapped stands above the diff until it is put away. Under it,
-	// the full bar, whose title has a line of its own, the Sections row, the dock's line and
-	// that one, code starts well within the top half.
-	const hint = journey.byText('Tap a name in the code to see where it is defined.', {
-		exact: true
-	});
+	// The hint that a name can be tapped stands above the diff, on one line, until it is put
+	// away. With it, under the full bar, whose title has a line of its own, the Sections row and
+	// the dock's line, code starts in the top half; without it, a line higher still.
+	const hint = journey.byText('Tap a name to see where it is defined.', { exact: true });
 	const notSorted = journey.byRole('heading', { name: 'Not sorted yet', level: 2 });
 	const hintHeight =
 		(await journey.verticalPosition(notSorted)) - (await journey.verticalPosition(hint));
-	expect((await journey.verticalPosition(firstRow)) - hintHeight).toBeLessThan(844 * 0.46);
+	const rowTop = await journey.verticalPosition(firstRow);
+	expect(rowTop).toBeLessThan(844 * 0.5);
+	expect(rowTop - hintHeight).toBeLessThan(844 * 0.46);
 	await journey.expectUncovered(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);

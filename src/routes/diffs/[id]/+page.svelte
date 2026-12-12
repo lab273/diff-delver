@@ -92,6 +92,7 @@
 	import { lineInView, type PlaceLeft } from '#lib/ui/viewer/bookmark.ts';
 	import { nextFrame, partAtElement, PlaceKeeping } from '#lib/ui/viewer/place-keeping.svelte.ts';
 	import { BUSY_NOT_DECLARATIONS, keepInPlace } from '#lib/ui/viewer/keep-in-place.ts';
+	import { whenReaderMoves } from '#lib/ui/viewer/reader-input.ts';
 	import { NEXT_BATCH, startOf, Viewer, type GroupInfo } from '#lib/ui/viewer/viewer.svelte.ts';
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
@@ -349,7 +350,12 @@
 			// The regroup keeps the reader's place, and Declarations changed and the files' lines
 			// that come move what is below them: the button, with what it says of the agent, is
 			// brought into view and kept there while they settle (`keep-in-place.ts`), so where
-			// the page stops does not hang on which came first.
+			// the page stops does not hang on which came first. The reader's own input ends it,
+			// heard from now, while Declarations changed is still awaited, as `keepInPlace` hears it.
+			const moved = new AbortController();
+			const stopListening = whenReaderMoves(window, () => {
+				moved.abort();
+			});
 			await shown.declarationsSoon();
 			const shownWhole = toggle.closest('[data-agent-help]') ?? toggle;
 			const diff = document.querySelector('main.content') ?? document.body;
@@ -372,10 +378,12 @@
 						observer.disconnect();
 					};
 				},
-				input: window,
+				// Heard above instead, from before the wait.
+				input: new EventTarget(),
 				nextFrame,
-				signal: pageLeft.signal
+				signal: AbortSignal.any([moved.signal, pageLeft.signal])
 			});
+			stopListening();
 		});
 	});
 
@@ -1483,7 +1491,7 @@
 					<span class="by-keys">
 						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
 					</span>
-					<span class="by-touch">Tap a name in the code to see where it is defined.</span>
+					<span class="by-touch">Tap a name to see where it is defined.</span>
 					<button
 						type="button"
 						class="small quiet"
@@ -1881,6 +1889,11 @@
 	}
 
 	@media (pointer: coarse) {
+		/* One line on a phone, so the code starts as high as it can. */
+		.names-hint {
+			flex-wrap: nowrap;
+		}
+
 		.names-hint .by-keys {
 			display: none;
 		}

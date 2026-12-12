@@ -242,3 +242,63 @@ test('the keyboard, the search’s match and a question stay where they were, wi
 		await world.close();
 	}
 });
+
+test('putting tests back with the pointer, in among them, keeps the test the reader was on in view', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const { address } = await world.command([], directory);
+		const report = new URL(address).pathname.split('/').at(-1) ?? '';
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'totals', title: 'Totals', summary: 'Adds up.' },
+				{ id: 'smoke', title: 'Smoke', summary: 'Only a test.' }
+			]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [
+				{ file: 'src/cart.ts', section: 'totals' },
+				{ file: 'src/discount.ts', section: 'totals' },
+				{ file: 'src/rounding.rs', section: 'totals' },
+				{ file: 'src/cart.test.ts', section: 'totals' },
+				{ file: 'src/discount.test.ts', section: 'totals' },
+				{ file: 'test/smoke.test.ts', section: 'smoke' }
+			]
+		});
+		// Short enough that the tests alone fill the screen.
+		await page.setViewportSize({ width: 1280, height: 420 });
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		const apart = page.getByRole('region', { name: 'Tests: Totals', exact: true });
+		await page.keyboard.press('T');
+		await expect(apart).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+
+		// The pointer's wheel takes the reader into the tests, the test file at the top.
+		const test = page.getByRole('article', { name: 'src/discount.test.ts' });
+		const header = test.locator('header');
+		for (let n = 0; n < 20; n += 1) {
+			const box = await header.boundingBox();
+			if (box === null) throw new Error('The test file is not drawn.');
+			if (Math.abs(box.y - 160) < 40) break;
+			await page.mouse.wheel(0, box.y - 160);
+			await page.waitForFunction(() => true);
+		}
+		await expect(test).toBeInViewport();
+
+		await page.getByRole('button', { name: 'View', exact: true }).click();
+		await page.getByRole('menuitemradio', { name: 'Tests with their section' }).click();
+		await expect(apart).toHaveCount(0);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		await expect(test).toBeInViewport();
+	} finally {
+		await world.close();
+	}
+});
