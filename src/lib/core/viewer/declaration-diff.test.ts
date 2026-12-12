@@ -54,7 +54,8 @@ function said(line: DrawnLine<string> | undefined): string {
 		if (ends(line.own)) text += '}';
 		if (line.changed.some(ends)) text += ']';
 	}
-	return `${String(line.old ?? '')}|${String(line.new ?? '')}|${marker}${text}`;
+	const old = `${String(line.old ?? '')}${line.elsewhere === undefined ? '' : `@${line.elsewhere}`}`;
+	return `${old}|${String(line.new ?? '')}|${marker}${text}`;
 }
 
 describe('Declarations changed drawn as a diff', () => {
@@ -136,6 +137,66 @@ describe('Declarations changed drawn as a diff', () => {
 		);
 		expect(drawn.lines.map(said)).toEqual(['3|4|     fun {total}(): Money']);
 		expect(drawn.pairs).toEqual([{ old: drawn.lines[0], new: drawn.lines[0] }]);
+	});
+
+	it('gives a line only its own file’s old numbers: none for one moved from another file', () => {
+		const moved = drawRow(
+			row({
+				state: { kind: 'moved' },
+				before: {
+					path: 'Util.kt',
+					header: 'fun total(): Money',
+					headerAt: at('', 40, 4),
+					headerLead: '    '
+				}
+			}),
+			'Cart.kt',
+			false
+		);
+		expect(moved.lines.map(said)).toEqual(['|4|     fun {total}(): Money']);
+		const renamed = drawRow(
+			row({
+				name: 'emptied',
+				header: 'fun emptied(): Cart',
+				state: { kind: 'renamed', from: 'clear' },
+				before: {
+					path: 'Util.kt',
+					header: 'fun clear(): Cart',
+					headerAt: at('', 40, 4),
+					headerLead: '    '
+				}
+			}),
+			'Cart.kt',
+			false
+		);
+		expect(renamed.lines.map(said)).toEqual([
+			'40@Util.kt||-    fun [{clear}](): Cart',
+			'|4|+    fun [{emptied}](): Cart'
+		]);
+	});
+
+	it('gives a header written over other lines than before the old number of its first line alone', () => {
+		const header = 'fun total(\n    a: Int,\n): Money';
+		const drawn = drawRow(
+			row({
+				header,
+				headerAt: at(header, 4, 4),
+				state: { kind: 'changed' },
+				before: {
+					path: 'Cart.kt',
+					header: 'fun total(a: Int): Money',
+					headerAt: at('', 3, 4),
+					headerLead: '    '
+				}
+			}),
+			'Cart.kt',
+			false
+		);
+		expect(drawn.lines.map(said)).toEqual([
+			'3|4|     fun {total}(',
+			'|5|     a: Int,',
+			'|6| ): Money'
+		]);
 	});
 
 	it('draws a header over its lines, each with its number, and shortens one past a few lines', () => {

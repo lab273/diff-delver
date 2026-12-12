@@ -151,11 +151,17 @@
 		return line.new === undefined ? 'old' : 'new';
 	}
 
+	/** A line's number in words, with its file's name when that is not the block's. */
+	function lineWords(line: DrawnLine<EscapedPath>, side: Side): string {
+		const number = side === 'old' ? line.old : line.new;
+		const file = line.elsewhere === undefined ? '' : ` of ${shownPath(line.elsewhere)}`;
+		return `line ${String(number ?? '')}${file} ${names[side].inSentence}`;
+	}
+
 	/** What a line's number says to a screen reader. */
 	function numberLabel(line: DrawnLine<EscapedPath>, row: DeclarationRowView, side: Side): string {
-		const number = side === 'old' ? line.old : line.new;
 		const header = line.source?.header ?? row.header;
-		return `${stateOf(row)}: ${oneLine(header)}, line ${String(number ?? '')} ${names[side].inSentence}. Go to its lines`;
+		return `${stateOf(row)}: ${oneLine(header)}, ${lineWords(line, side)}. Go to its lines`;
 	}
 
 	/** The key a line's names menu is kept by, the same across a redraw. */
@@ -256,7 +262,8 @@
 		key: string;
 		side: Side;
 		line: DrawnLine<EscapedPath>;
-		number: number;
+		/** Its number in words. */
+		words: string;
 	}>();
 	let menuElement: HTMLElement | undefined = $state();
 
@@ -265,7 +272,7 @@
 		const key = button.dataset['key'];
 		const side = button.dataset['side'];
 		if (held === undefined || key === undefined || (side !== 'old' && side !== 'new')) return;
-		menu = { key, side, line: held.line, number: held.number };
+		menu = { key, side, line: held.line, words: lineWords(held.line, side) };
 		await tick();
 		menuElement?.focus({ preventScroll: true });
 	}
@@ -496,7 +503,7 @@
 					go(path, row);
 				}}
 			>
-				{value}
+				{#if line.elsewhere === undefined}{value}{/if}
 			</button>
 		{:else}
 			<span>{value}</span>
@@ -573,8 +580,7 @@
 					data-line-menu
 					role="group"
 					tabindex="-1"
-					aria-label="Names on line {shown.number} {names[shown.side]
-						.inSentence}: choose one to see where it is defined"
+					aria-label="Names on {shown.words}: choose one to see where it is defined"
 					bind:this={menuElement}
 					onkeydown={(event) => {
 						if (event.key === 'Escape') {
@@ -584,7 +590,7 @@
 						}
 					}}
 				>
-					<span class="muted">Names on line {shown.number} {names[shown.side].inSentence}</span>
+					<span class="muted">Names on {shown.words}</span>
 					<NamesMenu
 						read={() => menuNames(shown.line)}
 						onpick={(name: NameOnLine) => {

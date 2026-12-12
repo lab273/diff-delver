@@ -12,6 +12,10 @@
  *   left of the new, a pair to a row.
  * - A declaration changed only in its body, or moved, is plain lines with
  *   both numbers, as unchanged lines are; a container is one muted line.
+ *   A line's old number is only ever of its own file: one moved from
+ *   another file has none, and the old header of a rename from another file
+ *   names its file with its number (`elsewhere`). A header written over
+ *   other lines than before has the old number of its first line alone.
  * - A header runs over as many lines as it is written on, shortened past
  *   `MOST_HEADER_LINES` to its first lines and a line of `…`.
  * - On a phone (`compact`), every row but a signature change or a rename,
@@ -98,6 +102,12 @@ export interface DrawnLine<P> {
 	readonly own: TextRange | undefined;
 	/** The header it is drawn from, to find the names it uses; none for a container or a line of `…`. */
 	readonly source: HeaderSource<P> | undefined;
+	/**
+	 * The file its number is of, when that is not the row's: the old header
+	 * of a rename from another file, whose number is said with its file's
+	 * name and not drawn in this file's gutter.
+	 */
+	readonly elsewhere: P | undefined;
 }
 
 /** A row of the side-by-side layout: the old side's line and the new side's. */
@@ -180,7 +190,10 @@ interface HeaderDrawing<P> {
 	readonly kind: DrawnKind;
 	readonly header: 'old' | 'own';
 	readonly source: HeaderSource<P>;
-	/** Its lines' numbers on the other side, by line, for a plain line. */
+	/**
+	 * Its lines' numbers on the other side, by line, for a plain line: none
+	 * where it was in another file, whose numbers are not this file's.
+	 */
 	readonly others: readonly WrittenAt[];
 	readonly changed: readonly TextRange[];
 	/** The declaration's own name on it, where it is in the header. */
@@ -212,7 +225,8 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 				header: drawing.header,
 				changed: shownRanges(shown, drawing.changed),
 				own: shownRanges(shown, ownRange)[0],
-				source
+				source,
+				elsewhere: undefined
 			};
 		}
 	);
@@ -226,7 +240,8 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 			header: drawing.header,
 			changed: [],
 			own: undefined,
-			source: undefined
+			source: undefined,
+			elsewhere: undefined
 		});
 	}
 	return drawn;
@@ -272,7 +287,8 @@ function oneLine<P>(drawing: HeaderDrawing<P>): DrawnLine<P> {
 				: shownRanges(shown, [
 						{ start: characterCount(own), length: characterCount(drawing.name.length) }
 					])[0],
-		source
+		source,
+		elsewhere: undefined
 	};
 }
 
@@ -300,6 +316,18 @@ function pairsOf<P>(lines: readonly DrawnLine<P>[]): readonly DrawnPair<P>[] {
 	}
 	flush();
 	return pairs;
+}
+
+/**
+ * Where a header's lines were in the base, to number a plain line's other
+ * side: each line's own when it was written over as many lines, or else
+ * only the first's, since a header written over other lines does not pair
+ * its lines one for one; and none when it was in another file.
+ */
+function othersOf<P>(before: DrawnRow<P>['before'], path: P, header: string): readonly WrittenAt[] {
+	if (before === null || before.path !== path) return [];
+	if (before.headerAt.length === linesOf(header).length) return before.headerAt;
+	return before.headerAt.slice(0, 1);
 }
 
 /** A row's lines, its own file's path `path`; on a phone with `compact`. */
@@ -332,7 +360,7 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 					kind: 'plain',
 					header: 'own',
 					source: own,
-					others: before?.headerAt ?? [],
+					others: othersOf(before, path, row.header),
 					changed: [],
 					name: row.name
 				};
@@ -380,7 +408,12 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 			}
 		}
 	})();
-	return { lines, pairs: pairsOf(lines) };
+	const placed = lines.map((line): DrawnLine<P> =>
+		line.source !== undefined && line.source.path !== path
+			? { ...line, elsewhere: line.source.path }
+			: line
+	);
+	return { lines: placed, pairs: pairsOf(placed) };
 }
 
 /** A container's line, muted, above what it holds; one line, its parameters shortened on a phone. */
@@ -396,7 +429,8 @@ export function drawContainer<P>(container: DrawnContainer, compact: boolean): D
 		header: 'own',
 		changed: [],
 		own: undefined,
-		source: undefined
+		source: undefined,
+		elsewhere: undefined
 	};
 }
 
