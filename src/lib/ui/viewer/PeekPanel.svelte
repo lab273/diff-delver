@@ -4,8 +4,10 @@
 	shows the definition's header, file, line and side, a few of its lines,
 	coloured, and whether this Delve changes it, with the other candidates one
 	press away; or the list, when no one candidate is nearest; or what can be
-	told of a name with no definition. On a phone it is a sheet along the
-	foot, with the line's other names as buttons when a tap opened it.
+	told of a name with no definition. Find references shows where the
+	definition is used in its place (`PeekReferences.svelte`). On a phone it
+	is a sheet along the foot, with the line's other names as buttons when a
+	tap opened it.
 -->
 <script lang="ts">
 	import { describeApiError } from '#lib/api/client.ts';
@@ -27,6 +29,7 @@
 	import PathText from '#lib/ui/PathText.svelte';
 	import { drawLine } from './draw-line.ts';
 	import { definitionQuery, type PeekAsk } from './peek.ts';
+	import PeekReferences from './PeekReferences.svelte';
 
 	let {
 		id,
@@ -45,7 +48,7 @@
 		sectionOf: (path: EscapedPath) => string | undefined;
 		onclose: () => void;
 		/** Opens the definition in the file reader. */
-		onopen: (path: EscapedPath, side: Side, line: LineNumber) => void;
+		onopen: (path: EscapedPath, side: Side, line: LineNumber, name?: string) => void;
 		/** Goes to the change the Delve makes to it. */
 		onchange: (path: EscapedPath, side: Side, line: LineNumber) => void;
 		/** Peeks at another of the line's names in its place. */
@@ -95,6 +98,7 @@
 
 	// The answer, asked again while the index is read, until it is done.
 	$effect(() => {
+		if (ask.references !== undefined) return;
 		const query = definitionQuery(ask);
 		const report = id;
 		let stopped = false;
@@ -208,6 +212,24 @@
 		}
 	}
 
+	/** Where the definition shown is used, in the peek in its place. */
+	function findReferences(at: { side: Side; path: EscapedPath; first: LineNumber }): void {
+		onagain({ ...ask, references: { side: at.side, path: at.path, line: at.first } });
+	}
+
+	/** The definition again, in the place of its references. */
+	function showDefinition(): void {
+		onagain({
+			version: ask.version,
+			side: ask.side,
+			path: ask.path,
+			exact: ask.exact,
+			line: ask.line,
+			name: ask.name,
+			...(ask.others === undefined ? {} : { others: ask.others })
+		});
+	}
+
 	/** Another of the line's names in its place, this one among the others now. */
 	function again(name: string): void {
 		const others = [ask.name, ...(ask.others ?? [])].filter(
@@ -219,168 +241,185 @@
 
 <dialog bind:this={dialog} class="peek" aria-labelledby="peek-heading" oncancel={close}>
 	<header>
-		<h2 id="peek-heading">Definition of <code class="name">{ask.name}</code></h2>
+		<h2 id="peek-heading">
+			{ask.references === undefined ? 'Definition of' : 'References to'}
+			<code class="name">{ask.name}</code>
+		</h2>
 		<button type="button" class="quiet tool" onclick={onclose}>Close</button>
 	</header>
-	<p class="muted looked">
-		Looked up {ask.side === 'old' ? 'before the changes' : 'after the changes'}{found?.byName ===
-		true
-			? ' · Found by name'
-			: ''}
-	</p>
-	{#if index !== undefined}
-		<p class="index" role="status">{index}</p>
-	{/if}
-	<div class="peek-body" aria-busy={answer === undefined && problem === ''}>
-		{#if problem !== ''}
-			<p role="alert">{problem}</p>
-		{:else if answer === undefined}
-			<p role="status">Looking it up…</p>
-		{:else if answer.found.kind === 'not read'}
-			<p>
-				{answer.found.later
-					? 'This file’s code is not read yet. Try again in a moment.'
-					: 'This file’s code was not read, as generated or too large, so its names cannot be looked up.'}
-			</p>
-		{:else if answer.found.kind === 'none'}
-			<p>
-				No definition of <code class="name">{answer.name}</code> was found {lookedIn(answer.index)}.
-			</p>
-			{#each noDefinitionWords(answer.found) as said (said)}
-				<p class="muted">{said}</p>
-			{/each}
-		{:else if found !== undefined && candidate !== undefined && place !== undefined}
-			<p class="header"><code>{candidate.header}</code></p>
-			<p class="where">
-				<span class="path"><PathText path={place.path} /></span>
-				<span class="muted">
-					{where(candidate)} · {sideWords(place.side)} · {nearnessWords(candidate.nearness)}
-				</span>
-			</p>
-			{#if candidate.changedAt !== null}
-				{@const at = candidate.changedAt}
-				{@const section = sectionOf(candidate.path)}
-				<p class="changed">
-					<span class="chip">Changed in this Delve</span>
-					<button
-						type="button"
-						class="small quiet"
-						onclick={() => {
-							onchange(candidate.path, candidate.side, at);
-						}}
-					>
-						{section === undefined ? 'See the change' : `See the change in ${section}`}
-					</button>
+	{#if ask.references !== undefined}
+		<PeekReferences {id} {ask} {onopen} {onchange} ondefinition={showDefinition} />
+	{:else}
+		<p class="muted looked">
+			Looked up {ask.side === 'old' ? 'before the changes' : 'after the changes'}{found?.byName ===
+			true
+				? ' · Found by name'
+				: ''}
+		</p>
+		{#if index !== undefined}
+			<p class="index" role="status">{index}</p>
+		{/if}
+		<div class="peek-body" aria-busy={answer === undefined && problem === ''}>
+			{#if problem !== ''}
+				<p role="alert">{problem}</p>
+			{:else if answer === undefined}
+				<p role="status">Looking it up…</p>
+			{:else if answer.found.kind === 'not read'}
+				<p>
+					{answer.found.later
+						? 'This file’s code is not read yet. Try again in a moment.'
+						: 'This file’s code was not read, as generated or too large, so its names cannot be looked up.'}
 				</p>
-			{/if}
-			<div class="excerpt" aria-label="Its first lines" aria-busy={excerptBusy}>
-				{#if lines?.kind === 'text'}
-					{#each lines.lines as line (line.number)}
-						<div class="excerpt-row">
-							<span class="gutter">{line.number}</span>
-							{#if line.text.length > LONGEST_LINE_TO_COLOUR}
-								<code class="excerpt-code">{line.text.slice(0, LONGEST_LINE_TO_COLOUR)}</code>
-							{:else}
-								<code
-									class="excerpt-code"
-									use:drawLine={{
-										text: line.text,
-										changed: false,
-										runs: colours?.get(line.number)
-									}}
-								></code>
-							{/if}
-						</div>
-					{/each}
-				{/if}
-			</div>
-			<div class="actions">
-				{#if found.candidates.length > 1}
-					<button
-						type="button"
-						class="quiet tool"
-						onclick={() => {
-							chosen = undefined;
-						}}
-					>
-						All {found.candidates.length + found.more} definitions
-					</button>
-				{/if}
-				{#if candidate.other !== null}
-					{@const other = place.side === 'old' ? 'new' : 'old'}
-					<button
-						type="button"
-						class="quiet tool"
-						onclick={() => {
-							shownSide = other;
-						}}
-					>
-						{other === 'old' ? 'Show before the changes' : 'Show after the changes'}
-					</button>
-				{/if}
-				<button
-					type="button"
-					class="primary"
-					onclick={() => {
-						onopen(place.path, place.side, place.first);
-					}}
-				>
-					Open in file
-				</button>
-			</div>
-		{:else if found !== undefined}
-			<p>
-				{found.candidates.length + found.more} definitions of
-				<code class="name">{answer.name}</code>, nearest first:
-			</p>
-			<ul class="bare candidates">
-				{#each found.candidates as definition, at (at)}
-					<li>
-						<button
-							type="button"
-							class="candidate"
-							onclick={() => {
-								choose(at);
-							}}
-						>
-							<code class="header">{definition.header}</code>
-							<span class="path"><PathText path={definition.path} /></span>
-							<span class="muted">
-								{where(definition)} · {nearnessWords(definition.nearness)}{definition.changedAt ===
-								null
-									? ''
-									: ' · Changed in this Delve'}
-							</span>
-						</button>
-					</li>
+			{:else if answer.found.kind === 'none'}
+				<p>
+					No definition of <code class="name">{answer.name}</code> was found {lookedIn(
+						answer.index
+					)}.
+				</p>
+				{#each noDefinitionWords(answer.found) as said (said)}
+					<p class="muted">{said}</p>
 				{/each}
-			</ul>
-			{#if found.more > 0}
-				<p class="muted">
-					{found.more === 1
-						? 'And one more, further away.'
-						: `And ${String(found.more)} more, further away.`}
+			{:else if found !== undefined && candidate !== undefined && place !== undefined}
+				<p class="header"><code>{candidate.header}</code></p>
+				<p class="where">
+					<span class="path"><PathText path={place.path} /></span>
+					<span class="muted">
+						{where(candidate)} · {sideWords(place.side)} · {nearnessWords(candidate.nearness)}
+					</span>
 				</p>
-			{/if}
-		{/if}
-		{#if ask.others !== undefined && ask.others.length > 0}
-			<section class="others" aria-labelledby="peek-others">
-				<h3 id="peek-others">Other names on this line</h3>
-				<div class="other-names">
-					{#each ask.others as name (name)}
+				{#if candidate.changedAt !== null}
+					{@const at = candidate.changedAt}
+					{@const section = sectionOf(candidate.path)}
+					<p class="changed">
+						<span class="chip">Changed in this Delve</span>
 						<button
 							type="button"
+							class="small quiet"
 							onclick={() => {
-								again(name);
+								onchange(candidate.path, candidate.side, at);
 							}}
 						>
-							<code class="name">{name}</code>
+							{section === undefined ? 'See the change' : `See the change in ${section}`}
 						</button>
-					{/each}
+					</p>
+				{/if}
+				<div class="excerpt" aria-label="Its first lines" aria-busy={excerptBusy}>
+					{#if lines?.kind === 'text'}
+						{#each lines.lines as line (line.number)}
+							<div class="excerpt-row">
+								<span class="gutter">{line.number}</span>
+								{#if line.text.length > LONGEST_LINE_TO_COLOUR}
+									<code class="excerpt-code">{line.text.slice(0, LONGEST_LINE_TO_COLOUR)}</code>
+								{:else}
+									<code
+										class="excerpt-code"
+										use:drawLine={{
+											text: line.text,
+											changed: false,
+											runs: colours?.get(line.number)
+										}}
+									></code>
+								{/if}
+							</div>
+						{/each}
+					{/if}
 				</div>
-			</section>
-		{/if}
-	</div>
+				<div class="actions">
+					{#if found.candidates.length > 1}
+						<button
+							type="button"
+							class="quiet tool"
+							onclick={() => {
+								chosen = undefined;
+							}}
+						>
+							All {found.candidates.length + found.more} definitions
+						</button>
+					{/if}
+					{#if candidate.other !== null}
+						{@const other = place.side === 'old' ? 'new' : 'old'}
+						<button
+							type="button"
+							class="quiet tool"
+							onclick={() => {
+								shownSide = other;
+							}}
+						>
+							{other === 'old' ? 'Show before the changes' : 'Show after the changes'}
+						</button>
+					{/if}
+					<button
+						type="button"
+						class="quiet tool"
+						onclick={() => {
+							findReferences(place);
+						}}
+					>
+						Find references
+					</button>
+					<button
+						type="button"
+						class="primary"
+						onclick={() => {
+							onopen(place.path, place.side, place.first, candidate.name);
+						}}
+					>
+						Open in file
+					</button>
+				</div>
+			{:else if found !== undefined}
+				<p>
+					{found.candidates.length + found.more} definitions of
+					<code class="name">{answer.name}</code>, nearest first:
+				</p>
+				<ul class="bare candidates">
+					{#each found.candidates as definition, at (at)}
+						<li>
+							<button
+								type="button"
+								class="candidate"
+								onclick={() => {
+									choose(at);
+								}}
+							>
+								<code class="header">{definition.header}</code>
+								<span class="path"><PathText path={definition.path} /></span>
+								<span class="muted">
+									{where(definition)} · {nearnessWords(
+										definition.nearness
+									)}{definition.changedAt === null ? '' : ' · Changed in this Delve'}
+								</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+				{#if found.more > 0}
+					<p class="muted">
+						{found.more === 1
+							? 'And one more, further away.'
+							: `And ${String(found.more)} more, further away.`}
+					</p>
+				{/if}
+			{/if}
+			{#if ask.others !== undefined && ask.others.length > 0}
+				<section class="others" aria-labelledby="peek-others">
+					<h3 id="peek-others">Other names on this line</h3>
+					<div class="other-names">
+						{#each ask.others as name (name)}
+							<button
+								type="button"
+								onclick={() => {
+									again(name);
+								}}
+							>
+								<code class="name">{name}</code>
+							</button>
+						{/each}
+					</div>
+				</section>
+			{/if}
+		</div>
+	{/if}
 </dialog>
 
 <style>

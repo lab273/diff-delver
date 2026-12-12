@@ -91,6 +91,13 @@
 		const language = languageOf(path);
 		return language !== undefined && hasPack(language);
 	});
+	/** The definition the reader was opened at, when the trail's last step went to one. */
+	const definitionShown = $derived.by(() => {
+		const step = trail.at(-1);
+		if (step?.name === undefined || step.line === undefined) return undefined;
+		if (step.path !== path || step.side !== side) return undefined;
+		return { name: step.name, line: step.line };
+	});
 	const lineNames = $derived(new LineNames({ id, version, path, exact: true }));
 	/** The line whose names are shown under it. */
 	let namesOn = $state<LineNumber>();
@@ -373,6 +380,26 @@
 						{/each}
 					</ol>
 				</nav>
+			{/if}
+			{#if explorable && definitionShown !== undefined}
+				{@const shown = definitionShown}
+				<button
+					type="button"
+					class="quiet tool"
+					onclick={() => {
+						onpeek({
+							version,
+							side,
+							path,
+							exact: true,
+							line: shown.line,
+							name: shown.name,
+							references: { side, path, line: shown.line }
+						});
+					}}
+				>
+					Find references
+				</button>
 			{/if}
 			<!-- A file the diff does not change is the same on both sides: there is no other to show. -->
 			{#if file?.otherPath && file.diffPath}

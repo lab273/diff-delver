@@ -6,7 +6,9 @@ import type { Finder, Journey } from '../support/journey.ts';
 // the review, answered from the Delve's own files while the repository's
 // index is read, which the peek says. The definition opens in the file
 // reader, whose names can be chosen too, along a trail that can be walked
-// back, and Back to the review returns in one press. A definition the Delve
+// back, and Back to the review returns in one press. From a definition, its
+// references are listed, the diff's changed lines first, and one opens in the
+// reader as a step of the trail. A definition the Delve
 // changes goes to its change; a name on a removed line is looked up before
 // the changes, and the other side is one press away; a name with several
 // definitions lists them, one with none says what it can, and a repository
@@ -104,8 +106,29 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectVisible(trail.byRole('link', { name: 'Cart.kt:9' }));
 		await journey.step('From name to name, along a trail');
 
+		// Money's references, from the reader: the keyboard on the nearest, in the lines the Delve changes.
+		await journey.activate(money.byRole('button', { name: 'Find references' }));
+		const usesDialog = journey.byRole('dialog', { name: 'References to Money' });
+		const uses = journey.within(usesDialog);
+		await journey.expectText(usesDialog, /Used on 9 lines in 4 files/);
+		await journey.expectText(usesDialog, /Found by name/);
+		await journey.expectFocused(uses.byRole('button', { name: /^Line 4 fun total\(discount/ }));
+		await journey.step('A definition’s references');
+
+		// A use outside the changes opens in the reader, a step of the trail.
+		for (let line = 0; line < 4; line += 1) await journey.press('ArrowDown');
+		await journey.expectFocused(uses.byRole('button', { name: /^Line 4 fun applyTo/ }));
+		await journey.press('Enter');
+		await journey.expectHidden(usesDialog);
+		const discount = journey.within(
+			journey.byRole('dialog', { name: 'src/main/kotlin/shop/Discount.kt' })
+		);
+		const longer = journey.within(discount.byRole('navigation', { name: 'Trail' }));
+		await journey.expectVisible(longer.byRole('link', { name: 'Money.kt:3' }));
+		await journey.step('A use in the file reader');
+
 		// Back along the trail to its first step.
-		await journey.activate(trail.byRole('link', { name: 'Cart.kt:4' }));
+		await journey.activate(longer.byRole('link', { name: 'Cart.kt:4' }));
 		await journey.expectVisible(inReader.byRole('button', { name: 'Back to the review' }));
 		await journey.step('Back along the trail');
 

@@ -264,10 +264,16 @@ export class FileReading {
 	};
 
 	/**
-	 * Opens a peeked definition in the reader, in place of the peek: a step of
-	 * the trail, which Back goes back from.
+	 * Opens a peeked definition, or a line that uses one, in the reader, in
+	 * place of the peek: a step of the trail, which Back goes back from. A
+	 * definition's step keeps its name, so the reader can find its references.
 	 */
-	openDefinition = async (path: EscapedPath, side: Side, line: LineNumber): Promise<void> => {
+	openDefinition = async (
+		path: EscapedPath,
+		side: Side,
+		line: LineNumber,
+		name?: string
+	): Promise<void> => {
 		const version = this.version.ok ? this.version.value : this.#how.viewer()?.version;
 		if (version === undefined) return;
 		const reading = this.readerOpen;
@@ -278,7 +284,7 @@ export class FileReading {
 		// The peek's place goes to the step: nothing is left to go back to in it.
 		this.#peekFrom = undefined;
 		const state = this.#how.pageState();
-		const step: TrailStep = { path, side, line };
+		const step: TrailStep = { path, side, line, ...(name === undefined ? {} : { name }) };
 		const query = readerQuery(this.address, path, side, version);
 		query.set('line', String(line));
 		await goto(resolve(`/diffs/[id]?${query}`, { id: this.#how.id() }), {

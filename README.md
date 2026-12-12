@@ -307,7 +307,8 @@ offered as the Delve's next version, with your ticks kept.
   each block leading to its source, with a marker for what is on its lines.
 - For Kotlin, the declarations each section changes, listed above its files, and
   where a name is defined: click it, press `g` on its line, or tap it on a phone, and
-  open the definition in the file reader, along a trail back to the review.
+  open the definition in the file reader, along a trail back to the review; and
+  where a definition is used, the lines the Delve changes first.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, and an overall review, finished as a numbered review that is copied for

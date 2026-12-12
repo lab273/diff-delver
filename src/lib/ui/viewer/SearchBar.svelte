@@ -23,7 +23,7 @@
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
-	import { drawLine } from './draw-line.ts';
+	import FoundLine from './FoundLine.svelte';
 	import type { DiffSearch, SearchScope } from './search.svelte.ts';
 
 	let {
@@ -277,9 +277,12 @@
 						<ul class="bare">
 							{#each file.lines as line (line.number)}
 								<li>
-									<button
-										type="button"
-										class="result"
+									<FoundLine
+										number={line.number}
+										text={line.text}
+										cutBefore={line.cutBefore}
+										cutAfter={line.cutAfter}
+										marks={line.marks}
 										tabindex={resultKey(file.side, file.path, line.number) === tabStop ? 0 : -1}
 										onfocus={() => {
 											lastResult = resultKey(file.side, file.path, line.number);
@@ -290,20 +293,7 @@
 												matchCase: repositoryFound.matchCase
 											});
 										}}
-									>
-										<span class="number">
-											<span class="visually-hidden">Line </span>{line.number}
-										</span>
-										<code>
-											{#if line.cutBefore}<span class="cut" aria-hidden="true">…</span>{/if}<span
-												use:drawLine={{
-													text: line.text,
-													changed: false,
-													marks: line.marks.map((m) => ({ ...m, current: false }))
-												}}
-											></span>{#if line.cutAfter}<span class="cut" aria-hidden="true">…</span>{/if}
-										</code>
-									</button>
+									/>
 								</li>
 							{/each}
 						</ul>
@@ -379,49 +369,5 @@
 		font-size: var(--size-body);
 		display: flex;
 		gap: var(--space-8);
-	}
-
-	.result {
-		display: grid;
-		grid-template-columns: 6ch minmax(0, 1fr);
-		align-items: baseline;
-		width: 100%;
-		text-align: left;
-		border: 0;
-		border-radius: 0;
-		background: none;
-		padding: 0;
-		font-weight: inherit;
-	}
-
-	.result:hover {
-		background: var(--color-hover);
-	}
-
-	.number {
-		padding-right: var(--space-8);
-		text-align: right;
-		color: var(--color-muted);
-		font-family: var(--font-code);
-		font-variant-ligatures: none;
-		font-size: var(--size-code);
-	}
-
-	.result code {
-		font-family: var(--font-code);
-		font-variant-ligatures: none;
-		font-feature-settings:
-			'calt' 0,
-			'liga' 0;
-		white-space: pre;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		font-size: var(--size-code);
-		letter-spacing: var(--code-spacing);
-		tab-size: 4;
-	}
-
-	.cut {
-		color: var(--color-muted);
 	}
 </style>
