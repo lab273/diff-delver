@@ -6,6 +6,10 @@ import {
 	DEFAULT_SETTINGS,
 	describeCodeFont,
 	describeCodeSpacing,
+	describeLineNumbers,
+	drawsLineNumbers,
+	LINE_NUMBERS,
+	lineNumbersChoiceWords,
 	withSetting
 } from './settings.ts';
 
@@ -96,5 +100,45 @@ describe('the letter spacing of code', () => {
 		);
 		expect(describeCodeSpacing('tight')).toBe('Code is drawn with tighter letters.');
 		expect(describeCodeSpacing('normal')).toBe('Code is drawn as its typeface draws it.');
+	});
+});
+
+describe('line numbers', () => {
+	it('are hidden on a narrow window and shown on a wide one until the person chooses', () => {
+		expect(DEFAULT_SETTINGS.lineNumbers).toBe('automatic');
+		expect(drawsLineNumbers('automatic', false)).toBe(false);
+		expect(drawsLineNumbers('automatic', true)).toBe(true);
+	});
+
+	it('are shown or hidden at every width once chosen', () => {
+		for (const wide of [false, true]) {
+			expect(drawsLineNumbers('shown', wide)).toBe(true);
+			expect(drawsLineNumbers('hidden', wide)).toBe(false);
+		}
+	});
+
+	it('change alone when the person chooses', () => {
+		for (const choice of LINE_NUMBERS) {
+			expect(withSetting(DEFAULT_SETTINGS, { name: 'line-numbers', value: choice })).toEqual({
+				...DEFAULT_SETTINGS,
+				lineNumbers: choice
+			});
+		}
+	});
+
+	it('name what Automatic does at the window’s width now', () => {
+		expect(lineNumbersChoiceWords('automatic', false)).toBe('Automatic (hidden)');
+		expect(lineNumbersChoiceWords('automatic', true)).toBe('Automatic (shown)');
+		expect(lineNumbersChoiceWords('shown', false)).toBe('Shown');
+		expect(lineNumbersChoiceWords('hidden', true)).toBe('Hidden');
+	});
+
+	it('say what was chosen', () => {
+		expect(describeLineNumbers('automatic')).toBe(
+			'Line numbers are hidden on a narrow window and shown on a wide one.'
+		);
+		expect(describeLineNumbers('hidden')).toBe(
+			'Line numbers are hidden: a line is chosen by its marker.'
+		);
 	});
 });

@@ -62,6 +62,53 @@ export function describeCodeSpacing(spacing: CodeSpacing): string {
 	}
 }
 
+/**
+ * Whether lines show their numbers, in the diff, the file reader and
+ * Declarations changed: hidden on a narrow window, where the code needs the
+ * width, and shown on a wide one (`automatic`), or one of them at every width.
+ * With numbers hidden, a line's marker takes its number's place. Which one
+ * `automatic` draws is decided by the window's width in `src/app.css`, as the
+ * typeface is.
+ */
+export const LINE_NUMBERS = ['automatic', 'shown', 'hidden'] as const;
+export type LineNumbers = (typeof LINE_NUMBERS)[number];
+
+/** Whether lines are drawn with their numbers, at a window that is wide or not. */
+export function drawsLineNumbers(choice: LineNumbers, wideWindow: boolean): boolean {
+	switch (choice) {
+		case 'automatic':
+			return wideWindow;
+		case 'shown':
+			return true;
+		case 'hidden':
+			return false;
+	}
+}
+
+/** The words the View menu gives a choice of line numbers, at a window that is wide or not. */
+export function lineNumbersChoiceWords(choice: LineNumbers, wideWindow: boolean): string {
+	switch (choice) {
+		case 'automatic':
+			return drawsLineNumbers(choice, wideWindow) ? 'Automatic (shown)' : 'Automatic (hidden)';
+		case 'shown':
+			return 'Shown';
+		case 'hidden':
+			return 'Hidden';
+	}
+}
+
+/** What the page says once the person chose whether lines show their numbers. */
+export function describeLineNumbers(choice: LineNumbers): string {
+	switch (choice) {
+		case 'automatic':
+			return 'Line numbers are hidden on a narrow window and shown on a wide one.';
+		case 'shown':
+			return 'Line numbers are shown.';
+		case 'hidden':
+			return 'Line numbers are hidden: a line is chosen by its marker.';
+	}
+}
+
 /** The view of the diff that shows tests so. */
 export function viewShowing(tests: TestsShown): ViewKind {
 	switch (tests) {
@@ -100,6 +147,8 @@ export interface ViewSettings {
 	readonly codeFont: CodeFont;
 	/** The letter spacing of code. */
 	readonly codeSpacing: CodeSpacing;
+	/** Whether lines show their numbers. */
+	readonly lineNumbers: LineNumbers;
 	/**
 	 * Whether a release asks GitHub, at most once a day, whether a newer release
 	 * is out, and the pages and the command say so (`releases/newer-release.ts`).
@@ -128,6 +177,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	markdownView: 'source',
 	codeFont: 'automatic',
 	codeSpacing: 'automatic',
+	lineNumbers: 'automatic',
 	checkReleases: true,
 	namesHint: true
 };
@@ -147,6 +197,7 @@ export type SettingChange =
 	| { readonly name: 'markdown-view'; readonly value: MarkdownView }
 	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
+	| { readonly name: 'line-numbers'; readonly value: LineNumbers }
 	| { readonly name: 'check-releases'; readonly value: boolean }
 	| { readonly name: 'names-hint'; readonly value: boolean };
 
@@ -179,6 +230,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, codeFont: change.value };
 		case 'code-spacing':
 			return { ...settings, codeSpacing: change.value };
+		case 'line-numbers':
+			return { ...settings, lineNumbers: change.value };
 		case 'check-releases':
 			return { ...settings, checkReleases: change.value };
 		case 'names-hint':

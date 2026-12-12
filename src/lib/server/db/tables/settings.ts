@@ -9,6 +9,7 @@ import { MARKDOWN_VIEWS } from '#lib/core/markdown/markdown-file.ts';
 import {
 	CODE_FONTS,
 	CODE_SPACINGS,
+	LINE_NUMBERS,
 	DEFAULT_SETTINGS,
 	withSetting,
 	type SettingChange,
@@ -53,6 +54,7 @@ const row = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('markdown-view'), value: z.enum(MARKDOWN_VIEWS) }),
 	z.object({ name: z.literal('code-font'), value: z.enum(CODE_FONTS) }),
 	z.object({ name: z.literal('code-spacing'), value: z.enum(CODE_SPACINGS) }),
+	z.object({ name: z.literal('line-numbers'), value: z.enum(LINE_NUMBERS) }),
 	z.object({
 		name: z.literal('check-releases'),
 		value: z.enum(['on', 'off']).transform((v) => v === 'on')
@@ -112,6 +114,7 @@ function stored(change: SettingChange): string {
 		case 'markdown-view':
 		case 'code-font':
 		case 'code-spacing':
+		case 'line-numbers':
 			return change.value;
 	}
 }

@@ -94,6 +94,7 @@
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';
+	import { showLineNumbers } from '#lib/ui/line-numbers.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import { describeSince, describeSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
@@ -236,10 +237,12 @@
 			client: () => pageClient()
 		}
 	);
-	// Code in the person's typeface and letter spacing, as read with this page or chosen since, on every page of this tab.
+	// Code in the person's typeface and letter spacing, and lines with their numbers or without, as read
+	// with this page or chosen since, on every page of this tab.
 	$effect(() => {
 		showCodeFont(prefs.settings.codeFont);
 		showCodeSpacing(prefs.settings.codeSpacing);
+		showLineNumbers(prefs.settings.lineNumbers);
 	});
 	/** The view this page shows, by how it shows tests (`PageSettings.view`). */
 	const view = $derived(prefs.view);

@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { COMPARE_MODES } from '#lib/core/image/compare-modes.ts';
 import { MARKDOWN_VIEWS } from '#lib/core/markdown/markdown-file.ts';
-import { CODE_FONTS, CODE_SPACINGS } from '#lib/core/settings.ts';
+import { CODE_FONTS, CODE_SPACINGS, LINE_NUMBERS } from '#lib/core/settings.ts';
 
 /** GET and POST /api/settings: how the person likes diffs shown (`core/settings.ts`). */
 const LayoutSchema = z.enum(['unified', 'side-by-side']);
@@ -11,6 +11,7 @@ const CompareModeSchema = z.enum(COMPARE_MODES);
 const MarkdownViewSchema = z.enum(MARKDOWN_VIEWS);
 const CodeFontSchema = z.enum(CODE_FONTS);
 const CodeSpacingSchema = z.enum(CODE_SPACINGS);
+const LineNumbersSchema = z.enum(LINE_NUMBERS);
 export const SettingsSchema = z.object({
 	colours: z.boolean(),
 	layout: LayoutSchema,
@@ -25,6 +26,7 @@ export const SettingsSchema = z.object({
 	markdownView: MarkdownViewSchema,
 	codeFont: CodeFontSchema,
 	codeSpacing: CodeSpacingSchema,
+	lineNumbers: LineNumbersSchema,
 	checkReleases: z.boolean(),
 	namesHint: z.boolean()
 });
@@ -45,6 +47,7 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('markdown-view'), value: MarkdownViewSchema }),
 	z.object({ name: z.literal('code-font'), value: CodeFontSchema }),
 	z.object({ name: z.literal('code-spacing'), value: CodeSpacingSchema }),
+	z.object({ name: z.literal('line-numbers'), value: LineNumbersSchema }),
 	z.object({ name: z.literal('check-releases'), value: z.boolean() }),
 	z.object({ name: z.literal('names-hint'), value: z.boolean() })
 ]);
