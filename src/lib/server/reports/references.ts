@@ -10,9 +10,11 @@
  * reading them until `MOST_MATCHING_LINES` lines are found or the search's
  * time is up, as a search of the repository stops (DESIGN 8.3). Until the
  * index is ready, or when the tree has more files than are indexed, the
- * answer comes from the diff's own files and says why. The time limit
- * covers reading the listed lines' text too, a few files at once, and a
- * file it leaves no room for is not listed. Files whose code is not read
+ * answer comes from the diff's own files and says why. Reading the rest of
+ * the repository takes at most `SEARCH_SHARE` of the time limit, and the
+ * rest is for reading the listed lines' text, a few files at once: the
+ * definition's own file, the diff's files and the first few others always,
+ * and a file the time then leaves no room for is not listed. Files whose code is not read
  * yet are counted, so the page can say so and ask again.
  *
  * Each line found is sent as the repository search sends one: its text,
@@ -96,9 +98,14 @@ export interface ReferencesAnswer {
 /** How many files' text is read at once, as a search's results are read. */
 const READ_AT_ONCE = 4;
 
+/** The share of the time limit reading the rest of the repository may take, so time is left to read the lines found. */
+const SEARCH_SHARE = 0.7;
+
 /** How long finding references may take, for tests. */
 export interface ReferenceLimits {
 	readonly timeLimitMs?: number;
+	/** Where time is read from, in milliseconds: `performance.now` unless a test counts it. */
+	readonly now?: () => number;
 }
 
 /** A file to look at, with its blob and its path in the diff when the diff changes it. */
@@ -148,9 +155,10 @@ export class References {
 		name: CodeName,
 		limits: ReferenceLimits = {}
 	): Promise<Result<ReferencesAnswer, ReportError>> {
-		const began = performance.now();
+		const now = limits.now ?? ((): number => performance.now());
+		const began = now();
 		const timeLimitMs = limits.timeLimitMs ?? SEARCH_TIME_LIMIT_SECONDS * 1000;
-		const timeIsUp = (): boolean => performance.now() - began > timeLimitMs;
+		const timeIsUp = (share = 1): boolean => now() - began > timeLimitMs * share;
 		const own = await this.#tagsOf(snapshot, file.path, file.blob);
 		if (own.kind === 'unread' || own.tags === undefined) {
 			return ok({
@@ -213,7 +221,7 @@ export class References {
 				// Read nearest first, until more lines are found than are listed, or the time is up.
 				for (const each of rest) {
 					if (found > MOST_MATCHING_LINES) break;
-					if (timeIsUp()) {
+					if (timeIsUp(SEARCH_SHARE)) {
 						timedOut = true;
 						break;
 					}
@@ -228,13 +236,22 @@ export class References {
 		}
 		const ranked = rankReferences(definition, name, files);
 		const byPath = new Map(files.map((each) => [each.path, each]));
-		// The lines' text, a few files at once in the order they are listed, while there is time.
+		// The lines' text, a few files at once in the order they are listed: the
+		// definition's own file, the diff's files and the first few others always,
+		// the rest while there is time.
 		const texts = new Map<RepoPath, readonly LineText[]>();
-		const toRead = [
+		const always = new Set<RepoPath>([file.path]);
+		for (const { group, files: listed } of ranked.groups) {
+			if (group !== 'repository') for (const each of listed) always.add(each.path);
+		}
+		const others = [
 			...new Set(ranked.groups.flatMap(({ files: listed }) => listed.map((each) => each.path)))
-		];
+		].filter((path) => !always.has(path));
+		const firstOthers = others.slice(0, READ_AT_ONCE);
+		const toRead = [...always, ...others];
+		const unchecked = always.size + firstOthers.length;
 		for (let next = 0; next < toRead.length; next += READ_AT_ONCE) {
-			if (timeIsUp()) {
+			if (next >= unchecked && timeIsUp()) {
 				timedOut = true;
 				break;
 			}

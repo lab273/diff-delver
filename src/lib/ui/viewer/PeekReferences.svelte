@@ -81,6 +81,7 @@
 		let stopped = false;
 		const abandoned = (): boolean => stopped;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		/** How many times it has waited to ask again for files not read yet. */
 		let tries = 0;
 		answer = undefined;
 		problem = '';
@@ -98,12 +99,13 @@
 			}
 			const first = answer === undefined;
 			answer = read.value;
-			tries += 1;
 			const now = read.value.found;
-			askingAgain = now.kind === 'found' && now.notReadYet > 0 && tries < NOT_READ_TRIES;
+			// Only the waits for files not read yet count against their tries, not those for the index.
+			askingAgain = now.kind === 'found' && now.notReadYet > 0 && tries < NOT_READ_TRIES - 1;
 			if (read.value.index?.kind === 'building') {
 				timer = setTimeout(() => void askNow(), ASK_AGAIN_MS);
 			} else if (askingAgain) {
+				tries += 1;
 				timer = setTimeout(() => void askNow(), NOT_READ_AGAIN_MS);
 			}
 			if (first) {

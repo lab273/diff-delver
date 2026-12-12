@@ -26,11 +26,40 @@ import {
 } from '../../../../tests/support/kotlin-fixtures.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
 import { reviewer } from '../../../../tests/support/reviewer-git.ts';
-import type { ReferencesAnswer } from './references.ts';
+import type { ReferenceLimits, ReferencesAnswer } from './references.ts';
 import { ReportService } from './index.ts';
 import type { GitRepo } from '../../../../tests/support/git-repo.ts';
 
 const lines = (...text: readonly string[]): string => `${text.join('\n')}\n`;
+
+/**
+ * `Money` in `shop`, used in six files of its package `count` times each,
+ * once in a far file that imports it, and once in a file the change adds.
+ */
+function moneyUses(count: number): (repo: GitRepo) => Promise<void> {
+	return async (repo) => {
+		await repo.write('src/main/kotlin/shop/Money.kt', lines('package shop', '', 'class Money'));
+		for (let n = 1; n <= 6; n += 1) {
+			const uses = Array.from(
+				{ length: count },
+				(_, k) => `val price${String(n)}x${String(k)}: Money? = null`
+			);
+			await repo.write(
+				`src/main/kotlin/shop/Uses${String(n)}.kt`,
+				lines('package shop', '', ...uses)
+			);
+		}
+		await repo.write(
+			'src/far/away/web/Page.kt',
+			lines('package web', '', 'import shop.Money', '', 'val page: Money? = null')
+		);
+		await repo.commit('Add the shop');
+		await repo.write(
+			'src/main/kotlin/shop/Note.kt',
+			lines('package shop', '', 'val note: Money? = null')
+		);
+	};
+}
 
 const FIRST = value(parseRevisionNumber(1));
 
@@ -147,24 +176,26 @@ describe('finding references', () => {
 		service.close();
 	});
 
-	it('stops reading the rest of the repository when the time is up', async () => {
-		const { service, id } = await opened();
-		const find = (timeLimitMs?: number) =>
-			service.findReferences(
-				id,
-				FIRST,
-				'new',
-				CART,
-				lineNumberOf(3),
-				name('Cart'),
-				timeLimitMs === undefined ? {} : { timeLimitMs }
-			);
+	it('stops reading the rest of the repository when its share of the time is up, and still lists the nearest', async () => {
+		const { service, id } = await opened({}, moneyUses(3));
+		const find = (limits: ReferenceLimits = {}) =>
+			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'), limits);
 		await vi.waitFor(async () => {
 			expect(value(await find()).index).toEqual({ kind: 'ready' });
 		});
-		// The time covers reading the lines' text too: with none left, none is listed.
-		const stopped = value(await find(-1));
-		expect(stopped.found).toMatchObject({ stopped: 'time', lines: 0, files: 0, groups: [] });
+		// A clock that moves a millisecond each time it is read: with 4 to spend,
+		// the rest of the repository is read until 70% of it has gone, two files.
+		let ticks = 0;
+		const cut = value(await find({ timeLimitMs: 4, now: () => ticks++ }));
+		expect(cut.found).toMatchObject({ stopped: 'time', lines: 6, files: 3 });
+		expect(listed(cut)).toEqual([
+			'changed Note.kt:3 val note: [Money]? = null',
+			'repository Page.kt:3 import shop.[Money]',
+			'repository Page.kt:5 val page: [Money]? = null',
+			'repository Uses1.kt:3 val price1x0: [Money]? = null',
+			'repository Uses1.kt:4 val price1x1: [Money]? = null',
+			'repository Uses1.kt:5 val price1x2: [Money]? = null'
+		]);
 		service.close();
 	});
 
@@ -179,25 +210,7 @@ describe('finding references', () => {
 	});
 
 	it('stops at the count of lines, nearest first, with a far file that imports the definition before its package', async () => {
-		const { service, id } = await opened({}, async (repo) => {
-			await repo.write('src/main/kotlin/shop/Money.kt', lines('package shop', '', 'class Money'));
-			for (let n = 1; n <= 6; n += 1) {
-				const uses = Array.from(
-					{ length: 100 },
-					(_, k) => `val price${String(n)}x${String(k)}: Money? = null`
-				);
-				await repo.write(
-					`src/main/kotlin/shop/Uses${String(n)}.kt`,
-					lines('package shop', '', ...uses)
-				);
-			}
-			await repo.write(
-				'src/far/away/web/Page.kt',
-				lines('package web', '', 'import shop.Money', '', 'val page: Money? = null')
-			);
-			await repo.commit('Add the shop');
-			await repo.write('src/main/kotlin/shop/Note.kt', lines('package shop', '', 'val note = 1'));
-		});
+		const { service, id } = await opened({}, moneyUses(100));
 		const find = () =>
 			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'));
 		await vi.waitFor(async () => {
@@ -206,7 +219,8 @@ describe('finding references', () => {
 		const money = value(await find());
 		expect(money.found).toMatchObject({ stopped: 'lines', lines: 500 });
 		const found = listed(money);
-		expect(found.slice(0, 3)).toEqual([
+		expect(found.slice(0, 4)).toEqual([
+			'changed Note.kt:3 val note: [Money]? = null',
 			'repository Page.kt:3 import shop.[Money]',
 			'repository Page.kt:5 val page: [Money]? = null',
 			'repository Uses1.kt:3 val price1x0: [Money]? = null'
