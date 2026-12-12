@@ -1,84 +1,130 @@
 /**
- * How the Declarations changed block is laid out (`declaration-lines.ts`):
- * a container not listed shown once for context above what it holds, a
- * file's name only when the block has more than one, and a long block
- * folded to its first rows with the count of the rest.
+ * How the Declarations changed panel is laid out (`declaration-lines.ts`):
+ * a group's rows in the order they are read, files in the group's order and
+ * line by line within each, not gathered by file; rows next to each other
+ * that a container holds under one muted line for it, shown again where the
+ * container is met again; and a long panel folded to its first rows with the
+ * count of the rest.
  */
 import { describe, expect, it } from 'vitest';
 import {
-	blockLines,
 	FIRST_ROWS,
+	inReadingOrder,
 	MOST_ROWS_SHOWN,
+	panelLines,
 	rowLimit,
-	type LaidRow
+	type PanelRow,
+	type PlacedRow
 } from './declaration-lines.ts';
 
-const cart = { kind: 'class', name: 'Cart', header: 'class Cart' } as const;
+const cart = { kind: 'class', name: 'Cart' } as const;
+const order = { kind: 'class', name: 'Order' } as const;
 
-function row(name: string, containers: LaidRow['containers'] = []): LaidRow {
-	return { kind: 'function', name, header: `fun ${name}()`, containers };
+let numbers = 0;
+function row(name: string, at: number, containers: PanelRow['containers'] = []): PanelRow {
+	numbers += 1;
+	return { kind: 'function', name, number: numbers, order: at, containers };
 }
 
-/** Each line as text: a file, a muted container, or a row, indented by its depth. */
-function said(files: Parameters<typeof blockLines<LaidRow, string>>[0], limit?: number) {
-	const { lines, more } = blockLines(files, limit);
+/** Each line as text: a muted container, or a row, indented by its depth, with its file. */
+function said(rows: readonly PlacedRow<PanelRow, string>[], limit?: number) {
+	const { lines, more } = panelLines(rows, limit);
 	return {
 		lines: lines.map((line) => {
+			const indent = '  '.repeat(line.depth);
 			switch (line.kind) {
-				case 'file':
-					return `[${line.path}]`;
-				case 'context':
-					return `${'  '.repeat(line.depth)}(${line.header})`;
+				case 'container': {
+					const holder = line.of.containers[line.depth];
+					return `${indent}(${holder?.name ?? ''}) ${line.path}`;
+				}
 				case 'row':
-					return `${'  '.repeat(line.depth)}${line.row.header}`;
+					return `${indent}${line.row.name} ${line.path}`;
 			}
 		}),
 		more
 	};
 }
 
+describe('the order of Declarations changed', () => {
+	it('takes files in the group’s reading order, and each file’s rows line by line', () => {
+		const placed = inReadingOrder([
+			{ path: 'B.kt', rows: [row('late', 40), row('early', 3)] },
+			{ path: 'A.kt', rows: [row('first', 1)] }
+		]);
+		expect(placed.map((p) => `${p.path} ${p.row.name}`)).toEqual([
+			'B.kt early',
+			'B.kt late',
+			'A.kt first'
+		]);
+	});
+
+	it('keeps a file’s own order where two rows start at the same line', () => {
+		const a = row('a', 5);
+		const b = row('b', 5);
+		expect(inReadingOrder([{ path: 'A.kt', rows: [b, a] }]).map((p) => p.row.name)).toEqual([
+			'a',
+			'b'
+		]);
+	});
+});
+
 describe('the lines of Declarations changed', () => {
-	it('shows a container once, above what it holds, and a row that is a container holds its own', () => {
+	it('shows a container once above the rows next to each other it holds, and a row that is a container holds its own', () => {
 		expect(
 			said([
-				{
-					path: 'Cart.kt',
-					rows: [
-						row('total', [cart]),
-						row('count', [cart]),
-						{ ...cart, containers: [] },
-						row('add', [cart])
-					]
-				}
+				{ path: 'Cart.kt', row: row('total', 1, [cart]) },
+				{ path: 'Cart.kt', row: row('count', 2, [cart]) },
+				{ path: 'Cart.kt', row: { ...cart, number: 99, order: 3, containers: [] } },
+				{ path: 'Cart.kt', row: row('add', 4, [cart]) }
 			])
 		).toEqual({
-			lines: ['(class Cart)', '  fun total()', '  fun count()', 'class Cart', '  fun add()'],
+			lines: [
+				'(Cart) Cart.kt',
+				'  total Cart.kt',
+				'  count Cart.kt',
+				'Cart Cart.kt',
+				'  add Cart.kt'
+			],
 			more: 0
 		});
 	});
 
-	it('names each file only when there is more than one', () => {
+	it('shows a container again where it is met again further on', () => {
 		expect(
 			said([
-				{ path: 'A.kt', rows: [row('a')] },
-				{ path: 'B.kt', rows: [] }
+				{ path: 'Cart.kt', row: row('total', 1, [cart]) },
+				{ path: 'Cart.kt', row: row('place', 2, [order]) },
+				{ path: 'Cart.kt', row: row('count', 3, [cart]) }
 			]).lines
-		).toEqual(['fun a()']);
-		expect(
-			said([
-				{ path: 'A.kt', rows: [row('a')] },
-				{ path: 'B.kt', rows: [row('b')] }
-			]).lines
-		).toEqual(['[A.kt]', 'fun a()', '[B.kt]', 'fun b()']);
+		).toEqual([
+			'(Cart) Cart.kt',
+			'  total Cart.kt',
+			'(Order) Cart.kt',
+			'  place Cart.kt',
+			'(Cart) Cart.kt',
+			'  count Cart.kt'
+		]);
 	});
 
-	it('folds a long block to its first rows, and says how many more', () => {
+	it('takes a container of the same name in another file as another container', () => {
+		expect(
+			said([
+				{ path: 'A.kt', row: row('a', 1, [cart]) },
+				{ path: 'B.kt', row: row('b', 1, [cart]) }
+			]).lines
+		).toEqual(['(Cart) A.kt', '  a A.kt', '(Cart) B.kt', '  b B.kt']);
+	});
+
+	it('folds a long panel to its first rows, and says how many more', () => {
 		expect(rowLimit(MOST_ROWS_SHOWN, false)).toBe(Number.POSITIVE_INFINITY);
 		expect(rowLimit(MOST_ROWS_SHOWN + 1, false)).toBe(FIRST_ROWS);
 		expect(rowLimit(MOST_ROWS_SHOWN + 1, true)).toBe(Number.POSITIVE_INFINITY);
-		const rows = Array.from({ length: 13 }, (_, i) => row(`f${String(i)}`));
-		const { lines, more } = said([{ path: 'A.kt', rows }], FIRST_ROWS);
+		const rows = Array.from({ length: 13 }, (_, i) => ({
+			path: 'A.kt',
+			row: row(`f${String(i)}`, i)
+		}));
+		const { lines, more } = said(rows, FIRST_ROWS);
 		expect(lines).toHaveLength(FIRST_ROWS);
-		expect(more).toBe(5);
+		expect(more).toBe(13 - FIRST_ROWS);
 	});
 });

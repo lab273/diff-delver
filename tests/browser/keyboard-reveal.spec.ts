@@ -19,7 +19,13 @@ async function openCommentBox(page: Page): Promise<{ field: Locator; save: Locat
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
 	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
 	const part = page.getByRole('article', { name: 'src/cart.ts' });
-	await part.getByRole('button', { name: /line 2, after/ }).focus();
+	const line = part.getByRole('button', { name: /line 2, after/ });
+	// Declarations changed, open above the file, puts its lines lower: bring them to the middle,
+	// so the box that opens under the line has room below it.
+	await line.evaluate((button) => {
+		button.scrollIntoView({ block: 'center' });
+	});
+	await line.focus();
 	await page.keyboard.press('c');
 	const field = part.getByRole('textbox', { name: 'Comment', exact: true });
 	await expect(field).toBeFocused();

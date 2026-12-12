@@ -76,6 +76,7 @@ import {
 	type WritingPlace
 } from '#lib/core/viewer/reading-places.ts';
 import { sectionStoodFor } from '#lib/core/viewer/parts.ts';
+import { inReadingOrder, type PlacedRow } from '#lib/core/viewer/declaration-lines.ts';
 import type { WritingToken } from '#lib/core/review/writing-token.tiny.ts';
 import type { SummaryPlace } from '#lib/core/review/summary-read.ts';
 import type { OrderStep } from '#lib/core/order-step.tiny.ts';
@@ -202,11 +203,8 @@ function mayDeclare(path: EscapedPath): boolean {
 	return language !== undefined && hasPack(language);
 }
 
-/** Declarations changed of some files, each file's rows in the order of its lines (DESIGN 8.7). */
-export type DeclaredFiles = readonly {
-	readonly path: EscapedPath;
-	readonly rows: readonly DeclarationRowView[];
-}[];
+/** Declarations changed of a panel, each row with its file, in the order they are read (DESIGN 8.7). */
+export type DeclaredRows = readonly PlacedRow<DeclarationRowView, EscapedPath>[];
 
 export interface GroupInfo {
 	readonly key: GroupKeyView;
@@ -925,11 +923,12 @@ export class Viewer {
 	}
 
 	/**
-	 * The rows a group lists, each file's in the order the group shows its
-	 * files; none for Ignored, and none in the changes since, whose files are
-	 * another comparison's.
+	 * The rows a group lists, in the order they are read: its files in the
+	 * order the group shows them, each file's by where its first change in
+	 * the group is; none for Ignored, and none in the changes since, whose
+	 * files are another comparison's.
 	 */
-	groupDeclarations(group: GroupInfo): DeclaredFiles {
+	groupDeclarations(group: GroupInfo): DeclaredRows {
 		const all = this.declarations;
 		if (all === null || !this.showDeclarations || group.key.kind === 'ignored') return [];
 		if (this.since !== undefined) return [];
@@ -938,14 +937,16 @@ export class Viewer {
 		for (const state of this.parts.slice(group.first, group.first + group.count)) {
 			if (!paths.includes(state.part.path)) paths.push(state.part.path);
 		}
-		return paths.flatMap((path) => {
-			const found = all.find((p) => p.path === path && groupKeyId(p.group) === id);
-			return found === undefined || found.rows.length === 0 ? [] : [{ path, rows: found.rows }];
-		});
+		return inReadingOrder(
+			paths.flatMap((path) => {
+				const found = all.find((p) => p.path === path && groupKeyId(p.group) === id);
+				return found === undefined ? [] : [{ path, rows: found.rows }];
+			})
+		);
 	}
 
-	/** A file's own rows, in every group but Ignored, each once, as By file lists them. */
-	fileDeclarations(path: EscapedPath): DeclaredFiles {
+	/** A file's own rows, in every group but Ignored, each once, in its order, as By file lists them. */
+	fileDeclarations(path: EscapedPath): DeclaredRows {
 		const all = this.declarations;
 		if (all === null || !this.showDeclarations || this.since !== undefined) return [];
 		const rows: DeclarationRowView[] = [];
@@ -955,8 +956,7 @@ export class Viewer {
 				if (!rows.some((r) => r.number === row.number)) rows.push({ ...row, others: [] });
 			}
 		}
-		const sorted = rows.toSorted((a, b) => a.number - b.number);
-		return sorted.length === 0 ? [] : [{ path, rows: sorted }];
+		return rows.toSorted((a, b) => a.number - b.number).map((row) => ({ path, row }));
 	}
 
 	/**

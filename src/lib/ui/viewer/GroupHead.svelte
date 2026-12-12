@@ -6,9 +6,8 @@
 	7.4), and its cross-references under "See also", each a link to its lines
 	where they are read (DESIGN 4.3); or what the group is and, for what is not sorted, how to have an agent sort
 	it; then Declarations changed, the declarations its lines change, found by
-	diff delver from the code (DESIGN 8.7), except where nothing is sorted,
-	where each file shows its own; and the reviewer's questions for the agent
-	about the section.
+	diff delver from the code (DESIGN 8.7), a panel apart from the code; and
+	the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
 	import type { CrossReferenceView, GroupKeyView, TallyView } from '#lib/api/schemas.ts';
@@ -114,10 +113,8 @@
 		return part === undefined ? (viewer.groupWithKey(group)?.anchor ?? '') : `part-${String(part)}`;
 	}
 
-	/** Declarations changed: each file shows its own where nothing is sorted. */
-	const declared = $derived(
-		group.key.kind === 'uncategorised' ? [] : viewer.groupDeclarations(group)
-	);
+	/** Declarations changed, in the order the group is read. */
+	const declared = $derived(viewer.groupDeclarations(group));
 	/** The files of the group whose code could not be read, named in a quiet line. */
 	const unread = $derived(viewer.groupUnread(group));
 	const unreadWords = $derived(pathWords(unread));
@@ -277,13 +274,12 @@
 	<Declarations
 		id="{group.anchor}-declarations"
 		of={group.name}
-		files={declared}
+		rows={declared}
 		folded={oneFile}
 		groupName={nameOf}
 		colours={viewer.declarationColoursOf}
 		report={viewer.id}
 		version={viewer.version}
-		split={viewer.layout === 'side-by-side'}
 		ongo={ondeclaration}
 		{onpeek}
 		ongroup={(key: GroupKeyView) => {

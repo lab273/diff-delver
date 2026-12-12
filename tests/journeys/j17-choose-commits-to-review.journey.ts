@@ -83,7 +83,9 @@ test.describe('J17 Choose commits to review', () => {
 		const run = '3 commits: “Add a discount rate” to “Say which code was used”';
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: run }));
 		await journey.expectVisible(
-			journey.within(journey.byRole('region', { name: 'Not sorted yet' })).byText('src/discount.ts')
+			journey
+				.within(journey.byRole('region', { name: 'Not sorted yet' }))
+				.byRole('button', { name: 'src/discount.ts', exact: true })
 		);
 		await journey.step('The ticked commits opened');
 

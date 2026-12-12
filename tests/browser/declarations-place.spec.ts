@@ -4,7 +4,7 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // Declarations changed comes after the parts, once diff delver has read the
 // code: a Delve's page loaded again goes back to the reader's line without
-// waiting for it, and the block, drawn above that line when it comes, does
+// waiting for it, and the panel, drawn above that line when it comes, does
 // not move the line the reader is on.
 test.use({ viewport: { width: 1000, height: 420 } });
 
@@ -79,7 +79,7 @@ test('a reloaded Delve goes back to the reader’s line without waiting for Decl
 			0
 		);
 
-		// The reader reads Discount.kt, below Cart.kt's block and its own.
+		// The reader reads Discount.kt, below the panel of Declarations changed.
 		const row = page
 			.getByRole('article', { name: /Discount\.kt/ })
 			.locator('[data-reading-line="new:12"]');

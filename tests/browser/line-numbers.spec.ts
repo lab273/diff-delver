@@ -80,24 +80,9 @@ async function overMarker(button: Locator): Promise<boolean> {
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: PHONE });
 
-	test('Declarations changed and the file reader show markers too, which take a tap', async ({
-		page
-	}) => {
+	test('the file reader shows markers too, which take a tap', async ({ page }) => {
 		const { part, close } = await open(page);
 		try {
-			await page
-				.getByRole('button', { name: /^Declarations changed/ })
-				.first()
-				.tap();
-			const declarations = page.getByRole('region', {
-				name: 'Declarations changed in src/cart.ts',
-				exact: true
-			});
-			const added = declarations.locator('button.line-go').nth(1);
-			await expect(added).toHaveAccessibleName(/line 4/);
-			await expect.poll(() => overMarker(added)).toBe(true);
-			await expect(markerOf(added)).toContainText('+');
-
 			await page.keyboard.press('t');
 			await page.getByRole('combobox', { name: 'File name or path' }).fill('cart.ts');
 			await expect(

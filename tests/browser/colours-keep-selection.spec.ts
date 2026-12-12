@@ -35,6 +35,8 @@ test('colours that come while code is being selected leave the selection as it w
 		await expect(lexer.locator('td.code [class^="code-"]')).toHaveCount(0);
 
 		// The reader drags over three lines, and is still holding the button when the colours come.
+		// The lines are on the screen first, below Declarations changed, so the drag never runs off it.
+		await code(11).scrollIntoViewIfNeeded();
 		const start = await code(9).boundingBox();
 		const end = await code(11).boundingBox();
 		if (start === null || end === null) throw new Error('The lines must be drawn');

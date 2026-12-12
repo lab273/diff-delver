@@ -151,13 +151,12 @@
 							<Declarations
 								id="file-{String(i)}-declarations"
 								of={shownPath(file.path)}
-								files={viewer.fileDeclarations(file.path)}
-								folded={false}
+								rows={viewer.fileDeclarations(file.path)}
+								folded={true}
 								groupName={() => ''}
 								colours={viewer.declarationColoursOf}
 								report={viewer.id}
 								version={viewer.version}
-								split={viewer.layout === 'side-by-side'}
 								ongo={ondeclaration}
 								{onpeek}
 								ongroup={() => undefined}

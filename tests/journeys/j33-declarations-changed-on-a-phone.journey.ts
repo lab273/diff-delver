@@ -3,9 +3,10 @@ import type { Journey } from '../support/journey.ts';
 
 usePhoneViewport();
 
-// J33 on a phone: each row of Declarations changed is one line, its
-// parameters shortened to (…), but a signature change is shown whole, its old
-// header over its new, and a long list is folded to its first rows.
+// J33 on a phone: each row of Declarations changed is its state, with its
+// file beside it, over its header, its parameters shortened to (…), but a
+// signature change is shown whole, its old header over its new, wrapping as
+// the diff's lines do; and a long list is folded to its first rows.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -55,7 +56,7 @@ async function sortTheShop(journey: Journey, address: string): Promise<void> {
 	]);
 }
 
-test('J33 Declarations changed on a phone: one line a row, a signature change whole', async ({
+test('J33 Declarations changed on a phone: the state over the header, a signature change whole', async ({
 	journey
 }) => {
 	const shop = await journey.repository('kotlin');
@@ -69,5 +70,8 @@ test('J33 Declarations changed on a phone: one line a row, a signature change wh
 	await journey.expectVisible(discounts.byText('fun total(): Money'));
 	await journey.expectVisible(discounts.byText('data class Percent(…) : Discount'));
 	await journey.expectVisible(discounts.byRole('button', { name: 'and 6 more' }));
-	await journey.step('Declarations changed, one line a row, a signature change whole');
+	await journey.expectVisible(
+		discounts.byRole('button', { name: 'Signature changed: function total,', exact: false })
+	);
+	await journey.step('Declarations changed on a phone');
 });

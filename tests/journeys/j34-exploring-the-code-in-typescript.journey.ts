@@ -1,11 +1,12 @@
 import { test } from '../support/journey.ts';
 
-// J34 Exploring the code, in TypeScript: Declarations changed lists what each
-// file of the shop changes, folded above the file, whose lines say the same,
-// until the reader opens it: a signature change as its old header over its new. `g` on a
+// J34 Exploring the code, in TypeScript: Declarations changed lists what the
+// shop's files change, open at the head of what is not sorted yet: a
+// signature change as its old header over its new. `g` on a
 // line peeks at the definition of a name it uses, in another file of the
 // Delve. Escape puts the peek away, back on the line. A method indented with
-// tabs, in a class, has its header indented as its lines are below it.
+// tabs, in a class, has its header drawn from its first character, under
+// the class that holds it, in the folded panel of a Delve of one file.
 
 test('J34 Exploring the code in TypeScript: declarations changed, and a peek at a definition', async ({
 	journey
@@ -13,19 +14,20 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	const shop = await journey.repository('shop');
 	await journey.open((await journey.command([], shop)).address);
 	const declarations = journey.within(
-		journey.byRole('region', { name: 'Declarations changed in src/cart.ts', exact: true })
+		journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
 	);
 	const fold = declarations.byRole('button', { name: /^Declarations changed/ });
-	await journey.expectState(fold, { expanded: false });
-	await journey.expectHidden(declarations.byText('Signature changed', { exact: true }));
-	await journey.activate(fold);
 	await journey.expectState(fold, { expanded: true });
-	await journey.expectVisible(declarations.byText('Signature changed', { exact: true }));
 	await journey.expectVisible(
 		declarations.byRole('button', {
-			name: 'Signature changed: total, line 3 before',
-			exact: false
+			name: /^Signature changed: \w+ total, in src\/cart\.ts\. Go to its lines$/
 		})
+	);
+	await journey.expectVisible(
+		journey.nth(declarations.byText('export function total(', { exact: false }), 1)
+	);
+	await journey.expectVisible(
+		journey.nth(declarations.byText('export function total(', { exact: false }), 2)
 	);
 	await journey.step('Declarations changed in TypeScript');
 
@@ -60,14 +62,16 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	const till = await journey.repository('till');
 	await journey.open((await journey.command([], till)).address);
 	const tillBlock = journey.within(
-		journey.byRole('region', { name: 'Declarations changed in src/till.ts', exact: true })
+		journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
 	);
-	await journey.activate(tillBlock.byRole('button', { name: /^Declarations changed/ }));
+	// A Delve of one file: its panel is folded, since the file's lines say the same.
+	const tillFold = tillBlock.byRole('button', { name: /^Declarations changed/ });
+	await journey.expectState(tillFold, { expanded: false });
+	await journey.activate(tillFold);
 	await journey.expectVisible(
 		tillBlock.byRole('button', {
-			name: 'Signature changed: total, line 3 after',
-			exact: false
+			name: /^Signature changed: \w+ total, in src\/till\.ts\. Go to its lines$/
 		})
 	);
-	await journey.step('A method indented with tabs, lined up with its lines');
+	await journey.step('A method indented with tabs');
 });

@@ -16,19 +16,19 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
 	const firstRow = cart.byRole('row', { name: /import.*discount/ });
 	await journey.expectVisible(firstRow);
-	// The declarations the file changes are one folded line above it, since its lines say the
-	// same: measured once it is there.
+	// The declarations the diff changes are listed above its files: measured once they are there.
 	const declarations = journey.within(
-		journey.byRole('region', { name: 'Declarations changed in src/cart.ts', exact: true })
+		journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
 	);
 	await journey.expectState(declarations.byRole('button', { name: /^Declarations changed/ }), {
-		expanded: false
+		expanded: true
 	});
 	// The hint that a name can be tapped stands above the diff, on one line, until it is put
 	// away. With it, under the full bar, whose title has a line of its own, the Sections row and
-	// the dock's line, code starts in the top half: the budget this journey keeps for code coming
-	// first on a phone, met with under a pixel to spare, on purpose, so anything more drawn above
-	// the code fails here. Without the hint, code starts a line higher still.
+	// the dock's line, what is read first starts in the top half: the budget this journey keeps
+	// for code coming first on a phone. In an unsorted diff that is Declarations changed, whose
+	// rows are the headers of the code it changes, the files' lines under it. Without the hint,
+	// it starts a line higher still.
 	const hint = journey.byText(
 		'Tap beside a line to comment on it, or a name to see where it is defined.',
 		{ exact: true }
@@ -36,10 +36,12 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const notSorted = journey.byRole('heading', { name: 'Not sorted yet', level: 2 });
 	const hintHeight =
 		(await journey.verticalPosition(notSorted)) - (await journey.verticalPosition(hint));
-	const rowTop = await journey.verticalPosition(firstRow);
+	const firstRead = journey.nth(declarations.byRole('listitem'), 1);
+	const rowTop = await journey.verticalPosition(firstRead);
 	expect(rowTop).toBeLessThan(844 * 0.5);
 	expect(rowTop - hintHeight).toBeLessThan(844 * 0.46);
-	await journey.expectUncovered(firstRow);
+	await journey.expectUncovered(firstRead);
+	await journey.expectVisible(firstRow);
 	await journey.expectInView(start);
 	await journey.expectHidden(panel);
 	await journey.step('The diff on a phone');

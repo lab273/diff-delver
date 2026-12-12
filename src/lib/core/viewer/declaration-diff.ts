@@ -1,28 +1,20 @@
 /**
- * Declarations changed drawn as a diff (DESIGN 8.7, "How rows look: as a
- * diff"): each row's header as lines of code with a diff's gutters and
- * markers, so the block reads as a file's lines do.
+ * The headers of Declarations changed as drawn in its panel (DESIGN 8.7):
+ * each row's header as code, never as lines of a file, so with no numbers.
  *
- * - An added declaration is its header as added lines, with their new
- *   numbers; a removed one as removed lines, with their old numbers.
- * - A signature change or a rename is its old header as removed lines over
- *   its new one as added lines, each indented as in the code so the two line
- *   up character for character, with the words changed marked as on a
- *   changed line (`changed-words.ts`). Side by side, the old lines are on the
- *   left of the new, a pair to a row.
- * - A declaration changed only in its body, or moved, is plain lines with
- *   both numbers, as unchanged lines are; a container is one muted line,
- *   whose first line's names are found as a row's are.
- *   A line's old number is only ever of its own file: one moved from
- *   another file has none, and the old header of a rename from another file
- *   names its file with its number (`elsewhere`). A header written over
- *   other lines than before has the old number of its first line alone.
+ * - A signature change or a rename is a small diff of its own: its old
+ *   header as removed lines over its new one as added lines, lined up
+ *   character for character, with the words changed marked as on a changed
+ *   line (`changed-words.ts`).
+ * - Any other row is its header alone, and a container one muted line.
  * - A header runs over as many lines as it is written on, shortened past
- *   `MOST_HEADER_LINES` to its first lines and a line of `…`.
+ *   `MOST_HEADER_LINES` to its first lines and a line of `…`, and is moved to
+ *   the left as far as all its lines can go (`flushLeft`): the panel indents
+ *   a row by what holds it, not by where it is in its file.
  * - On a phone (`compact`), every row but a signature change or a rename,
  *   and every container, is one line, with its parameters shortened to
- *   `(…)`; a signature change or a rename is drawn whole, as on a wide
- *   window, since what changed is the point.
+ *   `(…)`; a signature change or a rename is drawn whole, since what changed
+ *   is the point.
  *
  * Each character drawn knows where in its header it came from, so it takes
  * its colour (`header-colours.ts`), and a name a line of the file uses is
@@ -65,7 +57,7 @@ export interface DrawnRow<P> {
 	} | null;
 }
 
-/** What drawing reads of a container. */
+/** What drawing reads of a container: its header, and its first line on each side. */
 export interface DrawnContainer {
 	readonly name: string;
 	readonly header: string;
@@ -84,16 +76,13 @@ export interface HeaderSource<P> {
 	readonly headerLead: string;
 }
 
-/** How a line is drawn: as a diff draws an added, a removed or an unchanged line, or muted. */
+/** How a line is drawn: as an added or a removed header of a small diff, plainly, or muted. */
 export type DrawnKind = 'added' | 'removed' | 'plain' | 'context';
 
-/** One line of the block. */
+/** One line of a row's header. */
 export interface DrawnLine<P> {
 	readonly kind: DrawnKind;
-	/** Its numbers: the old on a removed line, the new on an added one, both on a plain one. */
-	readonly old: number | undefined;
-	readonly new: number | undefined;
-	/** Its text, indented as in the code, each character where it came from in its header. */
+	/** Its text, each character where it came from in its header. */
 	readonly shown: ShownHeader;
 	/** Which of the row's headers it is of: the old one of a signature change or a rename, or its own. */
 	readonly header: 'old' | 'own';
@@ -107,24 +96,6 @@ export interface DrawnLine<P> {
 	 * where only its first line is written.
 	 */
 	readonly source: HeaderSource<P> | undefined;
-	/**
-	 * The file its number is of, when that is not the row's: the old header
-	 * of a rename from another file, whose number is said with its file's
-	 * name and not drawn in this file's gutter.
-	 */
-	readonly elsewhere: P | undefined;
-}
-
-/** A row of the side-by-side layout: the old side's line and the new side's. */
-export interface DrawnPair<P> {
-	readonly old: DrawnLine<P> | undefined;
-	readonly new: DrawnLine<P> | undefined;
-}
-
-/** A row's lines, one under another and side by side. */
-export interface RowDrawing<P> {
-	readonly lines: readonly DrawnLine<P>[];
-	readonly pairs: readonly DrawnPair<P>[];
 }
 
 /**
@@ -190,16 +161,11 @@ function headerWords(
 	return words ?? { removed: [], added: [] };
 }
 
-/** How a header's lines are drawn: their kind, numbers and the words to mark. */
+/** How a header's lines are drawn: their kind and the words to mark. */
 interface HeaderDrawing<P> {
 	readonly kind: DrawnKind;
 	readonly header: 'old' | 'own';
 	readonly source: HeaderSource<P>;
-	/**
-	 * Its lines' numbers on the other side, by line, for a plain line: none
-	 * where it was in another file, whose numbers are not this file's.
-	 */
-	readonly others: readonly WrittenAt[];
 	readonly changed: readonly TextRange[];
 	/** The declaration's own name on it, where it is in the header. */
 	readonly name: string;
@@ -217,21 +183,17 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 	const shortened = lines.length > MOST_HEADER_LINES;
 	const drawn: DrawnLine<P>[] = (shortened ? lines.slice(0, FIRST_HEADER_LINES) : lines).map(
 		(line, i) => {
-			const written = source.headerAt[i];
-			const other = drawing.others[i]?.line;
 			const shown = indented(
 				{ text: line.text, from: Array.from(line.text, (_, at) => line.start + at) },
 				i === 0 ? source.headerLead : ''
 			);
 			return {
 				kind,
-				...numbers(kind, source.side, written?.line, other),
 				shown,
 				header: drawing.header,
 				changed: shownRanges(shown, drawing.changed),
 				own: shownRanges(shown, ownRange)[0],
-				source,
-				elsewhere: undefined
+				source
 			};
 		}
 	);
@@ -239,14 +201,11 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 		const last = drawn.at(-1);
 		drawn.push({
 			kind,
-			old: undefined,
-			new: undefined,
 			shown: indented({ text: '…', from: [-1] }, last === undefined ? '' : leadOf(last.shown.text)),
 			header: drawing.header,
 			changed: [],
 			own: undefined,
-			source: undefined,
-			elsewhere: undefined
+			source: undefined
 		});
 	}
 	return drawn;
@@ -257,24 +216,6 @@ function leadOf(text: string): string {
 	return text.slice(0, text.length - text.trimStart().length);
 }
 
-/** A line's numbers: its own side's, and, on a plain line, the other side's. */
-function numbers(
-	kind: DrawnKind,
-	side: Side,
-	here: number | undefined,
-	there: number | undefined
-): { old: number | undefined; new: number | undefined } {
-	switch (kind) {
-		case 'added':
-			return { old: undefined, new: here };
-		case 'removed':
-			return { old: here, new: undefined };
-		case 'plain':
-		case 'context':
-			return side === 'new' ? { old: there, new: here } : { old: here, new: there };
-	}
-}
-
 /** A header on one line, its parameters shortened to `(…)`. */
 function oneLine<P>(drawing: HeaderDrawing<P>): DrawnLine<P> {
 	const { source, kind } = drawing;
@@ -282,7 +223,6 @@ function oneLine<P>(drawing: HeaderDrawing<P>): DrawnLine<P> {
 	const own = nameIn(source.header, drawing.name);
 	return {
 		kind,
-		...numbers(kind, source.side, source.headerAt[0]?.line, drawing.others[0]?.line),
 		shown,
 		header: drawing.header,
 		changed: [],
@@ -292,57 +232,12 @@ function oneLine<P>(drawing: HeaderDrawing<P>): DrawnLine<P> {
 				: shownRanges(shown, [
 						{ start: characterCount(own), length: characterCount(drawing.name.length) }
 					])[0],
-		source,
-		elsewhere: undefined
+		source
 	};
-}
-
-/** Lines one under another as rows side by side: a run of removed lines beside the added ones. */
-function pairsOf<P>(lines: readonly DrawnLine<P>[]): readonly DrawnPair<P>[] {
-	const pairs: DrawnPair<P>[] = [];
-	let removed: DrawnLine<P>[] = [];
-	let added: DrawnLine<P>[] = [];
-	const flush = (): void => {
-		for (let i = 0; i < Math.max(removed.length, added.length); i += 1) {
-			pairs.push({ old: removed[i], new: added[i] });
-		}
-		removed = [];
-		added = [];
-	};
-	for (const line of lines) {
-		if (line.kind === 'removed') {
-			if (added.length > 0) flush();
-			removed.push(line);
-		} else if (line.kind === 'added') added.push(line);
-		else {
-			flush();
-			pairs.push({ old: line, new: line });
-		}
-	}
-	flush();
-	return pairs;
-}
-
-/**
- * Where a header's lines were in the base, to number a plain line's other
- * side: each line's own when every line reads as it did, white space at its
- * ends aside, or else only the first's, since a header whose lines read
- * otherwise does not pair them one for one; and none when it was in
- * another file.
- */
-function othersOf<P>(before: DrawnRow<P>['before'], path: P, header: string): readonly WrittenAt[] {
-	if (before === null || before.path !== path) return [];
-	const was = linesOf(before.header);
-	const now = linesOf(header);
-	const same =
-		was.length === now.length &&
-		before.headerAt.length === now.length &&
-		now.every((line, i) => line.text.trim() === was[i]?.text.trim());
-	return same ? before.headerAt : before.headerAt.slice(0, 1);
 }
 
 /** A row's lines, its own file's path `path`; on a phone with `compact`. */
-export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDrawing<P> {
+export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): readonly DrawnLine<P>[] {
 	const own: HeaderSource<P> = {
 		side: row.side,
 		path,
@@ -359,7 +254,6 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 					kind: state.kind,
 					header: 'own',
 					source: own,
-					others: [],
 					changed: [],
 					name: row.name
 				};
@@ -371,7 +265,6 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 					kind: 'plain',
 					header: 'own',
 					source: own,
-					others: othersOf(before, path, row.header),
 					changed: [],
 					name: row.name
 				};
@@ -386,7 +279,6 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 						kind: 'added',
 						header: 'own',
 						source: own,
-						others: [],
 						changed: [],
 						name: row.name
 					});
@@ -403,7 +295,6 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 							headerAt: before.headerAt,
 							headerLead: before.headerLead
 						},
-						others: [],
 						changed: words.removed,
 						name: oldName
 					}),
@@ -411,7 +302,6 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 						kind: 'added',
 						header: 'own',
 						source: own,
-						others: [],
 						changed: words.added,
 						name: row.name
 					})
@@ -419,17 +309,40 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 			}
 		}
 	})();
-	const placed = lines.map((line): DrawnLine<P> =>
-		line.source !== undefined && line.source.path !== path
-			? { ...line, elsewhere: line.source.path }
-			: line
+	return flushLeft(lines);
+}
+
+/**
+ * A row's lines moved to the left as far as they all can, white space taken
+ * from the front of every line alike, so they keep their places against
+ * each other, and the old header of a signature change or a rename still
+ * lines up with the new.
+ */
+function flushLeft<P>(lines: readonly DrawnLine<P>[]): readonly DrawnLine<P>[] {
+	const cut = Math.min(
+		...lines.map((line) =>
+			line.shown.text.trim() === '' ? Number.POSITIVE_INFINITY : leadOf(line.shown.text).length
+		)
 	);
-	return { lines: placed, pairs: pairsOf(placed) };
+	if (!Number.isFinite(cut) || cut === 0) return lines;
+	const shift = (range: TextRange): TextRange | undefined => {
+		const start = Math.max(0, range.start - cut);
+		const end = range.start + range.length - cut;
+		return end <= start
+			? undefined
+			: { start: characterCount(start), length: characterCount(end - start) };
+	};
+	return lines.map((line) => ({
+		...line,
+		shown: { text: line.shown.text.slice(cut), from: line.shown.from.slice(cut) },
+		changed: line.changed.flatMap((range) => shift(range) ?? []),
+		own: line.own === undefined ? undefined : shift(line.own)
+	}));
 }
 
 /**
  * A container's line, muted, above what it holds; one line, its parameters
- * shortened on a phone. Drawn from its header on the side of the row it
+ * shortened on a phone, flush left. Drawn from its header on the side of the row it
  * holds, `side`, in `path`, where only its first line's place is known: the
  * names on that line are found, and its own name, which goes to its lines.
  */
@@ -442,13 +355,11 @@ export function drawContainer<P>(
 	const one = compact
 		? shortParametersFrom(container.header, container.name)
 		: oneLineFrom(container.header);
-	const shown = indented(one, container.lead);
+	const shown = one;
 	const line = side === 'old' ? container.old : container.new;
 	const own = nameIn(container.header, container.name);
 	return {
 		kind: 'context',
-		old: container.old ?? undefined,
-		new: container.new ?? undefined,
 		shown,
 		header: 'own',
 		changed: [],
@@ -467,8 +378,7 @@ export function drawContainer<P>(
 						header: container.header,
 						headerAt: [{ line, column: container.column }],
 						headerLead: container.lead
-					},
-		elsewhere: undefined
+					}
 	};
 }
 

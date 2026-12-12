@@ -1,20 +1,19 @@
 import { test } from '../support/journey.ts';
 import type { Journey } from '../support/journey.ts';
 
-// J33 Declarations changed: a Kotlin change sorted into three sections. Above
-// each section's first file, under its summary, a block lists the
-// declarations its lines change, drawn as a diff's lines, each with what
-// became of it in words: a signature change is its old header removed over
-// its new one added, lined up, a container not itself changed is a muted line
-// for context, and a long list shows its first rows and "and 6 more". A row's
-// line number, and its name, go to its lines; `g` on its number lists the
-// names its header uses, and a type among them peeks at its definition, as
-// does one in the muted line of what holds it. The
-// numbers are one stop for Tab, which comes back to the one last used. A
-// section of one file starts with its block closed. `total()`, whose header
-// is in one section and its body in another, is listed in both, each naming
-// the other. Side by side, a signature change's old header is on the left of
-// its new one, on one row.
+// J33 Declarations changed: a Kotlin change sorted into three sections. At
+// the head of each section, under its summary, a panel apart from the code
+// lists the declarations it changes in the order they are read, each with its
+// state first, on a chip, its header as code and its file last: total()'s
+// signature change is its old header removed over its new one added, lined
+// up, under the muted class Cart that holds it; then Discount.kt's, a long
+// list showing its first rows and "and 6 more". A row's chip, and its name,
+// go to its lines; `g` on its chip lists the names its header uses, and a
+// type among them peeks at its definition, as does one in what holds it. The
+// chips are one stop for Tab, which comes back to the one last used. A
+// section of one file starts with its panel folded. total(), whose header is
+// in one section and its body in another, is listed in both, each naming the
+// other. Hidden by View, the panels are gone.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -71,44 +70,44 @@ test.describe('J33 Declarations changed', () => {
 		await sortTheShop(journey, opened.address);
 		await journey.open(opened.address);
 
-		// total()'s signature change: its old header removed over its new one added.
+		// total()'s signature change, first as the section reads Cart.kt first, under the class that holds it.
 		const inDiscounts = journey.byRole('region', {
 			name: 'Declarations changed in A cart takes a discount'
 		});
 		const discounts = journey.within(inDiscounts);
-		const wasTotal = discounts.byRole('button', {
-			name: 'Signature changed: total, line 4 before',
-			exact: false
-		});
 		const total = discounts.byRole('button', {
-			name: 'Signature changed: total, line 4 after',
-			exact: false
+			name: 'Signature changed: function total, in src/main/kotlin/shop/Cart.kt. Go to its lines'
 		});
-		await journey.expectVisible(wasTotal);
 		await journey.expectVisible(total);
+		await journey.expectVisible(discounts.byText('fun total(): Money', { exact: true }));
+		await journey.expectVisible(
+			discounts.byText('fun total(discount: Discount? = null): Money', { exact: true })
+		);
+		await journey.expectVisible(discounts.byText('in the order you will read them'));
 		await journey.step('Declarations changed in a section');
 
 		// A long list shows its first rows; the rest come with "and 6 more".
 		await journey.activate(discounts.byRole('button', { name: 'and 6 more' }));
 		await journey.expectFocused(
-			discounts.byRole('button', { name: 'Added: WELCOME,', exact: false })
+			discounts.byRole('button', { name: 'Added: property WELCOME,', exact: false })
 		);
 		await journey.expectVisible(
-			discounts.byRole('button', { name: 'Added: CODES,', exact: false })
+			discounts.byRole('button', { name: 'Added: property CODES,', exact: false })
 		);
 		await journey.step('The whole list');
 
-		// The arrow keys move between the numbers; `g` on total()'s lists the names its new header uses.
-		for (let row = 0; row < 8; row += 1) await journey.press('ArrowUp');
+		// The arrow keys move between the chips; `g` on total()'s lists the names its headers use.
+		await journey.press('Home');
+		await journey.press('ArrowDown');
 		await journey.expectFocused(total);
 		await journey.press('g');
 		const names = journey.within(
-			discounts.byRole('group', { name: 'Names on line 4 after', exact: false })
+			discounts.byRole('group', { name: 'Names in the header of total', exact: false })
 		);
 		await journey.expectFocused(names.byRole('button', { name: 'Discount', exact: true }));
 		await journey.step('The names in a header');
 
-		// A type named in it peeks at its definition, and Escape comes back to the number.
+		// A type named in it peeks at its definition, and Escape comes back to the chip.
 		await journey.press('Enter');
 		const peek = journey.byRole('dialog', { name: 'Definition of Discount' });
 		await journey.expectVisible(
@@ -121,17 +120,15 @@ test.describe('J33 Declarations changed', () => {
 		await journey.press('Escape');
 		await journey.expectFocused(total);
 
-		// So does a name in what holds it, Cart, a muted line above it.
-		const cartClass = discounts.byRole('button', {
-			name: 'class Cart, line 3 after',
-			exact: false
+		// So does a name in what holds it, Cart, the muted row above it.
+		const cartClass = discounts.byRole('link', {
+			name: 'class Cart, which holds what follows, in src/main/kotlin/shop/Cart.kt. Go to its lines'
 		});
-		await journey.press('ArrowUp');
 		await journey.press('ArrowUp');
 		await journey.expectFocused(cartClass);
 		await journey.press('g');
 		const holderNames = journey.within(
-			discounts.byRole('group', { name: 'Names on line 3 after', exact: false })
+			discounts.byRole('group', { name: 'Names in the header of Cart', exact: false })
 		);
 		await journey.activate(holderNames.byRole('button', { name: 'Item', exact: true }));
 		const itemPeek = journey.byRole('dialog', { name: 'Definition of Item' });
@@ -144,10 +141,9 @@ test.describe('J33 Declarations changed', () => {
 		await journey.press('Escape');
 		await journey.expectFocused(cartClass);
 		await journey.press('ArrowDown');
-		await journey.press('ArrowDown');
 		await journey.expectFocused(total);
 
-		// The number goes to its lines, with the keyboard on its first line's number.
+		// The chip goes to its lines, with the keyboard on its first changed line's number.
 		await journey.press('Enter');
 		const cartLines = journey.nth(
 			journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }),
@@ -161,12 +157,13 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.step('A row’s lines');
 
-		// Shift+Tab comes back to the block's numbers at the one last used, and another goes to its lines.
+		// Shift+Tab comes back to the panel's chips at the one last used, and another goes to its lines.
 		await journey.tabBackTo(total);
 		await journey.press('ArrowDown');
 		await journey.press('ArrowDown');
-		const percent = discounts.byRole('button', { name: 'Added: Percent,', exact: false });
-		await journey.activate(percent);
+		const percent = discounts.byRole('button', { name: 'Added: class Percent,', exact: false });
+		await journey.expectFocused(percent);
+		await journey.press('Enter');
 		await journey.expectFocused(
 			journey
 				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))
@@ -174,46 +171,51 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.step('Another row’s lines');
 
-		// The next section is one file, Cart.kt: its block starts closed.
+		// The next section is one file, Cart.kt: its panel starts folded, still counting its rows.
 		const inCart = journey.byRole('region', {
 			name: 'Declarations changed in The cart’s other changes'
 		});
 		const cart = journey.within(inCart);
-		const closed = cart.byRole('button', { name: 'Declarations changed', exact: false });
-		await journey.expectState(closed, { expanded: false });
-		await journey.tabTo(closed);
-		await journey.step('The block of a section of one file, closed');
+		const folded = cart.byRole('button', { name: 'Declarations changed', exact: false });
+		await journey.expectState(folded, { expanded: false });
+		await journey.tabTo(folded);
+		await journey.step('The panel of a section of one file, folded');
 
 		// total()'s body is in it: it lists it too, and names the first section.
 		await journey.press('Enter');
-		await journey.expectState(closed, { expanded: true });
+		await journey.expectState(folded, { expanded: true });
+		await journey.press('Tab');
+		await journey.expectFocused(cart.byRole('link', { name: 'class Cart,', exact: false }));
+		await journey.press('ArrowDown');
+		await journey.expectFocused(
+			cart.byRole('button', { name: 'Signature changed: function total,', exact: false })
+		);
 		await journey.expectVisible(cart.byRole('link', { name: 'also in A cart takes a discount' }));
 		await journey.expectVisible(
-			cart.byRole('button', { name: 'Renamed from clear: clear,', exact: false })
+			cart.byRole('button', { name: 'Renamed from clear: function emptied,', exact: false })
 		);
-		await journey.expectVisible(cart.byRole('button', { name: 'Removed', exact: false }));
+		await journey.expectVisible(cart.byRole('button', { name: 'Removed:', exact: false }));
 		await journey.step('A declaration split between two sections');
 
 		// The receipt's formatLine() moved into Receipt.
 		const receipt = journey.within(
 			journey.byRole('region', { name: 'Declarations changed in A receipt formats its own lines' })
 		);
-		const receiptBlock = receipt.byRole('button', { name: 'Declarations changed', exact: false });
-		await journey.activate(receiptBlock);
+		const receiptPanel = receipt.byRole('button', { name: 'Declarations changed', exact: false });
+		await journey.activate(receiptPanel);
 		await journey.expectVisible(
 			receipt.byRole('button', { name: 'Moved from the top level', exact: false })
 		);
 		await journey.step('A declaration moved into an object');
 
-		// Side by side, total()'s old header is on the left of its new one, on one row.
-		await journey.press('s');
-		// Drawn again, the block keeps the number last used, Percent's, and the arrow keys
-		// go up its side, the new, to total()'s.
-		await journey.tabBackTo(percent);
-		await journey.press('ArrowUp');
-		await journey.press('ArrowUp');
-		await journey.expectFocused(total);
-		await journey.expectVisible(wasTotal);
-		await journey.step('A signature change side by side');
+		// Hidden by View, every panel is gone.
+		const view = journey.byRole('button', { name: /^View/ });
+		const shown = journey.byRole('menuitemcheckbox', { name: 'Show Declarations changed' });
+		await journey.pickInMenu(view, shown);
+		await journey.expectState(shown, { checked: false });
+		await journey.press('Escape');
+		await journey.expectHidden(inDiscounts);
+		await journey.expectHidden(inCart);
+		await journey.step('Declarations changed hidden');
 	});
 });

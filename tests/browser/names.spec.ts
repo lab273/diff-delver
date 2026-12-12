@@ -16,8 +16,8 @@ async function openShop(page: Page): Promise<JourneyWorld> {
 	const shop = await world.repository('kotlin-explore');
 	await page.goto((await world.command([], shop)).address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
-	// What comes after the page, which moves its lines, has come: each file's Declarations changed.
-	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(3);
+	// What comes after the page, which moves its lines, has come: Declarations changed.
+	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(1);
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	return world;
 }
@@ -350,7 +350,7 @@ test('Escape pressed twice at once, two steps along the trail, goes back to the 
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await page.goto(address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(3);
+		await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(1);
 		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 		const delve = page.url();
 

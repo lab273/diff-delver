@@ -18,7 +18,7 @@ async function openShop(page: Page): Promise<JourneyWorld> {
 	const shop = await world.repository('kotlin-explore');
 	await page.goto((await world.command([], shop)).address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
-	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(3);
+	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(1);
 	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	return world;
 }

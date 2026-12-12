@@ -64,7 +64,6 @@
 	import DelveBar from '#lib/ui/viewer/DelveBar.svelte';
 	import DelveDock from '#lib/ui/viewer/DelveDock.svelte';
 	import GroupHead from '#lib/ui/viewer/GroupHead.svelte';
-	import Declarations from '#lib/ui/viewer/Declarations.svelte';
 	import DelveDetails from '#lib/ui/viewer/DelveDetails.svelte';
 	import DelveNews from '#lib/ui/viewer/DelveNews.svelte';
 	import DelveNotices from '#lib/ui/viewer/DelveNotices.svelte';
@@ -1615,27 +1614,6 @@
 									onshownewer={changes.showNewer}
 								/>
 								{#each shown as state (state.key)}
-									{#if group.key.kind === 'uncategorised' && shown.find((p) => p.part.path === state.part.path) === state}
-										{@const own = viewer
-											.groupDeclarations(group)
-											.filter((f) => f.path === state.part.path)}
-										{#if own.length > 0}
-											<Declarations
-												id="part-{String(state.index)}-declarations"
-												of={shownPath(state.part.path)}
-												files={own}
-												folded={true}
-												groupName={() => ''}
-												colours={viewer.declarationColoursOf}
-												report={viewer.id}
-												version={viewer.version}
-												split={viewer.layout === 'side-by-side'}
-												ongo={goToDeclaration}
-												ongroup={() => undefined}
-												onpeek={files.peek}
-											/>
-										{/if}
-									{/if}
 									<Part
 										{viewer}
 										{state}

@@ -6,7 +6,9 @@
 	coloured, so colour arriving moves nothing. A tab is marked as the diff
 	marks one, so the two line up and look alike. A run of it, the
 	declaration's own name in Declarations changed, may be a link of its own,
-	for the pointer: the keyboard has its line's number, which does the same.
+	for the pointer, where the keyboard has its row's chip, which does the
+	same; or, a container's name (`go`), one of the panel's stops for the
+	keyboard itself.
 -->
 <script lang="ts">
 	import { piecesAround, type HeaderPiece } from '#lib/core/code/header-colours.ts';
@@ -15,6 +17,7 @@
 		pieces,
 		marks = 'added',
 		link,
+		go,
 		class: className = ''
 	}: {
 		pieces: readonly HeaderPiece[];
@@ -32,6 +35,8 @@
 					readonly onclick: (event: MouseEvent) => void;
 			  }
 			| undefined;
+		/** The key the link is a stop of the panel's keyboard by, when it is one. */
+		go?: string | undefined;
 		class?: string;
 	} = $props();
 
@@ -67,6 +72,8 @@
 			class="own"
 			href="#{link.target}"
 			tabindex="-1"
+			data-go={go === undefined ? undefined : ''}
+			data-key={go}
 			aria-label={link.label}
 			title={link.title}
 			onclick={link.onclick}
@@ -86,10 +93,16 @@
 		text-decoration: none;
 	}
 
-	/* The declaration's own name goes to its lines: underlined as a link, in its code's colours. */
+	/* The declaration's own name goes to its lines: quietly underlined as a link, in its code's colours. */
 	a.own {
 		color: inherit;
-		text-decoration: underline;
+		text-decoration: underline dotted;
+		text-decoration-color: var(--color-muted);
+		text-underline-offset: 0.2em;
+	}
+
+	a.own:hover {
+		text-decoration-style: solid;
 		text-decoration-color: var(--color-accent);
 	}
 </style>
