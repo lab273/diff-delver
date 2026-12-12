@@ -1,7 +1,7 @@
 /**
  * The colours of the headers of Declarations changed, for the report service
  * (DESIGN 8.3, 8.7): for each file's rows, by their place among them, the
- * row's header, the old header of a signature change and the headers of what
+ * row's header, its header in the base and the headers of what
  * holds it, each laid over its lines as the same code is coloured
  * (`#lib/core/code/header-colours.ts`), and empty where it is plain.
  *
@@ -135,7 +135,9 @@ export class DeclarationColours<S> {
 			return {
 				colours: {
 					path,
-					rows: rows.map((row, number) => rowHeaderColours(row, number, { old, new: now }, tags))
+					rows: rows.map((row, number) =>
+						rowHeaderColours(path, row, number, { old, new: now }, tags)
+					)
 				},
 				lasting
 			};
@@ -147,12 +149,13 @@ export class DeclarationColours<S> {
 
 /**
  * A row's headers' colours, each laid over its lines on its side: the row's
- * own from its lines, the old header of a signature change from the
- * definition of its name and kind with that header in the base, and each
+ * own from its lines, its header in the base, as a signature change's or a
+ * rename's, from its lines there when they are in the same file, and each
  * container's from the definition of its kind, name and header that holds
  * the row.
  */
 function rowHeaderColours(
+	path: RepoPath,
 	row: DeclarationRow,
 	number: number,
 	sides: Readonly<Record<Side, HeaderColourer | undefined>>,
@@ -172,13 +175,13 @@ function rowHeaderColours(
 		);
 		return at === undefined ? [] : (colour?.(holder.header, at.first, at.last) ?? []);
 	});
+	// Its header in the base, from its lines there, where that is in the same file.
 	let old: readonly ColourRun[] = [];
-	if (row.state.kind === 'signature changed') {
-		const was = row.state.old;
-		const at = tags.old?.definitions.find(
-			(d) => !d.local && d.kind === row.kind && d.name === row.name && d.header === was
-		);
-		if (at !== undefined) old = sides.old?.(was, at.first, at.last) ?? [];
+	const { before } = row;
+	const first = before?.headerAt[0]?.line;
+	const last = before?.headerAt.at(-1)?.line;
+	if (before !== undefined && before.path === path && first !== undefined && last !== undefined) {
+		old = sides.old?.(before.header, first, last) ?? [];
 	}
 	return { number, header, old, containers };
 }

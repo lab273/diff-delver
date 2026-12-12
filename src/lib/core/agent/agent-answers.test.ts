@@ -1,4 +1,5 @@
 import fc from 'fast-check';
+import { textColumnOf } from '../code/text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
 import { assign } from '../diff/assign.ts';
@@ -328,6 +329,8 @@ describe('answers for an agent', () => {
 				old: value(parseCodeHeader(`val p${String(i)}: ${header}`))
 			},
 			containers: [],
+			headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+			before: undefined,
 			side: 'new',
 			first: lineNumberOf(i + 1),
 			last: lineNumberOf(i + 1),

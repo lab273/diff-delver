@@ -3,6 +3,7 @@
  * every group of the view that holds one of its changed lines, going to its
  * first one there, with the other groups named; never in Ignored.
  */
+import { textColumnOf } from './text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
 import { assign, type AssignRequest } from '../diff/assign.ts';
@@ -41,6 +42,8 @@ function row(name: string, touched: { old?: RangeSet; new?: RangeSet }): Declara
 		header: header.value,
 		state: { kind: 'changed' },
 		containers: [],
+		headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+		before: undefined,
 		side: 'new',
 		first: lineNumberOf(1),
 		last: lineNumberOf(6),

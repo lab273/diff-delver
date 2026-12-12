@@ -9,6 +9,13 @@ import type { DeclarationState } from '#lib/core/code/declarations.ts';
 import type { PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
+import type { LineNumber } from '#lib/core/line-number.tiny.ts';
+import type { TextColumn } from '#lib/core/code/text-column.tiny.ts';
+import type { TextPlace } from '#lib/core/code/tags.ts';
+
+function placeView(at: TextPlace): { line: LineNumber; column: TextColumn } {
+	return { line: at.line, column: at.column };
+}
 
 function stateView(state: DeclarationState): DeclarationStateView {
 	switch (state.kind) {
@@ -48,8 +55,24 @@ export function declarationsView(
 				kind: row.kind,
 				name: row.name,
 				header: row.header,
+				headerAt: row.headerAt.map(placeView),
 				state: stateView(row.state),
-				containers: row.containers.map((c) => ({ kind: c.kind, name: c.name, header: c.header })),
+				before:
+					row.before === undefined
+						? null
+						: {
+								path: escapedRepoPath(row.before.path),
+								header: row.before.header,
+								headerAt: row.before.headerAt.map(placeView)
+							},
+				containers: row.containers.map((c) => ({
+					kind: c.kind,
+					name: c.name,
+					header: c.header,
+					old: c.lines.old ?? null,
+					new: c.lines.new ?? null,
+					column: c.column
+				})),
 				side: row.side,
 				first: row.first,
 				last: row.last,

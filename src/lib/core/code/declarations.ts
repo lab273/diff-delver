@@ -34,7 +34,8 @@ import type { RepoPath } from '../repo-path.tiny.ts';
 import type { Side } from '../side.tiny.ts';
 import type { CodeHeader } from './code-header.tiny.ts';
 import type { CodeName } from './code-name.tiny.ts';
-import type { CodeDefinition, CodeTags, DefinitionKind } from './tags.ts';
+import { textColumnOf, type TextColumn } from './text-column.tiny.ts';
+import type { CodeDefinition, CodeTags, DefinitionKind, TextPlace } from './tags.ts';
 
 /** Where a moved declaration was: a file by its path, as the diff has it or as an address writes it. */
 export type MovedFrom<P = RepoPath> =
@@ -50,11 +51,28 @@ export type DeclarationState<P = RepoPath> =
 	| { readonly kind: 'renamed'; readonly from: CodeName }
 	| { readonly kind: 'moved'; readonly from: MovedFrom<P> };
 
-/** A definition that holds a row's, for context: its kind, name and header. */
+/**
+ * A definition that holds a row's, for context: its kind, name and header,
+ * the first line of its header on each side it is on, and the column that
+ * line starts at on the row's side.
+ */
 export interface DeclarationContainer {
 	readonly kind: DefinitionKind;
 	readonly name: CodeName;
 	readonly header: CodeHeader;
+	readonly lines: { readonly old: LineNumber | undefined; readonly new: LineNumber | undefined };
+	readonly column: TextColumn;
+}
+
+/**
+ * Where a declaration was in the base, for one matched there, renamed or
+ * moved: the file it was in, by the path the diff knows it by, and its
+ * header there, with where each of its lines is written.
+ */
+export interface DeclarationBefore {
+	readonly path: RepoPath;
+	readonly header: CodeHeader;
+	readonly headerAt: readonly TextPlace[];
 }
 
 /** One declaration the diff changes. */
@@ -63,7 +81,11 @@ export interface DeclarationRow {
 	readonly name: CodeName;
 	/** Its header where it is: in the head, or, removed, in the base. */
 	readonly header: CodeHeader;
+	/** Where each line of its header is written, on its side. */
+	readonly headerAt: readonly TextPlace[];
 	readonly state: DeclarationState;
+	/** Where it was in the base, unless it was added or removed. */
+	readonly before: DeclarationBefore | undefined;
 	/** The definitions that hold it on its side, outermost first. */
 	readonly containers: readonly DeclarationContainer[];
 	/** Its side and lines, which the row goes to. */
@@ -95,7 +117,10 @@ interface Entry {
 	readonly definition: CodeDefinition;
 	readonly index: number;
 	readonly key: string;
-	readonly containers: readonly DeclarationContainer[];
+	/** What holds it, outermost first: each one's kind, name and header, and its index. */
+	readonly containers: readonly (Omit<DeclarationContainer, 'lines' | 'column'> & {
+		readonly at: number;
+	})[];
 	/** The lines of the definitions it holds directly, locals aside. */
 	readonly inner: RangeSet;
 }
@@ -122,11 +147,11 @@ function entriesOf(tags: CodeTags | undefined): readonly (Entry | undefined)[] {
 			entries.push(undefined);
 			continue;
 		}
-		const containers: DeclarationContainer[] = [];
+		const containers: Entry['containers'][number][] = [];
 		for (let at = definition.parent; at !== undefined; at = definitions[at]?.parent) {
 			const holder = definitions[at];
 			if (holder === undefined) break;
-			containers.unshift({ kind: holder.kind, name: holder.name, header: holder.header });
+			containers.unshift({ kind: holder.kind, name: holder.name, header: holder.header, at });
 		}
 		const key = [
 			definition.kind,
@@ -223,19 +248,49 @@ function heldByLeft(
 	return false;
 }
 
+/** Each definition of a file's sides matched on the other, by its index. */
+interface Partners {
+	readonly old: ReadonlyMap<number, Entry>;
+	readonly new: ReadonlyMap<number, Entry>;
+}
+
+const NO_PARTNERS: Partners = { old: new Map(), new: new Map() };
+
+/** Where a definition of one side was or is in the base. */
+function beforeOf(file: FileTags, entry: Entry): DeclarationBefore {
+	const d = entry.definition;
+	return { path: file.path, header: d.header, headerAt: d.headerAt };
+}
+
 function rowOf(
+	file: FileTags,
+	partners: Partners,
 	entry: Entry,
 	side: Side,
 	state: DeclarationState,
+	before: DeclarationBefore | undefined,
 	touched: { readonly old: RangeSet; readonly new: RangeSet }
 ): DeclarationRow {
 	const d = entry.definition;
+	const definitions = file[side]?.definitions ?? [];
+	const containers = entry.containers.map(({ at, ...holder }): DeclarationContainer => {
+		const written = definitions[at]?.headerAt[0];
+		const here = written?.line;
+		const there = partners[side].get(at)?.definition.headerAt[0]?.line;
+		return {
+			...holder,
+			lines: side === 'new' ? { old: there, new: here } : { old: here, new: there },
+			column: written?.column ?? textColumnOf(0)
+		};
+	});
 	return {
 		kind: d.kind,
 		name: d.name,
 		header: d.header,
+		headerAt: d.headerAt,
 		state,
-		containers: entry.containers,
+		before,
+		containers,
 		side,
 		first: d.first,
 		last: d.last,
@@ -282,6 +337,7 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 	const added: Left[] = [];
 	/** Those added inside an added definition, which come with it. */
 	const addedInside: Left[] = [];
+	const partnersOf = new Map<FileTags, Partners>();
 	for (const file of files) {
 		const { old, new: now } = file;
 		const list: DeclarationRow[] = [];
@@ -291,6 +347,11 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 		const olds = oldAll.filter((e) => e !== undefined);
 		const news = newAll.filter((e) => e !== undefined);
 		const { pairs, oldLeft, newLeft } = pairEntries(olds, news);
+		const partners: Partners = {
+			old: new Map(pairs.map(([o, n]) => [o.index, n])),
+			new: new Map(pairs.map(([o, n]) => [n.index, o]))
+		};
+		partnersOf.set(file, partners);
 		for (const [o, n] of pairs) {
 			// Its own text is the same: only what it holds changed, or where it is.
 			if (o.definition.text === n.definition.text) continue;
@@ -308,11 +369,14 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 			if (touched.old.isEmpty && touched.new.isEmpty) continue;
 			list.push(
 				rowOf(
+					file,
+					partners,
 					n,
 					'new',
 					bare(o.definition.header) === bare(n.definition.header)
 						? { kind: 'changed' }
 						: { kind: 'signature changed', old: o.definition.header },
+					beforeOf(file, o),
 					touched
 				)
 			);
@@ -334,7 +398,7 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 	const byShape = shapes(added);
 	// One removed may also have moved into an added container, keeping its name.
 	const byShapeInside = shapes(addedInside);
-	const movedTo = new Map<Left, DeclarationState>();
+	const movedTo = new Map<Left, { state: DeclarationState; from: Left }>();
 	const movedInside: Left[] = [];
 	const gone: Left[] = [];
 	for (const left of removed) {
@@ -348,14 +412,14 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 			same === undefined ? inside.find((c) => c.entry.definition.name === d.name) : undefined;
 		if (into !== undefined) {
 			inside.splice(inside.indexOf(into), 1);
-			movedTo.set(into, movedState(left, into));
+			movedTo.set(into, { state: movedState(left, into), from: left });
 			movedInside.push(into);
 			continue;
 		}
 		const pick = same ?? candidates.at(0);
 		if (pick !== undefined) {
 			candidates.splice(candidates.indexOf(pick), 1);
-			movedTo.set(pick, movedState(left, pick));
+			movedTo.set(pick, { state: movedState(left, pick), from: left });
 			continue;
 		}
 		gone.push(left);
@@ -363,13 +427,37 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 	for (const left of gone) {
 		const touched = { old: changedWithin(left.file.changed.old, left.entry, false), new: NONE };
 		if (touched.old.isEmpty) continue;
-		rows.get(left.file.path)?.push(rowOf(left.entry, 'old', { kind: 'removed' }, touched));
+		rows
+			.get(left.file.path)
+			?.push(
+				rowOf(
+					left.file,
+					partnersOf.get(left.file) ?? NO_PARTNERS,
+					left.entry,
+					'old',
+					{ kind: 'removed' },
+					undefined,
+					touched
+				)
+			);
 	}
 	for (const left of [...added, ...movedInside]) {
 		const touched = { old: NONE, new: changedWithin(left.file.changed.new, left.entry, false) };
 		if (touched.new.isEmpty) continue;
-		const state = movedTo.get(left) ?? { kind: 'added' };
-		rows.get(left.file.path)?.push(rowOf(left.entry, 'new', state, touched));
+		const moved = movedTo.get(left);
+		rows
+			.get(left.file.path)
+			?.push(
+				rowOf(
+					left.file,
+					partnersOf.get(left.file) ?? NO_PARTNERS,
+					left.entry,
+					'new',
+					moved?.state ?? { kind: 'added' },
+					moved === undefined ? undefined : beforeOf(moved.from.file, moved.from.entry),
+					touched
+				)
+			);
 	}
 	for (const list of rows.values()) {
 		list.sort((a, b) => a.first - b.first || a.last - b.last);

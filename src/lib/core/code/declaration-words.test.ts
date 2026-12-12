@@ -3,6 +3,7 @@
  * word, a header on one line and with its parameters shortened, and the
  * lines get_diff starts a file with.
  */
+import { textColumnOf } from './text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf } from '../line-number.tiny.ts';
 import { RangeSet } from '../range-set.ts';
@@ -76,9 +77,13 @@ describe('the words of declarations changed', () => {
 				{
 					kind: 'class',
 					name: named(parseCodeName('Cart')),
-					header: named(parseCodeHeader('class Cart'))
+					header: named(parseCodeHeader('class Cart')),
+					lines: { old: undefined, new: undefined },
+					column: textColumnOf(0)
 				}
 			],
+			headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+			before: undefined,
 			side: 'new',
 			first: lineNumberOf(4),
 			last: lineNumberOf(7),
@@ -104,8 +109,12 @@ describe('the words of declarations changed', () => {
 			containers: Array.from({ length: 20 }, () => ({
 				kind: 'object' as const,
 				name: named(parseCodeName(long)),
-				header: named(parseCodeHeader(`object ${long}`))
+				header: named(parseCodeHeader(`object ${long}`)),
+				lines: { old: undefined, new: undefined },
+				column: textColumnOf(0)
 			})),
+			headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+			before: undefined,
 			side: 'new',
 			first: lineNumberOf(i + 1),
 			last: lineNumberOf(i + 1),
@@ -129,8 +138,12 @@ describe('the words of declarations changed', () => {
 			containers: Array.from({ length: 30 }, () => ({
 				kind: 'class' as const,
 				name: named(parseCodeName(long)),
-				header: named(parseCodeHeader(`class ${long}`))
+				header: named(parseCodeHeader(`class ${long}`)),
+				lines: { old: undefined, new: undefined },
+				column: textColumnOf(0)
 			})),
+			headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+			before: undefined,
 			side: 'new',
 			first: lineNumberOf(40),
 			last: lineNumberOf(62),

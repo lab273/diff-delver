@@ -239,6 +239,40 @@ describe('declarations changed in a file', () => {
 		]);
 	});
 
+	it('says where each was in the base, and where what holds it is on each side', () => {
+		const old = tags(
+			{ kind: 'object', name: 'A', lines: [1, 5], header: 'object A' },
+			{ name: 'total', lines: [2, 3], parent: 0, header: 'fun total()', body: 'add up' },
+			{ name: 'count', lines: [4, 4], parent: 0, body: 'c' },
+			{ name: 'gone', lines: [6, 7], body: 'g' }
+		);
+		const now = tags(
+			{ kind: 'object', name: 'A', lines: [3, 9], header: 'object A' },
+			{ name: 'sum', lines: [4, 5], parent: 0, header: 'fun sum()', body: 'add up' },
+			{ name: 'count', lines: [6, 7], parent: 0, header: 'fun count(\n  n: Int\n)', body: 'c' },
+			{ name: 'added', lines: [8, 8], parent: 0, body: 'a' }
+		);
+		const rows =
+			declarationsOf([
+				file('A.kt', old, now, { old: lines([2, 4], [6, 7]), new: lines([4, 8]) })
+			]).get(path('A.kt')) ?? [];
+		const described = rows.map((r) => ({
+			name: r.name,
+			at: r.headerAt.map((place) => place.line),
+			before:
+				r.before === undefined
+					? undefined
+					: `${r.before.path} ${r.before.header} ${r.before.headerAt.map((place) => String(place.line)).join(',')}`,
+			containers: r.containers.map((c) => [c.lines.old, c.lines.new, c.column])
+		}));
+		expect(described).toEqual([
+			{ name: 'sum', at: [4], before: 'A.kt fun total() 2', containers: [[1, 3, 0]] },
+			{ name: 'count', at: [6, 7, 8], before: 'A.kt fun count() 4', containers: [[1, 3, 0]] },
+			{ name: 'gone', at: [6], before: undefined, containers: [] },
+			{ name: 'added', at: [8], before: undefined, containers: [[1, 3, 0]] }
+		]);
+	});
+
 	it('takes the words of each language, as a method moved from one of Rust’s impls to another', () => {
 		const old = tags(
 			{ kind: 'struct', name: 'Cart', lines: [1, 1], header: 'struct Cart' },

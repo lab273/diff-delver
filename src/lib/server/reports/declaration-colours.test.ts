@@ -4,6 +4,7 @@
  * throwing, gives plain rows, rejects nothing and is not kept, so it is
  * coloured again when next asked for. The colourer is a stand-in passed in.
  */
+import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -22,6 +23,8 @@ const row: DeclarationRow = {
 	header: value(parseCodeHeader('fun total(): Int')),
 	state: { kind: 'changed' },
 	containers: [],
+	headerAt: [{ line: lineNumberOf(1), column: textColumnOf(0) }],
+	before: undefined,
 	side: 'new',
 	first: lineNumberOf(1),
 	last: lineNumberOf(1),
@@ -61,5 +64,35 @@ describe('the colours of Declarations changed', () => {
 		// Its file was dropped once it failed, so asking again colours it again.
 		expect(await colours.of('one', sides, found)).toEqual(plain);
 		expect(asked).toBe(4);
+	});
+
+	it('colour a header in the base from its lines there, when it is in the same file', async () => {
+		const asked: string[] = [];
+		const colourer: SideColourer<string> = (_snapshot, side) =>
+			Promise.resolve((header, first, last) => {
+				asked.push(`${side} ${header} ${String(first)}-${String(last)}`);
+				return [{ start: characterCount(0), length: characterCount(3), kind: 'keyword' as const }];
+			});
+		const before = (from: string) => ({
+			path: value(parseRepoPath(from)),
+			header: value(parseCodeHeader('fun clear(): Int')),
+			headerAt: [
+				{ line: lineNumberOf(7), column: textColumnOf(4) },
+				{ line: lineNumberOf(8), column: textColumnOf(0) }
+			]
+		});
+		const renamed: DeclarationRow = {
+			...row,
+			state: { kind: 'renamed', from: value(parseCodeName('clear')) },
+			before: before('src/Cart.kt')
+		};
+		const elsewhere: DeclarationRow = { ...renamed, before: before('src/Other.kt') };
+		const colours = new DeclarationColours<string>((snapshot) => snapshot, colourer);
+		const files = await colours.of('one', sides, {
+			rows: new Map([[path, [renamed, elsewhere]]]),
+			tags: found.tags
+		});
+		expect(files[0]?.rows.map((each) => each.old.length)).toEqual([1, 0]);
+		expect(asked).toContain('old fun clear(): Int 7-8');
 	});
 });
