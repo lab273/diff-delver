@@ -1336,6 +1336,7 @@
 				onnotes={prefs.setShowNotes}
 				oncodefont={prefs.setCodeFont}
 				oncodespacing={prefs.setCodeSpacing}
+				onlinenumbers={prefs.setLineNumbers}
 			/>
 			<MoreMenu
 				id={summary.id}

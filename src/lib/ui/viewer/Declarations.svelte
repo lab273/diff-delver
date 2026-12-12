@@ -1097,6 +1097,93 @@
 		margin-top: var(--space-4);
 	}
 
+	/*
+	 * Lines without their numbers (`lineNumbers`, DESIGN 8.2), as a diff's are
+	 * (`PartLines`): the number cells stay, with no width, so they are still
+	 * read out, and each number's button lies over its marker, whose sign is
+	 * drawn over it and lets a press through. The same rules twice: once for the
+	 * choice, once for a narrow window left automatic.
+	 */
+	:global(:root[data-line-numbers='hidden']) .declaration-lines {
+		& .number-column {
+			width: 0;
+		}
+
+		& td.number {
+			width: 0;
+			padding: 0;
+		}
+
+		& td.number > span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		& .marker-column {
+			width: 1.75rem;
+		}
+
+		& .line-go {
+			position: relative;
+			width: 1.75rem;
+			color: transparent;
+		}
+
+		& .line-go:hover {
+			box-shadow: inset 0 0 0 1px var(--color-accent);
+		}
+
+		& td.marker > span[aria-hidden='true'] {
+			position: relative;
+			pointer-events: none;
+		}
+	}
+
+	@media (max-width: 60rem) {
+		:global(:root:not([data-line-numbers='shown'])) .declaration-lines {
+			& .number-column {
+				width: 0;
+			}
+
+			& td.number {
+				width: 0;
+				padding: 0;
+			}
+
+			& td.number > span {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+
+			& .marker-column {
+				width: 1.75rem;
+			}
+
+			& .line-go {
+				position: relative;
+				width: 1.75rem;
+				color: transparent;
+			}
+
+			& .line-go:hover {
+				box-shadow: inset 0 0 0 1px var(--color-accent);
+			}
+
+			& td.marker > span[aria-hidden='true'] {
+				position: relative;
+				pointer-events: none;
+			}
+		}
+	}
+
 	/* On a phone, where else a row is goes on a line of its own, so the code has the width. */
 	@media (max-width: 40rem) {
 		.others {

@@ -12,11 +12,13 @@ import { markdownViewName, type MarkdownView } from '#lib/core/markdown/markdown
 import {
 	describeCodeFont,
 	describeCodeSpacing,
+	describeLineNumbers,
 	viewShowing,
 	withSetting,
 	type CodeFont,
 	type CodeSpacing,
 	type Layout,
+	type LineNumbers,
 	type SettingChange,
 	type TestsShown,
 	type ViewSettings
@@ -259,6 +261,10 @@ export class PageSettings {
 
 	setCodeSpacing = (spacing: CodeSpacing): void => {
 		void this.changeSetting({ name: 'code-spacing', value: spacing }, describeCodeSpacing(spacing));
+	};
+
+	setLineNumbers = (choice: LineNumbers): void => {
+		void this.changeSetting({ name: 'line-numbers', value: choice }, describeLineNumbers(choice));
 	};
 
 	setColours = (colours: boolean): void => {

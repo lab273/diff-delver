@@ -735,6 +735,16 @@ way: left automatic, letters 0.06em closer on a narrow window and as the typefac
 draws them on a wide one. Paths, commands, keys and sizes keep the typeface's own
 spacing.
 
+Whether lines show their numbers, in the diff, the file reader and Declarations
+changed, is the setting `lineNumbers`, chosen in the View menu and written on the root
+element (`data-line-numbers`, `src/lib/ui/line-numbers.ts`) the same way: left
+automatic, hidden on a narrow window and shown on a wide one. With numbers hidden, a
+line's number button stays and lies over its marker, so everything that finds a line
+by its button still finds it. `PartLines.svelte`, `FileReader.svelte` and
+`Declarations.svelte` each write their rules for it twice, once for the choice and
+once for a narrow window left automatic, since CSS cannot join a media query and an
+attribute in one selector.
+
 `scripts/design-scale.test.ts` fails, naming the file and line, on a literal size,
 weight, corner, space or colour outside the tokens; the few allowed, such as a
 hairline, are listed at its top with why. It also checks that text keeps a contrast

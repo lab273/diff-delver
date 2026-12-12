@@ -3,7 +3,8 @@ import type { Finder, Journey } from '../support/journey.ts';
 
 usePhoneViewport();
 
-// J35 Exploring on a phone, at 390 px: a line number's menu has Names on
+// J35 Exploring on a phone, at 390 px: the menu of a line's marker, which
+// takes the place of the number a phone hides, has Names on
 // this line, and choosing a name opens a sheet along the foot with its
 // definition, in place of the draft review. The definition opens in the file
 // reader, and two more after it; the reader's trail folds to its last step
@@ -44,7 +45,7 @@ test.describe('J35 Exploring on a phone', () => {
 		const shop = await journey.repository('kotlin-explore');
 		await journey.open((await journey.command([], shop)).address);
 
-		// The line number's menu has Names on this line.
+		// The menu of the line's marker has Names on this line.
 		const checkout = journey.within(journey.byRole('article', { name: CHECKOUT }));
 		await journey.tabTo(lineIn(checkout, 1));
 		for (let line = 1; line < 8; line += 1) await journey.press('ArrowDown');

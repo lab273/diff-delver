@@ -799,7 +799,7 @@
 								}}
 							>
 								{#if changed && destination !== null}{side === 'old' ? '−' : '+'}{/if}
-								{number}
+								<span class="line-number">{number}</span>
 							</button>
 						{:else if changed && destination !== null}
 							<button
@@ -819,7 +819,7 @@
 								}}
 							>
 								{side === 'old' ? '−' : '+'}
-								{number}
+								<span class="line-number">{number}</span>
 							</button>
 						{:else if explorable}
 							<button
@@ -836,10 +836,10 @@
 									stop = number;
 								}}
 							>
-								{number}
+								<span class="line-number">{number}</span>
 							</button>
 						{:else}
-							<span class="gutter">{number}</span>
+							<span class="gutter"><span class="line-number">{number}</span></span>
 						{/if}
 						{#if text.length > LONGEST_LINE_TO_COLOUR}
 							<!-- Plain, so one line never makes an unbounded number of spans; its marks are bounded. -->
@@ -1214,6 +1214,55 @@
 
 	.target .gutter {
 		box-shadow: inset var(--space-4) 0 0 var(--color-accent);
+	}
+
+	/*
+	 * Lines without their numbers (`lineNumbers`, DESIGN 8.2), as a diff's are:
+	 * each line's button keeps its place, as narrow as a phone's number was to
+	 * press, with its marker, + or −, or blank on an unchanged line, and its
+	 * name still says the line's number. The same rules twice: once for the
+	 * choice, once for a narrow window left automatic.
+	 */
+	:global(:root[data-line-numbers='hidden']) .reader-body {
+		& .reader-row {
+			grid-template-columns: 1.75rem 1fr;
+		}
+
+		& .gutter {
+			padding: 0;
+			text-align: center;
+		}
+
+		& .line-number {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	@media (max-width: 60rem) {
+		:global(:root:not([data-line-numbers='shown'])) .reader-body {
+			& .reader-row {
+				grid-template-columns: 1.75rem 1fr;
+			}
+
+			& .gutter {
+				padding: 0;
+				text-align: center;
+			}
+
+			& .line-number {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+		}
 	}
 
 	footer {

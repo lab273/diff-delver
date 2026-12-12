@@ -26,11 +26,12 @@ const CHECKOUT_PUT_BACK = CHECKOUT_CHANGED.flatMap((line, i) =>
 // J31 A second round on a phone: at 390 px, the reviewer finishes review 1
 // with a comment, the author answers it and puts a line of the checkout back
 // as it was, and the reviewer comes back on the phone. The lines new since
-// version 1 are marked on their numbers, with the earlier comment under its
-// line; the changes since review 1 mark the line put back on its number; and
-// the reviewer replies to the earlier comment. Keyboard only.
+// version 1 are marked on their markers, which take the place of the numbers
+// a phone hides, with the earlier comment under its line; the changes since
+// review 1 mark the line put back on its marker; and the reviewer replies to
+// the earlier comment. Keyboard only.
 test.describe('J31 A second round on a phone', () => {
-	test('the reviewer sees new and put-back lines marked on their numbers and replies to an earlier comment', async ({
+	test('the reviewer sees new and put-back lines marked on their markers and replies to an earlier comment', async ({
 		journey
 	}) => {
 		const shop = await journey.repository('shop');
@@ -81,7 +82,7 @@ test.describe('J31 A second round on a phone', () => {
 		);
 
 		// `p` goes to the earlier comment, under the line the author rewrote,
-		// whose number says it is new since version 1.
+		// whose marker says it is new since version 1.
 		await journey.press('p');
 		const earlier = journey.byRole('article', {
 			name: 'Comment from review 1, Code changed since, on After, line 4'
@@ -93,10 +94,10 @@ test.describe('J31 A second round on a phone', () => {
 				exact: true
 			})
 		);
-		await journey.step('Lines new since version 1, marked on their numbers');
+		await journey.step('Lines new since version 1, marked on their markers');
 
 		// The changes since review 1: the summary's line is put back as it was,
-		// marked on its number, beside the line new since then.
+		// marked on its marker, beside the line new since then.
 		await journey.press('C');
 		await journey.expectVisible(journey.byRole('region', { name: 'Changes since review 1' }));
 		await journey.press('k');

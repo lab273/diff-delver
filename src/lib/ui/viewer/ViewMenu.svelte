@@ -1,16 +1,19 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
 	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
-	changes, colours, the agent's notes, and the typeface and letter spacing code is drawn in. While it hides something its button
+	changes, colours, the agent's notes, whether lines show their numbers, and the typeface and letter spacing code is drawn in. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
 <script lang="ts">
-	import type {
-		CodeFont,
-		CodeSpacing,
-		Layout,
-		TestsShown,
-		ViewSettings
+	import {
+		LINE_NUMBERS,
+		lineNumbersChoiceWords,
+		type CodeFont,
+		type CodeSpacing,
+		type Layout,
+		type LineNumbers,
+		type TestsShown,
+		type ViewSettings
 	} from '#lib/core/settings.ts';
 	import { describeHidden } from '#lib/core/viewer/delve-notices.ts';
 	import Menu from '#lib/ui/Menu.svelte';
@@ -48,7 +51,8 @@
 		oncolours,
 		onnotes,
 		oncodefont,
-		oncodespacing
+		oncodespacing,
+		onlinenumbers
 	}: {
 		byFile: boolean;
 		onlyWaiting: boolean;
@@ -80,11 +84,12 @@
 		onnotes: (shown: boolean) => void;
 		oncodefont: (font: CodeFont) => void;
 		oncodespacing: (spacing: CodeSpacing) => void;
+		onlinenumbers: (choice: LineNumbers) => void;
 	} = $props();
 
 	/**
 	 * Whether the window is wider than where src/app.css draws code in Iosevka, a
-	 * little tighter, when left automatic, so each Automatic choice says what it
+	 * little tighter and with no line numbers, when left automatic, so each Automatic choice says what it
 	 * draws now. The menu is drawn only once it is opened, in the page, which
 	 * knows the width by then.
 	 */
@@ -256,6 +261,22 @@
 			/>
 		{/if}
 	</div>
+	<!-- Its three choices on one row where they fit, so the menu fits a phone's window. -->
+	<div class="numbers" role="group" aria-label="Line numbers">
+		<p class="menu-heading muted" aria-hidden="true">Line numbers</p>
+		<div class="row">
+			{#each LINE_NUMBERS as choice (choice)}
+				<MenuChoice
+					kind="radio"
+					checked={settings.lineNumbers === choice}
+					words={lineNumbersChoiceWords(choice, wideWindow.current)}
+					onpick={() => {
+						onlinenumbers(choice);
+					}}
+				/>
+			{/each}
+		</div>
+	</div>
 	<!-- Typeface and spacing side by side, so the menu fits a phone's window. -->
 	<div class="code" role="group" aria-label="Code">
 		<div class="columns">
@@ -296,6 +317,16 @@
 		font-size: var(--size-small);
 	}
 
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	.row > :global(.menu-item) {
+		flex: 1 1 auto;
+		width: auto;
+	}
+
 	.columns {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -308,6 +339,7 @@
 		border-top: 0;
 	}
 
+	.numbers .menu-heading,
 	.columns .menu-heading {
 		font-weight: var(--weight-semibold);
 	}

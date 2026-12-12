@@ -2427,6 +2427,178 @@
 	}
 
 	/*
+	 * Lines without their numbers (`lineNumbers`, DESIGN 8.2): hidden when
+	 * chosen, and on a narrow window until the person chooses. The number cells
+	 * and the badge's stay, with no width, so what they say is still read out,
+	 * and each line's number button lies over its marker, which takes the
+	 * number's place: a tap, a click or the keyboard takes it, it is marked when
+	 * the line is new since the last version or put back as before, and its name
+	 * still says the line's number. The marker's sign is drawn over the button,
+	 * which is positioned before it, and lets a press through to it; the marker
+	 * is as wide as a phone's number was to press. The same rules twice: once
+	 * for the choice, once for a narrow window left automatic.
+	 */
+	:global(:root[data-line-numbers='hidden']) .lines {
+		& .number-column,
+		& .number-column.compact,
+		& .badge-column {
+			width: 0;
+		}
+
+		& .number,
+		& .number.compact,
+		& .badge {
+			width: 0;
+			padding: 0;
+		}
+
+		& .badge {
+			overflow: hidden;
+		}
+
+		& .badge > :global(*),
+		& .number > span[data-reading-line] {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		& .fresh .badge,
+		& td.cell-fresh.badge {
+			box-shadow: none;
+		}
+
+		& .marker-column,
+		& .marker {
+			width: 1.75rem;
+		}
+
+		& .pick-line,
+		& .alternate {
+			width: 1.75rem;
+		}
+
+		& .pick-line {
+			color: transparent;
+		}
+
+		& .pick-line::before {
+			content: none;
+		}
+
+		& .pick-line:hover {
+			box-shadow: inset 0 0 0 1px var(--color-accent);
+		}
+
+		& .alternate {
+			inset: 0 auto 0 0;
+		}
+
+		& .marker > span[aria-hidden='true'] {
+			position: relative;
+			pointer-events: none;
+		}
+
+		& .fresh .marker,
+		& td.cell-fresh.marker {
+			background: var(--color-attention-background);
+			color: var(--color-attention);
+			box-shadow: inset 3px 0 0 var(--color-attention-border);
+		}
+
+		& .put-back .marker,
+		& td.cell-put-back.marker {
+			background: var(--color-subtle);
+			color: var(--color-muted);
+			box-shadow: inset 3px 0 0 var(--color-muted);
+		}
+	}
+
+	@media (max-width: 60rem) {
+		:global(:root:not([data-line-numbers='shown'])) .lines {
+			& .number-column,
+			& .number-column.compact,
+			& .badge-column {
+				width: 0;
+			}
+
+			& .number,
+			& .number.compact,
+			& .badge {
+				width: 0;
+				padding: 0;
+			}
+
+			& .badge {
+				overflow: hidden;
+			}
+
+			& .badge > :global(*),
+			& .number > span[data-reading-line] {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+			}
+
+			& .fresh .badge,
+			& td.cell-fresh.badge {
+				box-shadow: none;
+			}
+
+			& .marker-column,
+			& .marker {
+				width: 1.75rem;
+			}
+
+			& .pick-line,
+			& .alternate {
+				width: 1.75rem;
+			}
+
+			& .pick-line {
+				color: transparent;
+			}
+
+			& .pick-line::before {
+				content: none;
+			}
+
+			& .pick-line:hover {
+				box-shadow: inset 0 0 0 1px var(--color-accent);
+			}
+
+			& .alternate {
+				inset: 0 auto 0 0;
+			}
+
+			& .marker > span[aria-hidden='true'] {
+				position: relative;
+				pointer-events: none;
+			}
+
+			& .fresh .marker,
+			& td.cell-fresh.marker {
+				background: var(--color-attention-background);
+				color: var(--color-attention);
+				box-shadow: inset 3px 0 0 var(--color-attention-border);
+			}
+
+			& .put-back .marker,
+			& td.cell-put-back.marker {
+				background: var(--color-subtle);
+				color: var(--color-muted);
+				box-shadow: inset 3px 0 0 var(--color-muted);
+			}
+		}
+	}
+
+	/*
 	 * A narrow window, where the outline is put away behind Sections, gives the
 	 * code as much of its width as still keeps things apart (DESIGN 8.2): narrower
 	 * numbers and marks, and no badge column, which most lines leave empty. Its

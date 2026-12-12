@@ -41,6 +41,27 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectHidden(panel);
 	await journey.step('The diff on a phone');
 
+	// A phone hides line numbers, so the code has the width, and each line's marker takes the
+	// number's place; View shows them again, and puts them back as they were.
+	const view = journey.byRole('button', { name: /^View/ });
+	const numbers = journey.within(journey.byRole('group', { name: 'Line numbers', exact: true }));
+	const automatic = numbers.byRole('menuitemradio', { name: 'Automatic (hidden)', exact: true });
+	const shown = numbers.byRole('menuitemradio', { name: 'Shown', exact: true });
+	await journey.pickInMenu(view, shown);
+	await journey.expectState(shown, { checked: true });
+	await journey.expectState(automatic, { checked: false });
+	await journey.step('Line numbers in the View menu');
+	await journey.press('Escape');
+	await journey.expectFocused(view);
+	await journey.expectVisible(
+		cart.byRole('button', { name: 'Comment on, flag or ask about line 1, after', exact: true })
+	);
+	await journey.step('Line numbers shown on a phone');
+	await journey.pickInMenu(view, automatic);
+	await journey.expectState(automatic, { checked: true });
+	await journey.press('Escape');
+	await journey.expectFocused(view);
+
 	await journey.activate(sections);
 	await journey.expectFocused(journey.within(panel).byRole('button', { name: 'Close' }));
 	await journey.step('Sections over the diff');
