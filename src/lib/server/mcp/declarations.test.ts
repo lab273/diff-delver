@@ -6,7 +6,7 @@
  */
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { testDaemon } from '../../../../tests/support/daemons.ts';
-import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { emptyRepo, tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { kotlinShop } from '../../../../tests/support/kotlin-fixtures.ts';
 import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
 
@@ -55,5 +55,51 @@ describe('declarations changed in get_diff', () => {
 			items: [{ file: 'src/main/kotlin/shop/Cart.kt', lines, section: 'cart' }]
 		});
 		expect(assigned.refused).toBe(false);
+	});
+
+	it('starts a TypeScript file with its declarations changed, and a file with no pack as before', async () => {
+		const repo = await emptyRepo();
+		await repo.write(
+			'src/cart.ts',
+			'export function total(items: number[]): number {\n  return 0;\n}\n'
+		);
+		await repo.write('notes.txt', 'A cart.\n');
+		await repo.commit('Add the cart');
+		await repo.write(
+			'src/cart.ts',
+			[
+				'export function total(items: number[], rate = 1): number {',
+				'  return 0;',
+				'}',
+				'',
+				'export type Rate = number;',
+				''
+			].join('\n')
+		);
+		await repo.write('notes.txt', 'A cart, with a rate.\n');
+		const daemon = await testDaemon({ dataDirectory: await tempDirectory() });
+		const session = await mcpOverHttp({
+			origin: daemon.origin,
+			token: daemon.mcpToken,
+			directory: repo.dir
+		});
+		onTestFinished(() => session.close());
+		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
+		const diff = await session.call('get_diff', { report, files: ['src/cart.ts', 'notes.txt'] });
+		const start = (path: string): string => {
+			const at = diff.text.indexOf(`## ${path}`);
+			return diff.text.slice(at, diff.text.indexOf('\n@@ h', at));
+		};
+		expect(start('src/cart.ts')).toMatchInlineSnapshot(`
+			"## src/cart.ts
+			modified
+			Declarations changed (found by diff delver from the code; not every change is a declaration):
+			- Signature changed: export function total(items: number[], rate = 1): number; was: export function total(items: number[]): number (+1,-1)
+			- Added: export type Rate = number (+5)"
+		`);
+		expect(start('notes.txt')).toMatchInlineSnapshot(`
+			"## notes.txt
+			modified"
+		`);
 	});
 });

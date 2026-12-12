@@ -1,6 +1,7 @@
 /**
- * Declarations changed (DESIGN 8.7) of a real Kotlin diff, read by the real
- * code worker: what each changed file's rows say, where a group of the view
+ * Declarations changed (DESIGN 8.7) of a real Kotlin diff, and of one in every
+ * language with a pack and one without, read by the real code worker: what
+ * each changed file's rows say, where a group of the view
  * lists them, and that what was read is kept by blob for the next daemon,
  * whose store holds every such blob. (Git prunes a deleted Delve's blobs an
  * hour after by its own clock, so dropping is tested in `kept-code.test.ts`.)
@@ -161,6 +162,56 @@ describe('declarations changed', () => {
 		expect(said(parts)).toEqual([
 			'Cart.kt: property Cart.items: signature changed from val items: List<Item>'
 		]);
+		service.close();
+	});
+	it('reads a diff in several languages, each by its own pack, and a file with none', async () => {
+		const repo = await emptyRepo();
+		const before = new Map([
+			['src/Cart.java', 'class Cart {\n    int total() { return 0; }\n}\n'],
+			['src/cart.py', 'class Cart:\n    def total(self):\n        return 0\n'],
+			['src/cart.rs', 'struct Cart;\n\nimpl Cart {\n    fn total(&self) -> u32 { 0 }\n}\n'],
+			['src/cart.ts', 'export interface Cart {\n  total(): number;\n}\n'],
+			['src/Badge.tsx', 'export function Badge() {\n  return <b>0</b>;\n}\n'],
+			['src/cart.js', 'export const total = () => 0;\n'],
+			['src/cart.go', 'package cart\n\nfunc Total() int { return 0 }\n']
+		]);
+		const after = new Map([
+			['src/Cart.java', 'class Cart {\n    long total() { return 0; }\n}\n'],
+			['src/cart.py', 'class Cart:\n    def total(self, rate):\n        return 0\n'],
+			['src/cart.rs', 'struct Cart;\n\nimpl Cart {\n    fn sum(&self) -> u32 { 0 }\n}\n'],
+			['src/cart.ts', 'export interface Cart {\n  total(): number;\n  count: number;\n}\n'],
+			['src/Badge.tsx', 'export function Badge() {\n  return <i>0</i>;\n}\n'],
+			['src/cart.js', 'export const total = (rate) => 0;\n'],
+			['src/cart.go', 'package cart\n\nfunc Total() int { return 1 }\n']
+		]);
+		for (const [path, text] of before) await repo.write(path, text);
+		await repo.commit('Add the carts');
+		for (const [path, text] of after) await repo.write(path, text);
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		const id = created(
+			value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
+		);
+		const { parts, unread, pending } = value(await service.readDeclarations(id, FIRST, 'sections'));
+		expect(unread).toEqual([]);
+		expect(pending).toEqual([]);
+		// Go has no pack, so cart.go has no rows, and is not said to be unread.
+		expect(said(parts)).toMatchInlineSnapshot(`
+			[
+			  "Badge.tsx: function Badge: changed",
+			  "Cart.java: method Cart.total: signature changed from int total()",
+			  "cart.js: function total: signature changed from export const total = () =>",
+			  "cart.py: method Cart.total: signature changed from def total(self)",
+			  "cart.rs: method Cart.sum: renamed from total",
+			  "cart.ts: property Cart.count: added",
+			]
+		`);
 		service.close();
 	});
 });

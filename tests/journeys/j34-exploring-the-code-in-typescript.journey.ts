@@ -1,0 +1,50 @@
+import { test } from '../support/journey.ts';
+
+// J34 Exploring the code, in TypeScript: Declarations changed lists what each
+// file of the shop changes, a signature changed with what it was, and `g` on a
+// line peeks at the definition of a name it uses, in another file of the Delve.
+// Escape puts the peek away, back on the line.
+
+test('J34 Exploring the code in TypeScript: declarations changed, and a peek at a definition', async ({
+	journey
+}) => {
+	const shop = await journey.repository('shop');
+	await journey.open((await journey.command([], shop)).address);
+	const declarations = journey.within(
+		journey.byRole('region', { name: 'Declarations changed in src/cart.ts', exact: true })
+	);
+	await journey.expectVisible(declarations.byText('Signature changed', { exact: true }));
+	await journey.expectVisible(
+		declarations.byText('was export function total(items: readonly number[]): number', {
+			exact: false
+		})
+	);
+	await journey.step('Declarations changed in TypeScript');
+
+	// `g` on the line that calls discount(): its definition, in the file the Delve adds.
+	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));
+	const lineIn = (number: number) =>
+		cart.byRole('button', {
+			name: `Comment on, flag or ask about line ${String(number)}, after`,
+			exact: false
+		});
+	await journey.tabTo(lineIn(1));
+	for (let at = 1; at < 6; at += 1) await journey.press('ArrowDown');
+	const line = lineIn(6);
+	await journey.expectFocused(line);
+	await journey.press('g');
+	const names = journey.within(
+		journey.byRole('group', { name: 'Names on After, line 6', exact: false })
+	);
+	await journey.activate(names.byRole('button', { name: 'discount', exact: true }));
+	const peek = journey.byRole('dialog', { name: 'Definition of discount' });
+	await journey.expectText(peek, /export function discount\(sum: number, code: string\): number/);
+	await journey.expectText(peek, /src\/discount\.ts/);
+	// Once the repository's code is read, the peek says nothing more of it.
+	await journey.expectHidden(journey.within(peek).byText('files so far', { exact: false }));
+	await journey.step('A peek at a TypeScript definition');
+
+	await journey.press('Escape');
+	await journey.expectHidden(peek);
+	await journey.expectFocused(line);
+});

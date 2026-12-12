@@ -234,6 +234,30 @@ describe('declarations changed in a file', () => {
 		]);
 	});
 
+	it('takes the words of each language, as a method moved from one of Rust’s impls to another', () => {
+		const old = tags(
+			{ kind: 'struct', name: 'Cart', lines: [1, 1], header: 'struct Cart' },
+			{ kind: 'impl', name: 'Cart', lines: [3, 7], header: 'impl Cart' },
+			{ kind: 'method', name: 'fmt', lines: [4, 6], parent: 1, header: 'fn fmt(&self)', body: 'f' }
+		);
+		const now = tags(
+			{ kind: 'struct', name: 'Cart', lines: [1, 1], header: 'struct Cart' },
+			{ kind: 'impl', name: 'Cart', lines: [3, 3], header: 'impl Cart' },
+			{ kind: 'impl', name: 'Display for Cart', lines: [5, 9], header: 'impl Display for Cart' },
+			{ kind: 'method', name: 'fmt', lines: [6, 8], parent: 2, header: 'fn fmt(&self)', body: 'f' }
+		);
+		expect(
+			said(
+				declarationsOf([file('cart.rs', old, now, { old: lines([3, 7]), new: lines([3, 9]) })]).get(
+					path('cart.rs')
+				)
+			)
+		).toEqual([
+			'impl Display for Cart: added (new 5-9)',
+			'method Display for Cart.fmt: moved from Cart (new 6-8)'
+		]);
+	});
+
 	it('finds a declaration moved to another file, listed where it is now', () => {
 		const from = tags({
 			kind: 'class',
