@@ -373,15 +373,17 @@ export class GoTo {
 
 	/**
 	 * Goes from a row of Declarations changed to its first changed line in
-	 * the group that lists it (DESIGN 8.7), with the keyboard on its number.
+	 * the group that lists it (DESIGN 8.7), or from what holds it to its
+	 * first line, with the keyboard on its number. Says whether it arrived,
+	 * not replaced meanwhile by another jump.
 	 */
 	goToDeclaration = async (
 		path: EscapedPath,
 		at: { readonly side: Side; readonly line: LineNumber }
-	): Promise<void> => {
+	): Promise<boolean> => {
 		const shown = this.#how.viewer();
-		if (shown === undefined) return;
-		await this.#goToLine(
+		if (shown === undefined) return false;
+		return await this.#goToLine(
 			path,
 			at,
 			(text) => {
@@ -515,29 +517,30 @@ export class GoTo {
 	 * among unchanged lines that are folded away gets a small window opened
 	 * around it. Once its row is at the top, `arrived` is given the part, to
 	 * put the keyboard where it belongs; what went wrong is given to `say`.
+	 * Says whether it arrived, and was not replaced meanwhile by another jump.
 	 */
 	async #goToLine(
 		path: EscapedPath,
 		line: BookmarkLine,
 		say: (text: string) => void,
 		arrived: (element: HTMLElement) => void
-	): Promise<void> {
+	): Promise<boolean> {
 		const how = this.#how;
 		const shown = how.viewer();
-		if (shown === undefined) return;
+		if (shown === undefined) return false;
 		const jump = {};
 		this.#commentJump = jump;
 		const going = (): boolean => this.#commentJump === jump && how.viewer() === shown;
 		await this.sourceForLines(path, going);
-		if (!going()) return;
+		if (!going()) return false;
 		const files = shown.parts.filter((part) => part.part.path === path);
 		const name = shownPath(path);
 		const destination = await linesHome(shown, files, line, going);
-		if (!going()) return;
+		if (!going()) return false;
 		const part = destination?.part ?? files[0];
 		if (part === undefined) {
 			say(`${name} is not in this version of the Delve.`);
-			return;
+			return false;
 		}
 		how.stopRestoring();
 		if (destination !== undefined) {
@@ -549,12 +552,12 @@ export class GoTo {
 			await how.goToPart(part.index, true, { stillGoing: going });
 			if (destination === undefined || !going()) {
 				if (going()) say(`Those lines could not be shown. This is the start of ${name}.`);
-				return;
+				return false;
 			}
 			const block = destination.block;
 			if (block.kind === 'hidden') {
 				await shown.openBookmarkContext(part.index, destination.index, line);
-				if (!going()) return;
+				if (!going()) return false;
 			}
 			if (block.kind === 'elsewhere') block.shown = true;
 			if (block.kind === 'hunk' && wholeHunkHidden(shown.drawnLines(block)) !== undefined) {
@@ -563,15 +566,16 @@ export class GoTo {
 			how.setLineTarget(target);
 			await tick();
 			await tick();
-			if (!going()) return;
+			if (!going()) return false;
 			const element = document.getElementById(`part-${String(part.index)}`);
 			const row = element === null ? null : bookmarkedRow(element, line);
 			if (element === null || row === null) {
 				say(`Those lines could not be shown. This is the start of ${name}.`);
-				return;
+				return false;
 			}
 			how.scrollToTop(row);
 			arrived(element);
+			return going();
 		} finally {
 			if (how.lineTarget() === target) how.setLineTarget(undefined);
 			part.measuring = false;

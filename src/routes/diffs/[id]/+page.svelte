@@ -1141,8 +1141,19 @@
 		at: { readonly side: Side; readonly line: LineNumber },
 		then?: 'comment' | 'flag' | 'ask'
 	): void {
-		void toLines.goToDeclaration(path, at).then(async () => {
-			if (then !== undefined) await commentKey(then);
+		void toLines.goToDeclaration(path, at).then(async (arrived) => {
+			// Only on the line it went to: not when it did not get there, was replaced by
+			// another jump, or the line takes no comment, when what was said stands.
+			const on = document.activeElement;
+			if (
+				then === undefined ||
+				!arrived ||
+				!(on instanceof HTMLButtonElement) ||
+				!on.matches(`button.pick-line[data-reading-line="${at.side}:${String(at.line)}"]`)
+			) {
+				return;
+			}
+			await commentKey(then);
 		});
 	}
 

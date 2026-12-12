@@ -176,6 +176,66 @@ test('c, f and q on a line number go to the row’s first changed line and do th
 	}
 });
 
+test('c on a line number does nothing where its jump is replaced by another, or its line takes no comment', async ({
+	page
+}) => {
+	const { world, block } = await openCart(page);
+	try {
+		const cart = page.getByRole('article', { name: CART });
+		const comment = page.getByRole('form', { name: /^New comment on/ });
+		// What the page says to a screen reader: neither key acts on the file the reader is on.
+		const said = page.locator('div.visually-hidden[aria-live]').first();
+		// `c` on total(), and at once Enter's jump to count(): the comment is not opened on count().
+		const count = number(block, 'Changed: count,');
+		await block.evaluate(
+			(element, names) => {
+				const find = (start: string) =>
+					[...element.querySelectorAll<HTMLButtonElement>('button.line-go')].find((button) =>
+						(button.getAttribute('aria-label') ?? '').startsWith(start)
+					);
+				find(names.now)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+				find(names.count)?.click();
+			},
+			{ now: NOW, count: 'Changed: count,' }
+		);
+		await expect(count).toHaveCount(1);
+		await expect(cart.locator('button.pick-line:focus')).toHaveCount(1);
+		await expect(page.locator('button.pick-line:focus')).not.toHaveAttribute(
+			'data-reading-line',
+			'new:4'
+		);
+		await expect(comment).toHaveCount(0);
+		await expect(said).not.toContainText('again');
+
+		// Closed, the Delve's lines take no comment: `c` goes to the line and opens nothing.
+		const id = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+		expect(
+			await page.evaluate(
+				async (report) =>
+					(
+						await fetch(`/api/diffs/${report}/close`, {
+							method: 'POST',
+							headers: { 'content-type': 'application/json' }
+						})
+					).ok,
+				id
+			)
+		).toBe(true);
+		await page.reload();
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await block.getByRole('button', { name: /^Declarations changed/ }).click();
+		await number(block, NOW).focus();
+		await page.keyboard.press('c');
+		await expect(
+			cart.locator('tr').filter({ hasText: 'fun total(discount' }).first()
+		).toBeInViewport();
+		await expect(comment).toHaveCount(0);
+		await expect(said).not.toContainText('closed');
+	} finally {
+		await world.close();
+	}
+});
+
 test('a name in a header is underlined under the pointer and peeks at its definition with a click, and its own name goes to its lines', async ({
 	page
 }) => {
