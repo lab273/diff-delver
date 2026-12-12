@@ -1653,8 +1653,10 @@ Rust. A pack's import rules come only where they improve lookup.
 name, ranked by nearness.
 - **Ranking.** A local variable or parameter comes first, then the same file,
   then what the file imports where the pack has import rules, then the same
-  package or folder, then the rest of the repository, nearer folders first.
-  Equally near definitions that the Delve changes come first.
+  package, then the same folder, then the rest of the repository, nearer
+  folders first. Equally near definitions that the Delve changes come first.
+- **Locals.** A local is one only within its function, lambda, block, loop or
+  `catch`: outside those lines the same name is looked up as any other.
 - **Ambiguous cases.** The following can give more than one candidate, or the
   wrong one first:
   - a member call such as `x.apply()`;
@@ -1752,7 +1754,9 @@ the review.
 Getting back:
 - **The way out is always in the same place.** The reader's bar always holds
   **Back to the review**, which returns to the Delve at the place the reader left
-  it in one press, however deep the trail.
+  it in one press, however deep the trail. Closing the reader, with Escape, and
+  going from it to a change in the diff leave it the same way; Back steps along
+  the trail.
 - **The trail.** Beside the button is the trail: each file and line visited, each
   a link. On a phone it folds to its last step and a count.
 - **The peek and Back.** The peek is an entry in the history too, so a phone's
