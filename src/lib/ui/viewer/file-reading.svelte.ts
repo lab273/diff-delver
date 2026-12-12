@@ -204,6 +204,26 @@ export class FileReading {
 		await this.#openReader(query);
 	};
 
+	/**
+	 * The comment the reader takes the keyboard to once its lines are read, as
+	 * when it was opened to go to it from the draft review's list.
+	 */
+	commentToFocus = $state<number>();
+
+	/**
+	 * Opens lines of a file the diff does not change in the reader, as Open
+	 * file does, for a comment on them (DESIGN 8.7): a saved one takes the
+	 * keyboard once they are read, and the box of one being written once drawn.
+	 */
+	openAtComment = async (
+		path: EscapedPath,
+		line: LineNumber,
+		comment: number | undefined
+	): Promise<void> => {
+		this.commentToFocus = comment;
+		await this.openLinkedFile(path, 'new', line);
+	};
+
 	/** Opens the file picked in the opener. */
 	pick = async (file: FileMatch): Promise<void> => {
 		const viewer = this.#how.viewer();

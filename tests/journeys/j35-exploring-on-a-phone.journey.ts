@@ -73,13 +73,17 @@ test.describe('J35 Exploring on a phone', () => {
 		await openIt(journey, 'total');
 		const cart = journey.byRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
 		await journey.expectFocused(
-			journey.within(cart).byRole('button', { name: 'Show change at line 4 in the diff' })
+			journey
+				.within(cart)
+				.byRole('button', { name: 'Comment on or flag line 4, changed in this Delve' })
 		);
 		await journey.press('ArrowDown');
 		await peekAt(journey, 'subtotal');
 		await openIt(journey, 'subtotal');
 		await journey.expectFocused(
-			journey.within(cart).byRole('button', { name: 'Show change at line 9 in the diff' })
+			journey
+				.within(cart)
+				.byRole('button', { name: 'Comment on or flag line 9, changed in this Delve' })
 		);
 		await peekAt(journey, 'Money');
 		await openIt(journey, 'Money');

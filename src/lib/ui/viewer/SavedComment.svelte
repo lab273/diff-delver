@@ -144,12 +144,18 @@
 		{#if listed && elsewhere !== undefined}<p class="elsewhere muted">{elsewhere}</p>{/if}
 		{#if listed && elsewhere === undefined && undrawn !== undefined}
 			<p class="elsewhere muted">{undrawn}</p>
+		{:else if listed && elsewhere === undefined && !comment.fileInDiff}
+			<p class="elsewhere muted">
+				On a file the diff does not change: its lines open in the file reader.
+			</p>
 		{/if}
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
 			<p class="elsewhere muted">
 				You are changing its words {listed
-					? 'under its lines, in the diff'
+					? comment.fileInDiff
+						? 'under its lines, in the diff'
+						: 'under its lines, in the file reader'
 					: 'in the list of comments, in your draft review at the foot of the page'}.
 			</p>
 		{/if}

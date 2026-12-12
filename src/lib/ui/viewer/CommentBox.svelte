@@ -96,6 +96,9 @@
 			// Answered by the box that is still there once the page has settled: the
 			// list draws a new comment for a moment before its lines take it over.
 			if (asked === writing.focusGiven || form?.checkVisibility() !== true) return;
+			// Under a dialog, as the diff is under the file reader, the box the dialog draws answers.
+			const modal = document.querySelector('dialog:modal');
+			if (modal !== null && !modal.contains(form)) return;
 			writing.focusGiven = asked;
 			input?.focus({ preventScroll: true });
 			// The whole box on the screen, its buttons too, not only the field.

@@ -1,4 +1,4 @@
-import { test, useMostIndexedFiles } from '../support/journey.ts';
+import { expect, test, useMostIndexedFiles } from '../support/journey.ts';
 import type { Finder, Journey } from '../support/journey.ts';
 
 // J34 Exploring the code, with the keyboard: a one-time hint says how. `g` on
@@ -12,7 +12,9 @@ import type { Finder, Journey } from '../support/journey.ts';
 // changes goes to its change; a name on a removed line is looked up before
 // the changes, and the other side is one press away; a name with several
 // definitions lists them, one with none says what it can, and a repository
-// with more files than diff delver indexes says so.
+// with more files than diff delver indexes says so. Lines of a file the diff
+// does not change take a comment in the reader, as the diff's do; the draft
+// review's list goes back to it there, and the review's text says where it is.
 
 useMostIndexedFiles(10);
 
@@ -77,7 +79,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectVisible(reader);
 		const inReader = journey.within(reader);
 		await journey.expectFocused(
-			inReader.byRole('button', { name: 'Show change at line 4 in the diff' })
+			inReader.byRole('button', { name: 'Comment on or flag line 4, changed in this Delve' })
 		);
 		await journey.step('The definition in the file reader');
 
@@ -90,7 +92,7 @@ test.describe('J34 Exploring the code', () => {
 				.byRole('button', { name: 'Open in file' })
 		);
 		await journey.expectFocused(
-			inReader.byRole('button', { name: 'Show change at line 9 in the diff' })
+			inReader.byRole('button', { name: 'Comment on or flag line 9, changed in this Delve' })
 		);
 		await peekAt(journey, 'Money');
 		await journey.activate(
@@ -105,6 +107,23 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectVisible(trail.byRole('link', { name: 'Cart.kt:4' }));
 		await journey.expectVisible(trail.byRole('link', { name: 'Cart.kt:9' }));
 		await journey.step('From name to name, along a trail');
+
+		// Money.kt is not in the diff: its lines take a comment in the reader, as the diff's do.
+		await journey.expectFocused(
+			money.byRole('button', { name: 'Comment on or flag line 3', exact: true })
+		);
+		await journey.press('Shift+ArrowDown');
+		await journey.press('c');
+		const box = journey.within(
+			money.byRole('form', { name: 'New comment on After, lines 3–4', exact: true })
+		);
+		await journey.expectFocused(box.byRole('textbox', { name: 'Comment', exact: true }));
+		await journey.type('Say why cents are a Long.');
+		await journey.press('Control+Enter');
+		await journey.expectVisible(
+			money.byRole('article', { name: 'Your comment on After, lines 3–4' })
+		);
+		await journey.step('A comment on a file the diff does not change');
 
 		// Money's references, from the reader: the keyboard on the nearest, in the lines the Delve changes.
 		await journey.activate(money.byRole('button', { name: 'Find references' }));
@@ -137,6 +156,46 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectHidden(reader);
 		await journey.expectFocused(lineIn(checkout, 8, 'after'));
 		await journey.step('Back to the review');
+
+		// The draft review's list goes to that comment in the reader, a step Back returns from.
+		await journey.press('v');
+		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
+		const list = journey.within(bar.byRole('region', { name: 'Draft comments (1)' }));
+		await journey.expectVisible(
+			list.byText('On a file the diff does not change: its lines open in the file reader.')
+		);
+		await journey.activate(
+			list.byRole('button', {
+				name: 'Go to its lines: src/main/kotlin/shop/Money.kt, After, lines 3–4',
+				exact: true
+			})
+		);
+		await journey.expectFocused(
+			money.byRole('article', { name: 'Your comment on After, lines 3–4' })
+		);
+		await journey.step('Gone to it from the draft review');
+
+		// Finished, the review's text says the file is not in the diff.
+		await journey.activate(money.byRole('button', { name: 'Back to the review' }));
+		const finish = journey.within(bar.byRole('region', { name: 'Finish review' }));
+		await journey.activate(finish.byRole('button', { name: 'Finish and copy' }));
+		await journey.expectVisible(
+			finish.byText('Review 1 is finished and copied.', { exact: false })
+		);
+		await journey.step('In the finished review’s text');
+		const copied = await journey.readClipboard();
+		expect(copied).toContain(
+			[
+				'### src/main/kotlin/shop/Money.kt:3-4 (new, file not in the diff)',
+				'```kotlin',
+				'@JvmInline',
+				'value class Money(val cents: Long) {',
+				'```',
+				'> Say why cents are a Long.'
+			].join('\n')
+		);
+		await journey.press('v');
+		await journey.tabTo(lineIn(checkout, 8, 'after'));
 
 		// The definition the Delve changes: to its change.
 		await peekAt(journey, 'total');

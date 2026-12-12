@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
+import { changedNumber, showChange } from '../support/reader-change.ts';
 import { MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
 
 async function openFile(page: Page, path: string, query: string): Promise<void> {
@@ -79,7 +80,7 @@ for (const { reload, startPinned, name } of [
 				await reader.getByRole('button', { name: 'Show after' }).click();
 				await expect(page).toHaveURL(originalAddress);
 			}
-			await reader.getByRole('button', { name: 'Show change at line 1 in the diff' }).click();
+			await showChange(reader, 1);
 			await expect(reader).toBeHidden();
 			expect(new URL(page.url()).searchParams.get('version')).toBe('1');
 			await expect(first).toBeFocused();
@@ -113,7 +114,7 @@ test('reopening the reader cancels a gutter jump waiting for its part', async ({
 		await expect(large).toBeVisible();
 		await openFile(page, path, 'rows');
 		const reader = page.getByRole('dialog', { name: path });
-		const gutter = reader.getByRole('button', { name: 'Show change at line 1 in the diff' });
+		const gutter = changedNumber(reader, 1);
 		const requested = Promise.withResolvers<undefined>();
 		await page.route(
 			'**/part?*',
@@ -124,7 +125,7 @@ test('reopening the reader cancels a gutter jump waiting for its part', async ({
 			},
 			{ times: 1 }
 		);
-		await gutter.click();
+		await showChange(reader, 1);
 		await requested.promise;
 		await expect(reader).toBeHidden();
 		await page.goForward();

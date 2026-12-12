@@ -48,13 +48,22 @@ test.describe('J27 Opening files', () => {
 		const reader = journey.byRole('dialog', { name: 'src/lexer.ts' });
 		const gutter = journey
 			.within(reader)
-			.byRole('button', { name: 'Show change at line 12 in the diff' });
+			.byRole('button', { name: 'Comment on or flag line 12, changed in this Delve' });
 		await journey.expectVisible(gutter);
 		await journey.step('A changed file with a change in the margin');
 		await journey.activate(journey.within(reader).byRole('button', { name: 'Show before' }));
 		await journey.expectText(reader, 'Numbers are words too.');
 		await journey.step('The same file before the change');
-		await journey.activate(gutter);
+		// A changed line's number opens its menu, which goes to the change. The arrow keys move between the numbers.
+		await journey.tabTo(
+			journey.within(reader).byRole('button', { name: 'Comment on or flag line 1', exact: true })
+		);
+		for (let line = 1; line < 12; line += 1) await journey.press('ArrowDown');
+		await journey.expectFocused(gutter);
+		await journey.press('Enter');
+		await journey.activate(
+			journey.within(reader).byRole('button', { name: 'Show the change', exact: true })
+		);
 		await journey.expectHidden(reader);
 		const oldLine = journey.within(lexer).byRole('row', { name: /Numbers are words too/ });
 		await journey.expectFocused(oldLine);

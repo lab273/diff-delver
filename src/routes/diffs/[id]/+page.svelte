@@ -78,7 +78,7 @@
 	import { AGENT_OVERVIEW, DELVE_TITLE, NOTICE_WORDS, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
 	import { revealInFooter } from '#lib/ui/viewer/footer-scroll.ts';
-	import { Comments } from '#lib/ui/viewer/comments.svelte.ts';
+	import { Comments, Writing } from '#lib/ui/viewer/comments.svelte.ts';
 	import { keptComments } from '#lib/ui/viewer/kept-comments.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import AgentMarkdown from '#lib/ui/viewer/AgentMarkdown.svelte';
@@ -418,7 +418,12 @@
 		setLineTarget: (target) => {
 			places.lineTarget = target;
 		},
-		scrollToTop: places.scrollToTop
+		scrollToTop: places.scrollToTop,
+		openInReader: async (place, what) => {
+			const comment = what instanceof Writing ? undefined : what.id;
+			await files.openAtComment(place.anchor.path, place.anchor.last, comment);
+			if (what instanceof Writing) what.focusAsked += 1;
+		}
 	});
 	const compactGutter = new MediaQuery('(max-width: 40rem)', false);
 	$effect(() => {
@@ -1670,6 +1675,13 @@
 				onback={() => void files.backToReview()}
 				onstep={files.backToStep}
 				onpeek={files.peek}
+				{comments}
+				canComment={writable && files.version.value === viewer.version}
+				showNewer={changes.showNewer}
+				focusComment={files.commentToFocus}
+				onfocused={() => {
+					files.commentToFocus = undefined;
+				}}
 			/>
 		{/key}
 	{/if}

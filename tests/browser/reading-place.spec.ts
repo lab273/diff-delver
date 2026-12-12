@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
+import { showChange } from '../support/reader-change.ts';
 
 // A Delve's page loaded again, by a reload or by Back from another of diff
 // delver's pages, goes back to the file and line the reader was on, once the
@@ -201,7 +202,7 @@ test('a jump from the file reader goes to its line, not to the place the reader 
 		await page.keyboard.press('Enter');
 		const reader = page.getByRole('dialog', { name: 'two.txt' });
 		await expect(reader).toBeVisible();
-		await reader.getByRole('button', { name: 'Show change at line 40 in the diff' }).click();
+		await showChange(reader, 40);
 		await expect(reader).toBeHidden();
 		await settled(page);
 		expect((await lineAtTop(page)).file).toBe('two.txt');

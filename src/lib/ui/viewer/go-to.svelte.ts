@@ -65,6 +65,12 @@ export interface GoToHow {
 	readonly lineTarget: () => LineTarget | undefined;
 	readonly setLineTarget: (target: LineTarget | undefined) => void;
 	readonly scrollToTop: (element: HTMLElement) => void;
+	/**
+	 * Opens the file reader at lines of a file the diff does not change, where
+	 * a comment on them is drawn (DESIGN 8.7), as a step Back to the review
+	 * returns from.
+	 */
+	readonly openInReader: (place: CommentPlace, what: DraftCommentView | Writing) => Promise<void>;
 }
 
 /** A place in reading order: the part, then the block and the row it is drawn in, in the layout shown. */
@@ -459,6 +465,10 @@ export class GoTo {
 	): Promise<void> => {
 		const shown = this.#how.viewer();
 		if (shown === undefined || place.version !== shown.version) return;
+		if (!('thread' in what) && !what.fileInDiff) {
+			await this.#how.openInReader(place, what);
+			return;
+		}
 		const comments = this.#how.comments(shown.id);
 		// In the changes since, lines this version deletes are the earlier code's, read only: not drawn.
 		if (shown.since !== undefined && place.anchor.side === 'old') {

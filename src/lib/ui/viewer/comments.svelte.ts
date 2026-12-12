@@ -72,6 +72,11 @@ export class Writing {
 	changedElsewhere = $state(false);
 	/** The lines it is on. A new comment's move when the reviewer chooses lines of a newer version. */
 	place: CommentPlace;
+	/**
+	 * Whether its file is one the diff changes; false for lines of another
+	 * file, taken in the file reader (DESIGN 8.7), which is where it is gone to.
+	 */
+	fileInDiff = true;
 	body: string;
 	/** Why the last save did not happen, in place. */
 	problem = $state.raw<Said>();
@@ -287,10 +292,11 @@ export class Comments {
 	 * moves here with its words, the oldest first: that is how the reviewer
 	 * keeps what they typed across an update.
 	 */
-	start(place: CommentPlace): Writing {
+	start(place: CommentPlace, fileInDiff = true): Writing {
 		const there = this.writing.find((w) => w.editing === undefined && samePlace(w.place, place));
 		const waiting = this.waitingForLines(place.version)[0];
 		const writing = there ?? waiting ?? new Writing((this.#keys += 1), place);
+		if (there === undefined) writing.fileInDiff = fileInDiff;
 		if (there === undefined && waiting !== undefined) {
 			waiting.place = place;
 			waiting.problem = undefined;
@@ -311,6 +317,7 @@ export class Comments {
 		const writing =
 			there ??
 			new Writing((this.#keys += 1), { version: comment.version, anchor: comment.anchor }, comment);
+		writing.fileInDiff = comment.fileInDiff;
 		if (there === undefined) this.writing = [...this.writing, writing];
 		writing.openedIn = from;
 		writing.focusAsked += 1;

@@ -311,7 +311,7 @@ offered as the Delve's next version, with your ticks kept.
   where a definition is used, the lines the Delve changes first.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
-  included, and an overall review, finished as a numbered review that is copied for
+  included, or on any line of any file in the file reader, and an overall review, finished as a numbered review that is copied for
   an agent and that an agent can read through the MCP server.
 - Updating a Delve when the code changes, keeping sections and ticks.
 - Comments of earlier reviews followed to their lines in later versions, as open,

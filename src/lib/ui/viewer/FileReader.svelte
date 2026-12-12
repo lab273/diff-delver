@@ -22,6 +22,18 @@
 	import { LineNames } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import { stepName, type PeekAsk, type TrailStep } from './peek.ts';
+	import type { DraftCommentView } from '#lib/api/schemas.ts';
+	import {
+		byLastLine,
+		inSelection,
+		lineKey,
+		selectionBetween,
+		type LineSelection
+	} from '#lib/core/review/comment-places.ts';
+	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
+	import type { Comments, Writing } from './comments.svelte.ts';
+	import CommentBox from './CommentBox.svelte';
+	import SavedComment from './SavedComment.svelte';
 
 	let {
 		id,
@@ -37,7 +49,12 @@
 		trail = [],
 		onback,
 		onstep,
-		onpeek
+		onpeek,
+		comments,
+		canComment = false,
+		showNewer = () => undefined,
+		focusComment,
+		onfocused = () => undefined
 	}: {
 		id: ReportId;
 		version: RevisionNumber;
@@ -59,6 +76,15 @@
 		onstep: (at: number) => void;
 		/** Peeks at where a name on a line is defined (DESIGN 8.7). */
 		onpeek: (ask: PeekAsk) => void;
+		/** The Delve's draft comments, drawn under their lines; left out, none are. */
+		comments?: Comments | undefined;
+		/** Whether lines can be commented on and flagged here: the Delve's current version, open. */
+		canComment?: boolean;
+		showNewer?: () => void;
+		/** The saved comment to put the keyboard on once the lines are read, as when the reader was opened for it. */
+		focusComment?: number | undefined;
+		/** Once that comment has the keyboard. */
+		onfocused?: () => void;
 	} = $props();
 
 	let dialog: HTMLDialogElement | undefined = $state();
@@ -105,6 +131,195 @@
 	let stop = $state<LineNumber>();
 	const tabStop = $derived(stop ?? target ?? file?.lines[0]?.number);
 
+	// Comments anywhere (DESIGN 8.7): the reader's lines are taken as the
+	// diff's are, a line's number opening a menu under it, Comment and Flag, for
+	// the lines taken; `c` and `f` on a number do either at once, Shift with the
+	// arrow keys, or a drag over the numbers, takes a run. A file the diff does
+	// not change is the same on both sides, so its comments are on its new
+	// side; a file the diff changes takes them as its diff does, by the diff's
+	// path, so the same comment is drawn in both. A question for the agent
+	// stays on the diff's lines, and nothing here is marked reviewed.
+
+	/** Where comments on these lines are anchored, when they can be: the path the diff names and the side. */
+	const anchoring = $derived.by(
+		(): { path: EscapedPath; side: Side; inDiff: boolean } | undefined => {
+			if (comments === undefined || file?.kind !== 'text') return undefined;
+			return file.diffPath === null
+				? { path, side: 'new', inDiff: false }
+				: { path: file.diffPath, side, inDiff: true };
+		}
+	);
+	/** Whether the lines take comments and flags now. */
+	const commenting = $derived(canComment && anchoring !== undefined);
+	/** Where the run of lines being taken started. */
+	let from = $state<LineNumber>();
+	/** The pointer dragging over the numbers. */
+	let dragging = $state<number>();
+	/** The lines whose menu, Comment or Flag, is open under them. */
+	let menu = $state.raw<LineSelection>();
+	/** The lines taken so far: more than the one line the keyboard is on. */
+	const taken = $derived(
+		stop === undefined || from === undefined || (from === stop && dragging === undefined)
+			? undefined
+			: selectionBetween(anchoring?.side ?? side, from, stop)
+	);
+	/** The draft's comments on these lines, saved and being written. */
+	const savedHere = $derived.by((): readonly DraftCommentView[] => {
+		const at = anchoring;
+		if (at === undefined || comments === undefined) return [];
+		return (comments.saved ?? []).filter(
+			(c) =>
+				c.replyTo === null &&
+				c.version === version &&
+				c.anchor.side === at.side &&
+				(c.anchor.path === path || c.anchor.path === at.path)
+		);
+	});
+	const writingHere = $derived.by((): readonly Writing[] => {
+		const at = anchoring;
+		if (at === undefined || comments === undefined) return [];
+		return comments.writing.filter(
+			(w) =>
+				w.editing === undefined &&
+				w.place.version === version &&
+				w.place.anchor.side === at.side &&
+				w.place.anchor.path === at.path
+		);
+	});
+	type Under =
+		| { readonly kind: 'saved'; readonly key: string; readonly comment: DraftCommentView }
+		| { readonly kind: 'writing'; readonly key: string; readonly writing: Writing };
+	const under = $derived(
+		byLastLine<Under>(
+			[
+				...savedHere.map((comment): Under => ({
+					kind: 'saved',
+					key: `saved:${String(comment.id)}`,
+					comment
+				})),
+				...writingHere.map((writing): Under => ({
+					kind: 'writing',
+					key: `writing:${String(writing.key)}`,
+					writing
+				}))
+			],
+			(item) => (item.kind === 'saved' ? item.comment.anchor : item.writing.place.anchor)
+		)
+	);
+
+	/** Whether a line is among those taken, or those a comment being written is on. */
+	function isMarked(line: LineNumber): boolean {
+		const on = anchoring?.side ?? side;
+		if (inSelection(taken, on, line) || inSelection(menu, on, line)) return true;
+		return writingHere.some((w) => inSelection(w.place.anchor, on, line));
+	}
+
+	/** Moves the keyboard's line, taking the lines between when asked to. */
+	function move(next: LineNumber, extend: boolean): void {
+		if (!extend || from === undefined) from = next;
+		stop = next;
+	}
+
+	/** The lines taken, when `line` is among them, or else `line` alone; the run taken is let go. */
+	function linesFor(line: LineNumber): LineSelection {
+		const on = anchoring?.side ?? side;
+		const lines =
+			inSelection(taken, on, line) && taken !== undefined
+				? taken
+				: selectionBetween(on, line, line);
+		stop = line;
+		from = line;
+		return lines;
+	}
+
+	/** Opens the menu, Comment or Flag, under the lines taken, or this line alone. */
+	async function compose(line: LineNumber): Promise<void> {
+		namesOn = undefined;
+		menu = linesFor(line);
+		await tick();
+		const element = body?.querySelector<HTMLElement>('[data-comment-menu]');
+		element?.scrollIntoView({ block: 'nearest' });
+		element?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+	}
+
+	/** Comments on the lines, or flags them, at once: from the menu, or the `c` and `f` keys. */
+	function raise(lines: LineSelection, kind: 'comment' | 'flag'): void {
+		const at = anchoring;
+		if (comments === undefined || at === undefined) return;
+		menu = undefined;
+		const place = {
+			version,
+			anchor: { path: at.path, side: at.side, first: lines.first, last: lines.last }
+		};
+		if (kind === 'comment') {
+			comments.start(place, at.inDiff);
+			return;
+		}
+		void comments.flag(place).then(async () => {
+			await tick();
+			numberButton(lines.last)?.focus({ preventScroll: true });
+		});
+	}
+
+	/** Puts the menu away, and the keyboard back on the line it was opened from. */
+	async function closeMenu(lines: LineSelection): Promise<void> {
+		menu = undefined;
+		await tick();
+		numberButton(lines.last)?.focus({ preventScroll: true });
+	}
+
+	/** After a box under lines has gone, the keyboard goes back to their last number. */
+	function afterBox(lines: LineSelection): void {
+		if (document.activeElement !== null && document.activeElement !== document.body) return;
+		numberButton(lines.last)?.focus({ preventScroll: true });
+	}
+
+	/** The line whose number an event is on, if any. */
+	function numberAt(target: EventTarget | null): LineNumber | undefined {
+		const button = target instanceof Element ? target.closest('button.gutter') : null;
+		if (!(button instanceof HTMLElement) || body?.contains(button) !== true) return undefined;
+		const line = parseLineNumber(Number(button.dataset['line'] ?? ''));
+		return line.ok ? line.value : undefined;
+	}
+
+	/** A press with the mouse or a pen on a number starts a drag; a touch scrolls, and its tap is a click. */
+	function beginDrag(event: PointerEvent): void {
+		if (!commenting || event.pointerType === 'touch' || event.button !== 0 || !event.isPrimary)
+			return;
+		const line = numberAt(event.target);
+		const button = line === undefined ? null : numberButton(line);
+		if (line === undefined || button === null) return;
+		event.preventDefault();
+		dragging = event.pointerId;
+		move(line, event.shiftKey);
+		button.focus({ preventScroll: true });
+		button.setPointerCapture(event.pointerId);
+	}
+
+	function dragOver(event: PointerEvent): void {
+		if (event.pointerId !== dragging) return;
+		const line = numberAt(document.elementFromPoint(event.clientX, event.clientY));
+		if (line !== undefined && line !== stop) move(line, true);
+	}
+
+	/** The click that follows a drag is the same press, already answered. */
+	let dragged = false;
+
+	function endDrag(event: PointerEvent): void {
+		if (event.pointerId !== dragging) return;
+		dragging = undefined;
+		dragged = true;
+		if (stop !== undefined) void compose(stop);
+	}
+
+	function pressNumber(event: MouseEvent, line: LineNumber): void {
+		const answered = dragged && event.detail > 0;
+		dragged = false;
+		if (answered) return;
+		if (event.shiftKey) move(line, true);
+		void compose(line);
+	}
+
 	function numberButton(line: LineNumber): HTMLButtonElement | null {
 		return body?.querySelector(`button.gutter[data-line="${String(line)}"]`) ?? null;
 	}
@@ -127,6 +342,7 @@
 	}
 
 	async function showNames(line: LineNumber): Promise<void> {
+		menu = undefined;
 		namesOn = line;
 		await tick();
 		body?.querySelector<HTMLElement>('[data-line-menu]')?.focus({ preventScroll: true });
@@ -140,19 +356,31 @@
 	}
 
 	function onNumberKey(event: KeyboardEvent, line: LineNumber): void {
-		if (!explorable || event.altKey || event.ctrlKey || event.metaKey) return;
-		if (event.key === 'g') {
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
+		if (commenting && (event.key === 'c' || event.key === 'f')) {
+			event.preventDefault();
+			raise(linesFor(line), event.key === 'c' ? 'comment' : 'flag');
+			return;
+		}
+		if (commenting && event.key === 'Escape' && taken !== undefined) {
+			// Lets go of the lines taken; the reader stays open.
+			event.preventDefault();
+			from = line;
+			return;
+		}
+		if (explorable && event.key === 'g') {
 			event.preventDefault();
 			void showNames(line);
 			return;
 		}
+		if (!explorable && !commenting) return;
 		if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
 		event.preventDefault();
 		const lines = file?.kind === 'text' ? file.lines : [];
 		const at = lines.findIndex((l) => l.number === line);
 		const next = lines[at + (event.key === 'ArrowUp' ? -1 : 1)];
 		if (next === undefined) return;
-		stop = next.number;
+		move(next.number, commenting && event.shiftKey);
 		void tick().then(() => numberButton(next.number)?.focus());
 	}
 
@@ -275,8 +503,21 @@
 			void tick().then(() => {
 				const row = body?.querySelector('[aria-current="location"]');
 				row?.scrollIntoView({ block: 'center' });
-				// Opened at a line, as at a definition: its number has the keyboard.
-				if (row !== null && row !== undefined)
+				const comment =
+					focusComment === undefined
+						? null
+						: (body?.querySelector<HTMLElement>(`[data-comment="${String(focusComment)}"]`) ??
+							null);
+				if (comment !== null) {
+					// Opened to go to a comment: it has the keyboard.
+					comment.focus({ preventScroll: true });
+					onfocused();
+				} else if (
+					row !== null &&
+					row !== undefined &&
+					document.activeElement?.closest('dialog form') == null
+				)
+					// Opened at a line, as at a definition: its number has the keyboard.
 					row.querySelector<HTMLElement>('.gutter')?.focus({ preventScroll: true });
 				if (body !== undefined) showSideways(body, row?.querySelector('mark.current'));
 			});
@@ -330,6 +571,8 @@
 
 	function close(event: Event): void {
 		event.preventDefault();
+		// Escape in a comment being written, with words in it, keeps the reader and the words.
+		if (document.activeElement?.closest('.reader-under form') != null) return;
 		onclose();
 	}
 </script>
@@ -440,10 +683,14 @@
 		aria-busy={loading || colouring}
 		onpointerdown={(event) => {
 			pressedBy = event.pointerType;
+			beginDrag(event);
 		}}
 		onpointermove={(event) => {
+			dragOver(event);
 			hoverName(event);
 		}}
+		onpointerup={endDrag}
+		onpointercancel={endDrag}
 		onpointerleave={leaveName}
 		onclick={clickName}
 	>
@@ -466,14 +713,41 @@
 				{#if file.lineCount === 0}<p>This file is empty.</p>{/if}
 				{#each file.lines as { number, text, changed } (number)}
 					{@const destination = file.diffPath}
+					{@const marked = commenting && isMarked(number)}
 					<div
 						class="reader-row"
 						class:changed
+						class:marked
 						class:target={number === target}
 						aria-current={number === target ? 'location' : undefined}
 						data-line={number}
 					>
-						{#if changed && destination !== null}
+						{#if commenting}
+							<button
+								type="button"
+								class="gutter pick-line"
+								class:sign={changed && destination !== null}
+								data-line={number}
+								tabindex={number === tabStop ? 0 : -1}
+								aria-label="Comment on or flag line {number}{changed && destination !== null
+									? ', changed in this Delve'
+									: ''}"
+								aria-pressed={marked ? 'true' : undefined}
+								onclick={(event) => {
+									pressNumber(event, number);
+								}}
+								onkeydown={(event) => {
+									onNumberKey(event, number);
+								}}
+								onfocus={() => {
+									// Put here by anything but the arrow keys, the run taken is let go.
+									if (stop !== number) move(number, false);
+								}}
+							>
+								{#if changed && destination !== null}{side === 'old' ? '−' : '+'}{/if}
+								{number}
+							</button>
+						{:else if changed && destination !== null}
 							<button
 								type="button"
 								class="gutter"
@@ -546,6 +820,117 @@
 							></code>
 						{/if}
 					</div>
+					{#if menu !== undefined && menu.last === number}
+						{@const lines = menu}
+						{@const words = describeCommentLines(lines)}
+						{@const one = lines.first === lines.last}
+						<!-- Escape anywhere in the menu puts it away: one listener for its buttons. -->
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+						<div
+							class="reader-under reader-menu"
+							role="group"
+							tabindex="-1"
+							aria-label="{words}: comment or flag"
+							data-comment-menu
+							data-line-menu
+							onkeydown={(event) => {
+								if (event.key === 'Escape') {
+									event.preventDefault();
+									event.stopPropagation();
+									void closeMenu(lines);
+								} else if (
+									(event.key === 'c' || event.key === 'f') &&
+									!event.altKey &&
+									!event.ctrlKey &&
+									!event.metaKey
+								) {
+									event.preventDefault();
+									raise(lines, event.key === 'c' ? 'comment' : 'flag');
+								}
+							}}
+							onfocusout={(event) => {
+								const next = event.relatedTarget;
+								if (next instanceof Node && event.currentTarget.contains(next)) return;
+								if (next === null && !document.hasFocus()) return;
+								if (menu === lines) menu = undefined;
+							}}
+						>
+							<span class="muted">{words}</span>
+							<button
+								type="button"
+								class="small"
+								aria-label="Comment on {words}"
+								onclick={() => {
+									raise(lines, 'comment');
+								}}
+							>
+								Comment
+							</button>
+							<button
+								type="button"
+								class="small quiet tool"
+								aria-label="Flag {words} to look at again"
+								onclick={() => {
+									raise(lines, 'flag');
+								}}
+							>
+								Flag
+							</button>
+							{#if one && changed && destination !== null}
+								<button
+									type="button"
+									class="small quiet tool"
+									onclick={() => {
+										menu = undefined;
+										onjump(destination, side, number);
+									}}
+								>
+									Show the change
+								</button>
+							{/if}
+							{#if one && explorable}
+								<button
+									type="button"
+									class="small quiet tool"
+									onclick={() => void showNames(number)}
+								>
+									Names on this line
+								</button>
+							{/if}
+							<button type="button" class="small quiet tool" onclick={() => void closeMenu(lines)}>
+								Cancel
+							</button>
+						</div>
+					{/if}
+					{#each under.get(lineKey(anchoring?.side ?? side, number)) ?? [] as item (item.key)}
+						<div class="reader-under">
+							{#if item.kind === 'saved' && comments !== undefined}
+								<SavedComment
+									{comments}
+									comment={item.comment}
+									now={comments.now}
+									shown={version}
+									open={canComment}
+									{showNewer}
+									ongone={() => {
+										afterBox(item.comment.anchor);
+									}}
+								/>
+							{:else if item.kind === 'writing' && comments !== undefined}
+								<CommentBox
+									{comments}
+									writing={item.writing}
+									{version}
+									open={canComment}
+									where="lines"
+									{showNewer}
+									onclosed={() => {
+										afterBox(item.writing.place.anchor);
+									}}
+								/>
+							{/if}
+						</div>
+					{/each}
 					{#if namesOn === number}
 						<!-- Escape puts it away, and the keyboard back on the line's number, not the reader. -->
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -804,6 +1189,49 @@
 		.trail li + li::before {
 			content: none;
 		}
+	}
+
+	/* What is drawn under a line, a comment or the menu, stays in view as the lines scroll sideways. */
+	.reader-under {
+		position: sticky;
+		left: 0;
+		max-width: min(var(--measure), 100%);
+		margin: var(--space-8) var(--space-12);
+	}
+
+	.reader-menu {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-8);
+	}
+
+	.reader-menu:focus {
+		outline: none;
+	}
+
+	/* The lines taken, and those a comment being written is on. */
+	.marked,
+	.marked .gutter {
+		background: var(--color-chosen);
+	}
+
+	button.pick-line {
+		display: block;
+		border: 0;
+		border-radius: 0;
+		background: var(--color-background);
+		color: var(--color-muted);
+	}
+
+	button.pick-line.sign {
+		background: var(--color-hover);
+		color: var(--color-text);
+	}
+
+	button.pick-line:hover {
+		color: var(--color-text);
+		text-decoration: underline;
 	}
 
 	.reader-names {

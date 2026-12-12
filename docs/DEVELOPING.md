@@ -211,6 +211,17 @@ thread for each other comment and flag. What each row holds is said in
 `migrations.ts`. On the page, what is typed and not saved is kept by the tab,
 in memory only, across updates and regroups (`kept-comments.ts`).
 
+A comment or a flag can be on lines of any text file of its version, not only
+the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,
+from the diff or the file reader alike, so one comment is drawn in both; any
+other file is the same on both sides and is taken only on its new side, and
+its row says so (`file_in_diff`). The draft review's list goes to such a
+comment in the file reader, the review's text marks its heading `(new, file
+not in the diff)`, and a pull request's review puts it in its text, as every
+comment GitHub cannot place, with a link to its lines at the commit they were
+read from (`core/github/github-review.ts`). A finished one becomes a thread,
+followed through git's diff of the whole tree like any other.
+
 Every browser that reaches the daemon reads, ticks, writes the drafts,
 finishes reviews and deletes Delves, with no code, token or cookie, so an
 address works however often and for as long as its page exists. The gate
@@ -245,7 +256,12 @@ the file reader reads a page of `FILE_PAGE_LINES` (200) lines at a time. The
 reader is a shallow history entry over the Delve, so Back restores the Delve
 and its place; Forward reads the revision in the reader's address, and a jump
 from the reader to the file's change opens that revision of the diff if the
-page shows another (`file-reading.svelte.ts`).
+page shows another (`file-reading.svelte.ts`). On the Delve's current version,
+while it is open, the reader's line numbers take lines as the diff's do,
+pointer, touch and keys (`c`, `f`, `g`, Shift with the arrow keys), and open a
+menu under them, Comment, Flag and, on a changed line, Show the change; the
+comments are drawn under their lines (`FileReader.svelte`). Asking the agent
+stays on the diff's lines.
 
 ## Going to a definition
 

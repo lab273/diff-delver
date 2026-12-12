@@ -166,7 +166,9 @@
 		{:else}
 			<ul class="bare">
 				{#each saved as comment (comment.id)}
-					{@const undrawn = comment.version === version && !reachesAt(comment.anchor)}
+					<!-- A comment on a file the diff does not change is gone to in the file reader. -->
+					{@const undrawn =
+						comment.version === version && comment.fileInDiff && !reachesAt(comment.anchor)}
 					<li>
 						<SavedComment
 							{comments}
