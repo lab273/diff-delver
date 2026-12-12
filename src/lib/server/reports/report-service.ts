@@ -250,6 +250,7 @@ import {
 	blobsHeld,
 	describeStoreError,
 	generatedPaths,
+	snapshotBlob,
 	snapshotEntry,
 	snapshotLineCountWithin,
 	snapshotLinesReach,
@@ -275,6 +276,14 @@ import { Colours } from './colours.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
+import { TreeIndexes } from '#lib/server/code/tree-index.ts';
+import {
+	Definitions,
+	type DefinitionAnswer,
+	type NamesOnLines,
+	type SideFile
+} from './definitions.ts';
+import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { placeDeclarations, type PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { Housekeeping } from './housekeeping.ts';
 import { ReviewFinishing, shownResolutions } from './finish-review.ts';
@@ -480,6 +489,10 @@ export class ReportService {
 	readonly #keptCode: KeptCode;
 	/** Declarations changed, matched from what reading code found (DESIGN 8.7). */
 	readonly #declarations: Declarations;
+	/** The indexes of trees' definitions by name, built when first needed (DESIGN 8.7). */
+	readonly #treeIndexes: TreeIndexes;
+	/** The names lines use, and where a name is defined (DESIGN 8.7). */
+	readonly #definitions: Definitions;
 	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
 	readonly #housekeeping: Housekeeping;
 	/** The threads of earlier reviews: following them, replies, resolutions and their changes. */
@@ -535,6 +548,8 @@ export class ReportService {
 		this.#code = new CodeReader(this.#log);
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
 		this.#declarations = new Declarations(this.#keptCode, this.#log);
+		this.#treeIndexes = new TreeIndexes(this.#keptCode, this.#log, options.codeIndex);
+		this.#definitions = new Definitions(this.#keptCode, this.#treeIndexes, this.#log);
 		this.#threads = new Threads(this.#context, () => this.list());
 		this.#reviewFinishing = new ReviewFinishing(this.#context, this.#pullRequestChecks, {
 			catchUpThreads: (id) => this.#threads.catchUp(id),
@@ -584,7 +599,8 @@ export class ReportService {
 		this.#agentRequests.close();
 		// What it is colouring is answered as not coloured, and the thread ends.
 		this.#colours.close();
-		// What it is reading is answered as unavailable, and its thread ends.
+		// No more of a tree is indexed, and what it is reading is answered as unavailable.
+		this.#treeIndexes.close();
 		void this.#code.close();
 		this.#db.close();
 	}
@@ -1758,6 +1774,80 @@ export class ReportService {
 			unread: [...found.value.unread],
 			pending: [...found.value.pending]
 		});
+	}
+
+	/**
+	 * The file a page names on one side of a version, by its path in the diff,
+	 * whose old side is read at its old path, or with `exact` by its path on
+	 * that side, any file of it.
+	 */
+	async #sideFile(
+		snapshot: Snapshot,
+		diff: Diff,
+		side: Side,
+		path: RepoPath,
+		exact: boolean
+	): Promise<Result<SideFile, ReportError>> {
+		if (!exact) {
+			const file = diff.byPath.get(path);
+			if (file === undefined) return err({ kind: 'FileNotInDiff', path });
+			const version = file.file[side];
+			return version === undefined
+				? err({ kind: 'PathNotFound', side, path })
+				: ok({ path: version.path, blob: version.blob });
+		}
+		const blob = await snapshotBlob(snapshot, side, path);
+		if (!blob.ok) return blob;
+		return blob.value === undefined
+			? err({ kind: 'PathNotFound', side, path })
+			: ok({ path, blob: blob.value });
+	}
+
+	/**
+	 * The names lines `first` to `last` of a file of a version use, each where
+	 * it is written, to choose one to go to its definition (DESIGN 8.7).
+	 */
+	async readNames(
+		id: ReportId,
+		version: RevisionNumber,
+		side: Side,
+		path: RepoPath,
+		exact: boolean,
+		first: LineNumber,
+		last: LineNumber
+	): Promise<Result<NamesOnLines, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const file = await this.#sideFile(snapshot, diff, side, path, exact);
+		if (!file.ok) return file;
+		return ok(await this.#definitions.names(snapshot, file.value, first, last));
+	}
+
+	/**
+	 * Where `name`, written on `line` of a file of a version, is defined,
+	 * looked up on the side the line is on (DESIGN 8.7): ranked by nearness,
+	 * with how far that side's index has got.
+	 */
+	async findDefinition(
+		id: ReportId,
+		version: RevisionNumber,
+		side: Side,
+		path: RepoPath,
+		exact: boolean,
+		line: LineNumber,
+		name: CodeName
+	): Promise<Result<DefinitionAnswer, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const file = await this.#sideFile(snapshot, diff, side, path, exact);
+		if (!file.ok) return file;
+		return this.#definitions.find(snapshot, diff, side, file.value, line, name);
 	}
 
 	/** Declarations changed of the diff an agent reads (DESIGN 7.1), by file. */

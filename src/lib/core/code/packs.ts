@@ -29,3 +29,25 @@ export function mayDeclare(file: DiffFile): boolean {
 		return language !== undefined && hasPack(language);
 	});
 }
+
+/**
+ * The name a person knows a grammar's language by, for saying which
+ * languages of a repository diff delver does not read yet (DESIGN 8.7).
+ */
+export function grammarLanguageName(grammar: GrammarName): string {
+	switch (grammar) {
+		case 'java':
+			return 'Java';
+		case 'javascript':
+			return 'JavaScript';
+		case 'kotlin':
+			return 'Kotlin';
+		case 'python':
+			return 'Python';
+		case 'rust':
+			return 'Rust';
+		case 'tsx':
+		case 'typescript':
+			return 'TypeScript';
+	}
+}

@@ -257,3 +257,19 @@ export type {
 	PartDeclarationsView,
 	DeclarationsView
 } from './schemas/declarations.ts';
+export {
+	MOST_NAMED_LINES,
+	NamesQuerySchema,
+	NamesSchema,
+	DefinitionQuerySchema,
+	DefinitionSchema
+} from './schemas/code.ts';
+export type {
+	NamesQuery,
+	NameOnLine,
+	NamesView,
+	DefinitionQuery,
+	FoundDefinitionView,
+	IndexStateView,
+	DefinitionView
+} from './schemas/code.ts';

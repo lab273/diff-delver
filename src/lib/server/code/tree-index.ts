@@ -1,0 +1,314 @@
+/**
+ * The index of a tree's definitions by name (DESIGN 8.7, 9.1), for going to
+ * a definition: every definition that is not local, of every file of the
+ * tree in a language with a pack, found by its name.
+ *
+ * It is kept in memory only, and made from what reading each file's blob
+ * found, which is kept on disk (`kept-code.ts`): a tree's first index reads
+ * the files no tree read before, and every later one, as of the other side
+ * or another version, reads only what it does not share. It is built in the
+ * background the first time it is needed, and says meanwhile how far it has
+ * got, so the page can. The indexes of the last few trees asked for are
+ * kept, and the names each blob defines while any of them holds it.
+ *
+ * It is lean: each name once, shared by every blob that defines it; for
+ * each, the files and the places among their definitions where it is
+ * defined. What else a definition is (its kind, lines and header) is read
+ * from its blob's kept tags when it is shown.
+ *
+ * A tree with more files in languages with packs than `MOST_INDEXED_FILES`,
+ * an option the daemon is started with, is not indexed: it says so, and how
+ * many files it has.
+ */
+import type { BlobId } from '#lib/core/blob-id.tiny.ts';
+import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
+import { grammarOf } from '#lib/core/code/grammars.ts';
+import { grammarLanguageName, hasPack } from '#lib/core/code/packs.ts';
+import { languageOf } from '#lib/core/highlight/language.ts';
+import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
+import { err, ok, type Result } from '#lib/core/result.ts';
+import type { Side } from '#lib/core/side.tiny.ts';
+import { listSnapshotBlobs, type Snapshot, type StoreError } from '../store/index.ts';
+import { blobTags } from './blob-tags.ts';
+import type { KeptCode } from './kept-code.ts';
+
+/** The most files in languages with packs a tree may have and be indexed. */
+export const MOST_INDEXED_FILES = 100_000;
+
+/** How many trees' indexes are kept. */
+const KEPT_TREES = 4;
+
+/** How many files are read at once, as the code worker takes them. */
+const AT_ONCE = 4;
+
+/** A file of the index: its path, its blob and its package. */
+export interface IndexedFile {
+	readonly path: RepoPath;
+	readonly blob: BlobId;
+	readonly package: CodeName | undefined;
+}
+
+/** A definition the index holds: its file, and its place among the file's definitions. */
+export interface IndexedDefinition {
+	readonly file: IndexedFile;
+	readonly index: number;
+}
+
+/** What a tree's index can say of the repository, besides its definitions. */
+export interface TreeIndex {
+	/** The definitions of a name, in the order the index holds its files. */
+	definitionsOf(name: CodeName): readonly IndexedDefinition[];
+	/** The packages the tree's files are in. */
+	readonly packages: ReadonlySet<string>;
+	/** How many of its files in languages with packs were not read: too large, or looking generated. */
+	readonly notRead: number;
+	/** The languages of its files that have no pack yet, by name, in order. */
+	readonly otherLanguages: readonly string[];
+}
+
+/** Where a tree's index is. */
+export type IndexState =
+	| { readonly kind: 'building'; readonly read: number; readonly files: number }
+	| { readonly kind: 'ready'; readonly index: TreeIndex }
+	| { readonly kind: 'too large'; readonly files: number };
+
+/** The names a blob defines, each with its place among the blob's definitions. */
+interface BlobNames {
+	readonly names: readonly CodeName[];
+	readonly places: readonly number[];
+	readonly package: CodeName | undefined;
+	/** Whether it was read: not when too large or generated, or when its code could not be read. */
+	readonly read: boolean;
+}
+
+interface TreeRecord {
+	state: IndexState;
+	/** The blobs its files are, while it is built and once it is: the names they define are kept for it. */
+	blobs: ReadonlySet<BlobId>;
+	/** Whether it may be kept: not when the code worker was not there for some of its files. */
+	lasting: boolean;
+}
+
+export interface TreeIndexOptions {
+	/** The most files a tree may have and be indexed: `MOST_INDEXED_FILES` by default. */
+	readonly mostFiles?: number;
+	/**
+	 * Waited for before each file a tree's index reads, numbered from 0, so a
+	 * test can hold the index part way. Nothing is waited for by default.
+	 */
+	readonly beforeFile?: (file: number) => Promise<void>;
+}
+
+class BuiltIndex implements TreeIndex {
+	readonly #byName: ReadonlyMap<CodeName, readonly number[]>;
+	readonly #files: readonly IndexedFile[];
+	readonly packages: ReadonlySet<string>;
+	readonly notRead: number;
+	readonly otherLanguages: readonly string[];
+
+	constructor(
+		files: readonly IndexedFile[],
+		names: readonly BlobNames[],
+		otherLanguages: readonly string[]
+	) {
+		this.#files = files;
+		const byName = new Map<CodeName, number[]>();
+		const packages = new Set<string>();
+		let notRead = 0;
+		for (const [at, blob] of names.entries()) {
+			if (!blob.read) notRead += 1;
+			if (blob.package !== undefined) packages.add(blob.package);
+			for (const [k, name] of blob.names.entries()) {
+				let list = byName.get(name);
+				if (list === undefined) {
+					list = [];
+					byName.set(name, list);
+				}
+				list.push(at, blob.places[k] ?? 0);
+			}
+		}
+		this.#byName = byName;
+		this.packages = packages;
+		this.notRead = notRead;
+		this.otherLanguages = otherLanguages;
+	}
+
+	definitionsOf(name: CodeName): readonly IndexedDefinition[] {
+		const list = this.#byName.get(name) ?? [];
+		const found: IndexedDefinition[] = [];
+		for (let at = 0; at + 1 < list.length; at += 2) {
+			const file = this.#files[list[at] ?? -1];
+			if (file !== undefined) found.push({ file, index: list[at + 1] ?? 0 });
+		}
+		return found;
+	}
+}
+
+export class TreeIndexes {
+	readonly #kept: KeptCode;
+	readonly #log: (line: string) => void;
+	readonly #mostFiles: number;
+	readonly #beforeFile: ((file: number) => Promise<void>) | undefined;
+	/** Each tree's index, by store and tree, the most recently asked for last. */
+	readonly #trees = new Map<string, TreeRecord>();
+	/** The names each blob defines, while an index holds it, each name once. */
+	readonly #blobs = new Map<BlobId, BlobNames>();
+	readonly #names = new Map<string, CodeName>();
+	#closed = false;
+
+	constructor(kept: KeptCode, log: (line: string) => void, options: TreeIndexOptions = {}) {
+		this.#kept = kept;
+		this.#log = log;
+		this.#mostFiles = options.mostFiles ?? MOST_INDEXED_FILES;
+		this.#beforeFile = options.beforeFile;
+	}
+
+	/** Stops building: nothing more is read. */
+	close(): void {
+		this.#closed = true;
+	}
+
+	/**
+	 * The index of one side's tree of `snapshot`, where it is: begun in the
+	 * background the first time it is asked for.
+	 */
+	async stateOf(snapshot: Snapshot, side: Side): Promise<Result<IndexState, StoreError>> {
+		const tree = side === 'old' ? snapshot.base : snapshot.head;
+		const key = `${snapshot.store.id}/${tree}`;
+		const known = this.#trees.get(key);
+		if (known !== undefined) {
+			// Asked for again: the most recent.
+			this.#trees.delete(key);
+			this.#trees.set(key, known);
+			const { state } = known;
+			// One the code worker was not there for all of is made again next time.
+			if (state.kind === 'ready' && !known.lasting) this.#trees.delete(key);
+			return ok(state);
+		}
+		const listed = await listSnapshotBlobs(snapshot, side);
+		if (!listed.ok) return err(listed.error);
+		const files: { readonly path: RepoPath; readonly blob: BlobId }[] = [];
+		const other = new Set<string>();
+		for (const entry of listed.value) {
+			const language = languageOf(entry.path);
+			if (language === undefined) continue;
+			if (hasPack(language)) {
+				files.push(entry);
+				continue;
+			}
+			const grammar = grammarOf(language);
+			if (grammar !== undefined) other.add(grammarLanguageName(grammar.name));
+		}
+		// Another ask may have begun it while the tree was listed.
+		const begun = this.#trees.get(key);
+		if (begun !== undefined) return ok(begun.state);
+		if (files.length > this.#mostFiles) {
+			const state: IndexState = { kind: 'too large', files: files.length };
+			this.#keep(key, { state, blobs: new Set(), lasting: true });
+			return ok(state);
+		}
+		const record: TreeRecord = {
+			state: { kind: 'building', read: 0, files: files.length },
+			blobs: new Set(files.map((file) => file.blob)),
+			lasting: true
+		};
+		this.#keep(key, record);
+		void this.#build(snapshot, record, files, [...other].sort());
+		return ok(record.state);
+	}
+
+	#keep(key: string, record: TreeRecord): void {
+		this.#trees.set(key, record);
+		let dropped = false;
+		while (this.#trees.size > KEPT_TREES) {
+			const oldest = this.#trees.keys().next();
+			if (oldest.done === true) break;
+			this.#trees.delete(oldest.value);
+			dropped = true;
+		}
+		if (!dropped) return;
+		// The names of blobs no kept tree holds are let go.
+		const held = new Set<BlobId>();
+		for (const each of this.#trees.values()) for (const blob of each.blobs) held.add(blob);
+		for (const blob of this.#blobs.keys()) if (!held.has(blob)) this.#blobs.delete(blob);
+	}
+
+	/** A name, the one copy of it every blob that defines it shares. */
+	#name(name: CodeName): CodeName {
+		const known = this.#names.get(name);
+		if (known !== undefined) return known;
+		this.#names.set(name, name);
+		return name;
+	}
+
+	async #namesOf(snapshot: Snapshot, path: RepoPath, blob: BlobId): Promise<BlobNames | 'not yet'> {
+		const known = this.#blobs.get(blob);
+		if (known !== undefined) return known;
+		const read = await blobTags(this.#kept, snapshot, path, blob, this.#log);
+		if (read.kind === 'unread') {
+			if (read.why === 'not yet' || read.why === 'cannot now') return 'not yet';
+			const none: BlobNames = { names: [], places: [], package: undefined, read: false };
+			this.#blobs.set(blob, none);
+			return none;
+		}
+		const names: CodeName[] = [];
+		const places: number[] = [];
+		for (const [at, definition] of (read.tags?.definitions ?? []).entries()) {
+			if (definition.local) continue;
+			names.push(this.#name(definition.name));
+			places.push(at);
+		}
+		const found: BlobNames = { names, places, package: read.tags?.package, read: true };
+		this.#blobs.set(blob, found);
+		return found;
+	}
+
+	async #build(
+		snapshot: Snapshot,
+		record: TreeRecord,
+		files: readonly { readonly path: RepoPath; readonly blob: BlobId }[],
+		otherLanguages: readonly string[]
+	): Promise<void> {
+		const names: (BlobNames | undefined)[] = files.map(() => undefined);
+		let next = 0;
+		let read = 0;
+		const missed: number[] = [];
+		const work = async (): Promise<void> => {
+			while (!this.#closed && next < files.length) {
+				const at = next;
+				next += 1;
+				await this.#beforeFile?.(at);
+				const file = files[at];
+				if (file === undefined) continue;
+				const found = await this.#namesOf(snapshot, file.path, file.blob);
+				if (found === 'not yet') missed.push(at);
+				else names[at] = found;
+				read += 1;
+				record.state = { kind: 'building', read, files: files.length };
+			}
+		};
+		try {
+			await Promise.all(Array.from({ length: AT_ONCE }, work));
+			// What the code worker was not there for is read again, once.
+			for (const at of missed.splice(0)) {
+				const file = files[at];
+				if (this.#closed || file === undefined) break;
+				const found = await this.#namesOf(snapshot, file.path, file.blob);
+				if (found === 'not yet') record.lasting = false;
+				else names[at] = found;
+			}
+		} catch (error) {
+			this.#log(`diff delver could not index a tree's definitions: ${String(error)}`);
+			record.lasting = false;
+		}
+		const indexed: IndexedFile[] = [];
+		const kept: BlobNames[] = [];
+		for (const [at, file] of files.entries()) {
+			const found = names[at];
+			if (found === undefined) continue;
+			indexed.push({ path: file.path, blob: file.blob, package: found.package });
+			kept.push(found);
+		}
+		record.state = { kind: 'ready', index: new BuiltIndex(indexed, kept, otherLanguages) };
+	}
+}

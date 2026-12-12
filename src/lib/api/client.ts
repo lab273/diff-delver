@@ -88,6 +88,12 @@ import {
 	PartLinesSchema,
 	ChangesSinceSchema,
 	DeclarationsSchema,
+	NamesSchema,
+	DefinitionSchema,
+	type NamesQuery,
+	type NamesView,
+	type DefinitionQuery,
+	type DefinitionView,
 	SinceFileLinesSchema,
 	ThreadChangeSchema,
 	type ThreadChangeView,
@@ -449,6 +455,35 @@ export class ApiClient {
 			`/api/diffs/${id}/declarations?${query.toString()}`,
 			DeclarationsSchema
 		);
+	}
+
+	/** The names lines of a file use, each where it is written (DESIGN 8.7). */
+	readNames(id: ReportId, names: NamesQuery): Promise<Result<NamesView, ApiError>> {
+		const query = new URLSearchParams({
+			version: String(names.version),
+			side: names.side,
+			path: names.path,
+			first: String(names.first),
+			last: String(names.last)
+		});
+		if (names.exact !== undefined) query.set('exact', names.exact);
+		return this.#call('GET', `/api/diffs/${id}/names?${query.toString()}`, NamesSchema);
+	}
+
+	/** Where a name written on a line is defined, on the side the line is on (DESIGN 8.7). */
+	findDefinition(
+		id: ReportId,
+		definition: DefinitionQuery
+	): Promise<Result<DefinitionView, ApiError>> {
+		const query = new URLSearchParams({
+			version: String(definition.version),
+			side: definition.side,
+			path: definition.path,
+			line: String(definition.line),
+			name: definition.name
+		});
+		if (definition.exact !== undefined) query.set('exact', definition.exact);
+		return this.#call('GET', `/api/diffs/${id}/definition?${query.toString()}`, DefinitionSchema);
 	}
 
 	/** One file of the changes since, by its path in them, as it draws. */

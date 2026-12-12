@@ -59,11 +59,13 @@ export type {
 	SnapshotFileStart,
 	SnapshotLines,
 	SnapshotLinesReach,
+	TreeBlob,
 	TreeEntry
 } from './read-snapshot.ts';
 export {
 	generatedPaths,
 	grepSnapshot,
+	listSnapshotBlobs,
 	listSnapshotPaths,
 	readBlobSizes,
 	readBlobStart,
@@ -81,6 +83,7 @@ export {
 	snapshotEntries,
 	snapshotLineCountWithin,
 	snapshotLinesReach,
+	snapshotBlob,
 	snapshotEntry
 } from './read-snapshot.ts';
 export type {

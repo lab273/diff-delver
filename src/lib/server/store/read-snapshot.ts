@@ -827,6 +827,65 @@ export function listSnapshotPaths(
 	});
 }
 
+/** A file of a tree, by its path, with its blob. */
+export interface TreeBlob {
+	readonly path: RepoPath;
+	readonly blob: BlobId;
+}
+
+/**
+ * Every file of one side of a snapshot, with its blob, from one `ls-tree`:
+ * symbolic links, submodules and folders left out. For indexing a tree's
+ * code (DESIGN 8.7), whose blobs it reads by their ids.
+ */
+export function listSnapshotBlobs(
+	snapshot: Snapshot,
+	side: Side
+): Promise<Result<readonly TreeBlob[], StoreError>> {
+	return reading(snapshot, async (): Promise<Result<readonly TreeBlob[], StoreError>> => {
+		const listed = await runGit({
+			cwd: snapshot.store.dir,
+			args: ['ls-tree', '-r', '-z', '--full-tree', '--end-of-options', treeOf(snapshot, side)]
+		});
+		if (!listed.ok) return listed;
+		const out = listed.value.stdout;
+		const files: TreeBlob[] = [];
+		for (let at = 0; at < out.length;) {
+			const end = out.indexOf(0, at);
+			const record = out.subarray(at, end === -1 ? out.length : end);
+			at = end === -1 ? out.length : end + 1;
+			const tab = record.indexOf(0x09);
+			const [modeText, type, id] = record
+				.subarray(0, tab === -1 ? 0 : tab)
+				.toString('latin1')
+				.split(' ');
+			const mode = parseFileMode(modeText ?? '');
+			const path = repoPathFromBytes(record.subarray(tab + 1));
+			if (tab === -1 || !mode.ok || !path.ok) {
+				return err(damaged(snapshot, `ls-tree gave "${record.toString('latin1')}"`));
+			}
+			if (type !== 'blob' || fileModeKind(mode.value) === 'symlink') continue;
+			const blob = parseBlobId(id ?? '');
+			if (!blob.ok) return err(damaged(snapshot, `ls-tree gave "${record.toString('latin1')}"`));
+			files.push({ path: path.value, blob: blob.value });
+		}
+		return ok(files);
+	});
+}
+
+/** The blob of the file at a path of one side, or undefined when no file is there. */
+export function snapshotBlob(
+	snapshot: Snapshot,
+	side: Side,
+	path: RepoPath
+): Promise<Result<BlobId | undefined, StoreError>> {
+	return reading(snapshot, async (): Promise<Result<BlobId | undefined, StoreError>> => {
+		const entry = await lookUp(snapshot, treeOf(snapshot, side), path);
+		if (!entry.ok) return entry;
+		return ok(entry.value.kind === 'blob' ? entry.value.blob : undefined);
+	});
+}
+
 /** The values of `linguist-generated` that mark a file generated, as GitHub's linguist reads them. */
 const GENERATED_VALUES = new Set(['set', 'true']);
 

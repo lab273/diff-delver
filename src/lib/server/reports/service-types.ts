@@ -3,6 +3,7 @@
  * options it is opened with and the results its routes, the MCP tools and the
  * command read. `index.ts` exports those its callers need.
  */
+import type { TreeIndexOptions } from '../code/tree-index.ts';
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
 import type {
 	MatchingFile,
@@ -101,6 +102,12 @@ export interface ReportServiceOptions {
 	 * by default. Tests give a small one.
 	 */
 	readonly mostDiffBytes?: ByteSize;
+	/**
+	 * How trees' definitions are indexed (DESIGN 8.7): the most files a tree
+	 * may have and be indexed, `MOST_INDEXED_FILES` by default; tests give a
+	 * small one, and may hold an index part way.
+	 */
+	readonly codeIndex?: TreeIndexOptions;
 }
 
 /** A report as a list or a page header shows it. */

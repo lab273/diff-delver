@@ -2,7 +2,8 @@
  * Declarations changed, for the report service (DESIGN 8.7): each side of
  * every changed file in a language with a pack is read from the snapshot
  * and its tags found, or taken from what was kept of its blob
- * (`kept-code.ts`), and the two sides matched (`#lib/core/code/declarations.ts`).
+ * (`../code/blob-tags.ts`), and the two sides matched
+ * (`#lib/core/code/declarations.ts`).
  *
  * A side that is too large, looks generated or minified, or is not text, is
  * not read, as colouring leaves it plain (DESIGN 8.3); nor is a side the
@@ -16,9 +17,7 @@
  * few snapshots asked for; one the code worker could not finish, as when it
  * was busy, is not kept, and is worked out again when next asked for.
  */
-import { MOST_BYTES_TO_COLOUR, tooMuchToColour } from '#lib/core/highlight/limits.ts';
-import { languageOf, type Language } from '#lib/core/highlight/language.ts';
-import { hasPack, mayDeclare } from '#lib/core/code/packs.ts';
+import { mayDeclare } from '#lib/core/code/packs.ts';
 import {
 	declarationsOf,
 	type DiffDeclarations,
@@ -28,10 +27,9 @@ import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
 import type { Diff, DiffFile } from '#lib/core/diff/diff.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
-import { linesOf, looksBinary } from '#lib/core/file-text.ts';
-import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import { ok, type Result } from '#lib/core/result.ts';
-import { readBlobWithin, type Snapshot } from '../store/index.ts';
+import type { Snapshot } from '../store/index.ts';
+import { blobTags, type BlobTags } from '../code/blob-tags.ts';
 import type { KeptCode } from '../code/kept-code.ts';
 import type { ReportError } from './report-error.ts';
 
@@ -40,21 +38,6 @@ const KEPT_SNAPSHOTS = 8;
 
 /** How many files are read at once, as the code worker takes them. */
 const AT_ONCE = 8;
-
-/** A side's tags, none because it has no such side, or unread: the file then has no rows. */
-type SideTags =
-	| { readonly kind: 'tags'; readonly tags: CodeTags | undefined }
-	| {
-			readonly kind: 'unread';
-			/**
-			 * Why: its code could not be read (`failed`); reading code is off,
-			 * or the grammar could not be loaded, and it is tried again when
-			 * next asked for (`cannot now`); the code worker was busy or ended,
-			 * and it is read when next asked for (`not yet`); or it is not read
-			 * by rule, as too large (`left out`).
-			 */
-			readonly why: 'failed' | 'cannot now' | 'not yet' | 'left out';
-	  };
 
 /** The declarations a diff changes, by file, and the files whose code could not be read. */
 export interface FoundDeclarations {
@@ -126,46 +109,9 @@ export class Declarations {
 		return made.then(ok);
 	}
 
-	async #sideTags(snapshot: Snapshot, side: FileVersion | undefined): Promise<SideTags> {
+	async #sideTags(snapshot: Snapshot, side: FileVersion | undefined): Promise<BlobTags> {
 		if (side === undefined) return { kind: 'tags', tags: undefined };
-		const language: Language | undefined = languageOf(side.path);
-		if (language === undefined || !hasPack(language)) return { kind: 'tags', tags: undefined };
-		const read = await this.#kept.tagsOf(side.blob, language, async () => {
-			const blob = await readBlobWithin(snapshot, side.blob, MOST_BYTES_TO_COLOUR);
-			if (!blob.ok) return blob;
-			if (blob.value.kind !== 'read' || looksBinary(blob.value.bytes)) return ok(undefined);
-			const lines = linesOf(blob.value.bytes);
-			if (tooMuchToColour(blob.value.size, lineCountOf(lines.length)) !== undefined) {
-				return ok(undefined);
-			}
-			return ok(lines);
-		});
-		if (!read.ok) {
-			const { error } = read;
-			if ('kind' in error && error.kind === 'unavailable') {
-				switch (error.why) {
-					case 'ended':
-					case 'closed':
-					case 'busy':
-						return { kind: 'unread', why: 'not yet' };
-					case 'off':
-					case 'grammar':
-					case 'request':
-						return { kind: 'unread', why: 'cannot now' };
-					default: {
-						const never: never = error;
-						return never;
-					}
-				}
-			}
-			this.#log(
-				`diff delver could not read the declarations of ${side.path}: ${JSON.stringify(error)}`
-			);
-			return { kind: 'unread', why: 'failed' };
-		}
-		return read.value === undefined
-			? { kind: 'unread', why: 'left out' }
-			: { kind: 'tags', tags: read.value };
+		return blobTags(this.#kept, snapshot, side.path, side.blob, this.#log);
 	}
 }
 

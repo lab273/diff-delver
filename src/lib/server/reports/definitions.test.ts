@@ -1,0 +1,233 @@
+/**
+ * Going to a definition (DESIGN 8.7) in a real Kotlin diff, read by the real
+ * code worker: the names a line uses; a name's definition found in the
+ * diff's own files while the tree's index is built, held part way, and in
+ * the whole tree once it is ready; ranked, with a local first and several
+ * candidates listed; changed in this Delve; on the base for a removed line,
+ * with the same definition on the other side; a name with no definition,
+ * imported from a library; and a tree past the limit, not indexed.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { settableClock } from '#lib/core/clock.ts';
+import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
+import { sequentialIds } from '#lib/core/ids.ts';
+import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
+import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
+import type { ReportId } from '#lib/core/report-id.tiny.ts';
+import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
+import type { Side } from '#lib/core/side.tiny.ts';
+import { parseGitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
+import type { TreeIndexOptions } from '../code/tree-index.ts';
+import { emptyRepo, tempDirectory } from '../../../../tests/support/fixture-repos.ts';
+import { value } from '../../../../tests/support/git-source-helpers.ts';
+import {
+	buildKotlinToExplore,
+	buildManyKotlinFiles,
+	MANY_KOTLIN_FILES
+} from '../../../../tests/support/kotlin-fixtures.ts';
+import { at } from '../../../../tests/support/report-rows.ts';
+import { reviewer } from '../../../../tests/support/reviewer-git.ts';
+import type { DefinitionAnswer } from './definitions.ts';
+import { ReportService } from './index.ts';
+import type { GitRepo } from '../../../../tests/support/git-repo.ts';
+
+const FIRST = value(parseRevisionNumber(1));
+
+function path(text: string): RepoPath {
+	return value(parseRepoPath(text));
+}
+
+function name(text: string): CodeName {
+	return value(parseCodeName(text));
+}
+
+const CART = path('src/main/kotlin/shop/Cart.kt');
+const CHECKOUT = path('src/main/kotlin/shop/checkout/Checkout.kt');
+
+async function opened(
+	build: (repo: GitRepo) => Promise<void>,
+	codeIndex: TreeIndexOptions = {}
+): Promise<{ service: ReportService; id: ReportId }> {
+	const repo = await emptyRepo();
+	await build(repo);
+	const service = value(
+		await ReportService.open({
+			dataDirectory: await tempDirectory(),
+			clock: settableClock(at(1_700_000_000_000)),
+			ids: sequentialIds(),
+			repository: { gitEnv: (await reviewer()).gitEnv },
+			codeIndex
+		})
+	);
+	const outcome = value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))));
+	if (outcome.kind !== 'created') throw new Error(`expected a new report, got ${outcome.kind}`);
+	return { service, id: outcome.report.id };
+}
+
+/** Each candidate as its file, its containers and name, its line, its nearness and whether the Delve changes it. */
+function listed(answer: DefinitionAnswer): readonly string[] {
+	if (answer.found.kind !== 'found') return [answer.found.kind];
+	return answer.found.candidates.map((c) => {
+		const file = c.path.split('/').at(-1) ?? c.path;
+		const changed = c.changedAt === undefined ? '' : ` changed at ${String(c.changedAt)}`;
+		return `${file}:${String(c.first)} ${[...c.containers, c.name].join('.')} ${c.nearness}${changed}`;
+	});
+}
+
+describe('going to a definition', () => {
+	it('lists the names a line uses, each where it is written', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const names = value(
+			await service.readNames(id, FIRST, 'new', CHECKOUT, false, lineNumberOf(8), lineNumberOf(9))
+		);
+		expect(names).toEqual({
+			kind: 'names',
+			lines: [
+				{
+					line: 8,
+					names: [
+						{ name: 'cart', column: 14 },
+						{ name: 'total', column: 19 },
+						{ name: 'Percent', column: 25 }
+					]
+				},
+				{
+					line: 9,
+					names: [
+						{ name: 'println', column: 4 },
+						{ name: 'due', column: 22 },
+						{ name: 'cents', column: 26 }
+					]
+				}
+			]
+		});
+		service.close();
+	});
+
+	it('answers from the diff’s own files while the index is built, and from the whole tree once it is', async () => {
+		const held = Promise.withResolvers<undefined>();
+		const { service, id } = await opened(buildKotlinToExplore, {
+			beforeFile: (file) => (file >= 2 ? held.promise : Promise.resolve())
+		});
+		const find = (line: number, called: string, side: Side = 'new', file = CHECKOUT) =>
+			service.findDefinition(id, FIRST, side, file, false, lineNumberOf(line), name(called));
+
+		const total = value(await find(8, 'total'));
+		expect(listed(total)).toEqual(['Cart.kt:4 Cart.total repository changed at 4']);
+		expect(total.found).toMatchObject({ showFirst: true, byName: true, more: 0 });
+		await vi.waitFor(async () => {
+			expect(value(await find(8, 'total')).index).toEqual({ kind: 'building', read: 2, files: 5 });
+		});
+		// Receipt.kt is not in the diff: until the index has it, no file defines receipt.
+		expect(value(await find(10, 'receipt')).found.kind).toBe('none');
+
+		held.resolve(undefined);
+		await vi.waitFor(async () => {
+			expect(value(await find(8, 'total')).index).toEqual({ kind: 'ready' });
+		});
+		const receipt = value(await find(10, 'receipt'));
+		expect(listed(receipt)).toEqual(['Receipt.kt:5 receipt package']);
+		expect(receipt.found).toMatchObject({ showFirst: true, byName: true });
+		const [shown] = receipt.found.kind === 'found' ? receipt.found.candidates : [];
+		// A file the diff does not change is the same before the changes.
+		expect(shown?.other).toEqual({ path: shown?.path, first: 5, last: 6 });
+		service.close();
+	});
+
+	it('ranks a local first, and lists several definitions as near as each other', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const find = (line: number, called: string) =>
+			service.findDefinition(id, FIRST, 'new', CART, false, lineNumberOf(line), name(called));
+		const sum = value(await find(6, 'sum'));
+		expect(listed(sum)).toEqual(['Cart.kt:5 Cart.total.sum local changed at 5']);
+		expect(sum.found).toMatchObject({ showFirst: true, byName: false });
+
+		await vi.waitFor(async () => {
+			expect(value(await find(6, 'applyTo')).index).toEqual({ kind: 'ready' });
+		});
+		const applyTo = value(await find(6, 'applyTo'));
+		expect(listed(applyTo)).toEqual([
+			'Discount.kt:12 Amount.applyTo package changed at 12',
+			'Discount.kt:4 Discount.applyTo package',
+			'Discount.kt:8 Percent.applyTo package'
+		]);
+		expect(applyTo.found).toMatchObject({ showFirst: false, byName: true });
+		service.close();
+	});
+
+	it('looks a name on a removed line up before the changes, and finds it after them too', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const find = () =>
+			service.findDefinition(id, FIRST, 'old', CART, false, lineNumberOf(5), name('ZERO'));
+		await vi.waitFor(async () => {
+			expect(value(await find()).index).toEqual({ kind: 'ready' });
+		});
+		const zero = value(await find());
+		expect(zero.side).toBe('old');
+		expect(listed(zero)).toEqual(['Money.kt:8 Money.Companion.ZERO package']);
+		const [shown] = zero.found.kind === 'found' ? zero.found.candidates : [];
+		expect(shown?.other).toEqual({ path: shown?.path, first: 8, last: 8 });
+
+		// A definition the change moves is found where it is on the other side.
+		const total = value(
+			await service.findDefinition(
+				id,
+				FIRST,
+				'new',
+				CHECKOUT,
+				false,
+				lineNumberOf(8),
+				name('total')
+			)
+		);
+		const [rewritten] = total.found.kind === 'found' ? total.found.candidates : [];
+		expect(rewritten?.other).toEqual({ path: CART, first: 4, last: 7 });
+		service.close();
+	});
+
+	it('says a name is imported from a package no file of the repository is in', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const find = () =>
+			service.findDefinition(id, FIRST, 'new', CHECKOUT, false, lineNumberOf(10), name('max'));
+		await vi.waitFor(async () => {
+			expect(value(await find()).index).toEqual({ kind: 'ready' });
+		});
+		expect(value(await find()).found).toEqual({
+			kind: 'none',
+			library: 'kotlin.math.max',
+			notRead: 0,
+			otherLanguages: []
+		});
+		service.close();
+	});
+
+	it('does not index a tree past the limit, and still answers from the diff’s own files', async () => {
+		const { service, id } = await opened(buildManyKotlinFiles, { mostFiles: 10 });
+		const last = path(`src/main/kotlin/shop/Product${String(MANY_KOTLIN_FILES)}.kt`);
+		const find = (called: string) =>
+			service.findDefinition(id, FIRST, 'new', last, false, lineNumberOf(4), name(called));
+		const product = value(await find('Product1'));
+		expect(product.index).toEqual({ kind: 'too large', files: MANY_KOTLIN_FILES });
+		expect(product.found.kind).toBe('none');
+		expect(listed(value(await find('price')))).toEqual([
+			`Product${String(MANY_KOTLIN_FILES)}.kt:3 Product${String(MANY_KOTLIN_FILES)}.price file changed at 3`
+		]);
+		service.close();
+	});
+
+	it('asks for a file outside the diff by its path on the side', async () => {
+		const { service, id } = await opened(buildKotlinToExplore);
+		const money = path('src/main/kotlin/shop/Money.kt');
+		const names = value(
+			await service.readNames(id, FIRST, 'new', money, true, lineNumberOf(8), lineNumberOf(8))
+		);
+		expect(names).toEqual({
+			kind: 'names',
+			lines: [{ line: 8, names: [{ name: 'Money', column: 19 }] }]
+		});
+		expect(
+			await service.readNames(id, FIRST, 'new', money, false, lineNumberOf(8), lineNumberOf(8))
+		).toMatchObject({ ok: false, error: { kind: 'FileNotInDiff' } });
+		service.close();
+	});
+});

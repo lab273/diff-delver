@@ -46,6 +46,7 @@
  * agent this very daemon (`agentSetupOf`). It remembers, in memory only, the
  * agents heard from on `/mcp` (`core/daemon/agent-activity.ts`).
  */
+import type { TreeIndexOptions } from '../code/tree-index.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { GitHubAccess } from '../sources/github/index.ts';
 import { randomBytes } from 'node:crypto';
@@ -129,6 +130,13 @@ export interface DaemonOptions {
 	readonly github?: GitHubAccess;
 	/** The most bytes of git's diff output read for one diff (`MOST_DIFF_BYTES` by default); tests give a small one. */
 	readonly mostDiffBytes?: ByteSize;
+	/**
+	 * How trees' definitions are indexed (DESIGN 8.7): the most files in
+	 * languages with packs a tree may have and be indexed
+	 * (`MOST_INDEXED_FILES` by default), shown on no page; tests give 10, and
+	 * may hold an index part way.
+	 */
+	readonly codeIndex?: TreeIndexOptions;
 	/**
 	 * Opens an address in the person's browser, for an agent's `create_report`
 	 * through a shim that asks for it; whether it could. The command gives the
@@ -469,7 +477,8 @@ export async function startDaemon(
 		log,
 		...(options.repository === undefined ? {} : { repository: options.repository }),
 		...(options.github === undefined ? {} : { github: options.github }),
-		...(options.mostDiffBytes === undefined ? {} : { mostDiffBytes: options.mostDiffBytes })
+		...(options.mostDiffBytes === undefined ? {} : { mostDiffBytes: options.mostDiffBytes }),
+		...(options.codeIndex === undefined ? {} : { codeIndex: options.codeIndex })
 	});
 	if (!opened.ok) return opened;
 	const service = opened.value;
