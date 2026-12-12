@@ -169,7 +169,15 @@ export function shownMatchLine(
 	query: SearchText,
 	matchCase: boolean
 ): ShownMatchLine {
-	const matches = findIn(text, searchedQuery(query, matchCase), matchCase);
+	return shownLineAround(text, findIn(text, searchedQuery(query, matchCase), matchCase));
+}
+
+/**
+ * A line shortened as `shownMatchLine` does, around the first of `matches`,
+ * which are where something was found in it, in order: as finding
+ * references marks where a name is used.
+ */
+export function shownLineAround(text: LineText, matches: readonly TextMatch[]): ShownMatchLine {
 	if (text.length <= SHOWN_LINE_CHARACTERS) {
 		return { text, cutBefore: false, cutAfter: false, marks: matches };
 	}

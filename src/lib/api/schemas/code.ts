@@ -13,16 +13,23 @@
  *
  * Either names a file by its path in the diff, whose old side is read at its
  * old path, or, with `exact=1`, by its path on that side, any file of it.
+ *
+ * GET /api/diffs/:id/references?version=N&side=S&path=P&line=L&name=X: where
+ * the definition of a name that starts on a line of a file, named by its path
+ * on that side, is used, grouped and ranked by nearness
+ * (`#lib/core/code/references.ts`), with the repository search's limits.
  */
 import { z } from 'zod';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
 import { NEARNESS } from '#lib/core/code/lookup.ts';
+import { REFERENCE_GROUPS } from '#lib/core/code/references.ts';
 import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { escapedPath, fileCount, inQuery, lineNumber, parsed } from './fields.ts';
 import { side } from './frame.ts';
+import { lineText } from './lines.ts';
 
 const codeName = parsed(z.string(), parseCodeName);
 const codeHeader = parsed(z.string(), parseCodeHeader);
@@ -137,3 +144,62 @@ export const DefinitionSchema = z.object({
 	])
 });
 export type DefinitionView = z.output<typeof DefinitionSchema>;
+
+export const ReferencesQuerySchema = z.object({
+	version: inQuery(parseRevisionNumber),
+	side,
+	/** The definition's file, by its path on the side. */
+	path: escapedPath,
+	/** The definition's first line. */
+	line: inQuery(parseLineNumber),
+	name: codeName
+});
+export type ReferencesQuery = z.output<typeof ReferencesQuerySchema>;
+
+/**
+ * A file's lines that use the name: each shortened around its first use when
+ * long, as a search of the repository shows a line, with each use marked.
+ */
+export const ReferenceFileSchema = z.object({
+	/** Its path on the side looked in. */
+	path: escapedPath,
+	/** Its path in the diff, when the diff changes it. */
+	diffPath: escapedPath.nullable(),
+	lines: z.array(
+		z.object({
+			number: lineNumber,
+			text: lineText,
+			cutBefore: z.boolean(),
+			cutAfter: z.boolean(),
+			marks: z.array(z.object({ start: z.number().int().min(0), length: z.number().int().min(1) }))
+		})
+	)
+});
+export type ReferenceFileView = z.output<typeof ReferenceFileSchema>;
+
+export const ReferencesSchema = z.object({
+	name: codeName,
+	/** The side looked in: the definition's. */
+	side,
+	index: IndexStateSchema,
+	found: z.discriminatedUnion('kind', [
+		z.object({
+			kind: z.literal('found'),
+			/** Whether the definition is local, so its uses were found in its scope, not by name alone. */
+			local: z.boolean(),
+			/** Each group with any lines, in order: the diff's changed lines, its files' others, the rest. */
+			groups: z.array(
+				z.object({ group: z.enum(REFERENCE_GROUPS), files: z.array(ReferenceFileSchema) })
+			),
+			lines: z.number().int().nonnegative(),
+			files: z.number().int().nonnegative(),
+			/** Whether a limit stopped it: the count of lines, or the time. */
+			stopped: z.enum(['lines', 'time']).nullable()
+		}),
+		/** The file's code was not read, so its definitions are not known. */
+		z.object({ kind: z.literal('not read'), later: z.boolean() }),
+		/** No definition of the name starts on that line now. */
+		z.object({ kind: z.literal('gone') })
+	])
+});
+export type ReferencesView = z.output<typeof ReferencesSchema>;

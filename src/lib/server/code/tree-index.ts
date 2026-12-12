@@ -1,7 +1,9 @@
 /**
  * The index of a tree's definitions by name (DESIGN 8.7, 9.1), for going to
  * a definition: every definition that is not local, of every file of the
- * tree in a language with a pack, found by its name.
+ * tree in a language with a pack, found by its name; and, for finding
+ * references, the names each file uses, so the files that use a name are
+ * found without reading the others.
  *
  * It is kept in memory only, and made from what reading each file's blob
  * found, which is kept on disk (`kept-code.ts`): a tree's first index reads
@@ -17,10 +19,14 @@
  * from its blob's kept tags when it is shown. By estimate, not measured: a
  * definition that is not local takes about 16 bytes in its blob's names and
  * 16 more in each tree's index; a file about 200, with its path; a name
- * about 100, once. A tree at the limit, 100,000 files with some 20 such
- * definitions each and 300,000 names, then takes around 100 MB, and another
- * tree that shares most of its blobs, as the other side does, about 35 MB
- * more. A tree dropped from those kept stops being built, and the names of
+ * about 100, once. The names a file uses are kept once each, sorted, as
+ * the shared copies of the names: about 8 bytes a name, some 60 names and
+ * 500 bytes a file, with no list by name, since looking through them all for
+ * one name takes a few milliseconds; and the names used that no file
+ * defines, as a library's, about 100 bytes each, once. A tree at the limit,
+ * 100,000 files with some 20 such definitions each, 300,000 names defined
+ * and 100,000 more used, then takes around 160 MB, and another tree that
+ * shares most of its blobs, as the other side does, about 35 MB more. A tree dropped from those kept stops being built, and the names of
  * blobs no kept tree holds are let go once nothing builds with them.
  *
  * A tree with more files in languages with packs than `MOST_INDEXED_FILES`,
@@ -65,6 +71,8 @@ export interface IndexedDefinition {
 export interface TreeIndex {
 	/** The definitions of a name, in the order the index holds its files. */
 	definitionsOf(name: CodeName): readonly IndexedDefinition[];
+	/** The files that use a name, in the order the index holds them. */
+	filesUsing(name: CodeName): readonly IndexedFile[];
 	/** The packages the tree's files are in. */
 	readonly packages: ReadonlySet<string>;
 	/** How many of its files in languages with packs were not read: too large, or looking generated. */
@@ -83,6 +91,8 @@ export type IndexState =
 interface BlobNames {
 	readonly names: readonly CodeName[];
 	readonly places: readonly number[];
+	/** The names it uses, each once, sorted. */
+	readonly uses: readonly CodeName[];
 	readonly package: CodeName | undefined;
 	/** Whether it was read: not when too large or generated, or when its code could not be read. */
 	readonly read: boolean;
@@ -111,6 +121,7 @@ export interface TreeIndexOptions {
 class BuiltIndex implements TreeIndex {
 	readonly #byName: ReadonlyMap<CodeName, readonly number[]>;
 	readonly #files: readonly IndexedFile[];
+	readonly #uses: readonly (readonly CodeName[])[];
 	readonly packages: ReadonlySet<string>;
 	readonly notRead: number;
 	readonly otherLanguages: readonly string[];
@@ -121,6 +132,7 @@ class BuiltIndex implements TreeIndex {
 		otherLanguages: readonly string[]
 	) {
 		this.#files = files;
+		this.#uses = names.map((blob) => blob.uses);
 		const byName = new Map<CodeName, number[]>();
 		const packages = new Set<string>();
 		let notRead = 0;
@@ -151,6 +163,30 @@ class BuiltIndex implements TreeIndex {
 		}
 		return found;
 	}
+
+	filesUsing(name: CodeName): readonly IndexedFile[] {
+		const found: IndexedFile[] = [];
+		for (const [at, uses] of this.#uses.entries()) {
+			const file = this.#files[at];
+			if (file !== undefined && sortedHas(uses, name)) found.push(file);
+		}
+		return found;
+	}
+}
+
+/** Whether a sorted list holds a name. */
+function sortedHas(sorted: readonly CodeName[], name: CodeName): boolean {
+	let low = 0;
+	let high = sorted.length;
+	while (low < high) {
+		const middle = (low + high) >>> 1;
+		const at = sorted[middle];
+		if (at === undefined) return false;
+		if (at === name) return true;
+		if (at < name) low = middle + 1;
+		else high = middle;
+	}
+	return false;
 }
 
 export class TreeIndexes {
@@ -272,6 +308,7 @@ export class TreeIndexes {
 		this.#names.clear();
 		for (const blob of this.#blobs.values()) {
 			for (const name of blob.names) this.#names.set(name, name);
+			for (const name of blob.uses) this.#names.set(name, name);
 		}
 	}
 
@@ -289,7 +326,13 @@ export class TreeIndexes {
 		const read = await blobTags(this.#kept, snapshot, path, blob, this.#log);
 		if (read.kind === 'unread') {
 			if (read.why === 'not yet' || read.why === 'cannot now') return 'not yet';
-			const none: BlobNames = { names: [], places: [], package: undefined, read: false };
+			const none: BlobNames = {
+				names: [],
+				places: [],
+				uses: [],
+				package: undefined,
+				read: false
+			};
 			this.#blobs.set(blob, none);
 			return none;
 		}
@@ -300,7 +343,10 @@ export class TreeIndexes {
 			names.push(this.#name(definition.name));
 			places.push(at);
 		}
-		const found: BlobNames = { names, places, package: read.tags?.package, read: true };
+		const uses = [...new Set((read.tags?.references ?? []).map((each) => each.name))]
+			.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+			.map((name) => this.#name(name));
+		const found: BlobNames = { names, places, uses, package: read.tags?.package, read: true };
 		this.#blobs.set(blob, found);
 		return found;
 	}

@@ -283,6 +283,7 @@ import {
 	type NamesOnLines,
 	type SideFile
 } from './definitions.ts';
+import { References, type ReferenceLimits, type ReferencesAnswer } from './references.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { placeDeclarations, type PartDeclarations } from '#lib/core/code/declaration-places.ts';
 import { Housekeeping } from './housekeeping.ts';
@@ -493,6 +494,8 @@ export class ReportService {
 	readonly #treeIndexes: TreeIndexes;
 	/** The names lines use, and where a name is defined (DESIGN 8.7). */
 	readonly #definitions: Definitions;
+	/** Where a definition's name is used (DESIGN 8.7). */
+	readonly #references: References;
 	/** Tidying the stores: the snapshots held from it, and the stores to collect. */
 	readonly #housekeeping: Housekeeping;
 	/** The threads of earlier reviews: following them, replies, resolutions and their changes. */
@@ -550,6 +553,12 @@ export class ReportService {
 		this.#declarations = new Declarations(this.#keptCode, this.#log);
 		this.#treeIndexes = new TreeIndexes(this.#keptCode, this.#log, options.codeIndex);
 		this.#definitions = new Definitions(this.#keptCode, this.#treeIndexes, this.#log);
+		this.#references = new References(
+			this.#keptCode,
+			this.#treeIndexes,
+			this.#definitions,
+			this.#log
+		);
 		this.#threads = new Threads(this.#context, () => this.list());
 		this.#reviewFinishing = new ReviewFinishing(this.#context, this.#pullRequestChecks, {
 			catchUpThreads: (id) => this.#threads.catchUp(id),
@@ -1848,6 +1857,31 @@ export class ReportService {
 		const file = await this.#sideFile(snapshot, diff, side, path, exact);
 		if (!file.ok) return file;
 		return this.#definitions.find(snapshot, diff, side, file.value, line, name);
+	}
+
+	/**
+	 * Where the definition of `name` that starts on `line` of the file at
+	 * `path` on `side` of a version is used (DESIGN 8.7): grouped, ranked by
+	 * nearness and cut to the search's limits, with how far that side's index
+	 * has got.
+	 */
+	async findReferences(
+		id: ReportId,
+		version: RevisionNumber,
+		side: Side,
+		path: RepoPath,
+		line: LineNumber,
+		name: CodeName,
+		limits: ReferenceLimits = {}
+	): Promise<Result<ReferencesAnswer, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const file = await this.#sideFile(snapshot, diff, side, path, true);
+		if (!file.ok) return file;
+		return this.#references.find(snapshot, diff, side, file.value, line, name, limits);
 	}
 
 	/** Declarations changed of the diff an agent reads (DESIGN 7.1), by file. */

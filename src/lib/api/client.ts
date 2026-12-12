@@ -90,6 +90,9 @@ import {
 	DeclarationsSchema,
 	NamesSchema,
 	DefinitionSchema,
+	ReferencesSchema,
+	type ReferencesQuery,
+	type ReferencesView,
 	type NamesQuery,
 	type NamesView,
 	type DefinitionQuery,
@@ -484,6 +487,21 @@ export class ApiClient {
 		});
 		if (definition.exact !== undefined) query.set('exact', definition.exact);
 		return this.#call('GET', `/api/diffs/${id}/definition?${query.toString()}`, DefinitionSchema);
+	}
+
+	/** Where a definition's name is used, on the definition's side (DESIGN 8.7). */
+	findReferences(
+		id: ReportId,
+		references: ReferencesQuery
+	): Promise<Result<ReferencesView, ApiError>> {
+		const query = new URLSearchParams({
+			version: String(references.version),
+			side: references.side,
+			path: references.path,
+			line: String(references.line),
+			name: references.name
+		});
+		return this.#call('GET', `/api/diffs/${id}/references?${query.toString()}`, ReferencesSchema);
 	}
 
 	/** One file of the changes since, by its path in them, as it draws. */

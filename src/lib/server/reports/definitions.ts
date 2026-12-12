@@ -110,7 +110,7 @@ export interface DefinitionAnswer {
 }
 
 /** What the diff's files of one side define, by name, with the files themselves. */
-interface SideDefinitions {
+export interface SideDefinitions {
 	/** Each file the diff changes that has this side, by its path on it. */
 	readonly files: ReadonlyMap<RepoPath, DiffFile>;
 	/** What reading each of them found. */
@@ -119,7 +119,7 @@ interface SideDefinitions {
 }
 
 /** Whether what a file's tags were read as may be asked for again and found. */
-function later(read: BlobTags): boolean {
+export function later(read: BlobTags): boolean {
 	return read.kind === 'unread' && (read.why === 'not yet' || read.why === 'cannot now');
 }
 
@@ -165,7 +165,7 @@ export class Definitions {
 	}
 
 	/** What the diff's files of `side` define, by name, kept for the last few snapshots. */
-	#sideDefinitions(snapshot: Snapshot, diff: Diff, side: Side): Promise<SideDefinitions> {
+	sideDefinitions(snapshot: Snapshot, diff: Diff, side: Side): Promise<SideDefinitions> {
 		const key = `${snapshot.store.id}/${snapshot.id}/${side}`;
 		const known = this.#sides.get(key);
 		if (known !== undefined) {
@@ -248,7 +248,7 @@ export class Definitions {
 	): Promise<Result<DefinitionAnswer, ReportError>> {
 		const [own, sideDefinitions, state] = await Promise.all([
 			this.#tagsOf(snapshot, file),
-			this.#sideDefinitions(snapshot, diff, side),
+			this.sideDefinitions(snapshot, diff, side),
 			this.#indexes.stateOf(snapshot, side)
 		]);
 		const index = indexAnswer(state);
@@ -412,7 +412,8 @@ export class Definitions {
 	}
 }
 
-function indexAnswer(state: Result<IndexState, unknown>): IndexAnswer {
+/** Where a side's index is, as an answer says it. */
+export function indexAnswer(state: Result<IndexState, unknown>): IndexAnswer {
 	if (!state.ok) return { kind: 'failed' };
 	switch (state.value.kind) {
 		case 'ready':

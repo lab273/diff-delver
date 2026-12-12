@@ -1,6 +1,7 @@
 /**
  * The index of a tree's definitions (`tree-index.ts`), on real snapshots read
- * by the real code worker: a tree asked for twice at once is built once; a
+ * by the real code worker: a tree asked for twice at once is built once, and
+ * finds the files that define a name and those that use one; a
  * tree dropped from those kept while it is built stops, and what it read is
  * let go once it has, names and all; and closing stops a build part way.
  */
@@ -97,12 +98,19 @@ describe('the index of a tree’s definitions', () => {
 		expect(value(b).kind).toBe('building');
 		await trees.settled();
 		expect(begun()).toBe(3);
-		expect(trees.holding()).toEqual({ trees: 1, blobs: 3, names: 3 });
+		// The three names they define, and the one they use, their package's.
+		expect(trees.holding()).toEqual({ trees: 1, blobs: 3, names: 4 });
 		const ready = value(await trees.stateOf(shot, 'new'));
 		if (ready.kind !== 'ready') throw new Error(`expected ready, got ${ready.kind}`);
 		expect(
 			ready.index.definitionsOf(value(parseCodeName('Item2'))).map((d) => d.file.path)
 		).toEqual(['src/Item2.kt']);
+		expect(ready.index.filesUsing(value(parseCodeName('shop'))).map((f) => f.path)).toEqual([
+			'src/Item1.kt',
+			'src/Item2.kt',
+			'src/Item3.kt'
+		]);
+		expect(ready.index.filesUsing(value(parseCodeName('Item2')))).toEqual([]);
 		trees.close();
 	});
 
@@ -134,7 +142,7 @@ describe('the index of a tree’s definitions', () => {
 		expect(value(await trees.stateOf(first, 'new')).kind).toBe('building');
 		await trees.settled();
 		expect(begun()).toBe(14 + 10);
-		expect(trees.holding()).toEqual({ trees: 4, blobs: 14, names: 14 });
+		expect(trees.holding()).toEqual({ trees: 4, blobs: 14, names: 14 + 1 });
 		expect(value(await trees.stateOf(first, 'new')).kind).toBe('ready');
 		trees.close();
 	});

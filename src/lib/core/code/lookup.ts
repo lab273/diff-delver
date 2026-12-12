@@ -93,7 +93,11 @@ function importedFrom(imported: CodeName, name: CodeName): string | undefined {
 }
 
 /** Whether the place's file imports a definition of `name` in a file of `file`'s package. */
-function imports(place: NamePlace, name: CodeName, file: CandidateFile): boolean {
+function imports(
+	place: Pick<NamePlace, 'path' | 'tags'>,
+	name: CodeName,
+	file: CandidateFile
+): boolean {
 	if (file.package === undefined) return false;
 	return place.tags.imports.some((imported) => importedFrom(imported, name) === file.package);
 }
@@ -126,9 +130,9 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 	return found;
 }
 
-/** How near a definition that is not local is to the place. */
+/** How near a definition that is not local is to the place: where in its file the name is written does not count. */
 export function nearnessOf(
-	place: NamePlace,
+	place: Pick<NamePlace, 'path' | 'tags'>,
 	name: CodeName,
 	file: CandidateFile
 ): { readonly nearness: Nearness; readonly distance: number } {

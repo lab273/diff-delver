@@ -262,7 +262,9 @@ export {
 	NamesQuerySchema,
 	NamesSchema,
 	DefinitionQuerySchema,
-	DefinitionSchema
+	DefinitionSchema,
+	ReferencesQuerySchema,
+	ReferencesSchema
 } from './schemas/code.ts';
 export type {
 	NamesQuery,
@@ -271,5 +273,8 @@ export type {
 	DefinitionQuery,
 	FoundDefinitionView,
 	IndexStateView,
-	DefinitionView
+	DefinitionView,
+	ReferencesQuery,
+	ReferenceFileView,
+	ReferencesView
 } from './schemas/code.ts';

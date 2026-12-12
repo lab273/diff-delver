@@ -1,8 +1,9 @@
-/** Codebase exploration's names and definitions (DESIGN 8.7) as the API sends them. */
-import type { DefinitionView, NamesView } from '#lib/api/schemas.ts';
+/** Codebase exploration's names, definitions and references (DESIGN 8.7) as the API sends them. */
+import type { DefinitionView, NamesView, ReferencesView } from '#lib/api/schemas.ts';
 import { fileCountOf } from '#lib/core/file-count.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import type { DefinitionAnswer, NamesOnLines } from '../../reports/definitions.ts';
+import type { ReferencesAnswer } from '../../reports/references.ts';
 
 export function namesView(names: NamesOnLines): NamesView {
 	switch (names.kind) {
@@ -64,4 +65,46 @@ export function definitionView(answer: DefinitionAnswer): DefinitionView {
 						}
 					: { kind: 'not read', later: found.later }
 	};
+}
+
+export function referencesView(answer: ReferencesAnswer): ReferencesView {
+	const { found } = answer;
+	switch (found.kind) {
+		case 'found':
+			return {
+				name: answer.name,
+				side: answer.side,
+				index: answer.index,
+				found: {
+					kind: 'found',
+					local: found.local,
+					lines: found.lines,
+					files: found.files,
+					stopped: found.stopped ?? null,
+					groups: found.groups.map(({ group, files }) => ({
+						group,
+						files: files.map((file) => ({
+							path: escapedRepoPath(file.path),
+							diffPath: file.diffPath === undefined ? null : escapedRepoPath(file.diffPath),
+							lines: file.lines.map((line) => ({
+								number: line.number,
+								text: line.text,
+								cutBefore: line.cutBefore,
+								cutAfter: line.cutAfter,
+								marks: line.marks.map(({ start, length }) => ({ start, length }))
+							}))
+						}))
+					}))
+				}
+			};
+		case 'not read':
+			return {
+				name: answer.name,
+				side: answer.side,
+				index: answer.index,
+				found: { kind: 'not read', later: found.later }
+			};
+		case 'gone':
+			return { name: answer.name, side: answer.side, index: answer.index, found: { kind: 'gone' } };
+	}
 }
