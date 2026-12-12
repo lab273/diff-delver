@@ -1537,6 +1537,7 @@
 							ondeclaration={(path: EscapedPath, row: DeclarationRowView) => {
 								void toLines.goToDeclaration(path, row.at);
 							}}
+							onpeek={files.peek}
 							onshownewer={changes.showNewer}
 						/>
 					</div>
@@ -1583,6 +1584,7 @@
 									ondeclaration={(path: EscapedPath, row: DeclarationRowView) => {
 										void toLines.goToDeclaration(path, row.at);
 									}}
+									onpeek={files.peek}
 									onshownewer={changes.showNewer}
 								/>
 								{#each shown as state (state.key)}
@@ -1598,10 +1600,14 @@
 												folded={true}
 												groupName={() => ''}
 												colours={viewer.declarationColoursOf}
+												report={viewer.id}
+												version={viewer.version}
+												split={viewer.layout === 'side-by-side'}
 												ongo={(path: EscapedPath, row: DeclarationRowView) => {
 													void toLines.goToDeclaration(path, row.at);
 												}}
 												ongroup={() => undefined}
+												onpeek={files.peek}
 											/>
 										{/if}
 									{/if}

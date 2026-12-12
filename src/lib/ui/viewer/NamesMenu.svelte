@@ -1,26 +1,23 @@
 <!--
 	Names on this line (DESIGN 8.7): the names a line of code uses, each
 	once, as buttons; choosing one peeks at where it is defined. Drawn in the
-	menu under a line of the diff, and under a line of the file reader. The
+	menu under a line of the diff, under a line of the file reader and under
+	a line of Declarations changed, whose names may come from several of its
+	file's lines. The
 	first name takes the keyboard once the names come, if the keyboard is in
 	the menu or nowhere.
 -->
 <script lang="ts">
 	import { namesOnce, type NameOnLine } from '#lib/core/code/names-on-line.ts';
-	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
-	import type { Side } from '#lib/core/side.tiny.ts';
 	import { tick } from 'svelte';
-	import type { LineNames, LineNamesAnswer } from './line-names.ts';
+	import type { LineNamesAnswer } from './line-names.ts';
 
 	let {
-		names,
-		side,
-		line,
+		read,
 		onpick
 	}: {
-		names: LineNames;
-		side: Side;
-		line: LineNumber;
+		/** Asks for the line's names (`LineNames.of`). */
+		read: () => Promise<LineNamesAnswer>;
 		/** A name chosen, with the line's names each once. */
 		onpick: (name: NameOnLine, all: readonly NameOnLine[]) => void;
 	} = $props();
@@ -30,12 +27,12 @@
 	const once = $derived(answer?.kind === 'names' ? namesOnce(answer.names) : []);
 
 	$effect(() => {
-		const asked = { side, line };
+		const asked = read;
 		let stopped = false;
 		answer = undefined;
-		void names.of(asked.side, asked.line).then(async (read) => {
+		void asked().then(async (found) => {
 			if (stopped) return;
-			answer = read;
+			answer = found;
 			await tick();
 			const menu = list?.closest('[data-line-menu]');
 			const at = document.activeElement;

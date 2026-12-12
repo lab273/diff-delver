@@ -1012,9 +1012,7 @@
 						>
 							<span class="muted">Names on line {number}</span>
 							<NamesMenu
-								names={lineNames}
-								{side}
-								line={number}
+								read={() => lineNames.of(side, number)}
 								onpick={(name: NameOnLine) => {
 									peek(number, name);
 								}}

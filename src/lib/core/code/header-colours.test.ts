@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { characterCount } from '../character-count.tiny.ts';
 import type { ColourRun, TokenKind } from '../highlight/colour-run.ts';
 import { oneLineFrom, shortParametersFrom } from './declaration-words.ts';
-import { headerColours, headerPieces, type ColouredLine } from './header-colours.ts';
+import { headerColours, headerPieces, piecesAround, type ColouredLine } from './header-colours.ts';
 
 /** A line whose runs are given as the words they colour, each the first of its kind not yet coloured. */
 function line(text: string, ...coloured: readonly [string, TokenKind][]): ColouredLine {
@@ -154,5 +154,22 @@ describe('headerPieces', () => {
 				headerPieces(shown, runs, [{ start: characterCount(start), length: characterCount(5) }])
 			)
 		).toEqual(['fun:keyword', ' ', 'total:function', '(', '*items:parameter', ': List<Int>): Int']);
+	});
+});
+
+describe('piecesAround', () => {
+	it('cuts pieces where a name starts and ends', () => {
+		const pieces = [
+			{ text: 'fun ', kind: 'keyword' as const, changed: false },
+			{ text: 'total(): ', kind: undefined, changed: false },
+			{ text: 'Money', kind: undefined, changed: true }
+		];
+		const cut = piecesAround(pieces, 4, 9);
+		expect(cut.before.map((p) => p.text)).toEqual(['fun ']);
+		expect(cut.within.map((p) => p.text)).toEqual(['total']);
+		expect(cut.after).toEqual([
+			{ text: '(): ', kind: undefined, changed: false },
+			{ text: 'Money', kind: undefined, changed: true }
+		]);
 	});
 });

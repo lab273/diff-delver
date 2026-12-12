@@ -8,6 +8,7 @@
 <script lang="ts">
 	import type { DeclarationRowView, FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import Declarations from './Declarations.svelte';
+	import type { PeekAsk } from './peek.ts';
 	import { describeTally } from '#lib/core/viewer/words.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -28,6 +29,7 @@
 		ontick,
 		ongo,
 		ondeclaration,
+		onpeek,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -37,6 +39,8 @@
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
 		/** Goes to the lines of a row of Declarations changed. */
 		ondeclaration: (path: EscapedPath, row: DeclarationRowView) => void;
+		/** Peeks at where a name in a header of Declarations changed is defined. */
+		onpeek: (ask: PeekAsk) => void;
 		/** Shows the diff's newer version, when a tick was refused for being behind it. */
 		onshownewer: () => void;
 	} = $props();
@@ -142,7 +146,11 @@
 								folded={false}
 								groupName={() => ''}
 								colours={viewer.declarationColoursOf}
+								report={viewer.id}
+								version={viewer.version}
+								split={viewer.layout === 'side-by-side'}
 								ongo={ondeclaration}
+								{onpeek}
 								ongroup={() => undefined}
 							/>
 						</div>

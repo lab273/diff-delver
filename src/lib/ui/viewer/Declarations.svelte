@@ -1,35 +1,55 @@
 <!--
 	Declarations changed (DESIGN 8.7): the declarations a section, or a file,
 	changes, as diff delver found them in the code, under a heading that says
-	what it lists. Each row is the declaration's header on one line, with its
-	parameters shortened to (…) on a phone, and its state as a word; a
-	container not itself listed is shown muted above what it holds; a
-	signature change shows the old header under the new, with the words it
-	changed marked as on a changed line. Each row goes to its lines, and a row
-	whose lines are split between groups names the others as quiet links. On a
-	phone the header is cut short before its state is, and where else it is
-	listed goes on a line of its own. A
-	long list shows its first rows and "and N more". Open to begin with,
-	unless `folded`, as a file's own block is, where the file's lines below say
-	the same; folded, its heading still counts its rows.
+	what it lists, drawn as a file's lines are in the diff
+	(`core/viewer/declaration-diff.ts`): each row its header as lines of code,
+	with a diff's line numbers, markers and colours, and its state as a word at
+	its end; a signature change or a rename its old header removed over its new
+	one added, lined up, or side by side on one row; a container not itself
+	listed muted above what it holds; and each file's rows under a bar with its
+	path when the block holds more than one.
+
+	A line's number, and the declaration's own name in its header, go to its
+	lines; every other name in a header peeks at its definition, chosen with a
+	click, a tap or `g` on the line's number, as in the diff (`PartLines`), the
+	old header's looked up in the base. The numbers take the keyboard in order,
+	with Tab and the arrow keys. A row whose lines are split between groups
+	names the others as quiet links. A long list shows its first rows and "and
+	N more". Open to begin with, unless `folded`, as a file's own block is,
+	where the file's lines below say the same; folded, its heading still counts
+	its rows.
 -->
 <script lang="ts">
 	import type { DeclarationRowView, GroupKeyView, RowColoursView } from '#lib/api/schemas.ts';
-	import {
-		oneLine,
-		oneLineFrom,
-		shortParametersFrom,
-		stateWords
-	} from '#lib/core/code/declaration-words.ts';
+	import { oneLine, stateWords } from '#lib/core/code/declaration-words.ts';
 	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
-	import { blockLines, rowLimit } from '#lib/core/viewer/declaration-lines.ts';
-	import { lineWordChanges } from '#lib/core/viewer/changed-words.ts';
-	import { parseLineText } from '#lib/core/line-text.tiny.ts';
+	import { nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
+	import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
+	import {
+		drawContainer,
+		drawRow,
+		fileLinesOf,
+		placedNames,
+		type DrawnLine,
+		type DrawnPair,
+		type PlacedName
+	} from '#lib/core/viewer/declaration-diff.ts';
+	import { blockLines, rowLimit, type BlockLine } from '#lib/core/viewer/declaration-lines.ts';
+	import { sideNames } from '#lib/core/viewer/side-names.ts';
+	import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
+	import type { ReportId } from '#lib/core/report-id.tiny.ts';
+	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import PathText from '#lib/ui/PathText.svelte';
-	import HeaderCode from './HeaderCode.svelte';
 	import { tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { columnAt, rangeOf } from './code-column.ts';
+	import HeaderCode from './HeaderCode.svelte';
+	import { NamesByFile, type LineNames, type LineNamesAnswer } from './line-names.ts';
+	import NamesMenu from './NamesMenu.svelte';
+	import type { PeekAsk } from './peek.ts';
 
 	let {
 		id,
@@ -38,8 +58,12 @@
 		folded,
 		groupName,
 		colours = () => undefined,
+		report,
+		version,
+		split = false,
 		ongo,
-		ongroup
+		ongroup,
+		onpeek
 	}: {
 		/** A name for its parts on the page, unique on it. */
 		id: string;
@@ -52,11 +76,25 @@
 		groupName: (group: GroupKeyView) => string;
 		/** The colours of a row's headers, by its file and place among the file's rows, once they have come. */
 		colours?: (path: EscapedPath, number: number) => RowColoursView | undefined;
+		/** The Delve and the version shown, whose code the names in the headers are looked up in. */
+		report: ReportId;
+		version: RevisionNumber;
+		/** Whether lines are drawn side by side. */
+		split?: boolean;
 		/** Goes to a row's lines. */
 		ongo: (path: EscapedPath, row: DeclarationRowView) => void;
 		/** Goes to another group that lists a row. */
 		ongroup: (group: GroupKeyView) => void;
+		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
+		onpeek: (ask: PeekAsk) => void;
 	} = $props();
+
+	const names = sideNames(undefined);
+	const SIDES: readonly Side[] = ['old', 'new'];
+	/** A phone: one line a row, and one gutter, as the diff has there. */
+	const phone = new MediaQuery('(max-width: 40rem)', false);
+	const compact = $derived(phone.current);
+	const sideBySide = $derived(split && !compact);
 
 	/** Opened or closed by the reader; until then, as `folded` says. */
 	let toggled = $state<boolean | undefined>();
@@ -65,63 +103,352 @@
 	const count = $derived(files.reduce((n, f) => n + f.rows.length, 0));
 	const laid = $derived(blockLines(files, rowLimit(count, unfolded)));
 
-	/** The file a row is listed under. */
-	function pathOf(row: DeclarationRowView): EscapedPath | undefined {
-		return files.find((f) => f.rows.includes(row))?.path;
+	type Line = BlockLine<DeclarationRowView, EscapedPath>;
+
+	/** The block's lines file by file: each file's path, whether its bar is drawn, and its lines. */
+	const segments = $derived.by(() => {
+		const out: { path: EscapedPath; named: boolean; lines: Line[] }[] = [];
+		for (const line of laid.lines) {
+			if (line.kind === 'file') {
+				out.push({ path: line.path, named: true, lines: [] });
+				continue;
+			}
+			let last = out.at(-1);
+			if (last === undefined) {
+				const path = files.find((f) => f.rows.length > 0)?.path;
+				if (path === undefined) continue;
+				last = { path, named: false, lines: [] };
+				out.push(last);
+			}
+			last.lines.push(line);
+		}
+		return out;
+	});
+
+	function stateOf(row: DeclarationRowView): string {
+		return stateWords(row.state, (path) => shownPath(path));
 	}
 
-	function coloursOf(row: DeclarationRowView): RowColoursView | undefined {
-		const path = pathOf(row);
-		return path === undefined ? undefined : colours(path, row.number);
-	}
-
-	/** A row's header in pieces, coloured as its code: on one line, and with its parameters shortened. */
-	function headerOf(row: DeclarationRowView): {
-		full: readonly HeaderPiece[];
-		short: readonly HeaderPiece[];
-	} {
-		const runs = coloursOf(row)?.header;
-		return {
-			full: headerPieces(oneLineFrom(row.header), runs),
-			short: headerPieces(shortParametersFrom(row.header, row.name), runs)
-		};
-	}
-
-	/** A container's header in pieces, coloured as its code, above the row it holds. */
-	function containerOf(
-		header: string,
-		name: string,
+	/** A line's text coloured as its code, with the words a change changed marked. */
+	function piecesOf(
+		line: DrawnLine<EscapedPath>,
+		path: EscapedPath,
 		row: DeclarationRowView,
-		depth: number
-	): { full: readonly HeaderPiece[]; short: readonly HeaderPiece[] } {
-		const runs = coloursOf(row)?.containers[depth];
+		depth?: number
+	): readonly HeaderPiece[] {
+		const runs = colours(path, row.number);
+		const over =
+			depth !== undefined
+				? runs?.containers[depth]
+				: line.header === 'old'
+					? runs?.old
+					: runs?.header;
+		return headerPieces(line.shown, over, line.changed);
+	}
+
+	/** The side whose number is a line's button: the new, unless it is only on the old. */
+	function buttonSide(line: DrawnLine<EscapedPath>): Side {
+		return line.new === undefined ? 'old' : 'new';
+	}
+
+	/** What a line's number says to a screen reader. */
+	function numberLabel(line: DrawnLine<EscapedPath>, row: DeclarationRowView, side: Side): string {
+		const number = side === 'old' ? line.old : line.new;
+		const header = line.source?.header ?? row.header;
+		return `${stateOf(row)}: ${oneLine(header)}, line ${String(number ?? '')} ${names[side].inSentence}. Go to its lines`;
+	}
+
+	/** The key a line's names menu is kept by, the same across a redraw. */
+	function keyOf(path: EscapedPath, row: DeclarationRowView, k: number): string {
+		return `${path}\u0000${String(row.number)}\u0000${String(k)}`;
+	}
+
+	// The names in a header, as the diff's (DESIGN 8.7): each line's asked of the
+	// daemon on its side, by its file's lines, and found where it is drawn.
+
+	/** The names of each file's lines asked for, kept while the version shown is the same. */
+	const namesKept = new NamesByFile();
+	function lineNames(path: EscapedPath): LineNames {
+		return namesKept.of({ id: report, version, path, exact: false });
+	}
+
+	type Placed = PlacedName<NameOnLine['name']>;
+	/** The names found on each drawn line, once they have come. */
+	const placedKept = new WeakMap<DrawnLine<EscapedPath>, readonly Placed[]>();
+
+	/** A drawn line's names, asked for by its file's lines. */
+	async function namesOf(
+		line: DrawnLine<EscapedPath>
+	): Promise<
+		| { readonly kind: 'placed'; readonly placed: readonly Placed[] }
+		| Exclude<LineNamesAnswer, { kind: 'names' }>
+	> {
+		const { source } = line;
+		if (source === undefined) return { kind: 'placed', placed: [] };
+		const known = placedKept.get(line);
+		if (known !== undefined) return { kind: 'placed', placed: known };
+		const asked = lineNames(source.path);
+		const lines = fileLinesOf(line);
+		const answers = await Promise.all(lines.map((at) => asked.of(source.side, lineNumberOf(at))));
+		for (const answer of answers) if (answer.kind !== 'names') return answer;
+		const placed = placedNames(line, (at) => {
+			const answer = answers[lines.indexOf(at)];
+			return answer?.kind === 'names' ? answer.names : undefined;
+		});
+		placedKept.set(line, placed);
+		return { kind: 'placed', placed };
+	}
+
+	/** What the names menu shows of a line: its names, each at where it is drawn. */
+	async function menuNames(line: DrawnLine<EscapedPath>): Promise<LineNamesAnswer> {
+		const found = await namesOf(line);
+		if (found.kind !== 'placed') return found;
 		return {
-			full: headerPieces(oneLineFrom(header), runs),
-			short: headerPieces(shortParametersFrom(header, name), runs)
+			kind: 'names',
+			names: found.placed.map((p) => ({ name: p.name, column: textColumnOf(p.start) }))
 		};
 	}
 
-	/** A signature change's two headers in pieces, coloured, with the words it changed marked. */
-	function signature(row: DeclarationRowView):
-		| {
-				now: readonly HeaderPiece[];
-				was: readonly HeaderPiece[];
-				wasShort: readonly HeaderPiece[];
-		  }
-		| undefined {
-		if (row.state.kind !== 'signature changed') return undefined;
-		const runs = coloursOf(row);
-		const was = oneLineFrom(row.state.old);
-		const now = oneLineFrom(row.header);
-		const before = parseLineText(was.text);
-		const after = parseLineText(now.text);
-		const words =
-			before.ok && after.ok ? lineWordChanges(before.value, after.value, true) : undefined;
+	/** What a cell of code shows: its line, and its number's key and side. */
+	interface Cell {
+		readonly line: DrawnLine<EscapedPath>;
+		readonly key: string;
+		readonly side: Side;
+	}
+
+	/** What each cell of code shows, to find the names in it. */
+	const cells = new WeakMap<Element, Cell>();
+	function cellOf(node: HTMLElement, held: Cell) {
+		cells.set(node, held);
 		return {
-			now: headerPieces(now, runs?.header, words?.added),
-			was: headerPieces(was, runs?.old, words?.removed),
-			wasShort: headerPieces(shortParametersFrom(row.state.old, row.name), runs?.old)
+			update(next: Cell) {
+				cells.set(node, next);
+			}
 		};
+	}
+
+	/** A line's number by its key and side, which its names come back to. */
+	function buttonOf(key: string, side: Side): HTMLButtonElement | undefined {
+		return numberButtons().find(
+			(button) => button.dataset['key'] === key && button.dataset['side'] === side
+		);
+	}
+
+	/** What each line's number is of, for `g` on it. */
+	const numbers = new WeakMap<
+		Element,
+		{ readonly line: DrawnLine<EscapedPath>; readonly number: number }
+	>();
+	function numberOf(
+		node: HTMLElement,
+		held: { readonly line: DrawnLine<EscapedPath>; readonly number: number }
+	) {
+		numbers.set(node, held);
+		return {
+			update(next: { readonly line: DrawnLine<EscapedPath>; readonly number: number }) {
+				numbers.set(node, next);
+			}
+		};
+	}
+
+	/** The names menu open under a line: its key and side, the line and its number. */
+	let menu = $state.raw<{
+		key: string;
+		side: Side;
+		line: DrawnLine<EscapedPath>;
+		number: number;
+	}>();
+	let menuElement: HTMLElement | undefined = $state();
+
+	async function showNames(button: HTMLButtonElement): Promise<void> {
+		const held = numbers.get(button);
+		const key = button.dataset['key'];
+		const side = button.dataset['side'];
+		if (held === undefined || key === undefined || (side !== 'old' && side !== 'new')) return;
+		menu = { key, side, line: held.line, number: held.number };
+		await tick();
+		menuElement?.focus({ preventScroll: true });
+	}
+
+	function closeNames(): void {
+		const was = menu;
+		menu = undefined;
+		if (was !== undefined) buttonOf(was.key, was.side)?.focus();
+	}
+
+	/** Peeks at a name in a header, the keyboard on its line's number to come back to. */
+	function peekAt(
+		at: { readonly line: DrawnLine<EscapedPath>; readonly key: string; readonly side: Side },
+		name: Placed,
+		others?: readonly Placed[]
+	): void {
+		const { source } = at.line;
+		if (source === undefined) return;
+		menu = undefined;
+		buttonOf(at.key, at.side)?.focus({ preventScroll: true });
+		leaveName();
+		onpeek({
+			version,
+			side: source.side,
+			path: source.path,
+			exact: false,
+			line: name.line,
+			name: name.name,
+			column: name.column,
+			...(others === undefined
+				? {}
+				: {
+						others: [...new Set(others.map((p) => p.name))].filter((each) => each !== name.name)
+					})
+		});
+	}
+
+	/** A cell of code under a point, its line and code, and the column of what is drawn there. */
+	function underPoint(event: MouseEvent, exact: boolean) {
+		const cell = event.target instanceof Element ? event.target.closest('td.code') : null;
+		if (cell === null) return undefined;
+		const held = cells.get(cell);
+		const code = cell.querySelector('code.header-code');
+		if (held === undefined || code === null || held.line.source === undefined) return undefined;
+		return { ...held, code, column: columnAt(code, event.clientX, event.clientY, exact) };
+	}
+
+	function nameAtColumn(placed: readonly Placed[], column: number): Placed | undefined {
+		return placed.find((p) => column >= p.start && column < p.start + p.name.length);
+	}
+
+	/** The name under the pointer, underlined while it is there, as in the diff. */
+	let overName = $state.raw<Placed>();
+	const NAME_HIGHLIGHT = 'code-name';
+
+	function underline(range: Range | undefined): void {
+		if (typeof CSS === 'undefined' || !('highlights' in CSS)) return;
+		if (range === undefined) CSS.highlights.delete(NAME_HIGHLIGHT);
+		else CSS.highlights.set(NAME_HIGHLIGHT, new Highlight(range));
+	}
+
+	function leaveName(): void {
+		if (overName === undefined) return;
+		overName = undefined;
+		underline(undefined);
+	}
+
+	$effect(() => () => {
+		if (overName !== undefined) underline(undefined);
+	});
+
+	let lastMove: PointerEvent | undefined;
+
+	function hoverName(event: PointerEvent, again = false): void {
+		lastMove = event;
+		if (event.pointerType !== 'mouse') return;
+		const under = underPoint(event, true);
+		if (under === undefined || under.column === undefined) {
+			leaveName();
+			return;
+		}
+		const known = placedKept.get(under.line);
+		if (known === undefined) {
+			if (!again)
+				void namesOf(under.line).then(() => {
+					if (lastMove === event) hoverName(event, true);
+				});
+			leaveName();
+			return;
+		}
+		const name = nameAtColumn(known, under.column);
+		if (name === undefined) {
+			leaveName();
+			return;
+		}
+		if (overName === name) return;
+		overName = name;
+		underline(rangeOf(under.code, name.start, name.start + name.name.length));
+	}
+
+	/** How the last press began: a finger's tap takes the nearest name. */
+	let pressedBy = '';
+
+	/** A click on a header's code: on a name with a mouse, or anywhere on it with a finger, peeks. */
+	function clickName(event: MouseEvent): void {
+		if (event.detail === 0) return;
+		if (event.target instanceof Element && event.target.closest('a, button') !== null) return;
+		if (pressedBy !== 'touch') {
+			const under = underPoint(event, true);
+			const known = under === undefined ? undefined : placedKept.get(under.line);
+			const name =
+				under?.column === undefined || known === undefined
+					? undefined
+					: nameAtColumn(known, under.column);
+			if (under !== undefined && name !== undefined) peekAt(under, name);
+			return;
+		}
+		const under = underPoint(event, false);
+		if (under === undefined || under.column === undefined) return;
+		const column = under.column;
+		void namesOf(under.line).then((found) => {
+			if (found.kind !== 'placed') return;
+			const near = nearestName(
+				found.placed.map((p) => ({ name: p.name, column: textColumnOf(p.start) })),
+				column
+			);
+			const name = found.placed.find((p) => p.start === near?.column);
+			if (name !== undefined) peekAt(under, name, found.placed);
+		});
+	}
+
+	// The keyboard: the numbers in order, as a diff's are.
+
+	function numberButtons(): HTMLButtonElement[] {
+		const rows = document.getElementById(`${id}-rows`);
+		return rows === null ? [] : [...rows.querySelectorAll<HTMLButtonElement>('button.line-go')];
+	}
+
+	function onKey(event: KeyboardEvent): void {
+		const button =
+			event.target instanceof HTMLButtonElement && event.target.matches('button.line-go')
+				? event.target
+				: undefined;
+		if (button === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+		const all = numberButtons();
+		const at = all.indexOf(button);
+		const side = button.dataset['side'];
+		const next = (step: 1 | -1): HTMLButtonElement | undefined => {
+			for (let i = at + step; i >= 0 && i < all.length; i += step) {
+				const each = all[i];
+				if (!sideBySide || each?.dataset['side'] === side) return each;
+			}
+			return all[at + step];
+		};
+		switch (event.key) {
+			case 'g': {
+				event.preventDefault();
+				// The page's own `g` goes to the lines of the file the person is on: not here.
+				event.stopPropagation();
+				void showNames(button);
+				return;
+			}
+			case 'ArrowDown':
+			case 'ArrowUp': {
+				event.preventDefault();
+				next(event.key === 'ArrowDown' ? 1 : -1)?.focus();
+				return;
+			}
+			case 'ArrowLeft':
+			case 'ArrowRight': {
+				if (!sideBySide) return;
+				event.preventDefault();
+				const other = button
+					.closest('tr')
+					?.querySelector<HTMLButtonElement>(
+						`button.line-go[data-side="${event.key === 'ArrowLeft' ? 'old' : 'new'}"]`
+					);
+				other?.focus();
+				return;
+			}
+			default:
+				return;
+		}
 	}
 
 	/** Shows every row, with the keyboard on the first that was not shown. */
@@ -129,13 +456,148 @@
 		const before = laid.lines.filter((line) => line.kind === 'row').length;
 		unfolded = true;
 		await tick();
-		document.getElementById(`${id}-rows`)?.querySelectorAll<HTMLElement>('a.go')[before]?.focus();
+		document
+			.getElementById(`${id}-rows`)
+			?.querySelectorAll<HTMLElement>('button.line-go[data-first]')
+			[before]?.focus();
 	}
 
-	function stateOf(row: DeclarationRowView): string {
-		return stateWords(row.state, (path) => shownPath(path));
+	function go(path: EscapedPath, row: DeclarationRowView): void {
+		ongo(path, row);
+	}
+
+	/** The side a row's state ends on, side by side: the new, unless it has none. */
+	function endsOn(pair: DrawnPair<EscapedPath>): Side {
+		return pair.new === undefined ? 'old' : 'new';
 	}
 </script>
+
+{#snippet number(
+	line: DrawnLine<EscapedPath> | undefined,
+	side: Side,
+	path: EscapedPath,
+	row: DeclarationRowView | undefined,
+	key: string,
+	first: boolean
+)}
+	{@const value = line === undefined ? undefined : side === 'old' ? line.old : line.new}
+	{#if line !== undefined && value !== undefined}
+		{#if row !== undefined && line.kind !== 'context' && line.source !== undefined}
+			<button
+				type="button"
+				class="line-go"
+				data-key={key}
+				data-side={side}
+				use:numberOf={{ line, number: value }}
+				data-first={first ? '' : undefined}
+				title="Go to its lines"
+				aria-label={numberLabel(line, row, side)}
+				onclick={() => {
+					go(path, row);
+				}}
+			>
+				{value}
+			</button>
+		{:else}
+			<span>{value}</span>
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet marker(line: DrawnLine<EscapedPath> | undefined)}
+	{#if line?.kind === 'added'}<span aria-hidden="true">+</span><span class="visually-hidden">
+			Added
+		</span>{:else if line?.kind === 'removed'}<span aria-hidden="true">−</span><span
+			class="visually-hidden"
+		>
+			Removed
+		</span>{/if}
+{/snippet}
+
+{#snippet code(
+	line: DrawnLine<EscapedPath>,
+	path: EscapedPath,
+	row: DeclarationRowView,
+	depth: number | undefined
+)}
+	<HeaderCode
+		class={line.kind === 'context' || line.source === undefined ? 'muted' : ''}
+		pieces={piecesOf(line, path, row, depth)}
+		marks={line.kind === 'removed' ? 'removed' : 'added'}
+		link={line.own === undefined || line.header === 'old'
+			? undefined
+			: {
+					start: line.own.start,
+					length: line.own.length,
+					target: `${id}-rows`,
+					label: `Go to the lines of ${row.name}`,
+					title: 'Go to its lines',
+					onclick: (event: MouseEvent) => {
+						event.preventDefault();
+						go(path, row);
+					}
+				}}
+	/>
+{/snippet}
+
+{#snippet ending(row: DeclarationRowView)}
+	<span class="ending">
+		<span class="state">{stateOf(row)}</span>
+		{#if row.others.length > 0}
+			<span class="others">
+				{#each row.others as other, j (j)}
+					<a
+						class="quiet aside"
+						href="#{id}-rows"
+						onclick={(event) => {
+							event.preventDefault();
+							ongroup(other);
+						}}
+					>
+						also in {groupName(other)}
+					</a>
+				{/each}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet namesRow(key: string, side: Side, columns: number)}
+	{#if menu?.key === key && menu.side === side}
+		{@const shown = menu}
+		<tr class="under">
+			<td colspan={columns}>
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<div
+					class="line-menu"
+					data-line-menu
+					role="group"
+					tabindex="-1"
+					aria-label="Names on line {shown.number} {names[shown.side]
+						.inSentence}: choose one to see where it is defined"
+					bind:this={menuElement}
+					onkeydown={(event) => {
+						if (event.key === 'Escape') {
+							event.preventDefault();
+							event.stopPropagation();
+							closeNames();
+						}
+					}}
+				>
+					<span class="muted">Names on line {shown.number} {names[shown.side].inSentence}</span>
+					<NamesMenu
+						read={() => menuNames(shown.line)}
+						onpick={(name: NameOnLine) => {
+							const placed = placedKept.get(shown.line)?.find((p) => p.start === name.column);
+							if (placed !== undefined) peekAt(shown, placed);
+						}}
+					/>
+					<button type="button" class="small quiet tool" onclick={closeNames}> Cancel </button>
+				</div>
+			</td>
+		</tr>
+	{/if}
+{/snippet}
 
 <section class="declarations" aria-label="Declarations changed in {of}">
 	<h3 class="label">
@@ -152,66 +614,206 @@
 		</button>
 	</h3>
 	<div id="{id}-rows" hidden={!open}>
-		<ul class="bare">
-			{#each laid.lines as line, i (i)}
-				{#if line.kind === 'file'}
-					<li class="file"><PathText path={line.path} /></li>
-				{:else if line.kind === 'context'}
-					{@const held = containerOf(line.header, line.name, line.of, line.depth)}
-					<li class="context" class:inside={line.depth === 1} class:deeper={line.depth > 1}>
-						<HeaderCode class="full muted" pieces={held.full} />
-						<HeaderCode class="short muted" pieces={held.short} />
-					</li>
-				{:else}
-					{@const row = line.row}
-					{@const path = pathOf(row)}
-					{@const signed = signature(row)}
-					{@const shown = headerOf(row)}
-					<li class="row" class:inside={line.depth === 1} class:deeper={line.depth > 1}>
-						<div class="line">
-							<a
-								class="go"
-								href="#{id}-rows"
-								aria-label="{stateOf(row)}: {oneLine(row.header)}. Go to its lines"
-								onclick={(event) => {
-									event.preventDefault();
-									if (path !== undefined) ongo(path, row);
-								}}
-							>
-								<HeaderCode class="full" pieces={signed?.now ?? shown.full} />
-								<HeaderCode class="short" pieces={shown.short} />
-							</a>
-							<span class="state">{stateOf(row)}</span>
-						</div>
-						{#if row.others.length > 0}
-							<span class="others">
-								{#each row.others as other, j (j)}
-									<a
-										class="quiet aside"
-										href="#{id}-rows"
-										onclick={(event) => {
-											event.preventDefault();
-											ongroup(other);
-										}}
-									>
-										also in {groupName(other)}
-									</a>
-								{/each}
-							</span>
-						{/if}
-						{#if signed !== undefined}
-							<div class="was">
-								<span class="muted">was</span>
-								<HeaderCode class="full" pieces={signed.was} marks="removed" />
-								<HeaderCode class="short" pieces={signed.wasShort} />
-							</div>
-						{/if}
-					</li>
+		<!-- The listeners are for the numbers, which are buttons, and clicks on the code: one set serves them all. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div
+			class="box card"
+			onkeydown={onKey}
+			onclick={clickName}
+			onpointerdown={(event) => {
+				pressedBy = event.pointerType;
+			}}
+			onpointermove={(event) => {
+				hoverName(event);
+			}}
+			onpointerleave={leaveName}
+			class:over-name={overName !== undefined}
+		>
+			{#each segments as segment (segment.path)}
+				{@const columns = sideBySide ? 6 : compact ? 3 : 4}
+				{#if segment.named}
+					<div class="bar"><PathText path={segment.path} /></div>
 				{/if}
+				<table
+					class="read-only-lines declaration-lines"
+					class:split={sideBySide}
+					aria-label="Declarations changed in {shownPath(segment.path)}"
+				>
+					{#if sideBySide}
+						<colgroup>
+							<col class="number-column" />
+							<col class="marker-column" />
+							<col />
+							<col class="number-column" />
+							<col class="marker-column" />
+							<col />
+						</colgroup>
+						<thead class="visually-hidden">
+							<tr>
+								<th scope="col">{names.old.line}</th>
+								<th scope="col">{names.old.change}</th>
+								<th scope="col">{names.old.heading}</th>
+								<th scope="col">{names.new.line}</th>
+								<th scope="col">{names.new.change}</th>
+								<th scope="col">{names.new.heading}</th>
+							</tr>
+						</thead>
+					{:else}
+						<colgroup>
+							<col class="number-column" />
+							{#if !compact}<col class="number-column" />{/if}
+							<col class="marker-column" />
+							<col />
+						</colgroup>
+						<thead class="visually-hidden">
+							<tr>
+								{#if compact}
+									<th scope="col">Line</th>
+								{:else}
+									<th scope="col">{names.old.line}</th>
+									<th scope="col">{names.new.line}</th>
+								{/if}
+								<th scope="col">Change</th>
+								<th scope="col">Code</th>
+							</tr>
+						</thead>
+					{/if}
+					<tbody>
+						{#each segment.lines as each, i (i)}
+							{#if each.kind === 'context'}
+								{@const holder = each.of.containers[each.depth]}
+								{#if holder !== undefined}
+									{@const line = drawContainer<EscapedPath>(holder, compact)}
+									{#if sideBySide}
+										<tr class="context">
+											{#each SIDES as side (side)}
+												<td class="number" class:side-start={side === 'new'}>
+													{@render number(line, side, segment.path, undefined, '', false)}
+												</td>
+												<td class="marker"></td>
+												<td class="code">
+													{@render code(line, segment.path, each.of, each.depth)}
+												</td>
+											{/each}
+										</tr>
+									{:else}
+										<tr class="context">
+											{#if compact}
+												<td class="number">
+													{@render number(
+														line,
+														buttonSide(line),
+														segment.path,
+														undefined,
+														'',
+														false
+													)}
+												</td>
+											{:else}
+												<td class="number">
+													{@render number(line, 'old', segment.path, undefined, '', false)}
+												</td>
+												<td class="number">
+													{@render number(line, 'new', segment.path, undefined, '', false)}
+												</td>
+											{/if}
+											<td class="marker"></td>
+											<td class="code">{@render code(line, segment.path, each.of, each.depth)}</td>
+										</tr>
+									{/if}
+								{/if}
+							{:else if each.kind === 'row'}
+								{@const row = each.row}
+								{@const drawing = drawRow(row, segment.path, compact)}
+								{#if sideBySide}
+									{#each drawing.pairs as pair, k (k)}
+										{@const key = keyOf(segment.path, row, k)}
+										{@const last = k === drawing.pairs.length - 1}
+										{@const main = endsOn(pair)}
+										<tr class="pair" data-key={key}>
+											{#each SIDES as side (side)}
+												{@const line = side === 'old' ? pair.old : pair.new}
+												{@const kind =
+													line === undefined
+														? 'empty'
+														: line.kind === 'removed'
+															? 'deleted'
+															: line.kind}
+												<td class="number cell-{kind}" class:side-start={side === 'new'}>
+													{#if line !== undefined && (line.kind !== 'plain' || side === 'new')}
+														{@render number(
+															line,
+															side,
+															segment.path,
+															row,
+															key,
+															k === 0 && side === main
+														)}
+													{:else if line !== undefined}
+														<span>{line.old}</span>
+													{/if}
+												</td>
+												<td class="marker cell-{kind}">{@render marker(line)}</td>
+												{#if line === undefined}
+													<td class="code cell-empty"></td>
+												{:else}
+													<td
+														class="code cell-{kind}"
+														use:cellOf={{ line, key, side: line.kind === 'plain' ? 'new' : side }}
+													>
+														{@render code(line, segment.path, row, undefined)}
+														{#if last && main === side}{@render ending(row)}{/if}
+													</td>
+												{/if}
+											{/each}
+										</tr>
+										{@render namesRow(key, 'old', columns)}
+										{@render namesRow(key, 'new', columns)}
+									{/each}
+								{:else}
+									{#each drawing.lines as line, k (k)}
+										{@const key = keyOf(segment.path, row, k)}
+										<tr
+											class:added={line.kind === 'added'}
+											class:deleted={line.kind === 'removed'}
+											data-key={key}
+										>
+											{#if compact}
+												<td class="number">
+													{@render number(line, buttonSide(line), segment.path, row, key, k === 0)}
+												</td>
+											{:else}
+												<td class="number">
+													{#if line.kind === 'plain'}<span>{line.old}</span>{:else}{@render number(
+															line,
+															'old',
+															segment.path,
+															row,
+															key,
+															k === 0
+														)}{/if}
+												</td>
+												<td class="number">
+													{@render number(line, 'new', segment.path, row, key, k === 0)}
+												</td>
+											{/if}
+											<td class="marker">{@render marker(line)}</td>
+											<td class="code" use:cellOf={{ line, key, side: buttonSide(line) }}>
+												{@render code(line, segment.path, row, undefined)}
+												{#if k === drawing.lines.length - 1}{@render ending(row)}{/if}
+											</td>
+										</tr>
+										{@render namesRow(key, buttonSide(line), columns)}
+									{/each}
+								{/if}
+							{/if}
+						{/each}
+					</tbody>
+				</table>
 			{/each}
-		</ul>
+		</div>
 		{#if laid.more > 0}
-			<button type="button" class="quiet small" onclick={showAll}>
+			<button type="button" class="quiet small more" onclick={showAll}>
 				and {laid.more} more
 			</button>
 		{/if}
@@ -228,120 +830,117 @@
 		margin: 0;
 	}
 
-	ul {
-		margin: var(--space-4) 0 0;
+	.box {
+		margin-top: var(--space-4);
+		overflow: hidden;
 	}
 
-	li {
+	/* A file's bar, as a file's lines sit under its bar in the diff. */
+	.bar {
+		padding: var(--space-4) var(--space-12);
+		background: var(--color-subtle);
+		border-bottom: 1px solid var(--color-border);
+		font-size: var(--size-small);
+		font-weight: var(--weight-semibold);
 		overflow-wrap: anywhere;
 	}
 
-	/* Indented under what holds it: one step, or two for anything deeper. */
-	li.inside {
-		padding-inline-start: var(--space-16);
+	.bar:not(:first-child) {
+		border-top: 1px solid var(--color-border);
 	}
 
-	li.deeper {
-		padding-inline-start: var(--space-32);
+	/* A container, for context: muted, as unchanged lines are quiet. */
+	.context .number,
+	.context .code {
+		color: var(--color-muted);
 	}
 
-	li + li {
-		margin-top: var(--space-2);
+	/* A line's number goes to its lines: it looks like the number until pointed at, when it is a link. */
+	.line-go {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: var(--radius-small);
+		background: none;
+		color: inherit;
+		font: inherit;
+		line-height: inherit;
+		text-align: right;
+		cursor: pointer;
 	}
 
-	.file {
-		margin-top: var(--space-8);
-		font-size: var(--size-small);
-		font-weight: var(--weight-semibold);
-	}
-
-	.declarations :global(.header-code) {
-		font-family: var(--font-code);
-		font-size: var(--size-code);
-		font-variant-ligatures: none;
-		letter-spacing: var(--code-spacing);
-	}
-
-	/* The code is underlined, not the space between its two forms. */
-	.row a {
-		text-decoration: none;
-	}
-
-	/* Its code in the colours it has in the diff, plain parts as text; the underline says it is a link. */
-	.row a :global(.header-code) {
-		color: var(--color-text);
+	.line-go:hover {
+		background: none;
 		text-decoration: underline;
 		text-decoration-color: var(--color-accent);
 	}
 
-	.context :global(.header-code) {
-		color: var(--color-muted);
+	.line-go:focus-visible {
+		outline-offset: 0;
+	}
+
+	/* The number the keyboard is on is marked however it got there, as a diff's is. */
+	.line-go:focus {
+		box-shadow: inset 3px 0 0 var(--color-accent);
+		font-weight: var(--weight-semibold);
+	}
+
+	/* A name under the pointer, underlined (`::highlight(code-name)`), is chosen by a click. */
+	.over-name :global(td.code) {
+		cursor: pointer;
+	}
+
+	/* The state ends the row, in words, never colour alone. */
+	.ending {
+		font-family: var(--font-body);
+		font-size: var(--size-small);
+		letter-spacing: normal;
+		white-space: normal;
 	}
 
 	.state {
 		margin-inline-start: var(--space-8);
-		font-size: var(--size-small);
 		font-weight: var(--weight-semibold);
 	}
 
-	.row .aside {
+	.others .aside {
 		margin-inline-start: var(--space-8);
 	}
 
-	/* On a wide window, the row and where else it is are one line. */
-	.line {
-		display: inline;
+	.under td {
+		border-block: 1px solid var(--color-border);
+		background: var(--color-subtle);
 	}
 
-	.was {
-		padding-inline-start: var(--space-16);
+	.line-menu {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-4) var(--space-8);
+		padding: var(--space-4) var(--space-12);
+		font-family: var(--font-body);
+		font-size: var(--size-small);
+		letter-spacing: normal;
 	}
 
-	.declarations :global(.header-code.short) {
-		display: none;
+	.line-menu:focus {
+		outline: none;
 	}
 
-	/* On a phone, each row is one line, with its parameters shortened. */
+	.more {
+		margin-top: var(--space-4);
+	}
+
+	/* On a phone, where else a row is goes on a line of its own, so the code has the width. */
 	@media (max-width: 40rem) {
-		.declarations :global(.header-code.full) {
-			display: none;
-		}
-
-		.declarations :global(.header-code.short) {
-			display: inline;
-		}
-
-		li {
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		/* The header gives way, cut short, before the state, which always shows. */
-		.line {
-			display: flex;
-			align-items: baseline;
-		}
-
-		.line > a {
-			min-width: 0;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		/* Where else it is, on a line of its own, so the header has the width. */
 		.others {
 			display: block;
-			overflow: hidden;
-			text-overflow: ellipsis;
 		}
 
 		.others .aside:first-child {
 			margin-inline-start: 0;
-		}
-
-		.state {
-			flex-shrink: 0;
 		}
 	}
 </style>

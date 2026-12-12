@@ -3,25 +3,44 @@
 	the colour the same code has in its file, or plain, with the words a change
 	changed marked over the colours, added or removed, as on a changed line
 	(`header-colours.ts`). Its pieces are the same text however they are
-	coloured, so colour arriving moves nothing.
+	coloured, so colour arriving moves nothing. A run of it, the declaration's
+	own name in Declarations changed, may be a link of its own.
 -->
 <script lang="ts">
-	import type { HeaderPiece } from '#lib/core/code/header-colours.ts';
+	import { piecesAround, type HeaderPiece } from '#lib/core/code/header-colours.ts';
 
 	let {
 		pieces,
 		marks = 'added',
+		link,
 		class: className = ''
 	}: {
 		pieces: readonly HeaderPiece[];
 		/** How a changed word is marked: added, on the header now, or removed, on the old one. */
 		marks?: 'added' | 'removed';
+		/** A run of the text drawn as a link: where it starts, how long it is, and what it does. */
+		link?:
+			| {
+					readonly start: number;
+					readonly length: number;
+					/** The id of the element its address names, as a link on the page. */
+					readonly target: string;
+					readonly label: string;
+					readonly title: string;
+					readonly onclick: (event: MouseEvent) => void;
+			  }
+			| undefined;
 		class?: string;
 	} = $props();
+
+	const cut = $derived(
+		link === undefined ? undefined : piecesAround(pieces, link.start, link.start + link.length)
+	);
 </script>
 
-<code class="header-code {className}">
-	{#each pieces as piece, j (j)}{#if piece.changed && marks === 'added'}<ins class="changed-word">
+{#snippet run(
+	list: readonly HeaderPiece[]
+)}{#each list as piece, j (j)}{#if piece.changed && marks === 'added'}<ins class="changed-word">
 				<span class={piece.kind === undefined ? undefined : `code-${piece.kind}`}>
 					{piece.text}
 				</span>
@@ -31,7 +50,20 @@
 				</span>
 			</del>{:else if piece.kind !== undefined}<span class="code-{piece.kind}">
 				{piece.text}
-			</span>{:else}{piece.text}{/if}{/each}
+			</span>{:else}{piece.text}{/if}{/each}{/snippet}
+
+<code class="header-code {className}">
+	{#if cut === undefined || link === undefined}{@render run(pieces)}{:else}{@render run(
+			cut.before
+		)}<a
+			class="own"
+			href="#{link.target}"
+			aria-label={link.label}
+			title={link.title}
+			onclick={link.onclick}
+		>
+			{@render run(cut.within)}
+		</a>{@render run(cut.after)}{/if}
 </code>
 
 <style>
@@ -43,5 +75,12 @@
 	del.changed-word {
 		background: var(--color-diff-removed-word);
 		text-decoration: none;
+	}
+
+	/* The declaration's own name goes to its lines: underlined as a link, in its code's colours. */
+	a.own {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--color-accent);
 	}
 </style>

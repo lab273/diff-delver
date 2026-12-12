@@ -3,12 +3,15 @@ import type { Journey } from '../support/journey.ts';
 
 // J33 Declarations changed: a Kotlin change sorted into three sections. Above
 // each section's first file, under its summary, a block lists the
-// declarations its lines change, each with what became of it in words: a
-// signature change shows the old header under the new one, a container not
-// itself changed is shown for context, and a long list shows its first rows
-// and "and 6 more". A row goes to its lines. A section of one file starts
-// with its block closed. `total()`, whose header is in one section and its
-// body in another, is listed in both, each naming the other.
+// declarations its lines change, drawn as a diff's lines, each with what
+// became of it in words: a signature change is its old header removed over
+// its new one added, lined up, a container not itself changed is a muted line
+// for context, and a long list shows its first rows and "and 6 more". A row's
+// line number, and its name, go to its lines; `g` on its number lists the
+// names its header uses, and a type among them peeks at its definition. A
+// section of one file starts with its block closed. `total()`, whose header
+// is in one section and its body in another, is listed in both, each naming
+// the other.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -65,27 +68,53 @@ test.describe('J33 Declarations changed', () => {
 		await sortTheShop(journey, opened.address);
 		await journey.open(opened.address);
 
+		// total()'s signature change: its old header removed over its new one added.
 		const inDiscounts = journey.byRole('region', {
 			name: 'Declarations changed in A cart takes a discount'
 		});
 		const discounts = journey.within(inDiscounts);
-		const total = discounts.byRole('link', { name: 'Signature changed', exact: false });
+		const wasTotal = discounts.byRole('button', {
+			name: 'Signature changed: fun total(): Money, line 4 before',
+			exact: false
+		});
+		const total = discounts.byRole('button', {
+			name: 'Signature changed: fun total(discount: Discount? = null): Money, line 4 after',
+			exact: false
+		});
+		await journey.expectVisible(wasTotal);
 		await journey.expectVisible(total);
-		await journey.expectText(inDiscounts, 'was fun total(): Money');
 		await journey.step('Declarations changed in a section');
 
 		// A long list shows its first rows; the rest come with "and 6 more".
 		await journey.activate(discounts.byRole('button', { name: 'and 6 more' }));
 		await journey.expectFocused(
-			discounts.byRole('link', { name: 'Added: val WELCOME', exact: false })
+			discounts.byRole('button', { name: 'Added: val WELCOME', exact: false })
 		);
 		await journey.expectVisible(
-			discounts.byRole('link', { name: 'Added: private val CODES', exact: false })
+			discounts.byRole('button', { name: 'Added: private val CODES', exact: false })
 		);
 		await journey.step('The whole list');
 
-		// A row goes to its lines, with the keyboard on its first line's number.
-		await journey.activate(total);
+		// `g` on total()'s number lists the names its new header uses.
+		await journey.tabTo(total);
+		await journey.press('g');
+		const names = journey.within(
+			discounts.byRole('group', { name: 'Names on line 4 after', exact: false })
+		);
+		await journey.expectFocused(names.byRole('button', { name: 'Discount', exact: true }));
+		await journey.step('The names in a header');
+
+		// A type named in it peeks at its definition, and Escape comes back to the number.
+		await journey.press('Enter');
+		const peek = journey.byRole('dialog', { name: 'Definition of Discount' });
+		await journey.expectVisible(journey.within(peek).byText('sealed interface Discount'));
+		await journey.expectHidden(journey.within(peek).byText('files so far', { exact: false }));
+		await journey.step('A type named in a header');
+		await journey.press('Escape');
+		await journey.expectFocused(total);
+
+		// The number goes to its lines, with the keyboard on its first line's number.
+		await journey.press('Enter');
 		const cartLines = journey.nth(
 			journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }),
 			1
@@ -97,6 +126,15 @@ test.describe('J33 Declarations changed', () => {
 			})
 		);
 		await journey.step('A row’s lines');
+
+		// So does its name in its header.
+		await journey.activate(discounts.byRole('link', { name: 'Go to the lines of Percent' }));
+		await journey.expectFocused(
+			journey
+				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))
+				.byRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
+		);
+		await journey.step('From a row’s name to its lines');
 
 		// The next section is one file, Cart.kt: its block starts closed.
 		const inCart = journey.byRole('region', {
@@ -112,8 +150,10 @@ test.describe('J33 Declarations changed', () => {
 		await journey.press('Enter');
 		await journey.expectState(closed, { expanded: true });
 		await journey.expectVisible(cart.byRole('link', { name: 'also in A cart takes a discount' }));
-		await journey.expectVisible(cart.byRole('link', { name: 'Renamed from clear', exact: false }));
-		await journey.expectVisible(cart.byRole('link', { name: 'Removed', exact: false }));
+		await journey.expectVisible(
+			cart.byRole('button', { name: 'Renamed from clear: fun clear(): Cart', exact: false })
+		);
+		await journey.expectVisible(cart.byRole('button', { name: 'Removed', exact: false }));
 		await journey.step('A declaration split between two sections');
 
 		// The receipt's formatLine() moved into Receipt.
@@ -123,7 +163,7 @@ test.describe('J33 Declarations changed', () => {
 		const receiptBlock = receipt.byRole('button', { name: 'Declarations changed', exact: false });
 		await journey.activate(receiptBlock);
 		await journey.expectVisible(
-			receipt.byRole('link', { name: 'Moved from the top level', exact: false })
+			receipt.byRole('button', { name: 'Moved from the top level', exact: false })
 		);
 		await journey.step('A declaration moved into an object');
 	});

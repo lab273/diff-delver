@@ -843,7 +843,7 @@ mark.match.current {
 	color: var(--color-code-parameter-muted);
 }
 
-/* Lines drawn read only: a file the changes since show apart (SinceApart.svelte) and a thread's change (ThreadChange.svelte). */
+/* Lines drawn read only: a file the changes since show apart (SinceApart.svelte), a thread's change (ThreadChange.svelte) and Declarations changed (Declarations.svelte). */
 .read-only-lines {
 	width: 100%;
 	border-collapse: collapse;
@@ -905,6 +905,35 @@ mark.match.current {
 .read-only-lines .deleted .marker {
 	background: var(--color-diff-removed-gutter);
 	color: var(--color-text);
+}
+
+/* Side by side: each cell is coloured by its own side's line, as a part's are. */
+.read-only-lines td.cell-added {
+	background: var(--color-diff-added);
+}
+
+.read-only-lines td.cell-added.number,
+.read-only-lines td.cell-added.marker {
+	background: var(--color-diff-added-gutter);
+	color: var(--color-text);
+}
+
+.read-only-lines td.cell-deleted {
+	background: var(--color-diff-removed);
+}
+
+.read-only-lines td.cell-deleted.number,
+.read-only-lines td.cell-deleted.marker {
+	background: var(--color-diff-removed-gutter);
+	color: var(--color-text);
+}
+
+.read-only-lines td.cell-empty {
+	background: var(--color-subtle);
+}
+
+.read-only-lines .side-start {
+	border-left: 1px solid var(--color-border);
 }
 
 /* A narrow window gives the code as much of its width as still keeps things apart, as a part's lines do. */

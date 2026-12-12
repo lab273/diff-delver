@@ -95,3 +95,18 @@ export class LineNames {
 		}
 	}
 }
+
+/** Each file's names asked for, kept by the Delve, the version and the file. */
+export class NamesByFile {
+	readonly #kept = new Map<string, LineNames>();
+
+	of(file: NamesFile): LineNames {
+		const key = `${file.id}\u0000${String(file.version)}\u0000${file.path}\u0000${String(file.exact)}`;
+		let found = this.#kept.get(key);
+		if (found === undefined) {
+			found = new LineNames(file);
+			this.#kept.set(key, found);
+		}
+		return found;
+	}
+}

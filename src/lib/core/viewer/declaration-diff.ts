@@ -394,14 +394,14 @@ export function drawContainer<P>(container: DrawnContainer, compact: boolean): D
 }
 
 /** A name a line of the file uses, where it is written. */
-export interface FileName {
-	readonly name: string;
+export interface FileName<N extends string = string> {
+	readonly name: N;
 	readonly column: number;
 }
 
 /** A name found on a drawn line: where it is drawn, and where it is written in its file. */
-export interface PlacedName {
-	readonly name: string;
+export interface PlacedName<N extends string = string> {
+	readonly name: N;
 	/** Where it starts in what is drawn. */
 	readonly start: number;
 	readonly line: number;
@@ -430,10 +430,10 @@ export function fileLinesOf<P>(line: DrawnLine<P>): readonly number[] {
  * where its whole text is drawn, together, so a name past the header's end on
  * the same line of the file, or one a comment taken out moved, is left out.
  */
-export function placedNames<P>(
+export function placedNames<P, N extends string>(
 	line: DrawnLine<P>,
-	namesOn: (fileLine: number) => readonly FileName[] | undefined
-): readonly PlacedName[] {
+	namesOn: (fileLine: number) => readonly FileName<N>[] | undefined
+): readonly PlacedName<N>[] {
 	const { source } = line;
 	if (source === undefined) return [];
 	const lines = linesOf(source.header);
@@ -441,7 +441,7 @@ export function placedNames<P>(
 	line.shown.from.forEach((from, at) => {
 		if (from >= 0) shownAt.set(from, at);
 	});
-	const placed: PlacedName[] = [];
+	const placed: PlacedName<N>[] = [];
 	lines.forEach((each, i) => {
 		const written = source.headerAt[i];
 		if (written === undefined) return;

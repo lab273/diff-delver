@@ -1419,9 +1419,7 @@
 							{#if menuNames}
 								<span class="muted">Names on {words}</span>
 								<NamesMenu
-									names={lineNames()}
-									side={lines.side}
-									line={lines.last}
+									read={() => lineNames().of(lines.side, lines.last)}
 									onpick={(name: NameOnLine) => {
 										peekAt(lines.side, lines.last, name);
 									}}

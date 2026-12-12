@@ -148,6 +148,40 @@ export function headerPieces(
 	return pieces;
 }
 
+/**
+ * Pieces cut where the text they make reaches `start` and `end`: those
+ * before, those within and those after, as a name in a header is drawn as a
+ * link of its own.
+ */
+export function piecesAround(
+	pieces: readonly HeaderPiece[],
+	start: number,
+	end: number
+): {
+	readonly before: readonly HeaderPiece[];
+	readonly within: readonly HeaderPiece[];
+	readonly after: readonly HeaderPiece[];
+} {
+	const before: HeaderPiece[] = [];
+	const within: HeaderPiece[] = [];
+	const after: HeaderPiece[] = [];
+	let at = 0;
+	for (const piece of pieces) {
+		const from = at;
+		const to = at + piece.text.length;
+		at = to;
+		const cut = (a: number, b: number): HeaderPiece | undefined =>
+			b > a ? { ...piece, text: piece.text.slice(a - from, b - from) } : undefined;
+		const first = cut(from, Math.min(to, start));
+		const middle = cut(Math.max(from, start), Math.min(to, end));
+		const last = cut(Math.max(from, end), to);
+		if (first !== undefined) before.push(first);
+		if (middle !== undefined) within.push(middle);
+		if (last !== undefined) after.push(last);
+	}
+	return { before, within, after };
+}
+
 /** The colours of the headers of a file's rows (`readDeclarationColours`). */
 export interface FileHeaderColours<P = RepoPath> {
 	readonly path: P;

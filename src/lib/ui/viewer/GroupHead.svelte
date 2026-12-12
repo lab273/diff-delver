@@ -23,6 +23,7 @@
 	import AgentMarkdown from './AgentMarkdown.svelte';
 	import AgentRequest from './AgentRequest.svelte';
 	import Declarations from './Declarations.svelte';
+	import type { PeekAsk } from './peek.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import SortWithAgent from './SortWithAgent.svelte';
@@ -49,6 +50,7 @@
 		ongroup,
 		onreference,
 		ondeclaration,
+		onpeek,
 		onshownewer
 	}: {
 		viewer: Viewer;
@@ -71,6 +73,8 @@
 		onreference: (reference: CrossReferenceView) => void;
 		/** Goes to the lines of a row of Declarations changed. */
 		ondeclaration: (path: EscapedPath, row: DeclarationRowView) => void;
+		/** Peeks at where a name in a header of Declarations changed is defined. */
+		onpeek: (ask: PeekAsk) => void;
 		onshownewer: () => void;
 	} = $props();
 
@@ -273,7 +277,11 @@
 		folded={oneFile}
 		groupName={nameOf}
 		colours={viewer.declarationColoursOf}
+		report={viewer.id}
+		version={viewer.version}
+		split={viewer.layout === 'side-by-side'}
 		ongo={ondeclaration}
+		{onpeek}
 		ongroup={(key: GroupKeyView) => {
 			const to = viewer.groupWithKey(key);
 			if (to !== undefined) ongroup(to);
