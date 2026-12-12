@@ -46,6 +46,18 @@ export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
 /** A place in a file's definitions, from 0, in the order the file has them. */
 export type DefinitionIndex = number;
 
+/** A place in a file's text: its line, and its column from 0, in UTF-16 units. */
+export interface TextPlace {
+	readonly line: LineNumber;
+	readonly column: number;
+}
+
+/** A stretch of a file's text, from one place to another, which is not in it. */
+export interface TextSpan {
+	readonly from: TextPlace;
+	readonly to: TextPlace;
+}
+
 /** Lines from `first` to `last`, both included. */
 export interface LineSpan {
 	readonly first: LineNumber;
@@ -73,6 +85,12 @@ export interface CodeDefinition {
 	 * or catch that declares one. Left out, it is the holder's whole lines.
 	 */
 	readonly scope?: LineSpan;
+	/**
+	 * For a local variable, the code it is defined from, where its name is
+	 * still another's: `x + 1` of Python's `x = x + 1`, `x` of Rust's
+	 * `if let Some(x) = x`.
+	 */
+	readonly value?: TextSpan;
 	/** Its own text up to its body, comments taken out. */
 	readonly header: CodeHeader;
 	/**

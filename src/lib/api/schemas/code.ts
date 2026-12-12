@@ -6,7 +6,8 @@
  * GET /api/diffs/:id/names?version=N&side=S&path=P&first=A&last=B: the names
  * the lines of a file use, each where it is written, to choose from.
  *
- * GET /api/diffs/:id/definition?version=N&side=S&path=P&line=L&name=X:
+ * GET /api/diffs/:id/definition?version=N&side=S&path=P&line=L&name=X,
+ * with `column=C` where on the line it is written when the page knows it:
  * where a name written there is defined, looked up on the side the line is
  * on, ranked by nearness (`#lib/core/code/lookup.ts`), with how far the tree's
  * index has got.
@@ -79,6 +80,12 @@ export const DefinitionQuerySchema = z.object({
 	path: escapedPath,
 	exact: z.literal('1').optional(),
 	line: inQuery(parseLineNumber),
+	/** Where on the line the name is written, from 0, in UTF-16 units, when known. */
+	column: z
+		.string()
+		.regex(/^[0-9]+$/, 'is not a whole number')
+		.transform(Number)
+		.optional(),
 	name: codeName
 });
 export type DefinitionQuery = z.output<typeof DefinitionQuerySchema>;

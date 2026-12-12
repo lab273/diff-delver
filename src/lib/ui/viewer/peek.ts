@@ -26,6 +26,11 @@ export interface PeekAsk {
 	readonly exact: boolean;
 	readonly line: number;
 	readonly name: string;
+	/**
+	 * Where on the line the name is written, from 0, in UTF-16 units, when
+	 * known: so in `x = x + 1` the second `x` is the one before.
+	 */
+	readonly column?: number;
 	/** The line's other names, offered as buttons when a tap opened it. */
 	readonly others?: readonly string[];
 	/**
@@ -74,6 +79,9 @@ export function definitionQuery(ask: PeekAsk): DefinitionQuery | undefined {
 		path: path.value,
 		line: line.value,
 		name: name.value,
+		...(ask.column === undefined || !Number.isInteger(ask.column) || ask.column < 0
+			? {}
+			: { column: ask.column }),
 		...(ask.exact ? { exact: '1' as const } : {})
 	};
 }

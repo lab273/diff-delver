@@ -226,6 +226,7 @@
 			exact: ask.exact,
 			line: ask.line,
 			name: ask.name,
+			...(ask.column === undefined ? {} : { column: ask.column }),
 			...(ask.others === undefined ? {} : { others: ask.others })
 		});
 	}
@@ -235,7 +236,16 @@
 		const others = [ask.name, ...(ask.others ?? [])].filter(
 			(other, at, all) => other !== name && all.indexOf(other) === at
 		);
-		onagain({ ...ask, name, others });
+		// Where on the line the other is written is not known: any place of it may be meant.
+		onagain({
+			version: ask.version,
+			side: ask.side,
+			path: ask.path,
+			exact: ask.exact,
+			line: ask.line,
+			name,
+			others
+		});
 	}
 </script>
 

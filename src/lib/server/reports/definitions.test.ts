@@ -7,7 +7,7 @@
  * with the same definition on the other side; a name with no definition,
  * imported from a library; and a tree past the limit, not indexed.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
@@ -115,16 +115,14 @@ describe('going to a definition', () => {
 		const total = value(await find(8, 'total'));
 		expect(listed(total)).toEqual(['Cart.kt:4 Cart.total repository changed at 4']);
 		expect(total.found).toMatchObject({ showFirst: true, byName: true, more: 0 });
-		await vi.waitFor(async () => {
-			expect(value(await find(8, 'total')).index).toEqual({ kind: 'building', read: 2, files: 5 });
-		});
+		await expect
+			.poll(async () => value(await find(8, 'total')).index)
+			.toEqual({ kind: 'building', read: 2, files: 5 });
 		// Receipt.kt is not in the diff: until the index has it, no file defines receipt.
 		expect(value(await find(10, 'receipt')).found.kind).toBe('none');
 
 		held.resolve(undefined);
-		await vi.waitFor(async () => {
-			expect(value(await find(8, 'total')).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find(8, 'total')).index).toEqual({ kind: 'ready' });
 		const receipt = value(await find(10, 'receipt'));
 		expect(listed(receipt)).toEqual(['Receipt.kt:5 receipt package']);
 		expect(receipt.found).toMatchObject({ showFirst: true, byName: true });
@@ -142,9 +140,7 @@ describe('going to a definition', () => {
 		expect(listed(sum)).toEqual(['Cart.kt:5 Cart.total.sum local changed at 5']);
 		expect(sum.found).toMatchObject({ showFirst: true, byName: false });
 
-		await vi.waitFor(async () => {
-			expect(value(await find(6, 'applyTo')).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find(6, 'applyTo')).index).toEqual({ kind: 'ready' });
 		const applyTo = value(await find(6, 'applyTo'));
 		expect(listed(applyTo)).toEqual([
 			'Discount.kt:12 Amount.applyTo package changed at 12',
@@ -179,9 +175,7 @@ describe('going to a definition', () => {
 		const use = path('src/b/Use.kt');
 		const find = () =>
 			service.findDefinition(id, FIRST, 'new', use, false, lineNumberOf(5), name('Money'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		const money = value(await find());
 		expect(listed(money)[0]).toBe('Money.kt:3 Money imported');
 		expect(money.found).toMatchObject({ showFirst: true, more: 6 });
@@ -192,9 +186,7 @@ describe('going to a definition', () => {
 		const { service, id } = await opened(buildKotlinToExplore);
 		const find = () =>
 			service.findDefinition(id, FIRST, 'old', CART, false, lineNumberOf(5), name('ZERO'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		const zero = value(await find());
 		expect(zero.side).toBe('old');
 		expect(listed(zero)).toEqual(['Money.kt:8 Money.Companion.ZERO package']);
@@ -222,9 +214,7 @@ describe('going to a definition', () => {
 		const { service, id } = await opened(buildKotlinToExplore);
 		const find = () =>
 			service.findDefinition(id, FIRST, 'new', CHECKOUT, false, lineNumberOf(10), name('max'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		expect(value(await find()).found).toEqual({
 			kind: 'none',
 			library: 'kotlin.math.max',
@@ -317,6 +307,53 @@ describe('going to a definition', () => {
 			await service.findDefinition(id, FIRST, 'new', till, false, lineNumberOf(3), name('drawer'))
 		);
 		expect(listed(drawer)).toEqual(['till.ts:2 Till.drawer file changed at 2']);
+		service.close();
+	});
+
+	it('in Python, says a library only of a module the repository has no folder for, and takes a variable after its value', async () => {
+		const { service, id } = await opened(async (repo) => {
+			await repo.write('shop/__init__.py', '');
+			await repo.write('shop/cart.py', 'def total(items):\n    return 0\n');
+			await repo.commit('Add the shop');
+			await repo.write(
+				'shop/cart.py',
+				[
+					'from shop.model import Item',
+					'from requests import get',
+					'',
+					'def total(items):',
+					'    items = sorted(items)',
+					'    get(Item)',
+					'    return items[0]',
+					''
+				].join('\n')
+			);
+		});
+		const cart = path('shop/cart.py');
+		const find = (line: number, called: string, column?: number) =>
+			service.findDefinition(
+				id,
+				FIRST,
+				'new',
+				cart,
+				false,
+				lineNumberOf(line),
+				name(called),
+				column
+			);
+		await expect.poll(async () => value(await find(6, 'get')).index).toEqual({ kind: 'ready' });
+		expect(value(await find(6, 'get')).found).toMatchObject({
+			kind: 'none',
+			library: 'requests.get'
+		});
+		// shop is a folder of the repository: Item may be in a file it did not read, so it says no more.
+		expect(value(await find(6, 'Item')).found).toMatchObject({ kind: 'none', library: undefined });
+
+		expect(listed(value(await find(7, 'items')))).toEqual([
+			'cart.py:5 total.items local changed at 5'
+		]);
+		// In `sorted(items)`, the name is still the parameter's.
+		expect(listed(value(await find(5, 'items', 19)))).toEqual(['cart.py:4 total.items local']);
 		service.close();
 	});
 });

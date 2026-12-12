@@ -246,8 +246,9 @@ export class Definitions {
 	}
 
 	/**
-	 * Where `name`, written on `line` of `file` on `side`, is defined: looked
-	 * up on that side, as far as its tree's index has got.
+	 * Where `name`, written on `line` of `file` on `side`, at `column` when
+	 * known, is defined: looked up on that side, as far as its tree's index
+	 * has got.
 	 */
 	async find(
 		snapshot: Snapshot,
@@ -255,7 +256,8 @@ export class Definitions {
 		side: Side,
 		file: SideFile,
 		line: LineNumber,
-		name: CodeName
+		name: CodeName,
+		column?: number
 	): Promise<Result<DefinitionAnswer, ReportError>> {
 		const [own, sideDefinitions, state] = await Promise.all([
 			this.#tagsOf(snapshot, file),
@@ -272,7 +274,12 @@ export class Definitions {
 		const tags = own.tags;
 		const tagsByPath = new Map<RepoPath, CodeTags>(sideDefinitions.tags);
 		tagsByPath.set(file.path, tags);
-		const place: NamePlace = { path: file.path, tags, line };
+		const place: NamePlace = {
+			path: file.path,
+			tags,
+			line,
+			...(column === undefined ? {} : { column })
+		};
 		const ownFile = sideDefinitions.files.get(file.path);
 		const others: Candidate[] = [];
 		for (const [at, definition] of tags.definitions.entries()) {
@@ -327,7 +334,7 @@ export class Definitions {
 			const why = whyNoDefinition(
 				tags,
 				name,
-				ready?.packages,
+				ready,
 				ready?.notRead ?? 0,
 				ready?.otherLanguages ?? []
 			);

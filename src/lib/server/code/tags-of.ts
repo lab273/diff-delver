@@ -241,6 +241,15 @@ function hashOf(parts: readonly string[]): string {
 	return createHash('sha256').update(parts.join('\u0001')).digest('hex').slice(0, 32);
 }
 
+/** Where a node's text starts and ends, as lines from 1 and columns from 0. */
+function spanOf(node: Node): NonNullable<DefinitionMessage['value']> {
+	const { startPosition: from, endPosition: to } = node;
+	return {
+		from: { line: from.row + 1, column: from.column },
+		to: { line: to.row + 1, column: to.column }
+	};
+}
+
 /**
  * The definition that holds a node, among those found; whether it is local;
  * and the innermost local scope between them, such as the lambda a
@@ -332,6 +341,8 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		// A parameter is local to what it is a parameter of.
 		const local = place.local || definition.kind === 'parameter';
 		const scoped = local && scope !== undefined ? { scope: linesOf(scope) } : {};
+		const value = local ? pack.definedFrom?.(definition.node) : undefined;
+		const valued = value === undefined ? {} : { value: spanOf(value) };
 		const tokens = tokensOf(definition, pack);
 		// What is inside its node is inside the definition written there, not the one placed elsewhere.
 		if (definition.placed === undefined) byNode.set(definition.node.id, kept.length);
@@ -346,6 +357,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 				local,
 				...linesOf(definition.start, definition.end),
 				...scoped,
+				...valued,
 				header,
 				shape: hashOf(
 					tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text))

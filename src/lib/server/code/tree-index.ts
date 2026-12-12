@@ -36,6 +36,7 @@
  * many files it has.
  */
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
+import type { RepositoryNames } from '#lib/core/code/lookup.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { grammarOf } from '#lib/core/code/grammars.ts';
 import { grammarLanguageName, hasPack } from '#lib/core/code/packs.ts';
@@ -72,13 +73,11 @@ export interface IndexedDefinition {
 }
 
 /** What a tree's index can say of the repository, besides its definitions. */
-export interface TreeIndex {
+export interface TreeIndex extends RepositoryNames {
 	/** The definitions of a name, in the order the index holds its files. */
 	definitionsOf(name: CodeName): readonly IndexedDefinition[];
 	/** The files that use a name, in the order the index holds them. */
 	filesUsing(name: CodeName): readonly IndexedFile[];
-	/** The packages the tree's files are in. */
-	readonly packages: ReadonlySet<string>;
 	/** How many of its files in languages with packs were not read: too large, or looking generated. */
 	readonly notRead: number;
 	/** The languages of its files that have no pack yet, by name, in order. */
@@ -124,11 +123,30 @@ export interface TreeIndexOptions {
 	readonly beforeFile?: (file: number) => Promise<void>;
 }
 
+/**
+ * The names of the folders and modules at the top of a tree, and in a `src`
+ * folder there, as an import's first part names them: `shop` of
+ * `shop/model.py`, of `src/shop/model.py` and of `shop.py`.
+ */
+function modulesOf(files: readonly IndexedFile[]): ReadonlySet<string> {
+	const modules = new Set<string>();
+	for (const { path } of files) {
+		const parts = path.split('/');
+		const top = parts[0] === 'src' && parts.length > 1 ? parts.slice(1) : parts;
+		const [first] = top;
+		if (first === undefined) continue;
+		modules.add(top.length === 1 ? first.replace(/\.[^.]*$/, '') : first);
+		if (top !== parts) modules.add('src');
+	}
+	return modules;
+}
+
 class BuiltIndex implements TreeIndex {
 	readonly #byName: ReadonlyMap<CodeName, readonly number[]>;
 	readonly #files: readonly IndexedFile[];
 	readonly #uses: readonly (readonly CodeName[])[];
 	readonly packages: ReadonlySet<string>;
+	readonly modules: ReadonlySet<string>;
 	readonly notRead: number;
 	readonly otherLanguages: readonly string[];
 
@@ -156,6 +174,7 @@ class BuiltIndex implements TreeIndex {
 		}
 		this.#byName = byName;
 		this.packages = packages;
+		this.modules = modulesOf(files);
 		this.notRead = notRead;
 		this.otherLanguages = otherLanguages;
 	}

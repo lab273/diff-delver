@@ -16,7 +16,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	if (!id.ok) return id.error;
 	const query = readQuery(url, DefinitionQuerySchema);
 	if (!query.ok) return query.error;
-	const { version, side, path, exact, line, name } = query.value;
+	const { version, side, path, exact, line, column, name } = query.value;
 	const repoPath = resolveEscapedPath(path);
 	if (repoPath === undefined) return unknownPath();
 	const found = await locals.daemon.service.findDefinition(
@@ -26,7 +26,8 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		repoPath,
 		exact !== undefined,
 		line,
-		name
+		name,
+		column
 	);
 	if (!found.ok) return serviceFailure(found.error);
 	const body: DefinitionView = definitionView(found.value);

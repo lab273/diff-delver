@@ -58,6 +58,12 @@ export interface Pack {
 	 * property of the class as well as a parameter of the constructor.
 	 */
 	readonly placedAt?: (captured: string, node: Node) => Node | undefined;
+	/**
+	 * For a local variable, the code it is defined from, where its name is
+	 * still another's, as `x + 1` of Python's `x = x + 1`; by default none,
+	 * as where the language makes the new name the one meant there.
+	 */
+	readonly definedFrom?: (node: Node) => Node | undefined;
 }
 
 /** Every pack, by its grammar. */

@@ -33,6 +33,8 @@ const word = z
 	.min(1)
 	.refine((text) => !text.includes('\n'));
 
+const place = z.object({ line, column: z.number().int().nonnegative() });
+
 export const DefinitionMessageSchema = z.object({
 	kind: z.enum(DEFINITION_KINDS),
 	name: word,
@@ -41,6 +43,7 @@ export const DefinitionMessageSchema = z.object({
 	first: line,
 	last: line,
 	scope: z.object({ first: line, last: line }).optional(),
+	value: z.object({ from: place, to: place }).optional(),
 	header: z.string().min(1),
 	text: z.string().regex(/^[0-9a-f]{32}$/),
 	shape: z.string().regex(/^[0-9a-f]{32}$/)

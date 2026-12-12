@@ -330,6 +330,14 @@ function messageOf(tags: CodeTags): TagsMessage {
 			first: d.first,
 			last: d.last,
 			...(d.scope === undefined ? {} : { scope: { first: d.scope.first, last: d.scope.last } }),
+			...(d.value === undefined
+				? {}
+				: {
+						value: {
+							from: { line: d.value.from.line, column: d.value.from.column },
+							to: { line: d.value.to.line, column: d.value.to.column }
+						}
+					}),
 			header: d.header,
 			text: d.text,
 			shape: d.shape

@@ -8,7 +8,7 @@
  * the diff; and stopped at the count of lines, nearest first, a far file
  * that imports the definition among them, and by the time limit.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
@@ -122,9 +122,9 @@ describe('finding references', () => {
 		});
 		const find = () =>
 			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'building', read: 2, files: 5 });
-		});
+		await expect
+			.poll(async () => value(await find()).index)
+			.toEqual({ kind: 'building', read: 2, files: 5 });
 		const early = value(await find());
 		expect(listed(early)).toEqual([
 			'changed Cart.kt:4 fun total(discount: Discount? = null): [Money] {',
@@ -140,9 +140,7 @@ describe('finding references', () => {
 		expect(early.found).toMatchObject({ local: false, stopped: undefined, lines: 9, files: 4 });
 
 		held.resolve(undefined);
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		// No other file of the repository uses Money: the list is the same.
 		expect(listed(value(await find()))).toEqual(listed(early));
 		service.close();
@@ -152,9 +150,7 @@ describe('finding references', () => {
 		const { service, id } = await opened();
 		const find = () =>
 			service.findReferences(id, FIRST, 'new', CART, lineNumberOf(3), name('Cart'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		expect(listed(value(await find()))).toEqual([
 			'changed Checkout.kt:4 import shop.[Cart]',
 			'changed Checkout.kt:7 fun checkout(cart: [Cart]): String {',
@@ -180,9 +176,7 @@ describe('finding references', () => {
 		const { service, id } = await opened({}, moneyUses(3));
 		const find = (limits: ReferenceLimits = {}) =>
 			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'), limits);
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		// A clock that moves a millisecond each time it is read: with 4 to spend,
 		// the rest of the repository is read until 70% of it has gone, two files.
 		let ticks = 0;
@@ -213,9 +207,7 @@ describe('finding references', () => {
 		const { service, id } = await opened({}, moneyUses(100));
 		const find = () =>
 			service.findReferences(id, FIRST, 'new', MONEY, lineNumberOf(3), name('Money'));
-		await vi.waitFor(async () => {
-			expect(value(await find()).index).toEqual({ kind: 'ready' });
-		});
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
 		const money = value(await find());
 		expect(money.found).toMatchObject({ stopped: 'lines', lines: 500 });
 		const found = listed(money);

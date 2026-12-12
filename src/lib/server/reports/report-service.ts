@@ -1848,7 +1848,8 @@ export class ReportService {
 		path: RepoPath,
 		exact: boolean,
 		line: LineNumber,
-		name: CodeName
+		name: CodeName,
+		column?: number
 	): Promise<Result<DefinitionAnswer, ReportError>> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
@@ -1857,7 +1858,7 @@ export class ReportService {
 		const { snapshot, diff } = content.value;
 		const file = await this.#sideFile(snapshot, diff, side, path, exact);
 		if (!file.ok) return file;
-		return this.#definitions.find(snapshot, diff, side, file.value, line, name);
+		return this.#definitions.find(snapshot, diff, side, file.value, line, name, column);
 	}
 
 	/**

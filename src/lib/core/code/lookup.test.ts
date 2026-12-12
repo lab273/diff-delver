@@ -45,7 +45,13 @@ function definition(
 	called: string,
 	first: number,
 	last = first,
-	more: { parent?: number; local?: boolean; scope?: readonly [number, number] } = {}
+	more: {
+		parent?: number;
+		local?: boolean;
+		scope?: readonly [number, number];
+		/** The code it is defined from: its first line and column, and its last line and the column after it. */
+		value?: readonly [number, number, number, number];
+	} = {}
 ): CodeDefinition {
 	const header = parseCodeHeader(`${kind} ${called}`);
 	if (!header.ok) throw new Error(called);
@@ -59,6 +65,14 @@ function definition(
 		...(more.scope === undefined
 			? {}
 			: { scope: { first: lineNumberOf(more.scope[0]), last: lineNumberOf(more.scope[1]) } }),
+		...(more.value === undefined
+			? {}
+			: {
+					value: {
+						from: { line: lineNumberOf(more.value[0]), column: more.value[1] },
+						to: { line: lineNumberOf(more.value[2]), column: more.value[3] }
+					}
+				}),
 		header: header.value,
 		text: HASH,
 		shape: HASH
@@ -90,8 +104,18 @@ const CHECKOUT: CodeTags = tags(
 	{ imports: ['shop.money.total', 'shop.util.*'], package: 'shop.checkout' }
 );
 
-function place(line: number, at = 'src/shop/checkout/Checkout.kt', with_ = CHECKOUT): NamePlace {
-	return { path: path(at), tags: with_, line: lineNumberOf(line) };
+function place(
+	line: number,
+	at = 'src/shop/checkout/Checkout.kt',
+	with_ = CHECKOUT,
+	column?: number
+): NamePlace {
+	return {
+		path: path(at),
+		tags: with_,
+		line: lineNumberOf(line),
+		...(column === undefined ? {} : { column })
+	};
 }
 
 function candidate(
@@ -125,7 +149,8 @@ describe('going to a definition by name', () => {
 		const at = (line: number): readonly number[] =>
 			localsInScope(place(line), name('total')).map((c) => c.definition.first);
 		expect(at(5)).toEqual([4]);
-		expect(at(8)).toEqual([4, 7]);
+		// The local defined after the parameter, in the same scope, is the one meant.
+		expect(at(8)).toEqual([7]);
 		expect(at(12)).toEqual([12]);
 		expect(at(15)).toEqual([]);
 	});
@@ -145,6 +170,91 @@ describe('going to a definition by name', () => {
 			localsInScope(place(line, 'f.py', again), name('total')).map((c) => c.definition.first);
 		expect(at(3)).toEqual([2]);
 		expect(at(5)).toEqual([4]);
+	});
+
+	it('takes a Python variable assigned after a parameter of the same name for the one meant, but not in its own value', () => {
+		// def f(items):              1
+		//     items = sorted(items)  2   (its value from column 12 to 25)
+		//     return items[0]        3
+		const python = tags([
+			definition('function', 'f', 1, 3),
+			definition('parameter', 'items', 1, 1, { parent: 0, local: true }),
+			definition('variable', 'items', 2, 2, { parent: 0, local: true, value: [2, 12, 2, 25] })
+		]);
+		const at = (line: number, column?: number): readonly string[] =>
+			localsInScope(place(line, 'f.py', python, column), name('items')).map(
+				(c) => `${c.definition.kind} ${String(c.definition.first)}`
+			);
+		expect(at(3)).toEqual(['variable 2']);
+		expect(at(2, 19)).toEqual(['parameter 1']);
+		// x = x + 1, and a loop or a comprehension on one line, by where on the line the name is.
+		// for x in x: print(x)       5   (its value from column 9 to 10)
+		// [y for y in ys]            6   (its value from column 12 to 14)
+		const loops = tags([
+			definition('function', 'g', 4, 7),
+			definition('parameter', 'x', 4, 4, { parent: 0, local: true }),
+			definition('variable', 'x', 5, 5, { parent: 0, local: true, value: [5, 9, 5, 10] }),
+			definition('variable', 'y', 6, 6, {
+				parent: 0,
+				local: true,
+				scope: [6, 6],
+				value: [6, 12, 6, 14]
+			})
+		]);
+		const loop = (line: number, column: number, called: string): readonly string[] =>
+			localsInScope(place(line, 'g.py', loops, column), name(called)).map(
+				(c) => `${c.definition.kind} ${String(c.definition.first)}`
+			);
+		expect(loop(5, 9, 'x')).toEqual(['parameter 4']);
+		expect(loop(5, 18, 'x')).toEqual(['variable 5']);
+		expect(loop(6, 1, 'y')).toEqual(['variable 6']);
+	});
+
+	it('takes the name a Rust let or if let is defined from for the one before it', () => {
+		// fn f(x: u32) -> u32 {          1
+		//     if let Some(x) = x {       2   (the binding's value from column 21 to 22)
+		//         let x = x * 2;         3   (its value from column 16 to 21)
+		//         x                      4
+		//     }                          5
+		//     0                          6
+		// }                              7
+		const rust = tags([
+			definition('function', 'f', 1, 7),
+			definition('parameter', 'x', 1, 1, { parent: 0, local: true }),
+			definition('variable', 'x', 2, 2, {
+				parent: 0,
+				local: true,
+				scope: [2, 5],
+				value: [2, 21, 2, 22]
+			}),
+			definition('variable', 'x', 3, 3, {
+				parent: 0,
+				local: true,
+				scope: [2, 5],
+				value: [3, 16, 3, 21]
+			})
+		]);
+		const at = (line: number, column: number): readonly string[] =>
+			localsInScope(place(line, 'f.rs', rust, column), name('x'))
+				.toSorted((a, b) => a.distance - b.distance)
+				.map((c) => String(c.definition.first));
+		// In `= x` of `if let`, only the parameter is in scope.
+		expect(at(2, 21)).toEqual(['1']);
+		// In `= x * 2`, the if let's binding, the innermost, then the parameter.
+		expect(at(3, 16)).toEqual(['2', '1']);
+		expect(at(4, 8)).toEqual(['3', '1']);
+	});
+
+	it('keeps the parameters of two lambdas on one line apart, as near as each other', () => {
+		// fun f() = pair({ x -> x }, { x -> x })   1
+		const lambdas = tags([
+			definition('function', 'f', 1),
+			definition('parameter', 'x', 1, 1, { parent: 0, local: true, scope: [1, 1] }),
+			definition('parameter', 'x', 1, 1, { parent: 0, local: true, scope: [1, 1] })
+		]);
+		const found = rankDefinitions(place(1, 'F.kt', lambdas), name('x'), []);
+		expect(found.candidates).toHaveLength(2);
+		expect(found.showFirst).toBe(false);
 	});
 
 	it('keeps a local of a lambda or a block to its own lines, so outside them the name is found by name', () => {
@@ -185,7 +295,7 @@ describe('going to a definition by name', () => {
 			candidate('src/money/Wild.kt', 'shop.util', definition('function', 'total', 4))
 		]);
 		expect(described(found)).toEqual([
-			'src/shop/checkout/Checkout.kt:4 local',
+			// The parameter is left out: the local of the same name defined after it is meant.
 			'src/shop/checkout/Checkout.kt:7 local',
 			'src/shop/checkout/Checkout.kt:16 file',
 			'src/money/Money.kt:1 imported',
@@ -195,9 +305,8 @@ describe('going to a definition by name', () => {
 			'src/shop/Total.kt:2 repository',
 			'lib/far/away/Total.kt:3 repository'
 		]);
-		// Two locals are as near as each other: the innermost is not told apart from its sibling.
-		expect(found.showFirst).toBe(false);
-		expect(found.byName).toBe(true);
+		expect(found.showFirst).toBe(true);
+		expect(found.byName).toBe(false);
 	});
 
 	it('shows a local, the same file or an import first when no other is as near, and says found by name but for a local', () => {
@@ -256,7 +365,7 @@ describe('going to a definition by name', () => {
 
 	it('tells a name imported from a package no file of the repository is in', () => {
 		const imported = tags([], { imports: ['kotlin.math.max', 'shop.money.Money', 'kotlin.io.*'] });
-		const packages = new Set(['shop.money']);
+		const packages = { packages: new Set(['shop.money']), modules: new Set(['src']) };
 		expect(whyNoDefinition(imported, name('max'), packages, 0, []).library).toBe('kotlin.math.max');
 		expect(whyNoDefinition(imported, name('Money'), packages, 0, []).library).toBeUndefined();
 		expect(whyNoDefinition(imported, name('println'), packages, 2, ['Java'])).toEqual({
@@ -269,12 +378,49 @@ describe('going to a definition by name', () => {
 	});
 
 	it('reads an import as Rust writes it, by its paths', () => {
-		const used = tags([], { imports: ['std::fmt::Display', 'core::ops::*'] });
-		const packages = new Set<string>();
-		expect(whyNoDefinition(used, name('Display'), packages, 0, []).library).toBe(
+		const used = tags([], { imports: ['std::fmt::Display', 'core::ops::*', 'shop::Cart'] });
+		const repository = { packages: new Set<string>(), modules: new Set(['src', 'shop']) };
+		expect(whyNoDefinition(used, name('Display'), repository, 0, []).library).toBe(
 			'std::fmt::Display'
 		);
-		expect(whyNoDefinition(used, name('fmt'), packages, 0, []).library).toBeUndefined();
+		expect(whyNoDefinition(used, name('fmt'), repository, 0, []).library).toBeUndefined();
+		// A crate of the repository's own, as a folder at its top or in its src folder, is no library.
+		expect(whyNoDefinition(used, name('Cart'), repository, 0, []).library).toBeUndefined();
+	});
+
+	it('tells a Python module from a library by its first part, which no folder or module of the repository is named', () => {
+		const imported = tags([], { imports: ['shop.model.Item', 'requests.get'] });
+		const repository = { packages: new Set<string>(), modules: new Set(['shop', 'tests']) };
+		expect(whyNoDefinition(imported, name('Item'), repository, 0, []).library).toBeUndefined();
+		expect(whyNoDefinition(imported, name('get'), repository, 0, []).library).toBe('requests.get');
+	});
+
+	it('takes a Java static import to be from its class, in its class’s package', () => {
+		const imported = tags([], {
+			imports: ['static java.lang.Math.max', 'static shop.Util.min', 'static shop.Prices.*'],
+			package: 'shop.checkout'
+		});
+		const repository = { packages: new Set(['shop', 'shop.checkout']), modules: new Set(['src']) };
+		expect(whyNoDefinition(imported, name('max'), repository, 0, []).library).toBe(
+			'java.lang.Math'
+		);
+		expect(whyNoDefinition(imported, name('min'), repository, 0, []).library).toBeUndefined();
+		const at = { path: path('src/shop/checkout/Till.java'), tags: imported, line: lineNumberOf(1) };
+		const ranked = (called: string, file: string): readonly string[] =>
+			described(
+				rankDefinitions(at, name(called), [
+					candidate(file, 'shop', definition('method', called, 3)),
+					candidate('src/shop/other/Far.java', 'shop.other', definition('method', called, 3))
+				])
+			);
+		expect(ranked('min', 'src/shop/Util.java')).toEqual([
+			'src/shop/Util.java:3 imported',
+			'src/shop/other/Far.java:3 repository'
+		]);
+		expect(ranked('round', 'src/shop/Prices.java')).toEqual([
+			'src/shop/Prices.java:3 imported',
+			'src/shop/other/Far.java:3 repository'
+		]);
 	});
 
 	it('leaves a Rust impl block out of the definitions a name finds', () => {

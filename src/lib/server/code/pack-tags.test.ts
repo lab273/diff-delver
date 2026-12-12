@@ -89,6 +89,17 @@ function headers(tags: CodeTags): ReadonlyMap<string, string> {
 }
 
 /** The names used on a line, in order. */
+/** Each definition that has the code it is defined from, with where that is. */
+function values(tags: CodeTags): readonly string[] {
+	return tags.definitions.flatMap((d) =>
+		d.value === undefined
+			? []
+			: [
+					`${d.name} ${String(d.value.from.line)}:${String(d.value.from.column)}-${String(d.value.to.line)}:${String(d.value.to.column)}`
+				]
+	);
+}
+
 function namesOn(tags: CodeTags, line: number): readonly string[] {
 	return tags.references.filter((r) => r.line === line).map((r) => r.name);
 }
@@ -136,8 +147,7 @@ describe("Java's pack", () => {
 			'method Line.Audited.value 57'
 		]);
 		expect(tags.package).toBe('shop.checkout');
-		// A static import imports its class.
-		expect(tags.imports).toEqual(['java.util.List', 'java.lang.Math', 'shop.model.*']);
+		expect(tags.imports).toEqual(['java.util.List', 'static java.lang.Math.max', 'shop.model.*']);
 	});
 
 	it('gives each header up to its body, with its annotations and modifiers and without its comments', async () => {
@@ -179,7 +189,7 @@ describe("Java's pack", () => {
 		expect(text(before, 'count')).not.toBe(text(after, 'count'));
 	});
 
-	it('takes a static import for its class, as one of all a class has', async () => {
+	it('marks a static import as one, of a member or of all a class has', async () => {
 		const tags = await tagsOf(
 			[
 				'import static shop.Util.max;',
@@ -190,7 +200,7 @@ describe("Java's pack", () => {
 			].join('\n'),
 			'java'
 		);
-		expect(tags.imports).toEqual(['shop.Util', 'shop.Prices']);
+		expect(tags.imports).toEqual(['static shop.Util.max', 'static shop.Prices.*']);
 	});
 });
 
@@ -243,6 +253,20 @@ describe("Python's pack", () => {
 	it('lists every name a file uses, not only those called', async () => {
 		const tags = await fixture('checkout.py', 'python');
 		expect(namesOn(tags, 38)).toEqual(['sum', 'line', 'next', 'cart', 'lines']);
+	});
+
+	it('gives a variable the code it is defined from, an assignment’s value or a loop’s iterable', async () => {
+		const tags = await tagsOf(
+			[
+				'def f(items, x):',
+				'    items = sorted(items)',
+				'    for x in x:',
+				'        print([y for y in x])',
+				''
+			].join('\n'),
+			'python'
+		);
+		expect(values(tags)).toEqual(['items 2:12-2:25', 'x 3:13-3:14', 'y 4:26-4:27']);
 	});
 });
 
@@ -326,6 +350,22 @@ describe("Rust's pack", () => {
 		expect(namesOn(tags, 78)).toEqual(['Lines', 'Option', 'Lines']);
 		expect(namesOn(tags, 79)).toEqual(['lines']);
 		expect(namesOn(tags, 80)).toEqual([]);
+	});
+
+	it('gives a variable the code a let, an if let or a for binds it from', async () => {
+		const tags = await tagsOf(
+			[
+				'fn f(x: Option<u32>, xs: Vec<u32>) {',
+				'    if let Some(x) = x {',
+				'        let x = x * 2;',
+				'    }',
+				'    for x in xs {}',
+				'}',
+				''
+			].join('\n'),
+			'rust'
+		);
+		expect(values(tags)).toEqual(['x 2:21-2:22', 'x 3:16-3:21', 'x 5:13-5:15']);
 	});
 });
 

@@ -5,7 +5,7 @@
  * its path on the side; and a name the page cannot read refused in plain
  * words.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
@@ -61,9 +61,9 @@ describe('the routes of going to a definition', () => {
 			line: lineNumberOf(10),
 			name: value(parseCodeName('receipt'))
 		};
-		await vi.waitFor(async () => {
-			expect(value(await client.findDefinition(id, receipt)).index).toEqual({ kind: 'ready' });
-		});
+		await expect
+			.poll(async () => value(await client.findDefinition(id, receipt)).index)
+			.toEqual({ kind: 'ready' });
 		const found = value(await client.findDefinition(id, receipt));
 		expect(found.found).toMatchObject({
 			kind: 'found',

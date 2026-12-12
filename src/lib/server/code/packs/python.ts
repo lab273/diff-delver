@@ -16,10 +16,15 @@
  *
  * What a function declares is local to all of it, as Python scopes it; a
  * lambda's parameters, a comprehension's variables and an exception are
- * local to their own lines. An import names what it takes from an absolute
- * module, as `shop.model.Item` for `from shop.model import Item`, so a name
- * imported from a library is told as one; a relative import names a module
- * of the repository's own, and is left out.
+ * local to their own lines. A variable's value, as `x + 1` of `x = x + 1`,
+ * or a loop's iterable, is where its name is still another's.
+ *
+ * An import names what it takes from an absolute module, as
+ * `shop.model.Item` for `from shop.model import Item`; a relative import
+ * names a module of the repository's own, and is left out. Python has no
+ * packages a file declares, so imports do not rank definitions; a name with
+ * none is said to be from a library only when its module's first part names
+ * no folder or module at the top of the repository (`lookup.ts`).
  */
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
@@ -108,6 +113,29 @@ function importedName(node: Node): string | undefined {
 	return undefined;
 }
 
+/** What a pattern of names an assignment or a loop binds is made of. */
+const TARGETS: ReadonlySet<string> = new Set([
+	'identifier',
+	'pattern_list',
+	'tuple_pattern',
+	'list_pattern'
+]);
+
+/** The value a variable is assigned, or the iterable a loop binds it from. */
+function definedFrom(node: Node): Node | undefined {
+	let at: Node | null = node;
+	while (at !== null && TARGETS.has(at.type)) at = at.parent;
+	if (at === null) return undefined;
+	switch (at.type) {
+		case 'assignment':
+		case 'for_statement':
+		case 'for_in_clause':
+			return at.childForFieldName('right') ?? undefined;
+		default:
+			return undefined;
+	}
+}
+
 function importsOf(statement: Node): readonly string[] {
 	const names = statement.childrenForFieldName('name').flatMap((each) => {
 		const name = importedName(each);
@@ -125,7 +153,7 @@ function importsOf(statement: Node): readonly string[] {
 export const PYTHON_PACK: Pack = {
 	grammar: 'python',
 	tags: PYTHON_TAGS,
-	rules: 1,
+	rules: 2,
 	kindOf,
 	unnamed: () => undefined,
 	localScope: (node) => LOCAL_SCOPES.has(node.type),
@@ -138,5 +166,6 @@ export const PYTHON_PACK: Pack = {
 	comment: (type) => type === 'comment',
 	wraps: (type) => type === 'decorated_definition',
 	leads: () => false,
-	imports: (node) => importsOf(node)
+	imports: (node) => importsOf(node),
+	definedFrom
 };

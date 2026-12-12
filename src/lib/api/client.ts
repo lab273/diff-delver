@@ -486,6 +486,7 @@ export class ApiClient {
 			name: definition.name
 		});
 		if (definition.exact !== undefined) query.set('exact', definition.exact);
+		if (definition.column !== undefined) query.set('column', String(definition.column));
 		return this.#call('GET', `/api/diffs/${id}/definition?${query.toString()}`, DefinitionSchema);
 	}
 

@@ -10,6 +10,8 @@
  *   `From<Line> for Cart` are two; its methods are shown in it, and it is
  *   never what a name is looked up to (`tags.ts`).
  * - A lifetime, as `'a`, and a loop's label are not names used.
+ * - What a `let`, an `if let`, a `while let` or a `for` binds a name from,
+ *   as `x * 2` of `let x = x * 2`, is where the name is still another's.
  * - A union is a struct, and a static a variable.
  * - A name a pattern binds is a parameter in a function's or a closure's
  *   parameters, and otherwise a variable; a name in capitals, as `None` in
@@ -97,6 +99,21 @@ function bindingKind(node: Node): DefinitionKind | undefined {
 	return at?.type === 'parameter' || at?.type === 'closure_parameters' ? 'parameter' : 'variable';
 }
 
+/** What a `let`, an `if let`, a `while let` or a `for` binds a name from. */
+function definedFrom(node: Node): Node | undefined {
+	let at: Node | null = node.type === 'identifier' ? node.parent : node;
+	while (at !== null && PATTERNS.has(at.type)) at = at.parent;
+	if (at === null) return undefined;
+	switch (at.type) {
+		case 'let_declaration':
+		case 'let_condition':
+		case 'for_expression':
+			return at.childForFieldName('value') ?? undefined;
+		default:
+			return undefined;
+	}
+}
+
 function inTraitOrImpl(node: Node): boolean {
 	const list = node.parent;
 	return (
@@ -174,7 +191,7 @@ function importsOf(node: Node): readonly string[] {
 export const RUST_PACK: Pack = {
 	grammar: 'rust',
 	tags: RUST_TAGS,
-	rules: 2,
+	rules: 3,
 	kindOf,
 	unnamed: (kind, node) => (kind === 'impl' ? implName(node) : undefined),
 	localScope: (node) => LOCAL_SCOPES.has(node.type),
@@ -184,5 +201,6 @@ export const RUST_PACK: Pack = {
 	wraps: () => false,
 	leads: (type) => type === 'attribute_item',
 	imports: (node) => importsOf(node),
-	uses: (node) => node.parent?.type !== 'lifetime' && node.parent?.type !== 'label'
+	uses: (node) => node.parent?.type !== 'lifetime' && node.parent?.type !== 'label',
+	definedFrom
 };

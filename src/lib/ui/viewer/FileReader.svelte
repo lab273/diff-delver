@@ -372,6 +372,7 @@
 			exact: true,
 			line,
 			name: name.name,
+			column: name.column,
 			...(others === undefined
 				? {}
 				: { others: namesOnce(others).flatMap((on) => (on.name === name.name ? [] : [on.name])) })
