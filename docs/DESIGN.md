@@ -1722,18 +1722,24 @@ block lists the declarations the section changes.
     When the block holds more than one file, each file's rows sit under a bar
     with its path, as a file's lines sit under its bar in the diff.
   - **Line numbers.** Each line has the gutters a diff's line has: the old
-    number on a removed line, the new on an added one, both on a plain one.
+    number on a removed line, the new on an added one, both on a plain one. An
+    old line of another file, as a declaration renamed or moved from one, has
+    no number in the gutter, and its name says which file.
 - **Using rows.**
   - **Going to a row's lines.** The line number, and the declaration's own name
     in its header, go to the declaration's lines in the diff, by pointer, tap or
-    Enter. Each says so when pointed at and to a screen reader.
-  - **Browsing the names.** Every other name in a header, a parameter's type, a
-    supertype, a return type, is code as in the diff: chosen with a click, a tap
-    or `g` on the line number, it peeks at its definition, looked up on the
-    header's side, the old header in the base and the new in the head.
-  - **The keyboard.** Each line number takes the focus in order, Tab and the
-    arrow keys move between them as between a diff's line numbers, Enter goes
-    to the lines and `g` lists the line's names.
+    Enter. Each says so when pointed at and to a screen reader. A container's
+    number and name go to the container's lines.
+  - **Browsing the names.** Every other name in a header, a container's
+    included, a parameter's type, a supertype, a return type, is code as in the
+    diff: chosen with a click, a tap or `g` on the line number, it peeks at its
+    definition, looked up on the header's side, the old header in the base and
+    the new in the head.
+  - **The keyboard.** The block's line numbers take one Tab stop, as a diff
+    part's do, which remembers the last one used; the arrow keys move between
+    them. Enter goes to the lines and `g` lists the line's names. `c`, `f` and
+    `q` go to the row's first line in the diff and do there what they do on
+    any line: comment, flag, ask.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each, with a quiet link to the others, as a
   file's part says when its other lines are elsewhere (4.3). A removed
