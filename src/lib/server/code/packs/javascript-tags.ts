@@ -16,8 +16,11 @@
  * one of several declared at once starts with their declaration's keyword
  * (`@declaration`), and `export` and `declare` start their declaration's
  * header (`javascript.ts`). A type alias's header stops at its object
- * type, written alone or joined to others, as `type ListProps = Children &
- * {`, whose members are the alias's. A name bound by a pattern, in a parameter or a
+ * type, written alone, joined to others, as `type ListProps = Children &
+ * {`, or one of several it may be, as `type Shape = { round: true } | {`,
+ * whose members are the alias's. A constructor's parameter with `private`,
+ * `public`, `protected` or `readonly` is also a property of its class
+ * (`parameter_property`). A name bound by a pattern, in a parameter or a
  * declaration, is a `binding`, which the pack makes a parameter or a
  * variable by where the pattern is.
  *
@@ -142,6 +145,13 @@ ${SHARED}
         (intersection_type (object_type) @body)
       ])
     ])
+    (union_type [
+      (object_type) @body
+      (union_type [
+        (object_type) @body
+        (union_type (object_type) @body)
+      ])
+    ])
   ]?
   ";"? @body) @definition.type_alias
 
@@ -188,6 +198,26 @@ ${SHARED}
 (optional_parameter
   pattern: (identifier) @name
   "="? @value) @definition.parameter
+
+(required_parameter
+  (accessibility_modifier)
+  pattern: (identifier) @name
+  "="? @value) @definition.parameter_property
+
+(required_parameter
+  "readonly"
+  pattern: (identifier) @name
+  "="? @value) @definition.parameter_property
+
+(optional_parameter
+  (accessibility_modifier)
+  pattern: (identifier) @name
+  "="? @value) @definition.parameter_property
+
+(optional_parameter
+  "readonly"
+  pattern: (identifier) @name
+  "="? @value) @definition.parameter_property
 
 (type_identifier) @reference
 `;

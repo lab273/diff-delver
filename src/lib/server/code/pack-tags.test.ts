@@ -136,7 +136,8 @@ describe("Java's pack", () => {
 			'method Line.Audited.value 57'
 		]);
 		expect(tags.package).toBe('shop.checkout');
-		expect(tags.imports).toEqual(['java.util.List', 'java.lang.Math.max', 'shop.model.*']);
+		// A static import imports its class.
+		expect(tags.imports).toEqual(['java.util.List', 'java.lang.Math', 'shop.model.*']);
 	});
 
 	it('gives each header up to its body, with its annotations and modifiers and without its comments', async () => {
@@ -176,6 +177,20 @@ describe("Java's pack", () => {
 		expect(text(before, 'total')).not.toBe(text(after, 'total'));
 		expect(text(before, 'Line')).toBe(text(after, 'Line'));
 		expect(text(before, 'count')).not.toBe(text(after, 'count'));
+	});
+
+	it('takes a static import for its class, as one of all a class has', async () => {
+		const tags = await tagsOf(
+			[
+				'import static shop.Util.max;',
+				'import static shop.Prices.*;',
+				'',
+				'class Till {}',
+				''
+			].join('\n'),
+			'java'
+		);
+		expect(tags.imports).toEqual(['shop.Util', 'shop.Prices']);
 	});
 });
 
@@ -246,27 +261,36 @@ describe("Rust's pack", () => {
 			'trait Priced 19-25',
 			'method Priced.price 20',
 			'method Priced.twice 22-24',
-			'impl Line 27-46',
-			'constant Line.MOST 28',
-			'method Line.next 31-45',
-			'parameter Line.next.by 31 local',
-			'variable Line.next.more 32 local in 31-45',
-			'variable Line.next.low 33 local in 31-45',
-			'variable Line.next.high 33 local in 31-45',
-			'variable Line.next.i 34 local in 34-36',
-			'variable Line.next.each 34 local in 34-36',
-			'variable Line.next.times 37 local in 31-45',
-			'parameter Line.next.times.n 37 local in 37',
-			'variable Line.next.found 38 local in 38-40',
-			'variable Line.next.money 42 local in 42',
-			'impl Display for Line 48-52',
-			'method Display for Line.fmt 49-51',
-			'parameter Display for Line.fmt.f 49 local',
+			'impl Line<T> 27-46',
+			'constant Line<T>.MOST 28',
+			'method Line<T>.next 31-45',
+			'parameter Line<T>.next.by 31 local',
+			'variable Line<T>.next.more 32 local in 31-45',
+			'variable Line<T>.next.low 33 local in 31-45',
+			'variable Line<T>.next.high 33 local in 31-45',
+			'variable Line<T>.next.i 34 local in 34-36',
+			'variable Line<T>.next.each 34 local in 34-36',
+			'variable Line<T>.next.times 37 local in 31-45',
+			'parameter Line<T>.next.times.n 37 local in 37',
+			'variable Line<T>.next.found 38 local in 38-40',
+			'variable Line<T>.next.money 42 local in 42',
+			'impl Display for Line<T> 48-52',
+			'method Display for Line<T>.fmt 49-51',
+			'parameter Display for Line<T>.fmt.f 49 local',
 			'type alias Lines 54',
 			'variable OPENED 56',
 			'module rules 58-60',
 			'function rules.check 59',
-			'macro log 62-64'
+			'macro log 62-64',
+			// Two impls of one trait for one type are told apart by the trait's arguments.
+			'impl From<u64> for Cents 66-70',
+			'method From<u64> for Cents.from 67-69',
+			'parameter From<u64> for Cents.from.n 67 local',
+			'impl From<&Line<Cents>> for Cents 72-76',
+			'method From<&Line<Cents>> for Cents.from 73-75',
+			'parameter From<&Line<Cents>> for Cents.from.line 73 local',
+			'function first 78-83',
+			'parameter first.lines 78 local'
 		]);
 		// What a use takes from this crate is left out.
 		expect(tags.imports).toEqual(['std::fmt', 'std::fmt::Display', 'std::collections::HashMap']);
@@ -277,10 +301,12 @@ describe("Rust's pack", () => {
 		expect(found.get('Line')).toBe('#[derive(Debug, Clone)]\npub struct Line<T: Item>');
 		expect(found.get('Cents')).toBe('pub struct Cents(u64)');
 		expect(found.get('Priced.price')).toBe('fn price(&self) -> Money');
-		expect(found.get('Line.MOST')).toBe('pub const MOST: u32');
-		expect(found.get('Line.next')).toBe('pub fn next(&mut self, by: u32 ) -> Result<Money, Oops>');
-		expect(found.get('Line.next.more')).toBe('let more');
-		expect(found.get('Display for Line')).toBe('impl<T: Item> fmt::Display for Line<T>');
+		expect(found.get('Line<T>.MOST')).toBe('pub const MOST: u32');
+		expect(found.get('Line<T>.next')).toBe(
+			'pub fn next(&mut self, by: u32 ) -> Result<Money, Oops>'
+		);
+		expect(found.get('Line<T>.next.more')).toBe('let more');
+		expect(found.get('Display for Line<T>')).toBe('impl<T: Item> fmt::Display for Line<T>');
 		expect(found.get('Lines')).toBe('type Lines = Vec<Line<Cents>>');
 		expect(found.get('log')).toBe('macro_rules! log');
 	});
@@ -290,6 +316,16 @@ describe("Rust's pack", () => {
 		expect(namesOn(tags, 35)).toEqual(['log', 'i', 'each']);
 		expect(namesOn(tags, 43)).toEqual(['None', 'Err', 'Oops', 'new', 'times', 'more']);
 		expect(tags.definitions.map((d) => d.name)).not.toContain('None');
+	});
+
+	it('takes no lifetime and no loop label for a name used', async () => {
+		const tags = await fixture('checkout.rs', 'rust');
+		// fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+		expect(namesOn(tags, 49)).toEqual(['fmt', 'Formatter', 'fmt', 'Result']);
+		// fn first<'a>(lines: &'a [Lines]) -> Option<&'a Lines> {
+		expect(namesOn(tags, 78)).toEqual(['Lines', 'Option', 'Lines']);
+		expect(namesOn(tags, 79)).toEqual(['lines']);
+		expect(namesOn(tags, 80)).toEqual([]);
 	});
 });
 
@@ -302,6 +338,8 @@ describe("TypeScript's pack", () => {
 			'property Line.MOST 7',
 			'constructor Line.constructor 9-11',
 			'parameter Line.constructor.store 9 local',
+			// A parameter with `private` is a property of the class too.
+			'property Line.store 9',
 			'parameter Line.constructor.label 9 local',
 			'method Line.next 14-25',
 			'parameter Line.next.by 14 local',
@@ -335,7 +373,19 @@ describe("TypeScript's pack", () => {
 			'class Shape 54-56',
 			'method Shape.area 55',
 			'module Units 58-60',
-			'constant Units.CENT 59'
+			'constant Units.CENT 59',
+			// The members of each object type a type alias may be are the alias's.
+			'type alias Shipping 62-64',
+			'property Shipping.kind 63',
+			'property Shipping.days 63',
+			'property Shipping.kind 64',
+			'property Shipping.store 64',
+			'class Till 66-68',
+			'constructor Till.constructor 67',
+			'parameter Till.constructor.opened 67 local',
+			'property Till.opened 67',
+			'parameter Till.constructor.drawer 67 local',
+			'property Till.drawer 67'
 		]);
 		expect(tags.imports).toEqual([]);
 	});
@@ -360,6 +410,9 @@ describe("TypeScript's pack", () => {
 		expect(found.get('checkout')).toBe('export default function checkout(cart: Cart): void');
 		expect(found.get('audit')).toBe('declare function audit(cart: Cart): void');
 		expect(found.get('Shape.area')).toBe('abstract area(): number');
+		expect(found.get('Shipping')).toBe('export type Shipping =\n\t|');
+		expect(found.get('Line.store')).toBe('private store: Store');
+		expect(found.get('Till.opened')).toBe('readonly opened: number');
 	});
 
 	it('lists the names a file uses, types, calls and keys alike', async () => {

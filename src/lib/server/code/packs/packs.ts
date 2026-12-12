@@ -46,6 +46,18 @@ export interface Pack {
 	readonly leads: (type: string) => boolean;
 	/** What an import captured as `@import`, with `@import.wildcard` when it takes all a package has, imports, as names such as `a.b.C` or `a.b.*`. */
 	readonly imports: (node: Node, wildcard: Node | undefined) => readonly string[];
+	/**
+	 * Whether a node captured as `@reference` is a name used; by default every
+	 * one is. Rust's lifetimes, as `'a`, are not.
+	 */
+	readonly uses?: (node: Node) => boolean;
+	/**
+	 * Where a definition captured as `@definition.<captured>` is placed, when
+	 * not where it is written: the node its container is looked for above.
+	 * TypeScript's `constructor(private readonly items: Item[])` declares a
+	 * property of the class as well as a parameter of the constructor.
+	 */
+	readonly placedAt?: (captured: string, node: Node) => Node | undefined;
 }
 
 /** Every pack, by its grammar. */

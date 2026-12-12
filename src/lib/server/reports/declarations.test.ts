@@ -214,4 +214,61 @@ describe('declarations changed', () => {
 		`);
 		service.close();
 	});
+
+	it('tells two impls of one trait apart, and reads a parameter that is a property and a union’s members', async () => {
+		const repo = await emptyRepo();
+		const rust = (n: string): string =>
+			[
+				'struct Cents(u64);',
+				'',
+				'impl From<u64> for Cents {',
+				`    fn from(n: u64) -> Self { Cents(${n}) }`,
+				'}',
+				'',
+				'impl From<u32> for Cents {',
+				'    fn from(n: u32) -> Self { Cents(n as u64) }',
+				'}',
+				''
+			].join('\n');
+		const ts = (parameters: string, days: string): string =>
+			[
+				`export class Till {`,
+				`  constructor(${parameters}) {}`,
+				`}`,
+				``,
+				`export type Shipping =`,
+				`  | { kind: 'post'; days: ${days} }`,
+				`  | { kind: 'pickup'; store: string };`,
+				``
+			].join('\n');
+		await repo.write('src/cents.rs', rust('n'));
+		await repo.write('src/till.ts', ts('readonly opened: number', 'number'));
+		await repo.commit('Add the till');
+		await repo.write('src/cents.rs', rust('n * 100'));
+		await repo.write(
+			'src/till.ts',
+			ts('readonly opened: number, private drawer: number', 'string')
+		);
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		const id = created(
+			value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
+		);
+		const { parts } = value(await service.readDeclarations(id, FIRST, 'sections'));
+		expect(said(parts)).toMatchInlineSnapshot(`
+			[
+			  "cents.rs: method From<u64> for Cents.from: changed",
+			  "till.ts: constructor Till.constructor: signature changed from constructor(readonly opened: number)",
+			  "till.ts: property Till.drawer: added",
+			  "till.ts: property Shipping.days: signature changed from days: number",
+			]
+		`);
+		service.close();
+	});
 });

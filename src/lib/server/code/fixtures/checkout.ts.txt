@@ -58,3 +58,11 @@ export abstract class Shape {
 namespace Units {
 	export const CENT = 1;
 }
+
+export type Shipping =
+	| { kind: 'post'; days: number }
+	| { kind: 'pickup'; store: string };
+
+export class Till {
+	constructor(readonly opened: number, public drawer?: number) {}
+}

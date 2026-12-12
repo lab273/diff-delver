@@ -3,10 +3,13 @@
  * the query leaves to it.
  *
  * - A function in a trait or an `impl` block is a method.
- * - An `impl` block is named after its type, as `Line` for
+ * - An `impl` block is named after its type, as `Line<T>` for
  *   `impl<T> Line<T>`, and a trait's after its trait too, as
- *   `Display for Line` for `impl fmt::Display for Line<T>`, so its methods
- *   are shown in it; it is never what a name is looked up to (`tags.ts`).
+ *   `Display for Line<T>` for `impl<T> fmt::Display for Line<T>`, their
+ *   paths left out and their arguments kept, so `From<Item> for Cart` and
+ *   `From<Line> for Cart` are two; its methods are shown in it, and it is
+ *   never what a name is looked up to (`tags.ts`).
+ * - A lifetime, as `'a`, and a loop's label are not names used.
  * - A union is a struct, and a static a variable.
  * - A name a pattern binds is a parameter in a function's or a closure's
  *   parameters, and otherwise a variable; a name in capitals, as `None` in
@@ -47,18 +50,31 @@ const PATTERNS: ReadonlySet<string> = new Set([
 	'reference_pattern'
 ]);
 
-/** A type's own name, its path and arguments aside: `Line` of `fmt::Line<T>`. */
+/** Text on one line, its white space as a header's is when shortened: `Map<K, V>`. */
+function oneLine(text: string): string {
+	return text
+		.replace(/\s+/g, ' ')
+		.replace(/([<(]) /g, '$1')
+		.replace(/ ([>)])/g, '$1')
+		.replace(/,([>)])/g, '$1');
+}
+
+/** A type's own name and arguments, its path aside: `Line<T>` of `fmt::Line<T>`. */
 function typeName(node: Node | null): string | undefined {
 	if (node === null) return undefined;
 	switch (node.type) {
-		case 'generic_type':
-			return typeName(node.childForFieldName('type'));
+		case 'generic_type': {
+			const name = typeName(node.childForFieldName('type'));
+			const typeArguments = node.childForFieldName('type_arguments');
+			if (name === undefined) return undefined;
+			return typeArguments === null ? name : `${name}${oneLine(typeArguments.text)}`;
+		}
 		case 'scoped_type_identifier':
 			return typeName(node.childForFieldName('name'));
 		case 'reference_type':
 			return typeName(node.childForFieldName('type'));
 		default:
-			return node.text.includes('\n') ? undefined : node.text;
+			return oneLine(node.text);
 	}
 }
 
@@ -158,7 +174,7 @@ function importsOf(node: Node): readonly string[] {
 export const RUST_PACK: Pack = {
 	grammar: 'rust',
 	tags: RUST_TAGS,
-	rules: 1,
+	rules: 2,
 	kindOf,
 	unnamed: (kind, node) => (kind === 'impl' ? implName(node) : undefined),
 	localScope: (node) => LOCAL_SCOPES.has(node.type),
@@ -167,5 +183,6 @@ export const RUST_PACK: Pack = {
 	comment: (type) => type === 'line_comment' || type === 'block_comment',
 	wraps: () => false,
 	leads: (type) => type === 'attribute_item',
-	imports: (node) => importsOf(node)
+	imports: (node) => importsOf(node),
+	uses: (node) => node.parent?.type !== 'lifetime' && node.parent?.type !== 'label'
 };

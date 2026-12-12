@@ -43,6 +43,8 @@ interface Found {
 	readonly prefixEnd: number | undefined;
 	/** A node that holds all of its text, to look for its tokens and comments in. */
 	readonly root: Node;
+	/** Where the pack places it, when not where it is written: its container is looked for above this. */
+	readonly placed: Node | undefined;
 }
 
 /** The start and end, as indexes, of each run of a definition's own text. */
@@ -122,7 +124,8 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 		name,
 		nameNode,
 		body: body ?? value,
-		...extentOf(node, declaration, pack)
+		...extentOf(node, declaration, pack),
+		placed: pack.placedAt?.(captured, node)
 	};
 }
 
@@ -270,7 +273,7 @@ function placeOf(
 export function tagsOf(root: Node, source: string, query: Query, pack: Pack): TagsMessage {
 	const definitions: DefinitionMessage[] = [];
 	const found: Found[] = [];
-	const seen = new Set<number>();
+	const seen = new Map<string, number>();
 	const nameNodes = new Set<number>();
 	const references: Node[] = [];
 	const imports: string[] = [];
@@ -278,8 +281,23 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	for (const match of query.matches(root)) {
 		const definition = definitionOf(match, pack);
 		if (definition !== undefined) {
-			if (seen.has(definition.node.id)) continue;
-			seen.add(definition.node.id);
+			// A node is one definition where it is written, and may be one more where the pack places it.
+			const key = `${definition.node.id} ${definition.placed?.id ?? ''}`;
+			const index = seen.get(key);
+			if (index !== undefined) {
+				// Each of a query's alternatives is a match of its own: the header stops at the earliest body any found.
+				const earlier = found[index];
+				const body = definition.body;
+				if (
+					earlier !== undefined &&
+					body !== undefined &&
+					(earlier.body === undefined || body.startIndex < earlier.body.startIndex)
+				) {
+					found[index] = { ...earlier, body };
+				}
+				continue;
+			}
+			seen.set(key, found.length);
 			found.push(definition);
 			if (definition.nameNode !== undefined) nameNodes.add(definition.nameNode.id);
 			continue;
@@ -287,7 +305,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		const named = (name: string): Node | undefined =>
 			match.captures.find((capture) => capture.name === name)?.node;
 		const reference = named('reference');
-		if (reference !== undefined) references.push(reference);
+		if (reference !== undefined && (pack.uses?.(reference) ?? true)) references.push(reference);
 		const imported = named('import');
 		if (imported !== undefined) imports.push(...pack.imports(imported, named('import.wildcard')));
 		const declared = named('package');
@@ -309,13 +327,14 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	for (const definition of found) {
 		const header = headerOf(definition, source, pack);
 		if (header === '') continue;
-		const place = placeOf(definition.node, byNode, kinds, locals, pack);
+		const place = placeOf(definition.placed ?? definition.node, byNode, kinds, locals, pack);
 		const { parent, scope } = place;
 		// A parameter is local to what it is a parameter of.
 		const local = place.local || definition.kind === 'parameter';
 		const scoped = local && scope !== undefined ? { scope: linesOf(scope) } : {};
 		const tokens = tokensOf(definition, pack);
-		byNode.set(definition.node.id, kept.length);
+		// What is inside its node is inside the definition written there, not the one placed elsewhere.
+		if (definition.placed === undefined) byNode.set(definition.node.id, kept.length);
 		kinds.push(definition.kind);
 		locals.push(local);
 		kept.push({

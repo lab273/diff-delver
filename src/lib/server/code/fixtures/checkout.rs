@@ -62,3 +62,22 @@ mod rules {
 macro_rules! log {
     ($($t:tt)*) => {};
 }
+
+impl From<u64> for Cents {
+    fn from(n: u64) -> Self {
+        Cents(n)
+    }
+}
+
+impl From<&Line<Cents>> for Cents {
+    fn from(line: &Line<Cents>) -> Self {
+        Cents(line.count as u64)
+    }
+}
+
+fn first<'a>(lines: &'a [Lines]) -> Option<&'a Lines> {
+    'outer: for _ in lines {
+        break 'outer;
+    }
+    lines.first()
+}

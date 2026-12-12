@@ -13,6 +13,10 @@
  * - A name bound by a pattern is a parameter in a function's parameters or
  *   a `catch`, and a variable in a declaration or a `for` loop that declares
  *   it; in an assignment, which declares nothing, it is not a definition.
+ * - A constructor's parameter with `private`, `public`, `protected` or
+ *   `readonly` is a property of the class as well as a parameter.
+ * - An object type joined to others in a type alias, as `A & {` or `{ … } |
+ *   {`, holds members of the alias.
  * - `export`, `export default` and `declare` start the header of what they
  *   hold.
  *
@@ -95,7 +99,11 @@ const NAMED_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** What an object type of a named type may be inside, as `Children & { label?: string }`. */
-const INTERSECTIONS: ReadonlySet<string> = new Set(['intersection_type', 'parenthesized_type']);
+const INTERSECTIONS: ReadonlySet<string> = new Set([
+	'intersection_type',
+	'union_type',
+	'parenthesized_type'
+]);
 
 /**
  * Whether a member is a definition: any in a class, but in an object type only
@@ -147,16 +155,26 @@ function kindOf(captured: string, node: Node): DefinitionKind | undefined {
 			return bindingKind(node);
 		case 'parameter':
 			return 'parameter';
+		case 'parameter_property':
+			return 'property';
 		default:
 			return undefined;
 	}
+}
+
+/** A constructor's parameter that is a property too is placed in the class, beside the constructor. */
+function placedAt(captured: string, node: Node): Node | undefined {
+	if (captured !== 'parameter_property') return undefined;
+	let at = node.parent;
+	while (at !== null && at.type !== 'method_definition') at = at.parent;
+	return at ?? undefined;
 }
 
 function packOf(grammar: GrammarName, tags: string): Pack {
 	return {
 		grammar,
 		tags,
-		rules: 1,
+		rules: 2,
 		kindOf,
 		unnamed: () => undefined,
 		localScope,
@@ -170,7 +188,8 @@ function packOf(grammar: GrammarName, tags: string): Pack {
 		comment: (type) => type === 'comment',
 		wraps: (type) => type === 'export_statement' || type === 'ambient_declaration',
 		leads: () => false,
-		imports: () => []
+		imports: () => [],
+		placedAt
 	};
 }
 

@@ -263,4 +263,60 @@ describe('going to a definition', () => {
 		).toMatchObject({ ok: false, error: { kind: 'FileNotInDiff' } });
 		service.close();
 	});
+
+	it('names an impl by its trait’s arguments, finds a parameter that is a property, and takes no lifetime for a name', async () => {
+		const { service, id } = await opened(async (repo) => {
+			await repo.write('src/cents.rs', 'struct Cents(u64);\n');
+			await repo.write('src/till.ts', 'export class Till {}\n');
+			await repo.commit('Add the cents');
+			await repo.write(
+				'src/cents.rs',
+				[
+					'struct Cents(u64);',
+					'',
+					'impl From<u64> for Cents {',
+					'    fn from(n: u64) -> Self { Cents(n) }',
+					'}',
+					'',
+					'impl From<u32> for Cents {',
+					'    fn from(n: u32) -> Self { Cents(n as u64) }',
+					'}',
+					'',
+					"fn cents<'a>(c: &'a Cents) -> Cents { Cents::from(c.0) }",
+					''
+				].join('\n')
+			);
+			await repo.write(
+				'src/till.ts',
+				[
+					'export class Till {',
+					'  constructor(private drawer: number) {}',
+					'  open(): number { return this.drawer; }',
+					'}',
+					''
+				].join('\n')
+			);
+		});
+		const rust = path('src/cents.rs');
+		const from = value(
+			await service.findDefinition(id, FIRST, 'new', rust, false, lineNumberOf(11), name('from'))
+		);
+		expect(listed(from)).toEqual([
+			'cents.rs:4 From<u64> for Cents.from file changed at 4',
+			'cents.rs:8 From<u32> for Cents.from file changed at 8'
+		]);
+		const names = value(
+			await service.readNames(id, FIRST, 'new', rust, false, lineNumberOf(11), lineNumberOf(11))
+		);
+		expect(
+			names.kind === 'names' ? names.lines.flatMap((l) => l.names.map((n) => n.name)) : []
+		).toEqual(['Cents', 'Cents', 'Cents', 'from', 'c']);
+
+		const till = path('src/till.ts');
+		const drawer = value(
+			await service.findDefinition(id, FIRST, 'new', till, false, lineNumberOf(3), name('drawer'))
+		);
+		expect(listed(drawer)).toEqual(['till.ts:2 Till.drawer file changed at 2']);
+		service.close();
+	});
 });
