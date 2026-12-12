@@ -111,7 +111,11 @@ test.describe('J33 Declarations changed', () => {
 		// A type named in it peeks at its definition, and Escape comes back to the number.
 		await journey.press('Enter');
 		const peek = journey.byRole('dialog', { name: 'Definition of Discount' });
-		await journey.expectVisible(journey.within(peek).byText('sealed interface Discount'));
+		await journey.expectVisible(
+			journey.within(peek).byText('sealed interface Discount', { exact: true })
+		);
+		// Its first lines come after it: the step waits for them.
+		await journey.expectText(journey.within(peek).byLabel('Its first lines'), /interface Discount/);
 		await journey.expectHidden(journey.within(peek).byText('files so far', { exact: false }));
 		await journey.step('A type named in a header');
 		await journey.press('Escape');
@@ -131,9 +135,11 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.activate(holderNames.byRole('button', { name: 'Item', exact: true }));
 		const itemPeek = journey.byRole('dialog', { name: 'Definition of Item' });
-		await journey.expectVisible(
-			journey.within(itemPeek).byText('data class Item', { exact: false })
+		await journey.expectText(
+			journey.within(itemPeek).byLabel('Its first lines'),
+			/data class Item/
 		);
+		await journey.expectHidden(journey.within(itemPeek).byText('files so far', { exact: false }));
 		await journey.step('A name in what holds a declaration');
 		await journey.press('Escape');
 		await journey.expectFocused(cartClass);
