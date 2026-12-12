@@ -463,6 +463,43 @@
 		}
 	}
 
+	/**
+	 * The one number Tab stops at, as in a diff's lines (`PartLines`): the
+	 * one the keyboard was last on, or the first. The arrow keys move between
+	 * them; a row's own name, which does what its number does, is no stop.
+	 */
+	let tabStop: HTMLButtonElement | undefined;
+	function stopAt(button: HTMLButtonElement | undefined): void {
+		if (button === undefined || button === tabStop) return;
+		if (tabStop !== undefined) tabStop.tabIndex = -1;
+		button.tabIndex = 0;
+		tabStop = button;
+	}
+
+	function keepStop(event: FocusEvent): void {
+		if (event.target instanceof HTMLButtonElement && event.target.matches('button.line-go')) {
+			stopAt(event.target);
+		}
+	}
+
+	// Rows come and go as the block opens, shows more and is drawn again: there is always a stop.
+	let rowsElement: HTMLElement | undefined = $state();
+	$effect(() => {
+		const rows = rowsElement;
+		if (rows === undefined) return;
+		const keep = (): void => {
+			if (tabStop?.isConnected === true) return;
+			tabStop = undefined;
+			stopAt(numberButtons()[0]);
+		};
+		keep();
+		const observer = new MutationObserver(keep);
+		observer.observe(rows, { childList: true, subtree: true });
+		return () => {
+			observer.disconnect();
+		};
+	});
+
 	/** Shows every row, with the keyboard on the first that was not shown. */
 	async function showAll(): Promise<void> {
 		const before = laid.lines.filter((line) => line.kind === 'row').length;
@@ -498,6 +535,7 @@
 			<button
 				type="button"
 				class="line-go"
+				tabindex="-1"
 				data-key={key}
 				data-side={side}
 				use:numberOf={{ line, number: value }}
@@ -620,12 +658,13 @@
 			<span class="muted">{count}</span>
 		</button>
 	</h3>
-	<div id="{id}-rows" hidden={!open}>
+	<div id="{id}-rows" hidden={!open} bind:this={rowsElement}>
 		<!-- The listeners are for the numbers, which are buttons, and clicks on the code: one set serves them all. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="box card"
 			onkeydown={onKey}
+			onfocusin={keepStop}
 			onclick={clickName}
 			onpointerdown={(event) => {
 				pressedBy = event.pointerType;

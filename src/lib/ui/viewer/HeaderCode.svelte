@@ -5,7 +5,8 @@
 	(`header-colours.ts`). Its pieces are the same text however they are
 	coloured, so colour arriving moves nothing. A tab is marked as the diff
 	marks one, so the two line up and look alike. A run of it, the
-	declaration's own name in Declarations changed, may be a link of its own.
+	declaration's own name in Declarations changed, may be a link of its own,
+	for the pointer: the keyboard has its line's number, which does the same.
 -->
 <script lang="ts">
 	import { piecesAround, type HeaderPiece } from '#lib/core/code/header-colours.ts';
@@ -65,6 +66,7 @@
 		)}<a
 			class="own"
 			href="#{link.target}"
+			tabindex="-1"
 			aria-label={link.label}
 			title={link.title}
 			onclick={link.onclick}

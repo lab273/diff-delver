@@ -4,8 +4,9 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // Declarations changed drawn as a diff (DESIGN 8.7): a signature change's old
 // header removed over its new one added, lined up character for character,
 // and side by side on one row, old on the left; the line numbers take the
-// keyboard in order, Tab and the arrow keys moving between them, Enter going
-// to the lines and `g` listing the names a header uses; and a name in a
+// keyboard as a diff's do, one Tab stop that keeps the last one used and the
+// arrow keys moving between them, Enter going to the lines and `g` listing
+// the names a header uses; and a name in a
 // header peeks at its definition with a click, as in the diff.
 
 const CART = 'src/main/kotlin/shop/Cart.kt';
@@ -98,7 +99,7 @@ test('a signature change lines up its old header over its new one, and side by s
 	}
 });
 
-test('the line numbers take the keyboard in order: Tab and the arrow keys, Enter to the lines and g for the names', async ({
+test('the line numbers take the keyboard as a diff’s do: one Tab stop, the arrow keys, Enter to the lines and g for the names', async ({
 	page
 }) => {
 	const { world, block } = await openCart(page);
@@ -111,12 +112,18 @@ test('the line numbers take the keyboard in order: Tab and the arrow keys, Enter
 		await page.keyboard.press('ArrowUp');
 		await expect(number(block, NOW)).toBeFocused();
 
-		// Tab goes on to its name, which goes to its lines too, then to the next number.
+		// The numbers are one Tab stop, the one last used; a row's own name, which does what
+		// its number does, is no stop. Tab goes on past them, and Shift+Tab comes back.
+		await expect(block.locator('button.line-go[tabindex="0"]')).toHaveCount(1);
+		await expect(block.locator('button.line-go[tabindex="0"]')).toHaveAccessibleName(
+			new RegExp(`^${NOW}`)
+		);
+		await expect(block.getByRole('link', { name: 'Go to the lines of total' })).toHaveAttribute(
+			'tabindex',
+			'-1'
+		);
 		await page.keyboard.press('Tab');
-		await expect(block.getByRole('link', { name: 'Go to the lines of total' })).toBeFocused();
-		await page.keyboard.press('Tab');
-		await expect(number(block, 'Changed: count,')).toBeFocused();
-		await page.keyboard.press('Shift+Tab');
+		await expect(block.locator('button.line-go:focus, a.own:focus')).toHaveCount(0);
 		await page.keyboard.press('Shift+Tab');
 		await expect(number(block, NOW)).toBeFocused();
 
@@ -141,7 +148,7 @@ test('the line numbers take the keyboard in order: Tab and the arrow keys, Enter
 	}
 });
 
-test('a name in a header is underlined under the pointer and peeks at its definition with a click', async ({
+test('a name in a header is underlined under the pointer and peeks at its definition with a click, and its own name goes to its lines', async ({
 	page
 }) => {
 	const { world, block } = await openCart(page);
@@ -183,6 +190,14 @@ test('a name in a header is underlined under the pointer and peeks at its defini
 		await expect(page.getByRole('dialog', { name: 'Definition of Discount' })).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(number(block, NOW)).toBeFocused();
+
+		// The declaration's own name is a link to its lines, for the pointer.
+		await block.getByRole('link', { name: 'Go to the lines of total' }).click();
+		await expect(
+			page
+				.getByRole('article', { name: CART })
+				.locator('button.pick-line[data-reading-line="new:4"]')
+		).toBeFocused();
 	} finally {
 		await world.close();
 	}

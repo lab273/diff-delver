@@ -8,7 +8,8 @@ import type { Journey } from '../support/journey.ts';
 // its new one added, lined up, a container not itself changed is a muted line
 // for context, and a long list shows its first rows and "and 6 more". A row's
 // line number, and its name, go to its lines; `g` on its number lists the
-// names its header uses, and a type among them peeks at its definition. A
+// names its header uses, and a type among them peeks at its definition. The
+// numbers are one stop for Tab, which comes back to the one last used. A
 // section of one file starts with its block closed. `total()`, whose header
 // is in one section and its body in another, is listed in both, each naming
 // the other.
@@ -95,8 +96,9 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.step('The whole list');
 
-		// `g` on total()'s number lists the names its new header uses.
-		await journey.tabTo(total);
+		// The arrow keys move between the numbers; `g` on total()'s lists the names its new header uses.
+		for (let row = 0; row < 8; row += 1) await journey.press('ArrowUp');
+		await journey.expectFocused(total);
 		await journey.press('g');
 		const names = journey.within(
 			discounts.byRole('group', { name: 'Names on line 4 after', exact: false })
@@ -127,14 +129,17 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.step('A row’s lines');
 
-		// So does its name in its header.
-		await journey.activate(discounts.byRole('link', { name: 'Go to the lines of Percent' }));
+		// Shift+Tab comes back to the block's numbers at the one last used, and another goes to its lines.
+		await journey.tabBackTo(total);
+		await journey.press('ArrowDown');
+		await journey.press('ArrowDown');
+		await journey.activate(discounts.byRole('button', { name: 'Added: Percent,', exact: false }));
 		await journey.expectFocused(
 			journey
 				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))
 				.byRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
 		);
-		await journey.step('From a row’s name to its lines');
+		await journey.step('Another row’s lines');
 
 		// The next section is one file, Cart.kt: its block starts closed.
 		const inCart = journey.byRole('region', {
