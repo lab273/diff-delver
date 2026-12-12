@@ -13,7 +13,8 @@ import type { Journey } from '../support/journey.ts';
 // numbers are one stop for Tab, which comes back to the one last used. A
 // section of one file starts with its block closed. `total()`, whose header
 // is in one section and its body in another, is listed in both, each naming
-// the other.
+// the other. Side by side, a signature change's old header is on the left of
+// its new one, on one row.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -196,5 +197,14 @@ test.describe('J33 Declarations changed', () => {
 			receipt.byRole('button', { name: 'Moved from the top level', exact: false })
 		);
 		await journey.step('A declaration moved into an object');
+
+		// Side by side, total()'s old header is on the left of its new one, on one row.
+		await journey.press('s');
+		// Drawn again, the block's numbers start again at their first.
+		await journey.tabBackTo(cartClass);
+		await journey.press('ArrowDown');
+		await journey.expectFocused(total);
+		await journey.expectVisible(wasTotal);
+		await journey.step('A signature change side by side');
 	});
 });
