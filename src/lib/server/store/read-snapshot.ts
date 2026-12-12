@@ -727,9 +727,9 @@ function linesWithin(
 	return ok({ lines, lineCount: lineCount.value });
 }
 
-/** What is at a path of one side: a file with its size, a folder, a submodule, or nothing. */
+/** What is at a path of one side: a file with its size and whether it is a symlink, a folder, a submodule, or nothing. */
 export type SnapshotEntry =
-	| { readonly kind: 'file'; readonly size: ByteSize }
+	| { readonly kind: 'file'; readonly size: ByteSize; readonly symlink: boolean }
 	| { readonly kind: 'folder' }
 	| { readonly kind: 'submodule' }
 	| { readonly kind: 'missing' };
@@ -770,7 +770,11 @@ export function snapshotEntries(
 function entryAsShown(entry: Entry | undefined): SnapshotEntry {
 	switch (entry?.kind) {
 		case 'blob':
-			return { kind: 'file', size: entry.size };
+			return {
+				kind: 'file',
+				size: entry.size,
+				symlink: fileModeKind(entry.mode) === 'symlink'
+			};
 		case 'tree':
 			return { kind: 'folder' };
 		case 'submodule':

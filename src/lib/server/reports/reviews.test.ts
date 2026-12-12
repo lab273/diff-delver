@@ -176,14 +176,16 @@ describe('finishing a review', () => {
 						anchor: { path: 'src/cart.ts', side: 'new', first: 2, last: 4 },
 						version: 1,
 						body: 'New lines.',
-						quoted: ['2', '3', 'four']
+						quoted: ['2', '3', 'four'],
+						fileInDiff: true
 					},
 					{
 						kind: 'comment',
 						anchor: { path: 'src/cart.ts', side: 'old', first: 3, last: 3 },
 						version: 1,
 						body: 'An old line.\n\nWith a gap.',
-						quoted: ['three']
+						quoted: ['three'],
+						fileInDiff: true
 					}
 				]);
 				expect(value(db.read((q) => reviewMarkRowsOf(q, id, number)))).toEqual([

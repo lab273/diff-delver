@@ -19,7 +19,12 @@ import {
 	type DraftComment
 } from '#lib/core/review/draft-comment.ts';
 import type { FinishedReview } from '#lib/core/review/review-export.ts';
-import { lastSpokenTo, threadStatus, type EarlierThread } from '#lib/core/review/threads.ts';
+import {
+	lastSpokenTo,
+	startOf,
+	threadStatus,
+	type EarlierThread
+} from '#lib/core/review/threads.ts';
 import {
 	drawnAgainstByBases,
 	drawnAgainstByDiffs,
@@ -375,7 +380,17 @@ export class Threads {
 						if (lines === undefined) return err({ kind: 'ThreadNotFound' });
 						const at = this.#context.clock.now();
 						return andThen(
-							insertDraftComment(q, now.revision.id, 'comment', lines, body, at, thread),
+							// A reply takes its thread's file: in the diff, or read in the file reader.
+							insertDraftComment(
+								q,
+								now.revision.id,
+								'comment',
+								lines,
+								body,
+								at,
+								startOf(found)?.fileInDiff ?? true,
+								thread
+							),
 							(saved) => {
 								touchReport(q, id, at);
 								return ok(saved);

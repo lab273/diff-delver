@@ -320,6 +320,11 @@ describe('the database', () => {
 				version: 29,
 				name: 'whether a draft comment is on a file the diff changes',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 30,
+				name: 'whether a finished comment is on a file the diff changes',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
@@ -621,7 +626,8 @@ describe('the database', () => {
 					'comment',
 					first.anchor,
 					'After the upgrade.',
-					at(9_000)
+					at(9_000),
+					true
 				);
 			})
 		);

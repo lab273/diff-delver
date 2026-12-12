@@ -157,7 +157,8 @@ function exportedThreads(
 					anchor: start.anchor,
 					version: start.version,
 					body: start.body,
-					quoted: quotedOf(thread)
+					quoted: quotedOf(thread),
+					fileInDiff: start.fileInDiff
 				},
 				from: start.review,
 				replies: rest.map((m) => ({ review: m.review, body: m.body })),

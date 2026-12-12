@@ -1,3 +1,4 @@
+import { symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
@@ -208,6 +209,7 @@ describe('threads of earlier reviews', () => {
 		const repo = await emptyRepo();
 		await repo.write('src/cart.ts', lines(4));
 		await repo.write('src/money.ts', lines(12));
+		await symlink('money.ts', join(repo.dir, 'src/money-link.ts'));
 		await repo.commit('first');
 		await repo.write(
 			'src/cart.ts',
@@ -243,12 +245,15 @@ describe('threads of earlier reviews', () => {
 				await service.addDraftComment(id, version(1), on('src/cart.ts', 4), 'Unchanged line.')
 			);
 			expect(cart.fileInDiff).toBe(true);
-			// Lines past its end, and the old side of a file outside the diff, are not taken.
+			// Lines past its end, the old side of a file outside the diff, and a symlink are not taken.
 			expect(
 				await service.addDraftComment(id, version(1), on('src/money.ts', 13), 'Past the end.')
 			).toMatchObject({ ok: false, error: { kind: 'InvalidCommentRange' } });
 			expect(
 				await service.addDraftComment(id, version(1), on('src/money.ts', 1, 1, 'old'), 'Old side.')
+			).toMatchObject({ ok: false, error: { kind: 'InvalidCommentRange' } });
+			expect(
+				await service.addDraftComment(id, version(1), on('src/money-link.ts', 1), 'A link.')
 			).toMatchObject({ ok: false, error: { kind: 'InvalidCommentRange' } });
 
 			const finished = value(
@@ -285,6 +290,10 @@ describe('threads of earlier reviews', () => {
 			expect(gone).toMatchObject({ status: 'changed', at: undefined });
 			const preview = value(await service.previewReview(id, version(3)));
 			expect(preview.text).toContain('### src/money.ts:9-11 (new), from review 1, unchanged');
+			// The flag whose line is gone is still named as on a file the diff did not change then.
+			expect(preview.text).toContain(
+				'### src/money.ts:12 (new, version 1, file not in the diff), flagged in review 1, its lines are gone'
+			);
 		} finally {
 			service.close();
 		}

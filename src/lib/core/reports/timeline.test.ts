@@ -85,7 +85,8 @@ function thread(
 			version: revision(v),
 			anchor,
 			body: `from ${String(r)}`,
-			writtenAt: ago(6)
+			writtenAt: ago(6),
+			fileInDiff: true
 		})),
 		resolutions: [],
 		status: 'open',

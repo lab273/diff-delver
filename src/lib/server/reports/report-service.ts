@@ -1330,7 +1330,8 @@ export class ReportService {
 							'comment',
 							{ ...held.anchor, path: side.path },
 							body,
-							at
+							at,
+							true
 						),
 						(comment) => {
 							setNoteState(q, note, 'promoted');
@@ -2322,6 +2323,14 @@ export class ReportService {
 			return err({ kind: 'InvalidCommentRange' });
 		}
 		if (side === undefined) return err({ kind: 'InvalidCommentRange' });
+		if (!fileInDiff) {
+			// A symlink outside the diff is a path, not lines of code: it takes no comment.
+			const entry = await snapshotEntry(snapshot, anchor.side, side.path);
+			if (!entry.ok) return entry;
+			if (entry.value.kind !== 'file' || entry.value.symlink) {
+				return err({ kind: 'InvalidCommentRange' });
+			}
+		}
 		// Only whether its last line is there is needed: the snapshot preserves the selected text.
 		// It is counted only as far as that line, so a file of any size is cheap to check; a
 		// file outside the diff is read as far, so a binary one is refused.
@@ -2344,7 +2353,6 @@ export class ReportService {
 							place,
 							storedThreadBody(kind, body),
 							at,
-							undefined,
 							fileInDiff
 						),
 						(saved) => {

@@ -367,7 +367,7 @@ describe('gitHubReview', () => {
 				'',
 				'`src/pricing/Money.kt`, lines 7–9 (after the change, file not in the diff)',
 				'',
-				`[Lines 7–9 at aaaaaaa](https://github.com/owner/shop/blob/${'a'.repeat(40)}/src/pricing/Money.kt#L7-L9)`,
+				`[Lines 7–9 at aaaaaaa](https://github.com/owner/shop/blob/${'a'.repeat(40)}/src/pricing/Money.kt?plain=1#L7-L9)`,
 				'',
 				'```kotlin',
 				'val x',
@@ -378,7 +378,7 @@ describe('gitHubReview', () => {
 				'',
 				'`modified.txt`, line 1 (before the change, in version 1)',
 				'',
-				`[Line 1 at bbbbbbb](https://github.com/owner/shop/blob/${'b'.repeat(40)}/modified.txt#L1)`,
+				`[Line 1 at bbbbbbb](https://github.com/owner/shop/blob/${'b'.repeat(40)}/modified.txt?plain=1#L1)`,
 				'',
 				'> Before.'
 			].join('\n')
@@ -391,7 +391,45 @@ describe('gitHubReview', () => {
 		const commit = value(parseCommitId('c'.repeat(40)));
 		expect(
 			linesAddress(repository, commit, path('docs/a b#c.md'), lineNumberOf(2), lineNumberOf(2))
-		).toBe(`https://github.com/owner/shop/blob/${'c'.repeat(40)}/docs/a%20b%23c.md#L2`);
+		).toBe(`https://github.com/owner/shop/blob/${'c'.repeat(40)}/docs/a%20b%23c.md?plain=1#L2`);
+	});
+
+	it('escapes brackets in a path, so its address never ends a Markdown link', () => {
+		const repository = gitHubRepositoryOf('https://github.com/owner/shop');
+		if (repository === undefined) throw new Error('a GitHub repository');
+		const commit = value(parseCommitId('c'.repeat(40)));
+		expect(
+			linesAddress(repository, commit, path('docs/a).md'), lineNumberOf(1), lineNumberOf(3))
+		).toBe(`https://github.com/owner/shop/blob/${'c'.repeat(40)}/docs/a%29.md?plain=1#L1-L3`);
+	});
+
+	it('links a flag in the text to its lines, as it does a comment', () => {
+		const repository = gitHubRepositoryOf('https://github.com/owner/shop');
+		if (repository === undefined) throw new Error('a GitHub repository');
+		const head = value(parseCommitId('a'.repeat(40)));
+		const flag: SubmittedComment = {
+			...comment('src/pricing/Money.kt', 'new', 4, 4, { body: 'Look again.' }),
+			kind: 'flag',
+			fileInDiff: false
+		};
+		const review = gitHubReview({
+			...base,
+			mark: undefined,
+			overall: '',
+			comments: [flag],
+			links: { repository, commits: new Map([[V2, { base: undefined, head }]]) }
+		});
+		expect(review.body).toBe(
+			[
+				FLAGS_HEADING,
+				'',
+				'`src/pricing/Money.kt`, line 4 (after the change, file not in the diff)',
+				'',
+				`[Line 4 at aaaaaaa](https://github.com/owner/shop/blob/${'a'.repeat(40)}/src/pricing/Money.kt?plain=1#L4)`,
+				'',
+				'> Look again.'
+			].join('\n')
+		);
 	});
 
 	it('puts every comment in the text when asked, as after GitHub refused their lines', () => {

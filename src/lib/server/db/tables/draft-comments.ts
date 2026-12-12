@@ -117,8 +117,8 @@ export function insertDraftComment(
 	anchor: CommentAnchor,
 	body: string,
 	now: Timestamp,
-	replyTo?: ThreadId,
-	fileInDiff = true
+	fileInDiff: boolean,
+	replyTo?: ThreadId
 ): Result<DraftComment, StoredRowInvalid> {
 	const saved = q.get(
 		`INSERT INTO draft_comments (revision_id, kind, path, side, first_line, last_line, body,

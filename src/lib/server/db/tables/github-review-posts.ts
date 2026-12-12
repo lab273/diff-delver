@@ -187,8 +187,9 @@ export function notePosting(
 	review.comments.forEach(({ draft, edits, revision, comment, writtenAt, replyTo }, i) => {
 		q.run(
 			`INSERT INTO github_review_post_comments (report_id, position, draft_comment_id, edits,
-				revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to,
+				file_in_diff)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			report,
 			i + 1,
 			draft,
@@ -202,7 +203,8 @@ export function notePosting(
 			comment.body,
 			writtenAt,
 			JSON.stringify(comment.quoted),
-			replyTo ?? null
+			replyTo ?? null,
+			comment.fileInDiff === false ? 0 : 1
 		);
 	});
 	for (const r of review.resolutions) {
@@ -240,9 +242,10 @@ export function noteAllInText(q: Queries, report: ReportId, inText: CommentCount
 export function copyNotedReview(q: Queries, report: ReportId, number: ReviewNumber): void {
 	q.run(
 		`INSERT INTO review_comments (report_id, review_number, position, draft_comment_id,
-			revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to)
+			revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to,
+			file_in_diff)
 		 SELECT report_id, ?, position, draft_comment_id, revision_id, kind, path, side, first_line,
-			last_line, body, written_at, quoted, reply_to
+			last_line, body, written_at, quoted, reply_to, file_in_diff
 		 FROM github_review_post_comments WHERE report_id = ? ORDER BY position`,
 		number,
 		report

@@ -214,13 +214,15 @@ in memory only, across updates and regroups (`kept-comments.ts`).
 A comment or a flag can be on lines of any text file of its version, not only
 the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,
 from the diff or the file reader alike, so one comment is drawn in both; any
-other file is the same on both sides and is taken only on its new side, and
-its row says so (`file_in_diff`). The draft review's list goes to such a
-comment in the file reader, the review's text marks its heading `(new, file
-not in the diff)`, and a pull request's review puts it in its text, as every
-comment GitHub cannot place, with a link to its lines at the commit they were
-read from (`core/github/github-review.ts`). A finished one becomes a thread,
-followed through git's diff of the whole tree like any other.
+other text file, not a symlink, is the same on both sides and is taken only
+on its new side, and its row says so (`file_in_diff`, kept on the finished
+comment too, and taken by a reply from its thread). The draft review's list
+goes to such a comment in the file reader, the review's text marks its
+heading `(new, file not in the diff)`, and a pull request's review puts it in
+its text, as every comment and flag GitHub cannot place, with a link to its
+lines at the commit they were read from, shown as text (`?plain=1`)
+(`core/github/github-review.ts`). A finished one becomes a thread, followed
+through git's diff of the whole tree like any other.
 
 Every browser that reaches the daemon reads, ticks, writes the drafts,
 finishes reviews and deletes Delves, with no code, token or cookie, so an

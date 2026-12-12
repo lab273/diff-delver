@@ -66,7 +66,8 @@ const messageRow = z
 		last: whole(parseLineNumber),
 		body: z.string(),
 		writtenAt: timestamp,
-		quoted
+		quoted,
+		fileInDiff: flag
 	})
 	.refine(({ first, last }) => last >= first);
 
@@ -100,7 +101,8 @@ const resolvedRow = z.object({
 });
 
 const MESSAGE_COLUMNS = `c.review_number AS review, c.kind, r.number AS version, c.path, c.side,
-	c.first_line AS first, c.last_line AS last, c.body, c.written_at AS writtenAt, c.quoted`;
+	c.first_line AS first, c.last_line AS last, c.body, c.written_at AS writtenAt, c.quoted,
+	c.file_in_diff AS fileInDiff`;
 
 /** Every thread of the Delve, in the order they were started. */
 export function threadsOf(
@@ -170,7 +172,8 @@ export function threadsOf(
 							version: m.version,
 							anchor: { path: m.path, side: m.side, first: m.first, last: m.last },
 							body: m.body,
-							writtenAt: m.writtenAt
+							writtenAt: m.writtenAt,
+							fileInDiff: m.fileInDiff
 						};
 						if (found === undefined) {
 							threads.set(m.thread, {

@@ -45,16 +45,25 @@ const row = z
 		first: whole(parseLineNumber),
 		last: whole(parseLineNumber),
 		body: z.string().max(MAX_COMMENT_LENGTH),
-		quoted
+		quoted,
+		fileInDiff: z
+			.number()
+			.int()
+			.min(0)
+			.max(1)
+			.transform((n) => n === 1)
 	})
 	.refine(({ kind, first, last, body }) => last >= first && (kind === 'flag' || body !== ''))
-	.transform(({ kind, version, path, side, first, last, body, quoted }): SubmittedComment => ({
-		kind,
-		anchor: { path, side, first, last },
-		version,
-		body,
-		quoted
-	}));
+	.transform(
+		({ kind, version, path, side, first, last, body, quoted, fileInDiff }): SubmittedComment => ({
+			kind,
+			anchor: { path, side, first, last },
+			version,
+			body,
+			quoted,
+			fileInDiff
+		})
+	);
 
 /** The comments of a finished review that start threads, in the order they were written: not its replies. */
 export function reviewCommentsOf(
@@ -67,7 +76,7 @@ export function reviewCommentsOf(
 		row,
 		q.all(
 			`SELECT c.kind, r.number AS version, c.path, c.side, c.first_line AS first, c.last_line AS last,
-				c.body, c.quoted
+				c.body, c.quoted, c.file_in_diff AS fileInDiff
 			 FROM review_comments c JOIN revisions r ON r.id = c.revision_id
 			 WHERE c.report_id = ? AND c.review_number = ? AND c.reply_to IS NULL ORDER BY c.position`,
 			report,
@@ -123,8 +132,9 @@ export function insertReviewComments(
 	comments.forEach(({ draft, revision, comment, writtenAt, replyTo }, i) => {
 		q.run(
 			`INSERT INTO review_comments (report_id, review_number, position, draft_comment_id,
-				revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				revision_id, kind, path, side, first_line, last_line, body, written_at, quoted, reply_to,
+				file_in_diff)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			report,
 			number,
 			i + 1,
@@ -138,7 +148,8 @@ export function insertReviewComments(
 			comment.body,
 			writtenAt,
 			JSON.stringify(comment.quoted),
-			replyTo ?? null
+			replyTo ?? null,
+			comment.fileInDiff === false ? 0 : 1
 		);
 	});
 }

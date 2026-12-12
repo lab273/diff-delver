@@ -45,6 +45,8 @@ export interface ThreadMessage {
 	/** The reviewer's words, exactly as typed; a flag's may be ''. */
 	readonly body: string;
 	readonly writtenAt: Timestamp;
+	/** False for one on a file its version's diff does not change, read in the file reader (DESIGN 8.7). */
+	readonly fileInDiff: boolean;
 }
 
 /** A thread resolved, or opened again, in a finished review. */

@@ -31,6 +31,8 @@
  * algorithm and detects copies, GitHub's may place a hunk's edge a line
  * apart, or not see a rename. GitHub then refuses the whole review, and the
  * service posts it again with every comment in its text (`allInText`).
+ *
+ * A flag in the text has the same link to its lines as a comment there.
  */
 import { commentCountOf, type CommentCount } from '../comment-count.tiny.ts';
 import type { CommitId } from '../commit-id.tiny.ts';
@@ -233,7 +235,10 @@ export interface LineLinks {
 
 /**
  * The address of lines of a file at a commit on GitHub:
- * `https://github.com/owner/name/blob/<commit>/src/a.kt#L7-L9`.
+ * `https://github.com/owner/name/blob/<commit>/src/a.kt?plain=1#L7-L9`.
+ * `plain=1` shows the file as text, so the lines are marked in a file GitHub
+ * would otherwise render, such as Markdown. Brackets are escaped as well, so
+ * the address never ends a Markdown link early.
  */
 export function linesAddress(
 	repository: GitHubRepository,
@@ -243,9 +248,12 @@ export function linesAddress(
 	last: LineNumber
 ): string {
 	const { host, owner, name } = repository;
-	const file = path.split('/').map(encodeURIComponent).join('/');
+	const file = path
+		.split('/')
+		.map((part) => encodeURIComponent(part).replaceAll('(', '%28').replaceAll(')', '%29'))
+		.join('/');
 	const lines = first === last ? `L${String(first)}` : `L${String(first)}-L${String(last)}`;
-	return `https://${host}/${owner}/${name}/blob/${commit}/${file}#${lines}`;
+	return `https://${host}/${owner}/${name}/blob/${commit}/${file}?plain=1#${lines}`;
 }
 
 /**
@@ -378,7 +386,9 @@ export function gitHubReview(input: GitHubReviewInput): GitHubReviewDraft {
 		);
 	}
 	if (flags.length > 0) {
-		parts.push([FLAGS_HEADING, ...flags.map((f) => inTextFlag(f, input.version))].join('\n\n'));
+		parts.push(
+			[FLAGS_HEADING, ...flags.map((f) => inTextFlag(f, input.version, input.links))].join('\n\n')
+		);
 	}
 	if (input.mark !== undefined) parts.push(reviewMarker(input.report, input.number, input.mark));
 	return { body: parts.join('\n\n'), comments: onLines, inText: commentCountOf(inText.length) };
@@ -445,8 +455,14 @@ function inTextThread(thread: ExportedThread, version: RevisionNumber): string {
 }
 
 /** A flag in the review's text: where it is, and the reviewer's words, if any, as a quote. */
-function inTextFlag(flag: SubmittedComment, version: RevisionNumber): string {
+function inTextFlag(
+	flag: SubmittedComment,
+	version: RevisionNumber,
+	links: LineLinks | undefined
+): string {
 	const out = [placeInText(flag, version)];
+	const link = linkToLines(flag, links);
+	if (link !== undefined) out.push('', link);
 	if (flag.body.trim() !== '') {
 		out.push('', ...flag.body.split('\n').map((line) => (line === '' ? '>' : `> ${line}`)));
 	}

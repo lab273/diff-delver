@@ -251,7 +251,7 @@ export class AgentRequests {
 							last: anchor.last
 						};
 						return andThen(
-							insertDraftComment(q, revision.id, 'comment', lines, body, at),
+							insertDraftComment(q, revision.id, 'comment', lines, body, at, true),
 							(comment) => {
 								setRequestPromoted(q, request);
 								touchReport(q, id, at);

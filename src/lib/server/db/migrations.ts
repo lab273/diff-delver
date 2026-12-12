@@ -1005,6 +1005,20 @@ ALTER TABLE database_size ADD COLUMN code_bytes INTEGER CHECK (code_bytes IS NUL
 ALTER TABLE draft_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
 	CHECK (file_in_diff IN (0, 1));
 `
+	},
+	{
+		version: schemaVersionOf(30),
+		name: 'whether a finished comment is on a file the diff changes',
+		sql: `
+-- As draft_comments.file_in_diff, kept when the draft is finished, or noted
+-- while it is posted to GitHub, so a thread whose lines are gone still says
+-- its file was not in the diff. Comments finished before this column were all
+-- on files of the diff.
+ALTER TABLE review_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
+	CHECK (file_in_diff IN (0, 1));
+ALTER TABLE github_review_post_comments ADD COLUMN file_in_diff INTEGER NOT NULL DEFAULT 1
+	CHECK (file_in_diff IN (0, 1));
+`
 	}
 ];
 
