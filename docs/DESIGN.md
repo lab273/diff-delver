@@ -1657,7 +1657,10 @@ name, ranked by nearness.
   package, then the same folder, then the rest of the repository, nearer
   folders first. Equally near definitions that the Delve changes come first.
 - **Locals.** A local is one only within its function, lambda, block, loop or
-  `catch`: outside those lines the same name is looked up as any other.
+  `catch`: outside those lines the same name is looked up as any other. Where a
+  name is defined again, as a parameter reassigned or a variable shadowed, the
+  nearest definition before the use wins, and a variable's own line uses the
+  one before it: in `x = x + 1` the second `x` is the earlier one.
 - **Ambiguous cases.** The following can give more than one candidate, or the
   wrong one first:
   - a member call such as `x.apply()`;
@@ -1673,7 +1676,9 @@ name, ranked by nearness.
   reviewer more than a short list.
 - **Names with no definition here.** A name defined in a library, in generated
   code or in a language with no pack has no definition in the repository's
-  files, and the page says which of these it can tell.
+  files, and the page says which of these it can tell. It calls a name a
+  library's only when the file imports it from outside the repository: an
+  import whose first part is a folder or module of the repository is not one.
 
 **Declarations changed.** Above a section's first file, under its summary, a
 block lists the declarations the section changes.
@@ -1708,8 +1713,10 @@ block lists the declarations the section changes.
   declaration is listed where its removed lines are, and a renamed or moved one
   where its added lines are.
 - **Open or folded.**
-  - The block is open to begin with, except in a section of one file, where
-    the file's own lines say the same.
+  - The block is open to begin with, except where it is one file's own: in a
+    section of one file, in "By file" and under "Not sorted yet", where the
+    file's own lines say the same and code comes first. Folded, its heading
+    still says how many rows it holds.
   - Past about twelve rows it shows the first few and "and 23 more".
   - On a phone each row is one line, with parameters shortened to `(…)`.
 - **Other views.** In "By file", and for the files under "Not sorted yet", each
