@@ -1701,7 +1701,9 @@ block lists the declarations the section changes.
     change adds.
 - **How rows look.**
   - Each row is the declaration's header, shortened, in the language's own
-    syntax, so no words are needed per language beyond the kinds.
+    syntax, so no words are needed per language beyond the kinds. It is
+    coloured as the same code is in the diff (8.3), and plain until its
+    colours are ready, without moving when they come.
   - Containers whose own header did not change are shown muted, for context.
   - A signature change shows the old header under the new one, with the words
     changed marked as on a changed line (8.3).
@@ -1739,7 +1741,7 @@ block lists the declarations the section changes.
 the review.
 1. **Peek definition.** A panel over the review shows where a name is defined:
    - the definition's header, its file, line and side;
-   - a few of its lines;
+   - a few of its lines, coloured as code is, as the header is;
    - **Changed in this Delve** with a link to its section, when the definition's
      own lines are under review;
    - the other candidates, one press away.
