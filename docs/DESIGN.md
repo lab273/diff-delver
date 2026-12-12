@@ -1206,9 +1206,9 @@ needed for a first review.
     a little tighter (letters 0.06em closer, so about an eighth more of a line fits) or as
     the typeface draws it. Until the person chooses, it is tighter on a narrow window and
     as drawn on a wide one; once chosen, it is used at every width, in either typeface.
-    And it holds whether lines show their numbers, in the diff, the file reader and
-    Declarations changed. Until the person chooses, numbers are hidden on a narrow
-    window, where the code needs the width, and shown on a wide one; once chosen, it is
+    And it holds whether lines show their numbers, in the diff and the file reader
+    (Declarations changed has none). Until the person chooses, numbers are hidden on
+    a narrow window, where the code needs the width, and shown on a wide one; once chosen, it is
     used at every width. With numbers hidden, each line keeps its marker (`+`, `−`, or
     blank on an unchanged line), and the marker takes the number's place in everything:
     a tap, a click or the keyboard takes it to choose the line and open its menu, it
