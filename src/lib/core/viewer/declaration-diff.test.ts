@@ -261,15 +261,46 @@ describe('Declarations changed drawn as a diff', () => {
 			column: 0,
 			lead: ''
 		};
-		expect(said(drawContainer<string>(container, false))).toBe(
-			'3|3|.class Cart( val items: List<Item>, )'
+		expect(said(drawContainer(container, false, 'new', 'Cart.kt'))).toBe(
+			'3|3|.class {Cart}( val items: List<Item>, )'
 		);
-		expect(said(drawContainer<string>({ ...container, column: 4, lead: '    ' }, true))).toBe(
-			'3|3|.    class Cart(…)'
-		);
+		expect(
+			said(drawContainer({ ...container, column: 4, lead: '    ' }, true, 'new', 'Cart.kt'))
+		).toBe('3|3|.    class {Cart}(…)');
 		// Indented with a tab in its file, it is indented with the tab.
-		expect(said(drawContainer<string>({ ...container, column: 1, lead: '\t' }, true))).toBe(
-			'3|3|.\tclass Cart(…)'
+		expect(
+			said(drawContainer({ ...container, column: 1, lead: '\t' }, true, 'new', 'Cart.kt'))
+		).toBe('3|3|.\tclass {Cart}(…)');
+	});
+
+	it('finds the names on a container’s first line, whose place alone is known, on its row’s side', () => {
+		const container = {
+			name: 'Cart',
+			header: 'class Cart(items: List<Item>) :\n    Priced',
+			old: 2,
+			new: 3,
+			column: 4,
+			lead: '    '
+		};
+		const line = drawContainer(container, false, 'old', 'Cart.kt');
+		expect(line.source?.side).toBe('old');
+		expect(fileLinesOf(line)).toEqual([2]);
+		const names = new Map([
+			[
+				2,
+				[
+					{ name: 'List', column: 22 },
+					{ name: 'Item', column: 27 }
+				]
+			]
+		]);
+		expect(placedNames(line, (at) => names.get(at)).map((n) => [n.name, n.start])).toEqual([
+			['List', 22],
+			['Item', 27]
+		]);
+		// Not on its row's side, it has nothing to look names up in.
+		expect(drawContainer({ ...container, old: null }, false, 'old', 'Cart.kt').source).toBe(
+			undefined
 		);
 	});
 

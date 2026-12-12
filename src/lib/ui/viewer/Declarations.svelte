@@ -38,7 +38,7 @@
 	} from '#lib/core/viewer/declaration-diff.ts';
 	import { blockLines, rowLimit, type BlockLine } from '#lib/core/viewer/declaration-lines.ts';
 	import { sideNames } from '#lib/core/viewer/side-names.ts';
-	import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
+	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -83,8 +83,12 @@
 		version: RevisionNumber;
 		/** Whether lines are drawn side by side. */
 		split?: boolean;
-		/** Goes to a row's lines, then, for `c`, `f` or `q`, does there what the key does on a line. */
-		ongo: (path: EscapedPath, row: DeclarationRowView, then?: 'comment' | 'flag' | 'ask') => void;
+		/** Goes to a row's lines, or a container's, then, for `c`, `f` or `q`, does there what the key does on a line. */
+		ongo: (
+			path: EscapedPath,
+			at: { readonly side: Side; readonly line: LineNumber },
+			then?: 'comment' | 'flag' | 'ask'
+		) => void;
 		/** Goes to another group that lists a row. */
 		ongroup: (group: GroupKeyView) => void;
 		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
@@ -161,14 +165,51 @@
 	}
 
 	/**
-	 * What a line's number says to a screen reader, short, as a diff's line
-	 * number is: the row's state, its name on that line and where the line
-	 * is. The code beside it is read as it is, and its marker, unlike the
-	 * diff's, says nothing, since the state says it.
+	 * What a line's number and its own name go to: a row, or a container, by
+	 * where its lines are, and what its number says before where its line is.
 	 */
-	function numberLabel(line: DrawnLine<EscapedPath>, row: DeclarationRowView, side: Side): string {
-		const name = line.header === 'old' && row.state.kind === 'renamed' ? row.state.from : row.name;
-		return `${stateOf(row)}: ${name}, ${lineWords(line, side)}. Go to its lines`;
+	interface Target {
+		readonly at: { readonly side: Side; readonly line: LineNumber };
+		readonly name: string;
+		readonly said: (line: DrawnLine<EscapedPath>) => string;
+	}
+
+	/** A row's: its state, and its name on the line, the old one on a rename's old header. */
+	function rowTarget(row: DeclarationRowView): Target {
+		return {
+			at: row.at,
+			name: row.name,
+			said: (line) =>
+				`${stateOf(row)}: ${line.header === 'old' && row.state.kind === 'renamed' ? row.state.from : row.name}`
+		};
+	}
+
+	/** A container's, on its row's side, its first line: none where it is not on that side. */
+	function containerTarget(row: DeclarationRowView, depth: number): Target | undefined {
+		const holder = row.containers[depth];
+		const line = holder?.[row.side];
+		if (holder === undefined || line === undefined || line === null) return undefined;
+		return {
+			at: { side: row.side, line },
+			name: holder.name,
+			said: () => `${holder.kind} ${holder.name}`
+		};
+	}
+
+	/**
+	 * What a line's number says to a screen reader, short, as a diff's line
+	 * number is: the row's state and its name on that line, or a container's
+	 * kind and name, and where the line is. The code beside it is read as it
+	 * is, and its marker, unlike the diff's, says nothing, since the state
+	 * says it.
+	 */
+	function numberLabel(line: DrawnLine<EscapedPath>, target: Target, side: Side): string {
+		return `${target.said(line)}, ${lineWords(line, side)}. Go to its lines`;
+	}
+
+	/** The key a container's line's names menu is kept by. */
+	function containerKey(path: EscapedPath, row: DeclarationRowView, depth: number): string {
+		return `${path}\u0000${String(row.number)}\u0000holder${String(depth)}`;
 	}
 
 	/** The key a line's names menu is kept by, the same across a redraw. */
@@ -247,11 +288,11 @@
 		);
 	}
 
-	/** What a line's number is of: its line, and its row and file, which it goes to. */
+	/** What a line's number is of: its line, and its file and what it goes to there. */
 	interface NumberOf {
 		readonly line: DrawnLine<EscapedPath>;
 		readonly path: EscapedPath;
-		readonly row: DeclarationRowView;
+		readonly target: Target;
 	}
 
 	/** What each line's number is of, for the keys on it. */
@@ -458,12 +499,12 @@
 			case 'c':
 			case 'f':
 			case 'q': {
-				// As on the row's first changed line in the diff, which it goes to: not on the
+				// As on the line in the diff the number goes to, a row's first changed line: not on the
 				// lines of the file the person is on, as the page's own keys are elsewhere.
 				event.preventDefault();
 				event.stopPropagation();
 				const held = numbers.get(button);
-				if (held !== undefined) ongo(held.path, held.row, keyDoes(event.key));
+				if (held !== undefined) ongo(held.path, held.target.at, keyDoes(event.key));
 				return;
 			}
 			case 'ArrowDown':
@@ -537,8 +578,8 @@
 			[before]?.focus();
 	}
 
-	function go(path: EscapedPath, row: DeclarationRowView): void {
-		ongo(path, row);
+	function go(path: EscapedPath, target: Target): void {
+		ongo(path, target.at);
 	}
 
 	/** The side a row's state ends on, side by side: the new, unless it has none. */
@@ -551,25 +592,25 @@
 	line: DrawnLine<EscapedPath> | undefined,
 	side: Side,
 	path: EscapedPath,
-	row: DeclarationRowView | undefined,
+	target: Target | undefined,
 	key: string,
 	first: boolean
 )}
 	{@const value = line === undefined ? undefined : side === 'old' ? line.old : line.new}
 	{#if line !== undefined && value !== undefined}
-		{#if row !== undefined && line.kind !== 'context' && line.source !== undefined}
+		{#if target !== undefined && line.source !== undefined}
 			<button
 				type="button"
 				class="line-go"
 				tabindex="-1"
 				data-key={key}
 				data-side={side}
-				use:numberOf={{ line, path, row }}
+				use:numberOf={{ line, path, target }}
 				data-first={first ? '' : undefined}
 				title="Go to its lines"
-				aria-label={numberLabel(line, row, side)}
+				aria-label={numberLabel(line, target, side)}
 				onclick={() => {
-					go(path, row);
+					go(path, target);
 				}}
 			>
 				{#if line.elsewhere === undefined}{value}{/if}
@@ -590,23 +631,24 @@
 	line: DrawnLine<EscapedPath>,
 	path: EscapedPath,
 	row: DeclarationRowView,
-	depth: number | undefined
+	depth: number | undefined,
+	target: Target | undefined
 )}
 	<HeaderCode
 		class={line.kind === 'context' || line.source === undefined ? 'muted' : ''}
 		pieces={piecesOf(line, path, row, depth)}
 		marks={line.kind === 'removed' ? 'removed' : 'added'}
-		link={line.own === undefined || line.header === 'old'
+		link={line.own === undefined || line.header === 'old' || target === undefined
 			? undefined
 			: {
 					start: line.own.start,
 					length: line.own.length,
 					target: `${id}-rows`,
-					label: `Go to the lines of ${row.name}`,
+					label: `Go to the lines of ${target.name}`,
 					title: 'Go to its lines',
 					onclick: (event: MouseEvent) => {
 						event.preventDefault();
-						go(path, row);
+						go(path, target);
 					}
 				}}
 	/>
@@ -755,48 +797,59 @@
 							{#if each.kind === 'context'}
 								{@const holder = each.of.containers[each.depth]}
 								{#if holder !== undefined}
-									{@const line = drawContainer<EscapedPath>(holder, compact)}
-									{#if sideBySide}
-										<tr class="context">
+									{@const line = drawContainer(holder, compact, each.of.side, segment.path)}
+									{@const target = containerTarget(each.of, each.depth)}
+									{@const key = containerKey(segment.path, each.of, each.depth)}
+									{@const own = each.of.side}
+									<tr class="context" data-key={key}>
+										{#if sideBySide}
 											{#each SIDES as side (side)}
 												<td class="number" class:side-start={side === 'new'}>
-													{@render number(line, side, segment.path, undefined, '', false)}
-												</td>
-												<td class="marker"></td>
-												<td class="code">
-													{@render code(line, segment.path, each.of, each.depth)}
-												</td>
-											{/each}
-										</tr>
-									{:else}
-										<tr class="context">
-											{#if compact}
-												<td class="number">
 													{@render number(
 														line,
-														buttonSide(line),
+														side,
 														segment.path,
-														undefined,
-														'',
+														side === own ? target : undefined,
+														key,
 														false
 													)}
 												</td>
+												<td class="marker"></td>
+												<td class="code" use:cellOf={{ line, key, side: own }}>
+													{@render code(line, segment.path, each.of, each.depth, target)}
+												</td>
+											{/each}
+										{:else}
+											{#if compact}
+												<td class="number">
+													{@render number(line, own, segment.path, target, key, false)}
+												</td>
 											{:else}
-												<td class="number">
-													{@render number(line, 'old', segment.path, undefined, '', false)}
-												</td>
-												<td class="number">
-													{@render number(line, 'new', segment.path, undefined, '', false)}
-												</td>
+												{#each SIDES as side (side)}
+													<td class="number">
+														{@render number(
+															line,
+															side,
+															segment.path,
+															side === own ? target : undefined,
+															key,
+															false
+														)}
+													</td>
+												{/each}
 											{/if}
 											<td class="marker"></td>
-											<td class="code">{@render code(line, segment.path, each.of, each.depth)}</td>
-										</tr>
-									{/if}
+											<td class="code" use:cellOf={{ line, key, side: own }}>
+												{@render code(line, segment.path, each.of, each.depth, target)}
+											</td>
+										{/if}
+									</tr>
+									{@render namesRow(key, own, columns)}
 								{/if}
 							{:else if each.kind === 'row'}
 								{@const row = each.row}
 								{@const drawing = drawRow(row, segment.path, compact)}
+								{@const target = rowTarget(row)}
 								{#if sideBySide}
 									{#each drawing.pairs as pair, k (k)}
 										{@const key = keyOf(segment.path, row, k)}
@@ -817,7 +870,7 @@
 															line,
 															side,
 															segment.path,
-															row,
+															target,
 															key,
 															k === 0 && side === main
 														)}
@@ -833,7 +886,7 @@
 														class="code cell-{kind}"
 														use:cellOf={{ line, key, side: line.kind === 'plain' ? 'new' : side }}
 													>
-														{@render code(line, segment.path, row, undefined)}
+														{@render code(line, segment.path, row, undefined, target)}
 														{#if last && main === side}{@render ending(row)}{/if}
 													</td>
 												{/if}
@@ -852,7 +905,14 @@
 										>
 											{#if compact}
 												<td class="number">
-													{@render number(line, buttonSide(line), segment.path, row, key, k === 0)}
+													{@render number(
+														line,
+														buttonSide(line),
+														segment.path,
+														target,
+														key,
+														k === 0
+													)}
 												</td>
 											{:else}
 												<td class="number">
@@ -860,18 +920,18 @@
 															line,
 															'old',
 															segment.path,
-															row,
+															target,
 															key,
 															k === 0
 														)}{/if}
 												</td>
 												<td class="number">
-													{@render number(line, 'new', segment.path, row, key, k === 0)}
+													{@render number(line, 'new', segment.path, target, key, k === 0)}
 												</td>
 											{/if}
 											<td class="marker">{@render marker(line)}</td>
 											<td class="code" use:cellOf={{ line, key, side: buttonSide(line) }}>
-												{@render code(line, segment.path, row, undefined)}
+												{@render code(line, segment.path, row, undefined, target)}
 												{#if k === drawing.lines.length - 1}{@render ending(row)}{/if}
 											</td>
 										</tr>

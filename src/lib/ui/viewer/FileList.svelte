@@ -6,7 +6,9 @@
 	accounted for".
 -->
 <script lang="ts">
-	import type { DeclarationRowView, FileView, GroupKeyView } from '#lib/api/schemas.ts';
+	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
+	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
+	import type { Side } from '#lib/core/side.tiny.ts';
 	import Declarations from './Declarations.svelte';
 	import type { PeekAsk } from './peek.ts';
 	import { describeTally } from '#lib/core/viewer/words.ts';
@@ -38,10 +40,10 @@
 		ontick: (file: FileView, reviewed: boolean) => Promise<void>;
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
 		/** Goes to the lines of a row of Declarations changed. */
-		/** Goes to a row's lines, then does there what `c`, `f` or `q` does on a line. */
+		/** Goes to the lines of a row of Declarations changed, or of what holds it, then does there what `c`, `f` or `q` does on a line. */
 		ondeclaration: (
 			path: EscapedPath,
-			row: DeclarationRowView,
+			at: { readonly side: Side; readonly line: LineNumber },
 			then?: 'comment' | 'flag' | 'ask'
 		) => void;
 		/** Peeks at where a name in a header of Declarations changed is defined. */

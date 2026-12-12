@@ -11,7 +11,8 @@
  *   changed line (`changed-words.ts`). Side by side, the old lines are on the
  *   left of the new, a pair to a row.
  * - A declaration changed only in its body, or moved, is plain lines with
- *   both numbers, as unchanged lines are; a container is one muted line.
+ *   both numbers, as unchanged lines are; a container is one muted line,
+ *   whose first line's names are found as a row's are.
  *   A line's old number is only ever of its own file: one moved from
  *   another file has none, and the old header of a rename from another file
  *   names its file with its number (`elsewhere`). A header written over
@@ -100,7 +101,11 @@ export interface DrawnLine<P> {
 	readonly changed: readonly TextRange[];
 	/** The declaration's own name, in `shown`, which goes to its lines. */
 	readonly own: TextRange | undefined;
-	/** The header it is drawn from, to find the names it uses; none for a container or a line of `…`. */
+	/**
+	 * The header it is drawn from, to find the names it uses; none for a line
+	 * of `…`, or a container not on its row's side. A container's knows
+	 * where only its first line is written.
+	 */
 	readonly source: HeaderSource<P> | undefined;
 	/**
 	 * The file its number is of, when that is not the row's: the old header
@@ -416,20 +421,47 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): RowDraw
 	return { lines: placed, pairs: pairsOf(placed) };
 }
 
-/** A container's line, muted, above what it holds; one line, its parameters shortened on a phone. */
-export function drawContainer<P>(container: DrawnContainer, compact: boolean): DrawnLine<P> {
+/**
+ * A container's line, muted, above what it holds; one line, its parameters
+ * shortened on a phone. Drawn from its header on the side of the row it
+ * holds, `side`, in `path`, where only its first line's place is known: the
+ * names on that line are found, and its own name, which goes to its lines.
+ */
+export function drawContainer<P>(
+	container: DrawnContainer,
+	compact: boolean,
+	side: Side,
+	path: P
+): DrawnLine<P> {
 	const one = compact
 		? shortParametersFrom(container.header, container.name)
 		: oneLineFrom(container.header);
+	const shown = indented(one, container.lead);
+	const line = side === 'old' ? container.old : container.new;
+	const own = nameIn(container.header, container.name);
 	return {
 		kind: 'context',
 		old: container.old ?? undefined,
 		new: container.new ?? undefined,
-		shown: indented(one, container.lead),
+		shown,
 		header: 'own',
 		changed: [],
-		own: undefined,
-		source: undefined,
+		own:
+			own === undefined
+				? undefined
+				: shownRanges(shown, [
+						{ start: characterCount(own), length: characterCount(container.name.length) }
+					])[0],
+		source:
+			line === null
+				? undefined
+				: {
+						side,
+						path,
+						header: container.header,
+						headerAt: [{ line, column: container.column }],
+						headerLead: container.lead
+					},
 		elsewhere: undefined
 	};
 }

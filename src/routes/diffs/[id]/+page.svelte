@@ -14,11 +14,7 @@
 	import { nextCompareMode } from '#lib/core/image/compare-modes.ts';
 	import { otherMarkdownView, type MarkdownView } from '#lib/core/markdown/markdown-file.ts';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type {
-		CrossReferenceView,
-		DeclarationRowView,
-		NextSourceOffer
-	} from '#lib/api/schemas.ts';
+	import type { CrossReferenceView, NextSourceOffer } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -1136,15 +1132,16 @@
 
 	/**
 	 * Goes from a row of Declarations changed to its first changed line in
-	 * the group that lists it and, for `c`, `f` or `q` pressed on the row's
-	 * number, does there what the key does on that line.
+	 * the group that lists it, or from what holds it to its first line, and,
+	 * for `c`, `f` or `q` pressed on the number, does there what the key does
+	 * on that line.
 	 */
 	function goToDeclaration(
 		path: EscapedPath,
-		row: DeclarationRowView,
+		at: { readonly side: Side; readonly line: LineNumber },
 		then?: 'comment' | 'flag' | 'ask'
 	): void {
-		void toLines.goToDeclaration(path, row.at).then(async () => {
+		void toLines.goToDeclaration(path, at).then(async () => {
 			if (then !== undefined) await commentKey(then);
 		});
 	}

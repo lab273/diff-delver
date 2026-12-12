@@ -8,7 +8,8 @@ import type { Journey } from '../support/journey.ts';
 // its new one added, lined up, a container not itself changed is a muted line
 // for context, and a long list shows its first rows and "and 6 more". A row's
 // line number, and its name, go to its lines; `g` on its number lists the
-// names its header uses, and a type among them peeks at its definition. The
+// names its header uses, and a type among them peeks at its definition, as
+// does one in the muted line of what holds it. The
 // numbers are one stop for Tab, which comes back to the one last used. A
 // section of one file starts with its block closed. `total()`, whose header
 // is in one section and its body in another, is listed in both, each naming
@@ -113,6 +114,30 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectHidden(journey.within(peek).byText('files so far', { exact: false }));
 		await journey.step('A type named in a header');
 		await journey.press('Escape');
+		await journey.expectFocused(total);
+
+		// So does a name in what holds it, Cart, a muted line above it.
+		const cartClass = discounts.byRole('button', {
+			name: 'class Cart, line 3 after',
+			exact: false
+		});
+		await journey.press('ArrowUp');
+		await journey.press('ArrowUp');
+		await journey.expectFocused(cartClass);
+		await journey.press('g');
+		const holderNames = journey.within(
+			discounts.byRole('group', { name: 'Names on line 3 after', exact: false })
+		);
+		await journey.activate(holderNames.byRole('button', { name: 'Item', exact: true }));
+		const itemPeek = journey.byRole('dialog', { name: 'Definition of Item' });
+		await journey.expectVisible(
+			journey.within(itemPeek).byText('data class Item', { exact: false })
+		);
+		await journey.step('A name in what holds a declaration');
+		await journey.press('Escape');
+		await journey.expectFocused(cartClass);
+		await journey.press('ArrowDown');
+		await journey.press('ArrowDown');
 		await journey.expectFocused(total);
 
 		// The number goes to its lines, with the keyboard on its first line's number.
