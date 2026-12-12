@@ -1593,7 +1593,8 @@ notes. On a wide window the two stand side by side as columns of one width; on a
 narrow one they are one column in that order. While it is open its line offers
 Finish review only once finishing is scrolled out of view. Hints that name keys or a drag
 are shown only with a fine pointer; a touch screen is told to tap a line's
-number. Putting it away keeps everything in it as it was, a post under way too.
+number, or to tap beside a line while numbers are hidden. Putting it away keeps
+everything in it as it was, a post under way too.
 `v` opens it at the overall review and Escape puts it away; whether it is open is
 the person's setting, for every Delve. Going to a comment from it shows the
 comment whatever hid it: its part is opened, unchanged lines around it unfolded,
