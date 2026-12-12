@@ -337,7 +337,7 @@
 <dialog bind:this={dialog} aria-labelledby="file-reader-heading" oncancel={close}>
 	<header>
 		<h2 id="file-reader-heading" class="path"><PathText {path} /></h2>
-		<div class="actions">
+		<div class="actions" class:split={explorable && definitionShown !== undefined}>
 			<span class="standing muted">
 				{#if file !== undefined && !file.diffPath}
 					This file is unchanged in this diff.
@@ -345,6 +345,10 @@
 					{side === 'old' ? 'Before the changes' : 'After the changes'}
 				{/if}
 			</span>
+			{#if explorable && definitionShown !== undefined}
+				<!-- On a phone, where the file is from and Find references share a row, and the rest go under it. -->
+				<span class="row-break" aria-hidden="true"></span>
+			{/if}
 			<button type="button" class="quiet tool" onclick={onback}>Back to the review</button>
 			{#if trail.length > 0}
 				<nav class="trail" aria-label="Trail">
@@ -385,7 +389,7 @@
 				{@const shown = definitionShown}
 				<button
 					type="button"
-					class="quiet tool"
+					class="quiet tool find"
 					onclick={() => {
 						onpeek({
 							version,
@@ -657,6 +661,10 @@
 		margin-right: auto;
 	}
 
+	.row-break {
+		display: none;
+	}
+
 	@media (max-width: 40rem) {
 		.actions {
 			justify-content: flex-end;
@@ -664,6 +672,26 @@
 
 		.standing {
 			flex-basis: 100%;
+		}
+
+		/* With Find references, it shares the first row, over a row of no height and half the gaps. */
+		.split {
+			row-gap: var(--space-4);
+		}
+
+		.split .standing {
+			flex: 1 1 0;
+			order: -3;
+		}
+
+		.find {
+			order: -2;
+		}
+
+		.row-break {
+			display: block;
+			flex-basis: 100%;
+			order: -1;
 		}
 	}
 
