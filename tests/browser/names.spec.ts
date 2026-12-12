@@ -239,6 +239,67 @@ test('Back to the review reaches the Delve from a trail begun in a reader an add
 	}
 });
 
+/** From the diff, peeks at `total` on the checkout's line 8 and opens it, then `subtotal` from there: two steps. */
+async function twoSteps(page: Page): Promise<Locator> {
+	const total = await pointOver(page, codeOf(page, 'val due = cart.total'), 21, 'total');
+	await page.mouse.click(total.x, total.y);
+	await page
+		.getByRole('dialog', { name: 'Definition of total' })
+		.getByRole('button', { name: 'Open in file' })
+		.click();
+	const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+	await expect(reader).toBeVisible();
+	await openFromReader(page, reader, 'val sum = subtotal()', 20, 'subtotal');
+	await expect(reader.getByRole('navigation', { name: 'Trail' }).getByRole('link')).toHaveText([
+		'Cart.kt:4'
+	]);
+	return reader;
+}
+
+test('Show in diff from a later step of the trail goes to the review, at that file’s change', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		const reader = await twoSteps(page);
+		await reader.getByRole('button', { name: 'Show in diff' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(new URL(page.url()).searchParams.has('file')).toBe(false);
+		const cart = page.getByRole('article', { name: 'src/main/kotlin/shop/Cart.kt' });
+		await expect
+			.poll(() => cart.evaluate((part) => part.contains(document.activeElement)))
+			.toBe(true);
+		await expect(cart).toBeInViewport();
+
+		// The next Show in diff goes too: nothing was left waiting.
+		const again = await twoSteps(page);
+		await again.getByRole('button', { name: 'Show in diff' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('Escape leaves the reader for the review from any step of the trail, back where it began', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		const reader = await twoSteps(page);
+		await page.keyboard.press('Escape');
+		await expect(reader).toBeHidden();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(new URL(page.url()).searchParams.has('file')).toBe(false);
+		await expect(
+			page
+				.getByRole('article', { name: CHECKOUT })
+				.getByRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
+		).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

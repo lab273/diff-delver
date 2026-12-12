@@ -256,7 +256,8 @@ underlines, or with a tap, which takes the nearest name (`code-column.ts`,
 (`PeekPanel.svelte`), a history entry of its own, so Back closes it; opening it
 replaces the peek with a step of the file reader's trail, and each step says how
 many entries it is from the Delve, so Back to the review returns there in one
-press (`peek.ts`, `file-reading.svelte.ts`). A journey holds the index part-way
+press, as Escape and Show in diff do; Back steps along the trail
+(`peek.ts`, `file-reading.svelte.ts`). A journey holds the index part-way
 with `holdIndex` and lowers its limit with `useMostIndexedFiles`.
 
 ## Running diff delver while developing it

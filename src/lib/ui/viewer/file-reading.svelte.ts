@@ -297,14 +297,11 @@ export class FileReading {
 	/**
 	 * Back to the Delve from the reader, however far along the trail, in one
 	 * press: back to the reader's first entry, and when an address opened it,
-	 * on to the Delve from there.
+	 * on to the Delve from there. Closing the reader, with Escape or from the
+	 * diff's side, does the same: Back is the browser's way along the trail.
 	 */
 	backToReview = async (): Promise<void> => {
 		const back = this.#depth + (this.peeked === undefined ? 0 : 1);
-		if (this.#rooted && back > 0) {
-			history.go(-back);
-			return;
-		}
 		if (back > 0) {
 			const arrived = new Promise<undefined>((done) => {
 				window.addEventListener(
@@ -319,7 +316,7 @@ export class FileReading {
 			await arrived;
 			await tick();
 		}
-		if (this.readerOpen) await this.close();
+		if (!this.#rooted && this.readerOpen) await this.#leaveReader();
 	};
 
 	/** Back along the trail to its step `at`: each step is an entry of its own. */
@@ -334,23 +331,25 @@ export class FileReading {
 		const version = this.version.ok ? this.version.value : viewer?.version;
 		if (viewer === undefined || version === undefined) return;
 		this.#peekFrom = undefined;
-		this.#jump = { id: viewer.id, version, path, side, line };
+		const jump: FileJump = { id: viewer.id, version, path, side, line };
+		this.#jump = jump;
 		await this.backToReview();
+		if (this.readerOpen && this.#jump === jump) this.#jump = undefined;
 	};
 
-	close = async (): Promise<void> => {
-		if (this.#how.pageState().fileOpenedFromDelve === true) {
-			history.back();
-		} else {
-			const query = withoutReader(this.address);
-			await goto(
-				resolve(query.size === 0 ? '/diffs/[id]' : `/diffs/[id]?${query}`, { id: this.#how.id() }),
-				{
-					shallow: true,
-					replace: true
-				}
-			);
-		}
+	/** Closes the reader, to the review: as Back to the review does. */
+	close = (): Promise<void> => this.backToReview();
+
+	/** Leaves the reader an address opened, which has no entry of the Delve's to go back to. */
+	#leaveReader = async (): Promise<void> => {
+		const query = withoutReader(this.address);
+		await goto(
+			resolve(query.size === 0 ? '/diffs/[id]' : `/diffs/[id]?${query}`, { id: this.#how.id() }),
+			{
+				shallow: true,
+				replace: true
+			}
+		);
 	};
 
 	/** From the reader to the file's change in the diff, at `line` when given. */
@@ -358,13 +357,16 @@ export class FileReading {
 		const viewer = this.#how.viewer();
 		if (!this.version.ok || viewer === undefined || this.#jump !== undefined) return;
 		const version = this.version.value;
-		this.#jump = { id: viewer.id, version, path, side, line };
+		const jump: FileJump = { id: viewer.id, version, path, side, line };
+		this.#jump = jump;
 		if (
 			version === viewer.version &&
 			this.#how.requestedVersion() === null &&
 			!this.#how.url().searchParams.has('file')
 		) {
-			await this.close();
+			await this.backToReview();
+			// Still in the reader, nothing is left to jump: the next Show in diff may.
+			if (this.readerOpen && this.#jump === jump) this.#jump = undefined;
 			return;
 		}
 
