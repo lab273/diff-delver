@@ -905,12 +905,14 @@ test('a Tab that scrolls the page down, with Enter in the same frame, is the rea
 	}
 });
 
-test('the steps for having an agent sort a Delve, brought into view, start clear of the bar', async ({
+test('the steps for having an agent sort a Delve, brought into view, are clear of the bar and the dock', async ({
 	page
 }) => {
 	const world = await makeJourneyWorld();
 	try {
 		const directory = await world.repository('shop');
+		// J20's window, where all the steps fit between the bar and the dock.
+		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await page.getByRole('button', { name: 'Have an agent sort this', exact: true }).click();
@@ -920,8 +922,12 @@ test('the steps for having an agent sort a Delve, brought into view, start clear
 		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 		await expect(compact(page)).toHaveCount(1);
 		const barBottom = await bar(page).evaluate((header) => header.getBoundingClientRect().bottom);
-		const start = await steps.evaluate((region) => region.getBoundingClientRect().top);
-		expect(start).toBeGreaterThanOrEqual(barBottom);
+		const { top, bottom } = await steps.evaluate((region) => region.getBoundingClientRect());
+		expect(top).toBeGreaterThanOrEqual(barBottom);
+		const dockTop = await page
+			.getByRole('region', { name: 'Your review' })
+			.evaluate((dock) => dock.getBoundingClientRect().top);
+		expect(bottom).toBeLessThanOrEqual(dockTop);
 	} finally {
 		await world.close();
 	}

@@ -120,12 +120,11 @@
 		await tick();
 		input?.focus({ preventScroll: true });
 		// The whole box on the screen, Save reply under it too, not only the field, as a
-		// new comment's is: Save reply first, then its top, which wins when it is too tall.
+		// new comment's is: from its label to Save reply, as one, its top first when it is too tall.
 		// Nothing moves when Save reply is already seen, uncovered, so a short window keeps
 		// the line replied to in sight instead of trading it for the margin above the dock.
 		if (saveButton === undefined || uncovered(saveButton)) return;
-		revealInFooter(saveButton);
-		if (replyLabel !== undefined) revealInFooter(replyLabel);
+		revealInFooter(replyLabel === undefined ? saveButton : [replyLabel, saveButton]);
 	}
 
 	async function saveReply(): Promise<void> {
@@ -201,7 +200,7 @@
 			rows="3"
 			value={typing}
 			use:revealAsKeyboardOpens={() =>
-				[saveButton, replyLabel].filter((element) => element !== undefined)}
+				[replyLabel, saveButton].filter((element) => element !== undefined)}
 			oninput={(event) => {
 				comments.replying.set(thread.id, event.currentTarget.value);
 			}}

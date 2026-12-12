@@ -8,13 +8,22 @@
  * what it brought into view.
  *
  * A Delve's page gives the way it reveals (`useReveal`); anywhere else, or
- * before it has, the browser's own nearest scrolling stands in.
+ * before it has, the browser's own nearest scrolling stands in. What is in a
+ * scroller of its own, such as the file reader's dialog, is brought into view
+ * within it by the browser, never by moving the page behind.
+ *
+ * Several elements are brought into view as one, from the first's start to
+ * the last's end, its start first when it is taller than the room: one move,
+ * since a second would stop the first where it was.
  */
 
 /** Where an element is brought to: as little as it takes, its start at the top, or its end at the foot. */
 export type RevealBlock = 'nearest' | 'start' | 'end';
 
-export type Reveal = (element: Element, block?: RevealBlock) => void;
+/** What is brought into view: one element, or several as one, in the order they read. */
+export type Revealed = Element | readonly Element[];
+
+export type Reveal = (shown: Revealed, block?: RevealBlock) => void;
 
 let given: Reveal | undefined;
 
@@ -26,10 +35,48 @@ export function useReveal(reveal: Reveal): () => void {
 	};
 }
 
-/** Brings `element` into view as the page does, or as the browser does where no page has said how. */
-export function reveal(element: Element, block: RevealBlock = 'nearest'): void {
-	if (given === undefined) element.scrollIntoView({ block });
-	else given(element, block);
+/** The elements of what is brought into view, in order. */
+export function elementsOf(shown: Revealed): readonly Element[] {
+	return shown instanceof Element ? [shown] : shown;
+}
+
+/**
+ * Whether `element` is in a scroller other than the page's: an open dialog,
+ * such as the file reader, whose body scrolls within it. (The draft's footer,
+ * the page's other scroller, is scrolled by `revealInFooter`. A wide code
+ * column, which scrolls sideways, is not told apart by its style from one that
+ * scrolls up and down, so style is not asked.)
+ */
+export function inScrollerOfItsOwn(element: Element): boolean {
+	const dialog = element.closest('dialog');
+	return dialog !== null && dialog.open;
+}
+
+/** Brings what is shown into view as the page does, or as the browser does where no page has said how or it is in a scroller of its own. */
+export function reveal(shown: Revealed, block: RevealBlock = 'nearest'): void {
+	const elements = elementsOf(shown).filter((element) => element.isConnected);
+	const first = elements[0];
+	if (first === undefined) return;
+	if (given === undefined || elements.some(inScrollerOfItsOwn)) {
+		// The browser's own, at once: the end first, then the start, which wins when it is too tall.
+		const last = elements[elements.length - 1];
+		if (last !== undefined && last !== first) last.scrollIntoView({ block: 'nearest' });
+		first.scrollIntoView({ block });
+	} else {
+		given(elements, block);
+	}
+}
+
+/** The box, in the window's terms, from the start of the first of `elements` to the end of the last. */
+export function boxOf(elements: readonly Element[]): { top: number; bottom: number } {
+	let top = Infinity;
+	let bottom = -Infinity;
+	for (const element of elements) {
+		const box = element.getBoundingClientRect();
+		top = Math.min(top, box.top);
+		bottom = Math.max(bottom, box.bottom);
+	}
+	return { top, bottom };
 }
 
 /**

@@ -323,3 +323,50 @@ test('Escape, pressed again and again in a comment with words in the reader, kee
 		await world.close();
 	}
 });
+
+test('a comment on the last line of a long file in the reader is brought into view within the reader, not the Delve behind', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const path = 'notes/long.txt';
+		const directory = await world.repository('reading');
+		const repo = GitRepo.open(absolutePath(directory));
+		const lines = (word: string): string =>
+			Array.from({ length: 120 }, (_, i) => `${word} ${String(i + 1)}\n`).join('');
+		await repo.write(path, lines('old'));
+		await repo.commit('Base for the reader comment');
+		await repo.write(path, lines('new'));
+		await page.setViewportSize({ width: 1000, height: 600 });
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		await openFile(page, path, 'long');
+		const reader = page.getByRole('dialog', { name: path });
+		const body = reader.locator('.reader-body');
+		const last = reader.getByRole('button', { name: /^Comment on or flag line 120\b/ });
+		await expect(last).toBeAttached();
+		await body.evaluate((scroller) => {
+			scroller.scrollTop = scroller.scrollHeight;
+		});
+		const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
+		const before = await scrolled();
+		await last.click();
+		await reader.getByRole('button', { name: /^Comment on .*line 120$/ }).click();
+		const field = reader.getByRole('textbox', { name: 'Comment', exact: true });
+		await expect(field).toBeFocused();
+		const save = reader.getByRole('button', { name: 'Save comment', exact: true });
+		const inBody = (element: Element): boolean => {
+			const scroller = element.closest('.reader-body');
+			if (scroller === null) return false;
+			const room = scroller.getBoundingClientRect();
+			const box = element.getBoundingClientRect();
+			return box.top >= room.top - 1 && box.bottom <= room.bottom + 1;
+		};
+		await expect.poll(() => save.evaluate(inBody)).toBe(true);
+		await expect.poll(() => field.evaluate(inBody)).toBe(true);
+		expect(await scrolled()).toBe(before);
+	} finally {
+		await world.close();
+	}
+});

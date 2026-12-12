@@ -47,15 +47,16 @@
 	let found = $state<AgentSorting>();
 	let problem = $state<string>();
 
-	let whole = $state<HTMLElement>();
+	let steps = $state<HTMLElement>();
 
 	/**
 	 * Brings the steps into view when they would end out of it: all of them, or
 	 * their start, clear of the bar and the dock, as a move the page makes
-	 * (`page-reveal.ts`).
+	 * (`page-reveal.ts`). The steps alone, not the button above them, so all of
+	 * them fit where they can.
 	 */
 	function show(): void {
-		if (whole !== undefined) reveal(whole);
+		if (steps !== undefined) reveal(steps);
 	}
 
 	/**
@@ -98,7 +99,7 @@
 	});
 </script>
 
-<div class="agent" data-agent-help bind:this={whole}>
+<div class="agent" data-agent-help>
 	<button
 		type="button"
 		class="quiet"
@@ -116,6 +117,7 @@
 	{#if open}
 		<section
 			id="agent-help-steps"
+			bind:this={steps}
 			class="steps card"
 			aria-labelledby="agent-help-heading"
 			aria-busy={found === undefined && problem === undefined}

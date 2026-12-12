@@ -38,7 +38,7 @@ import {
 import type { LineTarget } from './file-reading.svelte.ts';
 import { BUSY_NOT_DECLARATIONS, keepInPlace } from './keep-in-place.ts';
 import { cannotReturnWords, restoredOffset, scrollWithin } from './kept-place.ts';
-import { revealBy, type RevealBlock } from './page-reveal.ts';
+import { boxOf, elementsOf, revealBy, type RevealBlock, type Revealed } from './page-reveal.ts';
 import type { Move, PageMover } from './page-mover.ts';
 import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 import type { Viewer } from './viewer.svelte.ts';
@@ -437,32 +437,45 @@ export class PlaceKeeping {
 	}
 
 	/**
-	 * Brings an element into view as a move the page makes on its own
+	 * Brings what is shown into view as a move the page makes on its own
 	 * (`page-reveal.ts`): told to the bar's fold as it starts, so it draws in
 	 * when the move goes down, and worked out each frame against the room as
 	 * it is then, under the bar at the height it has, the search and the dock.
+	 * Where it is in view already, no move is made, and none under way is
+	 * stopped. A key that cannot scroll the page puts it there at once rather
+	 * than stopping it partway, so typing straight after leaves it in view.
 	 */
-	reveal = (element: Element, block: RevealBlock = 'nearest'): void => {
-		this.#how.mover.move(() => this.revealTarget(element, block));
+	reveal = (shown: Revealed, block: RevealBlock = 'nearest'): void => {
+		const target = (): number | undefined => this.revealTarget(shown, block);
+		if (target() === window.scrollY) return;
+		this.#how.mover.move(target, { stillKeysFinish: true });
 	};
 
 	/**
-	 * Where the window's scroll brings an element into view (`reveal`), as far
-	 * as the page goes: within the room the page's scroll padding keeps, and
-	 * the visual viewport, which an on-screen keyboard makes shorter, past the
-	 * element's own scroll margins. Undefined once it is gone.
+	 * Where the window's scroll brings what is shown into view (`reveal`), as
+	 * far as the page goes: within the room the page's scroll padding keeps,
+	 * and the visual viewport, which an on-screen keyboard makes shorter or
+	 * moves, past the elements' own scroll margins (the first's at the top, the
+	 * last's at the foot). Several elements taller together than the room show
+	 * their start. Undefined once they are gone.
 	 */
-	revealTarget(element: Element, block: RevealBlock = 'nearest'): number | undefined {
-		if (!element.isConnected) return undefined;
+	revealTarget(shown: Revealed, block: RevealBlock = 'nearest'): number | undefined {
+		const elements = elementsOf(shown).filter((element) => element.isConnected);
+		const first = elements[0];
+		const last = elements[elements.length - 1];
+		if (first === undefined || last === undefined) return undefined;
 		const padding = this.scrollPadding();
-		const style = getComputedStyle(element);
 		const visual = window.visualViewport;
 		const foot = window.innerHeight - padding.bottom;
-		const top = padding.top + (parseFloat(style.scrollMarginTop) || 0);
+		const top =
+			Math.max(padding.top, visual?.offsetTop ?? 0) +
+			(parseFloat(getComputedStyle(first).scrollMarginTop) || 0);
 		const bottom =
 			(visual === null ? foot : Math.min(foot, visual.offsetTop + visual.height)) -
-			(parseFloat(style.scrollMarginBottom) || 0);
-		const by = revealBy(element.getBoundingClientRect(), top, bottom, block);
+			(parseFloat(getComputedStyle(last).scrollMarginBottom) || 0);
+		const box = boxOf(elements);
+		const together = elements.length > 1 && box.bottom - box.top > bottom - top;
+		const by = revealBy(box, top, bottom, together ? 'start' : block);
 		return scrollWithin(
 			window.scrollY + by,
 			document.documentElement.scrollHeight,

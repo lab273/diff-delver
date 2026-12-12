@@ -66,3 +66,62 @@ test('a move to the next file eases into place, and jumps with reduced motion', 
 		await world.close();
 	}
 });
+
+test('typing straight after a comment box opens puts it wholly in view rather than stopping its move partway', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('reading');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.commit('Base for the typing check');
+		await repo.write(
+			'first.txt',
+			Array.from({ length: 130 }, (_, i) => `line ${i + 1}\n`).join('')
+		);
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		const line = page
+			.getByRole('article', { name: 'first.txt' })
+			.getByRole('button', { name: /line 20, after/ });
+		// The line at the foot of the room the bar and the dock leave, so its box opens below it.
+		await line.evaluate((element) => {
+			const style = getComputedStyle(document.documentElement);
+			const foot = window.innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
+			window.scrollBy(0, element.getBoundingClientRect().bottom - foot + 2);
+			if (element instanceof HTMLElement) element.focus({ preventScroll: true });
+		});
+		await page.keyboard.press('c');
+		await page.keyboard.type('Hi');
+		const field = page.getByRole('textbox', { name: 'Comment', exact: true });
+		await expect(field).toHaveValue('Hi');
+		const save = page.getByRole('button', { name: 'Save comment', exact: true });
+		const inRoom = (element: Element): boolean => {
+			const style = getComputedStyle(document.documentElement);
+			const top = parseFloat(style.scrollPaddingTop) || 0;
+			const bottom = window.innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
+			const box = element.getBoundingClientRect();
+			return box.top >= top - 1 && box.bottom <= bottom + 1;
+		};
+		// Once the page has stopped moving: where it stopped, not where it went next.
+		await page.evaluate(
+			() =>
+				new Promise<void>((resolve) => {
+					let last = window.scrollY;
+					let still = 0;
+					const watch = (): void => {
+						still = window.scrollY === last ? still + 1 : 0;
+						last = window.scrollY;
+						if (still >= 20) resolve();
+						else requestAnimationFrame(watch);
+					};
+					requestAnimationFrame(watch);
+				})
+		);
+		expect(await save.evaluate(inRoom)).toBe(true);
+		expect(await field.evaluate(inRoom)).toBe(true);
+	} finally {
+		await world.close();
+	}
+});

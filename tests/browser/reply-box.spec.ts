@@ -2,8 +2,9 @@
  * Replying to a thread of an earlier review, in the journey browser: pressing
  * Reply brings the whole reply box into view, the field and Save reply under
  * it, clear of the bars at the top and the dock, as a new comment's box is;
- * on a phone among the lines, on a short window among the lines, and in the
- * dock's list, whose body scrolls within itself.
+ * on a phone among the lines, on a short window among the lines, with motion
+ * allowed, where the page eases there in one move, and in the dock's list,
+ * whose body scrolls within itself.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
@@ -55,13 +56,17 @@ async function openWithEarlierThread(
 	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
 }
 
-/** Scrolls the page so `button` sits at the foot of the room the bars and the dock leave. */
-async function scrollToFoot(button: Locator): Promise<void> {
-	await button.evaluate((element) => {
+/**
+ * Scrolls the page so `button` sits at the foot of the room the bars and the
+ * dock leave, or, `under`, just below it, behind the dock.
+ */
+async function scrollToFoot(button: Locator, under = false): Promise<void> {
+	await button.evaluate((element, under) => {
 		const style = getComputedStyle(document.documentElement);
 		const foot = window.innerHeight - (parseFloat(style.scrollPaddingBottom) || 0);
-		window.scrollBy(0, element.getBoundingClientRect().bottom - foot + 2);
-	});
+		const box = element.getBoundingClientRect();
+		window.scrollBy(0, under ? box.top - foot - 4 : box.bottom - foot + 2);
+	}, under);
 }
 
 /** Whether `element` is wholly within the room the page's bars and dock leave, or within `within`. */
@@ -88,10 +93,10 @@ async function expectInRoom(element: Locator, within?: Locator): Promise<void> {
 		.toBe(true);
 }
 
-async function replyAmongLines(page: Page): Promise<void> {
+async function replyAmongLines(page: Page, under = false): Promise<void> {
 	const thread = page.locator('article[data-thread]');
 	const reply = thread.getByRole('button', { name: /^Reply to / });
-	await scrollToFoot(reply);
+	await scrollToFoot(reply, under);
 	await reply.evaluate((element) => {
 		element.focus({ preventScroll: true });
 	});
@@ -127,6 +132,25 @@ test.describe('on a short window', () => {
 		} finally {
 			await world.close();
 		}
+	});
+
+	test.describe('with motion allowed', () => {
+		// Journeys jump with reduced motion; here the page eases, so a second move
+		// begun at once would stop the first where it was. Reply starts behind the
+		// dock, so its label, as well as Save reply, is out of view.
+		test.use({ reducedMotion: 'no-preference' });
+
+		test('Reply among the lines eases the field and Save reply into view in one move', async ({
+			page
+		}) => {
+			const world = await makeJourneyWorld();
+			try {
+				await openWithEarlierThread(page, world, REWRITTEN);
+				await replyAmongLines(page, true);
+			} finally {
+				await world.close();
+			}
+		});
 	});
 
 	test('Reply in the dock brings the field and Save reply into its body', async ({ page }) => {

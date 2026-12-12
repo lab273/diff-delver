@@ -9,8 +9,10 @@
  * and the move follows. Each frame covers its share of what is left, not of
  * the whole way, so a scroll the page makes meanwhile to keep the reader's
  * place (`window.scrollBy`) never throws it off. The reader's own input (a
- * wheel, a touch, a key, a press, `reader-input.ts`) stops it where it is; the
- * frames it scrolls fire only `scroll` events, never taken for the reader's.
+ * wheel, a touch, a key, a press, `reader-input.ts`) stops it where it is, but
+ * for a move that brings something into view, which a key that cannot scroll
+ * the page puts there at once (`stillKeysFinish`); the frames it scrolls fire
+ * only `scroll` events, never taken for the reader's.
  *
  * Whoever is told of a move as it starts (the bar's fold) is told again
  * whenever where it goes changes: while it eases, and when the page carries
@@ -20,7 +22,7 @@
  *
  * `tests/browser/page-easing.spec.ts` checks it without reduced motion.
  */
-import { whenReaderMoves } from './reader-input.ts';
+import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 
 /** How long a move takes, in milliseconds: brief, so it never holds the reader up. */
 export const EASE_MS = 240;
@@ -50,6 +52,17 @@ export interface Move {
 	readonly done: Promise<void>;
 }
 
+/** How a move takes the reader's input. */
+export interface MoveOptions {
+	/**
+	 * Whether a key that cannot scroll the page, such as one typed into what the
+	 * move brings into view, puts the page where the move goes at once, rather
+	 * than stopping it where it is: for a move that brings something into view,
+	 * which a reader typing straight after would otherwise leave half seen.
+	 */
+	readonly stillKeysFinish?: boolean;
+}
+
 interface Run extends Move {
 	running: boolean;
 	stop(): void;
@@ -74,7 +87,7 @@ export class PageMover {
 	/**
 	 * Moves the window's scroll to `target`, eased, or at once with reduced motion.
 	 */
-	move(target: ScrollTarget): Move {
+	move(target: ScrollTarget, options: MoveOptions = {}): Move {
 		this.#run?.stop();
 		const first = target();
 		if (first === undefined) return { running: false, done: Promise.resolve() };
@@ -112,9 +125,25 @@ export class PageMover {
 				if (there !== undefined) window.scrollTo(0, there);
 			}
 		};
-		const stopListening = whenReaderMoves(window, () => {
-			run.stop();
-		});
+		const still = (input: Event): boolean =>
+			options.stillKeysFinish === true &&
+			input instanceof KeyboardEvent &&
+			!keyMayScroll(input.key, keyHolderOf(input.target));
+		const stopReader = whenReaderMoves(
+			window,
+			() => {
+				run.stop();
+			},
+			(input) => !still(input)
+		);
+		const keyed = (input: Event): void => {
+			if (still(input)) run.finish();
+		};
+		window.addEventListener('keydown', keyed, { capture: true, passive: true });
+		const stopListening = (): void => {
+			stopReader();
+			window.removeEventListener('keydown', keyed, { capture: true });
+		};
 		const step = (now: number): void => {
 			start ??= now;
 			let there = target();

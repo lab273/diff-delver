@@ -4,7 +4,7 @@
  * page, which keeps clear of the footer with its scroll padding and would
  * otherwise move the diff behind it.
  */
-import { reveal } from './page-reveal.ts';
+import { boxOf, elementsOf, reveal, type Revealed } from './page-reveal.ts';
 import { keyHolderOf, keyMayScroll, whenReaderMoves } from './reader-input.ts';
 
 /** The attribute that marks the footer's scrolling body. */
@@ -22,17 +22,22 @@ function seenOf(body: Element): { top: number; bottom: number } {
 }
 
 /**
- * Scrolls the footer's body so `element` is in it, as little as it takes, its
- * top first when it is taller than the body. Outside the footer, as the page
- * brings things into view (`page-reveal.ts`).
+ * Scrolls the footer's body so what is shown is in it, one element or several
+ * as one, as little as it takes, its top first when it is taller than the
+ * body. Outside the footer, as the page brings things into view
+ * (`page-reveal.ts`), within a scroller of its own, such as the file reader's,
+ * where it is in one.
  */
-export function revealInFooter(element: Element): void {
-	const body = element.closest(`[${FOOTER_BODY}]`);
+export function revealInFooter(shown: Revealed): void {
+	const elements = elementsOf(shown).filter((element) => element.isConnected);
+	const first = elements[0];
+	if (first === undefined) return;
+	const body = first.closest(`[${FOOTER_BODY}]`);
 	if (!(body instanceof HTMLElement)) {
-		reveal(element);
+		reveal(elements);
 		return;
 	}
-	const box = element.getBoundingClientRect();
+	const box = boxOf(elements);
 	const view = seenOf(body);
 	// None of the body can be seen, so no scroll of it brings anything into view.
 	if (view.bottom <= view.top) return;
@@ -71,9 +76,9 @@ function whollySeen(element: Element): boolean {
  * An action for a box's field, such as a comment's: while the field has the
  * keyboard, each time the visual viewport grows shorter, as when a phone's
  * on-screen keyboard opens after the field took the keyboard, the box is
- * brought into view again with `revealInFooter`, the elements `shown` gives in
- * order (the last wins where they cannot all be seen), unless they are all
- * seen already. The browser itself brings only the field into view, which can
+ * brought into view again with `revealInFooter`, the elements `shown` gives
+ * as one (the start of the first where they cannot all be seen), unless they
+ * are all seen already. The browser itself brings only the field into view, which can
  * leave the box's Save under the on-screen keyboard.
  *
  * It stops, until the field takes the keyboard again or is tapped or clicked,
@@ -106,7 +111,7 @@ export function revealAsKeyboardOpens(
 			if (!shrank) return;
 			const all = elements().filter((element) => element.isConnected);
 			if (all.length === 0 || all.every(whollySeen)) return;
-			for (const element of all) revealInFooter(element);
+			revealInFooter(all);
 		};
 		visual.addEventListener('resize', resized);
 		const stopReader = whenReaderMoves(
