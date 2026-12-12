@@ -1206,6 +1206,14 @@ needed for a first review.
     a little tighter (letters 0.06em closer, so about an eighth more of a line fits) or as
     the typeface draws it. Until the person chooses, it is tighter on a narrow window and
     as drawn on a wide one; once chosen, it is used at every width, in either typeface.
+    And it holds whether lines show their numbers, in the diff, the file reader and
+    Declarations changed. Until the person chooses, numbers are hidden on a narrow
+    window, where the code needs the width, and shown on a wide one; once chosen, it is
+    used at every width. With numbers hidden, each line keeps its marker (`+`, `−`, or
+    blank on an unchanged line), and the marker takes the number's place in everything:
+    a tap, a click or the keyboard takes it to choose the line and open its menu, it
+    carries a line's mark as new since the last version, and what is read out for it
+    still says the line's number.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
     sizes, version, last activity, what one change is), the keyboard shortcuts and all
     your Delves.
@@ -1236,11 +1244,11 @@ toolbar at the foot of the window as the reader scrolls, and Firefox for Android
 then draws what is held at the foot away from it, with the code showing between;
 nothing at the top moves with it. Room matters most there, so the compact bar
 is one short line of title and tools, and the full bar, with the title on as many
-as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers give up the side that says least,
+as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers are hidden there unless the person shows them, and shown, they give up the side that says least,
 so the code keeps most of the width. For the same reason each file's lines run the
 window's full width, edge to edge, the page's margins and a file's padding are as narrow as
 still keeps them apart, and a line new since the last
-version, or put back as before, is marked on its line number, in the colour for attention and
+version, or put back as before, is marked on its line number, or its marker when numbers are hidden, in the colour for attention and
 in what is read out, instead of in a column of its own that most lines leave empty.
 
 **Moving between Delves.** Every page's header has a link to the list of Delves.
