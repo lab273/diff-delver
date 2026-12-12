@@ -2435,8 +2435,7 @@
 	 * the line is new since the last version or put back as before, and its name
 	 * still says the line's number. The marker's sign is drawn over the button,
 	 * which is positioned before it, and lets a press through to it; the marker
-	 * is as wide as a phone's number was to press. The same rules twice: once
-	 * for the choice, once for a narrow window left automatic.
+	 * is as wide as a phone's number was to press. The same rules twice, once for the choice and once for a narrow window left automatic, and the two copies must stay the same.
 	 */
 	:global(:root[data-line-numbers='hidden']) .lines {
 		& .number-column,
@@ -2476,12 +2475,19 @@
 			width: 1.75rem;
 		}
 
+		/* A line is one line tall, blank or not, with no number in the flow to make it so. */
+		& .marker {
+			height: 1lh;
+		}
+
 		& .pick-line,
 		& .alternate {
 			width: 1.75rem;
 		}
 
+		/* Overflow hidden, so a long number, drawn clear, never spills over the code to catch a tap. */
 		& .pick-line {
+			overflow: hidden;
 			color: transparent;
 		}
 
@@ -2489,8 +2495,11 @@
 			content: none;
 		}
 
-		& .pick-line:hover {
-			box-shadow: inset 0 0 0 1px var(--color-accent);
+		/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar or a chosen line. */
+		@media (hover: hover) {
+			& .pick-line:hover:not(:focus, .marked) {
+				box-shadow: inset 0 0 0 1px var(--color-accent);
+			}
 		}
 
 		& .alternate {
@@ -2556,12 +2565,19 @@
 				width: 1.75rem;
 			}
 
+			/* A line is one line tall, blank or not, with no number in the flow to make it so. */
+			& .marker {
+				height: 1lh;
+			}
+
 			& .pick-line,
 			& .alternate {
 				width: 1.75rem;
 			}
 
+			/* Overflow hidden, so a long number, drawn clear, never spills over the code to catch a tap. */
 			& .pick-line {
+				overflow: hidden;
 				color: transparent;
 			}
 
@@ -2569,8 +2585,11 @@
 				content: none;
 			}
 
-			& .pick-line:hover {
-				box-shadow: inset 0 0 0 1px var(--color-accent);
+			/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar or a chosen line. */
+			@media (hover: hover) {
+				& .pick-line:hover:not(:focus, .marked) {
+					box-shadow: inset 0 0 0 1px var(--color-accent);
+				}
 			}
 
 			& .alternate {

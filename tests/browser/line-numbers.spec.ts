@@ -45,6 +45,22 @@ async function box(locator: Locator): Promise<{ x: number; width: number }> {
 	return { x: drawn?.x ?? Number.NaN, width: drawn?.width ?? Number.NaN };
 }
 
+/** One line of code, as tall as `--line-code`: 1.25rem. */
+const LINE = 20;
+
+/** Whether something is one line tall, at the top of its line. */
+async function oneLine(locator: Locator, line: Locator): Promise<boolean> {
+	const drawn = await locator.boundingBox();
+	const row = await line.boundingBox();
+	return (
+		drawn !== null &&
+		row !== null &&
+		Math.abs(drawn.height - LINE) < 1 &&
+		Math.abs(row.height - LINE) < 1 &&
+		Math.abs(drawn.y - row.y) < 1
+	);
+}
+
 /** The marker cell on the button's row, of its own side when side by side. */
 const markerOf = (button: Locator) =>
 	button.locator('xpath=ancestor::td[1]/following-sibling::td[contains(@class, "marker")][1]');
@@ -96,6 +112,15 @@ test.describe('on a phone', () => {
 			const width = (await box(fifth)).width;
 			expect(width).toBeGreaterThan(20);
 			expect(width).toBeLessThan(32);
+			// A blank line is still a line, and an unchanged line's button is the whole of it.
+			const row = (line: number) => reader.locator(`.reader-row[data-line="${String(line)}"]`);
+			const button = (line: number) =>
+				reader.getByRole('button', {
+					name: `Comment on or flag line ${String(line)}`,
+					exact: true
+				});
+			await expect.poll(() => oneLine(button(3), row(3))).toBe(true);
+			await expect.poll(() => oneLine(button(2), row(2))).toBe(true);
 			await fifth.tap();
 			await expect(
 				reader.getByRole('group', { name: 'After, line 5: comment or flag' })
@@ -117,6 +142,13 @@ test.describe('on a phone', () => {
 			// It says nothing to the eye but its marker; its name still says the line's number.
 			await expect(markerOf(fifth)).toContainText('+');
 			const hidden = await box(fifth);
+			// A blank line is still a line, and an unchanged line's button fills it.
+			for (const line of [2, 3]) {
+				const button = lineButton(part, line, 'after');
+				await expect
+					.poll(() => oneLine(button, button.locator('xpath=ancestor::tr[1]')))
+					.toBe(true);
+			}
 
 			await fifth.tap();
 			const menu = part.getByRole('group', { name: 'After, line 5: comment, flag or ask' });

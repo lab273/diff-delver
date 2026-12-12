@@ -1220,15 +1220,17 @@
 	 * Lines without their numbers (`lineNumbers`, DESIGN 8.2), as a diff's are:
 	 * each line's button keeps its place, as narrow as a phone's number was to
 	 * press, with its marker, + or −, or blank on an unchanged line, and its
-	 * name still says the line's number. The same rules twice: once for the
-	 * choice, once for a narrow window left automatic.
+	 * name still says the line's number. The same rules twice, once for the choice and once for a narrow window left automatic, and the two copies must stay the same.
 	 */
 	:global(:root[data-line-numbers='hidden']) .reader-body {
+		/* A line is one line tall, blank or not, its button the whole of it, with no number in the flow. */
 		& .reader-row {
 			grid-template-columns: 1.75rem 1fr;
+			min-block-size: 1lh;
 		}
 
 		& .gutter {
+			align-self: stretch;
 			padding: 0;
 			text-align: center;
 		}
@@ -1245,11 +1247,14 @@
 
 	@media (max-width: 60rem) {
 		:global(:root:not([data-line-numbers='shown'])) .reader-body {
+			/* A line is one line tall, blank or not, its button the whole of it, with no number in the flow. */
 			& .reader-row {
 				grid-template-columns: 1.75rem 1fr;
+				min-block-size: 1lh;
 			}
 
 			& .gutter {
+				align-self: stretch;
 				padding: 0;
 				text-align: center;
 			}

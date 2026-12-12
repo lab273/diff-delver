@@ -1101,8 +1101,7 @@
 	 * Lines without their numbers (`lineNumbers`, DESIGN 8.2), as a diff's are
 	 * (`PartLines`): the number cells stay, with no width, so they are still
 	 * read out, and each number's button lies over its marker, whose sign is
-	 * drawn over it and lets a press through. The same rules twice: once for the
-	 * choice, once for a narrow window left automatic.
+	 * drawn over it and lets a press through. The same rules twice, once for the choice and once for a narrow window left automatic, and the two copies must stay the same.
 	 */
 	:global(:root[data-line-numbers='hidden']) .declaration-lines {
 		& .number-column {
@@ -1127,14 +1126,24 @@
 			width: 1.75rem;
 		}
 
+		/* A line is one line tall, blank or not, with no number in the flow to make it so. */
+		& td.marker {
+			height: 1lh;
+		}
+
+		/* Overflow hidden, so a long number, drawn clear, never spills over the code to catch a tap. */
 		& .line-go {
 			position: relative;
 			width: 1.75rem;
+			overflow: hidden;
 			color: transparent;
 		}
 
-		& .line-go:hover {
-			box-shadow: inset 0 0 0 1px var(--color-accent);
+		/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar. */
+		@media (hover: hover) {
+			& .line-go:hover:not(:focus) {
+				box-shadow: inset 0 0 0 1px var(--color-accent);
+			}
 		}
 
 		& td.marker > span[aria-hidden='true'] {
@@ -1167,14 +1176,24 @@
 				width: 1.75rem;
 			}
 
+			/* A line is one line tall, blank or not, with no number in the flow to make it so. */
+			& td.marker {
+				height: 1lh;
+			}
+
+			/* Overflow hidden, so a long number, drawn clear, never spills over the code to catch a tap. */
 			& .line-go {
 				position: relative;
 				width: 1.75rem;
+				overflow: hidden;
 				color: transparent;
 			}
 
-			& .line-go:hover {
-				box-shadow: inset 0 0 0 1px var(--color-accent);
+			/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar. */
+			@media (hover: hover) {
+				& .line-go:hover:not(:focus) {
+					box-shadow: inset 0 0 0 1px var(--color-accent);
+				}
 			}
 
 			& td.marker > span[aria-hidden='true'] {
