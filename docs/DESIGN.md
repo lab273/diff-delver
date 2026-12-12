@@ -1681,12 +1681,16 @@ block lists the declarations the section changes.
   - A matched pair whose header differs, white space aside, is **Signature
     changed**. The header is the declaration's own text up to its body, so
     parameters, return types, modifiers, supertypes and annotations all count.
-  - A pair whose body alone differs is **Changed**.
+  - A pair whose body alone differs is **Changed**. A declaration's own text
+    leaves out the declarations it holds, so a class is not listed when only a
+    member changed, and white space alone lists nothing.
+  - Inside an added or removed declaration, only the outermost is listed.
   - What is left unmatched is **Added** or **Removed**, except that a removed
     and an added definition of the same kind with the same text, name aside, are
     one definition. It is **Renamed from *x*** when its name differs, *x* the old
     name, and otherwise **Moved from *x*** when its file or containing
-    declaration differs, *x* the old file or container.
+    declaration differs, *x* the old file or container, even a container the
+    change adds.
 - **How rows look.**
   - Each row is the declaration's header, shortened, in the language's own
     syntax, so no words are needed per language beyond the kinds.
@@ -1698,8 +1702,8 @@ block lists the declarations the section changes.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each, with a quiet link to the others, as a
   file's part says when its other lines are elsewhere (4.3). A removed
-  declaration is listed where its removed lines are, and a moved one where its
-  added lines are.
+  declaration is listed where its removed lines are, and a renamed or moved one
+  where its added lines are.
 - **Open or folded.**
   - The block is open to begin with, except in a section of one file, where
     the file's own lines say the same.
@@ -1711,6 +1715,12 @@ block lists the declarations the section changes.
   cannot change it.
 - **No row means no block.** A section with no file in a language with a pack
   shows none.
+- **Not read yet.** The page never waits for the block: the diff is shown at
+  once and the block arrives after it, without moving the reader. Files whose
+  code is not read yet are named in one quiet line, and the page asks again a
+  few times; a file whose code could not be read, or took too long, is named
+  too. A file that took too long is not read again until diff delver or its
+  grammar changes.
 - **Not exhaustive.** A declaration the tag query does not tag is not listed, so
   the block's heading says what it lists, never that it is complete. Its lines
   are in the diff as always.
@@ -1810,8 +1820,10 @@ Choosing a name:
 
 **The agent sees the declarations.** `get_diff` starts each file with its
 declarations changed, one line each with its state, so an agent can sort by what
-the change does to the code's structure. They are labels the server computed,
-like the diff's own.
+the change does to the code's structure, with the change lines each covers in
+the form `assign` takes. They are labels the server computed, like the diff's
+own. A file lists at most 40, then says how many more; a file whose code is not
+read within a few seconds says so, and the diff follows without waiting.
 
 ## 9. Storage and safety
 
