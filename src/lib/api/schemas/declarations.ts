@@ -71,6 +71,8 @@ export type PartDeclarationsView = z.output<typeof PartDeclarationsSchema>;
 export const DeclarationsSchema = z.object({
 	parts: z.array(PartDeclarationsSchema),
 	/** The files whose code diff delver could not read, which list none. */
-	unread: z.array(escapedPath)
+	unread: z.array(escapedPath),
+	/** The files diff delver has not read yet, as when it was busy: asked for again, they may have some. */
+	pending: z.array(escapedPath)
 });
 export type DeclarationsView = z.output<typeof DeclarationsSchema>;

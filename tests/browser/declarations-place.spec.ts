@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { BUSY_NOT_DECLARATIONS } from '../../src/lib/ui/viewer/keep-in-place.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // Declarations changed comes after the parts, once diff delver has read the
@@ -7,9 +8,8 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 // not move the line the reader is on.
 test.use({ viewport: { width: 1000, height: 420 } });
 
-/** What is busy on the page, the placeholder of Declarations changed aside or not. */
+/** What is busy on the page; `BUSY_NOT_DECLARATIONS` leaves out the placeholder of Declarations changed. */
 const BUSY = '[aria-busy="true"]';
-const BUSY_BUT_DECLARATIONS = '[aria-busy="true"]:not([data-declarations])';
 
 /** The page ready, nothing on it busy but what `busy` leaves out, and the window still for ten frames. */
 async function settled(page: Page, busy: string): Promise<void> {
@@ -93,7 +93,7 @@ test('a reloaded Delve goes back to the reader’s line without waiting for Decl
 		const letDeclarationsGo = await hold(page, (url) => url.pathname.endsWith('/declarations'));
 		await page.reload();
 		// Back at the reader's line while Declarations changed is still on its way.
-		await settled(page, BUSY_BUT_DECLARATIONS);
+		await settled(page, BUSY_NOT_DECLARATIONS);
 		await expect(page.locator(BUSY)).not.toHaveCount(0);
 		const back = await lineAtTop(page);
 		expect(back.line).toBe(place.line);

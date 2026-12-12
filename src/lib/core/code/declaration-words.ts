@@ -75,17 +75,33 @@ export function shortParameters(header: CodeHeader | string, name: CodeName | st
 /** The longest header the agent is given, past which it is cut short with "…". */
 const LONGEST_AGENT_HEADER = 240;
 
-function cut(text: string): string {
-	return text.length > LONGEST_AGENT_HEADER ? `${text.slice(0, LONGEST_AGENT_HEADER - 1)}…` : text;
-}
-
 /** Change lines as assign takes them: "+40..+62,-38". */
-function labels(lines: DeclarationRow['touched']): string {
+function labels(lines: DeclarationRow['touched']): readonly string[] {
 	const side = (set: RangeSet, sign: string): string[] =>
 		set.intervals.map(({ first, last }) =>
 			first === last ? `${sign}${String(first)}` : `${sign}${String(first)}..${sign}${String(last)}`
 		);
-	return [...side(lines.new, '+'), ...side(lines.old, '-')].join(',');
+	return [...side(lines.new, '+'), ...side(lines.old, '-')];
+}
+
+/** The longest the change lines of a row are, past which they end at a comma with "and more". */
+const LONGEST_AGENT_LABELS = 200;
+
+/** Change lines joined with commas, whole, ending with "and more" past `most` characters. */
+function labelWords(all: readonly string[], most: number): string {
+	let out = '';
+	for (const [i, label] of all.entries()) {
+		const next = out === '' ? label : `${out},${label}`;
+		if (next.length > most && i > 0) return `${out}, and more`;
+		out = next;
+	}
+	return out;
+}
+
+/** Text cut short with "…" to at most `most` characters. */
+function within(text: string, most: number): string {
+	if (text.length <= most) return text;
+	return most < 1 ? '' : `${text.slice(0, Math.floor(most) - 1)}…`;
 }
 
 /**
@@ -127,14 +143,28 @@ export function agentDeclarationLines(
 ): readonly string[] {
 	if (rows.length === 0) return [];
 	const listed = rows.slice(0, MOST_AGENT_ROWS).map((row) => {
+		// The change lines, which the agent passes to assign, are never cut inside a label.
+		const lines = ` (${labelWords(labels(row.touched), LONGEST_AGENT_LABELS)})`;
+		const state = within(stateWords(row.state, writePath), LONGEST_AGENT_HEADER);
+		const start = `- ${state}: `;
+		// What is left is shared out: the header first, then the old header, then what holds it.
+		let room = LONGEST_AGENT_ROW - start.length - lines.length;
+		const header = within(
+			oneLine(row.header),
+			Math.min(LONGEST_AGENT_HEADER, Math.floor(Math.max(room / 2, room - 40)))
+		);
+		room -= header.length;
+		const old = row.state.kind === 'signature changed' ? oneLine(row.state.old) : undefined;
+		const was =
+			old === undefined
+				? ''
+				: `; was: ${within(old, Math.min(LONGEST_AGENT_HEADER, Math.floor((room - 7) * 0.6)))}`;
+		room -= was.length;
 		const holder =
 			row.containers.length === 0
 				? ''
-				: `, in ${row.containers.map((c) => `${c.kind} ${c.name}`).join(' > ')}`;
-		const was =
-			row.state.kind === 'signature changed' ? `; was: ${cut(oneLine(row.state.old))}` : '';
-		const line = `- ${stateWords(row.state, writePath)}: ${cut(oneLine(row.header))}${holder}${was} (${labels(row.touched)})`;
-		return line.length > LONGEST_AGENT_ROW ? `${line.slice(0, LONGEST_AGENT_ROW - 1)}…` : line;
+				: within(`, in ${row.containers.map((c) => `${c.kind} ${c.name}`).join(' > ')}`, room);
+		return `${start}${header}${holder}${was}${lines}`;
 	});
 	const more = rows.length - listed.length;
 	return [

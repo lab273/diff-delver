@@ -47,11 +47,13 @@ type SideTags =
 	| {
 			readonly kind: 'unread';
 			/**
-			 * Why: its code could not be read (`failed`); the code worker was
-			 * not there for it, and it is read when next asked for (`not yet`);
-			 * or it is not read by rule, as too large (`left out`).
+			 * Why: its code could not be read (`failed`); reading code is off,
+			 * or the grammar could not be loaded, and it is tried again when
+			 * next asked for (`cannot now`); the code worker was busy or ended,
+			 * and it is read when next asked for (`not yet`); or it is not read
+			 * by rule, as too large (`left out`).
 			 */
-			readonly why: 'failed' | 'not yet' | 'left out';
+			readonly why: 'failed' | 'cannot now' | 'not yet' | 'left out';
 	  };
 
 /** The declarations a diff changes, by file, and the files whose code could not be read. */
@@ -96,11 +98,11 @@ export class Declarations {
 						if (old.kind === 'unread' || now.kind === 'unread') {
 							for (const side of [old, now]) {
 								if (side.kind !== 'unread') continue;
-								if (side.why === 'not yet') {
-									lasting = false;
-									pending.add(file.file.path);
+								if (side.why === 'not yet' || side.why === 'cannot now') lasting = false;
+								if (side.why === 'not yet') pending.add(file.file.path);
+								if (side.why === 'failed' || side.why === 'cannot now') {
+									unread.add(file.file.path);
 								}
-								if (side.why === 'failed') unread.add(file.file.path);
 							}
 							return undefined;
 						}
@@ -109,7 +111,7 @@ export class Declarations {
 				);
 				for (const each of some) if (each !== undefined) files.push(each);
 			}
-			for (const path of pending) unread.delete(path);
+			for (const path of unread) pending.delete(path);
 			return { rows: declarationsOf(files), unread, pending };
 		})();
 		this.#bySnapshot.set(key, made);
@@ -140,8 +142,22 @@ export class Declarations {
 		});
 		if (!read.ok) {
 			const { error } = read;
-			if ('kind' in error && error.kind === 'unavailable')
-				return { kind: 'unread', why: 'not yet' };
+			if ('kind' in error && error.kind === 'unavailable') {
+				switch (error.why) {
+					case 'ended':
+					case 'closed':
+					case 'busy':
+						return { kind: 'unread', why: 'not yet' };
+					case 'off':
+					case 'grammar':
+					case 'request':
+						return { kind: 'unread', why: 'cannot now' };
+					default: {
+						const never: never = error;
+						return never;
+					}
+				}
+			}
 			this.#log(
 				`diff delver could not read the declarations of ${side.path}: ${JSON.stringify(error)}`
 			);

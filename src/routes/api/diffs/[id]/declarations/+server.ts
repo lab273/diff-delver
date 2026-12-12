@@ -19,6 +19,10 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		query.value.view
 	);
 	if (!read.ok) return serviceFailure(read.error);
-	const body: DeclarationsView = declarationsView(read.value.parts, read.value.unread);
+	const body: DeclarationsView = declarationsView(
+		read.value.parts,
+		read.value.unread,
+		read.value.pending
+	);
 	return Response.json(body);
 };

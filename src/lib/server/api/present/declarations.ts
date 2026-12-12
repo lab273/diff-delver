@@ -29,10 +29,12 @@ function stateView(state: DeclarationState): DeclarationStateView {
 
 export function declarationsView(
 	parts: readonly PartDeclarations[],
-	unread: readonly RepoPath[]
+	unread: readonly RepoPath[],
+	pending: readonly RepoPath[]
 ): DeclarationsView {
 	return {
 		unread: unread.map((path) => escapedRepoPath(path)),
+		pending: pending.map((path) => escapedRepoPath(path)),
 		parts: parts.map((part) => ({
 			group: part.group,
 			path: escapedRepoPath(part.path),

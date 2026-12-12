@@ -119,6 +119,43 @@ describe('the words of declarations changed', () => {
 		expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(500);
 	});
 
+	it('keeps the change lines whole, however long the headers and what holds them, and ends many with "and more"', () => {
+		const long = 'x'.repeat(240);
+		const row = (touched: DeclarationRow['touched']): DeclarationRow => ({
+			kind: 'function',
+			name: named(parseCodeName('total')),
+			header: named(parseCodeHeader(`fun total(${long})`)),
+			state: { kind: 'signature changed', old: named(parseCodeHeader(`fun total(${long}, y)`)) },
+			containers: Array.from({ length: 30 }, () => ({
+				kind: 'class' as const,
+				name: named(parseCodeName(long)),
+				header: named(parseCodeHeader(`class ${long}`))
+			})),
+			side: 'new',
+			first: lineNumberOf(40),
+			last: lineNumberOf(62),
+			touched
+		});
+		const [, few] = agentDeclarationLines(
+			[row({ old: RangeSet.fromNumbers([38]), new: RangeSet.of(40, 62) })],
+			writePath
+		);
+		expect(few?.length).toBeLessThanOrEqual(500);
+		expect(few).toMatch(/^- Signature changed: fun total\(x+…, in class x+…; was: fun total\(x+…/);
+		expect(few?.endsWith(' (+40..+62,-38)')).toBe(true);
+		const scattered = RangeSet.fromNumbers(Array.from({ length: 200 }, (_, i) => 1_000 + i * 2));
+		const [, many] = agentDeclarationLines(
+			[row({ old: RangeSet.fromNumbers([]), new: scattered })],
+			writePath
+		);
+		expect(many?.length).toBeLessThanOrEqual(500);
+		const listed = /\(([^()]*)\)$/.exec(many ?? '')?.[1] ?? '';
+		expect(listed).toMatch(/^\+1000,\+1002,.*, and more$/);
+		// Every label listed is whole.
+		for (const label of listed.replace(/, and more$/, '').split(','))
+			expect(label).toMatch(/^\+\d+$/);
+	});
+
 	it("tells the agent when a file's declarations are not read yet, or cannot be", () => {
 		expect(agentDeclarationsMissing('not read yet')).toEqual([
 			'Declarations changed: not read yet; call get_diff again in a moment to have them.'

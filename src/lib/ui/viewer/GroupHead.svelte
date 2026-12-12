@@ -112,14 +112,20 @@
 	);
 	/** The files of the group whose code could not be read, named in a quiet line. */
 	const unread = $derived(viewer.groupUnread(group));
-	const unreadWords = $derived(
-		unread.length <= 3
-			? unread.map((path) => shownPath(path)).join(', ')
-			: `${unread
+	const unreadWords = $derived(pathWords(unread));
+	/** The files of the group whose code was not read yet. */
+	const pending = $derived(viewer.groupPending(group));
+	const pendingWords = $derived(pathWords(pending));
+
+	/** Some files by name: three at most, the rest counted. */
+	function pathWords(paths: readonly EscapedPath[]): string {
+		return paths.length <= 3
+			? paths.map((path) => shownPath(path)).join(', ')
+			: `${paths
 					.slice(0, 2)
 					.map((path) => shownPath(path))
-					.join(', ')} and ${String(unread.length - 2)} more files`
-	);
+					.join(', ')} and ${String(paths.length - 2)} more files`;
+	}
 	/** Whether it is a section of one file, whose block starts folded. */
 	const oneFile = $derived(
 		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
@@ -243,6 +249,13 @@
 	{:else if viewer.declarationsProblem !== null}
 		<p class="muted declarations-note">
 			Declarations changed could not be shown. {viewer.declarationsProblem}
+		</p>
+	{/if}
+	{#if pending.length > 0}
+		<p class="muted declarations-note">
+			diff delver has not read the code of {pendingWords} yet{viewer.declarationsAskingAgain
+				? '; it asks again in a moment.'
+				: '. Reload the page to try again.'}
 		</p>
 	{/if}
 	{#if unread.length > 0}

@@ -1725,7 +1725,8 @@ export class ReportService {
 	 * Declarations changed (DESIGN 8.7) of a version, as the groups of `view`
 	 * list them: each file's part's rows in each group. A file whose language
 	 * has no pack, or whose sides could not be read, has none; those that
-	 * could not be read are named.
+	 * could not be read are named, and those not read yet, which the code
+	 * worker was not there for and are read when next asked for.
 	 */
 	async readDeclarations(
 		id: ReportId,
@@ -1733,7 +1734,11 @@ export class ReportService {
 		view: ViewKind
 	): Promise<
 		Result<
-			{ readonly parts: readonly PartDeclarations[]; readonly unread: readonly RepoPath[] },
+			{
+				readonly parts: readonly PartDeclarations[];
+				readonly unread: readonly RepoPath[];
+				readonly pending: readonly RepoPath[];
+			},
 			ReportError
 		>
 	> {
@@ -1750,7 +1755,8 @@ export class ReportService {
 		if (!found.ok) return found;
 		return ok({
 			parts: placeDeclarations(found.value.rows, diff, state.value, view),
-			unread: [...found.value.unread]
+			unread: [...found.value.unread],
+			pending: [...found.value.pending]
 		});
 	}
 

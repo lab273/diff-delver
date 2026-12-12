@@ -190,6 +190,11 @@ export function shownLineNumbers(blocks: readonly BlockState[]): {
 	return { old, new: now };
 }
 
+/** How long the page waits before it asks again for declarations not read yet. */
+const DECLARATIONS_AGAIN_MS = 3_000;
+/** How many times, at most, the page asks for declarations. */
+const DECLARATIONS_TRIES = 3;
+
 /** Whether a file's language has a pack, so it may have declarations changed (DESIGN 8.7). */
 function mayDeclare(path: EscapedPath): boolean {
 	const language = languageOf(path);
@@ -416,6 +421,10 @@ export class Viewer {
 	declarationsProblem = $state<string | null>(null);
 	/** The files whose code diff delver could not read, which list no declarations. */
 	declarationsUnread = $state.raw<readonly EscapedPath[]>([]);
+	/** The files diff delver has not read yet, as when it was busy, which may have some. */
+	declarationsPending = $state.raw<readonly EscapedPath[]>([]);
+	/** Whether the page asks again, in a moment, for the files not read yet. */
+	declarationsAskingAgain = $state(false);
 	/**
 	 * Why the changes since could not be shown when they were asked for, in
 	 * words, for the page to say in place and show the whole diff instead.
@@ -779,8 +788,11 @@ export class Viewer {
 	}
 
 	/** The group with this key, if the page has it. */
-	/** Asks for Declarations changed of the version and view shown. */
-	async #readDeclarations(): Promise<void> {
+	/**
+	 * Asks for Declarations changed of the version and view shown; when some
+	 * files were not read yet, asks again a moment later, a few times at most.
+	 */
+	async #readDeclarations(tries = 1): Promise<void> {
 		const read = await this.client.readDeclarations(this.id, {
 			version: this.version,
 			view: this.view
@@ -788,8 +800,16 @@ export class Viewer {
 		// Not there, the page shows the diff without them, and says why.
 		this.declarations = read.ok ? read.value.parts : [];
 		this.declarationsUnread = read.ok ? read.value.unread : [];
+		this.declarationsPending = read.ok ? read.value.pending : [];
 		this.declarationsProblem = read.ok ? null : describeApiError(read.error);
 		this.declarationsWaiting = false;
+		this.declarationsAskingAgain =
+			this.declarationsPending.length > 0 && tries < DECLARATIONS_TRIES;
+		if (this.declarationsAskingAgain) {
+			setTimeout(() => {
+				void this.#readDeclarations(tries + 1);
+			}, DECLARATIONS_AGAIN_MS);
+		}
 	}
 
 	/**
@@ -839,9 +859,18 @@ export class Viewer {
 
 	/** The files of a group whose code could not be read, each once. */
 	groupUnread(group: GroupInfo): readonly EscapedPath[] {
+		return this.#groupHas(group, this.declarationsUnread);
+	}
+
+	/** The files of a group whose code was not read yet, each once. */
+	groupPending(group: GroupInfo): readonly EscapedPath[] {
+		return this.#groupHas(group, this.declarationsPending);
+	}
+
+	#groupHas(group: GroupInfo, among: readonly EscapedPath[]): readonly EscapedPath[] {
 		if (!this.groupMayDeclare(group)) return [];
 		const paths = this.parts.slice(group.first, group.first + group.count).map((s) => s.part.path);
-		return this.declarationsUnread.filter((path) => paths.includes(path));
+		return among.filter((path) => paths.includes(path));
 	}
 
 	groupWithKey(key: GroupKeyView): GroupInfo | undefined {
