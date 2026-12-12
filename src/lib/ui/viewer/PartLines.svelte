@@ -2491,9 +2491,9 @@
 			color: transparent;
 		}
 
-		/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
-		& tr.context:not(.fresh, .put-back) .pick-line:not(.marked),
-		& td.cell-context:not(.cell-fresh, .cell-put-back) .pick-line:not(.marked) {
+		/* An unchanged line's marker cell has a faint ground and a hairline at its edge, all of a wrapped line's height, so the place to tap can be seen; a chosen line's button covers it. */
+		& tr.context:not(.fresh, .put-back) td.marker,
+		& td.cell-context.marker:not(.cell-fresh, .cell-put-back) {
 			background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 		}
 
@@ -2587,9 +2587,9 @@
 				color: transparent;
 			}
 
-			/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
-			& tr.context:not(.fresh, .put-back) .pick-line:not(.marked),
-			& td.cell-context:not(.cell-fresh, .cell-put-back) .pick-line:not(.marked) {
+			/* An unchanged line's marker cell has a faint ground and a hairline at its edge, all of a wrapped line's height, so the place to tap can be seen; a chosen line's button covers it. */
+			& tr.context:not(.fresh, .put-back) td.marker,
+			& td.cell-context.marker:not(.cell-fresh, .cell-put-back) {
 				background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 			}
 

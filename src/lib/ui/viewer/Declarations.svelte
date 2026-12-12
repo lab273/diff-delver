@@ -1139,10 +1139,10 @@
 			color: transparent;
 		}
 
-		/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to go from can be seen. */
-		& tr:not(.pair, .added, .deleted) .line-go,
-		& td.cell-plain .line-go,
-		& td.cell-context .line-go {
+		/* An unchanged line's marker cell has a faint ground and a hairline at its edge, all of a wrapped line's height, so the place to go from can be seen. */
+		& tr:not(.pair, .added, .deleted) td.marker,
+		& td.cell-plain.marker,
+		& td.cell-context.marker {
 			background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 		}
 
@@ -1196,10 +1196,10 @@
 				color: transparent;
 			}
 
-			/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to go from can be seen. */
-			& tr:not(.pair, .added, .deleted) .line-go,
-			& td.cell-plain .line-go,
-			& td.cell-context .line-go {
+			/* An unchanged line's marker cell has a faint ground and a hairline at its edge, all of a wrapped line's height, so the place to go from can be seen. */
+			& tr:not(.pair, .added, .deleted) td.marker,
+			& td.cell-plain.marker,
+			& td.cell-context.marker {
 				background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 			}
 

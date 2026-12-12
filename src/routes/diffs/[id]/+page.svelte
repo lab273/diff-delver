@@ -1934,6 +1934,7 @@
 			flex-wrap: nowrap;
 			margin-bottom: var(--space-8);
 			font-size: var(--size-small);
+			/* Held to J23's budget: with it, the first line of code starts in the top half of a phone's screen. */
 			line-height: 1.2;
 		}
 
