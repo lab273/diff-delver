@@ -1235,6 +1235,11 @@
 			text-align: center;
 		}
 
+		/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
+		& .reader-row:not(.marked, .target) button.pick-line:not(.sign) {
+			background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
+		}
+
 		& .line-number {
 			position: absolute;
 			width: 1px;
@@ -1257,6 +1262,11 @@
 				align-self: stretch;
 				padding: 0;
 				text-align: center;
+			}
+
+			/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
+			& .reader-row:not(.marked, .target) button.pick-line:not(.sign) {
+				background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 			}
 
 			& .line-number {

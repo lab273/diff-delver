@@ -1525,7 +1525,9 @@
 					<span class="by-keys">
 						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
 					</span>
-					<span class="by-touch">Tap a name to see where it is defined.</span>
+					<span class="by-touch">
+						Tap beside a line to comment on it, or a name to see where it is defined.
+					</span>
 					<button
 						type="button"
 						class="small quiet"
@@ -1924,9 +1926,19 @@
 	}
 
 	@media (pointer: coarse) {
-		/* One line on a phone, so the code starts as high as it can. */
+		/*
+		 * Beside its button, not under it, on a phone, and in the small size, so its two lines
+		 * take little more than the button does and the code starts as high as it can.
+		 */
 		.names-hint {
 			flex-wrap: nowrap;
+			margin-bottom: var(--space-8);
+			font-size: var(--size-small);
+			line-height: 1.2;
+		}
+
+		.names-hint button {
+			white-space: nowrap;
 		}
 
 		.names-hint .by-keys {

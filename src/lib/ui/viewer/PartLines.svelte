@@ -2491,6 +2491,12 @@
 			color: transparent;
 		}
 
+		/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
+		& tr.context:not(.fresh, .put-back) .pick-line:not(.marked),
+		& td.cell-context:not(.cell-fresh, .cell-put-back) .pick-line:not(.marked) {
+			background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
+		}
+
 		& .pick-line::before {
 			content: none;
 		}
@@ -2579,6 +2585,12 @@
 			& .pick-line {
 				overflow: hidden;
 				color: transparent;
+			}
+
+			/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to tap can be seen. */
+			& tr.context:not(.fresh, .put-back) .pick-line:not(.marked),
+			& td.cell-context:not(.cell-fresh, .cell-put-back) .pick-line:not(.marked) {
+				background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 			}
 
 			& .pick-line::before {

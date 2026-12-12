@@ -1139,6 +1139,13 @@
 			color: transparent;
 		}
 
+		/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to go from can be seen. */
+		& tr:not(.pair, .added, .deleted) .line-go,
+		& td.cell-plain .line-go,
+		& td.cell-context .line-go {
+			background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
+		}
+
 		/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar. */
 		@media (hover: hover) {
 			& .line-go:hover:not(:focus) {
@@ -1187,6 +1194,13 @@
 				width: 1.75rem;
 				overflow: hidden;
 				color: transparent;
+			}
+
+			/* An unchanged line's marker has a faint ground and a hairline at its edge, so the place to go from can be seen. */
+			& tr:not(.pair, .added, .deleted) .line-go,
+			& td.cell-plain .line-go,
+			& td.cell-context .line-go {
+				background: linear-gradient(to left, var(--color-border) 1px, var(--color-subtle) 1px);
 			}
 
 			/* Only where a pointer hovers, as a tap leaves a hover behind, and never over the focus's bar. */
