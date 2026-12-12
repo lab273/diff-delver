@@ -5,7 +5,7 @@
  * written.
  *
  * - A local variable or parameter in scope comes first: one defined inside
- *   the definition the name is written in, innermost first.
+ *   the lambda, block, loop or catch it is declared in, innermost first.
  * - Then a definition in the same file, then one the file imports, then one
  *   in the same package or folder, then the rest of the repository, nearer
  *   folders first.
@@ -54,8 +54,8 @@ export interface Candidate {
 export interface RankedCandidate extends Candidate {
 	readonly nearness: Nearness;
 	/**
-	 * How far it is within its nearness: for a local, how many lines the
-	 * definition it is local to spans, so the innermost is nearest; for the
+	 * How far it is within its nearness: for a local, how many lines its
+	 * scope spans, so the innermost is nearest; for the
 	 * rest of the repository, how many folders lie between; otherwise 0.
 	 */
 	readonly distance: number;
@@ -100,8 +100,9 @@ function imports(place: NamePlace, name: CodeName, file: CandidateFile): boolean
 
 /**
  * The locals of the place's file that are in scope on its line: each a
- * local of a definition the line is in, and for a variable, one defined on
- * or before it. The innermost come first.
+ * local whose scope the line is in (the lambda, block, loop or catch it is
+ * declared in, or else the whole definition holding it), and for a
+ * variable, one defined on or before it. The innermost come first.
  */
 export function localsInScope(place: NamePlace, name: CodeName): readonly RankedCandidate[] {
 	const { definitions } = place.tags;
@@ -110,7 +111,8 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 		if (!definition.local || definition.name !== name) continue;
 		const holder = definition.parent === undefined ? undefined : definitions[definition.parent];
 		if (holder === undefined) continue;
-		if (place.line < holder.first || place.line > holder.last) continue;
+		const scope = definition.scope ?? holder;
+		if (place.line < scope.first || place.line > scope.last) continue;
 		if (definition.kind !== 'parameter' && definition.first > place.line) continue;
 		found.push({
 			file: { path: place.path, package: place.tags.package },
@@ -118,7 +120,7 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 			definition,
 			changed: false,
 			nearness: 'local',
-			distance: holder.last - holder.first
+			distance: scope.last - scope.first
 		});
 	}
 	return found;

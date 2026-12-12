@@ -329,6 +329,7 @@ function messageOf(tags: CodeTags): TagsMessage {
 			local: d.local,
 			first: d.first,
 			last: d.last,
+			...(d.scope === undefined ? {} : { scope: { first: d.scope.first, last: d.scope.last } }),
 			header: d.header,
 			text: d.text,
 			shape: d.shape

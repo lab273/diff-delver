@@ -34,6 +34,12 @@ export type DefinitionKind = (typeof DEFINITION_KINDS)[number];
 /** A place in a file's definitions, from 0, in the order the file has them. */
 export type DefinitionIndex = number;
 
+/** Lines from `first` to `last`, both included. */
+export interface LineSpan {
+	readonly first: LineNumber;
+	readonly last: LineNumber;
+}
+
 export interface CodeDefinition {
 	readonly kind: DefinitionKind;
 	readonly name: CodeName;
@@ -48,6 +54,13 @@ export interface CodeDefinition {
 	/** Its whole lines, its annotations among them. */
 	readonly first: LineNumber;
 	readonly last: LineNumber;
+	/**
+	 * For a local, the lines of the code it is local to, where that is
+	 * narrower than the definition holding it: the lambda a lambda's
+	 * parameter belongs to, the block a variable is declared in, or the loop
+	 * or catch that declares one. Left out, it is the holder's whole lines.
+	 */
+	readonly scope?: LineSpan;
 	/** Its own text up to its body, comments taken out. */
 	readonly header: CodeHeader;
 	/**

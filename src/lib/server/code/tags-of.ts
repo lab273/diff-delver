@@ -111,26 +111,32 @@ function hashOf(parts: readonly string[]): string {
 	return createHash('sha256').update(parts.join('\u0001')).digest('hex').slice(0, 32);
 }
 
-/** The definitions that hold a node, nearest first, among those found, and whether it is local. */
+/**
+ * The definition that holds a node, among those found; whether it is local;
+ * and the innermost local scope between them, such as the lambda a
+ * lambda's parameter belongs to, which is all the code it is local to.
+ */
 function placeOf(
 	node: Node,
 	byNode: ReadonlyMap<number, number>,
 	kinds: readonly DefinitionKind[],
 	locals: readonly boolean[],
 	pack: Pack
-): { parent: number | undefined; local: boolean } {
-	let scoped = false;
+): { parent: number | undefined; local: boolean; scope: Node | undefined } {
+	let scope: Node | undefined;
 	for (let at = node.parent; at !== null; at = at.parent) {
 		const index = byNode.get(at.id);
 		if (index !== undefined) {
 			const kind = kinds[index];
 			const local =
-				scoped || locals[index] === true || (kind !== undefined && pack.holdsLocals(kind));
-			return { parent: index, local };
+				scope !== undefined ||
+				locals[index] === true ||
+				(kind !== undefined && pack.holdsLocals(kind));
+			return { parent: index, local, scope };
 		}
-		if (pack.localScope(at.type)) scoped = true;
+		if (scope === undefined && pack.localScope(at.type)) scope = at;
 	}
-	return { parent: undefined, local: scoped };
+	return { parent: undefined, local: scope !== undefined, scope };
 }
 
 /** What a pack's query finds in a file's tree. */
@@ -172,9 +178,10 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 		const header = headerOf(definition, source, pack);
 		if (header === '') continue;
 		const place = placeOf(definition.node, byNode, kinds, locals, pack);
-		const { parent } = place;
+		const { parent, scope } = place;
 		// A parameter is local to what it is a parameter of.
 		const local = place.local || definition.kind === 'parameter';
+		const scoped = local && scope !== undefined ? { scope: linesOf(scope) } : {};
 		const tokens = tokensOf(definition.node, pack);
 		byNode.set(definition.node.id, kept.length);
 		kinds.push(definition.kind);
@@ -187,6 +194,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 				parent,
 				local,
 				...linesOf(definition.node),
+				...scoped,
 				header,
 				shape: hashOf(
 					tokens.map((token) => (token.text === definition.name ? '\u0000' : token.text))

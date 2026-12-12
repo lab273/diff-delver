@@ -137,6 +137,30 @@ describe("Kotlin's tag query", () => {
 		expect(tags.definitions.map((d) => d.header)).toContain('val size: Int');
 	});
 
+	it('keeps a lambda’s parameters, a loop’s variables and a caught exception to their own lines', async () => {
+		const tags = await tagsOf(
+			[
+				'fun f(xs: List<Int>) {',
+				'    xs.map { item ->',
+				'        item + 1',
+				'    }',
+				'    for ((i, x) in xs.withIndex()) {',
+				'        log(i, x)',
+				'    }',
+				'    try { g() } catch (e: Exception) {',
+				'        log(e)',
+				'    }',
+				'    val total = 1',
+				'}'
+			].join('\n')
+		);
+		const scopes = tags.definitions.map(
+			(d) =>
+				`${d.name} ${d.scope === undefined ? '-' : `${String(d.scope.first)}-${String(d.scope.last)}`}`
+		);
+		expect(scopes).toEqual(['f -', 'xs -', 'item 2-4', 'i 5-7', 'x 5-7', 'e 8-10', 'total 2-11']);
+	});
+
 	it('lists the names a file uses, but not a definition’s own', async () => {
 		const tags = await tagsOf('fun total(items: List<Item>) = items.size + max(1, 2)');
 		expect(tags.references.map((r) => `${r.name}@${String(r.line)}:${String(r.column)}`)).toEqual([

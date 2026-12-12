@@ -134,4 +134,33 @@ describe('declarations changed', () => {
 		expect(value(await blobsHeld(data, [...blobs, unknown]))).toEqual(new Set(blobs));
 		again.close();
 	});
+
+	it('says a class’s val parameter whose type changed is a property with its signature changed', async () => {
+		const repo = await emptyRepo();
+		await repo.write(
+			'Cart.kt',
+			['package shop', '', 'class Cart(val items: List<Item>, size: Int)', ''].join('\n')
+		);
+		await repo.commit('Add the cart');
+		await repo.write(
+			'Cart.kt',
+			['package shop', '', 'class Cart(val items: Set<Item>, size: Int)', ''].join('\n')
+		);
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		const id = created(
+			value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
+		);
+		const { parts } = value(await service.readDeclarations(id, FIRST, 'sections'));
+		expect(said(parts)).toEqual([
+			'Cart.kt: property Cart.items: signature changed from val items: List<Item>'
+		]);
+		service.close();
+	});
 });

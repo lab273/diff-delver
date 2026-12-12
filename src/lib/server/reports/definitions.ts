@@ -21,6 +21,7 @@ import type { CodeHeader } from '#lib/core/code/code-header.tiny.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import {
 	nearnessOf,
+	NEARNESS,
 	rankDefinitions,
 	whyNoDefinition,
 	type Candidate,
@@ -47,6 +48,9 @@ export const MOST_LISTED = 20;
 
 /** How many snapshots' sides' diff definitions are kept in memory. */
 const KEPT_SIDES = 8;
+
+/** How many of the diff's files are read at once, as the code worker takes them. */
+const READ_AT_ONCE = 4;
 
 /** A file of a side, by its path on that side and its blob. */
 export interface SideFile {
@@ -174,11 +178,32 @@ export class Definitions {
 			const files = new Map<RepoPath, DiffFile>();
 			const read = new Map<RepoPath, CodeTags>();
 			const byName = new Map<CodeName, Candidate[]>();
+			const sides: { readonly file: DiffFile; readonly version: SideFile }[] = [];
 			for (const file of diff.files) {
 				const version = file.file[side];
 				if (version === undefined || file.file.content.kind !== 'text') continue;
 				files.set(version.path, file);
-				const found = await this.#tagsOf(snapshot, version);
+				sides.push({ file, version });
+			}
+			// A few files are read at once, as the code worker takes them; they are kept in order.
+			const reads: Promise<BlobTags>[] = [];
+			let next = 0;
+			const readNext = async (): Promise<void> => {
+				while (next < sides.length) {
+					const at = next;
+					next += 1;
+					const each = sides[at];
+					if (each === undefined) continue;
+					const reading = this.#tagsOf(snapshot, each.version);
+					reads[at] = reading;
+					await reading;
+				}
+			};
+			await Promise.all(Array.from({ length: READ_AT_ONCE }, readNext));
+			for (const [at, { file, version }] of sides.entries()) {
+				const reading = reads[at];
+				if (reading === undefined) continue;
+				const found = await reading;
 				if (later(found)) lasting = false;
 				if (found.kind !== 'tags' || found.tags === undefined) continue;
 				const tags = found.tags;
@@ -260,12 +285,14 @@ export class Definitions {
 				.map((each) => ({ ...each, ...nearnessOf(place, name, each.file) }))
 				.sort(
 					(a, b) =>
+						NEARNESS.indexOf(a.nearness) - NEARNESS.indexOf(b.nearness) ||
 						a.distance - b.distance ||
 						(a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0) ||
 						a.index - b.index
 				);
 			total += rest.length;
-			// Only the nearest can be listed: what else they are is read for those alone.
+			// Only the nearest can be listed, by tier and then distance, as they are ranked:
+			// what else they are is read for those alone.
 			for (const each of rest.slice(0, MOST_LISTED + 1)) {
 				const read = await this.#tagsOf(snapshot, each.file);
 				const found = read.kind === 'tags' ? read.tags : undefined;

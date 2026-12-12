@@ -155,6 +155,39 @@ describe('going to a definition', () => {
 		service.close();
 	});
 
+	it('lists an imported definition before many in the same package, however their paths sort', async () => {
+		const { service, id } = await opened(async (repo) => {
+			for (let n = 1; n <= 25; n += 1) {
+				await repo.write(
+					`src/a/Money${String(n)}.kt`,
+					['package shop', '', 'class Money', ''].join('\n')
+				);
+			}
+			await repo.write(
+				'src/z/money/Money.kt',
+				['package shop.money', '', 'class Money', ''].join('\n')
+			);
+			await repo.write('src/b/Use.kt', ['package shop', '', 'val price = 1', ''].join('\n'));
+			await repo.commit('Add the money');
+			await repo.write(
+				'src/b/Use.kt',
+				['package shop', '', 'import shop.money.Money', '', 'val price: Money? = null', ''].join(
+					'\n'
+				)
+			);
+		});
+		const use = path('src/b/Use.kt');
+		const find = () =>
+			service.findDefinition(id, FIRST, 'new', use, false, lineNumberOf(5), name('Money'));
+		await vi.waitFor(async () => {
+			expect(value(await find()).index).toEqual({ kind: 'ready' });
+		});
+		const money = value(await find());
+		expect(listed(money)[0]).toBe('Money.kt:3 Money imported');
+		expect(money.found).toMatchObject({ showFirst: true, more: 6 });
+		service.close();
+	});
+
 	it('looks a name on a removed line up before the changes, and finds it after them too', async () => {
 		const { service, id } = await opened(buildKotlinToExplore);
 		const find = () =>

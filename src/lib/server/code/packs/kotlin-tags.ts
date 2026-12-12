@@ -11,7 +11,8 @@
  * type: its initialiser from `=`, its delegate from `by`, or its getter.
  * A class's parameter is a property when it says `val` or `var`, and
  * otherwise a parameter, as a function's and a lambda's are (`kotlin.ts`);
- * a parameter is always local.
+ * so are a `for` loop's variables and a `catch`'s exception. A parameter is
+ * always local.
  *
  * `@reference` is every name written, `@import` each import and `@package`
  * the package: the worker leaves out a reference that is a definition's own
@@ -60,6 +61,16 @@ export const KOTLIN_TAGS = String.raw`
 (lambda_parameters
   (multi_variable_declaration
     (variable_declaration (simple_identifier) @name) @definition.parameter))
+
+(for_statement
+  (variable_declaration (simple_identifier) @name) @definition.parameter)
+
+(for_statement
+  (multi_variable_declaration
+    (variable_declaration (simple_identifier) @name) @definition.parameter))
+
+(catch_block
+  (simple_identifier) @name @definition.parameter)
 
 (simple_identifier) @reference
 (type_identifier) @reference

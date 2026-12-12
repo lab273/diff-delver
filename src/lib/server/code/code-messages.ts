@@ -40,6 +40,7 @@ export const DefinitionMessageSchema = z.object({
 	local: z.boolean(),
 	first: line,
 	last: line,
+	scope: z.object({ first: line, last: line }).optional(),
 	header: z.string().min(1),
 	text: z.string().regex(/^[0-9a-f]{32}$/),
 	shape: z.string().regex(/^[0-9a-f]{32}$/)

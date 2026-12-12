@@ -45,7 +45,7 @@ function definition(
 	called: string,
 	first: number,
 	last = first,
-	more: { parent?: number; local?: boolean } = {}
+	more: { parent?: number; local?: boolean; scope?: readonly [number, number] } = {}
 ): CodeDefinition {
 	const header = parseCodeHeader(`${kind} ${called}`);
 	if (!header.ok) throw new Error(called);
@@ -56,6 +56,9 @@ function definition(
 		local: more.local ?? false,
 		first: lineNumberOf(first),
 		last: lineNumberOf(last),
+		...(more.scope === undefined
+			? {}
+			: { scope: { first: lineNumberOf(more.scope[0]), last: lineNumberOf(more.scope[1]) } }),
 		header: header.value,
 		text: HASH,
 		shape: HASH
@@ -125,6 +128,29 @@ describe('going to a definition by name', () => {
 		expect(at(8)).toEqual([4, 7]);
 		expect(at(12)).toEqual([12]);
 		expect(at(15)).toEqual([]);
+	});
+
+	it('keeps a local of a lambda or a block to its own lines, so outside them the name is found by name', () => {
+		// fun f() {            1
+		//     xs.map { item -> 2
+		//         item.price   3
+		//     }                4
+		//     log(item)        5
+		// }                    6
+		// val item = 1         7
+		const lambda = tags([
+			definition('function', 'f', 1, 6),
+			definition('parameter', 'item', 2, 2, { parent: 0, local: true, scope: [2, 4] }),
+			definition('property', 'item', 7)
+		]);
+		const at = (line: number): ReturnType<typeof rankDefinitions> =>
+			rankDefinitions(place(line, 'F.kt', lambda), name('item'), [
+				candidate('F.kt', undefined, definition('property', 'item', 7))
+			]);
+		expect(described(at(3))).toEqual(['F.kt:2 local', 'F.kt:7 file']);
+		expect(at(3).byName).toBe(false);
+		expect(described(at(5))).toEqual(['F.kt:7 file']);
+		expect(at(5).byName).toBe(true);
 	});
 
 	it('ranks a local first, then the same file, the imported, the package, the folder and the rest', () => {

@@ -14,7 +14,14 @@
  * It is lean: each name once, shared by every blob that defines it; for
  * each, the files and the places among their definitions where it is
  * defined. What else a definition is (its kind, lines and header) is read
- * from its blob's kept tags when it is shown.
+ * from its blob's kept tags when it is shown. By estimate, not measured: a
+ * definition that is not local takes about 16 bytes in its blob's names and
+ * 16 more in each tree's index; a file about 200, with its path; a name
+ * about 100, once. A tree at the limit, 100,000 files with some 20 such
+ * definitions each and 300,000 names, then takes around 100 MB, and another
+ * tree that shares most of its blobs, as the other side does, about 35 MB
+ * more. A tree dropped from those kept stops being built, and the names of
+ * blobs no kept tree holds are let go once nothing builds with them.
  *
  * A tree with more files in languages with packs than `MOST_INDEXED_FILES`,
  * an option the daemon is started with, is not indexed: it says so, and how
@@ -87,6 +94,8 @@ interface TreeRecord {
 	blobs: ReadonlySet<BlobId>;
 	/** Whether it may be kept: not when the code worker was not there for some of its files. */
 	lasting: boolean;
+	/** Whether it was dropped from those kept: its build then stops. */
+	dropped: boolean;
 }
 
 export interface TreeIndexOptions {
@@ -154,6 +163,8 @@ export class TreeIndexes {
 	/** The names each blob defines, while an index holds it, each name once. */
 	readonly #blobs = new Map<BlobId, BlobNames>();
 	readonly #names = new Map<string, CodeName>();
+	/** The builds not ended yet. */
+	readonly #building = new Set<Promise<void>>();
 	#closed = false;
 
 	constructor(kept: KeptCode, log: (line: string) => void, options: TreeIndexOptions = {}) {
@@ -166,6 +177,16 @@ export class TreeIndexes {
 	/** Stops building: nothing more is read. */
 	close(): void {
 		this.#closed = true;
+	}
+
+	/** Waits for every build begun so far to end. */
+	async settled(): Promise<void> {
+		while (this.#building.size > 0) await Promise.all(this.#building);
+	}
+
+	/** How much it holds: trees, blobs' names and names, for tests. */
+	holding(): { readonly trees: number; readonly blobs: number; readonly names: number } {
+		return { trees: this.#trees.size, blobs: this.#blobs.size, names: this.#names.size };
 	}
 
 	/**
@@ -182,7 +203,10 @@ export class TreeIndexes {
 			this.#trees.set(key, known);
 			const { state } = known;
 			// One the code worker was not there for all of is made again next time.
-			if (state.kind === 'ready' && !known.lasting) this.#trees.delete(key);
+			if (state.kind === 'ready' && !known.lasting) {
+				this.#trees.delete(key);
+				this.#letGo();
+			}
 			return ok(state);
 		}
 		const listed = await listSnapshotBlobs(snapshot, side);
@@ -204,16 +228,22 @@ export class TreeIndexes {
 		if (begun !== undefined) return ok(begun.state);
 		if (files.length > this.#mostFiles) {
 			const state: IndexState = { kind: 'too large', files: files.length };
-			this.#keep(key, { state, blobs: new Set(), lasting: true });
+			this.#keep(key, { state, blobs: new Set(), lasting: true, dropped: false });
 			return ok(state);
 		}
 		const record: TreeRecord = {
 			state: { kind: 'building', read: 0, files: files.length },
 			blobs: new Set(files.map((file) => file.blob)),
-			lasting: true
+			lasting: true,
+			dropped: false
 		};
 		this.#keep(key, record);
-		void this.#build(snapshot, record, files, [...other].sort());
+		const built = this.#build(snapshot, record, files, [...other].sort()).finally(() => {
+			this.#building.delete(built);
+			// What a dropped tree read is let go once it stops.
+			if (record.dropped) this.#letGo();
+		});
+		this.#building.add(built);
 		return ok(record.state);
 	}
 
@@ -221,16 +251,28 @@ export class TreeIndexes {
 		this.#trees.set(key, record);
 		let dropped = false;
 		while (this.#trees.size > KEPT_TREES) {
-			const oldest = this.#trees.keys().next();
+			const oldest = this.#trees.entries().next();
 			if (oldest.done === true) break;
-			this.#trees.delete(oldest.value);
+			const [at, tree] = oldest.value;
+			this.#trees.delete(at);
+			tree.dropped = true;
 			dropped = true;
 		}
-		if (!dropped) return;
-		// The names of blobs no kept tree holds are let go.
+		if (dropped) this.#letGo();
+	}
+
+	/**
+	 * Lets go of the names of blobs no kept tree holds, and of each name no
+	 * blob left defines.
+	 */
+	#letGo(): void {
 		const held = new Set<BlobId>();
 		for (const each of this.#trees.values()) for (const blob of each.blobs) held.add(blob);
 		for (const blob of this.#blobs.keys()) if (!held.has(blob)) this.#blobs.delete(blob);
+		this.#names.clear();
+		for (const blob of this.#blobs.values()) {
+			for (const name of blob.names) this.#names.set(name, name);
+		}
 	}
 
 	/** A name, the one copy of it every blob that defines it shares. */
@@ -274,7 +316,7 @@ export class TreeIndexes {
 		let read = 0;
 		const missed: number[] = [];
 		const work = async (): Promise<void> => {
-			while (!this.#closed && next < files.length) {
+			while (!this.#closed && !record.dropped && next < files.length) {
 				const at = next;
 				next += 1;
 				await this.#beforeFile?.(at);
@@ -292,7 +334,7 @@ export class TreeIndexes {
 			// What the code worker was not there for is read again, once.
 			for (const at of missed.splice(0)) {
 				const file = files[at];
-				if (this.#closed || file === undefined) break;
+				if (this.#closed || record.dropped || file === undefined) break;
 				const found = await this.#namesOf(snapshot, file.path, file.blob);
 				if (found === 'not yet') record.lasting = false;
 				else names[at] = found;
@@ -301,6 +343,8 @@ export class TreeIndexes {
 			this.#log(`diff delver could not index a tree's definitions: ${String(error)}`);
 			record.lasting = false;
 		}
+		// Stopped part way, it is no index; a dropped tree is made again when next asked for.
+		if (this.#closed || record.dropped) return;
 		const indexed: IndexedFile[] = [];
 		const kept: BlobNames[] = [];
 		for (const [at, file] of files.entries()) {

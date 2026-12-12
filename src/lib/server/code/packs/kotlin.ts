@@ -5,7 +5,8 @@
  * enum when it has `enum`, an annotation class when its modifiers say
  * `annotation`, and otherwise a class, data, value, sealed and inner ones
  * alike. A class's parameter is a property when it says `val` or `var`, and
- * otherwise a parameter.
+ * otherwise a parameter. A loop's variables and a caught exception are
+ * parameters too, local to the loop or the catch.
  */
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
@@ -35,13 +36,15 @@ const LOCAL_SCOPES: ReadonlySet<string> = new Set([
 	'object_literal',
 	'getter',
 	'setter',
-	'property_delegate'
+	'property_delegate',
+	'for_statement',
+	'catch_block'
 ]);
 
 export const KOTLIN_PACK: Pack = {
 	grammar: 'kotlin',
 	tags: KOTLIN_TAGS,
-	rules: 3,
+	rules: 4,
 	kindOf: (captured, node) => {
 		switch (captured) {
 			case 'class':

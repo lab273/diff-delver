@@ -379,7 +379,15 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 		const header = parseCodeHeader(each.header);
 		const text = parseTextHash(each.text);
 		const shape = parseTextHash(each.shape);
-		if (!name.ok || !header.ok || !text.ok || !shape.ok || each.last < each.first) {
+		const { scope } = each;
+		if (
+			!name.ok ||
+			!header.ok ||
+			!text.ok ||
+			!shape.ok ||
+			each.last < each.first ||
+			(scope !== undefined && scope.last < scope.first)
+		) {
 			return err(`a definition it found cannot be read: ${each.name}`);
 		}
 		if (each.parent !== undefined && each.parent >= definitions.length) {
@@ -392,6 +400,9 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 			local: each.local,
 			first: lineNumberOf(each.first),
 			last: lineNumberOf(each.last),
+			...(scope === undefined
+				? {}
+				: { scope: { first: lineNumberOf(scope.first), last: lineNumberOf(scope.last) } }),
 			header: header.value,
 			text: text.value,
 			shape: shape.value
