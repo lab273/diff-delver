@@ -106,10 +106,18 @@ export class FileReading {
 	readonly peeked = $derived.by(() => this.#how.pageState().peek);
 	/** The files and lines the reader went to from the Delve. */
 	readonly trail = $derived.by(() => (this.readerOpen ? (this.#how.pageState().trail ?? []) : []));
-	/** How many history entries the reader is from the Delve. */
+	/**
+	 * How many history entries the reader is from the first of its own, and
+	 * whether that is the Delve's: a reader an address opened has none of the
+	 * Delve's under it.
+	 */
 	readonly #depth = $derived.by(() => {
 		const state = this.#how.pageState();
 		return state.depth ?? (state.fileOpenedFromDelve === true ? 1 : 0);
+	});
+	readonly #rooted = $derived.by(() => {
+		const state = this.#how.pageState();
+		return state.rooted ?? state.fileOpenedFromDelve === true;
 	});
 	/** The line the reader opens at, when a search of the repository chose one. */
 	readonly line = $derived.by(() => {
@@ -208,10 +216,14 @@ export class FileReading {
 	switchFile = async (path: EscapedPath, side: Side): Promise<void> => {
 		if (!this.version.ok) return;
 		const query = readerQuery(this.address, path, side, this.version.value);
+		const state = this.#how.pageState();
+		// The entry is the same step of the trail, now naming the file shown.
+		const trail = state.trail ?? [];
 		await goto(resolve(`/diffs/[id]?${query}`, { id: this.#how.id() }), {
 			shallow: true,
 			replace: true,
-			state: this.#how.pageState(),
+			state:
+				trail.length === 0 ? state : { ...state, trail: [...trail.slice(0, -1), { path, side }] },
 			persistState: true
 		});
 	};
@@ -275,22 +287,44 @@ export class FileReading {
 			state: {
 				fileOpenedFromDelve: true,
 				depth: (reading ? this.#depth : 0) + 1,
+				rooted: reading ? this.#rooted : true,
 				trail: [...(reading ? (state.trail ?? []) : []), step]
 			},
 			persistState: true
 		});
 	};
 
-	/** Back to the Delve from the reader, however far along the trail, in one press. */
+	/**
+	 * Back to the Delve from the reader, however far along the trail, in one
+	 * press: back to the reader's first entry, and when an address opened it,
+	 * on to the Delve from there.
+	 */
 	backToReview = async (): Promise<void> => {
-		const depth = this.#depth + (this.peeked === undefined ? 0 : 1);
-		if (depth > 0) history.go(-depth);
-		else await this.close();
+		const back = this.#depth + (this.peeked === undefined ? 0 : 1);
+		if (this.#rooted && back > 0) {
+			history.go(-back);
+			return;
+		}
+		if (back > 0) {
+			const arrived = new Promise<undefined>((done) => {
+				window.addEventListener(
+					'popstate',
+					() => {
+						done(undefined);
+					},
+					{ once: true }
+				);
+			});
+			history.go(-back);
+			await arrived;
+			await tick();
+		}
+		if (this.readerOpen) await this.close();
 	};
 
-	/** Back along the trail to its step `at`. */
+	/** Back along the trail to its step `at`: each step is an entry of its own. */
 	backToStep = (at: number): void => {
-		const back = this.#depth - (at + 1);
+		const back = this.trail.length - 1 - at;
 		if (back > 0) history.go(-back);
 	};
 

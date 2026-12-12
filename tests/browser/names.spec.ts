@@ -146,11 +146,94 @@ test('in the file reader, a click on a name peeks over it, and opening it is a s
 		await expect(trail).toContainText('Cart.kt:4');
 		await expect(trail).toContainText('Cart.kt:9');
 
+		// The other side of the file is the same step, which then names the file alone.
+		await reader.getByRole('button', { name: 'Show before' }).click();
+		await expect(trail.locator('[aria-current="location"] .path')).toHaveText('Cart.kt');
+		await expect(trail.getByRole('link')).toHaveText(['Cart.kt:4']);
+
 		// Back goes a step back along it; Back to the review leaves the reader in one press.
 		await page.goBack();
 		await expect(trail.getByRole('link')).toHaveCount(0);
 		await reader.getByRole('button', { name: 'Back to the review' }).click();
 		await expect(reader).toBeHidden();
+	} finally {
+		await world.close();
+	}
+});
+
+/** Clicks the name `name` at `column` of the reader's line that holds `text`, and opens its definition. */
+async function openFromReader(
+	page: Page,
+	reader: Locator,
+	text: string,
+	column: number,
+	name: string
+): Promise<void> {
+	const code = reader.locator('.reader-row', { hasText: text }).locator('code');
+	const point = await pointOver(page, code, column, name);
+	await page.mouse.click(point.x, point.y);
+	const peek = page.getByRole('dialog', { name: `Definition of ${name}` });
+	await peek.getByRole('button', { name: 'Open in file' }).click();
+	await expect(peek).toBeHidden();
+}
+
+test('a step of the trail goes back to that step, after a file opened first, and Back to the review leaves', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		// A file opened by name is an entry before the trail begins.
+		await page.keyboard.press('t');
+		await page.getByRole('combobox', { name: 'File name or path' }).fill('Checkout.kt');
+		await expect(
+			page.getByRole('option', { name: `${CHECKOUT} Changed`, exact: true })
+		).toBeVisible();
+		await page.keyboard.press('Enter');
+		const checkout = page.getByRole('dialog', { name: CHECKOUT });
+		await expect(checkout).toBeVisible();
+
+		await openFromReader(page, checkout, 'val due = cart.total', 21, 'total');
+		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+		await openFromReader(page, reader, 'val sum = subtotal()', 20, 'subtotal');
+		const trail = reader.getByRole('navigation', { name: 'Trail' });
+		await expect(trail.getByRole('link')).toHaveText(['Cart.kt:4']);
+
+		// The first step is one entry back, not the file opened before it.
+		await trail.getByRole('link', { name: 'Cart.kt:4' }).click();
+		await expect(trail.getByRole('link')).toHaveCount(0);
+		await expect(trail).toContainText('Cart.kt:4');
+		await expect(reader).toBeVisible();
+
+		await reader.getByRole('button', { name: 'Back to the review' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(new URL(page.url()).searchParams.has('file')).toBe(false);
+	} finally {
+		await world.close();
+	}
+});
+
+test('Back to the review reaches the Delve from a trail begun in a reader an address opened', async ({
+	page
+}) => {
+	const world = await openShop(page);
+	try {
+		const address = new URL(page.url());
+		address.searchParams.set('file', CHECKOUT);
+		address.searchParams.set('side', 'new');
+		address.searchParams.set('version', '1');
+		await page.goto(address.href);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const checkout = page.getByRole('dialog', { name: CHECKOUT });
+		await expect(checkout).toBeVisible();
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		await openFromReader(page, checkout, 'val due = cart.total', 21, 'total');
+		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+		await expect(reader).toBeVisible();
+		await reader.getByRole('button', { name: 'Back to the review' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		expect(new URL(page.url()).searchParams.has('file')).toBe(false);
+		await expect(page.getByRole('article', { name: CHECKOUT })).toBeVisible();
 	} finally {
 		await world.close();
 	}

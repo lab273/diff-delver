@@ -19,8 +19,14 @@ declare global {
 			peek?: PeekAsk;
 			/** The files and lines the reader went to from the Delve, this entry's last. */
 			trail?: readonly TrailStep[];
-			/** How many history entries the reader is from the Delve, for Back to the review. */
+			/**
+			 * How many history entries the reader is from the first of its own:
+			 * the Delve when `rooted`, and otherwise the reader as an address
+			 * opened it, which Back to the review then closes.
+			 */
 			depth?: number;
+			/** Whether the reader's entries are over one of the Delve, which going back `depth` reaches. */
+			rooted?: boolean;
 		}
 		// interface Platform {}
 	}

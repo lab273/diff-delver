@@ -21,7 +21,7 @@
 	import { columnAt, drawnCode, rangeOf } from './code-column.ts';
 	import { LineNames } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
-	import { fileName, type PeekAsk, type TrailStep } from './peek.ts';
+	import { stepName, type PeekAsk, type TrailStep } from './peek.ts';
 
 	let {
 		id,
@@ -213,10 +213,16 @@
 		if (!explorable || event.detail === 0 || (window.getSelection()?.toString() ?? '') !== '')
 			return;
 		if (pressedBy !== 'touch') {
-			const over = overName;
-			if (over === undefined) return;
+			// Where the click is, not where the pointer last moved: a wheel scrolls the reader under it.
+			const under = codeUnder(event, true);
+			const known = under === undefined ? undefined : lineNames.known(side, under.line);
+			const name =
+				under?.column === undefined || known?.kind !== 'names'
+					? undefined
+					: nameAt(known.names, under.column);
+			if (under === undefined || name === undefined) return;
 			leaveName();
-			peek(over.line, over.name);
+			peek(under.line, name);
 			return;
 		}
 		const under = codeUnder(event, false);
@@ -340,7 +346,7 @@
 							{#if at === trail.length - 1}
 								<li aria-current="location">
 									{#if trail.length > 1}<span class="count muted">{trail.length} steps:</span>{/if}
-									<span class="path">{fileName(step.path)}:{step.line}</span>
+									<span class="path">{stepName(step)}</span>
 								</li>
 							{:else}
 								<li class="earlier">
@@ -351,7 +357,7 @@
 												file: step.path,
 												side: step.side,
 												version: String(version),
-												line: String(step.line)
+												...(step.line === undefined ? {} : { line: String(step.line) })
 											})}`,
 											{ id }
 										)}
@@ -360,7 +366,7 @@
 											onstep(at);
 										}}
 									>
-										{fileName(step.path)}:{step.line}
+										{stepName(step)}
 									</a>
 								</li>
 							{/if}
@@ -368,7 +374,8 @@
 					</ol>
 				</nav>
 			{/if}
-			{#if file?.otherPath}
+			<!-- A file the diff does not change is the same on both sides: there is no other to show. -->
+			{#if file?.otherPath && file.diffPath}
 				{@const destination = file.otherPath}
 				<button
 					type="button"

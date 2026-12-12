@@ -1029,9 +1029,15 @@
 		if (!explorable || event.detail === 0) return false;
 		const touched = pressedBy === 'touch';
 		if (!touched) {
-			const over = overName;
-			if (over === undefined) return false;
-			peekAt(over.side, over.line, over.name);
+			// Where the click is, not where the pointer last moved: a wheel scrolls the page under it.
+			const under = nameUnder(event, true);
+			const known = under === undefined ? undefined : lineNames().known(under.side, under.line);
+			const name =
+				under?.column === undefined || known?.kind !== 'names'
+					? undefined
+					: nameAt(known.names, under.column);
+			if (under === undefined || name === undefined) return false;
+			peekAt(under.side, under.line, name);
 			leaveName();
 			return true;
 		}
