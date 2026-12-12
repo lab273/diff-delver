@@ -21,7 +21,7 @@
 -->
 <script lang="ts">
 	import type { DeclarationRowView, GroupKeyView, RowColoursView } from '#lib/api/schemas.ts';
-	import { oneLine, stateWords } from '#lib/core/code/declaration-words.ts';
+	import { stateWords } from '#lib/core/code/declaration-words.ts';
 	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
 	import { nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
 	import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
@@ -158,10 +158,15 @@
 		return `line ${String(number ?? '')}${file} ${names[side].inSentence}`;
 	}
 
-	/** What a line's number says to a screen reader. */
+	/**
+	 * What a line's number says to a screen reader, short, as a diff's line
+	 * number is: the row's state, its name on that line and where the line
+	 * is. The code beside it is read as it is, and its marker, unlike the
+	 * diff's, says nothing, since the state says it.
+	 */
 	function numberLabel(line: DrawnLine<EscapedPath>, row: DeclarationRowView, side: Side): string {
-		const header = line.source?.header ?? row.header;
-		return `${stateOf(row)}: ${oneLine(header)}, ${lineWords(line, side)}. Go to its lines`;
+		const name = line.header === 'old' && row.state.kind === 'renamed' ? row.state.from : row.name;
+		return `${stateOf(row)}: ${name}, ${lineWords(line, side)}. Go to its lines`;
 	}
 
 	/** The key a line's names menu is kept by, the same across a redraw. */
@@ -512,13 +517,9 @@
 {/snippet}
 
 {#snippet marker(line: DrawnLine<EscapedPath> | undefined)}
-	{#if line?.kind === 'added'}<span aria-hidden="true">+</span><span class="visually-hidden">
-			Added
-		</span>{:else if line?.kind === 'removed'}<span aria-hidden="true">−</span><span
-			class="visually-hidden"
-		>
-			Removed
-		</span>{/if}
+	{#if line?.kind === 'added'}<span aria-hidden="true">
+			+
+		</span>{:else if line?.kind === 'removed'}<span aria-hidden="true">−</span>{/if}
 {/snippet}
 
 {#snippet code(

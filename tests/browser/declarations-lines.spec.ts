@@ -54,8 +54,8 @@ function offsetOf(cell: Locator, word: string): Promise<number> {
 	}, word);
 }
 
-const WAS = 'Signature changed: fun total(): Money, line 4 before';
-const NOW = 'Signature changed: fun total(discount: Discount? = null): Money, line 4 after';
+const WAS = 'Signature changed: total, line 4 before';
+const NOW = 'Signature changed: total, line 4 after';
 
 test('a signature change lines up its old header over its new one, and side by side on one row', async ({
 	page
@@ -92,7 +92,7 @@ test('a signature change lines up its old header over its new one, and side by s
 		await page.keyboard.press('ArrowLeft');
 		await expect(number(block, WAS)).toBeFocused();
 		await page.keyboard.press('ArrowDown');
-		await expect(number(block, 'Removed: fun isEmpty()')).toBeFocused();
+		await expect(number(block, 'Removed: isEmpty,')).toBeFocused();
 	} finally {
 		await world.close();
 	}
@@ -107,7 +107,7 @@ test('the line numbers take the keyboard in order: Tab and the arrow keys, Enter
 		await page.keyboard.press('ArrowDown');
 		await expect(number(block, NOW)).toBeFocused();
 		await page.keyboard.press('ArrowDown');
-		await expect(number(block, 'Changed: fun count(): Int')).toBeFocused();
+		await expect(number(block, 'Changed: count,')).toBeFocused();
 		await page.keyboard.press('ArrowUp');
 		await expect(number(block, NOW)).toBeFocused();
 
@@ -115,7 +115,7 @@ test('the line numbers take the keyboard in order: Tab and the arrow keys, Enter
 		await page.keyboard.press('Tab');
 		await expect(block.getByRole('link', { name: 'Go to the lines of total' })).toBeFocused();
 		await page.keyboard.press('Tab');
-		await expect(number(block, 'Changed: fun count(): Int')).toBeFocused();
+		await expect(number(block, 'Changed: count,')).toBeFocused();
 		await page.keyboard.press('Shift+Tab');
 		await page.keyboard.press('Shift+Tab');
 		await expect(number(block, NOW)).toBeFocused();

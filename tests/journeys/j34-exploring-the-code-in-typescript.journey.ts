@@ -23,7 +23,7 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.expectVisible(declarations.byText('Signature changed', { exact: true }));
 	await journey.expectVisible(
 		declarations.byRole('button', {
-			name: 'Signature changed: export function total(items: readonly number[]): number',
+			name: 'Signature changed: total, line 3 before',
 			exact: false
 		})
 	);
@@ -65,7 +65,7 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.activate(tillBlock.byRole('button', { name: /^Declarations changed/ }));
 	await journey.expectVisible(
 		tillBlock.byRole('button', {
-			name: 'Signature changed: async total( items: readonly number[], code?: string, ): Promise<number>, line 3 after',
+			name: 'Signature changed: total, line 3 after',
 			exact: false
 		})
 	);

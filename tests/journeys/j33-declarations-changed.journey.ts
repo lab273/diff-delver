@@ -74,11 +74,11 @@ test.describe('J33 Declarations changed', () => {
 		});
 		const discounts = journey.within(inDiscounts);
 		const wasTotal = discounts.byRole('button', {
-			name: 'Signature changed: fun total(): Money, line 4 before',
+			name: 'Signature changed: total, line 4 before',
 			exact: false
 		});
 		const total = discounts.byRole('button', {
-			name: 'Signature changed: fun total(discount: Discount? = null): Money, line 4 after',
+			name: 'Signature changed: total, line 4 after',
 			exact: false
 		});
 		await journey.expectVisible(wasTotal);
@@ -88,10 +88,10 @@ test.describe('J33 Declarations changed', () => {
 		// A long list shows its first rows; the rest come with "and 6 more".
 		await journey.activate(discounts.byRole('button', { name: 'and 6 more' }));
 		await journey.expectFocused(
-			discounts.byRole('button', { name: 'Added: val WELCOME', exact: false })
+			discounts.byRole('button', { name: 'Added: WELCOME,', exact: false })
 		);
 		await journey.expectVisible(
-			discounts.byRole('button', { name: 'Added: private val CODES', exact: false })
+			discounts.byRole('button', { name: 'Added: CODES,', exact: false })
 		);
 		await journey.step('The whole list');
 
@@ -151,7 +151,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectState(closed, { expanded: true });
 		await journey.expectVisible(cart.byRole('link', { name: 'also in A cart takes a discount' }));
 		await journey.expectVisible(
-			cart.byRole('button', { name: 'Renamed from clear: fun clear(): Cart', exact: false })
+			cart.byRole('button', { name: 'Renamed from clear: clear,', exact: false })
 		);
 		await journey.expectVisible(cart.byRole('button', { name: 'Removed', exact: false }));
 		await journey.step('A declaration split between two sections');
