@@ -10,7 +10,11 @@ import { languageOf, type Language } from '../highlight/language.ts';
 import { grammarOf, type GrammarName } from './grammars.ts';
 
 /** The grammars that have a pack. */
-export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>(['java', 'kotlin']);
+export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>([
+	'java',
+	'kotlin',
+	'python'
+]);
 
 /** Whether files in `language` have a pack. */
 export function hasPack(language: Language): boolean {

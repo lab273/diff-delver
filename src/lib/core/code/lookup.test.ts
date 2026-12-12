@@ -130,6 +130,23 @@ describe('going to a definition by name', () => {
 		expect(at(15)).toEqual([]);
 	});
 
+	it('takes the latest of the variables in one scope, as Python assigns a name again', () => {
+		// def f():            1
+		//     total = 1       2
+		//     log(total)      3
+		//     total = 2       4
+		//     log(total)      5
+		const again = tags([
+			definition('function', 'f', 1, 5),
+			definition('variable', 'total', 2, 2, { parent: 0, local: true }),
+			definition('variable', 'total', 4, 4, { parent: 0, local: true })
+		]);
+		const at = (line: number): readonly number[] =>
+			localsInScope(place(line, 'f.py', again), name('total')).map((c) => c.definition.first);
+		expect(at(3)).toEqual([2]);
+		expect(at(5)).toEqual([4]);
+	});
+
 	it('keeps a local of a lambda or a block to its own lines, so outside them the name is found by name', () => {
 		// fun f() {            1
 		//     xs.map { item -> 2

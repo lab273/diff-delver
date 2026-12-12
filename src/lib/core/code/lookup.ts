@@ -113,11 +113,13 @@ function imports(place: PlaceFile, name: CodeName, file: CandidateFile): boolean
  * The locals of the place's file that are in scope on its line: each a
  * local whose scope the line is in (the lambda, block, loop or catch it is
  * declared in, or else the whole definition holding it), and for a
- * variable, one defined on or before it. The innermost come first.
+ * variable, one defined on or before it. Of several variables in the same
+ * scope, as a Python variable assigned again or a Rust `let` that shadows
+ * another, the latest is the one meant. The innermost come first.
  */
 export function localsInScope(place: NamePlace, name: CodeName): readonly RankedCandidate[] {
 	const { definitions } = place.tags;
-	const found: RankedCandidate[] = [];
+	const byScope = new Map<string, RankedCandidate>();
 	for (const [index, definition] of definitions.entries()) {
 		if (!definition.local || definition.name !== name) continue;
 		const holder = definition.parent === undefined ? undefined : definitions[definition.parent];
@@ -125,7 +127,14 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 		const scope = definition.scope ?? holder;
 		if (place.line < scope.first || place.line > scope.last) continue;
 		if (definition.kind !== 'parameter' && definition.first > place.line) continue;
-		found.push({
+		// A parameter is its own: only a variable is taken for one assigned again.
+		const key =
+			definition.kind === 'parameter'
+				? `parameter ${String(index)}`
+				: `${String(scope.first)}-${String(scope.last)}`;
+		const earlier = byScope.get(key);
+		if (earlier !== undefined && earlier.definition.first > definition.first) continue;
+		byScope.set(key, {
 			file: { path: place.path, package: place.tags.package },
 			index,
 			definition,
@@ -134,7 +143,7 @@ export function localsInScope(place: NamePlace, name: CodeName): readonly Ranked
 			distance: scope.last - scope.first
 		});
 	}
-	return found;
+	return [...byScope.values()];
 }
 
 /** How near a definition that is not local is to the place: where in its file the name is written does not count. */

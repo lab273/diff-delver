@@ -155,3 +155,55 @@ describe("Java's pack", () => {
 		expect(text(before, 'total')).not.toBe(text(after, 'total'));
 	});
 });
+
+describe("Python's pack", () => {
+	it('finds every definition, by kind, in its container, with its lines and its scope', async () => {
+		const tags = await fixture('checkout.py', 'python');
+		expect(described(tags)).toEqual([
+			'constant MOST 7',
+			'variable opened 8',
+			'class Line 11-34',
+			'field Line.count 15',
+			'method Line.__init__ 17-18',
+			'parameter Line.__init__.self 17 local',
+			'parameter Line.__init__.item 17 local',
+			'parameter Line.__init__.args 17 local',
+			'parameter Line.__init__.count 17 local',
+			'parameter Line.__init__.options 17 local',
+			'method Line.next 21-34',
+			'parameter Line.next.self 22 local',
+			'parameter Line.next.by 22 local',
+			'variable Line.next.total 23 local',
+			'variable Line.next.i 24 local',
+			'variable Line.next.each 24 local',
+			'variable Line.next.total 25 local',
+			'variable Line.next.f 26 local',
+			'parameter Line.next.error 30 local in 30-31',
+			'variable Line.next.times 32 local',
+			'parameter Line.next.times.n 32 local in 32',
+			'variable Line.next.squares 33 local',
+			'variable Line.next.squares.x 33 local in 33',
+			'function checkout 37-38',
+			'parameter checkout.cart 37 local',
+			'parameter checkout.pick 37 local',
+			'variable checkout.line 38 local in 38'
+		]);
+		// A relative import names the repository's own module; a module's loop variable is no definition.
+		expect(tags.imports).toEqual(['os', 'shop.model.Item', 'shop.model.Money', 'decimal.*']);
+		expect(tags.package).toBeUndefined();
+	});
+
+	it('gives each header up to its colon, with its decorators and without its comments', async () => {
+		const found = headers(await fixture('checkout.py', 'python'));
+		expect(found.get('MOST')).toBe('MOST: int');
+		expect(found.get('Line')).toBe('@dataclass(frozen=True)\nclass Line(Base)');
+		expect(found.get('Line.next')).toBe('@property\n    def next(self, by: int = 1) -> Money');
+		expect(found.get('Line.__init__')).toBe('def __init__(self, item, *args, count=1, **options)');
+		expect(found.get('checkout')).toBe('def checkout(cart: Cart, /, *, pick=None) -> Money');
+	});
+
+	it('lists every name a file uses, not only those called', async () => {
+		const tags = await fixture('checkout.py', 'python');
+		expect(namesOn(tags, 38)).toEqual(['sum', 'line', 'next', 'cart', 'lines']);
+	});
+});

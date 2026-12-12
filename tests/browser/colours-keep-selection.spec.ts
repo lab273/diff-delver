@@ -1,5 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
+
+/**
+ * Waits for Declarations changed above the files to be shown, which moves
+ * the lines below it, so where a line is drawn stays put while it is
+ * dragged over.
+ */
+async function declarationsShown(page: Page): Promise<void> {
+	await expect(
+		page.getByRole('region', { name: /^Declarations changed in / }).first()
+	).toBeVisible();
+	await expect(page.locator('[data-declarations][aria-busy="true"]')).toHaveCount(0);
+	await expect(page.getByText('has not read the code of', { exact: false })).toHaveCount(0);
+}
 
 // A part's colours may come while the reader is selecting its code. Drawing the
 // lines again in colour must leave what they selected selected.
@@ -30,6 +43,7 @@ test('colours that come while code is being selected leave the selection as it w
 				.locator('td.code');
 		await expect(code(11)).toBeVisible();
 		await expect.poll(() => held).toBeGreaterThan(0);
+		await declarationsShown(page);
 		await expect(lexer.locator('td.code [class^="code-"]')).toHaveCount(0);
 
 		// The reader drags over three lines, and is still holding the button when the colours come.
@@ -100,6 +114,7 @@ test('colours that come before a press is announced still leave the drag selecti
 				.locator('td.code');
 		await expect(code(11)).toBeVisible();
 		await expect.poll(() => held).toBeGreaterThan(0);
+		await declarationsShown(page);
 
 		// The reader presses the button on line 9, and the colours come before they drag.
 		const start = await code(9).boundingBox();
