@@ -11,7 +11,7 @@
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { KOTLIN_TAGS } from './kotlin-tags.ts';
-import type { Pack } from './packs.ts';
+import { importOfName, type Pack } from './packs.ts';
 
 function hasKeyword(node: Node, keyword: string): boolean {
 	return node.children.some((child) => !child.isNamed && child.type === keyword);
@@ -81,5 +81,5 @@ export const KOTLIN_PACK: Pack = {
 	comment: (type) => type === 'line_comment' || type === 'multiline_comment',
 	wraps: () => false,
 	leads: () => false,
-	imports: (node, wildcard) => [wildcard === undefined ? node.text : `${node.text}.*`]
+	imports: (node, wildcard) => [importOfName(wildcard === undefined ? node.text : `${node.text}.*`)]
 };

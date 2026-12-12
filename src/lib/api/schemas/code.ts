@@ -26,6 +26,7 @@ import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
 import { NEARNESS } from '#lib/core/code/lookup.ts';
 import { REFERENCE_GROUPS } from '#lib/core/code/references.ts';
 import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
+import { parseTextColumn } from '#lib/core/code/text-column.tiny.ts';
 import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { escapedPath, fileCount, inQuery, lineNumber, parsed } from './fields.ts';
@@ -54,7 +55,7 @@ export type NamesQuery = z.output<typeof NamesQuerySchema>;
 /** A name written on a line: its column from 0, in UTF-16 units, as the line's text counts. */
 export const NameOnLineSchema = z.object({
 	name: codeName,
-	column: z.number().int().nonnegative()
+	column: parsed(z.number(), parseTextColumn)
 });
 export type NameOnLine = z.output<typeof NameOnLineSchema>;
 
@@ -81,11 +82,7 @@ export const DefinitionQuerySchema = z.object({
 	exact: z.literal('1').optional(),
 	line: inQuery(parseLineNumber),
 	/** Where on the line the name is written, from 0, in UTF-16 units, when known. */
-	column: z
-		.string()
-		.regex(/^[0-9]+$/, 'is not a whole number')
-		.transform(Number)
-		.optional(),
+	column: inQuery(parseTextColumn).optional(),
 	name: codeName
 });
 export type DefinitionQuery = z.output<typeof DefinitionQuerySchema>;

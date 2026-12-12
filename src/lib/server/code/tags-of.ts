@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import type { Node, Query, QueryMatch } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
-import type { Pack } from './packs/packs.ts';
+import type { ImportFound, Pack } from './packs/packs.ts';
 import type { DefinitionMessage, TagsMessage } from './code-messages.ts';
 
 interface Found {
@@ -114,6 +114,8 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 		}
 	}
 	if (node === undefined) return undefined;
+	const stop = pack.bodyOf?.(captured, node);
+	if (stop !== undefined) body = earliest(body, stop);
 	const kind = pack.kindOf(captured, node);
 	if (kind === undefined) return undefined;
 	const name = nameNode?.text ?? pack.unnamed(kind, node);
@@ -285,7 +287,7 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	const seen = new Map<string, number>();
 	const nameNodes = new Set<number>();
 	const references: Node[] = [];
-	const imports: string[] = [];
+	const imports: ImportFound[] = [];
 	let packageName: string | undefined;
 	for (const match of query.matches(root)) {
 		const definition = definitionOf(match, pack);

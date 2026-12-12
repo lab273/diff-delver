@@ -8,10 +8,9 @@
  * class, for the words of a name from a library.
  */
 import type { Node } from 'web-tree-sitter';
-import { STATIC } from '#lib/core/code/lookup.ts';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { JAVA_TAGS } from './java-tags.ts';
-import type { Pack } from './packs.ts';
+import type { ImportFound, Pack } from './packs.ts';
 
 /** Where what is defined is local to the code around it. */
 const LOCAL_SCOPES: ReadonlySet<string> = new Set([
@@ -42,14 +41,13 @@ const KINDS: ReadonlyMap<string, DefinitionKind> = new Map<string, DefinitionKin
 
 /**
  * What an import names: a class, as `shop.Cart`, or all of a package, as
- * `shop.*`; and a static import, marked as one, a member of a class or all
- * its members, as `static shop.Util.max` and `static shop.Util.*`, which
- * lookup takes to be from the class's package, `shop` (`lookup.ts`).
+ * `shop.*`; and a static import, a member import, a member of a class or all
+ * its members, as `shop.Util.max` and `shop.Util.*`, which lookup takes to
+ * be from the class's package, `shop` (`lookup.ts`).
  */
-function importsOf(node: Node, wildcard: Node | undefined): readonly string[] {
-	const isStatic = node.parent?.children.some((child) => child.type === 'static') === true;
-	const imported = wildcard === undefined ? node.text : `${node.text}.*`;
-	return [isStatic ? `${STATIC}${imported}` : imported];
+function importsOf(node: Node, wildcard: Node | undefined): readonly ImportFound[] {
+	const member = node.parent?.children.some((child) => child.type === 'static') === true;
+	return [{ name: wildcard === undefined ? node.text : `${node.text}.*`, member }];
 }
 
 export const JAVA_PACK: Pack = {

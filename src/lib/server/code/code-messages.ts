@@ -53,7 +53,7 @@ export type DefinitionMessage = z.infer<typeof DefinitionMessageSchema>;
 export const TagsMessageSchema = z.object({
 	definitions: z.array(DefinitionMessageSchema),
 	references: z.array(z.object({ name: word, line, column: z.number().int().nonnegative() })),
-	imports: z.array(word),
+	imports: z.array(z.object({ name: word, member: z.boolean() })),
 	package: word.optional()
 });
 export type TagsMessage = z.infer<typeof TagsMessageSchema>;

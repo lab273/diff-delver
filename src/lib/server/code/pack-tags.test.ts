@@ -40,6 +40,11 @@ async function tagsOf(text: string, grammar: GrammarName): Promise<CodeTags> {
 	return read.tags;
 }
 
+/** An import of a declaration or a package, as every language but Java's static imports has. */
+function plain(name: string): { name: string; member: boolean } {
+	return { name, member: false };
+}
+
 const fixtures = new Map<string, Promise<CodeTags>>();
 
 function fixture(name: string, grammar: GrammarName): Promise<CodeTags> {
@@ -88,7 +93,6 @@ function headers(tags: CodeTags): ReadonlyMap<string, string> {
 	return found;
 }
 
-/** The names used on a line, in order. */
 /** Each definition that has the code it is defined from, with where that is. */
 function values(tags: CodeTags): readonly string[] {
 	return tags.definitions.flatMap((d) =>
@@ -100,6 +104,7 @@ function values(tags: CodeTags): readonly string[] {
 	);
 }
 
+/** The names used on a line, in order. */
 function namesOn(tags: CodeTags, line: number): readonly string[] {
 	return tags.references.filter((r) => r.line === line).map((r) => r.name);
 }
@@ -147,7 +152,11 @@ describe("Java's pack", () => {
 			'method Line.Audited.value 57'
 		]);
 		expect(tags.package).toBe('shop.checkout');
-		expect(tags.imports).toEqual(['java.util.List', 'static java.lang.Math.max', 'shop.model.*']);
+		expect(tags.imports).toEqual([
+			plain('java.util.List'),
+			{ name: 'java.lang.Math.max', member: true },
+			plain('shop.model.*')
+		]);
 	});
 
 	it('gives each header up to its body, with its annotations and modifiers and without its comments', async () => {
@@ -200,7 +209,10 @@ describe("Java's pack", () => {
 			].join('\n'),
 			'java'
 		);
-		expect(tags.imports).toEqual(['static shop.Util.max', 'static shop.Prices.*']);
+		expect(tags.imports).toEqual([
+			{ name: 'shop.Util.max', member: true },
+			{ name: 'shop.Prices.*', member: true }
+		]);
 	});
 });
 
@@ -237,7 +249,9 @@ describe("Python's pack", () => {
 			'variable checkout.line 38 local in 38'
 		]);
 		// A relative import names the repository's own module; a module's loop variable is no definition.
-		expect(tags.imports).toEqual(['os', 'shop.model.Item', 'shop.model.Money', 'decimal.*']);
+		expect(tags.imports).toEqual(
+			['os', 'shop.model.Item', 'shop.model.Money', 'decimal.*'].map(plain)
+		);
 		expect(tags.package).toBeUndefined();
 	});
 
@@ -267,6 +281,29 @@ describe("Python's pack", () => {
 			'python'
 		);
 		expect(values(tags)).toEqual(['items 2:12-2:25', 'x 3:13-3:14', 'y 4:26-4:27']);
+	});
+
+	it('gives a parameter its default value, and a variable `:=` assigns its value', async () => {
+		const tags = await tagsOf(
+			[
+				'x = 1',
+				'',
+				'def f(x=x, y: int = x):',
+				'    if (x := x + 1) > 2:',
+				'        return x',
+				''
+			].join('\n'),
+			'python'
+		);
+		expect(values(tags)).toEqual(['x 3:8-3:9', 'y 3:20-3:21', 'x 4:13-4:18']);
+		expect(described(tags)).toEqual([
+			'variable x 1',
+			'function f 3-5',
+			'parameter f.x 3 local',
+			'parameter f.y 3 local',
+			'variable f.x 4 local'
+		]);
+		expect(headers(tags).get('f.x')).toBe('x');
 	});
 });
 
@@ -317,7 +354,9 @@ describe("Rust's pack", () => {
 			'parameter first.lines 78 local'
 		]);
 		// What a use takes from this crate is left out.
-		expect(tags.imports).toEqual(['std::fmt', 'std::fmt::Display', 'std::collections::HashMap']);
+		expect(tags.imports).toEqual(
+			['std::fmt', 'std::fmt::Display', 'std::collections::HashMap'].map(plain)
+		);
 	});
 
 	it('gives each header up to its body, with its attributes and without its comments', async () => {
@@ -450,7 +489,7 @@ describe("TypeScript's pack", () => {
 		expect(found.get('checkout')).toBe('export default function checkout(cart: Cart): void');
 		expect(found.get('audit')).toBe('declare function audit(cart: Cart): void');
 		expect(found.get('Shape.area')).toBe('abstract area(): number');
-		expect(found.get('Shipping')).toBe('export type Shipping =\n\t|');
+		expect(found.get('Shipping')).toBe('export type Shipping =');
 		expect(found.get('Line.store')).toBe('private store: Store');
 		expect(found.get('Till.opened')).toBe('readonly opened: number');
 	});
@@ -486,6 +525,36 @@ describe("TSX's pack", () => {
 			'item'
 		]);
 		expect(namesOn(tags, 12)).toEqual(['Command', 'Dialog']);
+	});
+
+	it('takes the members of every object of a union or intersection, however many, and ends the header before them', async () => {
+		const tags = await tagsOf(
+			[
+				'type Event =',
+				'\t| { kind: "a"; one: number }',
+				'\t| { kind: "b"; two: number }',
+				'\t| { kind: "c"; three: number }',
+				'\t| { kind: "d"; four: number }',
+				'\t| { kind: "e"; five: number };',
+				'type Picked = Base & { picked: boolean } & { more: string };',
+				''
+			].join('\n'),
+			'typescript'
+		);
+		expect(described(tags).filter((each) => !each.startsWith('property Event.kind'))).toEqual([
+			'type alias Event 1-6',
+			'property Event.one 2',
+			'property Event.two 3',
+			'property Event.three 4',
+			'property Event.four 5',
+			'property Event.five 6',
+			'type alias Picked 7',
+			'property Picked.picked 7',
+			'property Picked.more 7'
+		]);
+		const found = headers(tags);
+		expect(found.get('Event')).toBe('type Event =');
+		expect(found.get('Picked')).toBe('type Picked = Base');
 	});
 });
 

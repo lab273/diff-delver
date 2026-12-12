@@ -10,6 +10,7 @@
 import type { LineNumber } from '../line-number.tiny.ts';
 import type { CodeHeader } from './code-header.tiny.ts';
 import type { CodeName } from './code-name.tiny.ts';
+import type { TextColumn } from './text-column.tiny.ts';
 import type { TextHash } from './text-hash.tiny.ts';
 
 /**
@@ -49,7 +50,7 @@ export type DefinitionIndex = number;
 /** A place in a file's text: its line, and its column from 0, in UTF-16 units. */
 export interface TextPlace {
 	readonly line: LineNumber;
-	readonly column: number;
+	readonly column: TextColumn;
 }
 
 /** A stretch of a file's text, from one place to another, which is not in it. */
@@ -110,7 +111,18 @@ export interface CodeDefinition {
 export interface CodeReference {
 	readonly name: CodeName;
 	readonly line: LineNumber;
-	readonly column: number;
+	readonly column: TextColumn;
+}
+
+/**
+ * What a file imports: a declaration, as `kotlin.math.max`, or all of a
+ * package, as `shop.model.*`; or, a `member` import, a member of the class
+ * its name ends with before the member, as Java's `import static
+ * shop.Util.max`, or all of that class's members, as `shop.Util.*`.
+ */
+export interface CodeImport {
+	readonly name: CodeName;
+	readonly member: boolean;
 }
 
 export interface CodeTags {
@@ -118,8 +130,8 @@ export interface CodeTags {
 	readonly definitions: readonly CodeDefinition[];
 	/** The names it uses that are not a definition's own name, in the order they are written. */
 	readonly references: readonly CodeReference[];
-	/** What it imports, as written: `kotlin.math.max`, `shop.model.*`. */
-	readonly imports: readonly CodeName[];
+	/** What it imports, as written. */
+	readonly imports: readonly CodeImport[];
 	/** Its package, where the language has one and it says it. */
 	readonly package: CodeName | undefined;
 }

@@ -2,6 +2,7 @@
  * Choosing among a line's names (`names-on-line.ts`): the one under the
  * pointer, the nearest to a tap, and each once for a menu.
  */
+import { textColumnOf } from './text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { parseCodeName } from './code-name.tiny.ts';
 import { nameAt, namesOnce, nearestName, type NameOnLine } from './names-on-line.ts';
@@ -9,7 +10,7 @@ import { nameAt, namesOnce, nearestName, type NameOnLine } from './names-on-line
 function on(name: string, column: number): NameOnLine {
 	const parsed = parseCodeName(name);
 	if (!parsed.ok) throw new Error(name);
-	return { name: parsed.value, column };
+	return { name: parsed.value, column: textColumnOf(column) };
 }
 
 // `return receipt(cart, max(cart.count(), 1))`

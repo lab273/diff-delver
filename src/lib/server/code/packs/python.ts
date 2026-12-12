@@ -29,7 +29,7 @@
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { PYTHON_TAGS } from './python-tags.ts';
-import type { Pack } from './packs.ts';
+import { importOfName, type Pack } from './packs.ts';
 
 /** Where what is defined is local to the code around it. */
 const LOCAL_SCOPES: ReadonlySet<string> = new Set([
@@ -71,7 +71,8 @@ const EXCEPT: ReadonlySet<string> = new Set(['except_clause']);
 function variableKind(node: Node): DefinitionKind {
 	switch (placeOf(node)) {
 		case 'module': {
-			const name = node.childForFieldName('left')?.text ?? node.text;
+			const name =
+				(node.childForFieldName('left') ?? node.childForFieldName('name'))?.text ?? node.text;
 			return /^[A-Z][A-Z0-9_]*$/.test(name) ? 'constant' : 'variable';
 		}
 		case 'class':
@@ -121,7 +122,11 @@ const TARGETS: ReadonlySet<string> = new Set([
 	'list_pattern'
 ]);
 
-/** The value a variable is assigned, or the iterable a loop binds it from. */
+/**
+ * The value a variable is assigned, by `=` or `:=`, the iterable a loop binds
+ * it from, or a parameter's default value, which is worked out where the
+ * function is defined, so a name in it is the one outside the function.
+ */
 function definedFrom(node: Node): Node | undefined {
 	let at: Node | null = node;
 	while (at !== null && TARGETS.has(at.type)) at = at.parent;
@@ -131,6 +136,10 @@ function definedFrom(node: Node): Node | undefined {
 		case 'for_statement':
 		case 'for_in_clause':
 			return at.childForFieldName('right') ?? undefined;
+		case 'named_expression':
+		case 'default_parameter':
+		case 'typed_default_parameter':
+			return at.childForFieldName('value') ?? undefined;
 		default:
 			return undefined;
 	}
@@ -153,7 +162,7 @@ function importsOf(statement: Node): readonly string[] {
 export const PYTHON_PACK: Pack = {
 	grammar: 'python',
 	tags: PYTHON_TAGS,
-	rules: 2,
+	rules: 3,
 	kindOf,
 	unnamed: () => undefined,
 	localScope: (node) => LOCAL_SCOPES.has(node.type),
@@ -166,6 +175,6 @@ export const PYTHON_PACK: Pack = {
 	comment: (type) => type === 'comment',
 	wraps: (type) => type === 'decorated_definition',
 	leads: () => false,
-	imports: (node) => importsOf(node),
+	imports: (node) => importsOf(node).map(importOfName),
 	definedFrom
 };

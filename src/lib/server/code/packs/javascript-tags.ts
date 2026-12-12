@@ -136,23 +136,7 @@ ${SHARED}
 
 (type_alias_declaration
   name: (_) @name
-  value: [
-    (object_type) @body
-    (intersection_type [
-      (object_type) @body
-      (intersection_type [
-        (object_type) @body
-        (intersection_type (object_type) @body)
-      ])
-    ])
-    (union_type [
-      (object_type) @body
-      (union_type [
-        (object_type) @body
-        (union_type (object_type) @body)
-      ])
-    ])
-  ]?
+  value: (object_type)? @body
   ";"? @body) @definition.type_alias
 
 (enum_declaration

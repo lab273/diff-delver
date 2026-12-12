@@ -36,9 +36,13 @@ import {
 	type CodeTags,
 	type DefinitionKind
 } from '#lib/core/code/tags.ts';
+import { declaresPackages } from '#lib/core/code/packs.ts';
+import { grammarOf, type GrammarName } from '#lib/core/code/grammars.ts';
+import { languageOf } from '#lib/core/highlight/language.ts';
 import type { Diff, DiffFile } from '#lib/core/diff/diff.ts';
 import { fileCountOf, type FileCount } from '#lib/core/file-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
+import type { TextColumn } from '#lib/core/code/text-column.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { ok, type Result } from '#lib/core/result.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
@@ -69,7 +73,7 @@ export type NamesOnLines =
 			readonly kind: 'names';
 			readonly lines: readonly {
 				readonly line: LineNumber;
-				readonly names: readonly { readonly name: CodeName; readonly column: number }[];
+				readonly names: readonly { readonly name: CodeName; readonly column: TextColumn }[];
 			}[];
 	  }
 	| { readonly kind: 'no pack' }
@@ -156,7 +160,7 @@ export class Definitions {
 		const read = await this.#tagsOf(snapshot, file);
 		if (read.kind === 'unread') return { kind: 'not read', later: later(read) };
 		if (read.tags === undefined) return { kind: 'no pack' };
-		const byLine = new Map<LineNumber, { name: CodeName; column: number }[]>();
+		const byLine = new Map<LineNumber, { name: CodeName; column: TextColumn }[]>();
 		for (const reference of read.tags.references) {
 			if (reference.line < first || reference.line > last) continue;
 			const on = byLine.get(reference.line) ?? [];
@@ -257,7 +261,7 @@ export class Definitions {
 		file: SideFile,
 		line: LineNumber,
 		name: CodeName,
-		column?: number
+		column?: TextColumn
 	): Promise<Result<DefinitionAnswer, ReportError>> {
 		const [own, sideDefinitions, state] = await Promise.all([
 			this.#tagsOf(snapshot, file),
@@ -331,10 +335,15 @@ export class Definitions {
 		const ranked = rankDefinitions(place, name, others);
 		total += ranked.candidates.length - others.length;
 		if (ranked.candidates.length === 0) {
+			// Only where files do not say their package does a folder at the top make an import the repository's own.
+			const grammar = grammarOfPath(file.path);
+			const byFolders = grammar !== undefined && !declaresPackages(grammar);
 			const why = whyNoDefinition(
 				tags,
 				name,
-				ready,
+				ready === undefined
+					? undefined
+					: { packages: ready.packages, modules: byFolders ? ready.modules : new Set<string>() },
 				ready?.notRead ?? 0,
 				ready?.otherLanguages ?? []
 			);
@@ -445,4 +454,10 @@ export function indexAnswer(state: Result<IndexState, unknown>): IndexAnswer {
 		case 'too large':
 			return { kind: 'too large', files: fileCountOf(state.value.files) };
 	}
+}
+
+/** The grammar that reads a file, by its path. */
+function grammarOfPath(path: RepoPath): GrammarName | undefined {
+	const language = languageOf(path);
+	return language === undefined ? undefined : grammarOf(language)?.name;
 }

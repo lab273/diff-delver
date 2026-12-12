@@ -5,11 +5,12 @@
  * units, as the line's text does.
  */
 import type { CodeName } from './code-name.tiny.ts';
+import type { TextColumn } from './text-column.tiny.ts';
 
 /** A name written on a line, where it starts. */
 export interface NameOnLine {
 	readonly name: CodeName;
-	readonly column: number;
+	readonly column: TextColumn;
 }
 
 /** The name written across `column`, if one is. */

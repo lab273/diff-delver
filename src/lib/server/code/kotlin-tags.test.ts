@@ -97,7 +97,10 @@ describe("Kotlin's tag query", () => {
 			'property second 59'
 		]);
 		expect(tags.package).toBe('shop.checkout');
-		expect(tags.imports).toEqual(['kotlin.math.max', 'shop.model.*']);
+		expect(tags.imports).toEqual([
+			{ name: 'kotlin.math.max', member: false },
+			{ name: 'shop.model.*', member: false }
+		]);
 	});
 
 	it('gives each header up to its body, with its annotations and without its comments', async () => {

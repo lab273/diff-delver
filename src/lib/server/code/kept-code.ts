@@ -52,7 +52,7 @@ export const CODE_FOLDER = 'code';
  * The form of what the worker sends and what is kept: raise it whenever
  * `tags-of.ts` or `TagsMessage` changes what a file yields.
  */
-export const TAGS_FORMAT = 1;
+export const TAGS_FORMAT = 2;
 
 /** A pack's folder name, and the WebAssembly it is of (`wasmIdentity`). */
 interface PackIdentity {
@@ -343,7 +343,7 @@ function messageOf(tags: CodeTags): TagsMessage {
 			shape: d.shape
 		})),
 		references: tags.references.map((r) => ({ name: r.name, line: r.line, column: r.column })),
-		imports: [...tags.imports],
+		imports: tags.imports.map(({ name, member }) => ({ name, member })),
 		...(tags.package === undefined ? {} : { package: tags.package })
 	};
 }

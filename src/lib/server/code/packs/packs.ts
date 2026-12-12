@@ -19,6 +19,21 @@ import { KOTLIN_PACK } from './kotlin.ts';
 import { PYTHON_PACK } from './python.ts';
 import { RUST_PACK } from './rust.ts';
 
+/**
+ * An import a pack found: its name, as `a.b.C` or `a.b.*`, and whether it
+ * imports a member of a class, or all of them, as Java's `import static`
+ * does (`CodeImport`).
+ */
+export interface ImportFound {
+	readonly name: string;
+	readonly member: boolean;
+}
+
+/** An import of a declaration or a package, not of a class's members. */
+export function importOfName(name: string): ImportFound {
+	return { name, member: false };
+}
+
 export interface Pack {
 	readonly grammar: GrammarName;
 	/** The tag query. */
@@ -45,7 +60,7 @@ export interface Pack {
 	/** Whether a node of this type, just before a definition, is the start of its text, as an attribute is. */
 	readonly leads: (type: string) => boolean;
 	/** What an import captured as `@import`, with `@import.wildcard` when it takes all a package has, imports, as names such as `a.b.C` or `a.b.*`. */
-	readonly imports: (node: Node, wildcard: Node | undefined) => readonly string[];
+	readonly imports: (node: Node, wildcard: Node | undefined) => readonly ImportFound[];
 	/**
 	 * Whether a node captured as `@reference` is a name used; by default every
 	 * one is. Rust's lifetimes, as `'a`, are not.
@@ -58,6 +73,13 @@ export interface Pack {
 	 * property of the class as well as a parameter of the constructor.
 	 */
 	readonly placedAt?: (captured: string, node: Node) => Node | undefined;
+	/**
+	 * Where a definition's header stops when its query cannot say: the
+	 * earlier of this and its `@body` is taken. TypeScript's type alias of a
+	 * union or intersection of object types stops at the first, however many
+	 * members it has, and before the operator written ahead of it.
+	 */
+	readonly bodyOf?: (captured: string, node: Node) => Node | undefined;
 	/**
 	 * For a local variable, the code it is defined from, where its name is
 	 * still another's, as `x + 1` of Python's `x = x + 1`; by default none,

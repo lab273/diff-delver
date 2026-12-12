@@ -7,6 +7,7 @@
  * with the same definition on the other side; a name with no definition,
  * imported from a library; and a tree past the limit, not indexed.
  */
+import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -339,7 +340,7 @@ describe('going to a definition', () => {
 				false,
 				lineNumberOf(line),
 				name(called),
-				column
+				column === undefined ? undefined : textColumnOf(column)
 			);
 		await expect.poll(async () => value(await find(6, 'get')).index).toEqual({ kind: 'ready' });
 		expect(value(await find(6, 'get')).found).toMatchObject({
@@ -354,6 +355,36 @@ describe('going to a definition', () => {
 		]);
 		// In `sorted(items)`, the name is still the parameter's.
 		expect(listed(value(await find(5, 'items', 19)))).toEqual(['cart.py:4 total.items local']);
+		service.close();
+	});
+
+	it('in Java, says a library of a package no file is in, though a folder at the top has its name', async () => {
+		const { service, id } = await opened(async (repo) => {
+			await repo.write('android/Shim.java', 'package shim;\n\nclass Shim {}\n');
+			await repo.write('app/Main.java', 'package app;\n\nclass Main {}\n');
+			await repo.commit('Add the app');
+			await repo.write(
+				'app/Main.java',
+				[
+					'package app;',
+					'',
+					'import android.os.Bundle;',
+					'',
+					'class Main {',
+					'    Bundle saved;',
+					'}',
+					''
+				].join('\n')
+			);
+		});
+		const main = path('app/Main.java');
+		const find = () =>
+			service.findDefinition(id, FIRST, 'new', main, false, lineNumberOf(6), name('Bundle'));
+		await expect.poll(async () => value(await find()).index).toEqual({ kind: 'ready' });
+		expect(value(await find()).found).toMatchObject({
+			kind: 'none',
+			library: 'android.os.Bundle'
+		});
 		service.close();
 	});
 });

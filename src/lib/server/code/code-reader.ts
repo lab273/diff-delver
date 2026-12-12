@@ -28,12 +28,13 @@ import { grammarOf } from '#lib/core/code/grammars.ts';
 import type { ParsedCode } from '#lib/core/code/parsed-code.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
+import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import { CodeReplySchema, type CodeRequest, type TagsMessage } from './code-messages.ts';
 import { parseCodeHeader } from '#lib/core/code/code-header.tiny.ts';
-import { parseCodeName, type CodeName } from '#lib/core/code/code-name.tiny.ts';
-import type { CodeDefinition, CodeReference, CodeTags } from '#lib/core/code/tags.ts';
+import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
+import type { CodeDefinition, CodeImport, CodeReference, CodeTags } from '#lib/core/code/tags.ts';
 import { parseTextHash } from '#lib/core/code/text-hash.tiny.ts';
 
 /** How many files the worker has at once. */
@@ -408,8 +409,11 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 				? {}
 				: {
 						value: {
-							from: { line: lineNumberOf(value.from.line), column: value.from.column },
-							to: { line: lineNumberOf(value.to.line), column: value.to.column }
+							from: {
+								line: lineNumberOf(value.from.line),
+								column: textColumnOf(value.from.column)
+							},
+							to: { line: lineNumberOf(value.to.line), column: textColumnOf(value.to.column) }
 						}
 					}),
 			header: header.value,
@@ -421,13 +425,17 @@ export function tagsFromMessage(message: TagsMessage): Result<CodeTags, string> 
 	for (const each of message.references) {
 		const name = parseCodeName(each.name);
 		if (!name.ok) return err(`a name it found cannot be read: ${each.name}`);
-		references.push({ name: name.value, line: lineNumberOf(each.line), column: each.column });
+		references.push({
+			name: name.value,
+			line: lineNumberOf(each.line),
+			column: textColumnOf(each.column)
+		});
 	}
-	const imports: CodeName[] = [];
+	const imports: CodeImport[] = [];
 	for (const each of message.imports) {
-		const name = parseCodeName(each);
-		if (!name.ok) return err(`an import it found cannot be read: ${each}`);
-		imports.push(name.value);
+		const name = parseCodeName(each.name);
+		if (!name.ok) return err(`an import it found cannot be read: ${each.name}`);
+		imports.push({ name: name.value, member: each.member });
 	}
 	const declared = message.package === undefined ? undefined : parseCodeName(message.package);
 	if (declared?.ok === false) return err(`its package cannot be read: ${declared.error.value}`);

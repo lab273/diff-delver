@@ -59,6 +59,7 @@ import { imageFormatOf, MAX_IMAGE_SIZE, namedAsImage } from '#lib/core/image/ima
 import { fileSlices, placeId, type GroupKey, type ViewKind } from '#lib/core/diff/slices.ts';
 import { lineCountOf, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
+import type { TextColumn } from '#lib/core/code/text-column.tiny.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
 import { partBlocks, type LineSpan } from '#lib/core/viewer/part-lines.ts';
 import type { DiffSearchOptions } from '#lib/core/search/diff-search.ts';
@@ -1849,7 +1850,7 @@ export class ReportService {
 		exact: boolean,
 		line: LineNumber,
 		name: CodeName,
-		column?: number
+		column?: TextColumn
 	): Promise<Result<DefinitionAnswer, ReportError>> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;

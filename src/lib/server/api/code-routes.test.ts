@@ -2,8 +2,9 @@
  * Going to a definition through the API (DESIGN 8.7), against a real daemon
  * through the typed client: the names a line uses, and where one is defined,
  * with how far the side's index has got; a file outside the diff named by
- * its path on the side; and a name the page cannot read refused in plain
- * words.
+ * its path on the side; where on the line a name is written, which tells
+ * Python's `items = sorted(items)` apart; and a name or a column the page
+ * cannot read refused in plain words.
  */
 import { describe, expect, it } from 'vitest';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
@@ -11,14 +12,25 @@ import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
-import { clientOf, testDaemon } from '../../../../tests/support/daemons.ts';
-import { useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { parseTextColumn, type TextColumn } from '#lib/core/code/text-column.tiny.ts';
+import { clientOf, rawRequest, testDaemon } from '../../../../tests/support/daemons.ts';
+import { defineFixture, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { kotlinToExplore } from '../../../../tests/support/kotlin-fixtures.ts';
 
 const version = value(parseRevisionNumber(1));
 const path = (text: string) => escapedRepoPath(value(parseRepoPath(text)));
 const CHECKOUT = path('src/main/kotlin/shop/checkout/Checkout.kt');
+
+/** A Python function whose parameter a variable of the same name takes the place of. */
+const pythonCart = defineFixture('python-cart-column', async (repo) => {
+	await repo.write('shop/cart.py', 'def total(items):\n    return 0\n');
+	await repo.commit('Add the cart');
+	await repo.write(
+		'shop/cart.py',
+		['def total(items):', '    items = sorted(items)', '    return items[0]', ''].join('\n')
+	);
+});
 
 describe('the routes of going to a definition', () => {
 	it('give a line’s names and a name’s definition', async () => {
@@ -103,5 +115,48 @@ describe('the routes of going to a definition', () => {
 			last: lineNumberOf(5)
 		});
 		expect(refused.ok).toBe(false);
+	});
+
+	it('take where on the line a name is written, and refuse a column that is no whole number from 0', async () => {
+		const repo = await useFixture(pythonCart);
+		const daemon = await testDaemon();
+		const client = clientOf(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const items = {
+			version,
+			side: 'new' as const,
+			path: path('shop/cart.py'),
+			line: lineNumberOf(2),
+			name: value(parseCodeName('items'))
+		};
+		const firstOf = async (query: typeof items & { column?: TextColumn }) => {
+			const found = value(await client.findDefinition(id, query)).found;
+			return found.kind === 'found'
+				? found.candidates.map((c) => `${c.kind} ${String(c.first)}`)
+				: [];
+		};
+		// The variable assigned on the line, unless the name is the one in its value, the parameter.
+		expect(await firstOf(items)).toEqual(['variable 2']);
+		expect(await firstOf({ ...items, column: value(parseTextColumn(19)) })).toEqual([
+			'parameter 1'
+		]);
+
+		const auth = { authorization: `Bearer ${daemon.token}` };
+		for (const column of ['-1', '1.5', 'x']) {
+			const refused = await rawRequest(daemon.port, {
+				path: `/api/diffs/${id}/definition?version=1&side=new&path=shop/cart.py&line=2&name=items&column=${column}`,
+				headers: auth
+			});
+			expect(refused.status).toBe(400);
+			expect(JSON.parse(refused.body)).toEqual({
+				error: {
+					kind: 'BadRequest',
+					message:
+						'diff delver could not read this request (column: is not a whole number). Reload the page and try again.'
+				}
+			});
+		}
 	});
 });

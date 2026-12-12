@@ -6,6 +6,7 @@
  * near and it is local, in the same file or imported, or alone; and what can
  * be told of a name with no definition.
  */
+import { textColumnOf } from './text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf } from '../line-number.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -19,7 +20,7 @@ import {
 	type Candidate,
 	type NamePlace
 } from './lookup.ts';
-import type { CodeDefinition, CodeTags, DefinitionKind } from './tags.ts';
+import type { CodeDefinition, CodeImport, CodeTags, DefinitionKind } from './tags.ts';
 import { parseTextHash } from './text-hash.tiny.ts';
 
 function path(text: string): RepoPath {
@@ -32,6 +33,13 @@ function name(text: string): CodeName {
 	const parsed = parseCodeName(text);
 	if (!parsed.ok) throw new Error(text);
 	return parsed.value;
+}
+
+/** An import as a test writes it: a Java static import as `static a.b.C.max`, a member import. */
+function imported(text: string): CodeImport {
+	return text.startsWith('static ')
+		? { name: name(text.slice('static '.length)), member: true }
+		: { name: name(text), member: false };
 }
 
 const HASH = (() => {
@@ -69,8 +77,8 @@ function definition(
 			? {}
 			: {
 					value: {
-						from: { line: lineNumberOf(more.value[0]), column: more.value[1] },
-						to: { line: lineNumberOf(more.value[2]), column: more.value[3] }
+						from: { line: lineNumberOf(more.value[0]), column: textColumnOf(more.value[1]) },
+						to: { line: lineNumberOf(more.value[2]), column: textColumnOf(more.value[3]) }
 					}
 				}),
 		header: header.value,
@@ -86,7 +94,7 @@ function tags(
 	return {
 		definitions,
 		references: [],
-		imports: (more.imports ?? []).map(name),
+		imports: (more.imports ?? []).map(imported),
 		package: more.package === undefined ? undefined : name(more.package)
 	};
 }
@@ -114,7 +122,7 @@ function place(
 		path: path(at),
 		tags: with_,
 		line: lineNumberOf(line),
-		...(column === undefined ? {} : { column })
+		...(column === undefined ? {} : { column: textColumnOf(column) })
 	};
 }
 
@@ -208,6 +216,26 @@ describe('going to a definition by name', () => {
 		expect(loop(5, 9, 'x')).toEqual(['parameter 4']);
 		expect(loop(5, 18, 'x')).toEqual(['variable 5']);
 		expect(loop(6, 1, 'y')).toEqual(['variable 6']);
+	});
+
+	it('takes a name in a Python default value for the one outside the function, and in `:=`’s value for the one before', () => {
+		// def f(x=x):                1   (the default from column 8 to 9)
+		//     if (x := x + 1) > 2:   2   (its value from column 13 to 18)
+		//         return x           3
+		const python = tags([
+			definition('function', 'f', 1, 3),
+			definition('parameter', 'x', 1, 1, { parent: 0, local: true, value: [1, 8, 1, 9] }),
+			definition('variable', 'x', 2, 2, { parent: 0, local: true, value: [2, 13, 2, 18] })
+		]);
+		const at = (line: number, column: number): readonly string[] =>
+			localsInScope(place(line, 'f.py', python, column), name('x')).map(
+				(c) => `${c.definition.kind} ${String(c.definition.first)}`
+			);
+		expect(at(1, 8)).toEqual([]);
+		expect(at(1, 6)).toEqual(['parameter 1']);
+		expect(at(2, 13)).toEqual(['parameter 1']);
+		expect(at(2, 8)).toEqual(['variable 2']);
+		expect(at(3, 15)).toEqual(['variable 2']);
 	});
 
 	it('takes the name a Rust let or if let is defined from for the one before it', () => {

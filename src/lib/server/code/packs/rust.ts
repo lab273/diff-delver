@@ -26,7 +26,7 @@
 import type { Node } from 'web-tree-sitter';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
 import { RUST_TAGS } from './rust-tags.ts';
-import type { Pack } from './packs.ts';
+import { importOfName, type Pack } from './packs.ts';
 
 /** Where what is defined is local to the code around it. */
 const LOCAL_SCOPES: ReadonlySet<string> = new Set([
@@ -200,7 +200,7 @@ export const RUST_PACK: Pack = {
 	comment: (type) => type === 'line_comment' || type === 'block_comment',
 	wraps: () => false,
 	leads: (type) => type === 'attribute_item',
-	imports: (node) => importsOf(node),
+	imports: (node) => importsOf(node).map(importOfName),
 	uses: (node) => node.parent?.type !== 'lifetime' && node.parent?.type !== 'label',
 	definedFrom
 };

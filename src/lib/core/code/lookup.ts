@@ -18,11 +18,13 @@
  * by name, and says so.
  */
 import type { LineNumber } from '../line-number.tiny.ts';
+import type { TextColumn } from './text-column.tiny.ts';
 import type { RepoPath } from '../repo-path.tiny.ts';
 import { parseCodeName, type CodeName } from './code-name.tiny.ts';
 import {
 	isFoundByName,
 	type CodeDefinition,
+	type CodeImport,
 	type CodeTags,
 	type DefinitionIndex,
 	type TextSpan
@@ -44,7 +46,7 @@ export interface NamePlace {
 	readonly tags: CodeTags;
 	readonly line: LineNumber;
 	/** From 0, in UTF-16 units; without it, any place on the line may be the one meant. */
-	readonly column?: number;
+	readonly column?: TextColumn;
 }
 
 /**
@@ -126,12 +128,11 @@ interface ImportOf {
 /**
  * Where an import says `name` is from, if it imports it: `a.b` of `a.b.C`
  * and of `a.b.*`, as Rust writes them `a::b` of `a::b::C` and of `a::b::*`,
- * and the package of the class of a Java static import (`static a.b.C.max`,
- * `static a.b.C.*`).
+ * and the package of the class of a member import, as Java's static
+ * imports (`a.b.C.max`, `a.b.C.*`).
  */
-function importOf(imported: CodeName, name: CodeName): ImportOf | undefined {
-	const isStatic = imported.startsWith(STATIC);
-	const path = isStatic ? imported.slice(STATIC.length) : imported;
+function importOf(imported: CodeImport, name: CodeName): ImportOf | undefined {
+	const path: string = imported.name;
 	const separator = path.includes('::') ? '::' : '.';
 	const wildcard = path.endsWith(`${separator}*`);
 	let holder: string;
@@ -142,14 +143,11 @@ function importOf(imported: CodeName, name: CodeName): ImportOf | undefined {
 		holder = path.slice(0, at);
 	}
 	const first = path.split(separator)[0] ?? path;
-	if (!isStatic) return { package: holder, wildcard, from: path, first };
-	// A static import's holder is a class, in the package before it.
+	if (!imported.member) return { package: holder, wildcard, from: path, first };
+	// A member import's holder is a class, in the package before it.
 	const at = holder.lastIndexOf('.');
 	return { package: at === -1 ? '' : holder.slice(0, at), wildcard, from: holder, first };
 }
-
-/** How a Java static import is written among a file's imports: `static a.b.C.max`. */
-export const STATIC = 'static ';
 
 /** Whether the place's file imports a definition of `name` in a file of `file`'s package. */
 function imports(place: PlaceFile, name: CodeName, file: CandidateFile): boolean {
@@ -295,6 +293,8 @@ export interface RepositoryNames {
 	/**
 	 * The names of its folders and modules at its top, and in a `src` folder
 	 * there: `shop` of `shop/model.py`, `src/shop/model.py` and `shop.py`.
+	 * None for a language whose files say their package (`declaresPackages`),
+	 * where a folder says nothing of where an import is from.
 	 */
 	readonly modules: ReadonlySet<string>;
 }

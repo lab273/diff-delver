@@ -40,7 +40,7 @@ import type { RepositoryNames } from '#lib/core/code/lookup.ts';
 import type { CodeName } from '#lib/core/code/code-name.tiny.ts';
 import { grammarOf } from '#lib/core/code/grammars.ts';
 import { grammarLanguageName, hasPack } from '#lib/core/code/packs.ts';
-import { isFoundByName } from '#lib/core/code/tags.ts';
+import { isFoundByName, type CodeImport } from '#lib/core/code/tags.ts';
 import { languageOf } from '#lib/core/highlight/language.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -63,7 +63,7 @@ export interface IndexedFile {
 	readonly path: RepoPath;
 	readonly blob: BlobId;
 	readonly package: CodeName | undefined;
-	readonly imports: readonly CodeName[];
+	readonly imports: readonly CodeImport[];
 }
 
 /** A definition the index holds: its file, and its place among the file's definitions. */
@@ -97,7 +97,7 @@ interface BlobNames {
 	/** The names it uses, each once, sorted. */
 	readonly uses: readonly CodeName[];
 	/** What it imports, as written. */
-	readonly imports: readonly CodeName[];
+	readonly imports: readonly CodeImport[];
 	readonly package: CodeName | undefined;
 	/** Whether it was read: not when too large or generated, or when its code could not be read. */
 	readonly read: boolean;
@@ -334,7 +334,7 @@ export class TreeIndexes {
 		for (const blob of this.#blobs.values()) {
 			for (const name of blob.names) this.#names.set(name, name);
 			for (const name of blob.uses) this.#names.set(name, name);
-			for (const name of blob.imports) this.#names.set(name, name);
+			for (const { name } of blob.imports) this.#names.set(name, name);
 		}
 	}
 
@@ -377,7 +377,10 @@ export class TreeIndexes {
 			names,
 			places,
 			uses,
-			imports: (read.tags?.imports ?? []).map((name) => this.#name(name)),
+			imports: (read.tags?.imports ?? []).map(({ name, member }) => ({
+				name: this.#name(name),
+				member
+			})),
 			package: read.tags?.package,
 			read: true
 		};

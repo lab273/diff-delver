@@ -170,11 +170,42 @@ function placedAt(captured: string, node: Node): Node | undefined {
 	return at ?? undefined;
 }
 
+/** The first object type of what a node is made of through unions, intersections and parentheses, in the order written. */
+function firstObjectType(node: Node): Node | undefined {
+	if (node.type === 'object_type') return node;
+	if (!INTERSECTIONS.has(node.type)) return undefined;
+	for (const child of node.namedChildren) {
+		const found = firstObjectType(child);
+		if (found !== undefined) return found;
+	}
+	return undefined;
+}
+
+/**
+ * Where a type alias's header stops: at the first object type of a union or
+ * intersection, however deep, or at the `|` or `&` written just before it,
+ * so `type Shipping = | { … } | { … }` reads `type Shipping =`, and
+ * `type Picked = Base & { … }` reads `type Picked = Base`.
+ */
+function bodyOf(captured: string, node: Node): Node | undefined {
+	if (captured !== 'type_alias') return undefined;
+	const value = node.childForFieldName('value');
+	if (value === null || value.type === 'object_type') return undefined;
+	const first = firstObjectType(value);
+	if (first === undefined) return undefined;
+	let stop = first;
+	for (let before = stop.previousSibling; before !== null; before = stop.previousSibling) {
+		if (before.type !== '|' && before.type !== '&') break;
+		stop = before;
+	}
+	return stop;
+}
+
 function packOf(grammar: GrammarName, tags: string): Pack {
 	return {
 		grammar,
 		tags,
-		rules: 2,
+		rules: 3,
 		kindOf,
 		unnamed: () => undefined,
 		localScope,
@@ -189,7 +220,8 @@ function packOf(grammar: GrammarName, tags: string): Pack {
 		wraps: (type) => type === 'export_statement' || type === 'ambient_declaration',
 		leads: () => false,
 		imports: () => [],
-		placedAt
+		placedAt,
+		bodyOf
 	};
 }
 

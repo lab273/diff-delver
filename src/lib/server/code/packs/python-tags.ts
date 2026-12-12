@@ -1,8 +1,8 @@
 /**
  * Python's tag query (DESIGN 8.7), diff delver's own. The grammar package's
  * own query finds classes, functions, module constants and calls; this one
- * finds attributes of classes and variables of functions too, every
- * parameter, the names loops, comprehensions, `with` and `except` bind, and
+ * finds attributes of classes and variables of functions too, those `:=`
+ * assigns among them, every parameter, the names loops, comprehensions, `with` and `except` bind, and
  * every name written, not only those called.
  *
  * Each definition is captured as `@definition.<kind>`, its name as `@name`
@@ -38,6 +38,10 @@ export const PYTHON_TAGS = String.raw`
   (assignment
     left: (tuple_pattern
       (identifier) @name @definition.variable)))
+
+(named_expression
+  name: (identifier) @name
+  ":=" @value) @definition.variable
 
 (parameters
   (identifier) @name @definition.parameter)

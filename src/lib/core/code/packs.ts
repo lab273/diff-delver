@@ -27,6 +27,27 @@ export function hasPack(language: Language): boolean {
 }
 
 /**
+ * Whether a grammar's files say which package they are in, as Java's and
+ * Kotlin's do. An import from a package none of the repository's files is
+ * in is then from elsewhere, whatever folders the repository has. In the
+ * others an import names a module by where it is, so one whose first part
+ * names a folder at the repository's top is its own (`whyNoDefinition`).
+ */
+export function declaresPackages(grammar: GrammarName): boolean {
+	switch (grammar) {
+		case 'java':
+		case 'kotlin':
+			return true;
+		case 'javascript':
+		case 'python':
+		case 'rust':
+		case 'tsx':
+		case 'typescript':
+			return false;
+	}
+}
+
+/**
  * Whether a changed file may have Declarations changed: text with change
  * lines, with a side in a language with a pack.
  */

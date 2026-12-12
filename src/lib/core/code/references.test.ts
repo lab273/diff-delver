@@ -6,6 +6,7 @@
  * files ranked by nearness to the definition; a line used twice listed once;
  * cut at the limit; and what the list says.
  */
+import { textColumnOf } from './text-column.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf, type LineNumber } from '../line-number.tiny.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
@@ -76,9 +77,9 @@ function tags(
 		references: uses.map(([used, line, column]) => ({
 			name: name(used),
 			line: lineNumberOf(line),
-			column
+			column: textColumnOf(column)
 		})),
-		imports: (more.imports ?? []).map(name),
+		imports: (more.imports ?? []).map((each) => ({ name: name(each), member: false })),
 		package: more.package === undefined ? undefined : name(more.package)
 	};
 }
@@ -214,7 +215,7 @@ describe('finding references', () => {
 		) => ({
 			path: path(where),
 			tags: {
-				imports: (more.imports ?? []).map(name),
+				imports: (more.imports ?? []).map((each) => ({ name: name(each), member: false })),
 				package: more.package === undefined ? undefined : name(more.package)
 			}
 		});

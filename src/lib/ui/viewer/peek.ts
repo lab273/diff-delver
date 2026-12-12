@@ -12,6 +12,7 @@
 import type { DefinitionQuery, ReferencesQuery } from '#lib/api/schemas.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
 import { parseLineNumber } from '#lib/core/line-number.tiny.ts';
+import { parseTextColumn } from '#lib/core/code/text-column.tiny.ts';
 import { parseEscapedPath } from '#lib/core/path-bytes.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
@@ -73,15 +74,15 @@ export function definitionQuery(ask: PeekAsk): DefinitionQuery | undefined {
 	const line = parseLineNumber(ask.line);
 	const name = parseCodeName(ask.name);
 	if (!version.ok || !path.ok || !line.ok || !name.ok) return undefined;
+	// A column that no longer reads only leaves the place on the line open.
+	const column = ask.column === undefined ? undefined : parseTextColumn(ask.column);
 	return {
 		version: version.value,
 		side: ask.side,
 		path: path.value,
 		line: line.value,
 		name: name.value,
-		...(ask.column === undefined || !Number.isInteger(ask.column) || ask.column < 0
-			? {}
-			: { column: ask.column }),
+		...(column?.ok === true ? { column: column.value } : {}),
 		...(ask.exact ? { exact: '1' as const } : {})
 	};
 }
