@@ -36,14 +36,24 @@ test('with line numbers shown, a panel’s rows start where the code starts, in 
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await choose(page, 'Line numbers', 'Shown');
 		await expect(page.locator('html[data-line-numbers="shown"]')).toHaveCount(1);
+		// The panel takes the layout a moment after the lines: each comparison waits for it.
+		await expect
+			.poll(async () => {
+				const at = await starts(page);
+				return Math.abs(at.row - at.code);
+			})
+			.toBeLessThan(1);
 		const unified = await starts(page);
-		expect(Math.abs(unified.row - unified.code)).toBeLessThan(1);
 
 		await choose(page, undefined, 'Side by side');
 		await expect(page.locator('td.side-start').first()).toBeVisible();
-		const split = await starts(page);
-		expect(Math.abs(split.row - split.code)).toBeLessThan(1);
-		expect(split.code).toBeLessThan(unified.code);
+		await expect
+			.poll(async () => {
+				const at = await starts(page);
+				return Math.abs(at.row - at.code);
+			})
+			.toBeLessThan(1);
+		await expect.poll(async () => (await starts(page)).code).toBeLessThan(unified.code);
 	} finally {
 		await world.close();
 	}

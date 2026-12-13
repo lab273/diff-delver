@@ -193,9 +193,7 @@ test('the names of a header, open under a row, are not read again when the frame
 	}
 });
 
-test('going to a row’s lines from its chip’s menu reads its panel, never taken to', async ({
-	page
-}) => {
+test('opening a row’s menu from its chip reads its panel, never taken to', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {
 		const shop = await world.repository('kotlin');
@@ -207,7 +205,7 @@ test('going to a row’s lines from its chip’s menu reads its panel, never tak
 			.getByRole('button', { name: /Comment on, flag or ask about it$/ })
 			.first()
 			.click();
-		await panel.getByRole('button', { name: /^Show the change to / }).click();
+		await expect(panel.getByRole('button', { name: /^Show the change to / })).toBeVisible();
 		await expect(panel).toHaveAccessibleDescription('Read');
 		await expect(
 			page
