@@ -925,7 +925,7 @@
 					{version}
 					open={held.open}
 					where="panel"
-					declaration={shortHeader(row)}
+					declaration={row}
 					showNewer={held.showNewer}
 					onclosed={() => {
 						backToRow(key);

@@ -20,6 +20,11 @@
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import { MAX_COMMENT_LENGTH, describeCommentLines } from '#lib/core/review/draft-comment.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
+	import {
+		onTheLinesOf,
+		shortHeader,
+		type CommentedRow
+	} from '#lib/core/viewer/declaration-comments.ts';
 	import { formatCount } from '#lib/core/viewer/words.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import CommentWords from './CommentWords.svelte';
@@ -49,8 +54,8 @@
 		 * in that list because nothing else on the page draws it.
 		 */
 		where: 'lines' | 'panel' | 'comment' | 'listed' | 'waiting';
-		/** Under a row of Declarations changed: its header, shortened, whose lines it is on. */
-		declaration?: string | undefined;
+		/** Under a row of Declarations changed: the row, whose header's lines it is on. */
+		declaration?: Pick<CommentedRow, 'header' | 'name'> | undefined;
 		showNewer: () => void;
 		/** After it was saved or discarded and has gone: the keyboard needs somewhere to be. */
 		onclosed: () => void;
@@ -149,7 +154,10 @@
 	class:inside={where === 'comment' || where === 'listed' || (where === 'panel' && editing)}
 	data-writing-comment
 	aria-busy={writing.saving}
-	aria-label="{title} on {docked ? `${shownPath(anchor.path)}, ` : ''}{lines}"
+	aria-label="{title} on {docked ? `${shownPath(anchor.path)}, ` : ''}{lines}{declaration ===
+	undefined
+		? ''
+		: `, ${onTheLinesOf(declaration)}`}"
 	onsubmit={(event) => {
 		event.preventDefault();
 		void save();
@@ -159,7 +167,7 @@
 		<strong class="voice-name">You</strong>
 		<span>{title}</span>
 		{#if declaration !== undefined}
-			<span>On the lines of <code class="declaration">{declaration}</code></span>
+			<span>On the lines of <code class="declaration">{shortHeader(declaration)}</code></span>
 		{/if}
 		{#if docked}<span class="path"><PathText path={anchor.path} /></span>{/if}
 		<span>{lines}</span>

@@ -182,7 +182,10 @@ test.describe('J33 Declarations changed', () => {
 		// Comment writes on the lines its header is on, in a box under the row.
 		await journey.press('Enter');
 		const box = journey.within(
-			discounts.byRole('form', { name: 'New comment on After, line 4', exact: true })
+			discounts.byRole('form', {
+				name: 'New comment on After, line 4, on the lines of fun total(…): Money',
+				exact: true
+			})
 		);
 		await journey.expectFocused(box.byRole('textbox', { name: 'Comment' }));
 		await journey.expectVisible(box.byText('fun total(…): Money', { exact: true }));

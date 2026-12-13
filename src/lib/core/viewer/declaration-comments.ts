@@ -63,7 +63,10 @@ export function shortHeader(row: Pick<CommentedRow, 'header' | 'name'>): string 
 	return text.length <= LONGEST_SHOWN_HEADER ? text : `${text.slice(0, LONGEST_SHOWN_HEADER - 1)}…`;
 }
 
-/** What a row's comment is said to be on, to a screen reader: "On the lines of fun total(…): Money". */
+/**
+ * What a row's comment is said to be on, to a screen reader, after its lines:
+ * "on the lines of fun total(…): Money".
+ */
 export function onTheLinesOf(row: Pick<CommentedRow, 'header' | 'name'>): string {
-	return `On the lines of ${shortHeader(row)}`;
+	return `on the lines of ${shortHeader(row)}`;
 }

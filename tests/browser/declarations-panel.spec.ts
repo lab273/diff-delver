@@ -18,6 +18,8 @@ const CART = 'src/main/kotlin/shop/Cart.kt';
 const TOTAL = `Signature changed: function total, in ${CART}. Comment on, flag or ask about it`;
 /** total()'s chip where nothing can be written. */
 const TOTAL_TO_LINES = `Signature changed: function total, in ${CART}. Go to its lines`;
+/** A new comment's box under total()'s row, which names the header whose lines it is on. */
+const ON_TOTAL = 'New comment on After, line 4, on the lines of fun total(…): Money';
 
 /** Opens the Kotlin shop, unsorted, with every row of its panel of Declarations changed shown. */
 async function openShop(page: Page): Promise<{ world: JourneyWorld; panel: Locator }> {
@@ -137,7 +139,7 @@ test('c and f on a chip comment on and flag its row in the panel, and q asks on 
 		// row and under those lines in the diff, the keyboard back on the chip.
 		await chip(panel, TOTAL).focus();
 		await page.keyboard.press('c');
-		const box = panel.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		const box = panel.getByRole('form', { name: ON_TOTAL, exact: true });
 		await expect(box).toContainText('On the lines of fun total(…): Money');
 		const field = box.getByRole('textbox', { name: 'Comment' });
 		await expect(field).toBeFocused();
@@ -200,7 +202,7 @@ test('a chip pressed, or Enter or Space on it, opens the menu under its row', as
 		// Comment: the box under the row.
 		await chip(panel, TOTAL).click();
 		await menu.getByRole('button', { name: 'Comment on function total' }).click();
-		const box = panel.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		const box = panel.getByRole('form', { name: ON_TOTAL, exact: true });
 		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
 		await box.getByRole('button', { name: 'Discard', exact: true }).click();
 		await expect(chip(panel, TOTAL)).toBeFocused();
@@ -327,7 +329,7 @@ for (const how of ['folded', 'put away'] as const) {
 			await page.keyboard.press('c');
 			await page.keyboard.type('Begun under the row');
 			const form = { name: 'New comment on After, line 4', exact: true } as const;
-			await expect(panel.getByRole('form', form)).toBeVisible();
+			await expect(panel.getByRole('form', { name: ON_TOTAL, exact: true })).toBeVisible();
 			if (how === 'folded') {
 				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
 			} else {
@@ -379,7 +381,7 @@ test('a row listed by file takes a comment as a section’s does, in one box, dr
 			.getByRole('group', { name: 'function total: comment, flag or ask' })
 			.getByRole('button', { name: 'Comment on function total' })
 			.click();
-		const box = listed.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		const box = listed.getByRole('form', { name: ON_TOTAL, exact: true });
 		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
 		await page.keyboard.type('Said by file');
 		// One box: the draft review does not wait with another.

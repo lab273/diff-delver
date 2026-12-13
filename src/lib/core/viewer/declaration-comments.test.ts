@@ -78,7 +78,7 @@ describe('the words over a row’s comment', () => {
 				name: 'total',
 				header: 'fun total(\n    discount: Discount? = null\n): Money'
 			})
-		).toBe('On the lines of fun total(…): Money');
+		).toBe('on the lines of fun total(…): Money');
 	});
 
 	it('cut a long header short', () => {
