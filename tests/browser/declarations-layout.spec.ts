@@ -8,7 +8,9 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // the states stand as one even column, as wide in every panel as "Signature
 // changed" needs, every chip filling it, the headers starting at the same
 // place in every panel, and what a move was from written under its chip,
-// wrapping within the column, the chip said as "Moved from …".
+// wrapping within the column, the chip said as "Moved from …"; and on a
+// phone what a move was from written after its chip, on its line, and "and
+// N more" starting where the heading does.
 
 /** As long as the names an agent gives sections can be. */
 const LONG =
@@ -153,10 +155,19 @@ test.describe('on a wide window', () => {
 						};
 					})
 				);
-			const inDiscounts = await columns(discounts);
-			const inReceipt = await columns(receipt);
-			const all = [...inDiscounts, ...inReceipt];
-			expect(new Set(all.map((each) => JSON.stringify(each))).size).toBe(1);
+			// Every row drawn, the discounts' eight before "and 6 more" and the receipt's one, all alike.
+			await expect
+				.poll(async () => {
+					const inDiscounts = await columns(discounts);
+					const inReceipt = await columns(receipt);
+					const all = [...inDiscounts, ...inReceipt];
+					return [
+						inDiscounts.length,
+						inReceipt.length,
+						new Set(all.map((each) => JSON.stringify(each))).size
+					];
+				})
+				.toEqual([8, 1, 1]);
 			// As wide as "Signature changed" needs, its word centred on it.
 			const signature = discounts.getByRole('button', {
 				name: /^Signature changed: function total,/
@@ -187,6 +198,44 @@ test.describe('on a wide window', () => {
 			expect((fromBox?.x ?? 0) + (fromBox?.width ?? 0)).toBeLessThanOrEqual(
 				(chipBox?.x ?? 0) + (chipBox?.width ?? 0) + 0.5
 			);
+		} finally {
+			await world.close();
+		}
+	});
+});
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 } });
+
+	test('what a move was from follows its chip on its line, and “and 6 more” starts where the heading does', async ({
+		page
+	}) => {
+		const world = await sortTheShop(page);
+		try {
+			const receipt = panelOf(page, 'A receipt formats its own lines');
+			await unfold(receipt);
+			const moved = receipt.getByRole('button', { name: /^Moved from the top level: / });
+			await expect(moved).toHaveText('Moved');
+			const from = receipt
+				.locator('li.row')
+				.filter({ has: page.getByRole('button', { name: /^Moved from the top level: / }) })
+				.locator('.from');
+			await expect(from).toHaveText('from the top level');
+			const chipBox = await moved.boundingBox();
+			const fromBox = await from.boundingBox();
+			const middle = (box: { y: number; height: number } | null): number =>
+				(box?.y ?? Number.NaN) + (box?.height ?? Number.NaN) / 2;
+			// On the chip's line, starting past its right edge.
+			expect(Math.abs(middle(fromBox) - middle(chipBox))).toBeLessThan(4);
+			expect(fromBox?.x ?? 0).toBeGreaterThan((chipBox?.x ?? 0) + (chipBox?.width ?? 0));
+
+			// "and 6 more" starts where the heading's toggle does.
+			const discounts = panelOf(page, 'A cart takes a discount');
+			const more = await discounts.getByRole('button', { name: 'and 6 more' }).boundingBox();
+			const toggle = await discounts
+				.getByRole('button', { name: /^Declarations changed, \d+ declarations$/ })
+				.boundingBox();
+			expect(Math.abs((more?.x ?? 0) - (toggle?.x ?? Number.NaN))).toBeLessThan(1);
 		} finally {
 			await world.close();
 		}

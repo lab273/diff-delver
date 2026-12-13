@@ -1330,8 +1330,9 @@
 			border-radius: 0;
 		}
 
-		/* Its chevron where the rows start, as a file header's is, its padding outside. */
-		.toggle {
+		/* Its chevron, and "and N more", where the rows start, as a file header's is, their padding outside. */
+		.toggle,
+		.more {
 			margin-inline-start: calc(-1 * var(--space-8));
 		}
 	}
