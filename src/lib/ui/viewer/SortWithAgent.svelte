@@ -9,9 +9,10 @@
 	terminal they pasted into, so the page says when an agent has connected.
 	When they first come, the page moves just far enough to show all three,
 	unless the reader has moved on meanwhile: scrolled, pressed a key, touched
-	or pressed the page since they asked for them, or last pressed Try again.
+	or pressed the page since they asked for them or last pressed Try again.
 	Their move is left where it took them, however long the answer took. Try
-	again, gone once they come, hands the keyboard back to the button.
+	again, gone once they come, hands the keyboard back to the button when it
+	had it.
 
 	Whether it is open belongs to the Delve's page, which draws this again when
 	the sections change and puts it away when an agent's first sections arrive.
@@ -56,6 +57,7 @@
 	// Svelte lets go of each with null once its element is gone.
 	let opener = $state<HTMLElement | null>();
 	let steps = $state<HTMLElement | null>();
+	let again = $state<HTMLElement | null>();
 
 	/**
 	 * Brings the button, which keeps the focus, and the steps under it into
@@ -103,13 +105,21 @@
 		if (mine !== asked) return;
 		if (answer.ok) {
 			const first = found === undefined;
+			// Whether Try again has the keyboard, before it goes.
+			const hadKeyboard = again?.contains(document.activeElement) ?? false;
 			found = answer.value;
 			problem = undefined;
 			if (first) {
 				stopWatching();
 				await tick();
 				// Try again, which had the keyboard, is gone: the button takes it back, where it was.
-				if (focusLost() && opener !== undefined && opener !== null && opener.isConnected) {
+				if (
+					hadKeyboard &&
+					focusLost() &&
+					opener !== undefined &&
+					opener !== null &&
+					opener.isConnected
+				) {
 					handFocusTo(opener, { preventScroll: true });
 				}
 				if (!movedOn) show();
@@ -165,7 +175,7 @@
 			<h3 id="agent-help-heading">Have a coding agent sort this Delve</h3>
 			{#if problem !== undefined}
 				<p class="problem" role="alert">{problem}</p>
-				<button type="button" onclick={tryAgain}>Try again</button>
+				<button type="button" bind:this={again} onclick={tryAgain}>Try again</button>
 			{:else if found !== undefined}
 				{#if found.worked !== null}
 					<p class="heard" role="status"><VisibleText text={found.worked} /></p>
