@@ -27,8 +27,12 @@ test.describe('J2 Open a diff with no agent', () => {
 			'No changes in the repository since you opened it.'
 		);
 		const notSorted = journey.byRole('region', { name: /Not sorted yet/ });
-		await journey.expectVisible(journey.within(notSorted).byText('src/app.ts'));
-		await journey.expectVisible(journey.within(notSorted).byText('src/discount.ts'));
+		await journey.expectVisible(
+			journey.within(notSorted).byRole('button', { name: 'src/app.ts', exact: true })
+		);
+		await journey.expectVisible(
+			journey.within(notSorted).byRole('button', { name: 'src/discount.ts', exact: true })
+		);
 		await journey.step('The branch compared with main');
 
 		// A mistyped branch: the page says what was asked for and why it could not

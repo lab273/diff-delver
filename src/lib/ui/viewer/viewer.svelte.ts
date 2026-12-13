@@ -947,7 +947,11 @@ export class Viewer {
 		const all = this.declarations;
 		if (all === null || !this.showDeclarations || this.since !== undefined) return byGroup;
 		const listed = new SvelteMap<string, DeclarationsView['parts'][number]>();
-		for (const part of all) listed.set(`${groupKeyId(part.group)} ${part.path}`, part);
+		// The first of a group and path, as a search from the start would find.
+		for (const part of all) {
+			const key = `${groupKeyId(part.group)} ${part.path}`;
+			if (!listed.has(key)) listed.set(key, part);
+		}
 		for (const group of this.groups) {
 			if (group.key.kind === 'ignored') continue;
 			const id = groupKeyId(group.key);

@@ -6,7 +6,8 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // not read it, only being taken there and going on does; and once read, it
 // stays read when the page is loaded again; and a panel the reader is taken
 // to and leaves for a file of another section stays unread, while going on by
-// their own move into a file of its own section reads it. And a header's
+// their own move into a file of its own section, by Tab or a click, reads
+// it, as using one of its rows' chips does. And a header's
 // names, open under a row, stay as they are while the page takes a new frame.
 
 test('Tab through a panel leaves it unread; n from it reads it, and a reload keeps it read', async ({
@@ -130,6 +131,31 @@ test('a panel taken to and left for a file of another section stays unread; Tab 
 	}
 });
 
+test('a click into a file of its own section reads a panel it was taken to', async ({ page }) => {
+	const world = await openSortedShop(page);
+	try {
+		const outline = page.getByRole('complementary', { name: 'Outline' });
+		const unread = outline.getByRole('link', { name: 'Declarations changed, not read' });
+		const read = outline.getByRole('link', { name: 'Declarations changed, read' });
+		const discounts = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+
+		// Taken to the discounts' panel, then a click on a line of Cart.kt, in its section: read.
+		await unread.click();
+		await expect(discounts).toBeFocused();
+		const cart = page.getByRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }).first();
+		await cart
+			.getByRole('button', { name: /^Comment on, flag or ask about line/ })
+			.first()
+			.click();
+		await expect(read).toBeVisible();
+		await expect(discounts).toHaveAccessibleDescription('Read');
+	} finally {
+		await world.close();
+	}
+});
+
 test('the names of a header, open under a row, are not read again when the frame comes again', async ({
 	page
 }) => {
@@ -162,6 +188,29 @@ test('the names of a header, open under a row, are not read again when the frame
 		// The same names, the same button, with the keyboard still on it.
 		expect(await shown.evaluate((button) => button.isConnected)).toBe(true);
 		await expect(discount).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
+test('going to a row’s lines with its chip reads its panel, never taken to', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('kotlin');
+		await page.goto((await world.command([], shop)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
+		await expect(panel).toHaveAccessibleDescription('Not read yet');
+		await panel
+			.getByRole('button', { name: /Go to its lines$/ })
+			.first()
+			.click();
+		await expect(panel).toHaveAccessibleDescription('Read');
+		await expect(
+			page
+				.getByRole('complementary', { name: 'Outline' })
+				.getByRole('link', { name: 'Declarations changed, read' })
+		).toBeVisible();
 	} finally {
 		await world.close();
 	}

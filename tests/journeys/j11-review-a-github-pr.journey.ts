@@ -46,8 +46,12 @@ test.describe('J11 Review a GitHub PR', () => {
 		const title = 'Pull request #7: “Add a discount rate”';
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: title }));
 		const notSorted = journey.byRole('region', { name: 'Not sorted yet' });
-		await journey.expectVisible(journey.within(notSorted).byText('src/discount.ts'));
-		await journey.expectVisible(journey.within(notSorted).byText('src/price.ts'));
+		await journey.expectVisible(
+			journey.within(notSorted).byRole('button', { name: 'src/discount.ts', exact: true })
+		);
+		await journey.expectVisible(
+			journey.within(notSorted).byRole('button', { name: 'src/price.ts', exact: true })
+		);
 		await journey.expectText(
 			journey.byRole('status'),
 			'No changes to the pull request since you opened it.'

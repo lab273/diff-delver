@@ -48,7 +48,7 @@
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { columnAt, rangeOf } from './code-column.ts';
 	import HeaderCode from './HeaderCode.svelte';
@@ -302,8 +302,8 @@
 
 	/**
 	 * The names menu open under a row: its key, what it is of in words, and how
-	 * it reads its names, made once as it opens, so a redraw of the panel, as a
-	 * frame that comes again redraws it, does not read them again.
+	 * it reads its names, made once as it opens and reading untracked, so a redraw
+	 * of the panel, as a frame that comes again redraws it, does not read them again.
 	 */
 	let menu = $state.raw<{ key: string; words: string; read: () => Promise<LineNamesAnswer> }>();
 	let menuElement: HTMLElement | undefined = $state();
@@ -314,7 +314,7 @@
 		const held = drawn.get(go.dataset['key'] ?? '')?.go;
 		if (held === undefined) return;
 		const key = held.key;
-		menu = { key, words: held.target.name, read: () => readMenu(key) };
+		menu = { key, words: held.target.name, read: () => untrack(() => readMenu(key)) };
 		await tick();
 		menuElement?.focus({ preventScroll: true });
 	}
