@@ -368,6 +368,52 @@ for (const how of ['folded', 'put away'] as const) {
 	});
 }
 
+for (const how of ['folded', 'left for By file'] as const) {
+	test(`a saved comment being changed under a row, its panel ${how}, is changed under its lines, gone to there from the draft review`, async ({
+		page
+	}) => {
+		const { world, panel } = await openShop(page);
+		try {
+			await chip(panel, TOTAL).focus();
+			await page.keyboard.press('c');
+			await page.keyboard.type('First words');
+			await page.keyboard.press('Control+Enter');
+			const saved = panel.getByRole('article', {
+				name: 'Your comment on After, line 4',
+				exact: true
+			});
+			await saved.getByRole('button', { name: 'Edit your comment on After, line 4' }).click();
+			const editing = { name: /^Editing your comment on After, line 4/ } as const;
+			const words = saved.getByRole('form', editing).getByRole('textbox', { name: 'Comment' });
+			await expect(words).toBeFocused();
+			await page.keyboard.press('Control+A');
+			await page.keyboard.type('Changed words');
+			if (how === 'folded') {
+				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
+			} else {
+				await page.getByRole('button', { name: /^View/ }).click();
+				await page.getByRole('menuitemradio', { name: 'By file' }).click();
+				await page.keyboard.press('Escape');
+			}
+			await page.getByRole('button', { name: 'Your review', exact: true }).click();
+			await page
+				.getByRole('region', { name: 'Draft comments' })
+				.getByRole('button', { name: `Go to its lines: ${CART}, After, line 4`, exact: true })
+				.click();
+			// Under its lines, in sight, with the keyboard and what was typed.
+			const box = page
+				.getByRole('article', { name: CART })
+				.getByRole('form', editing)
+				.getByRole('textbox', { name: 'Comment' });
+			await expect(box).toBeVisible();
+			await expect(box).toBeFocused();
+			await expect(box).toHaveValue('Changed words');
+		} finally {
+			await world.close();
+		}
+	});
+}
+
 test('a row listed by file takes a comment as a section’s does, in one box, drawn by the section’s lines too', async ({
 	page
 }) => {

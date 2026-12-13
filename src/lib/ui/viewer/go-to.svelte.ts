@@ -435,15 +435,27 @@ export class GoTo {
 			reply === undefined
 				? undefined
 				: this.#how.viewer()?.threads.find((t) => t.id === reply.replyTo);
-		// One being written under a row of Declarations changed is gone to there: its box takes the keyboard.
-		if (what instanceof Writing && what.openedIn === 'panel') {
-			if (what.inPanel > 0) {
-				what.focusAsked += 1;
+		// A box under a row of Declarations changed, new or a saved comment's being changed, is
+		// gone to there, and takes the keyboard.
+		const shown = this.#how.viewer();
+		const box =
+			what instanceof Writing
+				? what
+				: shown === undefined
+					? undefined
+					: this.#how.comments(shown.id).changing(what);
+		if (box?.openedIn === 'panel') {
+			if (box.inPanel > 0) {
+				box.focusAsked += 1;
 				return;
 			}
-			// No panel draws it, folded or put away: it is written among its lines from now on.
-			what.openedIn = 'lines';
-			what.panelRow = undefined;
+			// No panel on the screen draws its row: it is written among its lines from now on.
+			box.openedIn = 'lines';
+			box.panelRow = undefined;
+			if (reply === undefined) {
+				await this.goToComment(place, box);
+				return;
+			}
 		}
 		if (reply === undefined || thread === undefined) {
 			await this.goToComment(place, what);

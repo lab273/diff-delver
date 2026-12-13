@@ -917,6 +917,7 @@
 					shown={version}
 					open={held.open}
 					panelRow={panelRowOf(key)}
+					drawsBox={open && held.shown}
 					showNewer={held.showNewer}
 					ongone={() => {
 						backToRow(key);

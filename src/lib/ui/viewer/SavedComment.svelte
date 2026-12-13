@@ -38,6 +38,7 @@
 		open,
 		listed = false,
 		panelRow,
+		drawsBox = true,
 		ongo,
 		undrawn,
 		showNewer,
@@ -58,6 +59,11 @@
 		 * panel and its key there, where Edit opens the box.
 		 */
 		panelRow?: string | undefined;
+		/**
+		 * Under a row: whether its panel is open and on the screen, so a box
+		 * opened there is drawn here; otherwise its lines draw it.
+		 */
+		drawsBox?: boolean;
 		/** From the list: goes to its lines in the diff. Offered when they are in the version shown. */
 		ongo?: (() => void) | undefined;
 		/** From the list: why its lines are not drawn in the diff now, though they are in the version shown. */
@@ -72,10 +78,20 @@
 	const changing = $derived(comments.changing(comment));
 	/** Where it is drawn: among the lines, in the list, or under a row of Declarations changed. */
 	const drawnIn = $derived(listed ? 'list' : panelRow !== undefined ? 'panel' : 'lines');
+	/** A box opened under a row whose panel draws it now; while none does, its lines draw it. */
+	const underRow = $derived(changing?.openedIn === 'panel' && changing.inPanel > 0);
 	/** Whether that box is drawn here: where Edit was pressed, so there is one box and not two. */
-	const here = $derived(
-		changing?.openedIn === drawnIn && (drawnIn !== 'panel' || changing.panelRow === panelRow)
-	);
+	const here = $derived.by(() => {
+		if (changing === undefined) return false;
+		switch (drawnIn) {
+			case 'list':
+				return changing.openedIn === 'list';
+			case 'panel':
+				return drawsBox && changing.openedIn === 'panel' && changing.panelRow === panelRow;
+			case 'lines':
+				return changing.openedIn === 'lines' || (changing.openedIn === 'panel' && !underRow);
+		}
+	});
 	let asking = $state(false);
 	let deleting = $state(false);
 	let notDeleted = $state.raw<NotDeleted>();
@@ -162,9 +178,9 @@
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
 			<p class="elsewhere muted">
-				You are changing its words {changing.openedIn === 'panel'
+				You are changing its words {underRow
 					? 'under its declaration, in Declarations changed'
-					: changing.openedIn === 'lines'
+					: changing.openedIn !== 'list'
 						? comment.fileInDiff
 							? 'under its lines, in the diff'
 							: 'under its lines, in the file reader'

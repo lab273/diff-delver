@@ -217,10 +217,14 @@ ordinary draft comment, through the same route and report service, on the
 lines the declaration's header is on: the head's, or the base's for a removed
 declaration (`core/viewer/declaration-comments.ts`), changed lines or not. The
 panel draws under a row every saved comment and flag on exactly those lines,
-wherever it was written, and the box of one begun there, which the diff does
-not draw while the panel does (`Writing.openedIn` is `panel`, with the row in
-`panelRow`); with the panel folded or put away, the box is drawn under its
-lines, and going to it from the draft review leaves it there.
+wherever it was written. A box begun under a row, new or a saved comment's
+being changed (`Writing.openedIn` is `panel`, with the row, its panel's id
+and its key, in `panelRow`), is drawn under the row while a panel on the
+screen draws that row, and under its lines while none does: with the panel
+folded, hidden by View or in the view not shown, the row past "and N more",
+or after a regroup, which gives the panel another id. Going to it from the
+draft review while no panel draws it leaves it under its lines from then on,
+as after a regroup it stays.
 
 A comment or a flag can be on lines of any text file of its version, not only
 the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,
