@@ -393,7 +393,7 @@ for (const how of ['folded', 'left for By file'] as const) {
 			} else {
 				await page.getByRole('button', { name: /^View/ }).click();
 				await page.getByRole('menuitemradio', { name: 'By file' }).click();
-				await page.keyboard.press('Escape');
+				await expect(panel).toBeHidden();
 			}
 			await page.getByRole('button', { name: 'Your review', exact: true }).click();
 			await page

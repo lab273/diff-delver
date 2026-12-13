@@ -222,9 +222,9 @@ being changed (`Writing.openedIn` is `panel`, with the row, its panel's id
 and its key, in `panelRow`), is drawn under the row while a panel on the
 screen draws that row, and under its lines while none does: with the panel
 folded, hidden by View or in the view not shown, the row past "and N more",
-or after a regroup, which gives the panel another id. Going to it from the
-draft review while no panel draws it leaves it under its lines from then on,
-as after a regroup it stays.
+or, after a regroup, in a group whose panel no longer lists it, until a
+regroup lists it there again. Going to it from the draft review while no
+panel draws it leaves it under its lines from then on.
 
 A comment or a flag can be on lines of any text file of its version, not only
 the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,
