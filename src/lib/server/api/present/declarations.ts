@@ -53,7 +53,7 @@ export function declarationsView(
 			group: part.group,
 			path: escapedRepoPath(part.path),
 			rows: part.rows.map((placed) => {
-				const { number, row, at, order, others } = placed;
+				const { number, row, at, order } = placed;
 				const { token, read } = readOf(part, placed);
 				return {
 					number,
@@ -86,7 +86,6 @@ export function declarationsView(
 					last: row.last,
 					at: { side: at.side, line: at.line },
 					order,
-					others: [...others],
 					token,
 					read
 				};

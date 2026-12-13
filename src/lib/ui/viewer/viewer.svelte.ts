@@ -982,7 +982,7 @@ export class Viewer {
 		for (const part of all) {
 			if (part.path !== path || part.group.kind === 'ignored') continue;
 			for (const row of part.rows) {
-				if (!rows.some((r) => r.number === row.number)) rows.push({ ...row, others: [] });
+				if (!rows.some((r) => r.number === row.number)) rows.push(row);
 			}
 		}
 		return rows.toSorted((a, b) => a.number - b.number).map((row) => ({ path, row }));

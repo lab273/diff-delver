@@ -108,8 +108,6 @@ export const DeclarationRowSchema = z.object({
 	at: z.object({ side, line: lineNumber }),
 	/** Where its first change in this group is among its file's lines as the diff shows them. */
 	order: z.number().int().nonnegative(),
-	/** The other groups that list it. */
-	others: z.array(GroupKeySchema),
 	/** What names it as listed here, to say it was read (DESIGN 8.7). */
 	token: declarationToken,
 	/** Whether the reviewer has read it as listed here. */

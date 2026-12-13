@@ -36,14 +36,14 @@
 	`c`, `f` and `q` go to its lines and do there what they do on a line. Where
 	the panel takes no comments, on a Delve that is closed or a version that is
 	not the current one, the chip goes to the lines, by Enter too, and is named
-	for that. A row whose lines are split between
-	groups names the others as quiet links under its file, wrapping there. A
+	for that. A row whose lines are split between groups is listed in each,
+	naming none of the others: its file's part says where they are. A
 	long panel shows its first rows and "and N more". Open to begin with, unless `folded`, as in a section of
 	one file or a file's own, where the file's lines say the same; folded, its
 	heading still counts its rows.
 -->
 <script lang="ts">
-	import type { DeclarationRowView, GroupKeyView, RowColoursView } from '#lib/api/schemas.ts';
+	import type { DeclarationRowView, RowColoursView } from '#lib/api/schemas.ts';
 	import { stateParts, stateWords, WIDEST_STATE } from '#lib/core/code/declaration-words.ts';
 	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
 	import { nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
@@ -87,12 +87,10 @@
 		of,
 		rows,
 		folded,
-		groupName,
 		colours = () => undefined,
 		report,
 		version,
 		ongo,
-		ongroup,
 		onpeek,
 		read,
 		commenting,
@@ -106,8 +104,6 @@
 		rows: readonly PlacedRow<DeclarationRowView, EscapedPath>[];
 		/** Whether it starts folded: a file's own, or a section's of one file. */
 		folded: boolean;
-		/** The name of another group a row is also listed in. */
-		groupName: (group: GroupKeyView) => string;
 		/** The colours of a row's headers, by its file and place among the file's rows, once they have come. */
 		colours?: (path: EscapedPath, number: number) => RowColoursView | undefined;
 		/** The Delve and the version shown, whose code the names in the headers are looked up in. */
@@ -119,8 +115,6 @@
 			at: { readonly side: Side; readonly line: LineNumber },
 			then?: 'comment' | 'flag' | 'ask'
 		) => void;
-		/** Goes to another group that lists a row. */
-		ongroup: (group: GroupKeyView) => void;
 		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
 		onpeek: (ask: PeekAsk) => void;
 		/** Whether the reader has read it, where it is a step of reading; said with its name. */
@@ -1057,18 +1051,6 @@
 						<span class="file">
 							<span class="name" title={full} aria-hidden="true">{fileNames.get(each.path)}</span>
 							<span class="visually-hidden">{full}</span>
-							{#each row.others as other, j (j)}
-								<a
-									class="quiet aside also"
-									href="#{id}-rows"
-									onclick={(event) => {
-										event.preventDefault();
-										ongroup(other);
-									}}
-								>
-									also in {groupName(other)}
-								</a>
-							{/each}
 						</span>
 					</li>
 					{@render namesRow(key)}
@@ -1269,11 +1251,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	/* Another section a row is in: under the file, wrapping in its column however long its name. */
-	.file .also {
-		white-space: normal;
-	}
-
 	/* A name under the pointer, underlined (`::highlight(code-name)`), is chosen by a click. */
 	.over-name :global(.code-line) {
 		cursor: pointer;
@@ -1375,7 +1352,7 @@
 			text-align: start;
 		}
 
-		/* Beside the state while it has room for a file's name, its links wrapping there; under it where it has not. */
+		/* Beside the state while it has room for a file's name; under it where it has not. */
 		.file {
 			flex: 1 1 8rem;
 			min-width: 0;

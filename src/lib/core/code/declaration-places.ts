@@ -2,8 +2,8 @@
  * Where Declarations changed lists each row (DESIGN 8.7): in each group of
  * the view that holds any of the lines that decide it (`touched`), so a
  * declaration whose changed lines are split between sections is listed in
- * each, with the others named so the page can link to them, as a file's part
- * names the groups its other lines are in (DESIGN 4.3). Ignored lines list
+ * each; a row names no other group, since its file's part already says where
+ * the file's other lines are (DESIGN 4.3). Ignored lines list
  * nothing. Each listing has the place of the row's first change in the group
  * among its file's lines as a diff shows them (`order`), so the page lists a
  * group's rows in the order they are read, by file and then line by line.
@@ -34,8 +34,6 @@ export interface PlacedDeclaration {
 	 * that replace it.
 	 */
 	readonly order: number;
-	/** The other groups that list it, in the order of its lines. */
-	readonly others: readonly GroupKey[];
 }
 
 /** The rows one file's part in one group lists. */
@@ -116,8 +114,7 @@ export function placeDeclarations(
 					part = { group, path, rows: [] };
 					parts.set(key, part);
 				}
-				const others = [...groups].flatMap(([other, g]) => (other === id ? [] : [g.key]));
-				part.rows.push({ number, row, at, order, others });
+				part.rows.push({ number, row, at, order });
 			}
 		}
 	}

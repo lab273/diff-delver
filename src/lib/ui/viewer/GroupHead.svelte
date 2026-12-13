@@ -10,7 +10,7 @@
 	the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
-	import type { CrossReferenceView, GroupKeyView, TallyView } from '#lib/api/schemas.ts';
+	import type { CrossReferenceView, TallyView } from '#lib/api/schemas.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -139,13 +139,6 @@
 		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
 			.size === 1
 	);
-
-	/** The name of another group a row is listed in, as the page names it. */
-	function nameOf(key: GroupKeyView): string {
-		const title =
-			key.kind === 'section' || key.kind === 'tests' ? viewer.sectionTitle(key.section) : null;
-		return viewer.groupWithKey(key)?.name ?? groupName(key, title);
-	}
 
 	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
 	function groupProgress(of: TallyView): string {
@@ -297,7 +290,6 @@
 		of={group.name}
 		rows={declared}
 		folded={oneFile}
-		groupName={nameOf}
 		colours={viewer.declarationColoursOf}
 		report={viewer.id}
 		version={viewer.version}
@@ -308,10 +300,6 @@
 		onuse={() => {
 			// Using a row reads the panel it is in, as going to its lines does.
 			viewer.readPanel(group);
-		}}
-		ongroup={(key: GroupKeyView) => {
-			const to = viewer.groupWithKey(key);
-			if (to !== undefined) ongroup(to);
 		}}
 	/>
 {/if}

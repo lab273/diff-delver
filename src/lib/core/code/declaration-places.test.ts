@@ -66,13 +66,12 @@ const declarations: DiffDeclarations = new Map([
 	]
 ]);
 
-/** Each part's rows as `group: name at side line, also others`. */
+/** Each part's rows as `group: name at side line`. */
 function said(parts: readonly PartDeclarations[]): readonly string[] {
 	return parts.flatMap((part) =>
-		part.rows.map(({ row: r, at, others }) => {
-			const also = others.map((g) => groupKeyId(g)).join(' ');
-			return `${groupKeyId(part.group)}: ${r.name} at ${at.side} ${String(at.line)}${also === '' ? '' : `, also ${also}`}`;
-		})
+		part.rows.map(
+			({ row: r, at }) => `${groupKeyId(part.group)}: ${r.name} at ${at.side} ${String(at.line)}`
+		)
 	);
 }
 
@@ -86,8 +85,8 @@ describe('placing declarations changed', () => {
 		const state = assign(diff, initialState(diff), requests).state;
 		expect(said(placeDeclarations(declarations, diff, state, 'sections'))).toMatchInlineSnapshot(`
 			[
-			  "section:one: split at new 2, also section:two",
-			  "section:two: split at new 5, also section:one",
+			  "section:one: split at new 2",
+			  "section:two: split at new 5",
 			]
 		`);
 	});

@@ -2,9 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 // How the rows of Declarations changed are laid out (DESIGN 8.7), with what
-// can be long: a row's link to another section, under its file, wraps there
-// however long the section's name is, and nothing in a panel is cut off or
-// runs past its edge, on a phone and on a wide window; and on a wide window
+// can be long: a row split between sections, however long their names, is
+// listed in each and names neither, and nothing in a panel is cut off or runs
+// past its edge, on a phone and on a wide window; and on a wide window
 // the states stand as one even column, as wide in every panel as "Signature
 // changed" needs, every chip filling it, the headers starting at the same
 // place in every panel, and what a move was from written under its chip,
@@ -91,34 +91,23 @@ for (const viewport of [
 	test.describe(`${String(viewport.width)} pixels wide`, () => {
 		test.use({ viewport });
 
-		test('a link to another section wraps under the file, and nothing in the panel runs past its edge', async ({
+		test('a row split between sections is listed in each, naming neither, and nothing in the panel runs past its edge', async ({
 			page
 		}) => {
 			const world = await sortTheShop(page);
 			try {
 				const discounts = panelOf(page, 'A cart takes a discount');
-				const link = discounts.getByRole('link', { name: `also in ${LONG}`, exact: true });
-				await expect(link).toBeVisible();
-				const file = discounts
-					.locator('li.row')
-					.filter({ has: page.getByRole('link', { name: `also in ${LONG}`, exact: true }) })
-					.locator('.file .name');
-				const linkBox = await link.boundingBox();
-				const fileBox = await file.boundingBox();
-				// Under the file, at the row's end, in more than one line.
-				expect(linkBox?.y ?? 0).toBeGreaterThan(fileBox?.y ?? 0);
-				expect(
-					Math.abs(
-						(linkBox?.x ?? 0) + (linkBox?.width ?? 0) - (fileBox?.x ?? 0) - (fileBox?.width ?? 0)
-					)
-				).toBeLessThan(1);
-				expect(linkBox?.height ?? 0).toBeGreaterThan((fileBox?.height ?? 0) * 1.5);
+				const cart = panelOf(page, LONG);
+				await unfold(cart);
+				const total = /^Signature changed: function total,/;
+				await expect(discounts.getByRole('button', { name: total })).toBeVisible();
+				await expect(cart.getByRole('button', { name: total })).toBeVisible();
+				await expect(discounts.getByRole('link', { name: /also in/i })).toHaveCount(0);
+				await expect(cart.getByRole('link', { name: /also in/i })).toHaveCount(0);
 				expect(await outside(discounts)).toEqual([]);
 				const receipt = panelOf(page, 'A receipt formats its own lines');
 				await unfold(receipt);
 				expect(await outside(receipt)).toEqual([]);
-				const cart = panelOf(page, LONG);
-				await unfold(cart);
 				expect(await outside(cart)).toEqual([]);
 				expect(
 					await page.evaluate(

@@ -17,7 +17,7 @@ import type { Journey } from '../support/journey.ts';
 // lines, where Enter on the chip goes. The chips are one stop for Tab, which
 // comes back to the one last used. A section of one file starts with its
 // panel folded. total(), whose header is in one section and its body in
-// another, is listed in both, each naming the other. Hidden by View, the
+// another, is listed in both, naming neither. Hidden by View, the
 // panels are gone.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
@@ -250,7 +250,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.tabTo(folded);
 		await journey.step('The panel of a section of one file, folded');
 
-		// total()'s body is in it: it lists it too, and names the first section.
+		// total()'s body is in it: it lists it too, as the first section does, naming neither.
 		await journey.press('Enter');
 		await journey.expectState(folded, { expanded: true });
 		await journey.press('Tab');
@@ -259,7 +259,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectFocused(
 			cart.byRole('button', { name: 'Signature changed: function total,', exact: false })
 		);
-		await journey.expectVisible(cart.byRole('link', { name: 'also in A cart takes a discount' }));
+		await journey.expectHidden(cart.byRole('link', { name: 'also in', exact: false }));
 		await journey.expectVisible(
 			cart.byRole('button', { name: 'Renamed from clear: function emptied,', exact: false })
 		);

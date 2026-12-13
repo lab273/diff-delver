@@ -163,14 +163,12 @@
 								of={shownPath(file.path)}
 								rows={viewer.fileDeclarations(file.path)}
 								folded={true}
-								groupName={() => ''}
 								colours={viewer.declarationColoursOf}
 								report={viewer.id}
 								version={viewer.version}
 								ongo={ondeclaration}
 								{onpeek}
 								commenting={{ comments, open: writable, shown: onScreen, showNewer: onshownewer }}
-								ongroup={() => undefined}
 							/>
 						</div>
 					{/if}
