@@ -1,17 +1,23 @@
 <!--
 	Declarations changed (DESIGN 8.7): a panel at the head of a group, listing
-	the declarations it changes in the order they are read
+	the declarations it changes in the order they are read, gathered by file
 	(`core/viewer/declaration-lines.ts`), as diff delver found them in the
 	code. It stands among the group's files as one more of them, with a file's
 	border, corners and gap, and a heading drawn as a file's header is
 	(`file-head` in src/app.css), its count where a file's counts are; its rows
 	keep a quietly tinted ground, never drawn as lines of a file: no gutters
-	and no line numbers. Each row is its header first, as code, coloured as in
-	the diff, then at the right its state, on a chip in a column of its own,
-	as wide in every panel as "Signature changed" needs on a wide window, level
-	with the header's first line, what a rename or a move was from under it,
-	and last its file, quiet, as much of its path as tells it from the panel's
-	other files. A signature change or a
+	and no line numbers. Each file's rows stand under its path, given once,
+	with the middle shortened if it does not fit, and a thin rule above every
+	file's but the first. Each row is its header first,
+	as code, coloured as in the diff, then at the right its state, on a chip
+	in a column of its own, as wide in every panel as "Signature changed"
+	needs on a wide window, level with the header's first line, what a rename
+	or a move was from under its word. Rows next to each other in one file
+	with the same state are a run (`runsOf`), tagged by one chip on its first
+	row with a thin line, a bracket, from under it down to its last row; each
+	later row's stretch of the line is its own control, tinted only when
+	pointed at or given the keyboard. A comment, a box or a menu drawn under a
+	row ends a run. A signature change or a
 	rename is a small diff of its own, its old header over its new, lined up,
 	the words changed marked
 	(`core/viewer/declaration-diff.ts`). Rows next to each other that a
@@ -19,13 +25,14 @@
 	narrow window it runs the page's full width, as a file's lines do, its
 	words at the page's margin, and on a phone each row is its header, whose
 	parameters are shortened, but for a signature change or a rename, shown
-	whole, with its state and file under it at the right.
+	whole, with its state at its right, its chip as wide as its word.
 
 	The declaration's own name in its header goes to its first changed line in
 	the diff; a container's own name goes to its lines; every other name in a
 	header peeks at its definition, chosen with a click or a tap, as in the
-	diff, the old header's looked up in the base. The state chip is the row's
-	control, as a line's number is a line's, and named so: pressed, by pointer,
+	diff, the old header's looked up in the base. The state chip, or a row's
+	stretch of a run's line, is the row's control, as a line's number is a
+	line's, and named so: pressed, by pointer,
 	tap, Enter or Space, it opens the small menu under the row, Comment, Flag
 	and Ask, then Show the change, which goes to the lines as the name does. A comment or a flag on a row is an ordinary
 	draft comment on the lines its header is on (`core/viewer/declaration-comments.ts`),
@@ -60,14 +67,18 @@
 		type DrawnLine,
 		type PlacedName
 	} from '#lib/core/viewer/declaration-diff.ts';
-	import { panelLines, rowLimit, type PlacedRow } from '#lib/core/viewer/declaration-lines.ts';
+	import {
+		panelLines,
+		rowLimit,
+		runsOf,
+		type PlacedRow
+	} from '#lib/core/viewer/declaration-lines.ts';
 	import {
 		headerLines,
 		onHeaderLines,
 		shortHeader
 	} from '#lib/core/viewer/declaration-comments.ts';
 	import type { DraftCommentView } from '#lib/api/schemas.ts';
-	import { shortNames } from '#lib/core/viewer/outline.ts';
 	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -78,6 +89,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { columnAt, rangeOf } from './code-column.ts';
 	import HeaderCode from './HeaderCode.svelte';
+	import DeclarationPath from './DeclarationPath.svelte';
 	import { NamesByFile, type LineNames, type LineNamesAnswer } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import type { PeekAsk } from './peek.ts';
@@ -149,7 +161,7 @@
 	/** Whether its rows take comments now. */
 	const canComment = $derived(commenting?.open === true);
 
-	/** A phone: each row's state and file under its header, its parameters shortened. */
+	/** A phone: each row's header with its parameters shortened, its chip as wide as its word. */
 	const phone = new MediaQuery('(max-width: 40rem)', false);
 	const compact = $derived(phone.current);
 
@@ -161,13 +173,6 @@
 	/** How many rows it holds, at the heading's right, where a file's counts are. */
 	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
-
-	/** Each file's name, as much of its path as tells it from the panel's other files. */
-	const fileNames = $derived.by(() => {
-		const paths = [...new Set(rows.map((r) => r.path))];
-		const names = shortNames(paths.map((path) => shownPath(path)));
-		return new Map(paths.map((path, i) => [path, names[i] ?? shownPath(path)]));
-	});
 
 	function stateOf(row: DeclarationRowView): string {
 		return stateWords(row.state, (path) => shownPath(path));
@@ -298,6 +303,11 @@
 				w.panelRow === row &&
 				w.place.version === version
 		);
+	}
+
+	/** The boxes drawn under a row: folded or hidden, the panel draws none, its lines do, so what is typed stays in sight. */
+	function writingUnder(key: string): readonly Writing[] {
+		return open && commenting?.shown === true ? writingOn(key) : [];
 	}
 
 	/** Comments on a row: its box takes the keyboard, wherever the page is. */
@@ -718,6 +728,20 @@
 			[before]?.focus();
 	}
 
+	/** Whether a row has something drawn under it, a comment, its box or a menu, which ends its run. */
+	function drawsUnder(path: EscapedPath, row: DeclarationRowView): boolean {
+		const key = rowKey(path, row);
+		return (
+			menu?.key === key ||
+			(rowMenu === key && canComment) ||
+			savedOn(path, row).length > 0 ||
+			writingUnder(key).length > 0
+		);
+	}
+
+	/** Each line's place in its run of rows with the same state, by the line's index. */
+	const runs = $derived(runsOf(laid.lines, (line) => drawsUnder(line.path, line.row)));
+
 	/** What a line of the panel draws: its header's lines, what it goes to, and its row, but for a container's. */
 	interface Drawn {
 		readonly lines: readonly DrawnLine<EscapedPath>[];
@@ -729,6 +753,7 @@
 	const drawn = $derived(
 		new Map(
 			laid.lines.map((each): [string, Drawn] => {
+				if (each.kind === 'file') return [`${each.path}\u0000file`, { lines: [], go: undefined }];
 				if (each.kind === 'container') {
 					const key = containerKey(each.path, each.of, each.depth);
 					const holder = each.of.containers[each.depth];
@@ -909,8 +934,7 @@
 
 {#snippet commentsOf(path: EscapedPath, row: DeclarationRowView, key: string)}
 	{@const saved = savedOn(path, row)}
-	<!-- Folded or hidden, the panel draws no box: its lines do, so what is typed stays in sight. -->
-	{@const writing = open && commenting?.shown === true ? writingOn(key) : []}
+	{@const writing = writingUnder(key)}
 	{#if commenting !== undefined && (saved.length > 0 || writing.length > 0)}
 		{@const held = commenting}
 		<li class="under comments">
@@ -1003,7 +1027,13 @@
 			class:over-name={overName !== undefined}
 		>
 			{#each laid.lines as each, i (i)}
-				{#if each.kind === 'container'}
+				{#if each.kind === 'file'}
+					{@const path = shownPath(each.path)}
+					<!-- Its path, once, where its rows start: the rows name no file of their own. -->
+					<li class="file" class:first={each.first} aria-label={path}>
+						<DeclarationPath {path} />
+					</li>
+				{:else if each.kind === 'container'}
 					{@const key = containerKey(each.path, each.of, each.depth)}
 					{@const line = drawn.get(key)?.lines[0]}
 					{@const target = drawn.get(key)?.go?.target}
@@ -1013,7 +1043,6 @@
 								{@render code(line, each.path, each.of, each.depth, target, key, false)}
 							</div>
 							<span class="state"></span>
-							<span class="file"></span>
 						</li>
 						{@render namesRow(key)}
 					{/if}
@@ -1022,8 +1051,8 @@
 					{@const key = rowKey(each.path, row)}
 					{@const target = rowTarget(each.path, row)}
 					{@const pair = isPair(row)}
-					{@const full = shownPath(each.path)}
 					{@const parts = partsOf(row)}
+					{@const run = runs[i] ?? { first: true, last: true }}
 					<li class="row" class:pair class:nested={each.depth > 0}>
 						<div class="header">
 							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
@@ -1032,10 +1061,13 @@
 						</div>
 						<span class="state">
 							<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
-							<span class="chip sizer" aria-hidden="true">{WIDEST_STATE}</span>
+							<span class="sizer" aria-hidden="true">{WIDEST_STATE}</span>
 							<button
 								type="button"
 								class="chip {chipOf(row)}"
+								class:run={!(run.first && run.last)}
+								class:run-first={run.first}
+								class:run-last={run.last}
 								tabindex="-1"
 								data-go
 								data-row
@@ -1051,16 +1083,13 @@
 									else ongo(each.path, target.at);
 								}}
 							>
-								{parts.word}
+								<!-- Its word once for a run: unseen further on, keeping the chip's width. -->
+								<span class="word" class:unseen={!run.first}>{parts.word}</span>
+								<!-- Said with the chip's name, as "Renamed from x", in the row's own stretch. -->
+								{#if parts.from !== undefined}
+									<span class="from" aria-hidden="true">{parts.from}</span>
+								{/if}
 							</button>
-							<!-- Said with the chip's name, as "Renamed from x". -->
-							{#if parts.from !== undefined}
-								<span class="from" aria-hidden="true">{parts.from}</span>
-							{/if}
-						</span>
-						<span class="file">
-							<span class="name" title={full} aria-hidden="true">{fileNames.get(each.path)}</span>
-							<span class="visually-hidden">{full}</span>
 						</span>
 					</li>
 					{@render namesRow(key)}
@@ -1112,12 +1141,11 @@
 
 	/*
 	 * The headers first, taking the room; then the states in a column of their
-	 * own, as wide in every panel as the widest word needs; and the files last,
-	 * never more than a part of the width, wrapping past it.
+	 * own, as wide in every panel as the widest word needs.
 	 */
 	.rows {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) max-content fit-content(30%);
+		grid-template-columns: minmax(0, 1fr) max-content;
 		column-gap: var(--space-12);
 		margin: 0;
 		padding: var(--space-8) var(--space-12);
@@ -1127,24 +1155,62 @@
 		display: none;
 	}
 
+	/* A row's room is its header's: nothing between one row and the next, so a run's bar runs on unbroken. */
 	.row,
 	.under {
 		grid-column: 1 / -1;
 		display: grid;
 		grid-template-columns: subgrid;
 		align-items: start;
-		padding-block: var(--space-2);
 	}
 
+	/* A file's name, once, where its rows start, quiet, in the code typeface; a thin rule above the next file's. */
+	.file {
+		grid-column: 1 / -1;
+		padding-block: var(--space-4) var(--space-2);
+		color: var(--color-muted);
+		font-family: var(--font-code);
+		font-variant-ligatures: none;
+		font-size: var(--size-small);
+		line-height: var(--line-code);
+		min-inline-size: 0;
+	}
+
+	.file.first {
+		padding-top: 0;
+	}
+
+	.file:not(.first) {
+		margin-top: var(--space-4);
+		border-top: 1px solid var(--color-border);
+	}
+
+	/* As tall as its row, so a run's chips meet. */
 	.state {
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
+		align-self: stretch;
 	}
 
-	/* The state is a word on a small tinted chip, filling its column, the word centred: never colour alone. */
+	/*
+	 * The state is a word on a small tinted chip, filling its column, the word
+	 * centred, level with its header's first line: never colour alone. What a
+	 * rename or a move was from is under the word, in the row's control too.
+	 * Each state's tint is its chip's ground and edge.
+	 */
 	.chip {
-		padding: 0 var(--space-8);
+		--chip-ground: var(--color-background);
+		--chip-edge: var(--color-border);
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: flex-start;
+		margin-top: var(--space-2);
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		background: none;
 		color: var(--color-text);
 		font-family: var(--font-body);
 		line-height: var(--line-code);
@@ -1153,20 +1219,145 @@
 		cursor: pointer;
 	}
 
-	/* The widest word, on a chip unseen and no taller than nothing: the column's width. */
-	.sizer {
+	.chip.added {
+		--chip-ground: var(--color-diff-added);
+		--chip-edge: var(--color-added);
+	}
+
+	.chip.removed {
+		--chip-ground: var(--color-diff-removed);
+		--chip-edge: var(--color-removed);
+	}
+
+	.chip.signature {
+		--chip-ground: var(--color-attention-background);
+		--chip-edge: var(--color-attention-border);
+	}
+
+	.chip.moved {
+		--chip-ground: var(--color-chosen);
+		--chip-edge: var(--color-accent);
+	}
+
+	/* Its word on a small rounded chip, what it was from under it. */
+	.word {
+		padding: 0 var(--space-8);
+		border: 1px solid var(--chip-edge);
+		border-radius: var(--radius-round);
+		background: var(--chip-ground);
+	}
+
+	/* Its focus ring rounded as its chip is. */
+	.chip:not(.run) {
+		border-radius: var(--radius-round);
+	}
+
+	.chip:not(.run) .from {
+		margin-top: var(--space-2);
+	}
+
+	/*
+	 * A run: one chip, on its first row, and from under it a thin line in the
+	 * chip's colour down the column's side nearest the headers, leaving from
+	 * under the chip's straight edge, a bracket, to the foot of the last row's
+	 * first line, where a short foot turns towards the headers.
+	 * Each row's stretch, as tall as its row, is its own control: drawn as no
+	 * more than the line until pointed at or given the keyboard, when it
+	 * alone takes the chip's tint. What a row was from is beside the line.
+	 */
+	.chip.run {
+		position: relative;
+		flex: 1 0 auto;
+		border-radius: var(--radius);
+	}
+
+	.chip.run:not(.run-first) {
+		margin-top: 0;
+	}
+
+	.chip.run::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: calc(var(--line-code) / 2);
+		width: 1px;
+		background: var(--chip-edge);
+	}
+
+	.chip.run.run-first::before {
+		top: var(--line-code);
+	}
+
+	.chip.run.run-last::before {
+		bottom: auto;
+		height: calc(var(--space-2) + var(--line-code));
+	}
+
+	.chip.run.run-last::after {
+		content: '';
+		position: absolute;
+		top: calc(var(--space-2) + var(--line-code) - 1px);
+		left: calc(var(--line-code) / 2 - var(--space-12));
+		width: var(--space-12);
+		height: 1px;
+		background: var(--chip-edge);
+	}
+
+	.chip.run .from {
+		padding-inline-start: var(--space-16);
+		text-align: start;
+	}
+
+	/* Its word unseen past a run's first row, keeping the chip's width but taking no line. */
+	.word.unseen {
 		height: 0;
 		padding-block: 0;
 		border-block-width: 0;
 		overflow: hidden;
 		visibility: hidden;
-		cursor: default;
 	}
 
-	/* What a rename or a move was from, quiet under its chip, wrapping within the column. */
+	/* Each row's state lit alone when pointed at, and its focus ring over its neighbours'. */
+	.chip:hover .word {
+		text-decoration: underline;
+		text-decoration-color: var(--color-accent);
+	}
+
+	.chip:hover .word,
+	.chip.run:not(.run-first):hover {
+		box-shadow: inset 0 0 0 1px var(--color-accent);
+	}
+
+	.chip.run:not(.run-first):hover,
+	.chip.run:not(.run-first):focus-visible {
+		background: var(--chip-ground);
+	}
+
+	.chip:focus-visible {
+		z-index: 1;
+	}
+
+	.chip:not(.run):focus-visible {
+		position: relative;
+	}
+
+	/* The widest word, on a chip unseen and no taller than nothing: the column's width. */
+	.sizer {
+		height: 0;
+		margin: 0;
+		padding: 0 var(--space-8);
+		border-inline: 1px solid var(--color-border);
+		font-size: var(--size-small);
+		white-space: nowrap;
+		overflow: hidden;
+		visibility: hidden;
+	}
+
+	/* What a rename or a move was from, quiet under its word, wrapping within the column. */
 	.from {
 		contain: inline-size;
-		margin-top: var(--space-2);
+		white-space: normal;
 		color: var(--color-muted);
 		font-size: var(--size-small);
 		line-height: var(--line-code);
@@ -1174,33 +1365,9 @@
 		overflow-wrap: anywhere;
 	}
 
-	.chip:hover {
-		text-decoration: underline;
-		text-decoration-color: var(--color-accent);
-	}
-
-	.chip.added {
-		border-color: var(--color-added);
-		background: var(--color-diff-added);
-	}
-
-	.chip.removed {
-		border-color: var(--color-removed);
-		background: var(--color-diff-removed);
-	}
-
-	.chip.signature {
-		border-color: var(--color-attention-border);
-		background: var(--color-attention-background);
-	}
-
-	.chip.moved {
-		border-color: var(--color-accent);
-		background: var(--color-chosen);
-	}
-
 	.header {
 		min-width: 0;
+		padding-block: var(--space-2);
 	}
 
 	/* Under what holds it: indented, with a quiet guide line. */
@@ -1234,18 +1401,6 @@
 		width: 1.5ch;
 		padding-inline-start: var(--space-4);
 		user-select: none;
-	}
-
-	/* The file last, quiet. */
-	.file {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		color: var(--color-muted);
-		font-size: var(--size-small);
-		line-height: var(--line-code);
-		text-align: end;
-		overflow-wrap: anywhere;
 	}
 
 	/* A name under the pointer, underlined (`::highlight(code-name)`), is chosen by a click. */
@@ -1314,9 +1469,9 @@
 	}
 
 	/*
-	 * On a phone: the header, and under it, at the right, the state, its chip
-	 * as wide as its word with what it was from after it, then the file,
-	 * wrapping onto a line of their own where there is no room.
+	 * On a phone: the header, and at its right, on its first line, the state,
+	 * its chip as wide as its word, what it was from under it; the header
+	 * wraps in the room left.
 	 */
 	@media (max-width: 40rem) {
 		/* The count on the title's line, at its right; the words on reading it under them, small. */
@@ -1332,46 +1487,22 @@
 
 		.row {
 			display: flex;
-			flex-wrap: wrap;
-			justify-content: flex-end;
-			align-items: baseline;
-			gap: var(--space-2) var(--space-8);
-			padding-block: var(--space-4);
+			gap: var(--space-8);
+		}
+
+		.header {
+			flex: 1 1 0;
 		}
 
 		.state {
-			flex: 0 1 auto;
-			flex-direction: row;
-			flex-wrap: wrap;
-			justify-content: flex-end;
-			align-items: baseline;
-			min-width: 0;
-			gap: 0 var(--space-8);
+			flex: none;
 		}
 
 		.sizer {
 			display: none;
 		}
 
-		.from {
-			contain: none;
-			margin-top: 0;
-			min-width: 0;
-			text-align: start;
-		}
-
-		/* Beside the state while it has room for the file's name; on a line of its own where it has not. */
-		.file {
-			flex: 0 1 auto;
-			min-width: 0;
-		}
-
-		.header {
-			flex-basis: 100%;
-		}
-
-		.container .state,
-		.container .file {
+		.container .state {
 			display: none;
 		}
 	}

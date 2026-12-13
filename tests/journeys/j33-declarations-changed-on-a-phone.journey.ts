@@ -5,10 +5,11 @@ usePhoneViewport();
 
 // J33 on a phone: Declarations changed runs the page's full width, as a
 // file's lines do, its heading drawn as a file's header is and saying to tap
-// a state to comment, and each row is its header, its parameters shortened to
-// (…), with its state and its file under it at the right, but a signature
-// change is shown whole, its old header over its new, wrapping as the diff's
-// lines do; and a long list is folded to its first rows.
+// a state to comment, its rows gathered by file under its name, and each row
+// is its header, its parameters shortened to (…), with its state at its
+// right, but a signature change is shown whole, its old header over its new,
+// wrapping as the diff's lines do; and a long list is folded to its first
+// rows.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -58,7 +59,7 @@ async function sortTheShop(journey: Journey, address: string): Promise<void> {
 	]);
 }
 
-test('J33 Declarations changed on a phone: the state over the header, a signature change whole', async ({
+test('J33 Declarations changed on a phone: the state at the header’s right, a signature change whole', async ({
 	journey
 }) => {
 	const shop = await journey.repository('kotlin');
@@ -72,6 +73,9 @@ test('J33 Declarations changed on a phone: the state over the header, a signatur
 	await journey.expectVisible(discounts.byText('fun total(): Money'));
 	await journey.expectVisible(discounts.byText('data class Percent(…) : Discount'));
 	await journey.expectVisible(discounts.byRole('button', { name: 'and 6 more' }));
+	await journey.expectVisible(
+		discounts.byRole('listitem', { name: 'src/main/kotlin/shop/Discount.kt', exact: true })
+	);
 	await journey.expectVisible(discounts.byText('tap a state to comment', { exact: false }));
 	await journey.expectVisible(
 		discounts.byRole('button', { name: 'Signature changed: function total,', exact: false })

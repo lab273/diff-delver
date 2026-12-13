@@ -4,11 +4,12 @@ import type { Journey } from '../support/journey.ts';
 // J33 Declarations changed: a Kotlin change sorted into three sections. At
 // the head of each section, under its summary, a panel drawn as a file is,
 // its heading like a file's header with its count at the right, lists the
-// declarations it changes in the order they are read, each with its header as
-// code first and its state, on a chip, and its file at the right: total()'s
-// signature change is its old header removed over its new one added, lined
-// up, under the muted class Cart that holds it; then Discount.kt's, a long
-// list showing its first rows and "and 6 more". Start reviewing reads the
+// declarations it changes in the order they are read, gathered by file under
+// its name, each with its header as code first and its state, on a chip, at
+// the right: total()'s signature change is its old header removed over its
+// new one added, lined up, under the muted class Cart that holds it; then
+// Discount.kt's, all added, one run tagged once, a long list showing its
+// first rows and "and 6 more". Start reviewing reads the
 // first section's summary and then its panel, a step listed in the outline and
 // counted in what is left to read until it is gone on from. `g` on a row's
 // chip lists the names its header uses, and a type among them peeks at its
@@ -109,6 +110,13 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.expectVisible(
 			discounts.byText('in the order you will read them; press a state to comment')
+		);
+		// Each file named once, over its rows.
+		await journey.expectVisible(
+			discounts.byRole('listitem', { name: 'src/main/kotlin/shop/Cart.kt', exact: true })
+		);
+		await journey.expectVisible(
+			discounts.byRole('listitem', { name: 'src/main/kotlin/shop/Discount.kt', exact: true })
 		);
 		await journey.step('Declarations changed in a section');
 

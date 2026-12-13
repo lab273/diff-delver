@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 // How the rows of Declarations changed are laid out (DESIGN 8.7), with what
@@ -6,13 +7,15 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // listed in each and names neither, and nothing in a panel is cut off or runs
 // past its edge, on a phone and on a wide window; and on a wide window
 // the heading is drawn as a file's header is, as tall, at the same place and
-// with its count at the right, and each row is its header, then its state and
-// its file at the right, the states standing as one even column, as wide in
-// every panel as "Signature changed" needs, every chip filling it, level with
-// its header's first line, and what a move was from written under its chip,
-// wrapping within the column, the chip said as "Moved from …"; and on a phone
-// each row's state and file under its header at the right, what a move was
-// from after its chip, on its line, and "and N more" starting where the
+// with its count at the right, each file named once over its rows, quiet,
+// in the code's typeface, a rule above the next file's, and each row is its
+// header, then its state at the right, the states standing as one even
+// column, as wide in every panel as "Signature changed" needs, every chip
+// filling it, level with its header's first line, and what a move was from
+// written under its word, wrapping within the column, the chip said as
+// "Moved from …"; and on a phone each row's state at its header's right on
+// its first line, as wide as its word, a run's stretches as wide as its chip, what
+// a move was from under its word, and "and N more" starting where the
 // heading does.
 
 /** As long as the names an agent gives sections can be. */
@@ -181,7 +184,7 @@ test.describe('on a wide window', () => {
 		}
 	});
 
-	test('each row’s state and file are at the right after its header, the states one even column in every panel, a move’s origin under its chip', async ({
+	test('each file is named once over its rows, and each row’s state is at the right after its header, the states one even column in every panel, a move’s origin under its word', async ({
 		page
 	}) => {
 		const world = await sortTheShop(page);
@@ -189,25 +192,63 @@ test.describe('on a wide window', () => {
 			const discounts = panelOf(page, 'A cart takes a discount');
 			const receipt = panelOf(page, 'A receipt formats its own lines');
 			await unfold(receipt);
+
+			// Each file once, where its rows start, quiet and whole when pointed at; a rule above the
+			// second; no row names a file, and no file's name is a Tab stop.
+			const names = discounts.locator('li.file .name');
+			await expect(names).toHaveText([
+				'src/main/kotlin/shop/Cart.kt',
+				'src/main/kotlin/shop/Discount.kt'
+			]);
+			await expect(names.first()).toHaveAttribute('title', 'src/main/kotlin/shop/Cart.kt');
+			await expect(names.last()).toHaveAttribute('title', 'src/main/kotlin/shop/Discount.kt');
+			await expect(discounts.locator('li.file').first()).toHaveCSS('border-top-width', '0px');
+			await expect(discounts.locator('li.file').last()).toHaveCSS('border-top-width', '1px');
+			await expect(discounts.locator('li.file').last()).toHaveCSS(
+				'font-family',
+				await discounts
+					.locator('.code-line')
+					.first()
+					.evaluate((e) => getComputedStyle(e).fontFamily)
+			);
+			await expect(discounts.locator('li.row .file')).toHaveCount(0);
+			await expect(discounts.locator('li.file').locator('button, a, [tabindex]')).toHaveCount(0);
+			const order = await discounts.evaluate((section) =>
+				[...section.querySelectorAll('li.file, li.row:not(.container)')].map((each) =>
+					each.matches('.file') ? (each.querySelector('.name')?.textContent ?? '') : 'row'
+				)
+			);
+			expect(order.slice(0, 4)).toEqual([
+				'src/main/kotlin/shop/Cart.kt',
+				'row',
+				'src/main/kotlin/shop/Discount.kt',
+				'row'
+			]);
+
 			const columns = async (panel: Locator) =>
 				panel.evaluate((section) =>
 					[...section.querySelectorAll('li.row:not(.container)')].map((row) => {
 						const chip = row.querySelector('button.chip')?.getBoundingClientRect();
 						const header = row.querySelector('.header')?.getBoundingClientRect();
-						const file = row.querySelector('.file .name')?.getBoundingClientRect();
 						const line = row.querySelector('.code-line')?.getBoundingClientRect();
+						const word = row.querySelector('.word');
+						const shown = word !== null && getComputedStyle(word).visibility === 'visible';
+						const wordTop = word?.getBoundingClientRect().top ?? Number.NaN;
 						return {
 							chip: Math.round(chip?.left ?? 0),
 							width: Math.round(chip?.width ?? 0),
 							afterHeader: (chip?.left ?? 0) >= (header?.right ?? Number.NaN),
-							beforeFile: (chip?.right ?? 0) <= (file?.left ?? Number.NaN),
-							level: Math.abs((chip?.top ?? 0) - (line?.top ?? Number.NaN)) <= 1
+							// A word shown level with the header's first line; a stretch of a run beside it.
+							level: shown
+								? Math.abs(wordTop - (line?.top ?? Number.NaN)) <= 1
+								: (chip?.top ?? Number.NaN) <= (line?.top ?? 0) + 0.5 &&
+									(chip?.bottom ?? Number.NaN) >= (line?.bottom ?? 0) - 0.5
 						};
 					})
 				);
 			// Every row drawn, the discounts' eight before "and 6 more" and the receipt's one: each
-			// chip after its header and before its file, level with its first line, one width in
-			// every panel, and one column in each.
+			// chip after its header, level with its first line, one width in every panel, and one
+			// column in each.
 			await expect
 				.poll(async () => {
 					const inDiscounts = await columns(discounts);
@@ -218,7 +259,7 @@ test.describe('on a wide window', () => {
 						inReceipt.length,
 						new Set(inDiscounts.map((each) => each.chip)).size,
 						new Set(all.map((each) => each.width)).size,
-						all.every((each) => each.afterHeader && each.beforeFile && each.level)
+						all.every((each) => each.afterHeader && each.level)
 					];
 				})
 				.toEqual([8, 1, 1, 1, true]);
@@ -227,7 +268,7 @@ test.describe('on a wide window', () => {
 				name: /^Signature changed: function total,/
 			});
 			await expect(signature).toHaveCSS('text-align', 'center');
-			const word = await signature.evaluate((chip) => {
+			const word = await signature.locator('.word').evaluate((chip) => {
 				const range = document.createRange();
 				range.selectNodeContents(chip);
 				return {
@@ -239,15 +280,12 @@ test.describe('on a wide window', () => {
 
 			// "Moved", with what it was from under it, within the column; said in full.
 			const moved = receipt.getByRole('button', { name: /^Moved from the top level: / });
-			await expect(moved).toHaveText('Moved');
-			const from = receipt
-				.locator('li.row')
-				.filter({ has: page.getByRole('button', { name: /^Moved from the top level: / }) })
-				.locator('.from');
+			await expect(moved.locator('.word')).toHaveText('Moved');
+			const from = moved.locator('.from');
 			await expect(from).toHaveText('from the top level');
-			const chipBox = await moved.boundingBox();
+			const chipBox = await moved.locator('.word').boundingBox();
 			const fromBox = await from.boundingBox();
-			expect(fromBox?.y ?? 0).toBeGreaterThan(chipBox?.y ?? 0);
+			expect(fromBox?.y ?? 0).toBeGreaterThanOrEqual((chipBox?.y ?? 0) + (chipBox?.height ?? 0));
 			expect(fromBox?.x ?? 0).toBeGreaterThanOrEqual((chipBox?.x ?? 0) - 0.5);
 			expect((fromBox?.x ?? 0) + (fromBox?.width ?? 0)).toBeLessThanOrEqual(
 				(chipBox?.x ?? 0) + (chipBox?.width ?? 0) + 0.5
@@ -261,45 +299,60 @@ test.describe('on a wide window', () => {
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 
-	test('each row’s state and file are under its header at the right, what a move was from follows its chip on its line, and “and 6 more” starts where the heading does', async ({
+	test('each row’s state is at its header’s right on its first line, as wide as its word, a run’s stretches as wide as its chip, what a move was from under it, and “and 6 more” starts where the heading does', async ({
 		page
 	}) => {
 		const world = await sortTheShop(page);
 		try {
 			const receipt = panelOf(page, 'A receipt formats its own lines');
 			await unfold(receipt);
-			const placed = await panelOf(page, 'A cart takes a discount').evaluate((section) =>
+			const discounts = panelOf(page, 'A cart takes a discount');
+			// Each file still named once, over its rows.
+			await expect(discounts.locator('li.file .name')).toHaveText([
+				'src/main/kotlin/shop/Cart.kt',
+				'src/main/kotlin/shop/Discount.kt'
+			]);
+			const placed = await discounts.evaluate((section) =>
 				[...section.querySelectorAll('li.row:not(.container)')].map((row) => {
 					const box = row.getBoundingClientRect();
 					const header = row.querySelector('.header')?.getBoundingClientRect();
+					const line = row.querySelector('.code-line')?.getBoundingClientRect();
 					const chip = row.querySelector('button.chip')?.getBoundingClientRect();
-					const file = row.querySelector('.file')?.getBoundingClientRect();
-					return (
-						(chip?.top ?? 0) >= (header?.bottom ?? Number.NaN) - 1 &&
-						Math.abs((file?.right ?? 0) - box.right) < 1 &&
-						(chip?.right ?? 0) <= (file?.left ?? Number.NaN) + 1
-					);
+					const word = row.querySelector('.word');
+					const range = document.createRange();
+					if (word !== null) range.selectNodeContents(word);
+					return {
+						state: row.querySelector('button.chip')?.getAttribute('aria-label')?.split(':')[0],
+						right: Math.abs((chip?.right ?? 0) - box.right) < 1,
+						beside: (chip?.left ?? 0) >= (header?.right ?? Number.NaN) - 0.5,
+						onFirstLine:
+							(chip?.top ?? Number.NaN) <= (line?.top ?? 0) + 2.5 &&
+							(chip?.bottom ?? Number.NaN) >= (line?.top ?? 0),
+						width: Math.round(chip?.width ?? 0),
+						spare: (chip?.width ?? 0) - range.getBoundingClientRect().width
+					};
 				})
 			);
-			expect(placed.length).toBeGreaterThan(0);
-			expect(placed.every(Boolean)).toBe(true);
+			expect(placed.length).toBeGreaterThan(2);
+			expect(placed.every((each) => each.right && each.beside && each.onFirstLine)).toBe(true);
+			// As wide as its word, with the chip's padding: never the widest state's width.
+			expect(placed.every((each) => each.spare < 20)).toBe(true);
+			const added = placed.filter((each) => each.state === 'Added');
+			expect(added.length).toBeGreaterThan(1);
+			expect(new Set(added.map((each) => each.width)).size).toBe(1);
+			expect(added[0]?.width).toBeLessThan(placed[0]?.width ?? 0);
+
 			const moved = receipt.getByRole('button', { name: /^Moved from the top level: / });
-			await expect(moved).toHaveText('Moved');
-			const from = receipt
-				.locator('li.row')
-				.filter({ has: page.getByRole('button', { name: /^Moved from the top level: / }) })
-				.locator('.from');
+			await expect(moved.locator('.word')).toHaveText('Moved');
+			const from = moved.locator('.from');
 			await expect(from).toHaveText('from the top level');
-			const chipBox = await moved.boundingBox();
+			const wordBox = await moved.locator('.word').boundingBox();
 			const fromBox = await from.boundingBox();
-			const middle = (box: { y: number; height: number } | null): number =>
-				(box?.y ?? Number.NaN) + (box?.height ?? Number.NaN) / 2;
-			// On the chip's line, starting past its right edge.
-			expect(Math.abs(middle(fromBox) - middle(chipBox))).toBeLessThan(4);
-			expect(fromBox?.x ?? 0).toBeGreaterThan((chipBox?.x ?? 0) + (chipBox?.width ?? 0));
+			// Under its word, within its chip.
+			expect(fromBox?.y ?? 0).toBeGreaterThanOrEqual((wordBox?.y ?? 0) + (wordBox?.height ?? 0));
+			expect(fromBox?.x ?? 0).toBeGreaterThanOrEqual((wordBox?.x ?? 0) - 0.5);
 
 			// "and 6 more" starts where the heading's toggle does.
-			const discounts = panelOf(page, 'A cart takes a discount');
 			const more = await discounts.getByRole('button', { name: 'and 6 more' }).boundingBox();
 			const toggle = await discounts
 				.getByRole('button', { name: /^Declarations changed, \d+ declarations$/ })
@@ -309,4 +362,32 @@ test.describe('on a phone', () => {
 			await world.close();
 		}
 	});
+});
+
+test('a file path keeps both ends when it is too long and expands when the window widens', async ({
+	page
+}) => {
+	const path =
+		'src/main/kotlin/shop/online/checkout/special-offers/discount-calculator/Discount.kt';
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('kotlin');
+		const repo = GitRepo.open(absolutePath(shop));
+		await repo.write(path, 'fun discount() = 0\n');
+		await repo.git('add', '--', path);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto((await world.command([], shop)).address);
+		const panel = panelOf(page, 'Not sorted yet');
+		await unfold(panel);
+		await panel.getByRole('button', { name: /^and \d+ more$/ }).click();
+		const heading = panel.getByRole('listitem', { name: path, exact: true }).locator('.name');
+		await expect(heading).toHaveText(/^src\/main\/.+….+\/Discount\.kt$/);
+		await expect(heading).toHaveAttribute('title', path);
+		expect(await outside(panel)).toEqual([]);
+
+		await page.setViewportSize({ width: 1280, height: 844 });
+		await expect(heading).toHaveText(path);
+	} finally {
+		await world.close();
+	}
 });

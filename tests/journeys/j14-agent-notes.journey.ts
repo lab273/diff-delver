@@ -119,12 +119,13 @@ test.describe('J14 Agent notes', () => {
 		expect(copied).toContain('should it be refused?');
 		expect(copied).not.toContain('apply before rounding');
 		expect(copied).not.toContain('nothing reads them from settings');
-		// The page reads the review again: the comment leaves the draft, and the page, keeping the
-		// reader's place, brings the line it was on above the open review.
+		// The page reads the review again: the comment leaves the draft, becoming a thread of review 1,
+		// and the page, keeping the reader's place, brings the file's lines back above the open review.
 		await journey.expectHidden(
 			discount.byRole('article', { name: 'Your comment on After, line 4' })
 		);
-		await journey.expectUncovered(discount.byRole('row', { name: /return sum \* \(1/ }));
+		await journey.expectVisible(bar.byText('1 earlier comment open', { exact: true }));
+		await journey.expectUncovered(discount.byRole('row', { name: /const CODES/ }));
 		await journey.step('The review finished with the promoted note');
 
 		// The author changes another file and the reviewer updates. The notes whose lines did

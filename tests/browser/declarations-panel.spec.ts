@@ -3,7 +3,9 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 
 // The panel of Declarations changed (DESIGN 8.7), as the keyboard and the
 // pointer use it, beside what J33 walks through: a signature change's old
-// header lined up over its new one; the chips, and the containers' names, one
+// header lined up over its new one; rows next to each other with the same
+// state one chip and a bracket line down to the last, each row's stretch its
+// own control, tinted alone, and a comment under a row ending the run; the chips, and the containers' names, one
 // Tab stop that Tab leaves and Shift+Tab comes back to; a chip pressed, or
 // Enter or Space on it, opening the menu under its row, named for that; `c`
 // and `f` on a chip commenting on and flagging the row's header's lines in the
@@ -127,6 +129,121 @@ test('the chips are one Tab stop, the one last used, which Tab leaves and Shift+
 		await expect(panel.locator('[data-go]').last()).toBeFocused();
 		await page.keyboard.press('Home');
 		await expect(panel.locator('[data-go]').first()).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
+test('rows next to each other with the same state share one chip and a bracket line down to the last, each row’s stretch still its own control, tinted alone when pointed at or focused, and a comment under a row ends the run', async ({
+	page
+}) => {
+	const { world, panel } = await openShop(page);
+	try {
+		const added = panel.getByRole('button', {
+			name: /^Added: [a-z ]+ \w+, in src\/main\/kotlin\/shop\/Discount\.kt\. Comment on, flag or ask about it$/
+		});
+		await expect.poll(() => added.count()).toBeGreaterThan(3);
+		const [first, second, third] = [added.nth(0), added.nth(1), added.nth(2)];
+		/** Each chip of the run: its box, its ground, its line and foot, and its word's tint. */
+		const shapes = () =>
+			added.evaluateAll((chips) =>
+				chips.map((chip) => {
+					const box = chip.getBoundingClientRect();
+					const line = getComputedStyle(chip, '::before');
+					const foot = getComputedStyle(chip, '::after');
+					const word = chip.querySelector('.word');
+					const first = chip.closest('li')?.querySelector('.code-line')?.getBoundingClientRect();
+					return {
+						top: box.top,
+						bottom: box.bottom,
+						width: box.width,
+						firstLineBottom: first?.bottom ?? Number.NaN,
+						ground: getComputedStyle(chip).backgroundColor,
+						line:
+							line.content === 'none'
+								? undefined
+								: {
+										top: Number.parseFloat(line.top),
+										left: Number.parseFloat(line.left),
+										height: Number.parseFloat(line.height),
+										width: Number.parseFloat(line.width),
+										colour: line.backgroundColor
+									},
+						foot: foot.content !== 'none' && Number.parseFloat(foot.width) > 0,
+						tint: word === null ? '' : getComputedStyle(word).backgroundColor,
+						edge: word === null ? '' : getComputedStyle(word).borderTopColor
+					};
+				})
+			);
+		const resting = 'rgba(0, 0, 0, 0)';
+		const one = await shapes();
+		const [a, b, c] = [one[0], one[1], one[2]];
+		if (a === undefined || b === undefined || c === undefined) throw new Error('No run of three');
+		// One chip, on the first row; each row's stretch meeting the next, so the line runs on.
+		await expect(first.locator('.word')).toBeVisible();
+		await expect(second.locator('.word')).toBeHidden();
+		await expect(third.locator('.word')).toBeHidden();
+		expect(Math.abs(b.top - a.bottom)).toBeLessThan(0.5);
+		expect(Math.abs(c.top - b.bottom)).toBeLessThan(0.5);
+		// The line: thin, in the chip's colour, on the side nearest the headers, from under the
+		// chip, down every stretch.
+		for (const each of [a, b, c]) {
+			expect(each.line?.width).toBe(1);
+			expect(each.line?.left ?? Number.NaN).toBeGreaterThan(2);
+			expect(each.line?.left ?? Number.NaN).toBeLessThan(each.width / 4);
+			expect(each.line?.colour).toBe(a.edge);
+			expect(each.ground).toBe(resting);
+		}
+		expect(a.line?.top).toBeGreaterThan(10);
+		expect(b.line?.top).toBe(0);
+		expect(b.line?.height).toBeCloseTo(b.bottom - b.top, 0);
+		// It ends on the run's last row, partway down, with a foot: a bracket.
+		const lastAt = one.findIndex((each, i) => {
+			const next = one[i + 1];
+			return next === undefined || Math.abs(next.top - each.bottom) > 0.5;
+		});
+		const last = one[lastAt];
+		expect(lastAt).toBeGreaterThan(2);
+		expect(last?.foot).toBe(true);
+		expect(one.slice(0, lastAt).some((each) => each.foot)).toBe(false);
+		// Ending at the foot of the last row's first line.
+		expect(
+			Math.abs(
+				(last?.top ?? 0) +
+					(last?.line?.top ?? 0) +
+					(last?.line?.height ?? 0) -
+					(last?.firstLineBottom ?? Number.NaN)
+			)
+		).toBeLessThan(1);
+
+		// Each row's stretch is its own control: the arrow keys go from one to the next, and it
+		// alone takes the chip's tint when focused or pointed at.
+		await first.focus();
+		await page.keyboard.press('ArrowDown');
+		await expect(second).toBeFocused();
+		await expect(second).toHaveCSS('background-color', a.tint);
+		await expect(third).toHaveCSS('background-color', resting);
+		await page.keyboard.press('ArrowDown');
+		await expect(second).toHaveCSS('background-color', resting);
+		await third.hover();
+		await expect(third).toHaveCSS('background-color', a.tint);
+		await expect(second).toHaveCSS('background-color', resting);
+		await page.mouse.move(0, 0);
+
+		// A comment under the second row ends the run there: its foot, the third its chip again.
+		await second.focus();
+		await page.keyboard.press('c');
+		await page.keyboard.type('Two kinds of discount?');
+		await page.keyboard.press('Control+Enter');
+		await expect(panel.getByRole('article', { name: /^Your comment on After/ })).toContainText(
+			'Two kinds of discount?'
+		);
+		await expect(second).toBeFocused();
+		await expect(third.locator('.word')).toBeVisible();
+		await expect(second.locator('.word')).toBeHidden();
+		const two = await shapes();
+		expect(two.slice(0, 3).map((each) => each.foot)).toEqual([false, true, false]);
+		expect((two[2]?.top ?? 0) - (two[1]?.bottom ?? Number.NaN)).toBeGreaterThan(10);
 	} finally {
 		await world.close();
 	}
