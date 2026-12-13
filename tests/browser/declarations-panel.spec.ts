@@ -5,14 +5,17 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // pointer use it, beside what J33 walks through: a signature change's old
 // header lined up over its new one; the chips, and the containers' names, one
 // Tab stop that Tab leaves and Shift+Tab comes back to; a chip pressed, or
-// Enter or Space on it, opening the menu under its row, named for that; `c` and `f` on a
-// chip commenting on and flagging the row's header's lines in the panel, the
-// keyboard back on the chip, and `q` asking on its first changed line, and
-// nothing where another jump replaced it; a comment on a header's lines drawn
-// under its row and in the diff wherever it was written, on an unchanged
-// header too; a closed Delve's chips named for going to the lines, and going there; and a name in a
-// header underlined under the pointer, peeking with a click, the
-// declaration's own name going to its lines.
+// Enter or Space on it, opening the menu under its row, named for that; `c`
+// and `f` on a chip commenting on and flagging the row's header's lines in the
+// panel, the keyboard back on the chip, and `q` asking on its first changed
+// line, and nothing where another jump replaced it; a comment on a header's
+// lines drawn under its row and in the diff wherever it was written, on an
+// unchanged header, a removed one's old line and a header of several lines
+// too; a box begun under a row kept under its lines while no panel draws it,
+// in one place in By file, and through an agent's sorting; a closed Delve's
+// chips named for going to the lines, and going there; and a name in a header
+// underlined under the pointer, peeking with a click, the declaration's own
+// name going to its lines.
 
 const CART = 'src/main/kotlin/shop/Cart.kt';
 const TOTAL = `Signature changed: function total, in ${CART}. Comment on, flag or ask about it`;
@@ -280,7 +283,7 @@ test('a comment on a declaration whose body alone changed is on its header’s u
 		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
 		const file = page.getByRole('article', { name: 'src/main/kotlin/shop/Ledger.kt' });
 		// A section of one file: its panel starts folded.
-		await panel.getByRole('button', { name: 'Declarations changed, 2 declarations' }).click();
+		await panel.getByRole('button', { name: 'Declarations changed, 3 declarations' }).click();
 		const said = (name: string) =>
 			chip(
 				panel,
@@ -397,6 +400,93 @@ test('a row listed by file takes a comment as a section’s does, in one box, dr
 			page.getByRole('article', { name: CART }).getByRole('article', comment)
 		).toBeVisible();
 		await expect(panel.getByRole('article', comment)).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+test('a comment on a removed declaration is on its header’s old line, under its row and the removed line', async ({
+	page
+}) => {
+	const { world, panel } = await openShop(page);
+	try {
+		const cart = page.getByRole('article', { name: CART });
+		await chip(
+			panel,
+			`Removed: function isEmpty, in ${CART}. Comment on, flag or ask about it`
+		).focus();
+		await page.keyboard.press('c');
+		const box = panel.getByRole('form', {
+			name: 'New comment on Before, line 11, on the lines of fun isEmpty(): Boolean',
+			exact: true
+		});
+		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+		await page.keyboard.type('Did anything call it?');
+		await page.keyboard.press('Control+Enter');
+		const comment = { name: 'Your comment on Before, line 11', exact: true } as const;
+		await expect(panel.getByRole('article', comment)).toContainText('Did anything call it?');
+		// In the diff, under the removed line, on the side before.
+		const saved = cart.getByRole('article', comment);
+		await expect(saved).toBeVisible();
+		await expect(
+			cart.locator('tr', { has: page.locator('button.pick-line[data-reading-line="old:11"]') })
+		).toContainText('fun isEmpty(): Boolean');
+	} finally {
+		await world.close();
+	}
+});
+
+test('a comment on a declaration whose header is on several lines is on all of them, under its row', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const ledger = await world.repository('kotlin-bodies');
+		await page.goto((await world.command([], ledger)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
+		const file = page.getByRole('article', { name: 'src/main/kotlin/shop/Ledger.kt' });
+		await panel.getByRole('button', { name: 'Declarations changed, 3 declarations' }).click();
+		await chip(
+			panel,
+			'Changed: function record, in src/main/kotlin/shop/Ledger.kt. Comment on, flag or ask about it'
+		).focus();
+		await page.keyboard.press('c');
+		await page.keyboard.type('Why keep a note?');
+		await page.keyboard.press('Control+Enter');
+		const comment = { name: 'Your comment on After, lines 21–24', exact: true } as const;
+		await expect(panel.getByRole('article', comment)).toContainText('Why keep a note?');
+		await expect(file.getByRole('article', comment)).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+test('a box begun under a row keeps its words when an agent sorts the diff', async ({ page }) => {
+	const { world, panel } = await openShop(page);
+	try {
+		await chip(panel, TOTAL).focus();
+		await page.keyboard.press('c');
+		await expect(panel.getByRole('form', { name: ON_TOTAL, exact: true })).toBeVisible();
+		await page.keyboard.type('Kept through a regroup');
+		const report = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [{ id: 'cart', title: 'The cart', summary: 'Takes a discount.' }]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [{ file: CART, section: 'cart' }]
+		});
+		await expect(page.getByRole('heading', { name: 'The cart', exact: true })).toBeVisible();
+		const boxes = page.getByRole('form', { name: /^New comment on After, line 4/ });
+		await expect(boxes).toHaveCount(1);
+		await expect(boxes.getByRole('textbox', { name: 'Comment' })).toHaveValue(
+			'Kept through a regroup'
+		);
+		await expect(boxes).toBeVisible();
 	} finally {
 		await world.close();
 	}

@@ -283,13 +283,14 @@ export async function buildKotlinRenamed(repo: GitRepo): Promise<void> {
 export const kotlinRenamed: Fixture = defineFixture('kotlin-renamed', buildKotlinRenamed);
 
 /**
- * A Kotlin ledger whose two functions change only in their bodies, uncommitted
- * (commenting on a declaration, DESIGN 8.7): each is Changed, its header an
- * unchanged line, `size()`'s among the lines its hunk shows and `balance()`'s
- * folded away above it, far from its changed line.
+ * A Kotlin ledger whose three functions change only in their bodies,
+ * uncommitted (commenting on a declaration, DESIGN 8.7): each is Changed, its
+ * header unchanged lines, `size()`'s among the lines its hunk shows,
+ * `balance()`'s folded away above it, far from its changed line, and
+ * `record()`'s over four lines.
  */
 export async function buildKotlinBodies(repo: GitRepo): Promise<void> {
-	const ledger = (total: string, size: string): string =>
+	const ledger = (total: string, size: string, record: string): string =>
 		lines(
 			'package shop',
 			'',
@@ -310,16 +311,28 @@ export async function buildKotlinBodies(repo: GitRepo): Promise<void> {
 			'        val seen = entries.size',
 			size,
 			'    }',
+			'',
+			'    fun record(',
+			'        entry: Long,',
+			'        note: String',
+			'    ): Ledger {',
+			'        val kept = entries + entry',
+			record,
+			'    }',
 			'}'
 		);
 	await repo.write(
 		'src/main/kotlin/shop/Ledger.kt',
-		ledger('        return sum', '        return seen')
+		ledger('        return sum', '        return seen', '        return Ledger(kept)')
 	);
 	await repo.commit('Add the ledger');
 	await repo.write(
 		'src/main/kotlin/shop/Ledger.kt',
-		ledger('        return sum + last', '        return seen.coerceAtLeast(0)')
+		ledger(
+			'        return sum + last',
+			'        return seen.coerceAtLeast(0)',
+			'        return Ledger(kept.filter { it != 0L })'
+		)
 	);
 }
 
