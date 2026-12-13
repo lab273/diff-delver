@@ -10,8 +10,9 @@
 	own, its old header over its new, lined up, the words changed marked
 	(`core/viewer/declaration-diff.ts`). Rows next to each other that a
 	container holds sit indented under it, muted, with a guide line. On a
-	phone each row is its state and file over its header, whose parameters are
-	shortened, but for a signature change or a rename, shown whole.
+	narrow window it runs the page's full width, as a file's lines do, and on
+	a phone each row is its state and file over its header, whose parameters
+	are shortened, but for a signature change or a rename, shown whole.
 
 	The declaration's own name in its header goes to its first changed line in
 	the diff; a container's own name goes to its lines; every other name in a
@@ -1258,6 +1259,36 @@
 
 	.more {
 		margin-top: var(--space-4);
+	}
+
+	/*
+	 * On a narrow window, as wide as the one where a file's part runs the page's
+	 * full width (Part.svelte), edge to edge as its lines are: its ground and
+	 * its rules above and below, no border at the sides and no corners, its rows
+	 * starting where the lines' code starts, past the marker and, when they are
+	 * shown, the numbers (PartLines.svelte).
+	 */
+	@media (max-width: 60rem) {
+		.declarations {
+			max-width: none;
+			margin-inline: calc(-1 * var(--page-margin));
+		}
+
+		.panel {
+			padding-inline: calc(var(--space-16) + var(--space-12)) var(--space-8);
+			border-inline: 0;
+			border-radius: 0;
+		}
+
+		:global(:root[data-line-numbers='shown']) .panel {
+			padding-inline-start: calc(var(--space-32) + var(--space-32) + var(--space-32));
+		}
+	}
+
+	@media (max-width: 40rem) {
+		:global(:root[data-line-numbers='shown']) .panel {
+			padding-inline-start: calc(var(--space-32) + var(--space-16) + var(--space-4));
+		}
 	}
 
 	/* On a phone: the state with the file beside it, over the header. */
