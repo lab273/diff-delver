@@ -99,7 +99,7 @@ test.describe('J33 Declarations changed', () => {
 
 		// total()'s signature change, first as the section reads Cart.kt first, under the class that holds it.
 		const total = discounts.byRole('button', {
-			name: 'Signature changed: function total, in src/main/kotlin/shop/Cart.kt. Go to its lines'
+			name: 'Signature changed: function total, in src/main/kotlin/shop/Cart.kt. Comment on, flag or ask about it'
 		});
 		await journey.expectVisible(total);
 		await journey.expectVisible(discounts.byText('fun total(): Money', { exact: true }));
@@ -168,8 +168,8 @@ test.describe('J33 Declarations changed', () => {
 		await journey.press('ArrowDown');
 		await journey.expectFocused(total);
 
-		// The chip is the row's control: pressed, it opens the menu under the row.
-		await journey.press('Space');
+		// The chip is the row's control: Enter, as on a line's number, opens the menu under the row.
+		await journey.press('Enter');
 		const menu = journey.within(
 			discounts.byRole('group', { name: 'function total: comment, flag or ask' })
 		);
@@ -194,9 +194,10 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectFocused(total);
 		await journey.step('A declaration’s comment');
 
-		// Enter on the chip goes to its lines, with the keyboard on its first changed line's
-		// number, the comment under them.
+		// Show the change, in its menu, goes to its lines, with the keyboard on its first changed
+		// line's number, the comment under them.
 		await journey.press('Enter');
+		await journey.activate(menu.byRole('button', { name: 'Show the change to function total' }));
 		const cartLines = journey.nth(
 			journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }),
 			1
@@ -217,13 +218,18 @@ test.describe('J33 Declarations changed', () => {
 		);
 		await journey.step('A row’s lines');
 
-		// Shift+Tab comes back to the panel's chips at the one last used, and another goes to its lines.
+		// Shift+Tab comes back to the panel's chips at the one last used, and another's menu goes to its lines.
 		await journey.tabBackTo(total);
 		await journey.press('ArrowDown');
 		await journey.press('ArrowDown');
 		const percent = discounts.byRole('button', { name: 'Added: class Percent,', exact: false });
 		await journey.expectFocused(percent);
-		await journey.press('Enter');
+		await journey.press('Space');
+		await journey.activate(
+			journey
+				.within(discounts.byRole('group', { name: 'class Percent: comment, flag or ask' }))
+				.byRole('button', { name: 'Show the change to class Percent' })
+		);
 		await journey.expectFocused(
 			journey
 				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))

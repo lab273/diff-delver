@@ -4,18 +4,20 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // The panel of Declarations changed (DESIGN 8.7), as the keyboard and the
 // pointer use it, beside what J33 walks through: a signature change's old
 // header lined up over its new one; the chips, and the containers' names, one
-// Tab stop that Tab leaves and Shift+Tab comes back to; a chip pressed opening
-// the menu under its row, and Enter on it going to its lines; `c` and `f` on a
+// Tab stop that Tab leaves and Shift+Tab comes back to; a chip pressed, or
+// Enter or Space on it, opening the menu under its row, named for that; `c` and `f` on a
 // chip commenting on and flagging the row's header's lines in the panel, the
 // keyboard back on the chip, and `q` asking on its first changed line, and
 // nothing where another jump replaced it; a comment on a header's lines drawn
 // under its row and in the diff wherever it was written, on an unchanged
-// header too; a closed Delve's chips going to the lines; and a name in a
+// header too; a closed Delve's chips named for going to the lines, and going there; and a name in a
 // header underlined under the pointer, peeking with a click, the
 // declaration's own name going to its lines.
 
 const CART = 'src/main/kotlin/shop/Cart.kt';
-const TOTAL = `Signature changed: function total, in ${CART}. Go to its lines`;
+const TOTAL = `Signature changed: function total, in ${CART}. Comment on, flag or ask about it`;
+/** total()'s chip where nothing can be written. */
+const TOTAL_TO_LINES = `Signature changed: function total, in ${CART}. Go to its lines`;
 
 /** Opens the Kotlin shop, unsorted, with every row of its panel of Declarations changed shown. */
 async function openShop(page: Page): Promise<{ world: JourneyWorld; panel: Locator }> {
@@ -177,9 +179,7 @@ test('c and f on a chip comment on and flag its row in the panel, and q asks on 
 	}
 });
 
-test('a chip pressed opens the menu under its row, and Enter on it goes to its lines', async ({
-	page
-}) => {
+test('a chip pressed, or Enter or Space on it, opens the menu under its row', async ({ page }) => {
 	const { world, panel } = await openShop(page);
 	try {
 		const cart = page.getByRole('article', { name: CART });
@@ -188,6 +188,10 @@ test('a chip pressed opens the menu under its row, and Enter on it goes to its l
 		await expect(menu).toContainText('On the lines of fun total(…): Money');
 		await expect(menu.getByRole('button', { name: 'Comment on function total' })).toBeFocused();
 		await expect(chip(panel, TOTAL)).toHaveAttribute('aria-expanded', 'true');
+		await expect(chip(panel, TOTAL)).toHaveAttribute(
+			'aria-controls',
+			(await menu.getAttribute('id')) ?? ''
+		);
 		// Escape puts it away, the keyboard back on the chip.
 		await page.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
@@ -222,11 +226,15 @@ test('a chip pressed opens the menu under its row, and Enter on it goes to its l
 		await expect(ask.getByRole('button', { name: 'Explain this', exact: true })).toBeFocused();
 		await page.keyboard.press('Escape');
 
-		// Enter on the chip goes to the lines, with no menu.
-		await chip(panel, TOTAL).focus();
-		await page.keyboard.press('Enter');
-		await expect(line4).toBeFocused();
-		await expect(menu).toHaveCount(0);
+		// Enter and Space on the chip open the menu, as a pointer does.
+		for (const key of ['Enter', 'Space']) {
+			await chip(panel, TOTAL).focus();
+			await page.keyboard.press(key);
+			await expect(menu.getByRole('button', { name: 'Comment on function total' })).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(menu).toHaveCount(0);
+		}
+		await expect(chip(panel, TOTAL)).not.toHaveAttribute('aria-controls');
 	} finally {
 		await world.close();
 	}
@@ -272,7 +280,10 @@ test('a comment on a declaration whose body alone changed is on its header’s u
 		// A section of one file: its panel starts folded.
 		await panel.getByRole('button', { name: 'Declarations changed, 2 declarations' }).click();
 		const said = (name: string) =>
-			chip(panel, `Changed: function ${name}, in src/main/kotlin/shop/Ledger.kt. Go to its lines`);
+			chip(
+				panel,
+				`Changed: function ${name}, in src/main/kotlin/shop/Ledger.kt. Comment on, flag or ask about it`
+			);
 
 		// size()'s header, line 16, is among the lines the hunk shows: drawn there at once.
 		await said('size').focus();
@@ -353,15 +364,21 @@ test('q on a chip does nothing where its jump is replaced by another, and on a c
 		await page.reload();
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const more = panel.getByRole('button', { name: /^and \d+ more$/ });
-		await expect(chip(panel, TOTAL).or(more).first()).toBeVisible();
+		await expect(chip(panel, TOTAL_TO_LINES).or(more).first()).toBeVisible();
 		if ((await more.count()) > 0) await more.click();
 		await expect(panel).not.toContainText('a state to comment');
-		await chip(panel, TOTAL).focus();
+		await expect(chip(panel, TOTAL_TO_LINES)).not.toHaveAttribute('aria-expanded');
+		await chip(panel, TOTAL_TO_LINES).focus();
 		await page.keyboard.press('c');
-		await expect(
-			cart.locator('tr').filter({ hasText: 'fun total(discount' }).first()
-		).toBeInViewport();
+		const totalLine = cart.locator('tr').filter({ hasText: 'fun total(discount' }).first();
+		await expect(totalLine).toBeInViewport();
 		await expect(comment).toHaveCount(0);
+		// Enter goes there too, with no menu.
+		await chip(panel, TOTAL_TO_LINES).focus();
+		await page.keyboard.press('Enter');
+		await expect(chip(panel, TOTAL_TO_LINES)).not.toBeFocused();
+		await expect(totalLine).toBeInViewport();
+		await expect(panel.getByRole('group', { name: /comment, flag or ask$/ })).toHaveCount(0);
 		await expect(said).not.toContainText('closed');
 	} finally {
 		await world.close();

@@ -25,7 +25,7 @@ test('Tab through a panel leaves it unread; n from it reads it, and a reload kee
 		await expect(unread).toBeVisible();
 
 		// Tab into the panel's rows and on, into the first file: the panel is still to read.
-		const first = panel.getByRole('button', { name: /Go to its lines$/ }).first();
+		const first = panel.getByRole('button', { name: /Comment on, flag or ask about it$/ }).first();
 		await first.focus();
 		await expect(first).toBeFocused();
 		const inFile = page.locator('article :focus');
@@ -193,7 +193,9 @@ test('the names of a header, open under a row, are not read again when the frame
 	}
 });
 
-test('going to a row’s lines with its chip reads its panel, never taken to', async ({ page }) => {
+test('going to a row’s lines from its chip’s menu reads its panel, never taken to', async ({
+	page
+}) => {
 	const world = await makeJourneyWorld();
 	try {
 		const shop = await world.repository('kotlin');
@@ -202,9 +204,10 @@ test('going to a row’s lines with its chip reads its panel, never taken to', a
 		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
 		await expect(panel).toHaveAccessibleDescription('Not read yet');
 		await panel
-			.getByRole('button', { name: /Go to its lines$/ })
+			.getByRole('button', { name: /Comment on, flag or ask about it$/ })
 			.first()
 			.click();
+		await panel.getByRole('button', { name: /^Show the change to / }).click();
 		await expect(panel).toHaveAccessibleDescription('Read');
 		await expect(
 			page

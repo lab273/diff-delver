@@ -18,19 +18,21 @@
 	the diff; a container's own name goes to its lines; every other name in a
 	header peeks at its definition, chosen with a click or a tap, as in the
 	diff, the old header's looked up in the base. The state chip is the row's
-	control, as a line's number is a line's: pressed, it opens the small menu
-	under the row, Comment, Flag and Ask, then Show the change, which goes to
-	the lines as the name does. A comment or a flag on a row is an ordinary
+	control, as a line's number is a line's, and named so: pressed, by pointer,
+	tap, Enter or Space, it opens the small menu under the row, Comment, Flag
+	and Ask, then Show the change, which goes to the lines as the name does. A comment or a flag on a row is an ordinary
 	draft comment on the lines its header is on (`core/viewer/declaration-comments.ts`),
 	written in a box under the row and drawn there once saved, with every
 	comment and flag on exactly those lines, wherever it was written. The chips
 	and the containers' names take one Tab stop, which remembers the last one
-	used, and the arrow keys move between them; Enter goes to the lines, `g`
+	used, and the arrow keys move between them; Enter opens a row's menu and
+	goes to a container's lines, `g`
 	lists the row's names, `c` and `f` comment on and flag the row here, and
 	`q` goes to its first changed line and asks there; on a container's name
 	`c`, `f` and `q` go to its lines and do there what they do on a line. Where
-	the panel takes no comments, as in the list of files or on a Delve that is
-	closed, the chip goes to the lines. A row whose lines are split between
+	the panel takes no comments, on a Delve that is closed or a version that is
+	not the current one, the chip goes to the lines, by Enter too, and is named
+	for that. A row whose lines are split between
 	groups names the others as quiet links. A long panel shows its first rows
 	and "and N more". Open to begin with, unless `folded`, as in a section of
 	one file or a file's own, where the file's lines say the same; folded, its
@@ -206,7 +208,7 @@
 		readonly at: { readonly side: Side; readonly line: LineNumber };
 		/** Its name, which its own link says it goes to the lines of. */
 		readonly name: string;
-		/** What it says to a screen reader, before "Go to its lines". */
+		/** What it says to a screen reader, before what its chip does. */
 		readonly said: string;
 	}
 
@@ -609,14 +611,6 @@
 				void showNames(go);
 				return;
 			}
-			case 'Enter': {
-				// A chip that opens the row's menu when pressed still goes to the lines with Enter.
-				if (!canComment || go.dataset['row'] === undefined) return;
-				event.preventDefault();
-				const held = drawn.get(go.dataset['key'] ?? '')?.go;
-				if (held !== undefined) ongo(held.path, held.target.at);
-				return;
-			}
 			case 'c':
 			case 'f':
 			case 'q': {
@@ -834,6 +828,7 @@
 				data-line-menu
 				role="group"
 				tabindex="-1"
+				id="{id}-row-menu"
 				aria-label="{words}: comment, flag or ask"
 				bind:this={rowMenuElement}
 				onkeydown={(event) => {
@@ -1013,8 +1008,11 @@
 								data-row
 								data-key={key}
 								title={canComment ? 'Comment, flag or ask' : 'Go to its lines'}
-								aria-label="{target.said}. Go to its lines"
+								aria-label={canComment
+									? `${target.said}. Comment on, flag or ask about it`
+									: `${target.said}. Go to its lines`}
 								aria-expanded={canComment ? rowMenu === key : undefined}
+								aria-controls={canComment && rowMenu === key ? `${id}-row-menu` : undefined}
 								onclick={() => {
 									if (canComment) void openRowMenu(key);
 									else ongo(each.path, target.at);

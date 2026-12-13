@@ -20,7 +20,7 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.expectState(fold, { expanded: true });
 	await journey.expectVisible(
 		declarations.byRole('button', {
-			name: /^Signature changed: \w+ total, in src\/cart\.ts\. Go to its lines$/
+			name: /^Signature changed: \w+ total, in src\/cart\.ts\. Comment on, flag or ask about it$/
 		})
 	);
 	await journey.expectVisible(
@@ -70,7 +70,7 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.activate(tillFold);
 	await journey.expectVisible(
 		tillBlock.byRole('button', {
-			name: /^Signature changed: \w+ total, in src\/till\.ts\. Go to its lines$/
+			name: /^Signature changed: \w+ total, in src\/till\.ts\. Comment on, flag or ask about it$/
 		})
 	);
 	await journey.step('A method indented with tabs');
