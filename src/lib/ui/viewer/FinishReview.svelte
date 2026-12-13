@@ -321,9 +321,10 @@
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
 		const empty = !drafted;
 		try {
-			refused = undefined;
-			said = '';
-			unchecked = undefined;
+			// What was said, or refused, stays until finishing says something else, so the card,
+			// and the dock it is in, keep their height while the button says it is finishing: a
+			// card shorter for the while would leave the page wherever its scroll was when the
+			// dock grew back, short of its end or not, as soon or late as the answer came.
 			const overallShown = comments.overall?.edits ?? NO_EDITS;
 			const request = pageClient().finishReview(id, {
 				version,
@@ -342,9 +343,14 @@
 			if (!finished.ok) {
 				// Whatever went wrong, show the draft and the reviews as they are now.
 				await Promise.all([comments.load(), loadReviews()]);
-				refused = comments.refused(refusalOf(finished.error));
 				const { error } = finished;
-				if (error.kind === 'refused' && error.reason === 'EarlierPostUnchecked') unchecked = next;
+				// Cleared first, so the same refusal again is said again.
+				said = '';
+				refused = undefined;
+				await tick();
+				refused = comments.refused(refusalOf(error));
+				unchecked =
+					error.kind === 'refused' && error.reason === 'EarlierPostUnchecked' ? next : undefined;
 				await showOutcome();
 				return;
 			}
@@ -358,6 +364,8 @@
 			preview = undefined;
 			await comments.reviewFinished(overallShown);
 			onfinished?.();
+			refused = undefined;
+			unchecked = undefined;
 			said = empty
 				? emptyFinishedWords(review)
 				: `${finishedWords(review, copied)}${postedInTextWords(review)}`;
