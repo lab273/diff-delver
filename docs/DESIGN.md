@@ -1744,9 +1744,13 @@ what is added, removed and reshaped before reading how.
     Enter, and says so when pointed at and to a screen reader. A container's
     row goes to the container's lines.
   - **The state is the row's control**, as a line's number is a line's: pressing
-    the state chip opens the same small menu under the row, **Comment**,
-    **Flag**, **Ask**, with **Show the change** after them, which goes to the
-    lines as the name does. A container's row has no menu.
+    the state chip, by pointer, tap, Enter or Space, opens the same small menu
+    under the row, **Comment**, **Flag**, **Ask**, with **Show the change**
+    after them, which goes to the lines as the name does; the chip is named for
+    that, as a line's number is. A container's row has no menu. Where nothing
+    can be written, on a Delve that is closed or a version that is not the
+    current one, the chip goes to the lines instead and the heading says
+    nothing of commenting.
   - **Commenting on a declaration.** A comment or a flag on a row is a comment
     on the lines its header is on: in the head for a declaration the change
     keeps, adds, renames or moves, in the base for one it removes. It is
@@ -1765,7 +1769,8 @@ what is added, removed and reshaped before reading how.
     diff: chosen with a click or a tap it peeks at its definition, looked up on
     the header's side, the old header in the base and the new in the head.
   - **The keyboard.** The panel's rows take one Tab stop, which remembers the
-    last one used; the arrow keys move between rows. Enter goes to the lines,
+    last one used; the arrow keys move between rows. Enter opens the row's
+    menu, as on a line, or goes to the lines where nothing can be written;
     `g` lists the row's names, `c` and `f` comment on and flag the row in the
     panel, and `q` goes to the row's first line in the diff and asks there.
 - **A step to read.** The panel is part of what there is to read, as a
@@ -1796,7 +1801,8 @@ what is added, removed and reshaped before reading how.
     whole, wrapping as the diff's lines do, since what changed is the point.
 - **Other views.** "Not sorted yet" and each Tests group have a panel as a
   section has, in their own reading order. In "By file", the accounting view,
-  each file shows its own rows, folded and no step. Ignored files show none.
+  each file shows its own rows, folded and no step, and they take comments as
+  anywhere else. Ignored files show none.
 - **A setting.** View holds whether Declarations changed is shown. Shown, as
   it is to begin with, the panels are steps as above; hidden, there is no panel
   and no step, and nothing counts them. `get_diff` gives the agent the
