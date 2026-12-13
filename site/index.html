@@ -23,6 +23,7 @@
 				<ul>
 					<li><a href="#what-it-is">What it is</a></li>
 					<li><a href="#how-it-differs">How it differs</a></li>
+					<li><a href="#languages-and-declarations">Languages and declarations</a></li>
 					<li><a href="#how-to-use-it">How to use it</a></li>
 					<li><a href="#where-to-run-it">Where to run it</a></li>
 					<li><a href="#how-it-is-made">How it is made</a></li>
@@ -182,6 +183,108 @@
 					<figcaption>
 						The changes since the first review, after a rebase: one changed line, beside the earlier
 						comment about it.
+					</figcaption>
+				</figure>
+			</section>
+
+			<section aria-labelledby="languages-and-declarations">
+				<h2 id="languages-and-declarations">Languages and declarations</h2>
+				<h3 id="syntax-highlighting">Syntax highlighting</h3>
+				<p>diff delver highlights code in these languages and file formats.</p>
+				<dl>
+					<dt>Programming languages</dt>
+					<dd>
+						<span data-highlight-language="c">C</span>,
+						<span data-highlight-language="cpp">C++</span>,
+						<span data-highlight-language="csharp">C#</span>,
+						<span data-highlight-language="go">Go</span>,
+						<span data-highlight-language="java">Java</span>,
+						<span data-highlight-language="javascript">JavaScript</span>,
+						<span data-highlight-language="kotlin">Kotlin</span>,
+						<span data-highlight-language="lua">Lua</span>,
+						<span data-highlight-language="php">PHP</span>,
+						<span data-highlight-language="python">Python</span>,
+						<span data-highlight-language="ruby">Ruby</span>,
+						<span data-highlight-language="rust">Rust</span>,
+						<span data-highlight-language="swift">Swift</span>,
+						<span data-highlight-language="typescript">TypeScript</span>
+					</dd>
+					<dt>Web</dt>
+					<dd>
+						<span data-highlight-language="css">CSS</span>,
+						<span data-highlight-language="html">HTML</span>,
+						<span data-highlight-language="jsx">JSX</span>,
+						<span data-highlight-language="scss">SCSS</span>,
+						<span data-highlight-language="svelte">Svelte</span>,
+						<span data-highlight-language="tsx">TSX</span>,
+						<span data-highlight-language="vue">Vue</span>
+					</dd>
+					<dt>Data, configuration and queries</dt>
+					<dd>
+						<span data-highlight-language="graphql">GraphQL</span>,
+						<span data-highlight-language="ini">INI</span>,
+						<span data-highlight-language="json">JSON</span>,
+						<span data-highlight-language="jsonc">JSON with comments (JSONC)</span>,
+						<span data-highlight-language="proto">Protocol Buffers</span>,
+						<span data-highlight-language="sql">SQL</span>,
+						<span data-highlight-language="toml">TOML</span>,
+						<span data-highlight-language="xml">XML</span>,
+						<span data-highlight-language="yaml">YAML</span>
+					</dd>
+					<dt>Documentation and tooling</dt>
+					<dd>
+						<span data-highlight-language="diff">Diff and patch files</span>,
+						<span data-highlight-language="docker">Dockerfiles and Containerfiles</span>,
+						<span data-highlight-language="make">Makefiles</span>,
+						<span data-highlight-language="markdown">Markdown</span>,
+						<span data-highlight-language="shellscript">Shell scripts</span>
+					</dd>
+				</dl>
+
+				<h3 id="declarations-changed">Declarations changed</h3>
+				<p>
+					At the start of a section, <strong>Declarations changed</strong> groups affected
+					functions, methods and types by file. It shows which declarations were added, removed,
+					renamed, moved or changed. When a signature changes, you can compare it before and after.
+				</p>
+				<p>
+					Start here to spot changes that can affect callers, such as a new required parameter or a
+					different return type. Select the declaration's name to jump to the changed lines.
+				</p>
+				<p>
+					Declarations changed is available in the
+					<a href="https://github.com/lab273/diff-delver/blob/main/README.md#build-it"
+						>development build</a
+					>
+					for <span data-declaration-language="go">Go</span>,
+					<span data-declaration-language="java">Java</span>,
+					<span data-declaration-language="javascript">JavaScript</span> (including
+					<span data-declaration-language="jsx">JSX</span>),
+					<span data-declaration-language="kotlin">Kotlin</span>,
+					<span data-declaration-language="python">Python</span>,
+					<span data-declaration-language="rust">Rust</span>, and
+					<span data-declaration-language="typescript">TypeScript</span> (including
+					<span data-declaration-language="tsx">TSX</span>).
+				</p>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="
+								screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.dark.png
+							"
+						/>
+						<img
+							src="screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.light.png"
+							alt="Declarations changed groups Kotlin declarations by file above the diff, with the old and new total signatures and an Added badge shared by the new discount declarations"
+							width="1280"
+							height="800"
+							loading="lazy"
+						/>
+					</picture>
+					<figcaption>
+						The panel shows a changed signature in Cart.kt and added declarations in Discount.kt,
+						above the line diff.
 					</figcaption>
 				</figure>
 			</section>

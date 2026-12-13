@@ -11,6 +11,8 @@ import { existsSync } from 'node:fs';
 import { readFile, readlink } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { hasPack } from '../src/lib/core/code/packs.ts';
+import { LANGUAGES } from '../src/lib/core/highlight/language.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const DOCUMENTS = [
@@ -117,6 +119,16 @@ describe('the documents', () => {
 			}
 		}
 		expect(broken).toEqual([]);
+	});
+
+	it('lists the languages supported for highlighting and declarations on the website', async () => {
+		const page = await read(SITE);
+		const highlighting = [...page.matchAll(/data-highlight-language="([^"]+)"/g)].map((m) => m[1]);
+		const declarations = [...page.matchAll(/data-declaration-language="([^"]+)"/g)].map(
+			(m) => m[1]
+		);
+		expect(highlighting.sort()).toEqual([...LANGUAGES].sort());
+		expect(declarations.sort()).toEqual(LANGUAGES.filter(hasPack).sort());
 	});
 
 	it.each(SHOWING)(
