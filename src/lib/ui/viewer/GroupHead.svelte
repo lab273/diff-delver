@@ -6,7 +6,7 @@
 	7.4), and its cross-references under "See also", each a link to its lines
 	where they are read (DESIGN 4.3); or what the group is and, for what is not sorted, how to have an agent sort
 	it; then, under all of that, Declarations changed, the declarations its lines change, found by
-	diff delver from the code (DESIGN 8.7), a panel apart from the code; and
+	diff delver from the code (DESIGN 8.7), a panel drawn as a file is; and
 	the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
