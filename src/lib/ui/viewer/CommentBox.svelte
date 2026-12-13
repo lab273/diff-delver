@@ -32,6 +32,7 @@
 		version,
 		open,
 		where,
+		declaration,
 		showNewer,
 		onclosed
 	}: {
@@ -42,11 +43,14 @@
 		/** Whether the Delve is open: a closed one saves nothing. */
 		open: boolean;
 		/**
-		 * Where it is drawn: under its lines in the diff, in place of the saved
-		 * comment it changes (in the diff, or `listed` in the list of comments),
-		 * or waiting in that list because nothing else on the page draws it.
+		 * Where it is drawn: under its lines in the diff, under a row of
+		 * Declarations changed (`panel`), in place of the saved comment it
+		 * changes (in the diff, or `listed` in the list of comments), or waiting
+		 * in that list because nothing else on the page draws it.
 		 */
-		where: 'lines' | 'comment' | 'listed' | 'waiting';
+		where: 'lines' | 'panel' | 'comment' | 'listed' | 'waiting';
+		/** Under a row of Declarations changed: its header, shortened, whose lines it is on. */
+		declaration?: string | undefined;
 		showNewer: () => void;
 		/** After it was saved or discarded and has gone: the keyboard needs somewhere to be. */
 		onclosed: () => void;
@@ -78,12 +82,10 @@
 	// Drawn somewhere of its own, it tells the list not to draw it as waiting too.
 	onMount(() => {
 		if (where === 'waiting') return;
-		const inList = where === 'listed';
-		if (inList) writing.inList += 1;
-		else writing.inDiff += 1;
+		const counted = where === 'listed' ? 'inList' : where === 'panel' ? 'inPanel' : 'inDiff';
+		writing[counted] += 1;
 		return () => {
-			if (inList) writing.inList -= 1;
-			else writing.inDiff -= 1;
+			writing[counted] -= 1;
 		};
 	});
 
@@ -144,7 +146,7 @@
 	bind:this={form}
 	class="box card reviewer-voice"
 	class:docked
-	class:inside={where === 'comment' || where === 'listed'}
+	class:inside={where === 'comment' || where === 'listed' || (where === 'panel' && editing)}
 	data-writing-comment
 	aria-busy={writing.saving}
 	aria-label="{title} on {docked ? `${shownPath(anchor.path)}, ` : ''}{lines}"
@@ -156,6 +158,9 @@
 	<p class="where muted">
 		<strong class="voice-name">You</strong>
 		<span>{title}</span>
+		{#if declaration !== undefined}
+			<span>On the lines of <code class="declaration">{declaration}</code></span>
+		{/if}
 		{#if docked}<span class="path"><PathText path={anchor.path} /></span>{/if}
 		<span>{lines}</span>
 		{#if docked && waiting}<span>Version {writing.place.version}</span>{/if}
@@ -273,6 +278,12 @@
 		padding-left: var(--space-12);
 		border-left: 3px solid var(--color-border);
 		color: var(--color-text);
+	}
+
+	.declaration {
+		font-family: var(--font-code);
+		font-variant-ligatures: none;
+		overflow-wrap: anywhere;
 	}
 
 	.private {

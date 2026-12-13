@@ -62,6 +62,7 @@
 	} from '#lib/core/review/comment-places.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
 	import CommentBox from './CommentBox.svelte';
+	import LineActions from './LineActions.svelte';
 	import SavedComment from './SavedComment.svelte';
 	import AgentNote from './AgentNote.svelte';
 	import EarlierThread from './EarlierThread.svelte';
@@ -1435,41 +1436,15 @@
 								</button>
 							{:else}
 								<span class="muted">{words}</span>
-								<button
-									type="button"
-									class="small"
-									data-raise="comment"
-									aria-label="Comment on {words}"
-									onclick={() => {
-										raise(lines, 'comment');
-									}}
-								>
-									Comment
-								</button>
-								<button
-									type="button"
-									class="small quiet tool"
-									data-raise="flag"
-									aria-label="Flag {words} to look at again"
-									onclick={async () => {
-										raise(lines, 'flag');
+								<LineActions
+									{words}
+									onraise={async (kind: 'comment' | 'flag' | 'ask') => {
+										raise(lines, kind);
+										if (kind !== 'flag') return;
 										await tick();
 										afterBox(lines);
 									}}
-								>
-									Flag
-								</button>
-								<button
-									type="button"
-									class="small quiet tool"
-									data-raise="ask"
-									aria-label="Ask the agent about {words}"
-									onclick={() => {
-										raise(lines, 'ask');
-									}}
-								>
-									Ask
-								</button>
+								/>
 								{#if explorable && lines.first === lines.last && !(earlierSide && lines.side === 'old')}
 									<button
 										type="button"

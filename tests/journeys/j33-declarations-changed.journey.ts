@@ -9,13 +9,16 @@ import type { Journey } from '../support/journey.ts';
 // up, under the muted class Cart that holds it; then Discount.kt's, a long
 // list showing its first rows and "and 6 more". Start reviewing reads the
 // first section's summary and then its panel, a step listed in the outline and
-// counted in what is left to read until it is gone on from. A row's chip, and its name,
-// go to its lines; `g` on its chip lists the names its header uses, and a
-// type among them peeks at its definition, as does one in what holds it. The
-// chips are one stop for Tab, which comes back to the one last used. A
-// section of one file starts with its panel folded. total(), whose header is
-// in one section and its body in another, is listed in both, each naming the
-// other. Hidden by View, the panels are gone.
+// counted in what is left to read until it is gone on from. `g` on a row's
+// chip lists the names its header uses, and a type among them peeks at its
+// definition, as does one in what holds it. The chip is the row's control:
+// Space opens the menu under the row, whose Comment writes a comment on the
+// lines its header is on, drawn under the row and, in the diff, under those
+// lines, where Enter on the chip goes. The chips are one stop for Tab, which
+// comes back to the one last used. A section of one file starts with its
+// panel folded. total(), whose header is in one section and its body in
+// another, is listed in both, each naming the other. Hidden by View, the
+// panels are gone.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
@@ -103,7 +106,9 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectVisible(
 			discounts.byText('fun total(discount: Discount? = null): Money', { exact: true })
 		);
-		await journey.expectVisible(discounts.byText('in the order you will read them'));
+		await journey.expectVisible(
+			discounts.byText('in the order you will read them; press a state to comment')
+		);
 		await journey.step('Declarations changed in a section');
 
 		// A long list shows its first rows; the rest come with "and 6 more".
@@ -163,7 +168,34 @@ test.describe('J33 Declarations changed', () => {
 		await journey.press('ArrowDown');
 		await journey.expectFocused(total);
 
-		// The chip goes to its lines, with the keyboard on its first changed line's number.
+		// The chip is the row's control: pressed, it opens the menu under the row.
+		await journey.press('Space');
+		const menu = journey.within(
+			discounts.byRole('group', { name: 'function total: comment, flag or ask' })
+		);
+		await journey.expectFocused(menu.byRole('button', { name: 'Comment on function total' }));
+		await journey.expectVisible(
+			menu.byRole('button', { name: 'Show the change to function total' })
+		);
+		await journey.step('A declaration’s menu');
+
+		// Comment writes on the lines its header is on, in a box under the row.
+		await journey.press('Enter');
+		const box = journey.within(
+			discounts.byRole('form', { name: 'New comment on After, line 4', exact: true })
+		);
+		await journey.expectFocused(box.byRole('textbox', { name: 'Comment' }));
+		await journey.expectVisible(box.byText('fun total(…): Money', { exact: true }));
+		await journey.type('Does every caller want no discount by default?');
+		await journey.step('A comment on a declaration');
+		await journey.press('Control+Enter');
+		const comment = { name: 'Your comment on After, line 4', exact: true } as const;
+		await journey.expectVisible(discounts.byRole('article', comment));
+		await journey.expectFocused(total);
+		await journey.step('A declaration’s comment');
+
+		// Enter on the chip goes to its lines, with the keyboard on its first changed line's
+		// number, the comment under them.
 		await journey.press('Enter');
 		const cartLines = journey.nth(
 			journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Cart.kt' }),
@@ -175,6 +207,7 @@ test.describe('J33 Declarations changed', () => {
 				exact: false
 			})
 		);
+		await journey.expectVisible(journey.within(cartLines).byRole('article', comment));
 		// Gone on from, the panel counts as read.
 		await journey.expectVisible(
 			journey.within(outline).byRole('link', { name: 'Declarations changed, read' })

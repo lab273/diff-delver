@@ -1,7 +1,8 @@
 /**
  * Kotlin shops, for reading code (DESIGN 8.7): one for Declarations changed
  * (J33), one to go from name to definition in (J34, J35), one with more
- * files than a test lets a tree index, and one with a renamed file.
+ * files than a test lets a tree index, one with a renamed file, and one
+ * whose functions change only in their bodies.
  *
  * The first is a shop whose cart takes discounts, uncommitted on top of a
  * commit (J33, Declarations changed): in `Cart.kt`, `total()` takes a discount, a
@@ -280,3 +281,47 @@ export async function buildKotlinRenamed(repo: GitRepo): Promise<void> {
 
 /** The renamed file as a fixture repository, built once per run. */
 export const kotlinRenamed: Fixture = defineFixture('kotlin-renamed', buildKotlinRenamed);
+
+/**
+ * A Kotlin ledger whose two functions change only in their bodies, uncommitted
+ * (commenting on a declaration, DESIGN 8.7): each is Changed, its header an
+ * unchanged line, `size()`'s among the lines its hunk shows and `balance()`'s
+ * folded away above it, far from its changed line.
+ */
+export async function buildKotlinBodies(repo: GitRepo): Promise<void> {
+	const ledger = (total: string, size: string): string =>
+		lines(
+			'package shop',
+			'',
+			'class Ledger(val entries: List<Long>) {',
+			'    fun balance(): Long {',
+			'        var sum = 0L',
+			'        var count = 0',
+			'        var last = 0L',
+			'        for (entry in entries) {',
+			'            sum += entry',
+			'            count += 1',
+			'            last = entry',
+			'        }',
+			total,
+			'    }',
+			'',
+			'    fun size(): Int {',
+			'        val seen = entries.size',
+			size,
+			'    }',
+			'}'
+		);
+	await repo.write(
+		'src/main/kotlin/shop/Ledger.kt',
+		ledger('        return sum', '        return seen')
+	);
+	await repo.commit('Add the ledger');
+	await repo.write(
+		'src/main/kotlin/shop/Ledger.kt',
+		ledger('        return sum + last', '        return seen.coerceAtLeast(0)')
+	);
+}
+
+/** The ledger as a fixture repository, built once per run. */
+export const kotlinBodies: Fixture = defineFixture('kotlin-bodies', buildKotlinBodies);

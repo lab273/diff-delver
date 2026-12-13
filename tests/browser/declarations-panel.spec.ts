@@ -4,15 +4,18 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // The panel of Declarations changed (DESIGN 8.7), as the keyboard and the
 // pointer use it, beside what J33 walks through: a signature change's old
 // header lined up over its new one; the chips, and the containers' names, one
-// Tab stop that Tab leaves and Shift+Tab comes back to; `c`, `f` and `q` on a
-// chip going to the row's first changed line and doing there what they do on
-// it, and nothing where another jump replaced it or the line takes no
-// comment; and a name in a header underlined under the pointer, peeking with
-// a click, the declaration's own name going to its lines.
+// Tab stop that Tab leaves and Shift+Tab comes back to; a chip pressed opening
+// the menu under its row, and Enter on it going to its lines; `c` and `f` on a
+// chip commenting on and flagging the row's header's lines in the panel, the
+// keyboard back on the chip, and `q` asking on its first changed line, and
+// nothing where another jump replaced it; a comment on a header's lines drawn
+// under its row and in the diff wherever it was written, on an unchanged
+// header too; a closed Delve's chips going to the lines; and a name in a
+// header underlined under the pointer, peeking with a click, the
+// declaration's own name going to its lines.
 
 const CART = 'src/main/kotlin/shop/Cart.kt';
 const TOTAL = `Signature changed: function total, in ${CART}. Go to its lines`;
-const COUNT = `Changed: function count, in ${CART}. Go to its lines`;
 
 /** Opens the Kotlin shop, unsorted, with every row of its panel of Declarations changed shown. */
 async function openShop(page: Page): Promise<{ world: JourneyWorld; panel: Locator }> {
@@ -122,64 +125,218 @@ test('the chips are one Tab stop, the one last used, which Tab leaves and Shift+
 	}
 });
 
-test('c, f and q on a chip go to the row’s first changed line and do there what they do on it', async ({
+test('c and f on a chip comment on and flag its row in the panel, and q asks on its first changed line', async ({
 	page
 }) => {
 	const { world, panel } = await openShop(page);
 	try {
 		const cart = page.getByRole('article', { name: CART });
+		// `c`: a box under the row, on the lines its header is on, which saved is drawn under the
+		// row and under those lines in the diff, the keyboard back on the chip.
 		await chip(panel, TOTAL).focus();
 		await page.keyboard.press('c');
-		const comment = cart.getByRole('form', { name: 'New comment on After, line 4', exact: true });
-		await expect(comment.getByRole('textbox', { name: 'Comment' })).toBeFocused();
-		await comment.getByRole('button', { name: 'Discard', exact: true }).click();
+		const box = panel.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		await expect(box).toContainText('On the lines of fun total(…): Money');
+		const field = box.getByRole('textbox', { name: 'Comment' });
+		await expect(field).toBeFocused();
+		// Empty, Escape puts it away.
+		await page.keyboard.press('Escape');
+		await expect(box).toHaveCount(0);
+		await expect(chip(panel, TOTAL)).toBeFocused();
+		await page.keyboard.press('c');
+		await expect(field).toBeFocused();
+		await page.keyboard.type('Why a default of null?');
+		await page.keyboard.press('Control+Enter');
+		const comment = { name: 'Your comment on After, line 4', exact: true } as const;
+		await expect(panel.getByRole('article', comment)).toContainText('Why a default of null?');
+		await expect(cart.getByRole('article', comment)).toContainText('Why a default of null?');
+		await expect(chip(panel, TOTAL)).toBeFocused();
+		// Nothing of it was written in the diff.
+		await expect(cart.getByRole('form', { name: /^New comment/ })).toHaveCount(0);
 
-		await chip(panel, TOTAL).focus();
+		// `f`: a flag at once, under the row and under the lines.
+		await page.keyboard.press('f');
+		const flag = { name: 'Your flag on After, line 4', exact: true } as const;
+		await expect(panel.getByRole('article', flag)).toBeVisible();
+		await expect(cart.getByRole('article', flag)).toBeAttached();
+		await expect(chip(panel, TOTAL)).toBeFocused();
+		// Cleared under the row, it is gone from both, and the keyboard is back on the chip.
+		await panel
+			.getByRole('button', { name: 'Clear your flag on After, line 4', exact: true })
+			.click();
+		await expect(panel.getByRole('article', flag)).toHaveCount(0);
+		await expect(cart.getByRole('article', flag)).toHaveCount(0);
+		await expect(chip(panel, TOTAL)).toBeFocused();
+
+		// `q`: to the row's first changed line, asking there.
 		await page.keyboard.press('q');
 		const ask = cart.getByRole('form', { name: 'Ask the agent' });
 		await expect(ask.getByRole('button', { name: 'Explain this', exact: true })).toBeFocused();
-		await page.keyboard.press('Escape');
-
-		await chip(panel, TOTAL).focus();
-		await page.keyboard.press('f');
-		await expect(
-			cart.getByRole('article', { name: 'Your flag on After, line 4', exact: true })
-		).toBeVisible();
 	} finally {
 		await world.close();
 	}
 });
 
-test('c on a chip does nothing where its jump is replaced by another, or its line takes no comment', async ({
+test('a chip pressed opens the menu under its row, and Enter on it goes to its lines', async ({
 	page
 }) => {
 	const { world, panel } = await openShop(page);
 	try {
 		const cart = page.getByRole('article', { name: CART });
+		const menu = panel.getByRole('group', { name: 'function total: comment, flag or ask' });
+		await chip(panel, TOTAL).click();
+		await expect(menu).toContainText('On the lines of fun total(…): Money');
+		await expect(menu.getByRole('button', { name: 'Comment on function total' })).toBeFocused();
+		await expect(chip(panel, TOTAL)).toHaveAttribute('aria-expanded', 'true');
+		// Escape puts it away, the keyboard back on the chip.
+		await page.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
+		await expect(chip(panel, TOTAL)).toBeFocused();
+
+		// Comment: the box under the row.
+		await chip(panel, TOTAL).click();
+		await menu.getByRole('button', { name: 'Comment on function total' }).click();
+		const box = panel.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+		await box.getByRole('button', { name: 'Discard', exact: true }).click();
+		await expect(chip(panel, TOTAL)).toBeFocused();
+
+		// Flag: under the row at once.
+		await chip(panel, TOTAL).click();
+		await menu.getByRole('button', { name: 'Flag function total to look at again' }).click();
+		await expect(
+			panel.getByRole('article', { name: 'Your flag on After, line 4', exact: true })
+		).toBeVisible();
+		await expect(chip(panel, TOTAL)).toBeFocused();
+
+		// Show the change: to the lines, as the name goes.
+		await chip(panel, TOTAL).click();
+		await menu.getByRole('button', { name: 'Show the change to function total' }).click();
+		const line4 = cart.locator('button.pick-line[data-reading-line="new:4"]');
+		await expect(line4).toBeFocused();
+
+		// Ask: on the row's first changed line.
+		await chip(panel, TOTAL).click();
+		await menu.getByRole('button', { name: 'Ask the agent about function total' }).click();
+		const ask = cart.getByRole('form', { name: 'Ask the agent' });
+		await expect(ask.getByRole('button', { name: 'Explain this', exact: true })).toBeFocused();
+		await page.keyboard.press('Escape');
+
+		// Enter on the chip goes to the lines, with no menu.
+		await chip(panel, TOTAL).focus();
+		await page.keyboard.press('Enter');
+		await expect(line4).toBeFocused();
+		await expect(menu).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('a comment written on a header’s lines in the diff is drawn under its row too, and one on other lines is not', async ({
+	page
+}) => {
+	const { world, panel } = await openShop(page);
+	try {
+		const cart = page.getByRole('article', { name: CART });
+		// On line 4 alone, total()'s header: under its row.
+		await cart.locator('button.pick-line[data-reading-line="new:4"]').focus();
+		await page.keyboard.press('c');
+		await page.keyboard.type('Said in the diff');
+		await page.keyboard.press('Control+Enter');
+		await expect(
+			panel.getByRole('article', { name: 'Your comment on After, line 4', exact: true })
+		).toContainText('Said in the diff');
+		// On lines 4 and 5: not on exactly its header's lines, so not under it.
+		await cart.locator('button.pick-line[data-reading-line="new:4"]').focus();
+		await page.keyboard.press('Shift+ArrowDown');
+		await page.keyboard.press('f');
+		await expect(
+			cart.getByRole('article', { name: 'Your flag on After, lines 4–5', exact: true })
+		).toBeVisible();
+		await expect(panel.getByRole('article', { name: /^Your flag/ })).toHaveCount(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('a comment on a declaration whose body alone changed is on its header’s unchanged lines, in the diff and the draft review', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const ledger = await world.repository('kotlin-bodies');
+		await page.goto((await world.command([], ledger)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
+		const file = page.getByRole('article', { name: 'src/main/kotlin/shop/Ledger.kt' });
+		// A section of one file: its panel starts folded.
+		await panel.getByRole('button', { name: 'Declarations changed, 2 declarations' }).click();
+		const said = (name: string) =>
+			chip(panel, `Changed: function ${name}, in src/main/kotlin/shop/Ledger.kt. Go to its lines`);
+
+		// size()'s header, line 16, is among the lines the hunk shows: drawn there at once.
+		await said('size').focus();
+		await page.keyboard.press('c');
+		await page.keyboard.type('Can it be negative?');
+		await page.keyboard.press('Control+Enter');
+		const onSize = { name: 'Your comment on After, line 16', exact: true } as const;
+		await expect(panel.getByRole('article', onSize)).toBeVisible();
+		await expect(file.getByRole('article', onSize)).toBeVisible();
+
+		// balance()'s, line 4, is folded away above it: the fold says so, and the draft review goes to it.
+		await said('balance').focus();
+		await page.keyboard.press('c');
+		await page.keyboard.type('Is last used?');
+		await page.keyboard.press('Control+Enter');
+		const onBalance = { name: 'Your comment on After, line 4', exact: true } as const;
+		await expect(panel.getByRole('article', onBalance)).toBeVisible();
+		await expect(file).toContainText('One of your comments is on these lines');
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
+		await page
+			.getByRole('region', { name: 'Draft comments' })
+			.getByRole('button', {
+				name: 'Go to its lines: src/main/kotlin/shop/Ledger.kt, After, line 4',
+				exact: true
+			})
+			.click();
+		await expect(file.getByRole('article', onBalance)).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
+test('q on a chip does nothing where its jump is replaced by another, and on a closed Delve c goes to the line', async ({
+	page
+}) => {
+	const { world, panel } = await openShop(page);
+	try {
+		const cart = page.getByRole('article', { name: CART });
+		const ask = page.getByRole('form', { name: 'Ask the agent' });
 		const comment = page.getByRole('form', { name: /^New comment on/ });
 		// What the page says to a screen reader: neither key acts on the file the reader is on.
 		const said = page.locator('div.visually-hidden[aria-live]').first();
-		// `c` on total(), and at once a click on count()'s chip: the comment is not opened on count().
+		// `q` on total(), and at once a click on count()'s name: nothing is asked on count().
 		await panel.evaluate(
 			(element, names) => {
-				const find = (name: string) =>
-					[...element.querySelectorAll<HTMLButtonElement>('button[data-go]')].find(
-						(button) => button.getAttribute('aria-label') === name
-					);
-				find(names.total)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
-				find(names.count)?.click();
+				const total = [...element.querySelectorAll<HTMLButtonElement>('button[data-go]')].find(
+					(button) => button.getAttribute('aria-label') === names.total
+				);
+				total?.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+				[...element.querySelectorAll<HTMLAnchorElement>('a')]
+					.find((link) => link.getAttribute('aria-label') === names.count)
+					?.click();
 			},
-			{ total: TOTAL, count: COUNT }
+			{ total: TOTAL, count: 'Go to the lines of count' }
 		);
 		await expect(cart.locator('button.pick-line:focus')).toHaveCount(1);
 		await expect(page.locator('button.pick-line:focus')).not.toHaveAttribute(
 			'data-reading-line',
 			'new:4'
 		);
-		await expect(comment).toHaveCount(0);
+		await expect(ask).toHaveCount(0);
 		await expect(said).not.toContainText('again');
 
-		// Closed, the Delve's lines take no comment: `c` goes to the line and opens nothing.
+		// Closed, the Delve's lines take no comment: the chip goes to the line, and `c` opens nothing.
 		const id = new URL(page.url()).pathname.split('/').at(-1) ?? '';
 		expect(
 			await page.evaluate(
@@ -198,6 +355,7 @@ test('c on a chip does nothing where its jump is replaced by another, or its lin
 		const more = panel.getByRole('button', { name: /^and \d+ more$/ });
 		await expect(chip(panel, TOTAL).or(more).first()).toBeVisible();
 		if ((await more.count()) > 0) await more.click();
+		await expect(panel).not.toContainText('a state to comment');
 		await chip(panel, TOTAL).focus();
 		await page.keyboard.press('c');
 		await expect(

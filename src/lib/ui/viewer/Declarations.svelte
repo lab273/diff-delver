@@ -13,14 +13,23 @@
 	phone each row is its state and file over its header, whose parameters are
 	shortened, but for a signature change or a rename, shown whole.
 
-	The state chip, and the declaration's own name in its header, go to its
-	first changed line in the diff; a container's own name goes to its lines;
-	every other name in a header peeks at its definition, chosen with a click
-	or a tap, as in the diff, the old header's looked up in the base. The chips
+	The declaration's own name in its header goes to its first changed line in
+	the diff; a container's own name goes to its lines; every other name in a
+	header peeks at its definition, chosen with a click or a tap, as in the
+	diff, the old header's looked up in the base. The state chip is the row's
+	control, as a line's number is a line's: pressed, it opens the small menu
+	under the row, Comment, Flag and Ask, then Show the change, which goes to
+	the lines as the name does. A comment or a flag on a row is an ordinary
+	draft comment on the lines its header is on (`core/viewer/declaration-comments.ts`),
+	written in a box under the row and drawn there once saved, with every
+	comment and flag on exactly those lines, wherever it was written. The chips
 	and the containers' names take one Tab stop, which remembers the last one
 	used, and the arrow keys move between them; Enter goes to the lines, `g`
-	lists the row's names, and `c`, `f` and `q` go to its first changed line
-	and do there what they do on a line. A row whose lines are split between
+	lists the row's names, `c` and `f` comment on and flag the row here, and
+	`q` goes to its first changed line and asks there; on a container's name
+	`c`, `f` and `q` go to its lines and do there what they do on a line. Where
+	the panel takes no comments, as in the list of files or on a Delve that is
+	closed, the chip goes to the lines. A row whose lines are split between
 	groups names the others as quiet links. A long panel shows its first rows
 	and "and N more". Open to begin with, unless `folded`, as in a section of
 	one file or a file's own, where the file's lines say the same; folded, its
@@ -41,6 +50,12 @@
 		type PlacedName
 	} from '#lib/core/viewer/declaration-diff.ts';
 	import { panelLines, rowLimit, type PlacedRow } from '#lib/core/viewer/declaration-lines.ts';
+	import {
+		headerLines,
+		onHeaderLines,
+		shortHeader
+	} from '#lib/core/viewer/declaration-comments.ts';
+	import type { DraftCommentView } from '#lib/api/schemas.ts';
 	import { shortNames } from '#lib/core/viewer/outline.ts';
 	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -55,6 +70,10 @@
 	import { NamesByFile, type LineNames, type LineNamesAnswer } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import type { PeekAsk } from './peek.ts';
+	import CommentBox from './CommentBox.svelte';
+	import LineActions from './LineActions.svelte';
+	import SavedComment from './SavedComment.svelte';
+	import type { CommentPlace, Comments, Writing } from './comments.svelte.ts';
 
 	let {
 		id,
@@ -68,7 +87,9 @@
 		ongo,
 		ongroup,
 		onpeek,
-		read
+		read,
+		commenting,
+		onuse
 	}: {
 		/** The panel's id on the page, unique on it: the place a reader is taken to. */
 		id: string;
@@ -97,7 +118,23 @@
 		onpeek: (ask: PeekAsk) => void;
 		/** Whether the reader has read it, where it is a step of reading; said with its name. */
 		read?: boolean | undefined;
+		/**
+		 * The draft's comments, where its rows take them: not in the list of
+		 * files, and on a Delve that is not open, `open` false, only shown.
+		 */
+		commenting?:
+			| { readonly comments: Comments; readonly open: boolean; readonly showNewer: () => void }
+			| undefined;
+		/** A row was used, by its menu or a comment on it: for the panel's read state. */
+		onuse?: (() => void) | undefined;
 	} = $props();
+
+	/** How a row is commented on, said after the heading's words, for a pointer and for a touch screen. */
+	const PRESS_HINT = '; press a state to comment';
+	const TAP_HINT = '; tap a state to comment';
+
+	/** Whether its rows take comments now. */
+	const canComment = $derived(commenting?.open === true);
 
 	/** A phone: each row's state and file over its header, its parameters shortened. */
 	const phone = new MediaQuery('(max-width: 40rem)', false);
@@ -202,6 +239,90 @@
 	}
 	function containerKey(path: EscapedPath, row: DeclarationRowView, depth: number): string {
 		return `${rowKey(path, row)}\u0000holder${String(depth)}`;
+	}
+
+	// Comments on a row (DESIGN 8.7): on its header's lines, in the version shown.
+
+	/** A row as a comment's box names it, unique on the page: the panel's id and the row's key. */
+	function panelRowOf(key: string): string {
+		return `${id}\u0000${key}`;
+	}
+
+	/** The lines a comment on a row is on, in the version shown. */
+	function placeOf(path: EscapedPath, row: DeclarationRowView): CommentPlace | undefined {
+		const lines = headerLines(row);
+		return lines === undefined ? undefined : { version, anchor: { path, ...lines } };
+	}
+
+	/** The saved comments and flags on exactly a row's header's lines, drawn under it. */
+	function savedOn(path: EscapedPath, row: DeclarationRowView): readonly DraftCommentView[] {
+		const lines = headerLines(row);
+		if (commenting === undefined || lines === undefined) return [];
+		return (commenting.comments.saved ?? []).filter(
+			(c) =>
+				c.replyTo === null &&
+				c.version === version &&
+				c.anchor.path === path &&
+				onHeaderLines(c.anchor, lines)
+		);
+	}
+
+	/** The new comment being written under a row, begun there. */
+	function writingOn(key: string): readonly Writing[] {
+		if (commenting === undefined) return [];
+		const row = panelRowOf(key);
+		return commenting.comments.writing.filter(
+			(w) =>
+				w.editing === undefined &&
+				w.openedIn === 'panel' &&
+				w.panelRow === row &&
+				w.place.version === version
+		);
+	}
+
+	/** Comments on a row: its box takes the keyboard, wherever the page is. */
+	function commentOn(path: EscapedPath, row: DeclarationRowView, key: string): void {
+		const place = placeOf(path, row);
+		if (commenting === undefined || place === undefined) return;
+		rowMenu = undefined;
+		onuse?.();
+		commenting.comments.start(place, true, panelRowOf(key));
+	}
+
+	/** Flags a row, at once, the keyboard back on its chip. */
+	async function flagRow(path: EscapedPath, row: DeclarationRowView, key: string): Promise<void> {
+		const place = placeOf(path, row);
+		if (commenting === undefined || place === undefined) return;
+		rowMenu = undefined;
+		onuse?.();
+		await commenting.comments.flag(place);
+		await tick();
+		backToRow(key);
+	}
+
+	/** The keyboard back on a row's chip, once what was under it has gone, unless it is elsewhere. */
+	function backToRow(key: string): void {
+		const on = document.activeElement;
+		if (on !== null && on !== document.body && on.isConnected) return;
+		goWithKey(key)?.focus({ preventScroll: true });
+	}
+
+	/** The row whose menu is open, by its key. */
+	let rowMenu = $state<string>();
+	let rowMenuElement: HTMLElement | undefined = $state();
+
+	async function openRowMenu(key: string): Promise<void> {
+		menu = undefined;
+		rowMenu = key;
+		onuse?.();
+		await tick();
+		rowMenuElement?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+	}
+
+	async function closeRowMenu(key: string): Promise<void> {
+		rowMenu = undefined;
+		await tick();
+		goWithKey(key)?.focus({ preventScroll: true });
 	}
 
 	// The names in a header, as the diff's (DESIGN 8.7): each line's asked of the
@@ -487,15 +608,32 @@
 				void showNames(go);
 				return;
 			}
+			case 'Enter': {
+				// A chip that opens the row's menu when pressed still goes to the lines with Enter.
+				if (!canComment || go.dataset['row'] === undefined) return;
+				event.preventDefault();
+				const held = drawn.get(go.dataset['key'] ?? '')?.go;
+				if (held !== undefined) ongo(held.path, held.target.at);
+				return;
+			}
 			case 'c':
 			case 'f':
 			case 'q': {
-				// As on the row's first changed line in the diff: not on the lines of the file the
-				// person is on, as the page's own keys are elsewhere.
+				// Not on the lines of the file the person is on, as the page's own keys are elsewhere.
 				event.preventDefault();
 				event.stopPropagation();
-				const held = drawn.get(go.dataset['key'] ?? '')?.go;
-				if (held !== undefined) ongo(held.path, held.target.at, keyDoes(event.key));
+				const key = go.dataset['key'] ?? '';
+				const held = drawn.get(key)?.go;
+				const row = drawn.get(key)?.row;
+				if (held === undefined) return;
+				// On a row: a comment or a flag here, on its header's lines.
+				if (canComment && row !== undefined && event.key !== 'q') {
+					if (event.key === 'c') commentOn(held.path, row, key);
+					else void flagRow(held.path, row, key);
+					return;
+				}
+				// As on its first changed line in the diff: an ask, or a container's lines.
+				ongo(held.path, held.target.at, keyDoes(event.key));
 				return;
 			}
 			case 'ArrowDown':
@@ -568,10 +706,11 @@
 			[before]?.focus();
 	}
 
-	/** What a line of the panel draws: its header's lines, and what it goes to. */
+	/** What a line of the panel draws: its header's lines, what it goes to, and its row, but for a container's. */
 	interface Drawn {
 		readonly lines: readonly DrawnLine<EscapedPath>[];
 		readonly go: GoOf | undefined;
+		readonly row?: DeclarationRowView;
 	}
 
 	/** What each line of the panel draws, by its key. */
@@ -598,7 +737,8 @@
 					key,
 					{
 						lines: drawRow(each.row, each.path, compact),
-						go: { path: each.path, target: rowTarget(each.path, each.row), key }
+						go: { path: each.path, target: rowTarget(each.path, each.row), key },
+						row: each.row
 					}
 				];
 			})
@@ -682,6 +822,114 @@
 	{/if}
 {/snippet}
 
+{#snippet rowMenuOf(path: EscapedPath, row: DeclarationRowView, key: string, target: Target)}
+	{#if rowMenu === key && canComment}
+		{@const words = `${row.kind} ${row.name}`}
+		<li class="under">
+			<!-- Escape anywhere in the menu puts it away: one listener for its buttons. -->
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<div
+				class="line-menu"
+				data-line-menu
+				role="group"
+				tabindex="-1"
+				aria-label="{words}: comment, flag or ask"
+				bind:this={rowMenuElement}
+				onkeydown={(event) => {
+					if (event.key !== 'Escape') return;
+					event.preventDefault();
+					event.stopPropagation();
+					void closeRowMenu(key);
+				}}
+				onfocusout={(event) => {
+					const next = event.relatedTarget;
+					if (next instanceof Node && event.currentTarget.contains(next)) return;
+					// The window losing the focus leaves the menu as it was.
+					if (next === null && !document.hasFocus()) return;
+					if (rowMenu === key) rowMenu = undefined;
+				}}
+			>
+				<span class="muted">On the lines of <code class="on">{shortHeader(row)}</code></span>
+				<LineActions
+					{words}
+					onraise={async (kind: 'comment' | 'flag' | 'ask') => {
+						switch (kind) {
+							case 'comment':
+								commentOn(path, row, key);
+								return;
+							case 'flag':
+								await flagRow(path, row, key);
+								return;
+							case 'ask':
+								rowMenu = undefined;
+								ongo(path, target.at, 'ask');
+								return;
+						}
+					}}
+				/>
+				<button
+					type="button"
+					class="small quiet tool"
+					aria-label="Show the change to {words}"
+					onclick={() => {
+						rowMenu = undefined;
+						ongo(path, target.at);
+					}}
+				>
+					Show the change
+				</button>
+				<button
+					type="button"
+					class="small quiet tool"
+					onclick={() => {
+						void closeRowMenu(key);
+					}}
+				>
+					Cancel
+				</button>
+			</div>
+		</li>
+	{/if}
+{/snippet}
+
+{#snippet commentsOf(path: EscapedPath, row: DeclarationRowView, key: string)}
+	{@const saved = savedOn(path, row)}
+	{@const writing = writingOn(key)}
+	{#if commenting !== undefined && (saved.length > 0 || writing.length > 0)}
+		{@const held = commenting}
+		<li class="under comments">
+			{#each saved as comment (comment.id)}
+				<SavedComment
+					comments={held.comments}
+					{comment}
+					now={held.comments.now}
+					shown={version}
+					open={held.open}
+					panelRow={panelRowOf(key)}
+					showNewer={held.showNewer}
+					ongone={() => {
+						backToRow(key);
+					}}
+				/>
+			{/each}
+			{#each writing as each (each.key)}
+				<CommentBox
+					comments={held.comments}
+					writing={each}
+					{version}
+					open={held.open}
+					where="panel"
+					declaration={shortHeader(row)}
+					showNewer={held.showNewer}
+					onclosed={() => {
+						backToRow(key);
+					}}
+				/>
+			{/each}
+		</li>
+	{/if}
+{/snippet}
+
 <section
 	class="declarations"
 	{id}
@@ -707,7 +955,11 @@
 				Declarations changed
 				<span class="count">{count}</span>
 			</button>
-			<span class="muted order">in the order you will read them</span>
+			<span class="muted order">
+				in the order you will read them{#if canComment}<span class="keys-hint">
+						{PRESS_HINT}
+					</span><span class="touch-hint">{TAP_HINT}</span>{/if}
+			</span>
 		</h3>
 		<!-- The listeners are for the chips and names, and clicks on the code: one set serves them all. -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -759,10 +1011,12 @@
 								data-go
 								data-row
 								data-key={key}
-								title="Go to its lines"
+								title={canComment ? 'Comment, flag or ask' : 'Go to its lines'}
 								aria-label="{target.said}. Go to its lines"
+								aria-expanded={canComment ? rowMenu === key : undefined}
 								onclick={() => {
-									ongo(each.path, target.at);
+									if (canComment) void openRowMenu(key);
+									else ongo(each.path, target.at);
 								}}
 							>
 								{stateOf(row)}
@@ -791,6 +1045,8 @@
 						</span>
 					</li>
 					{@render namesRow(key)}
+					{@render rowMenuOf(each.path, row, key, target)}
+					{@render commentsOf(each.path, row, key)}
 				{/if}
 			{/each}
 		</ul>
@@ -988,6 +1244,18 @@
 		outline: none;
 	}
 
+	.on {
+		font-family: var(--font-code);
+		font-variant-ligatures: none;
+		overflow-wrap: anywhere;
+	}
+
+	/* A row's comments and flags, and the box one is written in, under its header. */
+	.under.comments {
+		display: block;
+		grid-column: 2 / -1;
+	}
+
 	.more {
 		margin-top: var(--space-4);
 	}
@@ -1026,6 +1294,10 @@
 		.container .state,
 		.container .file {
 			display: none;
+		}
+
+		.under.comments {
+			grid-column: 1 / -1;
 		}
 	}
 </style>

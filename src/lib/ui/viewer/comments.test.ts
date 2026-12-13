@@ -95,6 +95,23 @@ describe('the comments a page holds', () => {
 		expect(comments.writing).toEqual([first, other]);
 	});
 
+	it('writes a comment begun under a row of Declarations changed there, and moves it to the lines when asked there', async () => {
+		const { comments } = await opened();
+		const header = place(1, 'src/a.ts', 4);
+		const writing = comments.start(header, true, 'panel\u0000row');
+		writing.body = 'Why a default?';
+		expect(writing.openedIn).toBe('panel');
+		expect(writing.panelRow).toBe('panel\u0000row');
+		// Not drawn among the lines: one box, under the row.
+		expect(comments.on(version(1), path('src/a.ts')).writing).toEqual([]);
+		// Asked for on the same lines in the diff, the same box moves there with its words.
+		expect(comments.start(header)).toBe(writing);
+		expect(writing.openedIn).toBe('lines');
+		expect(writing.panelRow).toBeUndefined();
+		expect(comments.on(version(1), path('src/a.ts')).writing).toEqual([writing]);
+		expect(writing.body).toBe('Why a default?');
+	});
+
 	it('saves a comment where it was written, and keeps one that cannot be saved as typed', async () => {
 		const { comments } = await opened();
 		const writing = comments.start(place(1, 'src/a.ts', 2, 3));
@@ -180,6 +197,12 @@ describe('the comments a page holds', () => {
 		// Edit pressed on the same comment in the list: the same box, now drawn there.
 		expect(comments.edit(saved.comment, 'list')).toBe(edit);
 		expect(edit.openedIn).toBe('list');
+		// And under a row of Declarations changed: drawn there, under that row.
+		expect(comments.edit(saved.comment, 'panel', 'panel\u0000row')).toBe(edit);
+		expect(edit.openedIn).toBe('panel');
+		expect(edit.panelRow).toBe('panel\u0000row');
+		expect(comments.edit(saved.comment, 'list')).toBe(edit);
+		expect(edit.panelRow).toBeUndefined();
 		expect(comments.writing).toEqual([edit]);
 		expect(comments.changing(saved.comment)).toBe(edit);
 		// A box on a saved comment is drawn where the comment is, not as a new one under the lines.

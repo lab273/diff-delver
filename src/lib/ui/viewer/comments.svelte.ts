@@ -63,11 +63,15 @@ export class Writing {
 	 */
 	editing: DraftCommentView | undefined;
 	/**
-	 * Where the reviewer opened the box on a saved comment: among the diff's
-	 * lines, or in the list of comments. A comment drawn in both is changed in
-	 * one box, where Edit was pressed.
+	 * Where the reviewer opened the box: among the diff's lines, in the list
+	 * of comments, or under a row of Declarations changed (DESIGN 8.7),
+	 * whose comment is on its header's lines. A comment drawn in more than one
+	 * of them is written, or changed, in one box, where it was begun or Edit
+	 * was pressed.
 	 */
-	openedIn = $state<'lines' | 'list'>('lines');
+	openedIn = $state<'lines' | 'list' | 'panel'>('lines');
+	/** Opened under a row of Declarations changed: the row, by its panel and its key there. */
+	panelRow = $state<string>();
 	/** Its comment's words were changed elsewhere while this box was open: the box shows them. */
 	changedElsewhere = $state(false);
 	/** The lines it is on. A new comment's move when the reviewer chooses lines of a newer version. */
@@ -87,6 +91,8 @@ export class Writing {
 	inDiff = $state(0);
 	/** How many comments in the open list of comments draw its box now, as one being changed there. */
 	inList = $state(0);
+	/** How many rows of Declarations changed draw its box now. */
+	inPanel = $state(0);
 	/** Counts each time its box is asked to take the keyboard. */
 	focusAsked = $state(0);
 	/** How many of those a box has answered, so each is answered once. */
@@ -245,7 +251,10 @@ export class Comments {
 		return {
 			// A reply is drawn with its thread, not among the lines.
 			saved: (this.saved ?? []).filter((c) => c.replyTo === null && there(c)),
-			writing: this.writing.filter((w) => w.editing === undefined && there(w.place))
+			// One begun under a row of Declarations changed is written there, not among the lines.
+			writing: this.writing.filter(
+				(w) => w.editing === undefined && w.openedIn !== 'panel' && there(w.place)
+			)
 		};
 	}
 
@@ -290,9 +299,10 @@ export class Comments {
 	 * there already, that one takes the keyboard. If a new comment still waits
 	 * for lines, because the version it was written on is no longer shown, it
 	 * moves here with its words, the oldest first: that is how the reviewer
-	 * keeps what they typed across an update.
+	 * keeps what they typed across an update. Begun under a row of
+	 * Declarations changed, `panelRow` names the row, where its box is drawn.
 	 */
-	start(place: CommentPlace, fileInDiff = true): Writing {
+	start(place: CommentPlace, fileInDiff = true, panelRow?: string): Writing {
 		const there = this.writing.find((w) => w.editing === undefined && samePlace(w.place, place));
 		const waiting = this.waitingForLines(place.version)[0];
 		const writing = there ?? waiting ?? new Writing((this.#keys += 1), place);
@@ -302,6 +312,8 @@ export class Comments {
 			waiting.problem = undefined;
 			waiting.behindOn = undefined;
 		}
+		writing.openedIn = panelRow === undefined ? 'lines' : 'panel';
+		writing.panelRow = panelRow;
 		if (!this.writing.includes(writing)) this.writing = [...this.writing, writing];
 		writing.focusAsked += 1;
 		return writing;
@@ -310,9 +322,9 @@ export class Comments {
 	/**
 	 * Starts changing a saved comment's words, in a box that starts with them, or
 	 * goes back to the box already open for it, where Edit was pressed: among
-	 * the lines, or in the list.
+	 * the lines, in the list, or under a row of Declarations changed, `panelRow`.
 	 */
-	edit(comment: DraftCommentView, from: 'lines' | 'list'): Writing {
+	edit(comment: DraftCommentView, from: 'lines' | 'list' | 'panel', panelRow?: string): Writing {
 		const there = this.changing(comment);
 		const writing =
 			there ??
@@ -320,6 +332,7 @@ export class Comments {
 		writing.fileInDiff = comment.fileInDiff;
 		if (there === undefined) this.writing = [...this.writing, writing];
 		writing.openedIn = from;
+		writing.panelRow = from === 'panel' ? panelRow : undefined;
 		writing.focusAsked += 1;
 		return writing;
 	}

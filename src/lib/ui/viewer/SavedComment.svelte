@@ -37,6 +37,7 @@
 		shown,
 		open,
 		listed = false,
+		panelRow,
 		ongo,
 		undrawn,
 		showNewer,
@@ -52,6 +53,11 @@
 		open: boolean;
 		/** In the list of all comments, where it names its file and says when its lines are elsewhere. */
 		listed?: boolean;
+		/**
+		 * Under a row of Declarations changed (DESIGN 8.7): the row, by its
+		 * panel and its key there, where Edit opens the box.
+		 */
+		panelRow?: string | undefined;
 		/** From the list: goes to its lines in the diff. Offered when they are in the version shown. */
 		ongo?: (() => void) | undefined;
 		/** From the list: why its lines are not drawn in the diff now, though they are in the version shown. */
@@ -64,8 +70,12 @@
 	let article = $state<HTMLElement>();
 	/** The box open on its words, wherever on the page it was opened. */
 	const changing = $derived(comments.changing(comment));
+	/** Where it is drawn: among the lines, in the list, or under a row of Declarations changed. */
+	const drawnIn = $derived(listed ? 'list' : panelRow !== undefined ? 'panel' : 'lines');
 	/** Whether that box is drawn here: where Edit was pressed, so there is one box and not two. */
-	const here = $derived(changing?.openedIn === (listed ? 'list' : 'lines'));
+	const here = $derived(
+		changing?.openedIn === drawnIn && (drawnIn !== 'panel' || changing.panelRow === panelRow)
+	);
 	let asking = $state(false);
 	let deleting = $state(false);
 	let notDeleted = $state.raw<NotDeleted>();
@@ -110,7 +120,7 @@
 	class:listed
 	class:flag
 	tabindex="-1"
-	data-comment={listed ? undefined : comment.id}
+	data-comment={drawnIn === 'lines' ? comment.id : undefined}
 	aria-label="{flag ? 'Your flag' : reply ? 'Your reply' : 'Your comment'} on {listed
 		? `${shownPath(comment.anchor.path)}, `
 		: ''}{lines}"
@@ -121,7 +131,7 @@
 			writing={changing}
 			version={shown}
 			{open}
-			where={listed ? 'listed' : 'comment'}
+			where={listed ? 'listed' : drawnIn === 'panel' ? 'panel' : 'comment'}
 			{showNewer}
 			onclosed={() => {
 				handFocusTo(article, { preventScroll: true });
@@ -152,11 +162,13 @@
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
 			<p class="elsewhere muted">
-				You are changing its words {listed
-					? comment.fileInDiff
-						? 'under its lines, in the diff'
-						: 'under its lines, in the file reader'
-					: 'in the list of comments, in your draft review at the foot of the page'}.
+				You are changing its words {changing.openedIn === 'panel'
+					? 'under its declaration, in Declarations changed'
+					: changing.openedIn === 'lines'
+						? comment.fileInDiff
+							? 'under its lines, in the diff'
+							: 'under its lines, in the file reader'
+						: 'in the list of comments, in your draft review at the foot of the page'}.
 			</p>
 		{/if}
 		{#if notDeletedWords !== ''}
@@ -187,7 +199,7 @@
 							: `Edit ${yours} on ${name}`}
 						onclick={() => {
 							notDeleted = undefined;
-							comments.edit(comment, listed ? 'list' : 'lines');
+							comments.edit(comment, drawnIn, panelRow);
 						}}
 					>
 						{words}

@@ -54,7 +54,9 @@
 	const saved = $derived(comments.saved);
 	/** What is being written and has no place among the lines on the page now. */
 	const waiting = $derived(
-		comments.writing.filter((w) => w.inList === 0 && (diffHidden || w.inDiff === 0))
+		comments.writing.filter(
+			(w) => w.inList === 0 && (diffHidden || (w.inDiff === 0 && w.inPanel === 0))
+		)
 	);
 	/** Questions for the agent being written whose box is not on the page: on another version, or the diff hidden. */
 	const asksAway = $derived(
@@ -64,8 +66,10 @@
 				(diffHidden || ask.place.version !== version || !drawsAt(ask.place.anchor))
 		)
 	);
-	/** What is being written under its lines, somewhere in the diff: a way back to each. */
-	const underLines = $derived(comments.writing.filter((w) => !diffHidden && w.inDiff > 0));
+	/** What is being written under its lines, or under a declaration's row, somewhere in the diff: a way back to each. */
+	const underLines = $derived(
+		comments.writing.filter((w) => !diffHidden && (w.inDiff > 0 || w.inPanel > 0))
+	);
 </script>
 
 <section class="comments" aria-labelledby={headingId}>
