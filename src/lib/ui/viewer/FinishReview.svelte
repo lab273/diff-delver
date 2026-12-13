@@ -119,8 +119,8 @@
 	const copyButtons: Record<number, HTMLButtonElement | undefined> = $state({});
 	let saidBox = $state<HTMLElement>();
 	let problemBox = $state<HTMLElement>();
-	let previewBox = $state<HTMLElement>();
-	let postedBox = $state<HTMLElement>();
+	let previewBox = $state<HTMLElement | null>();
+	let postedBox = $state<HTMLElement | null>();
 
 	// What is opened to read, and what it holds once it comes, is brought into
 	// view within the draft's footer, which scrolls within itself.
@@ -128,7 +128,8 @@
 		const shown = postedOpen ? postedBox : previewOpen ? previewBox : undefined;
 		// Read, so the effect runs again when what it shows arrives.
 		const arrived = [preview, previewProblem];
-		if (shown === undefined || arrived.length === 0) return;
+		// Svelte lets go of a box with null once it is gone, as when finishing empties the draft.
+		if (shown == null || arrived.length === 0) return;
 		void tick().then(() => {
 			if (shown.isConnected) revealInFooter(shown);
 		});
@@ -357,13 +358,16 @@
 			const review = finished.value;
 			const copied = await copying;
 			if (copied) noteCopied(review.number);
-			reviews = [...(reviews ?? []), review];
+			await comments.reviewFinished(overallShown);
+			onfinished?.();
+			// The card changes once, with what finishing says, not a step before the draft is read
+			// again and a step after: its height then changes but once (see above). The reviews may
+			// have been read again meanwhile, as when the window took the focus, with this one in.
+			reviews = [...(reviews ?? []).filter((r) => r.number !== review.number), review];
 			now = review.submittedAt;
 			previewOpen = false;
 			postedOpen = false;
 			preview = undefined;
-			await comments.reviewFinished(overallShown);
-			onfinished?.();
 			refused = undefined;
 			unchecked = undefined;
 			said = empty
@@ -465,8 +469,15 @@
 </script>
 
 {#if open || drafted || (reviews?.length ?? 0) > 0}
-	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish review">
-		<p class="said" role="status" bind:this={saidBox}>{said}</p>
+	<section
+		class="finish card"
+		id="finish-review"
+		tabindex="-1"
+		aria-label="Finish review"
+		aria-busy={finishing}
+	>
+		<!-- Kept while finishing, muted, so the card keeps its height without it reading as the outcome. -->
+		<p class="said" class:earlier={finishing} role="status" bind:this={saidBox}>{said}</p>
 		{#if drafted && open && overallPending}
 			<p class="note muted" role="status">
 				{comments.overallWriting.problem === '' && !comments.overallWriting.changedElsewhere
@@ -858,6 +869,10 @@
 	.problem,
 	.said {
 		max-width: var(--measure);
+	}
+
+	.said.earlier {
+		color: var(--color-muted);
 	}
 
 	.said:empty,
