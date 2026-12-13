@@ -305,6 +305,7 @@
 		{onpeek}
 		read={viewer.declarationsStep(group) ? !viewer.panelUnread(group) : undefined}
 		commenting={{ comments, open: writable, shown, showNewer: onshownewer }}
+		split={viewer.layout === 'side-by-side'}
 		onuse={() => {
 			// Using a row reads the panel it is in, as going to its lines does.
 			viewer.readPanel(group);

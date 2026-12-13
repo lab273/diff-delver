@@ -92,6 +92,7 @@
 		ongroup,
 		onpeek,
 		read,
+		split = false,
 		commenting,
 		onuse
 	}: {
@@ -122,6 +123,8 @@
 		onpeek: (ask: PeekAsk) => void;
 		/** Whether the reader has read it, where it is a step of reading; said with its name. */
 		read?: boolean | undefined;
+		/** Whether the lines under it are drawn side by side, whose old side's code starts nearer the edge. */
+		split?: boolean;
 		/**
 		 * The draft's comments: on a Delve that is not open, or a version not
 		 * the current one, `open` false, only shown. `shown` is whether the
@@ -949,7 +952,7 @@
 	{#if read !== undefined}
 		<span id="{id}-read" hidden>{read ? 'Read' : 'Not read yet'}</span>
 	{/if}
-	<div class="panel">
+	<div class="panel" class:split>
 		<h3 class="head" id="{id}-heading">
 			<button
 				type="button"
@@ -1270,7 +1273,8 @@
 	 * full width (Part.svelte), edge to edge as its lines are: its ground and
 	 * its rules above and below, no border at the sides and no corners, its rows
 	 * starting where the lines' code starts, past the marker and, when they are
-	 * shown, the numbers (PartLines.svelte).
+	 * shown, the numbers (PartLines.svelte): both sides' numbers in one column,
+	 * the old side's alone side by side, which is drawn from 50rem.
 	 */
 	@media (max-width: 60rem) {
 		.declarations {
@@ -1286,6 +1290,10 @@
 
 		:global(:root[data-line-numbers='shown']) .panel {
 			padding-inline-start: calc(var(--space-32) + var(--space-32) + var(--space-32));
+		}
+
+		:global(:root[data-line-numbers='shown']) .panel.split {
+			padding-inline-start: calc(var(--space-32) + var(--space-16) + var(--space-8));
 		}
 	}
 
