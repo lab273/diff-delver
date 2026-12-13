@@ -854,7 +854,9 @@
 					if (rowMenu === key) rowMenu = undefined;
 				}}
 			>
-				<span class="muted">On the lines of <code class="on">{shortHeader(row)}</code></span>
+				<span class="muted">
+					On the lines of <code class="declaration-header">{shortHeader(row)}</code>
+				</span>
 				<LineActions
 					{words}
 					onraise={async (kind: 'comment' | 'flag' | 'ask') => {
@@ -1251,12 +1253,6 @@
 
 	.line-menu:focus {
 		outline: none;
-	}
-
-	.on {
-		font-family: var(--font-code);
-		font-variant-ligatures: none;
-		overflow-wrap: anywhere;
 	}
 
 	/* A row's comments and flags, and the box one is written in, under its header. */

@@ -167,7 +167,9 @@
 		<strong class="voice-name">You</strong>
 		<span>{title}</span>
 		{#if declaration !== undefined}
-			<span>On the lines of <code class="declaration">{shortHeader(declaration)}</code></span>
+			<span>
+				On the lines of <code class="declaration-header">{shortHeader(declaration)}</code>
+			</span>
 		{/if}
 		{#if docked}<span class="path"><PathText path={anchor.path} /></span>{/if}
 		<span>{lines}</span>
@@ -286,12 +288,6 @@
 		padding-left: var(--space-12);
 		border-left: 3px solid var(--color-border);
 		color: var(--color-text);
-	}
-
-	.declaration {
-		font-family: var(--font-code);
-		font-variant-ligatures: none;
-		overflow-wrap: anywhere;
 	}
 
 	.private {

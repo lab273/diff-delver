@@ -304,6 +304,11 @@ pre code {
 	font: inherit;
 }
 
+/* A declaration's header, shortened, among words, as over a comment on it: a long one breaks anywhere. */
+.declaration-header {
+	overflow-wrap: anywhere;
+}
+
 /*
  * The focus ring. A heading given the focus by the page, so a screen reader
  * says where it is, is only as wide as its words, so the ring is too; in a
