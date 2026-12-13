@@ -1439,7 +1439,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
-| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*"; counted in what is left to read as "lists of declarations" |
+| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed" or "Moved" with "from *x*" under it; counted in what is left to read as "lists of declarations" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
 | a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
@@ -1717,8 +1717,15 @@ what is added, removed and reshaped before reading how.
   read them". Inside, each row is one declaration:
   - **The state first.** Each row starts with its state, a word on a small
     tinted chip in a column of its own, so the eye can run down the states:
-    **Added**, **Removed**, **Signature changed**, **Changed**, **Renamed from
-    *x***, **Moved from *x***. The state is never colour alone.
+    **Added**, **Removed**, **Signature changed**, **Changed**, **Renamed**,
+    **Moved**. The state is never colour alone. On a wide window the column
+    has one width in every panel, the width "Signature changed" needs, and
+    every chip fills it, its word centred, so the chips stand as one even
+    column and the headers start at the same place in every panel. What a
+    rename or a move was from is written under its chip, quiet, wrapping
+    within the column: "from *x*", *x* the old name, or the old file or
+    container; the chip is said as "Renamed from *x*" or "Moved from *x*" to
+    a screen reader.
   - **Then the header, as code.** The declaration's header in the language's
     own syntax, in the code typeface, coloured as the same code is in the diff,
     plain until its colours are ready and without moving when they come. A
@@ -1784,7 +1791,9 @@ what is added, removed and reshaped before reading how.
   and the page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each, with a quiet link to the others, as a
-  file's part says when its other lines are elsewhere (4.3). A removed
+  file's part says when its other lines are elsewhere (4.3), under the file at
+  the row's end, wrapping there however long the sections' names are. Nothing
+  in the panel is cut off or runs past its edge. A removed
   declaration is listed where its removed lines are, and a renamed or moved one
   where its added lines are.
 - **Open or folded.**
@@ -1794,9 +1803,10 @@ what is added, removed and reshaped before reading how.
   - Past about twelve rows it shows the first few and "and 23 more".
   - On a phone the panel runs the page's full width, edge to edge as a file's
     lines do, with its ground and its rules above and below but no border at
-    the sides or rounded corners, its rows starting where the lines' code
-    starts. Each row is the state over the header, the file beside the
-    state. An added, removed, changed or moved row, and a container, has its
+    the sides or rounded corners. Inside, its heading and its rows start at
+    one small margin, lined up with the file headers below it, and keep the
+    same margin at the right. Each row is the state over the header, the file
+    beside the state, its chip as wide as its word and "from *x*" after it. An added, removed, changed or moved row, and a container, has its
     parameters shortened to `(…)`; a signature change or a rename is shown
     whole, wrapping as the diff's lines do, since what changed is the point.
 - **Other views.** "Not sorted yet" and each Tests group have a panel as a
