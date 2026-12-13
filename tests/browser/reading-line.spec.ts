@@ -371,3 +371,78 @@ test('putting tests apart from the menu on a page that does not scroll keeps the
 		await world.close();
 	}
 });
+
+// A key that moves the keyboard into another section's file scrolls the page to
+// it, and that scroll is the reader's: the outline follows the reading line.
+// Its scroll event comes with the next frame, so a next key pressed within the
+// same frame, as with a key held down or keys sent one after the other, comes
+// first; the move is still the first key's, never the page's own because the
+// next key has not moved the window since. The first key and its move are made
+// at the start of a frame, and the next key in a task of its own straight
+// after, long before the next frame, so they always come in that order.
+test('a key pressed before the frame that brings the last key’s scroll still leaves the outline on the reading line', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('shop');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const current = outline.locator('[aria-current="location"]');
+		await expect(current.filter({ hasText: 'Not sorted yet' })).toHaveCount(1);
+		const toggle = page.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
+		const moved = await toggle.evaluate(
+			(element) =>
+				new Promise<{ from: number; to: number; scrollFirst: boolean }>((resolve) => {
+					const tab = (): void => {
+						document.body.dispatchEvent(
+							new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
+						);
+					};
+					let scrolled = false;
+					window.addEventListener(
+						'scroll',
+						() => {
+							scrolled = true;
+						},
+						{ once: true, capture: true }
+					);
+					requestAnimationFrame(() => {
+						const from = window.scrollY;
+						// The first key moves the keyboard to the file, which scrolls the page to it.
+						tab();
+						if (element instanceof HTMLElement) element.focus();
+						const to = window.scrollY;
+						const next = new MessageChannel();
+						next.port1.onmessage = () => {
+							const scrollFirst = scrolled;
+							tab();
+							// Once the scroll's event has come, and a frame has been drawn since.
+							window.addEventListener(
+								'scrollend',
+								() => {
+									requestAnimationFrame(() => {
+										requestAnimationFrame(() => {
+											resolve({ from, to, scrollFirst });
+										});
+									});
+								},
+								{ once: true }
+							);
+						};
+						next.port2.postMessage(null);
+					});
+				})
+		);
+		expect(moved.scrollFirst).toBe(false);
+		expect(moved.to).toBeGreaterThan(moved.from);
+		await expect(toggle).toBeFocused();
+		await expect(current.filter({ hasText: 'Ignored' })).toHaveCount(0);
+		await expect(current.filter({ hasText: 'Not sorted yet' })).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});

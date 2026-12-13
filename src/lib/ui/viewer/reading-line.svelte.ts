@@ -89,6 +89,14 @@ export class ReadingLine {
 		/** Whether the reader's own scroll is under way: until it ends, every frame of it is theirs. */
 		let theirs = false;
 		const input = (event: Event): void => {
+			// A key whose scroll has moved the window, its event not come yet, as when the next
+			// key comes within the same frame: the move was that key's, so it is settled now as its
+			// event would have settled it, not taken later for the next key's, which has not moved
+			// the window since. Which comes first, the next key or the event, then changes nothing.
+			if (asked !== undefined && 'key' in asked && asked.y !== window.scrollY) {
+				if (!asked.key.defaultPrevented && asked.at.scrollIsSoon()) this.#placed = undefined;
+				asked = undefined;
+			}
 			if (event instanceof KeyboardEvent) {
 				// A key typed into a field is the field's, and Space on a button or a tick box presses it.
 				asked = keyMayScroll(event.key, keyHolderOf(event.target))
