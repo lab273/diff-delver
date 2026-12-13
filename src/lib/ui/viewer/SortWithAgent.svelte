@@ -10,8 +10,8 @@
 	When they first come, the page moves just far enough to show all three,
 	unless the reader has moved on meanwhile: scrolled, pressed a key, touched
 	or pressed the page since they asked for them, or last pressed Try again.
-	Their move is left where it
-	took them, however long the answer took.
+	Their move is left where it took them, however long the answer took. Try
+	again, gone once they come, hands the keyboard back to the button.
 
 	Whether it is open belongs to the Delve's page, which draws this again when
 	the sections change and puts it away when an agent's first sections arrive.
@@ -24,6 +24,7 @@
 	import CopyText from '#lib/ui/CopyText.svelte';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
+	import { focusLost, handFocusTo } from './hand-focus.ts';
 	import { reveal } from './page-reveal.ts';
 	import { whenReaderMoves } from './reader-input.ts';
 
@@ -107,6 +108,10 @@
 			if (first) {
 				stopWatching();
 				await tick();
+				// Try again, which had the keyboard, is gone: the button takes it back, where it was.
+				if (focusLost() && opener !== undefined && opener !== null && opener.isConnected) {
+					handFocusTo(opener, { preventScroll: true });
+				}
 				if (!movedOn) show();
 			}
 		} else if (found === undefined) {

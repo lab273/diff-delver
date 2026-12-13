@@ -214,35 +214,31 @@ test('steps that come once the reader has moved on, after their move arrived, le
 	}
 });
 
-test('steps released while the reader’s move is under way leave the move to arrive', async ({
+// The page's clock is held partway through the move, so the steps come while it
+// is under way however fast or slow the machine is: the move then goes on, and
+// arrives, as if they had not come.
+test('steps that come while the reader’s move is under way leave the move to arrive', async ({
 	page
 }) => {
-	const { world, held, arrived } = await openStepsHeld(page, 1100);
+	const { world, steps, held } = await openStepsHeld(page, 1100);
 	try {
-		// Released by the page itself, at the first frame the move scrolls, so during it: it says
-		// so in its console, which the route waits on.
-		let releasedAt: number | undefined;
-		page.on('console', (message) => {
-			const said = /^release steps at (\d+(?:\.\d+)?)$/.exec(message.text());
-			if (said === null) return;
-			releasedAt = Number(said[1]);
-			held.resolve(undefined);
-		});
-		await page.evaluate(() => {
-			window.addEventListener(
-				'scroll',
-				() => {
-					console.log(`release steps at ${String(window.scrollY)}`);
-				},
-				{ once: true }
-			);
-		});
+		await stillness(page);
+		const start = await page.evaluate(() => window.scrollY);
+		await page.clock.install();
+		await page.clock.pauseAt(Date.now() + 1000);
 		await page.keyboard.press('j');
-		await arrived();
+		// A few frames of the move's 240 milliseconds.
+		await page.clock.runFor(64);
+		const partway = await page.evaluate(() => window.scrollY);
+		expect(partway).toBeGreaterThan(start);
+		// The steps come with the clock held: the move is where it was, partway.
+		held.resolve(undefined);
+		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
+		const { y: arrivedAt } = await scrollAndEnd(page);
+		expect(arrivedAt).toBe(partway);
+		await page.clock.runFor(1000);
 		const { y, end } = await scrollAndEnd(page);
-		// Released partway: past where the move started, short of where it ended.
-		expect(releasedAt).toBeGreaterThan(0);
-		expect(releasedAt).toBeLessThan(y);
+		expect(arrivedAt).toBeLessThan(y);
 		expect(y).toBeGreaterThan(300);
 		expect(y).toBe(end);
 	} finally {
@@ -271,25 +267,34 @@ test('steps that come while the reader stays where they asked for them are broug
 	}
 });
 
-test('steps that come once Try again is pressed after asking failed are brought into view', async ({
-	page
-}) => {
-	// J20's window, where the steps, once they come, end below the dock's top.
-	const { world, steps, release } = await openStepsHeld(page, 800, true);
-	try {
-		const again = steps.getByRole('button', { name: 'Try again', exact: true });
-		await expect(again).toBeVisible();
-		// Pressed with the pointer, as a press anywhere else on the page would be the reader moving on.
-		await again.click();
-		const before = await page.evaluate(() => window.scrollY);
-		await release();
-		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
-		const { bottom } = await steps.evaluate((region) => region.getBoundingClientRect());
-		const dockTop = await page
-			.getByRole('region', { name: 'Your review' })
-			.evaluate((dock) => dock.getBoundingClientRect().top);
-		expect(bottom).toBeLessThanOrEqual(dockTop);
-	} finally {
-		await world.close();
-	}
-});
+for (const how of ['the pointer', 'the keyboard'] as const) {
+	test(`steps that come once Try again is pressed with ${how} after asking failed are brought into view, the keyboard on the button`, async ({
+		page
+	}) => {
+		// J20's window, where the steps, once they come, end below the dock's top.
+		const { world, button, steps, release } = await openStepsHeld(page, 800, true);
+		try {
+			const again = steps.getByRole('button', { name: 'Try again', exact: true });
+			await expect(again).toBeVisible();
+			// A press anywhere else on the page, or a key, would be the reader moving on.
+			if (how === 'the pointer') {
+				await again.click();
+			} else {
+				await again.focus();
+				await page.keyboard.press('Enter');
+			}
+			const before = await page.evaluate(() => window.scrollY);
+			await release();
+			expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+			const { bottom } = await steps.evaluate((region) => region.getBoundingClientRect());
+			const dockTop = await page
+				.getByRole('region', { name: 'Your review' })
+				.evaluate((dock) => dock.getBoundingClientRect().top);
+			expect(bottom).toBeLessThanOrEqual(dockTop);
+			// Try again is gone: the keyboard is back on the button that opened the steps.
+			await expect(button).toBeFocused();
+		} finally {
+			await world.close();
+		}
+	});
+}
