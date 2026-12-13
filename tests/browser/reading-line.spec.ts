@@ -1,4 +1,4 @@
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // The outline marks the file the keyboard is in until the reader scrolls by
@@ -447,78 +447,144 @@ test('a key pressed before the frame that brings the last key’s scroll still l
 	}
 });
 
-// Settled as the next key comes, the first key's move leaves its scroll event,
-// come later, nothing more to say: the window has not moved since the next key.
-// So the next key's own move of the keyboard into a file already in view, which
-// scrolls nothing, is kept, as it is when the event comes first.
-test('a key that moves the keyboard into a file in view, before the frame that brings the last key’s scroll, leaves the outline on that file', async ({
-	page
-}) => {
-	const world = await makeJourneyWorld();
-	try {
-		const directory = await world.repository('shop');
-		await page.goto((await world.command([], directory)).address);
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+// Settled as the next input comes, the first key's move leaves its scroll event,
+// come later, nothing more to say: the window has not moved since. So the next
+// input's own move of the keyboard into a file already in view, which scrolls
+// nothing, is kept, as it is when the event comes first: a key that moves the
+// keyboard there, or a press on the file, after which nothing is left of the
+// first key's scroll, made at once, to take a later event for the reader's.
 
-		const outline = page.getByRole('navigation', { name: 'Sections' });
-		const current = outline.locator('[aria-current="location"]');
-		await expect(current.filter({ hasText: 'Not sorted yet' })).toHaveCount(1);
-		const lockfile = page.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
-		const discount = page.getByRole('button', { name: 'src/discount.ts', exact: true });
-		const seen = await page.evaluate(
-			([first, second]) =>
-				new Promise<{ moved: boolean; scrollFirst: boolean; inView: boolean }>((resolve) => {
-					const tab = (): void => {
+/** Opens the shop's Delve at its start, settled. */
+async function openShop(page: Page, address: string): Promise<void> {
+	await page.goto(address);
+	await expect(page.locator('html[data-ready]')).toHaveCount(1);
+	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Sections' })
+			.locator('[aria-current="location"]')
+			.filter({ hasText: 'Not sorted yet' })
+	).toHaveCount(1);
+}
+
+/**
+ * In a tab of its own, what the first key alone leaves the outline on, once its
+ * scroll has ended: not discount.ts, so the case below cannot pass by the layout.
+ */
+async function firstKeyAloneMarks(page: Page, address: string): Promise<void> {
+	const alone = await page.context().newPage();
+	try {
+		await openShop(alone, address);
+		const lockfile = alone.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
+		await lockfile.evaluate(
+			(element) =>
+				new Promise<void>((resolve) => {
+					requestAnimationFrame(() => {
+						const from = window.scrollY;
 						document.body.dispatchEvent(
 							new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
 						);
-					};
-					let scrolled = false;
-					window.addEventListener(
-						'scroll',
-						() => {
-							scrolled = true;
-						},
-						{ once: true, capture: true }
-					);
-					requestAnimationFrame(() => {
-						const from = window.scrollY;
-						// The first key moves the keyboard to the lockfile, which scrolls the page to it.
-						tab();
-						if (first instanceof HTMLElement) first.focus();
-						const moved = window.scrollY !== from;
-						const next = new MessageChannel();
-						next.port1.onmessage = () => {
-							const scrollFirst = scrolled;
-							// The next moves it back to a file the first move brought into view.
-							const box = second?.getBoundingClientRect();
-							const inView = box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight;
-							const at = window.scrollY;
-							tab();
-							if (second instanceof HTMLElement) second.focus();
-							const still = window.scrollY === at;
-							window.addEventListener(
-								'scrollend',
-								() => {
+						if (element instanceof HTMLElement) element.focus();
+						if (window.scrollY === from) throw new Error('The first key scrolled nothing.');
+						window.addEventListener(
+							'scrollend',
+							() => {
+								requestAnimationFrame(() => {
 									requestAnimationFrame(() => {
-										requestAnimationFrame(() => {
-											resolve({ moved, scrollFirst, inView: inView && still });
-										});
+										resolve();
 									});
-								},
-								{ once: true }
+								});
+							},
+							{ once: true }
+						);
+					});
+				})
+		);
+		const marked = alone
+			.getByRole('navigation', { name: 'Sections' })
+			.locator('a[href^="#part-"][aria-current="location"]');
+		await expect(marked).toHaveCount(1);
+		await expect(marked.filter({ hasText: 'discount.ts' })).toHaveCount(0);
+	} finally {
+		await alone.close();
+	}
+}
+
+for (const how of ['key', 'press'] as const) {
+	test(`a ${how} that moves the keyboard into a file in view, before the frame that brings the last key’s scroll, leaves the outline on that file`, async ({
+		page
+	}) => {
+		const world = await makeJourneyWorld();
+		try {
+			const directory = await world.repository('shop');
+			const { address } = await world.command([], directory);
+			await firstKeyAloneMarks(page, address);
+			await openShop(page, address);
+
+			const outline = page.getByRole('navigation', { name: 'Sections' });
+			const current = outline.locator('[aria-current="location"]');
+			const lockfile = page.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
+			const discount = page.getByRole('button', { name: 'src/discount.ts', exact: true });
+			const seen = await page.evaluate(
+				([first, second, pressed]) =>
+					new Promise<{ moved: boolean; scrollFirst: boolean; inView: boolean }>((resolve) => {
+						const tab = (): void => {
+							document.body.dispatchEvent(
+								new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
 							);
 						};
-						next.port2.postMessage(null);
-					});
-				}),
-			[await lockfile.elementHandle(), await discount.elementHandle()]
-		);
-		expect(seen).toEqual({ moved: true, scrollFirst: false, inView: true });
-		await expect(discount).toBeFocused();
-		await expect(current.filter({ hasText: 'discount.ts' })).toHaveCount(1);
-	} finally {
-		await world.close();
-	}
-});
+						let scrolled = false;
+						window.addEventListener(
+							'scroll',
+							() => {
+								scrolled = true;
+							},
+							{ once: true, capture: true }
+						);
+						requestAnimationFrame(() => {
+							const from = window.scrollY;
+							// The first key moves the keyboard to the lockfile, which scrolls the page to it.
+							tab();
+							if (first instanceof HTMLElement) first.focus();
+							const moved = window.scrollY !== from;
+							const next = new MessageChannel();
+							next.port1.onmessage = () => {
+								const scrollFirst = scrolled;
+								// The next moves it to a file the first move brought into view.
+								const box = second.getBoundingClientRect();
+								const inView = box.top >= 0 && box.bottom <= window.innerHeight;
+								const at = window.scrollY;
+								if (pressed) {
+									second.dispatchEvent(
+										new PointerEvent('pointerdown', { bubbles: true, composed: true })
+									);
+								} else {
+									tab();
+								}
+								if (second instanceof HTMLElement) second.focus();
+								const still = window.scrollY === at;
+								window.addEventListener(
+									'scrollend',
+									() => {
+										requestAnimationFrame(() => {
+											requestAnimationFrame(() => {
+												resolve({ moved, scrollFirst, inView: inView && still });
+											});
+										});
+									},
+									{ once: true }
+								);
+							};
+							next.port2.postMessage(null);
+						});
+					}),
+				[await lockfile.elementHandle(), await discount.elementHandle(), how === 'press'] as const
+			);
+			expect(seen).toEqual({ moved: true, scrollFirst: false, inView: true });
+			await expect(discount).toBeFocused();
+			await expect(current.filter({ hasText: 'discount.ts' })).toHaveCount(1);
+		} finally {
+			await world.close();
+		}
+	});
+}

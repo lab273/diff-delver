@@ -90,15 +90,13 @@ export class ReadingLine {
 		let theirs = false;
 		const input = (event: Event): void => {
 			// A key whose scroll has moved the window, its event not come yet, as when the next
-			// key comes within the same frame: the move was that key's, so it is settled now as its
-			// event would have settled it, not taken later for the next key's, which has not moved
-			// the window since. Which comes first, the next key or the event, then changes nothing.
+			// input comes within the same frame: the move was that key's, so it is settled now as
+			// its event would have settled it, not taken later for the next input's, which has not
+			// moved the window since. Which comes first, the next input or the event, then changes
+			// nothing. The move was made at once, so no later frame of it is left to be theirs, and
+			// its event, come after a press that moved the keyboard, leaves the keyboard's place.
 			if (asked !== undefined && 'key' in asked && asked.y !== window.scrollY) {
-				if (!asked.key.defaultPrevented && asked.at.scrollIsSoon()) {
-					// Theirs until it ends, as `scrolled` makes it: a smooth scroll goes on for frames.
-					theirs = true;
-					this.#placed = undefined;
-				}
+				if (!asked.key.defaultPrevented && asked.at.scrollIsSoon()) this.#placed = undefined;
 				asked = undefined;
 			}
 			if (event instanceof KeyboardEvent) {
