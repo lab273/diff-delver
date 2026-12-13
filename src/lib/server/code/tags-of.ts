@@ -127,7 +127,7 @@ function definitionOf(match: QueryMatch, pack: Pack): Found | undefined {
 		name,
 		nameNode,
 		body: body ?? value,
-		...extentOf(node, declaration, pack),
+		...extentOf(node, declaration ?? pack.declarationOf?.(node), pack),
 		placed: pack.placedAt?.(captured, node)
 	};
 }
@@ -352,8 +352,9 @@ export function tagsOf(root: Node, source: string, query: Query, pack: Pack): Ta
 	for (const match of query.matches(root)) {
 		const definition = definitionOf(match, pack);
 		if (definition !== undefined) {
-			// A node is one definition where it is written, and may be one more where the pack places it.
-			const key = `${definition.node.id} ${definition.placed?.id ?? ''}`;
+			// Usually a node is one definition. A Go spec can bind several names at once.
+			const binding = pack.multipleNames ? definition.nameNode?.id : undefined;
+			const key = `${definition.node.id} ${definition.placed?.id ?? ''} ${binding ?? ''}`;
 			const index = seen.get(key);
 			if (index !== undefined) {
 				// Each of a query's alternatives is a match of its own: the header stops at the earliest body any found.

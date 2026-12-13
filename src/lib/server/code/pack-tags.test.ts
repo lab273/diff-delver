@@ -115,6 +115,73 @@ describe('the packs', () => {
 	});
 });
 
+describe("Go's pack", () => {
+	it('finds types, members, grouped declarations and locals with their scopes', async () => {
+		const tags = await fixture('checkout.go', 'go');
+		expect(described(tags)).toMatchInlineSnapshot(`
+			[
+			  "type Money 3",
+			  "type alias Cents 4",
+			  "struct Cart 6-9",
+			  "parameter Cart.T 6 local",
+			  "field Cart.Net 7",
+			  "field Cart.Tax 7",
+			  "field Cart.items 8",
+			  "interface Pricer 11-13",
+			  "method Pricer.Total 12",
+			  "parameter Pricer.Total.rate 12 local",
+			  "constant Zero 15",
+			  "constant One 15",
+			  "constant Standard 17",
+			  "constant Premium 18",
+			  "variable Subtotal 21",
+			  "variable TaxTotal 21",
+			  "variable Final 22",
+			  "method Total 25-38",
+			  "parameter Total.c 25 local",
+			  "parameter Total.rate 25 local",
+			  "parameter Total.total 25 local",
+			  "variable Total.base 26 local in 25-38",
+			  "variable Total.extra 27 local in 27-30",
+			  "variable Total.base 28 local in 27-30",
+			  "variable Total.i 31 local in 31-33",
+			  "variable Total.item 31 local in 31-33",
+			  "function Sum 40-43",
+			  "parameter Sum.first 40 local",
+			  "parameter Sum.rest 40 local",
+			  "variable Sum.copy 41 local in 40-43",
+			]
+		`);
+		const found = headers(tags);
+		expect(found.get('Money')).toBe('type Money int');
+		expect(found.get('Cents')).toBe('type Cents = Money');
+		expect(found.get('Cart')).toBe('type Cart[T any] struct');
+		expect(found.get('Pricer')).toBe('type Pricer interface');
+		expect(found.get('Pricer.Total')).toBe('Total(rate Money) Money');
+		expect(found.get('Zero')).toBe('const Zero, One Money');
+		expect(found.get('Subtotal')).toBe('Subtotal, TaxTotal Money');
+		expect(found.get('Total')).toBe('func (c *Cart[T]) Total(rate Money) (total Money)');
+	});
+
+	it('keeps references to types, fields and locals and preserves the initializer scope', async () => {
+		const tags = await fixture('checkout.go', 'go');
+		expect(namesOn(tags, 25)).toEqual(['Cart', 'T', 'Money', 'Money']);
+		expect(namesOn(tags, 26)).toEqual(['c', 'Net', 'c', 'Tax']);
+		expect(namesOn(tags, 28)).toEqual(['base', 'extra']);
+		expect(namesOn(tags, 34)).toEqual(['base', 'Money', 'c', 'Net', 'c', 'Tax']);
+		expect(values(tags)).toMatchInlineSnapshot(`
+			[
+			  "base 26:12-26:24",
+			  "extra 27:13-27:17",
+			  "base 28:10-28:22",
+			  "i 31:22-31:29",
+			  "item 31:22-31:29",
+			  "copy 41:12-41:17",
+			]
+		`);
+	});
+});
+
 describe("Java's pack", () => {
 	it('finds every definition, by kind, in its container, with its lines and its scope', async () => {
 		const tags = await fixture('Checkout.java', 'java');

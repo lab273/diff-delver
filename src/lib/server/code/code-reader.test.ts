@@ -44,6 +44,7 @@ function linesOf(...texts: string[]): readonly LineText[] {
 
 /** A small file of each language a grammar reads, with no syntax error. */
 const SAMPLES: ReadonlyMap<Language, readonly LineText[]> = new Map([
+	['go', linesOf('package shop', '', 'func total() int {', '\treturn 1', '}')],
 	[
 		'kotlin',
 		linesOf(
@@ -142,6 +143,7 @@ const SAMPLES: ReadonlyMap<Language, readonly LineText[]> = new Map([
 
 /** Each sample with a line broken, and that line's number. */
 const BROKEN: ReadonlyMap<Language, number> = new Map([
+	['go', 4],
 	['kotlin', 8],
 	['java', 7],
 	['typescript', 6],
@@ -210,7 +212,6 @@ describe('reading code in the code worker', () => {
 
 	it('gives no result for a language with no grammar, and starts no worker for it', async () => {
 		const code = reader();
-		expect(value(await code.read(linesOf('package main'), 'go'))).toBeUndefined();
 		expect(value(await code.read(linesOf('# A title'), 'markdown'))).toBeUndefined();
 		expect(code.running).toBe(false);
 	});

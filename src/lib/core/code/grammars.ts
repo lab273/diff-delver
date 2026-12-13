@@ -21,6 +21,7 @@ import type { Language } from '../highlight/language.ts';
 
 /** The name of each grammar, the word its file is named after. */
 export const GRAMMAR_NAMES = [
+	'go',
 	'java',
 	'javascript',
 	'kotlin',
@@ -59,6 +60,7 @@ function fromPackage(name: GrammarName, packageName: string): Grammar {
 
 /** Every grammar, by name. */
 export const GRAMMARS: readonly Grammar[] = [
+	fromPackage('go', 'tree-sitter-go'),
 	fromPackage('java', 'tree-sitter-java'),
 	fromPackage('javascript', 'tree-sitter-javascript'),
 	{ name: 'kotlin', file: 'tree-sitter-kotlin.wasm', source: { kind: 'built' } },
@@ -70,6 +72,7 @@ export const GRAMMARS: readonly Grammar[] = [
 
 /** The grammar a file of each language is read with; a language not here has none. */
 const BY_LANGUAGE: Partial<Readonly<Record<Language, GrammarName>>> = {
+	go: 'go',
 	java: 'java',
 	javascript: 'javascript',
 	// JavaScript's grammar reads JSX as well.

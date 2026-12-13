@@ -11,6 +11,7 @@ import { grammarOf, type GrammarName } from './grammars.ts';
 
 /** The grammars that have a pack. */
 export const PACK_GRAMMARS: ReadonlySet<GrammarName> = new Set<GrammarName>([
+	'go',
 	'java',
 	'javascript',
 	'kotlin',
@@ -27,17 +28,16 @@ export function hasPack(language: Language): boolean {
 }
 
 /**
- * Whether a grammar's files say which package they are in, as Java's and
- * Kotlin's do. An import from a package none of the repository's files is
- * in is then from elsewhere, whatever folders the repository has. In the
- * others an import names a module by where it is, so one whose first part
- * names a folder at the repository's top is its own (`whyNoDefinition`).
+ * Whether a pack reads package names that match imports, as Java's and
+ * Kotlin's do. For other packs, the first part of an import can name a
+ * folder at the repository's top (`whyNoDefinition`).
  */
 export function declaresPackages(grammar: GrammarName): boolean {
 	switch (grammar) {
 		case 'java':
 		case 'kotlin':
 			return true;
+		case 'go':
 		case 'javascript':
 		case 'python':
 		case 'rust':
@@ -65,6 +65,8 @@ export function mayDeclare(file: DiffFile): boolean {
  */
 export function grammarLanguageName(grammar: GrammarName): string {
 	switch (grammar) {
+		case 'go':
+			return 'Go';
 		case 'java':
 			return 'Java';
 		case 'javascript':

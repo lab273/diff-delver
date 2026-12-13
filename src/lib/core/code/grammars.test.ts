@@ -12,6 +12,7 @@ describe('the grammars', () => {
 			})
 		);
 		expect(read).toEqual({
+			go: 'go',
 			java: 'java',
 			javascript: 'javascript',
 			jsx: 'javascript',
@@ -21,7 +22,6 @@ describe('the grammars', () => {
 			tsx: 'tsx',
 			typescript: 'typescript'
 		});
-		expect(grammarOf('go')).toBeUndefined();
 		expect(grammarOf('markdown')).toBeUndefined();
 	});
 

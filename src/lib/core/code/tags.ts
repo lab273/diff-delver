@@ -38,6 +38,7 @@ export const DEFINITION_KINDS = [
 	'field',
 	'constant',
 	'variable',
+	'type',
 	'type alias',
 	'constructor',
 	'enum entry',

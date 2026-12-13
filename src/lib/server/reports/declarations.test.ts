@@ -225,7 +225,8 @@ describe('declarations changed', () => {
 			['src/cart.ts', 'export interface Cart {\n  total(): number;\n}\n'],
 			['src/Badge.tsx', 'export function Badge() {\n  return <b>0</b>;\n}\n'],
 			['src/cart.js', 'export const total = () => 0;\n'],
-			['src/cart.go', 'package cart\n\nfunc Total() int { return 0 }\n']
+			['src/cart.go', 'package cart\n\nfunc Total() int { return 0 }\n'],
+			['src/cart.txt', 'An unchanged title\nA cart with nothing\n']
 		]);
 		const after = new Map([
 			['src/Cart.java', 'class Cart {\n    long total() { return 0; }\n}\n'],
@@ -234,7 +235,8 @@ describe('declarations changed', () => {
 			['src/cart.ts', 'export interface Cart {\n  total(): number;\n  count: number;\n}\n'],
 			['src/Badge.tsx', 'export function Badge() {\n  return <i>0</i>;\n}\n'],
 			['src/cart.js', 'export const total = (rate) => 0;\n'],
-			['src/cart.go', 'package cart\n\nfunc Total() int { return 1 }\n']
+			['src/cart.go', 'package cart\n\nfunc Total() int { return 1 }\n'],
+			['src/cart.txt', 'An unchanged title\nA cart with one item\n']
 		]);
 		for (const [path, text] of before) await repo.write(path, text);
 		await repo.commit('Add the carts');
@@ -253,11 +255,11 @@ describe('declarations changed', () => {
 		const { parts, unread, pending } = value(await service.readDeclarations(id, FIRST, 'sections'));
 		expect(unread).toEqual([]);
 		expect(pending).toEqual([]);
-		// Go has no pack, so cart.go has no rows, and is not said to be unread.
 		expect(said(parts)).toMatchInlineSnapshot(`
 			[
 			  "Badge.tsx: function Badge: changed",
 			  "Cart.java: method Cart.total: signature changed from int total()",
+			  "cart.go: function Total: changed",
 			  "cart.js: function total: signature changed from export const total = () =>",
 			  "cart.py: method Cart.total: signature changed from def total(self)",
 			  "cart.rs: method Cart.sum: renamed from total",

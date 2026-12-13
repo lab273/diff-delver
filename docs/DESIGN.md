@@ -1647,8 +1647,10 @@ WebAssembly, in a worker thread of the daemon, as it colours code in one (8.3).
 - small rules, such as telling an interface from a class by its keyword;
 - the names of kinds the standard list lacks.
 
-The first packs are Kotlin, Java, TypeScript (with TSX), JavaScript, Python and
-Rust. A pack's import rules come only where they improve lookup.
+The packs are Go, Kotlin, Java, TypeScript (with TSX), JavaScript, Python and
+Rust. A pack's import rules come only where they improve lookup. Go searches
+by name and ranks files by directory proximity. Its package declarations
+give short names, so lookup does not use them to resolve module imports.
 - **Which grammar.** A pack takes the newest grammar that parses current code,
   pinned, and ships it with diff delver. No released Kotlin grammar parses
   Kotlin 2.x syntax, so Kotlin's comes from a pinned commit of the grammar's

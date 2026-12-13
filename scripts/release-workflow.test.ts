@@ -16,6 +16,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { GRAMMAR_PACKAGES } from '../src/lib/core/code/grammar-pins.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import { describeProblem, preflight, type PreflightInput } from './release-preflight.ts';
 
@@ -386,9 +387,7 @@ describe('the weekly grammar workflow', () => {
 		expect(checking).toContain(
 			'def others: reduce $names[] as $n (.; del(.dependencies[$n], .devDependencies[$n]));'
 		);
-		expect(checking).toContain(
-			'names=\'["tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]\''
-		);
+		expect(checking).toContain(`names='${JSON.stringify(GRAMMAR_PACKAGES)}'`);
 		// A version that moved is three whole numbers, and stays out of dependencies.
 		expect(checking).toContain('$old[0].dependencies[$n] == $new[0].dependencies[$n]');
 		expect(checking).toContain('test("^[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\z")');

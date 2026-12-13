@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCommitId, type CommitId } from '../commit-id.tiny.ts';
 import { describeMoves, GRAMMAR_PACKAGES, pinsMoved, type GrammarPins } from './grammar-pins.ts';
+import { GRAMMARS, RUNTIME_PACKAGE } from './grammars.ts';
 
 function commit(value: string): CommitId {
 	const parsed = parseCommitId(value.padEnd(40, '0'));
@@ -52,7 +53,9 @@ describe('the pins that moved', () => {
 	});
 
 	it('cover every grammar package and the runtime', () => {
-		expect(GRAMMAR_PACKAGES).toContain('web-tree-sitter');
-		expect(GRAMMAR_PACKAGES.filter((name) => name.startsWith('tree-sitter-'))).toHaveLength(5);
+		const packages = GRAMMARS.flatMap(({ source }) =>
+			source.kind === 'package' ? [source.name] : []
+		);
+		expect(new Set(GRAMMAR_PACKAGES)).toEqual(new Set([...packages, RUNTIME_PACKAGE]));
 	});
 });

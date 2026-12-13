@@ -188,7 +188,7 @@ jobs:
             echo "::error::$1 Nothing was pushed."
             exit 1
           }
-          names='["tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]'
+          names='["tree-sitter-go","tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]'
           git show HEAD:package.json > "$RUNNER_TEMP/package.before.json"
           jq -e -n --argjson names "$names" \
             --slurpfile old "$RUNNER_TEMP/package.before.json" --slurpfile new package.json '

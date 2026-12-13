@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 // Choosing a name in the code to see where it is defined (DESIGN 8.7), with
@@ -80,6 +81,50 @@ async function pointOver(
 		.toBe(name);
 	return pointAt(code, column);
 }
+
+test('a Go diff shows a changed method signature and finds the definition and references of its result type', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('tested');
+		const repo = GitRepo.open(absolutePath(directory));
+		const file = 'checkout/cart.go';
+		await repo.write('checkout/money.go', 'package checkout\n\ntype Money int\n');
+		await repo.write(
+			file,
+			'package checkout\n\ntype Cart struct{ cents int }\n\nfunc (c Cart) Total() int {\n\treturn c.cents\n}\n'
+		);
+		await repo.commit('Add a cart and its amount');
+		await repo.write(
+			file,
+			'package checkout\n\ntype Cart struct{ cents int }\n\nfunc (c Cart) Total() Money {\n\treturn Money(c.cents)\n}\n'
+		);
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
+		await panel.getByRole('button', { name: 'Declarations changed, 1 declaration' }).click();
+		await expect(
+			panel.getByRole('button', { name: /^Signature changed: method Total,/ })
+		).toBeVisible();
+		await expect(panel).toContainText('func (c Cart) Total() Money');
+
+		const code = page
+			.getByRole('article', { name: file })
+			.getByRole('row', { name: /return Money\(c\.cents\)/ })
+			.locator('td.code');
+		const point = await pointOver(page, code, 10, 'Money');
+		await page.mouse.click(point.x, point.y);
+		const peek = page.getByRole('dialog', { name: 'Definition of Money' });
+		await expect(peek).toContainText('type Money int');
+		await peek.getByRole('button', { name: 'Find references' }).click();
+		const references = page.getByRole('dialog', { name: 'References to Money' });
+		await expect(references).toContainText('return Money(c.cents)');
+		await expect(references).toContainText('func (c Cart) Total() Money');
+	} finally {
+		await world.close();
+	}
+});
 
 test('a name is underlined while the pointer is over it, and a click peeks at its definition', async ({
 	page

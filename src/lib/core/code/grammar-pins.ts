@@ -14,6 +14,7 @@ import { RUNTIME_PACKAGE } from './grammars.ts';
 
 /** The npm packages the update moves to their newest version: every grammar's, and the runtime. */
 export const GRAMMAR_PACKAGES: readonly string[] = [
+	'tree-sitter-go',
 	'tree-sitter-java',
 	'tree-sitter-javascript',
 	'tree-sitter-python',

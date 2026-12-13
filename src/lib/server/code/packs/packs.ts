@@ -13,6 +13,7 @@
 import type { Node } from 'web-tree-sitter';
 import type { GrammarName } from '#lib/core/code/grammars.ts';
 import type { DefinitionKind } from '#lib/core/code/tags.ts';
+import { GO_PACK } from './go.ts';
 import { JAVA_PACK } from './java.ts';
 import { JAVASCRIPT_PACK, TSX_PACK, TYPESCRIPT_PACK } from './javascript.ts';
 import { KOTLIN_PACK } from './kotlin.ts';
@@ -77,6 +78,10 @@ export interface Pack {
 	 * property of the class as well as a parameter of the constructor.
 	 */
 	readonly placedAt?: (captured: string, node: Node) => Node | undefined;
+	/** The declaration whose keyword prefixes a definition written as a spec of its own. */
+	readonly declarationOf?: (node: Node) => Node | undefined;
+	/** Whether a single definition node can bind several distinct names. */
+	readonly multipleNames?: boolean;
 	/**
 	 * Where a definition's header stops when its query cannot say: the
 	 * earlier of this and its `@body` is taken. TypeScript's type alias of a
@@ -94,7 +99,14 @@ export interface Pack {
 
 /** Every pack, by its grammar. */
 export const PACKS: ReadonlyMap<GrammarName, Pack> = new Map(
-	[JAVA_PACK, JAVASCRIPT_PACK, KOTLIN_PACK, PYTHON_PACK, RUST_PACK, TSX_PACK, TYPESCRIPT_PACK].map(
-		(pack) => [pack.grammar, pack]
-	)
+	[
+		GO_PACK,
+		JAVA_PACK,
+		JAVASCRIPT_PACK,
+		KOTLIN_PACK,
+		PYTHON_PACK,
+		RUST_PACK,
+		TSX_PACK,
+		TYPESCRIPT_PACK
+	].map((pack) => [pack.grammar, pack])
 );
