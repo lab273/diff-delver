@@ -40,6 +40,7 @@
 		refusal,
 		readOnly,
 		writable,
+		shown,
 		started,
 		helpOpen = $bindable(),
 		ontick,
@@ -58,6 +59,8 @@
 		readOnly: boolean;
 		/** Whether the Delve is open and shown as it is now. */
 		writable: boolean;
+		/** Whether it is on the screen: not while the files are listed by file. */
+		shown: boolean;
 		/** Whether an agent's first sections arrived while the page was open. */
 		started: boolean;
 		/** Whether how to have an agent sort the Delve is shown. */
@@ -301,7 +304,7 @@
 		ongo={ondeclaration}
 		{onpeek}
 		read={viewer.declarationsStep(group) ? !viewer.panelUnread(group) : undefined}
-		commenting={{ comments, open: writable, showNewer: onshownewer }}
+		commenting={{ comments, open: writable, shown, showNewer: onshownewer }}
 		onuse={() => {
 			// Using a row reads the panel it is in, as going to its lines does.
 			viewer.readPanel(group);

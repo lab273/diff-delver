@@ -1603,6 +1603,9 @@
 						<FileList
 							{viewer}
 							readOnly={pastView !== null}
+							{comments}
+							{writable}
+							onScreen={byFile}
 							ontick={ticking.tickFile}
 							ongo={goTo}
 							ondeclaration={goToDeclaration}
@@ -1641,6 +1644,7 @@
 									refusal={staleGroup?.id === group.id ? stale?.message : undefined}
 									readOnly={pastView !== null}
 									{writable}
+									shown={!byFile}
 									started={agentStarted}
 									bind:helpOpen={agentHelpOpen}
 									ontick={ticking.tickGroup}

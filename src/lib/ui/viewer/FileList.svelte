@@ -10,6 +10,7 @@
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import Declarations from './Declarations.svelte';
+	import type { Comments } from './comments.svelte.ts';
 	import type { PeekAsk } from './peek.ts';
 	import { describeTally } from '#lib/core/viewer/words.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
@@ -28,6 +29,9 @@
 	let {
 		viewer,
 		readOnly = false,
+		comments,
+		writable,
+		onScreen,
 		ontick,
 		ongo,
 		ondeclaration,
@@ -37,6 +41,12 @@
 		viewer: Viewer;
 		/** Whether its ticks are only shown, as on the Delve as of a finished review. */
 		readOnly?: boolean;
+		/** The draft's comments, which its rows of Declarations changed take as a section's do. */
+		comments: Comments;
+		/** Whether the Delve is open and shown as it is now. */
+		writable: boolean;
+		/** Whether it is on the screen: only while the files are listed by file. */
+		onScreen: boolean;
 		ontick: (file: FileView, reviewed: boolean) => Promise<void>;
 		ongo: (path: EscapedPath, group: GroupKeyView) => void;
 		/**
@@ -159,6 +169,7 @@
 								version={viewer.version}
 								ongo={ondeclaration}
 								{onpeek}
+								commenting={{ comments, open: writable, shown: onScreen, showNewer: onshownewer }}
 								ongroup={() => undefined}
 							/>
 						</div>

@@ -123,11 +123,19 @@
 		/** Whether the reader has read it, where it is a step of reading; said with its name. */
 		read?: boolean | undefined;
 		/**
-		 * The draft's comments, where its rows take them: not in the list of
-		 * files, and on a Delve that is not open, `open` false, only shown.
+		 * The draft's comments: on a Delve that is not open, or a version not
+		 * the current one, `open` false, only shown. `shown` is whether the
+		 * panel is on the screen, not hidden with the view it is in: only then
+		 * does it draw a box, which is otherwise drawn under its lines or in
+		 * the draft review.
 		 */
 		commenting?:
-			| { readonly comments: Comments; readonly open: boolean; readonly showNewer: () => void }
+			| {
+					readonly comments: Comments;
+					readonly open: boolean;
+					readonly shown: boolean;
+					readonly showNewer: () => void;
+			  }
 			| undefined;
 		/** A row was used, by its menu or a comment on it: for the panel's read state. */
 		onuse?: (() => void) | undefined;
@@ -891,8 +899,8 @@
 
 {#snippet commentsOf(path: EscapedPath, row: DeclarationRowView, key: string)}
 	{@const saved = savedOn(path, row)}
-	<!-- Folded, the panel draws no box: its lines do, so what is typed stays in sight. -->
-	{@const writing = open ? writingOn(key) : []}
+	<!-- Folded or hidden, the panel draws no box: its lines do, so what is typed stays in sight. -->
+	{@const writing = open && commenting?.shown === true ? writingOn(key) : []}
 	{#if commenting !== undefined && (saved.length > 0 || writing.length > 0)}
 		{@const held = commenting}
 		<li class="under comments">

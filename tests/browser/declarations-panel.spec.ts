@@ -363,6 +363,43 @@ for (const how of ['folded', 'put away'] as const) {
 	});
 }
 
+test('a row listed by file takes a comment as a section’s does, in one box, drawn by the section’s lines too', async ({
+	page
+}) => {
+	const { world, panel } = await openShop(page);
+	try {
+		await page.getByRole('button', { name: /^View/ }).click();
+		await page.getByRole('menuitemradio', { name: 'By file' }).click();
+		await expect(panel).toBeHidden();
+		const listed = page.getByRole('region', { name: `Declarations changed in ${CART}` });
+		await listed.getByRole('button', { name: /^Declarations changed/ }).click();
+		const total = chip(listed, TOTAL);
+		await total.click();
+		await listed
+			.getByRole('group', { name: 'function total: comment, flag or ask' })
+			.getByRole('button', { name: 'Comment on function total' })
+			.click();
+		const box = listed.getByRole('form', { name: 'New comment on After, line 4', exact: true });
+		await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+		await page.keyboard.type('Said by file');
+		// One box: the draft review does not wait with another.
+		await expect(page.getByRole('form', { name: /^New comment on/ })).toHaveCount(1);
+		await page.keyboard.press('Control+Enter');
+		const comment = { name: 'Your comment on After, line 4', exact: true } as const;
+		await expect(listed.getByRole('article', comment)).toContainText('Said by file');
+		await expect(total).toBeFocused();
+
+		await page.getByRole('button', { name: /^View/ }).click();
+		await page.getByRole('menuitemradio', { name: 'By section' }).click();
+		await expect(
+			page.getByRole('article', { name: CART }).getByRole('article', comment)
+		).toBeVisible();
+		await expect(panel.getByRole('article', comment)).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
 test('q on a chip does nothing where its jump is replaced by another, and on a closed Delve c goes to the line', async ({
 	page
 }) => {
