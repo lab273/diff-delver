@@ -94,7 +94,11 @@ export class ReadingLine {
 			// event would have settled it, not taken later for the next key's, which has not moved
 			// the window since. Which comes first, the next key or the event, then changes nothing.
 			if (asked !== undefined && 'key' in asked && asked.y !== window.scrollY) {
-				if (!asked.key.defaultPrevented && asked.at.scrollIsSoon()) this.#placed = undefined;
+				if (!asked.key.defaultPrevented && asked.at.scrollIsSoon()) {
+					// Theirs until it ends, as `scrolled` makes it: a smooth scroll goes on for frames.
+					theirs = true;
+					this.#placed = undefined;
+				}
 				asked = undefined;
 			}
 			if (event instanceof KeyboardEvent) {
