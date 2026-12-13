@@ -2,59 +2,105 @@ import { expect, test, type Page } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // Declarations changed on a narrow window, edge to edge as a file's lines
-// are (DESIGN 8.7): its rows start where the lines' code starts, with line
-// numbers shown, in one column and side by side, which is drawn from 50rem.
+// are (DESIGN 8.7): its heading and its rows start at one small margin, where
+// the file headers below it start their words, keep the same margin at the
+// right, and nothing scrolls sideways, with line numbers shown and hidden, on
+// a phone and on a window a little narrower than the one where the panel
+// takes back the page's margin.
 
-test.use({ viewport: { width: 880, height: 900 } });
+const CART = 'src/main/kotlin/shop/Cart.kt';
 
-/** How far the panel's first row, and the first line's code under it, start from the left. */
-async function starts(page: Page): Promise<{ row: number; code: number }> {
+/** Where the panel's heading and rows start and end, beside where a file header's words start. */
+interface Insets {
+	readonly heading: number;
+	readonly fileChevron: number;
+	readonly rowStart: number;
+	readonly fileInset: number;
+	readonly left: number;
+	readonly right: number;
+	readonly sideways: number;
+}
+
+async function insets(page: Page): Promise<Insets> {
 	const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
-	const row = await panel.locator('li.row:not(.nested)').first().boundingBox();
-	const code = await page
-		.getByRole('article', { name: 'src/main/kotlin/shop/Cart.kt' })
-		.locator('td.code')
-		.first()
-		.boundingBox();
-	return { row: row?.x ?? Number.NaN, code: code?.x ?? Number.NaN };
+	const header = page.getByRole('article', { name: CART }).locator('header').first();
+	return {
+		...(await panel.evaluate((section) => {
+			const ground = section.querySelector('.panel')?.getBoundingClientRect();
+			const rows = [...section.querySelectorAll('li.row')].map((row) =>
+				row.getBoundingClientRect()
+			);
+			const chevron = section.querySelector('.head .chevron')?.getBoundingClientRect();
+			const first = rows[0];
+			return {
+				heading: chevron?.left ?? Number.NaN,
+				rowStart: first?.left ?? Number.NaN,
+				left: (first?.left ?? Number.NaN) - (ground?.left ?? Number.NaN),
+				right: Math.min(...rows.map((row) => (ground?.right ?? Number.NaN) - row.right))
+			};
+		})),
+		...(await header.evaluate((element) => {
+			const box = element.getBoundingClientRect();
+			const chevron = element.querySelector('.chevron')?.getBoundingClientRect();
+			return {
+				fileChevron: chevron?.left ?? Number.NaN,
+				fileInset: box.left + Number.parseFloat(getComputedStyle(element).paddingLeft)
+			};
+		})),
+		sideways: await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		)
+	};
 }
 
-async function choose(page: Page, group: string | undefined, name: string): Promise<void> {
-	await page.getByRole('button', { name: /^View/ }).click();
-	const menu = group === undefined ? page : page.getByRole('group', { name: group, exact: true });
-	await menu.getByRole('menuitemradio', { name, exact: true }).click();
+async function showNumbers(page: Page, shown: 'Shown' | 'Hidden'): Promise<void> {
+	await page.getByRole('button', { name: 'View', exact: true }).click();
+	await page
+		.getByRole('group', { name: 'Line numbers', exact: true })
+		.getByRole('menuitemradio', { name: shown, exact: true })
+		.click();
 	await page.keyboard.press('Escape');
+	await expect(page.locator(`html[data-line-numbers="${shown.toLowerCase()}"]`)).toHaveCount(1);
 }
 
-test('with line numbers shown, a panel’s rows start where the code starts, in one column and side by side', async ({
-	page
-}) => {
-	const world = await makeJourneyWorld();
-	try {
-		const shop = await world.repository('kotlin');
-		await page.goto((await world.command([], shop)).address);
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		await choose(page, 'Line numbers', 'Shown');
-		await expect(page.locator('html[data-line-numbers="shown"]')).toHaveCount(1);
-		// The panel takes the layout a moment after the lines: each comparison waits for it.
-		await expect
-			.poll(async () => {
-				const at = await starts(page);
-				return Math.abs(at.row - at.code);
-			})
-			.toBeLessThan(1);
-		const unified = await starts(page);
+/** The panel's heading and rows start at the file header's inset, the same margin at the right. */
+async function expectLinedUp(page: Page): Promise<void> {
+	// The panel takes the layout a moment after the lines: each comparison waits for it.
+	await expect
+		.poll(async () => {
+			const at = await insets(page);
+			return [
+				Math.round(Math.abs(at.heading - at.fileChevron)),
+				Math.round(Math.abs(at.rowStart - at.fileInset)),
+				Math.round(Math.abs(at.right - at.left)),
+				at.sideways
+			];
+		})
+		.toEqual([0, 0, 0, 0]);
+}
 
-		await choose(page, undefined, 'Side by side');
-		await expect(page.locator('td.side-start').first()).toBeVisible();
-		await expect
-			.poll(async () => {
-				const at = await starts(page);
-				return Math.abs(at.row - at.code);
-			})
-			.toBeLessThan(1);
-		await expect.poll(async () => (await starts(page)).code).toBeLessThan(unified.code);
-	} finally {
-		await world.close();
-	}
-});
+for (const viewport of [
+	{ width: 390, height: 844 },
+	{ width: 880, height: 900 }
+]) {
+	test.describe(`${String(viewport.width)} pixels wide`, () => {
+		test.use({ viewport });
+
+		test('the panel’s heading and rows start where a file header’s words do, the same margin at the right, with numbers shown and hidden', async ({
+			page
+		}) => {
+			const world = await makeJourneyWorld();
+			try {
+				const shop = await world.repository('kotlin');
+				await page.goto((await world.command([], shop)).address);
+				await expect(page.locator('html[data-ready]')).toHaveCount(1);
+				await showNumbers(page, 'Shown');
+				await expectLinedUp(page);
+				await showNumbers(page, 'Hidden');
+				await expectLinedUp(page);
+			} finally {
+				await world.close();
+			}
+		});
+	});
+}

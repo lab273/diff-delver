@@ -10,9 +10,10 @@
 	own, its old header over its new, lined up, the words changed marked
 	(`core/viewer/declaration-diff.ts`). Rows next to each other that a
 	container holds sit indented under it, muted, with a guide line. On a
-	narrow window it runs the page's full width, as a file's lines do, and on
-	a phone each row is its state and file over its header, whose parameters
-	are shortened, but for a signature change or a rename, shown whole.
+	narrow window it runs the page's full width, as a file's lines do, its
+	words at the page's margin, and on a phone each row is its state and file
+	over its header, whose parameters are shortened, but for a signature
+	change or a rename, shown whole.
 
 	The declaration's own name in its header goes to its first changed line in
 	the diff; a container's own name goes to its lines; every other name in a
@@ -92,7 +93,6 @@
 		ongroup,
 		onpeek,
 		read,
-		split = false,
 		commenting,
 		onuse
 	}: {
@@ -123,8 +123,6 @@
 		onpeek: (ask: PeekAsk) => void;
 		/** Whether the reader has read it, where it is a step of reading; said with its name. */
 		read?: boolean | undefined;
-		/** Whether the lines under it are drawn side by side, whose old side's code starts nearer the edge. */
-		split?: boolean;
 		/**
 		 * The draft's comments: on a Delve that is not open, or a version not
 		 * the current one, `open` false, only shown. `shown` is whether the
@@ -953,7 +951,7 @@
 	{#if read !== undefined}
 		<span id="{id}-read" hidden>{read ? 'Read' : 'Not read yet'}</span>
 	{/if}
-	<div class="panel" class:split>
+	<div class="panel">
 		<h3 class="head" id="{id}-heading">
 			<button
 				type="button"
@@ -1272,10 +1270,9 @@
 	/*
 	 * On a narrow window, as wide as the one where a file's part runs the page's
 	 * full width (Part.svelte), edge to edge as its lines are: its ground and
-	 * its rules above and below, no border at the sides and no corners, its rows
-	 * starting where the lines' code starts, past the marker and, when they are
-	 * shown, the numbers (PartLines.svelte): both sides' numbers in one column,
-	 * the old side's alone side by side, which is drawn from 50rem.
+	 * its rules above and below, no border at the sides and no corners, its
+	 * heading and rows keeping the page's margin at both sides, as the file
+	 * headers' words below it do.
 	 */
 	@media (max-width: 60rem) {
 		.declarations {
@@ -1284,23 +1281,14 @@
 		}
 
 		.panel {
-			padding-inline: calc(var(--space-16) + var(--space-12)) var(--space-8);
+			padding-inline: var(--page-margin);
 			border-inline: 0;
 			border-radius: 0;
 		}
 
-		:global(:root[data-line-numbers='shown']) .panel {
-			padding-inline-start: calc(var(--space-32) + var(--space-32) + var(--space-32));
-		}
-
-		:global(:root[data-line-numbers='shown']) .panel.split {
-			padding-inline-start: calc(var(--space-32) + var(--space-16) + var(--space-8));
-		}
-	}
-
-	@media (max-width: 40rem) {
-		:global(:root[data-line-numbers='shown']) .panel {
-			padding-inline-start: calc(var(--space-32) + var(--space-16) + var(--space-4));
+		/* Its chevron where the rows start, as a file header's is, its padding outside. */
+		.toggle {
+			margin-inline-start: calc(-1 * var(--space-8));
 		}
 	}
 
