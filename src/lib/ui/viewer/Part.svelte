@@ -334,11 +334,11 @@
 	}}
 	onclick={placeReader}
 >
-	<header>
+	<header class="file-head">
 		<h3>
 			<button
 				type="button"
-				class="toggle quiet tool"
+				class="file-head-toggle quiet tool"
 				id="part-{at}-toggle"
 				aria-expanded={state.open}
 				aria-controls="part-{at}-body"
@@ -420,7 +420,7 @@
 				{reason.kind === 'agent' ? `Agent: ${reason.reason}` : reason.text}
 			</span>
 		{/each}
-		<div class="end">
+		<div class="file-head-end">
 			{#if wholeFileOffered}
 				<button
 					type="button"
@@ -680,18 +680,12 @@
 		scroll-margin-top: var(--space-16);
 	}
 
+	/* Drawn as `file-head` (src/app.css), kept in sight as its lines scroll by. */
 	header {
 		position: sticky;
 		top: var(--sticky-top, 0px);
 		overflow-anchor: none;
 		z-index: 1;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-4) var(--space-12);
-		padding: var(--space-4) var(--space-12);
-		background: var(--color-subtle);
-		border-radius: var(--radius) var(--radius) 0 0;
 	}
 
 	.part:has(.body[hidden]) header {
@@ -702,23 +696,7 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	h3 {
-		margin: 0;
-		min-width: 0;
-	}
-
-	.toggle {
-		margin-inline: calc(-1 * var(--space-8)) calc(-1 * var(--space-4));
-		padding: var(--space-2) var(--space-8);
-		font-weight: var(--weight-semibold);
-		text-align: left;
-	}
-
-	.toggle .chevron {
-		color: var(--color-muted);
-	}
-
-	.toggle .path {
+	.file-head-toggle .path {
 		overflow-wrap: anywhere;
 	}
 
@@ -727,17 +705,6 @@
 		max-width: 16rem;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-
-	/* How much there is and what to do with it, kept together at the right. */
-	.end {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: flex-end;
-		gap: var(--space-4) var(--space-12);
-		min-height: 1.75rem;
-		margin-left: auto;
 	}
 
 	/* A phone's header keeps to the path and one line of controls: the tick shows how far the file is, and these words are only read out. */
@@ -844,13 +811,11 @@
 			border-radius: 0;
 		}
 
-		header,
 		.part:has(.body[hidden]) header,
 		.body {
 			border-radius: 0;
 		}
 
-		header,
 		.unmarked,
 		.since-note,
 		.file-change,

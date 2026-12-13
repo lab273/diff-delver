@@ -1,21 +1,25 @@
 <!--
-	Declarations changed (DESIGN 8.7): a panel apart from the code, at the head
-	of a group, listing the declarations it changes in the order they are read
+	Declarations changed (DESIGN 8.7): a panel at the head of a group, listing
+	the declarations it changes in the order they are read
 	(`core/viewer/declaration-lines.ts`), as diff delver found them in the
-	code. Tinted, with a border of its own, it is never drawn as lines of a
-	file: no gutters and no line numbers. Each row is its state first, on a
-	chip in a column of its own, as wide in every panel as "Signature changed"
-	needs on a wide window, what a rename or a move was from under it, then its
-	header as code, coloured as in the diff, then its file, quiet, as much of
-	its path as tells it from the panel's other files. A signature change or a
+	code. It stands among the group's files as one more of them, with a file's
+	border, corners and gap, and a heading drawn as a file's header is
+	(`file-head` in src/app.css), its count where a file's counts are; its rows
+	keep a quietly tinted ground, never drawn as lines of a file: no gutters
+	and no line numbers. Each row is its header first, as code, coloured as in
+	the diff, then at the right its state, on a chip in a column of its own,
+	as wide in every panel as "Signature changed" needs on a wide window, level
+	with the header's first line, what a rename or a move was from under it,
+	and last its file, quiet, as much of its path as tells it from the panel's
+	other files. A signature change or a
 	rename is a small diff of its own, its old header over its new, lined up,
 	the words changed marked
 	(`core/viewer/declaration-diff.ts`). Rows next to each other that a
 	container holds sit indented under it, muted, with a guide line. On a
 	narrow window it runs the page's full width, as a file's lines do, its
-	words at the page's margin, and on a phone each row is its state and file
-	over its header, whose parameters are shortened, but for a signature
-	change or a rename, shown whole.
+	words at the page's margin, and on a phone each row is its header, whose
+	parameters are shortened, but for a signature change or a rename, shown
+	whole, with its state and file under it at the right.
 
 	The declaration's own name in its header goes to its first changed line in
 	the diff; a container's own name goes to its lines; every other name in a
@@ -145,7 +149,7 @@
 	/** Whether its rows take comments now. */
 	const canComment = $derived(commenting?.open === true);
 
-	/** A phone: each row's state and file over its header, its parameters shortened. */
+	/** A phone: each row's state and file under its header, its parameters shortened. */
 	const phone = new MediaQuery('(max-width: 40rem)', false);
 	const compact = $derived(phone.current);
 
@@ -154,6 +158,8 @@
 	const open = $derived(toggled ?? !folded);
 	let unfolded = $state(false);
 	const count = $derived(rows.length);
+	/** How many rows it holds, at the heading's right, where a file's counts are. */
+	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
 
 	/** Each file's name, as much of its path as tells it from the panel's other files. */
@@ -952,26 +958,30 @@
 	{#if read !== undefined}
 		<span id="{id}-read" hidden>{read ? 'Read' : 'Not read yet'}</span>
 	{/if}
-	<div class="panel">
-		<h3 class="head" id="{id}-heading">
-			<button
-				type="button"
-				class="quiet small toggle"
-				aria-label="Declarations changed, {count} {count === 1 ? 'declaration' : 'declarations'}"
-				aria-expanded={open}
-				aria-controls="{id}-rows"
-				onclick={() => (toggled = !open)}
-			>
-				<span class="chevron" aria-hidden="true"></span>
-				Declarations changed
-				<span class="count">{count}</span>
-			</button>
+	<div class="panel" class:folded={!open}>
+		<header class="file-head">
+			<h3 id="{id}-heading">
+				<button
+					type="button"
+					class="file-head-toggle quiet tool"
+					aria-label="Declarations changed, {counted}"
+					aria-expanded={open}
+					aria-controls="{id}-rows"
+					onclick={() => (toggled = !open)}
+				>
+					<span class="chevron" aria-hidden="true"></span>
+					Declarations changed
+				</button>
+			</h3>
 			<span class="muted order">
 				in the order you will read them{#if canComment}<span class="keys-hint">
 						{PRESS_HINT}
 					</span><span class="touch-hint">{TAP_HINT}</span>{/if}
 			</span>
-		</h3>
+			<div class="file-head-end">
+				<span class="muted" aria-hidden="true">{counted}</span>
+			</div>
+		</header>
 		<!-- The listeners are for the chips and names, and clicks on the code: one set serves them all. -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<ul
@@ -999,10 +1009,10 @@
 					{@const target = drawn.get(key)?.go?.target}
 					{#if line !== undefined}
 						<li class="row container" class:nested={each.depth > 0}>
-							<span class="state"></span>
 							<div class="header">
 								{@render code(line, each.path, each.of, each.depth, target, key, false)}
 							</div>
+							<span class="state"></span>
 							<span class="file"></span>
 						</li>
 						{@render namesRow(key)}
@@ -1015,6 +1025,11 @@
 					{@const full = shownPath(each.path)}
 					{@const parts = partsOf(row)}
 					<li class="row" class:pair class:nested={each.depth > 0}>
+						<div class="header">
+							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
+								{@render code(line, each.path, row, undefined, target, key, pair)}
+							{/each}
+						</div>
 						<span class="state">
 							<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
 							<span class="chip sizer" aria-hidden="true">{WIDEST_STATE}</span>
@@ -1043,11 +1058,6 @@
 								<span class="from" aria-hidden="true">{parts.from}</span>
 							{/if}
 						</span>
-						<div class="header">
-							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
-								{@render code(line, each.path, row, undefined, target, key, pair)}
-							{/each}
-						</div>
 						<span class="file">
 							<span class="name" title={full} aria-hidden="true">{fileNames.get(each.path)}</span>
 							<span class="visually-hidden">{full}</span>
@@ -1068,8 +1078,9 @@
 </section>
 
 <style>
+	/* Among the files, drawn as one: a file's part's border, corners and gap. */
 	.declarations {
-		margin-block: var(--space-8) var(--space-12);
+		margin: var(--space-8) 0 var(--space-16);
 		max-width: 100%;
 		scroll-margin-top: var(--space-16);
 	}
@@ -1083,47 +1094,33 @@
 		outline-offset: 2px;
 	}
 
-	/* Apart from the code: a quiet ground and a border of its own, never lines of a file. */
+	/* Its rows on a quiet ground, never taken for lines of a file. */
 	.panel {
-		padding: var(--space-8) var(--space-12);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-subtle);
 	}
 
-	.head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-4) var(--space-8);
-		margin: 0;
-		font-size: var(--size-body);
+	/* The rule under the heading while the rows are open, as under a file's header. */
+	.panel:not(.folded) .file-head {
+		border-bottom: 1px solid var(--color-border);
 	}
 
-	.toggle {
-		font-weight: var(--weight-semibold);
-	}
-
-	.count {
-		color: var(--color-muted);
-		font-weight: var(--weight-regular);
-	}
-
-	.order {
-		font-size: var(--size-small);
-		font-weight: var(--weight-regular);
+	.folded .file-head {
+		border-radius: var(--radius);
 	}
 
 	/*
-	 * The states in a column of their own, as wide in every panel as the widest
-	 * word needs, the headers beside them and the files last, never more than
-	 * a part of the width, wrapping past it.
+	 * The headers first, taking the room; then the states in a column of their
+	 * own, as wide in every panel as the widest word needs; and the files last,
+	 * never more than a part of the width, wrapping past it.
 	 */
 	.rows {
 		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr) fit-content(30%);
+		grid-template-columns: minmax(0, 1fr) max-content fit-content(30%);
 		column-gap: var(--space-12);
-		margin: var(--space-8) 0 0;
+		margin: 0;
+		padding: var(--space-8) var(--space-12);
 	}
 
 	.rows[hidden] {
@@ -1278,14 +1275,14 @@
 		outline: none;
 	}
 
-	/* A row's comments and flags, and the box one is written in, under its header. */
+	/* A row's comments and flags, and the box one is written in, under the whole row. */
 	.under.comments {
 		display: block;
-		grid-column: 2 / -1;
 	}
 
+	/* Where the rows start, as the heading's chevron does, its padding outside. */
 	.more {
-		margin-top: var(--space-4);
+		margin: calc(-1 * var(--space-4)) 0 var(--space-8) var(--space-4);
 	}
 
 	/*
@@ -1301,25 +1298,34 @@
 			margin-inline: calc(-1 * var(--page-margin));
 		}
 
-		.panel {
-			padding-inline: var(--page-margin);
+		.panel,
+		.folded .file-head {
 			border-inline: 0;
 			border-radius: 0;
 		}
 
-		/* Its chevron, and "and N more", where the rows start, as a file header's is, their padding outside. */
-		.toggle,
+		.rows {
+			padding-inline: var(--page-margin);
+		}
+
 		.more {
-			margin-inline-start: calc(-1 * var(--space-8));
+			margin-inline-start: calc(var(--page-margin) - var(--space-8));
 		}
 	}
 
 	/*
-	 * On a phone: the state, its chip as wide as its word with what it was from
-	 * after it, and the file beside it, or under it where there is no room,
-	 * over the header.
+	 * On a phone: the header, and under it, at the right, the state, its chip
+	 * as wide as its word with what it was from after it, then the file,
+	 * wrapping onto a line of their own where there is no room.
 	 */
 	@media (max-width: 40rem) {
+		/* The count on the title's line, at its right; the words on reading it under them, small. */
+		.order {
+			order: 1;
+			flex-basis: 100%;
+			font-size: var(--size-small);
+		}
+
 		.rows {
 			display: block;
 		}
@@ -1327,6 +1333,7 @@
 		.row {
 			display: flex;
 			flex-wrap: wrap;
+			justify-content: flex-end;
 			align-items: baseline;
 			gap: var(--space-2) var(--space-8);
 			padding-block: var(--space-4);
@@ -1336,6 +1343,7 @@
 			flex: 0 1 auto;
 			flex-direction: row;
 			flex-wrap: wrap;
+			justify-content: flex-end;
 			align-items: baseline;
 			min-width: 0;
 			gap: 0 var(--space-8);
@@ -1352,24 +1360,19 @@
 			text-align: start;
 		}
 
-		/* Beside the state while it has room for a file's name; under it where it has not. */
+		/* Beside the state while it has room for the file's name; on a line of its own where it has not. */
 		.file {
-			flex: 1 1 8rem;
+			flex: 0 1 auto;
 			min-width: 0;
 		}
 
 		.header {
 			flex-basis: 100%;
-			order: 1;
 		}
 
 		.container .state,
 		.container .file {
 			display: none;
-		}
-
-		.under.comments {
-			grid-column: 1 / -1;
 		}
 	}
 </style>

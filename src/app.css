@@ -635,6 +635,58 @@ kbd {
 	background: var(--color-background);
 }
 
+/*
+ * A file's header, as a file's part draws it, and what is drawn as a file is
+ * (Declarations changed): a bar of the subtle ground, its chevron and name at
+ * the left and its counts at the right (`file-head-end`), at least as tall as
+ * a tick. What it heads draws the rule under it while open, and its corners.
+ * On a narrow window it runs edge to edge, its words at the page's margin.
+ */
+.file-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-12);
+	padding: var(--space-4) var(--space-12);
+	background: var(--color-subtle);
+	border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.file-head > h3 {
+	margin: 0;
+	min-width: 0;
+}
+
+/* Its chevron and name, the button's padding outside, so the words start at the header's. */
+button.file-head-toggle {
+	margin-inline: calc(-1 * var(--space-8)) calc(-1 * var(--space-4));
+	padding: var(--space-2) var(--space-8);
+	font-weight: var(--weight-semibold);
+	text-align: left;
+}
+
+.file-head-toggle .chevron {
+	color: var(--color-muted);
+}
+
+/* How much there is and what to do with it, kept together at the right. */
+.file-head-end {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-4) var(--space-12);
+	min-height: 1.75rem;
+	margin-left: auto;
+}
+
+@media (max-width: 60rem) {
+	.file-head {
+		padding-inline: var(--page-margin);
+		border-radius: 0;
+	}
+}
+
 /* A hint that names keys or a mouse's drag is for a fine pointer; a touch screen is told its own
    way instead, in a `touch-hint` beside it. Only one is drawn, and only it is read out. */
 .touch-hint {

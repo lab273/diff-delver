@@ -4,11 +4,11 @@ import type { Journey } from '../support/journey.ts';
 usePhoneViewport();
 
 // J33 on a phone: Declarations changed runs the page's full width, as a
-// file's lines do, its heading saying to tap a state to comment, and each row
-// is its state, with its file beside it, over its header, its parameters
-// shortened to (…), but a signature change is shown whole, its old header over
-// its new, wrapping as the diff's lines do; and a long list is folded to its
-// first rows.
+// file's lines do, its heading drawn as a file's header is and saying to tap
+// a state to comment, and each row is its header, its parameters shortened to
+// (…), with its state and its file under it at the right, but a signature
+// change is shown whole, its old header over its new, wrapping as the diff's
+// lines do; and a long list is folded to its first rows.
 
 /** Sorts the shop: the discounts with total()'s new header, the cart's rest, the receipt. */
 async function sortTheShop(journey: Journey, address: string): Promise<void> {
