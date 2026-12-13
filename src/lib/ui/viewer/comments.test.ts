@@ -102,8 +102,13 @@ describe('the comments a page holds', () => {
 		writing.body = 'Why a default?';
 		expect(writing.openedIn).toBe('panel');
 		expect(writing.panelRow).toBe('panel\u0000row');
-		// Not drawn among the lines: one box, under the row.
+		// Not drawn among the lines while the panel draws it: one box, under the row.
+		writing.inPanel = 1;
 		expect(comments.on(version(1), path('src/a.ts')).writing).toEqual([]);
+		// The panel folded or put away, the lines draw it.
+		writing.inPanel = 0;
+		expect(comments.on(version(1), path('src/a.ts')).writing).toEqual([writing]);
+		writing.inPanel = 1;
 		// Asked for on the same lines in the diff, the same box moves there with its words.
 		expect(comments.start(header)).toBe(writing);
 		expect(writing.openedIn).toBe('lines');

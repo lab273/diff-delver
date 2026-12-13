@@ -218,7 +218,9 @@ lines the declaration's header is on: the head's, or the base's for a removed
 declaration (`core/viewer/declaration-comments.ts`), changed lines or not. The
 panel draws under a row every saved comment and flag on exactly those lines,
 wherever it was written, and the box of one begun there, which the diff does
-not draw (`Writing.openedIn` is `panel`, with the row in `panelRow`).
+not draw while the panel does (`Writing.openedIn` is `panel`, with the row in
+`panelRow`); with the panel folded or put away, the box is drawn under its
+lines, and going to it from the draft review leaves it there.
 
 A comment or a flag can be on lines of any text file of its version, not only
 the diff's (DESIGN 8.7). The page sends a file of the diff by the diff's path,

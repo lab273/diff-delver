@@ -316,6 +316,53 @@ test('a comment on a declaration whose body alone changed is on its header’s u
 	}
 });
 
+for (const how of ['folded', 'put away'] as const) {
+	test(`a box begun under a row and its panel ${how} is under its lines, gone to there from the draft review`, async ({
+		page
+	}) => {
+		const { world, panel } = await openShop(page);
+		try {
+			const cart = page.getByRole('article', { name: CART });
+			await chip(panel, TOTAL).focus();
+			await page.keyboard.press('c');
+			await page.keyboard.type('Begun under the row');
+			const form = { name: 'New comment on After, line 4', exact: true } as const;
+			await expect(panel.getByRole('form', form)).toBeVisible();
+			if (how === 'folded') {
+				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
+			} else {
+				await page.getByRole('button', { name: /^View/ }).click();
+				await page.getByRole('menuitemcheckbox', { name: 'Show Declarations changed' }).click();
+				await page.keyboard.press('Escape');
+				await expect(panel).toHaveCount(0);
+			}
+			// No panel draws it: its lines do, with its words.
+			const box = cart.getByRole('form', form);
+			await expect(box.getByRole('textbox', { name: 'Comment' })).toHaveValue(
+				'Begun under the row'
+			);
+			await page.getByRole('button', { name: 'Your review', exact: true }).click();
+			await page
+				.getByRole('button', {
+					name: `Go to the comment you are writing: ${CART}, After, line 4`,
+					exact: true
+				})
+				.click();
+			await expect(box.getByRole('textbox', { name: 'Comment' })).toBeFocused();
+			await expect(page.getByRole('form', { name: /^New comment on/ })).toHaveCount(1);
+			if (how === 'folded') {
+				// Gone to among its lines, it stays there when the panel opens again.
+				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
+				await expect(chip(panel, TOTAL)).toBeVisible();
+				await expect(box).toBeVisible();
+				await expect(page.getByRole('form', { name: /^New comment on/ })).toHaveCount(1);
+			}
+		} finally {
+			await world.close();
+		}
+	});
+}
+
 test('q on a chip does nothing where its jump is replaced by another, and on a closed Delve c goes to the line', async ({
 	page
 }) => {

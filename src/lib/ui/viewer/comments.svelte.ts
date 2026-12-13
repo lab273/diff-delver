@@ -251,9 +251,11 @@ export class Comments {
 		return {
 			// A reply is drawn with its thread, not among the lines.
 			saved: (this.saved ?? []).filter((c) => c.replyTo === null && there(c)),
-			// One begun under a row of Declarations changed is written there, not among the lines.
+			// One begun under a row of Declarations changed is written there, not among the lines,
+			// while the panel draws it; folded or put away, the lines draw it, so it is never lost.
 			writing: this.writing.filter(
-				(w) => w.editing === undefined && w.openedIn !== 'panel' && there(w.place)
+				(w) =>
+					w.editing === undefined && !(w.openedIn === 'panel' && w.inPanel > 0) && there(w.place)
 			)
 		};
 	}

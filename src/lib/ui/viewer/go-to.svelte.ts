@@ -436,9 +436,14 @@ export class GoTo {
 				? undefined
 				: this.#how.viewer()?.threads.find((t) => t.id === reply.replyTo);
 		// One being written under a row of Declarations changed is gone to there: its box takes the keyboard.
-		if (what instanceof Writing && what.openedIn === 'panel' && what.inPanel > 0) {
-			what.focusAsked += 1;
-			return;
+		if (what instanceof Writing && what.openedIn === 'panel') {
+			if (what.inPanel > 0) {
+				what.focusAsked += 1;
+				return;
+			}
+			// No panel draws it, folded or put away: it is written among its lines from now on.
+			what.openedIn = 'lines';
+			what.panelRow = undefined;
 		}
 		if (reply === undefined || thread === undefined) {
 			await this.goToComment(place, what);

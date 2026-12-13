@@ -22,7 +22,8 @@
 	tap, Enter or Space, it opens the small menu under the row, Comment, Flag
 	and Ask, then Show the change, which goes to the lines as the name does. A comment or a flag on a row is an ordinary
 	draft comment on the lines its header is on (`core/viewer/declaration-comments.ts`),
-	written in a box under the row and drawn there once saved, with every
+	written in a box under the row, or under its lines while the panel is
+	folded or put away, and drawn there once saved, with every
 	comment and flag on exactly those lines, wherever it was written. The chips
 	and the containers' names take one Tab stop, which remembers the last one
 	used, and the arrow keys move between them; Enter opens a row's menu and
@@ -890,7 +891,8 @@
 
 {#snippet commentsOf(path: EscapedPath, row: DeclarationRowView, key: string)}
 	{@const saved = savedOn(path, row)}
-	{@const writing = writingOn(key)}
+	<!-- Folded, the panel draws no box: its lines do, so what is typed stays in sight. -->
+	{@const writing = open ? writingOn(key) : []}
 	{#if commenting !== undefined && (saved.length > 0 || writing.length > 0)}
 		{@const held = commenting}
 		<li class="under comments">
