@@ -17,7 +17,9 @@ import {
 	MOST_AGENT_ROWS,
 	oneLine,
 	shortParameters,
-	stateWords
+	stateParts,
+	stateWords,
+	WIDEST_STATE
 } from './declaration-words.ts';
 import type { DeclarationRow, DeclarationState } from './declarations.ts';
 
@@ -56,6 +58,18 @@ describe('the words of declarations changed', () => {
 			'Moved from Receipt',
 			'Moved from the top level'
 		]);
+		expect(states.map((s) => stateParts(s, writePath))).toEqual([
+			{ word: 'Added', from: undefined },
+			{ word: 'Removed', from: undefined },
+			{ word: 'Changed', from: undefined },
+			{ word: WIDEST_STATE, from: undefined },
+			{ word: 'Renamed', from: 'from clear' },
+			{ word: 'Moved', from: 'from "a/Money.kt"' },
+			{ word: 'Moved', from: 'from Receipt' },
+			{ word: 'Moved', from: 'from the top level' }
+		]);
+		const longest = Math.max(...states.map((s) => stateParts(s, writePath).word.length));
+		expect(WIDEST_STATE.length).toBe(longest);
 	});
 
 	it('puts a header on one line, and shortens its parameters, not those of its annotations', () => {

@@ -1,7 +1,8 @@
 /**
  * The words of Declarations changed (DESIGN 8.5, 8.7), the same on the page
  * and for the agent: each row's state, always a word ("Added", "Removed",
- * "Changed", "Signature changed", "Renamed from x", "Moved from x"), and its
+ * "Changed", "Signature changed", "Renamed from x", "Moved from x", which
+ * the page draws as the word on its chip and "from x" beside it), and its
  * header shortened in the language's own syntax: on one line, and, where
  * room is short, with its parameters shortened to `(…)`.
  */
@@ -14,34 +15,55 @@ import type { RepoPath } from '../repo-path.tiny.ts';
 /** What the block's heading says: what it lists, never that it is complete. */
 export const DECLARATIONS_HEADING = 'Declarations changed';
 
-/** A row's state in words; `writePath` writes a file's path as the reader sees it. */
-export function stateWords<P = RepoPath>(
+/** The widest of the states' words, whose width the page gives every chip on a wide window. */
+export const WIDEST_STATE = 'Signature changed';
+
+/**
+ * A row's state as the page draws it (DESIGN 8.7): its word on the chip, and
+ * what a rename or a move was from, "from x", written beside it; `writePath`
+ * writes a file's path as the reader sees it.
+ */
+export interface StateParts {
+	readonly word: string;
+	readonly from: string | undefined;
+}
+
+export function stateParts<P = RepoPath>(
 	state: DeclarationState<P>,
 	writePath: (path: P) => string
-): string {
+): StateParts {
 	switch (state.kind) {
 		case 'added':
-			return 'Added';
+			return { word: 'Added', from: undefined };
 		case 'removed':
-			return 'Removed';
+			return { word: 'Removed', from: undefined };
 		case 'changed':
-			return 'Changed';
+			return { word: 'Changed', from: undefined };
 		case 'signature changed':
-			return 'Signature changed';
+			return { word: WIDEST_STATE, from: undefined };
 		case 'renamed':
-			return `Renamed from ${state.from}`;
+			return { word: 'Renamed', from: `from ${state.from}` };
 		case 'moved': {
 			const { from } = state;
 			switch (from.kind) {
 				case 'file':
-					return `Moved from ${writePath(from.path)}`;
+					return { word: 'Moved', from: `from ${writePath(from.path)}` };
 				case 'container':
-					return `Moved from ${from.name}`;
+					return { word: 'Moved', from: `from ${from.name}` };
 				case 'top':
-					return 'Moved from the top level';
+					return { word: 'Moved', from: 'from the top level' };
 			}
 		}
 	}
+}
+
+/** A row's state in words, with what it was from: as the agent reads it, and a screen reader hears it. */
+export function stateWords<P = RepoPath>(
+	state: DeclarationState<P>,
+	writePath: (path: P) => string
+): string {
+	const { word, from } = stateParts(state, writePath);
+	return from === undefined ? word : `${word} ${from}`;
 }
 
 /**

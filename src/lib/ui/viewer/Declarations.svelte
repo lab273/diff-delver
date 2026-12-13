@@ -4,10 +4,12 @@
 	(`core/viewer/declaration-lines.ts`), as diff delver found them in the
 	code. Tinted, with a border of its own, it is never drawn as lines of a
 	file: no gutters and no line numbers. Each row is its state first, on a
-	chip in a column of its own, then its header as code, coloured as in the
-	diff, then its file, quiet, as much of its path as tells it from the
-	panel's other files. A signature change or a rename is a small diff of its
-	own, its old header over its new, lined up, the words changed marked
+	chip in a column of its own, as wide in every panel as "Signature changed"
+	needs on a wide window, what a rename or a move was from under it, then its
+	header as code, coloured as in the diff, then its file, quiet, as much of
+	its path as tells it from the panel's other files. A signature change or a
+	rename is a small diff of its own, its old header over its new, lined up,
+	the words changed marked
 	(`core/viewer/declaration-diff.ts`). Rows next to each other that a
 	container holds sit indented under it, muted, with a guide line. On a
 	narrow window it runs the page's full width, as a file's lines do, its
@@ -35,14 +37,14 @@
 	the panel takes no comments, on a Delve that is closed or a version that is
 	not the current one, the chip goes to the lines, by Enter too, and is named
 	for that. A row whose lines are split between
-	groups names the others as quiet links. A long panel shows its first rows
-	and "and N more". Open to begin with, unless `folded`, as in a section of
+	groups names the others as quiet links under its file, wrapping there. A
+	long panel shows its first rows and "and N more". Open to begin with, unless `folded`, as in a section of
 	one file or a file's own, where the file's lines say the same; folded, its
 	heading still counts its rows.
 -->
 <script lang="ts">
 	import type { DeclarationRowView, GroupKeyView, RowColoursView } from '#lib/api/schemas.ts';
-	import { stateWords } from '#lib/core/code/declaration-words.ts';
+	import { stateParts, stateWords, WIDEST_STATE } from '#lib/core/code/declaration-words.ts';
 	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
 	import { nearestName, type NameOnLine } from '#lib/core/code/names-on-line.ts';
 	import { textColumnOf } from '#lib/core/code/text-column.tiny.ts';
@@ -169,6 +171,11 @@
 
 	function stateOf(row: DeclarationRowView): string {
 		return stateWords(row.state, (path) => shownPath(path));
+	}
+
+	/** A row's state as drawn: the word on its chip and what a rename or a move was from. */
+	function partsOf(row: DeclarationRowView) {
+		return stateParts(row.state, (path) => shownPath(path));
 	}
 
 	/** The look of a row's chip, by its state. */
@@ -1012,8 +1019,11 @@
 					{@const target = rowTarget(each.path, row)}
 					{@const pair = isPair(row)}
 					{@const full = shownPath(each.path)}
+					{@const parts = partsOf(row)}
 					<li class="row" class:pair class:nested={each.depth > 0}>
 						<span class="state">
+							<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
+							<span class="chip sizer" aria-hidden="true">{WIDEST_STATE}</span>
 							<button
 								type="button"
 								class="chip {chipOf(row)}"
@@ -1032,8 +1042,12 @@
 									else ongo(each.path, target.at);
 								}}
 							>
-								{stateOf(row)}
+								{parts.word}
 							</button>
+							<!-- Said with the chip's name, as "Renamed from x". -->
+							{#if parts.from !== undefined}
+								<span class="from" aria-hidden="true">{parts.from}</span>
+							{/if}
 						</span>
 						<div class="header">
 							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
@@ -1045,7 +1059,7 @@
 							<span class="visually-hidden">{full}</span>
 							{#each row.others as other, j (j)}
 								<a
-									class="quiet aside"
+									class="quiet aside also"
 									href="#{id}-rows"
 									onclick={(event) => {
 										event.preventDefault();
@@ -1118,10 +1132,14 @@
 		font-weight: var(--weight-regular);
 	}
 
-	/* The states in a column of their own, the headers beside them and the files last. */
+	/*
+	 * The states in a column of their own, as wide in every panel as the widest
+	 * word needs, the headers beside them and the files last, never more than
+	 * a part of the width, wrapping past it.
+	 */
 	.rows {
 		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr) max-content;
+		grid-template-columns: max-content minmax(0, 1fr) fit-content(30%);
 		column-gap: var(--space-12);
 		margin: var(--space-8) 0 0;
 	}
@@ -1141,19 +1159,40 @@
 
 	.state {
 		display: flex;
-		justify-content: flex-start;
+		flex-direction: column;
+		align-items: stretch;
 	}
 
-	/* The state is a word on a small tinted chip: never colour alone. */
+	/* The state is a word on a small tinted chip, filling its column, the word centred: never colour alone. */
 	.chip {
-		max-width: 14rem;
 		padding: 0 var(--space-8);
 		color: var(--color-text);
 		font-family: var(--font-body);
 		line-height: var(--line-code);
-		text-align: start;
-		white-space: normal;
+		text-align: center;
+		white-space: nowrap;
 		cursor: pointer;
+	}
+
+	/* The widest word, on a chip unseen and no taller than nothing: the column's width. */
+	.sizer {
+		height: 0;
+		padding-block: 0;
+		border-block-width: 0;
+		overflow: hidden;
+		visibility: hidden;
+		cursor: default;
+	}
+
+	/* What a rename or a move was from, quiet under its chip, wrapping within the column. */
+	.from {
+		contain: inline-size;
+		margin-top: var(--space-2);
+		color: var(--color-muted);
+		font-size: var(--size-small);
+		line-height: var(--line-code);
+		text-align: center;
+		overflow-wrap: anywhere;
 	}
 
 	.chip:hover {
@@ -1230,6 +1269,11 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Another section a row is in: under the file, wrapping in its column however long its name. */
+	.file .also {
+		white-space: normal;
+	}
+
 	/* A name under the pointer, underlined (`::highlight(code-name)`), is chosen by a click. */
 	.over-name :global(.code-line) {
 		cursor: pointer;
@@ -1292,35 +1336,53 @@
 		}
 	}
 
-	/* On a phone: the state with the file beside it, over the header. */
+	/*
+	 * On a phone: the state, its chip as wide as its word with what it was from
+	 * after it, and the file beside it, or under it where there is no room,
+	 * over the header.
+	 */
 	@media (max-width: 40rem) {
 		.rows {
 			display: block;
 		}
 
 		.row {
-			grid-template-columns: max-content minmax(0, 1fr);
-			grid-template-areas:
-				'state file'
-				'header header';
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
 			gap: var(--space-2) var(--space-8);
 			padding-block: var(--space-4);
 		}
 
 		.state {
-			grid-area: state;
-		}
-
-		.file {
-			grid-area: file;
+			flex: 0 1 auto;
 			flex-direction: row;
 			flex-wrap: wrap;
-			justify-content: flex-end;
+			align-items: baseline;
+			min-width: 0;
 			gap: 0 var(--space-8);
 		}
 
+		.sizer {
+			display: none;
+		}
+
+		.from {
+			contain: none;
+			margin-top: 0;
+			min-width: 0;
+			text-align: start;
+		}
+
+		/* Beside the state while it has room for a file's name, its links wrapping there; under it where it has not. */
+		.file {
+			flex: 1 1 8rem;
+			min-width: 0;
+		}
+
 		.header {
-			grid-area: header;
+			flex-basis: 100%;
+			order: 1;
 		}
 
 		.container .state,
