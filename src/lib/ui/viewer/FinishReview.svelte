@@ -116,9 +116,10 @@
 	let said = $state('');
 	/** The finished review whose text is shown, by number. */
 	let reading = $state<number>();
-	const copyButtons: Record<number, HTMLButtonElement | undefined> = $state({});
-	let saidBox = $state<HTMLElement>();
-	let problemBox = $state<HTMLElement>();
+	// Svelte lets go of each of these with null once its element is gone.
+	const copyButtons: Record<number, HTMLButtonElement | null | undefined> = $state({});
+	let saidBox = $state<HTMLElement | null>();
+	let problemBox = $state<HTMLElement | null>();
 	let previewBox = $state<HTMLElement | null>();
 	let postedBox = $state<HTMLElement | null>();
 
@@ -129,7 +130,7 @@
 		// Read, so the effect runs again when what it shows arrives.
 		const arrived = [preview, previewProblem];
 		// Svelte lets go of a box with null once it is gone, as when finishing empties the draft.
-		if (shown == null || arrived.length === 0) return;
+		if (shown === undefined || shown === null || arrived.length === 0) return;
 		void tick().then(() => {
 			if (shown.isConnected) revealInFooter(shown);
 		});
@@ -139,7 +140,7 @@
 	async function showOutcome(): Promise<void> {
 		await tick();
 		const box = problem !== '' ? problemBox : saidBox;
-		if (box !== undefined) revealInFooter(box);
+		if (box !== undefined && box !== null && box.isConnected) revealInFooter(box);
 	}
 	const previewId = $props.id();
 	const postedId = `${previewId}-posted`;
@@ -375,8 +376,10 @@
 				: `${finishedWords(review, copied)}${postedInTextWords(review)}`;
 			await tick();
 			const again = copyButtons[review.number];
-			again?.focus({ preventScroll: true });
-			if (again !== undefined) revealInFooter(again);
+			if (again !== undefined && again !== null && again.isConnected) {
+				again.focus({ preventScroll: true });
+				revealInFooter(again);
+			}
 			await showOutcome();
 		} finally {
 			pressed = undefined;
@@ -469,14 +472,10 @@
 </script>
 
 {#if open || drafted || (reviews?.length ?? 0) > 0}
-	<section
-		class="finish card"
-		id="finish-review"
-		tabindex="-1"
-		aria-label="Finish review"
-		aria-busy={finishing}
-	>
-		<!-- Kept while finishing, muted, so the card keeps its height without it reading as the outcome. -->
+	<section class="finish card" id="finish-review" tabindex="-1" aria-label="Finish review">
+		<!-- Kept while finishing, muted, so the card keeps its height without it reading as the
+			outcome; the button says what is under way. Not marked busy, so the outcome written
+			into it, or the refusal, is announced as it comes. -->
 		<p class="said" class:earlier={finishing} role="status" bind:this={saidBox}>{said}</p>
 		{#if drafted && open && overallPending}
 			<p class="note muted" role="status">
@@ -770,7 +769,9 @@
 			</p>
 		{/if}
 		{#if problem !== ''}
-			<p class="problem" role="alert" bind:this={problemBox}>{problem}</p>
+			<p class="problem" class:earlier={finishing} role="alert" bind:this={problemBox}>
+				{problem}
+			</p>
 		{/if}
 		{#if unchecked !== undefined && unchecked === next && open}
 			<div class="actions">
@@ -871,7 +872,8 @@
 		max-width: var(--measure);
 	}
 
-	.said.earlier {
+	.said.earlier,
+	.problem.earlier {
 		color: var(--color-muted);
 	}
 
