@@ -65,8 +65,6 @@ export interface MoveOptions {
 
 interface Run extends Move {
 	running: boolean;
-	/** Where the window's scroll was as the move started. */
-	readonly from: number;
 	stop(): void;
 	/** Puts the page where the move is going, at once, and ends it. */
 	finish(): void;
@@ -87,20 +85,10 @@ export class PageMover {
 	}
 
 	/**
-	 * Where the window's scroll was as the move easing now started, or undefined
-	 * when none is: where the reader was when they asked for it, as against
-	 * wherever its frames have got to.
-	 */
-	get movingFrom(): number | undefined {
-		return this.#run?.running === true ? this.#run.from : undefined;
-	}
-
-	/**
 	 * Moves the window's scroll to `target`, eased, or at once with reduced motion.
 	 */
 	move(target: ScrollTarget, options: MoveOptions = {}): Move {
 		this.#run?.stop();
-		const from = window.scrollY;
 		const first = target();
 		if (first === undefined) return { running: false, done: Promise.resolve() };
 		// What it is told may change what stays at the top, as drawing the bar in does: where the
@@ -122,7 +110,6 @@ export class PageMover {
 		let covered = 0;
 		const run: Run = {
 			running: true,
-			from,
 			done,
 			stop: () => {
 				if (!run.running) return;

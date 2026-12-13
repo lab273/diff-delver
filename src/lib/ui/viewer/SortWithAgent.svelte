@@ -7,13 +7,16 @@
 	What the steps need is asked of the daemon when they are opened, not with
 	the page, and again when the person comes back to the page, as from the
 	terminal they pasted into, so the page says when an agent has connected.
-	When they first come, the page moves just far enough to show all three.
+	When they first come, the page moves just far enough to show all three,
+	unless the reader has moved on meanwhile: scrolled, pressed a key, touched
+	or pressed the page since they asked for them. Their move is left where it
+	took them, however long the answer took.
 
 	Whether it is open belongs to the Delve's page, which draws this again when
 	the sections change and puts it away when an agent's first sections arrive.
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { AgentSorting } from '#lib/api/schemas.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -21,6 +24,7 @@
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
 	import { reveal } from './page-reveal.ts';
+	import { whenReaderMoves } from './reader-input.ts';
 
 	let {
 		id,
@@ -60,6 +64,11 @@
 		if (opener !== undefined && steps !== undefined) reveal([opener, steps]);
 	}
 
+	/** Whether the reader has moved on since asking for the steps, before they first came. */
+	let movedOn = false;
+	/** Stops listening for the reader moving on. */
+	let stopWatching = (): void => {};
+
 	/**
 	 * Which asking is the newest. Focus and visibilitychange come together, and
 	 * answers may come back in another order, so only the newest one is used.
@@ -76,8 +85,9 @@
 			found = answer.value;
 			problem = undefined;
 			if (first) {
+				stopWatching();
 				await tick();
-				show();
+				if (!movedOn) show();
 			}
 		} else if (found === undefined) {
 			// What is already shown stays when asking again fails.
@@ -87,6 +97,13 @@
 
 	$effect(() => {
 		if (!open) return;
+		// Read untracked, so the steps coming does not ask again.
+		if (untrack(() => found === undefined)) {
+			movedOn = false;
+			stopWatching = whenReaderMoves(window, () => {
+				movedOn = true;
+			});
+		}
 		void ask();
 		const back = (): void => {
 			if (document.visibilityState === 'visible') void ask();
@@ -94,6 +111,7 @@
 		window.addEventListener('focus', back);
 		document.addEventListener('visibilitychange', back);
 		return () => {
+			stopWatching();
 			window.removeEventListener('focus', back);
 			document.removeEventListener('visibilitychange', back);
 		};
