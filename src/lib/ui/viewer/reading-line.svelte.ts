@@ -117,7 +117,10 @@ export class ReadingLine {
 		// it, so one that has not moved the window since the key is the page's, its event come after;
 		// and a key the page took for itself scrolls nothing, which is known once its listeners ran.
 		const scrolled = (): void => {
-			if (asked !== undefined && !('key' in asked && asked.y === window.scrollY)) {
+			// No move since the latest key, as for the event of a scroll settled when that key came:
+			// nothing to say, so what the key did, such as moving the keyboard into a file, stays.
+			if (asked !== undefined && 'key' in asked && asked.y === window.scrollY) return;
+			if (asked !== undefined) {
 				const taken = 'key' in asked && asked.key.defaultPrevented;
 				if (!taken && asked.at.scrollIsSoon()) theirs = true;
 				asked = undefined;

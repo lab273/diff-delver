@@ -446,3 +446,79 @@ test('a key pressed before the frame that brings the last key’s scroll still l
 		await world.close();
 	}
 });
+
+// Settled as the next key comes, the first key's move leaves its scroll event,
+// come later, nothing more to say: the window has not moved since the next key.
+// So the next key's own move of the keyboard into a file already in view, which
+// scrolls nothing, is kept, as it is when the event comes first.
+test('a key that moves the keyboard into a file in view, before the frame that brings the last key’s scroll, leaves the outline on that file', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('shop');
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+
+		const outline = page.getByRole('navigation', { name: 'Sections' });
+		const current = outline.locator('[aria-current="location"]');
+		await expect(current.filter({ hasText: 'Not sorted yet' })).toHaveCount(1);
+		const lockfile = page.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
+		const discount = page.getByRole('button', { name: 'src/discount.ts', exact: true });
+		const seen = await page.evaluate(
+			([first, second]) =>
+				new Promise<{ moved: boolean; scrollFirst: boolean; inView: boolean }>((resolve) => {
+					const tab = (): void => {
+						document.body.dispatchEvent(
+							new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
+						);
+					};
+					let scrolled = false;
+					window.addEventListener(
+						'scroll',
+						() => {
+							scrolled = true;
+						},
+						{ once: true, capture: true }
+					);
+					requestAnimationFrame(() => {
+						const from = window.scrollY;
+						// The first key moves the keyboard to the lockfile, which scrolls the page to it.
+						tab();
+						if (first instanceof HTMLElement) first.focus();
+						const moved = window.scrollY !== from;
+						const next = new MessageChannel();
+						next.port1.onmessage = () => {
+							const scrollFirst = scrolled;
+							// The next moves it back to a file the first move brought into view.
+							const box = second?.getBoundingClientRect();
+							const inView = box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight;
+							const at = window.scrollY;
+							tab();
+							if (second instanceof HTMLElement) second.focus();
+							const still = window.scrollY === at;
+							window.addEventListener(
+								'scrollend',
+								() => {
+									requestAnimationFrame(() => {
+										requestAnimationFrame(() => {
+											resolve({ moved, scrollFirst, inView: inView && still });
+										});
+									});
+								},
+								{ once: true }
+							);
+						};
+						next.port2.postMessage(null);
+					});
+				}),
+			[await lockfile.elementHandle(), await discount.elementHandle()]
+		);
+		expect(seen).toEqual({ moved: true, scrollFirst: false, inView: true });
+		await expect(discount).toBeFocused();
+		await expect(current.filter({ hasText: 'discount.ts' })).toHaveCount(1);
+	} finally {
+		await world.close();
+	}
+});
