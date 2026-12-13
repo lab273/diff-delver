@@ -1439,7 +1439,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
-| the structure summary (8.7) | "Declarations changed", "in the order you will read them", each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*"; counted in what is left to read as "lists of declarations" |
+| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed from *x*" or "Moved from *x*"; counted in what is left to read as "lists of declarations" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
 | a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
@@ -1739,18 +1739,35 @@ what is added, removed and reshaped before reading how.
   row for the container, indented beneath it with a quiet guide line; a
   container met again further on is shown again there.
 - **Using rows.**
-  - **Going to a row's lines.** The state chip and the declaration's own name in
-    its header go to the declaration's first changed line in the diff, by
-    pointer, tap or Enter, and say so when pointed at and to a screen reader. A
-    container's row goes to the container's lines.
+  - **Going to a row's lines.** The declaration's own name in its header goes
+    to the declaration's first changed line in the diff, by pointer, tap or
+    Enter, and says so when pointed at and to a screen reader. A container's
+    row goes to the container's lines.
+  - **The state is the row's control**, as a line's number is a line's: pressing
+    the state chip opens the same small menu under the row, **Comment**,
+    **Flag**, **Ask**, with **Show the change** after them, which goes to the
+    lines as the name does. A container's row has no menu.
+  - **Commenting on a declaration.** A comment or a flag on a row is a comment
+    on the lines its header is on: in the head for a declaration the change
+    keeps, adds, renames or moves, in the base for one it removes. It is
+    written in a box under the row, drawn there once saved, with **Edit** and
+    **Delete** or **Add words** and **Clear**, and is the same comment drawn
+    under those lines in the diff and the file reader, listed in the draft
+    review and finished as any comment on lines is: on an unchanged line of a
+    changed file when only the declaration's body changed (8.6). A comment or
+    flag the reviewer wrote on those very lines in the diff is drawn under the
+    row too. The page says so where it is written: "On the lines of
+    `fun total(…)`", the declaration's header shortened. The panel's heading
+    says how, after "in the order you will read them": "tap a state to
+    comment" on a touch screen and "press a state to comment" with a pointer.
   - **Browsing the names.** Every other name in a header, a container's
     included, a parameter's type, a supertype, a return type, is code as in the
     diff: chosen with a click or a tap it peeks at its definition, looked up on
     the header's side, the old header in the base and the new in the head.
   - **The keyboard.** The panel's rows take one Tab stop, which remembers the
     last one used; the arrow keys move between rows. Enter goes to the lines,
-    `g` lists the row's names, and `c`, `f` and `q` go to the row's first line
-    in the diff and do there what they do on any line: comment, flag, ask.
+    `g` lists the row's names, `c` and `f` comment on and flag the row in the
+    panel, and `q` goes to the row's first line in the diff and asks there.
 - **A step to read.** The panel is part of what there is to read, as a
   summary is (8.1). It counts as unread until the reader has been to it, the
   next unread thing may be it, so `n`, "Next step" and finishing a section stop
@@ -1770,7 +1787,10 @@ what is added, removed and reshaped before reading how.
     file's own lines say the same: there it is folded, its heading saying how
     many rows it holds, and it is no step.
   - Past about twelve rows it shows the first few and "and 23 more".
-  - On a phone each row is the state over the header, the file beside the
+  - On a phone the panel runs the page's full width, edge to edge as a file's
+    lines do, with its ground and its rules above and below but no border at
+    the sides or rounded corners, its rows starting where the lines' code
+    starts. Each row is the state over the header, the file beside the
     state. An added, removed, changed or moved row, and a container, has its
     parameters shortened to `(…)`; a signature change or a rename is shown
     whole, wrapping as the diff's lines do, since what changed is the point.
@@ -2197,7 +2217,7 @@ dropped, and their numbers are not used again.
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 | J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
-| J33 | Declarations changed | press Start reviewing on a Kotlin change and land, after the section's summary, on its declarations changed, a panel apart from the code: the classes and functions it adds, removes, changes, renames and moves, each with its state first and its file last, in the order the section reads, under what holds them; a signature change as its old header removed over its new one added, lined up; go from a row to its lines, peek at a type named in a header, press `n` from the panel to the section's lines and see it counted as read; see a declaration split between two sections listed in both, the panel folded in a section of one file, the panel and its step gone when View hides Declarations changed, and on a phone its rows with a signature change whole, a long list folded to its first rows |
+| J33 | Declarations changed | press Start reviewing on a Kotlin change and land, after the section's summary, on its declarations changed, a panel apart from the code: the classes and functions it adds, removes, changes, renames and moves, each with its state first and its file last, in the order the section reads, under what holds them; a signature change as its old header removed over its new one added, lined up; go from a row to its lines, peek at a type named in a header, comment on a declaration from its state and find the comment under its header's lines in the diff, press `n` from the panel to the section's lines and see it counted as read; see a declaration split between two sections listed in both, the panel folded in a section of one file, the panel and its step gone when View hides Declarations changed, and on a phone the panel edge to edge, its rows with a signature change whole, a long list folded to its first rows |
 | J34 | Exploring the code | see the one-time hint, peek with the keyboard at the definition of a name on a changed line while the first index is built and see how far it has got, see it is changed in this Delve and go there, look up a name on a removed line before the changes and switch to the other side, open another definition in the file reader, go on from name to name, walk back along the trail, return to the review in one press, find a definition's references, comment on a line of a file the diff does not change, find that comment from the draft review's list and in the finished review's text, and see what the page says when a name has several candidates, none, or a repository past the limit |
 | J35 | Exploring on a phone | at 390 px, tap a name to peek at its definition in a sheet, correct a near miss from the line's names, choose a name from Names on this line in the line number's menu, open the definition, go on to two more, see the trail folded to its last step and a count, close a sheet with the back gesture, and get back to the review from the reader's bar |
 
