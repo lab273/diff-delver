@@ -137,7 +137,9 @@ test('a reveal of what is in view already, as the agent’s steps come, leaves a
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
-		// The steps' commands are held back until the move is under way.
+		// The steps' commands are held back until the move has carried the button
+		// above the bar, as a slow answer or slow frames leave it: the steps, in view
+		// where the move started, are out of view where it has got to when they come.
 		const held = Promise.withResolvers<undefined>();
 		await page.route('**/api/diffs/*/agent', async (route) => {
 			await held.promise;
@@ -147,18 +149,19 @@ test('a reveal of what is in view already, as the agent’s steps come, leaves a
 		await button.click();
 		const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
 		await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
-		const moving = page.evaluate(
-			() =>
+		const passed = button.evaluate(
+			(element) =>
 				new Promise<void>((resolve) => {
 					const watch = (): void => {
-						if (window.scrollY > 0) resolve();
+						const top = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop);
+						if (element.getBoundingClientRect().top < (top || 0)) resolve();
 						else requestAnimationFrame(watch);
 					};
 					requestAnimationFrame(watch);
 				})
 		);
 		await page.keyboard.press('j');
-		await moving;
+		await passed;
 		held.resolve(undefined);
 		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
 		await page.evaluate(

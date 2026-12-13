@@ -442,13 +442,21 @@ export class PlaceKeeping {
 	 * when the move goes down, and worked out each frame against the room as
 	 * it is then, under the bar at the height it has, the search and the dock.
 	 * Where it is in view already, or gone, no move is made, and none under way
-	 * is stopped. A key that cannot scroll the page puts it there at once rather
-	 * than stopping it partway, so typing straight after leaves it in view.
+	 * is stopped. While a move is under way, in view already means where that
+	 * move started, where the reader was when they asked for it: what comes
+	 * meanwhile, as the agent's steps do once their commands arrive, is not
+	 * taken for out of view only because the move has carried the page partway
+	 * past it, and so never pulls the reader back, however far the move has got
+	 * by the time it comes. A key that cannot scroll the page puts it there at
+	 * once rather than stopping it partway, so typing straight after leaves it
+	 * in view.
 	 */
 	reveal = (shown: Revealed, block: RevealBlock = 'nearest'): void => {
 		const target = (): number | undefined => this.revealTarget(shown, block);
 		const now = target();
 		if (now === undefined || now === window.scrollY) return;
+		const from = this.#how.mover.movingFrom;
+		if (from !== undefined && this.revealTarget(shown, block, from) === from) return;
 		this.#how.mover.move(target, { stillKeysFinish: true });
 	};
 
@@ -458,9 +466,14 @@ export class PlaceKeeping {
 	 * and the visual viewport, which an on-screen keyboard makes shorter or
 	 * moves, past the elements' own scroll margins (the first's at the top, the
 	 * last's at the foot). Several elements taller together than the room show
-	 * their start. Undefined once they are gone.
+	 * their start. Undefined once they are gone. With `at`, where it would be
+	 * were the window's scroll there now, the layout as it is.
 	 */
-	revealTarget(shown: Revealed, block: RevealBlock = 'nearest'): number | undefined {
+	revealTarget(
+		shown: Revealed,
+		block: RevealBlock = 'nearest',
+		at = window.scrollY
+	): number | undefined {
 		const elements = elementsOf(shown).filter((element) => element.isConnected);
 		const first = elements[0];
 		const last = elements[elements.length - 1];
@@ -474,14 +487,12 @@ export class PlaceKeeping {
 		const bottom =
 			(visual === null ? foot : Math.min(foot, visual.offsetTop + visual.height)) -
 			(parseFloat(getComputedStyle(last).scrollMarginBottom) || 0);
-		const box = boxOf(elements);
+		const seen = boxOf(elements);
+		const shift = window.scrollY - at;
+		const box = { top: seen.top + shift, bottom: seen.bottom + shift };
 		const together = elements.length > 1 && box.bottom - box.top > bottom - top;
 		const by = revealBy(box, top, bottom, together ? 'start' : block);
-		return scrollWithin(
-			window.scrollY + by,
-			document.documentElement.scrollHeight,
-			window.innerHeight
-		);
+		return scrollWithin(at + by, document.documentElement.scrollHeight, window.innerHeight);
 	}
 
 	/**
