@@ -148,7 +148,7 @@ async function stillness(page: Page): Promise<void> {
  * Opens the steps for having an agent sort the shop's Delve, their commands
  * held back, on a window `height` tall; `release` lets them come.
  */
-async function openStepsHeld(page: Page, height: number) {
+async function openStepsHeld(page: Page, height: number, failFirst = false) {
 	const world = await makeJourneyWorld();
 	const directory = await world.repository('shop');
 	await page.setViewportSize({ width: 1280, height });
@@ -156,20 +156,31 @@ async function openStepsHeld(page: Page, height: number) {
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
 	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
 	const held = Promise.withResolvers<undefined>();
+	let failing = failFirst;
 	await page.route('**/api/diffs/*/agent', async (route) => {
+		if (failing) {
+			failing = false;
+			await route.abort('connectionrefused');
+			return;
+		}
 		await held.promise;
 		await route.continue();
 	});
 	const button = page.getByRole('button', { name: 'Have an agent sort this', exact: true });
 	await button.click();
 	const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
-	await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
-	const release = async (): Promise<void> => {
-		held.resolve(undefined);
+	if (!failFirst) {
+		await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
+	}
+	const arrived = async (): Promise<void> => {
 		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
 		await stillness(page);
 	};
-	return { world, button, release };
+	const release = async (): Promise<void> => {
+		held.resolve(undefined);
+		await arrived();
+	};
+	return { world, button, steps, held, arrived, release };
 }
 
 /** The window's scroll, and the furthest it goes. */
@@ -203,25 +214,35 @@ test('steps that come once the reader has moved on, after their move arrived, le
 	}
 });
 
-test('steps that come while the reader’s move is under way leave the move to arrive', async ({
+test('steps released while the reader’s move is under way leave the move to arrive', async ({
 	page
 }) => {
-	const { world, release } = await openStepsHeld(page, 1100);
+	const { world, held, arrived } = await openStepsHeld(page, 1100);
 	try {
-		const moving = page.evaluate(
-			() =>
-				new Promise<void>((resolve) => {
-					const watch = (): void => {
-						if (window.scrollY > 0) resolve();
-						else requestAnimationFrame(watch);
-					};
-					requestAnimationFrame(watch);
-				})
-		);
+		// Released by the page itself, at the first frame the move scrolls, so during it: it says
+		// so in its console, which the route waits on.
+		let releasedAt: number | undefined;
+		page.on('console', (message) => {
+			const said = /^release steps at (\d+(?:\.\d+)?)$/.exec(message.text());
+			if (said === null) return;
+			releasedAt = Number(said[1]);
+			held.resolve(undefined);
+		});
+		await page.evaluate(() => {
+			window.addEventListener(
+				'scroll',
+				() => {
+					console.log(`release steps at ${String(window.scrollY)}`);
+				},
+				{ once: true }
+			);
+		});
 		await page.keyboard.press('j');
-		await moving;
-		await release();
+		await arrived();
 		const { y, end } = await scrollAndEnd(page);
+		// Released partway: past where the move started, short of where it ended.
+		expect(releasedAt).toBeGreaterThan(0);
+		expect(releasedAt).toBeLessThan(y);
 		expect(y).toBeGreaterThan(300);
 		expect(y).toBe(end);
 	} finally {
@@ -245,6 +266,29 @@ test('steps that come while the reader stays where they asked for them are broug
 			.evaluate((dock) => dock.getBoundingClientRect().top);
 		expect(bottom).toBeLessThanOrEqual(dockTop);
 		await expect(button).toBeFocused();
+	} finally {
+		await world.close();
+	}
+});
+
+test('steps that come once Try again is pressed after asking failed are brought into view', async ({
+	page
+}) => {
+	// J20's window, where the steps, once they come, end below the dock's top.
+	const { world, steps, release } = await openStepsHeld(page, 800, true);
+	try {
+		const again = steps.getByRole('button', { name: 'Try again', exact: true });
+		await expect(again).toBeVisible();
+		// Pressed with the pointer, as a press anywhere else on the page would be the reader moving on.
+		await again.click();
+		const before = await page.evaluate(() => window.scrollY);
+		await release();
+		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+		const { bottom } = await steps.evaluate((region) => region.getBoundingClientRect());
+		const dockTop = await page
+			.getByRole('region', { name: 'Your review' })
+			.evaluate((dock) => dock.getBoundingClientRect().top);
+		expect(bottom).toBeLessThanOrEqual(dockTop);
 	} finally {
 		await world.close();
 	}

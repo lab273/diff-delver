@@ -9,7 +9,8 @@
 	terminal they pasted into, so the page says when an agent has connected.
 	When they first come, the page moves just far enough to show all three,
 	unless the reader has moved on meanwhile: scrolled, pressed a key, touched
-	or pressed the page since they asked for them. Their move is left where it
+	or pressed the page since they asked for them, or last pressed Try again.
+	Their move is left where it
 	took them, however long the answer took.
 
 	Whether it is open belongs to the Delve's page, which draws this again when
@@ -51,8 +52,9 @@
 	let found = $state<AgentSorting>();
 	let problem = $state<string>();
 
-	let opener = $state<HTMLElement>();
-	let steps = $state<HTMLElement>();
+	// Svelte lets go of each with null once its element is gone.
+	let opener = $state<HTMLElement | null>();
+	let steps = $state<HTMLElement | null>();
 
 	/**
 	 * Brings the button, which keeps the focus, and the steps under it into
@@ -61,13 +63,31 @@
 	 * (`page-reveal.ts`).
 	 */
 	function show(): void {
-		if (opener !== undefined && steps !== undefined) reveal([opener, steps]);
+		if (!open || opener === undefined || opener === null || steps === undefined || steps === null) {
+			return;
+		}
+		if (opener.isConnected && steps.isConnected) reveal([opener, steps]);
 	}
 
 	/** Whether the reader has moved on since asking for the steps, before they first came. */
 	let movedOn = false;
 	/** Stops listening for the reader moving on. */
 	let stopWatching = (): void => {};
+
+	/** Listens, from now until the steps first come, for the reader moving on. */
+	function watchForMovingOn(): void {
+		stopWatching();
+		movedOn = false;
+		stopWatching = whenReaderMoves(window, () => {
+			movedOn = true;
+		});
+	}
+
+	/** Asks again after asking failed: a new asking, so the press of Try again is no moving on. */
+	function tryAgain(): void {
+		watchForMovingOn();
+		void ask();
+	}
 
 	/**
 	 * Which asking is the newest. Focus and visibilitychange come together, and
@@ -98,12 +118,7 @@
 	$effect(() => {
 		if (!open) return;
 		// Read untracked, so the steps coming does not ask again.
-		if (untrack(() => found === undefined)) {
-			movedOn = false;
-			stopWatching = whenReaderMoves(window, () => {
-				movedOn = true;
-			});
-		}
+		if (untrack(() => found === undefined)) watchForMovingOn();
 		void ask();
 		const back = (): void => {
 			if (document.visibilityState === 'visible') void ask();
@@ -145,7 +160,7 @@
 			<h3 id="agent-help-heading">Have a coding agent sort this Delve</h3>
 			{#if problem !== undefined}
 				<p class="problem" role="alert">{problem}</p>
-				<button type="button" onclick={ask}>Try again</button>
+				<button type="button" onclick={tryAgain}>Try again</button>
 			{:else if found !== undefined}
 				{#if found.worked !== null}
 					<p class="heard" role="status"><VisibleText text={found.worked} /></p>
