@@ -1439,7 +1439,7 @@ the starting vocabulary, to be adjusted by watching people use it.
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
-| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, each row a declaration's header after "Added", "Removed", "Changed", "Signature changed", "Renamed" or "Moved" with "from *x*" under it; counted in what is left to read as "lists of declarations" |
+| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, "14 declarations" at the heading's right, each row a declaration's header, then "Added", "Removed", "Changed", "Signature changed", "Renamed" or "Moved" with "from *x*" under it, then its file; counted in what is left to read as "lists of declarations" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
 | a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
@@ -1711,22 +1711,17 @@ what is added, removed and reshaped before reading how.
     name, and otherwise **Moved from *x*** when its file or containing
     declaration differs, *x* the old file or container, even a container the
     change adds.
-- **A panel apart from the code.** The panel is not drawn as lines of a file:
-  it has a ground and a border of its own, quietly tinted, with the heading
-  "Declarations changed", how many rows it holds, and "in the order you will
-  read them". Inside, each row is one declaration:
-  - **The state first.** Each row starts with its state, a word on a small
-    tinted chip in a column of its own, so the eye can run down the states:
-    **Added**, **Removed**, **Signature changed**, **Changed**, **Renamed**,
-    **Moved**. The state is never colour alone. On a wide window the column
-    has one width in every panel, the width "Signature changed" needs, and
-    every chip fills it, its word centred, so the chips stand as one even
-    column and the headers start at the same place in every panel. What a
-    rename or a move was from is written under its chip, quiet, wrapping
-    within the column: "from *x*", *x* the old name, or the old file or
-    container; the chip is said as "Renamed from *x*" or "Moved from *x*" to
-    a screen reader.
-  - **Then the header, as code.** The declaration's header in the language's
+- **A panel drawn as a file is.** The panel stands among the section's files
+  as one more of them: the same border, corners and gap as a file's part, and
+  a heading drawn as a file's header is, of the same height, ground and type,
+  with the rule under it. Where a file's header has its chevron, its path and
+  its state, the panel's has its chevron, "Declarations changed", in the
+  weight of a path but the text typeface, since it is no path, and, quiet,
+  "in the order you will read them" and how to comment; where a file's header
+  has its counts, at the right, the panel's says how many rows it holds, "14
+  declarations". Its rows keep a quietly tinted ground under the heading, so
+  they are not taken for lines of a file. Inside, each row is one declaration:
+  - **The header first, as code.** The declaration's header in the language's
     own syntax, in the code typeface, coloured as the same code is in the diff,
     plain until its colours are ready and without moving when they come. A
     header is shortened only where it runs past a few lines.
@@ -1734,9 +1729,21 @@ what is added, removed and reshaped before reading how.
     header as a removed line, `−`, over the new as an added line, `+`, lined up
     character for character, with the words changed marked as on a changed
     line.
-  - **The file last.** Each row ends with its file's name, quiet, enough of its
-    path to tell it from the group's other files; its whole path is said when
-    pointed at and to a screen reader.
+  - **The state and the file at the right.** Each row ends with its state, a
+    word on a small tinted chip, and after it its file's name, quiet, enough
+    of its path to tell it from the group's other files; its whole path is
+    said when pointed at and to a screen reader. The states are **Added**,
+    **Removed**, **Signature changed**, **Changed**, **Renamed** and
+    **Moved**, never colour alone. The chips stand in one column just before
+    the files, level with the first line of their headers, so the eye can run
+    down the states at the right. On a wide window the column has one width
+    in every panel, the width "Signature changed" needs, and every chip fills
+    it, its word centred, so the chips stand as one even column. What a
+    rename or a move was from is written under its chip, quiet, wrapping
+    within the column: "from *x*", *x* the old name, or the old file or
+    container; the chip is said as "Renamed from *x*" or "Moved from *x*" to
+    a screen reader. A long file name wraps within its column; nothing in the
+    panel is cut off or runs past its edge.
   - **No line numbers.** The panel is about declarations, not lines; a row goes
     to its lines instead.
 - **In reading order, by what holds what.** Rows are ordered by where the
@@ -1790,12 +1797,10 @@ what is added, removed and reshaped before reading how.
   version is unread again. A panel not read yet is no step until it arrives,
   and the page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
-  between sections is listed in each, with a quiet link to the others, as a
-  file's part says when its other lines are elsewhere (4.3), under the file at
-  the row's end, wrapping there however long the sections' names are. Nothing
-  in the panel is cut off or runs past its edge. A removed
-  declaration is listed where its removed lines are, and a renamed or moved one
-  where its added lines are.
+  between sections is listed in each. The row names no other section: its
+  file's part, below, already says where the file's other lines are (4.3). A
+  removed declaration is listed where its removed lines are, and a renamed or
+  moved one where its added lines are.
 - **Open or folded.**
   - The panel is open to begin with, except in a section of one file, where the
     file's own lines say the same: there it is folded, its heading saying how
@@ -1805,8 +1810,9 @@ what is added, removed and reshaped before reading how.
     lines do, with its ground and its rules above and below but no border at
     the sides or rounded corners. Inside, its heading and its rows start at
     one small margin, lined up with the file headers below it, and keep the
-    same margin at the right. Each row is the state over the header, the file
-    beside the state, its chip as wide as its word and "from *x*" after it. An added, removed, changed or moved row, and a container, has its
+    same margin at the right. Each row is the header, and under it, at the
+    right, the state and the file, the chip as wide as its word and "from *x*"
+    between them, wrapping onto a line of their own when they do not fit. An added, removed, changed or moved row, and a container, has its
     parameters shortened to `(…)`; a signature change or a rename is shown
     whole, wrapping as the diff's lines do, since what changed is the point.
 - **Other views.** "Not sorted yet" and each Tests group have a panel as a
@@ -2233,7 +2239,7 @@ dropped, and their numbers are not used again.
 | J30 | A newer release | see beside the build that a newer release of diff delver is out, read which one and the one command that upgrades, turn checking for new releases off, and turn it back on from the list of Delves |
 | J31 | A second round on a phone | at 390 px, come back to a Delve the author updated after review 1, see the lines new since the version before marked on their numbers, show the changes since review 1 with a line put back as it was, and reply to an earlier comment |
 | J32 | Rendered Markdown | read a changed README as GitHub shows it, with the blocks added and removed marked and the words a reworded block changed marked, a picture from the repository and a box in place of one from the web, fenced code coloured by its language, go from a footnote's reference to the footnote and back, go from a block to its source lines and comment there, see the block's marker for the comment and go from it to the comment, and switch back to the source |
-| J33 | Declarations changed | press Start reviewing on a Kotlin change and land, after the section's summary, on its declarations changed, a panel apart from the code: the classes and functions it adds, removes, changes, renames and moves, each with its state first and its file last, in the order the section reads, under what holds them; a signature change as its old header removed over its new one added, lined up; go from a row to its lines, peek at a type named in a header, comment on a declaration from its state and find the comment under its header's lines in the diff, press `n` from the panel to the section's lines and see it counted as read; see a declaration split between two sections listed in both, the panel folded in a section of one file, the panel and its step gone when View hides Declarations changed, and on a phone the panel edge to edge, its rows with a signature change whole, a long list folded to its first rows |
+| J33 | Declarations changed | press Start reviewing on a Kotlin change and land, after the section's summary, on its declarations changed, a panel drawn as a file is, its heading like a file's header: the classes and functions it adds, removes, changes, renames and moves, each with its header first and its state and file at the right, in the order the section reads, under what holds them; a signature change as its old header removed over its new one added, lined up; go from a row to its lines, peek at a type named in a header, comment on a declaration from its state and find the comment under its header's lines in the diff, press `n` from the panel to the section's lines and see it counted as read; see a declaration split between two sections listed in both, the panel folded in a section of one file, the panel and its step gone when View hides Declarations changed, and on a phone the panel edge to edge, its rows with a signature change whole, a long list folded to its first rows |
 | J34 | Exploring the code | see the one-time hint, peek with the keyboard at the definition of a name on a changed line while the first index is built and see how far it has got, see it is changed in this Delve and go there, look up a name on a removed line before the changes and switch to the other side, open another definition in the file reader, go on from name to name, walk back along the trail, return to the review in one press, find a definition's references, comment on a line of a file the diff does not change, find that comment from the draft review's list and in the finished review's text, and see what the page says when a name has several candidates, none, or a repository past the limit |
 | J35 | Exploring on a phone | at 390 px, tap a name to peek at its definition in a sheet, correct a near miss from the line's names, choose a name from Names on this line in the line number's menu, open the definition, go on to two more, see the trail folded to its last step and a count, close a sheet with the back gesture, and get back to the review from the reader's bar |
 
