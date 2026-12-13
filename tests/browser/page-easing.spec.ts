@@ -298,3 +298,28 @@ for (const how of ['the pointer', 'the keyboard'] as const) {
 		}
 	});
 }
+
+// Only Try again's own keyboard is handed back: once the focus has left it, as
+// the reader setting it down, the steps that come leave the focus where it is.
+test('steps that come after the focus left Try again leave the keyboard where it is', async ({
+	page
+}) => {
+	const { world, button, steps, release } = await openStepsHeld(page, 800, true);
+	try {
+		const again = steps.getByRole('button', { name: 'Try again', exact: true });
+		await expect(again).toBeVisible();
+		// Asked again by script and the focus let go of, with no input that moves on.
+		await again.evaluate((element) => {
+			if (!(element instanceof HTMLElement)) throw new Error('Try again is no element.');
+			element.focus();
+			element.click();
+			element.blur();
+		});
+		expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+		await release();
+		await expect(button).not.toBeFocused();
+		expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+	} finally {
+		await world.close();
+	}
+});

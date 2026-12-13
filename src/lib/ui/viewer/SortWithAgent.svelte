@@ -11,8 +11,8 @@
 	unless the reader has moved on meanwhile: scrolled, pressed a key, touched
 	or pressed the page since they asked for them or last pressed Try again.
 	Their move is left where it took them, however long the answer took. Try
-	again, gone once they come, hands the keyboard back to the button when it
-	had it.
+	again, gone once they come, hands the keyboard back to the button when
+	Try again had it.
 
 	Whether it is open belongs to the Delve's page, which draws this again when
 	the sections change and puts it away when an agent's first sections arrive.

@@ -478,14 +478,17 @@ async function firstKeyAloneMarks(page: Page, address: string): Promise<void> {
 		const lockfile = alone.getByRole('button', { name: 'pnpm-lock.yaml', exact: true });
 		await lockfile.evaluate(
 			(element) =>
-				new Promise<void>((resolve) => {
+				new Promise<void>((resolve, reject) => {
 					requestAnimationFrame(() => {
 						const from = window.scrollY;
 						document.body.dispatchEvent(
 							new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })
 						);
 						if (element instanceof HTMLElement) element.focus();
-						if (window.scrollY === from) throw new Error('The first key scrolled nothing.');
+						if (window.scrollY === from) {
+							reject(new Error('The first key scrolled nothing.'));
+							return;
+						}
 						window.addEventListener(
 							'scrollend',
 							() => {
