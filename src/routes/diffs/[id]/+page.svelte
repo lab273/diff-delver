@@ -108,8 +108,10 @@
 	/** Wide enough for two sides of code next to each other, with the outline beside them. */
 	const WIDE_ENOUGH = '(min-width: 50rem)';
 
-	function shown(): Shown {
-		return { id: data.id, version: data.loaded.ok ? data.loaded.value.summary.version : undefined };
+	// Navigation can replace the route data before the old viewer's listeners are removed.
+	function shown({ id, loaded }: Partial<PageProps['data']> = data): Shown | undefined {
+		if (id === undefined || loaded === undefined) return undefined;
+		return { id, version: loaded.ok ? loaded.value.summary.version : undefined };
 	}
 
 	/** Checking the Delve's source for changes, and what the notices offer (`change-check.svelte.ts`). */
@@ -147,7 +149,7 @@
 	/** The version whose update the person put away, so it is said once. */
 	let newsPutAway = $state<number>();
 	$effect(() => {
-		const { version } = shown();
+		const version = shown()?.version;
 		newsPutAway =
 			version !== undefined && updatePutAway(data.id, version) ? Number(version) : undefined;
 	});

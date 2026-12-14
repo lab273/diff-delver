@@ -77,11 +77,11 @@ export class ChangeChecks {
 	}
 
 	/** Ends a check; whether its answer is for what the page shows now and no later check began. */
-	finish(ticket: CheckTicket, now: Shown): boolean {
+	finish(ticket: CheckTicket, now: Shown | undefined): boolean {
 		this.#underWay.get(ticket)?.();
 		this.#underWay.delete(ticket);
 		return (
-			ticket === this.#latest && ticket.shown.id === now.id && ticket.shown.version === now.version
+			ticket === this.#latest && ticket.shown.id === now?.id && ticket.shown.version === now.version
 		);
 	}
 }

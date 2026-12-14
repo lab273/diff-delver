@@ -12,6 +12,7 @@
 import { tick } from 'svelte';
 import { resolve } from '$app/paths';
 import { goto, invalidate } from '$app/navigation';
+import { navigating } from '$app/state';
 import { describeApiError } from '#lib/api/client.ts';
 import type { NextSourceOffer } from '#lib/api/schemas.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -35,8 +36,8 @@ const NO_ANSWER =
 
 /** What the page tells its checks for changes. */
 export interface ChangeCheckHow {
-	/** The Delve the page shows, and its version once loaded. */
-	readonly shown: () => Shown;
+	/** The Delve the page shows, if it still has the route's data. */
+	readonly shown: () => Shown | undefined;
 	/** Whether the page shows the Delve as of a finished review, when nothing is checked. */
 	readonly asOfReview: () => boolean;
 	/** Whether the page's address names the version it shows. */
@@ -73,6 +74,7 @@ export class ChangeCheck {
 		if (this.#how.asOfReview()) return;
 		const shown = this.#how.shown;
 		const asked = shown();
+		if (asked === undefined) return;
 		// One the page waits on says so when no answer comes; one in the background keeps what is shown.
 		const ticket = this.#checks.start(
 			asked,
@@ -80,7 +82,8 @@ export class ChangeCheck {
 			quietly
 				? undefined
 				: () => {
-						if (asked.id === shown().id && asked.version === shown().version) {
+						const now = shown();
+						if (now?.id === asked.id && now.version === asked.version) {
 							this.check = { kind: 'failed', message: NO_ANSWER };
 						}
 					}
@@ -96,7 +99,7 @@ export class ChangeCheck {
 
 	/** Checks again for the diff and version the page shows now, saying it is checking. */
 	checkShown(): void {
-		void this.#how.shown();
+		if (this.#how.shown() === undefined) return;
 		this.check = { kind: 'checking' };
 		void this.checkForChanges();
 	}
@@ -108,7 +111,9 @@ export class ChangeCheck {
 	 */
 	watch(): () => void {
 		const refresh = (): void => {
-			if (document.visibilityState === 'visible' && !this.busy) this.#how.refreshReview();
+			if (document.visibilityState === 'visible' && !this.busy && this.#how.shown() !== undefined) {
+				this.#how.refreshReview();
+			}
 		};
 		const again = (): void => {
 			if (document.visibilityState !== 'visible' || this.busy) return;
@@ -138,21 +143,28 @@ export class ChangeCheck {
 	 * gone with its notice, focus goes to the notice that took its place, or to
 	 * the Delve's title, never to nowhere.
 	 */
-	async #act(action: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {
-		if (this.busy) return;
+	async #act(action: (id: ReportId) => Promise<{ ok: boolean; message?: string }>): Promise<void> {
+		const shown = this.#how.shown();
+		if (this.busy || shown === undefined) return;
 		this.busy = true;
 		this.problem = '';
-		const done = await action();
+		const done = await action(shown.id);
 		this.busy = false;
+		if (!this.#stillShows(shown.id)) return;
 		if (!done.ok) this.problem = done.message ?? '';
 		await tick();
+		if (!this.#stillShows(shown.id)) return;
 		if (document.activeElement !== null && document.activeElement !== document.body) return;
 		(document.getElementById(NOTICE_WORDS) ?? document.getElementById(DELVE_TITLE))?.focus();
 	}
 
+	/** An action can finish while a navigation is loading or after the reader has left. */
+	#stillShows(id: ReportId): boolean {
+		return navigating.to === null && this.#how.shown()?.id === id;
+	}
+
 	/** Shows the version the page now has and moves focus to what the update did. */
-	async #showNewVersion(): Promise<void> {
-		const id = this.#how.shown().id;
+	async #showNewVersion(id: ReportId): Promise<void> {
 		if (this.#how.addressNamesVersion()) {
 			await goto(resolve('/diffs/[id]', { id }), {
 				replace: true,
@@ -163,6 +175,7 @@ export class ChangeCheck {
 			await invalidate('app:diff');
 		}
 		await tick();
+		if (!this.#stillShows(id)) return;
 		this.#how.forgetReading();
 		const news = document.getElementById(UPDATED_HEADING);
 		(
@@ -173,19 +186,20 @@ export class ChangeCheck {
 	}
 
 	showNewer = async (): Promise<void> => {
-		await this.#act(async () => {
-			await this.#showNewVersion();
+		await this.#act(async (id) => {
+			await this.#showNewVersion(id);
 			return { ok: true };
 		});
 	};
 
 	update = async (): Promise<void> => {
-		await this.#act(async () => {
-			const updated = await pageClient().updateDiff(this.#how.shown().id);
+		await this.#act(async (id) => {
+			const updated = await pageClient().updateDiff(id);
+			if (!this.#stillShows(id)) return { ok: true };
 			if (!updated.ok) return { ok: false, message: describeApiError(updated.error) };
 			switch (updated.value.kind) {
 				case 'updated':
-					await this.#showNewVersion();
+					await this.#showNewVersion(id);
 					return { ok: true };
 				case 'unchanged':
 					this.check = { kind: 'unchanged' };
@@ -202,20 +216,21 @@ export class ChangeCheck {
 	};
 
 	setOpen = async (open: boolean): Promise<void> => {
-		await this.#act(async () => {
+		await this.#act(async (id) => {
 			const client = pageClient();
-			const id: ReportId = this.#how.shown().id;
 			const changed = open ? await client.reopenDiff(id) : await client.closeDiff(id);
+			if (!this.#stillShows(id)) return { ok: true };
 			if (!changed.ok) return { ok: false, message: describeApiError(changed.error) };
 			await invalidate('app:diff');
-			await this.checkForChanges();
+			if (this.#stillShows(id)) await this.checkForChanges();
 			return { ok: true };
 		});
 	};
 
 	openNext = async (next: NextSourceOffer, directory: string): Promise<void> => {
-		await this.#act(async () => {
+		await this.#act(async (id) => {
 			const opened = await pageClient().open({ directory, source: next.source });
+			if (!this.#stillShows(id)) return { ok: true };
 			if (!opened.ok) return { ok: false, message: describeApiError(opened.error) };
 			if (opened.value.kind === 'nothing') return { ok: false, message: opened.value.reason };
 			await goto(resolve('/diffs/[id]', { id: opened.value.diff.id }));

@@ -53,6 +53,15 @@ describe('the checks a diff page makes', () => {
 		expect(checks.start(first, true)).toBeDefined();
 	});
 
+	it('drops an answer that comes after the page has lost its Delve', () => {
+		const timer = new HandTimer();
+		const checks = new ChangeChecks(timer);
+		const check = checks.start(first, true);
+		if (check === undefined) throw new Error('not started');
+		expect(checks.finish(check, undefined)).toBe(false);
+		expect(timer.set).toBe(0);
+	});
+
 	it('lets the next check start once one has gone unanswered for too long', () => {
 		const timer = new HandTimer();
 		const checks = new ChangeChecks(timer);

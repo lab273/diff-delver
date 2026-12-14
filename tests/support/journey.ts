@@ -383,7 +383,7 @@ export interface Journey extends Finder {
 	 */
 	holdKey(key: string, presses: number): Promise<void>;
 	/** Presses a scrolling key and waits until the page has stopped at its new position. */
-	scroll(key: 'PageDown' | 'PageUp'): Promise<void>;
+	scroll(key: 'PageDown' | 'PageUp' | 'Home' | 'End'): Promise<void>;
 	/** Checks whether a disclosure’s content is animated when it is closed by an action. */
 	expectCollapse(
 		disclosure: Target,

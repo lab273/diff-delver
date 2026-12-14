@@ -1,4 +1,4 @@
-import { expect, test } from '../support/journey.ts';
+import { expect, test, type Target } from '../support/journey.ts';
 
 // J11 Review a GitHub PR (part 1, opening and following it): the choose page
 // of a clone of a repository on GitHub offers its pull requests without asking
@@ -155,6 +155,21 @@ test.describe('J11 Review a GitHub PR', () => {
 			finish.byRole('link', { name: 'open review 1 on GitHub', exact: true })
 		);
 		expect(await journey.readClipboard()).toContain('> Read the coupons from settings.');
+		const copyReview = finish.byRole('button', { name: 'Copy review 1', exact: true });
+		await journey.expectFocused(copyReview);
+		const price = journey.within(journey.byRole('article', { name: 'src/price.ts' }));
+		const priceToggle = price.byRole('button', { name: 'src/price.ts', exact: true });
+		const lastLine = price.byText("export { discounted } from './discount.ts';");
+		// Go to the end of the diff before tabbing into the dock. The dock changes
+		// height as the review finishes, so the earlier scroll position can vary.
+		const dockFromEnd = async (target: Target): Promise<void> => {
+			await journey.tabBackTo(priceToggle);
+			await journey.scroll('Home');
+			await journey.scroll('End');
+			await journey.expectInView(lastLine);
+			await journey.tabTo(target);
+		};
+		await dockFromEnd(copyReview);
 		await journey.step('Posted to GitHub, with a link to it');
 
 		// The draft is empty, and review 1 marks this version, but approving on GitHub still adds something.
@@ -163,7 +178,7 @@ test.describe('J11 Review a GitHub PR', () => {
 			journey.byRole('region', { name: 'Finish review' }),
 			'Your draft is empty. Review 1 marks where you got to on this version. To approve acme/shop#7 on GitHub, finish review 2 with no comments as an approval.'
 		);
-		await journey.tabTo(approve);
+		await dockFromEnd(approve);
 		await journey.step('An empty draft can still approve on GitHub');
 
 		await journey.press('Enter');
@@ -182,6 +197,7 @@ test.describe('J11 Review a GitHub PR', () => {
 			journey.byRole('region', { name: 'Finish review' }),
 			'Your draft is empty. Review 2 marks where you got to on this version.'
 		);
+		await dockFromEnd(finish.byRole('button', { name: 'Copy review 2', exact: true }));
 		await journey.step('Approved on GitHub with no comments');
 
 		// A second review, posted as a draft on GitHub: its kind is set aside.
@@ -216,6 +232,7 @@ test.describe('J11 Review a GitHub PR', () => {
 				}
 			)
 		);
+		await dockFromEnd(asDraft);
 		await journey.step('Posting as a draft on GitHub');
 
 		// Put away and opened again, the draft keeps what was chosen for posting.
@@ -236,11 +253,13 @@ test.describe('J11 Review a GitHub PR', () => {
 			finish.byText('Posted as a draft —', { exact: false }),
 			'Posted as a draft — open review 3 on GitHub to submit it'
 		);
-		await journey.expectVisible(
-			finish.byRole('link', { name: 'open review 3 on GitHub', exact: true })
-		);
+		const draftLink = finish.byRole('link', { name: 'open review 3 on GitHub', exact: true });
+		await journey.expectVisible(draftLink);
 		// While that draft waits on GitHub, it takes no other review, so no empty approval is offered.
 		await journey.expectHidden(approve);
+		await dockFromEnd(finish.byRole('button', { name: 'Copy review 3', exact: true }));
+		await journey.press('End');
+		await journey.expectInView(draftLink);
 		await journey.step('Posted as a draft on GitHub');
 
 		// The list of Delves links to the pull request on GitHub too.
