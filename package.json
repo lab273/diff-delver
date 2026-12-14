@@ -41,6 +41,7 @@
 		"test:integration": "vitest run --project integration",
 		"test:watch": "vitest",
 		"test:journeys": "pnpm build && playwright test",
+		"journeys:screenshots": "node scripts/journeys.ts screenshots",
 		"journeys:update": "node scripts/journeys.ts update",
 		"journeys:repeat": "node scripts/journeys.ts repeat",
 		"release:package": "node scripts/release-package.ts",

@@ -4,6 +4,8 @@
  *   node scripts/journeys.ts check <report.json>
  *       After a complete journey run (pnpm verify runs this): fails if a committed
  *       image is no longer produced by any step, or two steps produce one name.
+ *   pnpm journeys:screenshots [journey ...]
+ *       Compares the journey screenshots on Linux, using Apple Container on macOS.
  *   pnpm journeys:update
  *       Builds, runs every journey, rewrites the images whose pixels changed,
  *       adds new ones, removes the ones no step produces, and says which.
@@ -18,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { appleScreenshots } from './apple-screenshots.ts';
 import {
 	auditScreenshots,
 	describeAudit,
@@ -36,7 +39,7 @@ const DEFAULT_RUNS = 20;
 function run(
 	program: string,
 	args: readonly string[],
-	env: Record<string, string> = {}
+	env: NodeJS.ProcessEnv = {}
 ): Promise<number> {
 	return new Promise((resolve) => {
 		const child = spawn(program, args, {
@@ -82,7 +85,7 @@ async function hashes(): Promise<ReadonlyMap<string, string>> {
 /** Builds the app and runs every journey, with a JSON report in `report`. */
 async function journeys(
 	report: string,
-	env: Record<string, string>,
+	env: NodeJS.ProcessEnv,
 	extra: readonly string[] = []
 ): Promise<number> {
 	// The whole build, as pnpm build makes it: the app, then the command.
@@ -122,6 +125,29 @@ async function check(reportPath: string | undefined): Promise<number> {
 	if (problems.length === 0)
 		console.log(`✔ Every committed screenshot is produced by a step (${String(produced.length)}).`);
 	return problems.length === 0 ? 0 : 1;
+}
+
+async function compareScreenshots(filters: readonly string[]): Promise<number> {
+	if (process.platform === 'darwin') return appleScreenshots(root, filters);
+	if (process.platform !== 'linux') {
+		console.error('Screenshot comparisons need Linux or Apple Container on macOS.');
+		return 2;
+	}
+	const scratch = await mkdtemp(join(tmpdir(), 'diff-delver-screenshots-'));
+	try {
+		const report = join(scratch, 'report.json');
+		const selected = filters.map(
+			(filter) => `tests/journeys/.*${filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+		);
+		const code = await journeys(
+			report,
+			{ [SCREENSHOT_MODE_VARIABLE]: undefined, [SCREENSHOT_COPY_VARIABLE]: undefined },
+			selected.length === 0 ? ['tests/journeys/'] : selected
+		);
+		return code === 0 && filters.length === 0 ? await check(report) : code;
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
 }
 
 async function update(): Promise<number> {
@@ -230,12 +256,16 @@ async function main(args: readonly string[]): Promise<number> {
 	switch (command) {
 		case 'check':
 			return check(args[1]);
+		case 'screenshots':
+			return compareScreenshots(args.slice(1));
 		case 'update':
 			return update();
 		case 'repeat':
 			return repeat(args[1]);
 		default:
-			console.error('Use one of: check <report.json>, update, repeat [runs].');
+			console.error(
+				'Use one of: check <report.json>, screenshots [journey ...], update, repeat [runs].'
+			);
 			return 2;
 	}
 }

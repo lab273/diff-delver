@@ -103,6 +103,14 @@ test.describe('J31 A second round on a phone', () => {
 		await journey.press('k');
 		const checkoutToggle = journey.byRole('button', { name: 'src/checkout.ts', exact: true });
 		await journey.expectFocused(checkoutToggle);
+		// Read down to the next file before coming back, so the phone's bar
+		// has drawn in before the screenshot of the checkout file.
+		await journey.press('j');
+		await journey.expectFocused(
+			discount.byRole('button', { name: 'src/discount.ts', exact: true })
+		);
+		await journey.press('k');
+		await journey.expectFocused(checkoutToggle);
 		await journey.expectVisible(
 			checkout.byRole('button', {
 				name: 'Comment on, flag or ask about line 21, now, as before: put back as it was before these changes',

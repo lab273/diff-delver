@@ -90,6 +90,7 @@ github:` does when it fetches diff delver.
 | `pnpm test` | Every Vitest test, core and integration. |
 | `pnpm test:core` / `pnpm test:integration` | One Vitest layer. `pnpm test:watch` reruns on change. |
 | `pnpm test:journeys` | A production build, then the Playwright journeys against it, with the journey helper's own tests, the browser specs (`tests/browser/`) and the viewer's speed on a large diff. |
+| `pnpm journeys:screenshots [journey ...]` | Builds and runs only the journeys that compare screenshots. On macOS it uses x86-64 Ubuntu in Apple Container. Give part of a journey's file name, such as `j31`, to check just that journey. |
 | `pnpm journeys:update` | After an intended change to the interface: runs every journey and rewrites the screenshots whose pixels changed, adds new ones and removes ones no step makes any more, then lists them. Look at them and commit them with the change. Linux only. |
 | `pnpm journeys:repeat [runs]` | Checks that the journeys are deterministic: runs every journey many times at once (20 by default) and reports whether every screenshot came out identical, in pixels and in bytes, and equal to the committed one. Not part of `pnpm verify`. |
 | `pnpm lint` | ESLint, with warnings counted as failures. |
@@ -169,7 +170,7 @@ github:` does when it fetches diff delver.
 | `scripts/grammars.ts`, `code-grammars.ts` | `pnpm grammars:build` and `pnpm grammars:update`; and the command build's plugin that copies the code worker's WebAssembly beside it and records the packages it came from (`code-grammars.ts`). |
 | `scripts/test-environment.ts` | What every test runs with, set by the Vitest and Playwright configs (`prepareTestEnvironment`): no daemon started as a systemd user service, none of diff delver's variables that choose an instance or data folder, and none of git's that choose a repository, so no git a test runs, as under a rebase's `--exec`, writes into the repository the tests were run from. |
 | `scripts/test-time-limits.ts` | Each type of test's time guidance and its hang timeout, the only time limit that fails a test, and the hang timeouts of waits within a test. The Vitest and Playwright configs and `pnpm verify` read it. |
-| `scripts/journeys.ts` | `pnpm journeys:update`, `pnpm journeys:repeat`, and the check `pnpm verify` runs after the journeys for committed screenshots no step produces. `journey-screenshots.ts` names the images and finds stale ones; `png-pixels.ts` compares two images pixel for pixel; `woff-to-sfnt.ts` unpacks a WOFF font. |
+| `scripts/journeys.ts` | The commands that compare, update and repeat desktop and phone screenshots, and the check `pnpm verify` runs for committed screenshots no step produces. `apple-screenshots.ts` takes the macOS command into an isolated Linux checkout, prepared by `apple-screenshots.sh`. `journey-screenshots.ts` names the images and finds stale ones; `png-pixels.ts` compares two images pixel for pixel; `woff-to-sfnt.ts` unpacks a WOFF font. |
 | `scripts/test-timings.ts` | Reads the test reports and works out which tests went over their guidance, for `pnpm verify`; `test-notices.ts` reads the notices tests recorded. |
 | `scripts/eslint-journey-rules.ts` | What lint forbids in journey files: Playwright's other fixtures, the methods that run code in the page or change it without input, direct input other than the helper's keys on `journey` and on another device's `device`, and dynamic property access. |
 | `scripts/eslint-core-purity.ts` | The lint rule `core/purity`, for what core may not touch that the built-in rules cannot see: `Date` other than `Date.UTC` and `new Date(value)`, `Temporal.Now`, `Intl`, `Reflect.construct`, `import.meta` and locale- or timezone-dependent methods. Tested by `scripts/core-purity-rule.test.ts`. |
@@ -799,6 +800,15 @@ The first principle is checked, not assumed.
   fixed at its source, never masked or tolerated: fonts are bundled with the app,
   the viewport, locale, timezone and colour scheme are set, animations are off,
   and time, ids and fixture dates are supplied by the test.
+
+On an Apple silicon Mac with Rosetta, install [Apple Container](https://github.com/apple/container)
+and start it with `container system start`. `pnpm journeys:screenshots`
+copies the checkout's tracked and unignored files into a disposable x86-64
+Ubuntu 26.04 container using Rosetta. The first run downloads the image, and
+each run installs the locked dependencies and Chromium inside Linux. The host
+checkout's images are read for comparison. The command prints the folder under
+`.verify/` that holds the browser's failure artefacts. On Linux the same command
+runs the journeys directly.
 
 ## Tooling
 
