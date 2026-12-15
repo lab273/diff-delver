@@ -4,15 +4,12 @@
  * output in `src/lib/core/diff/fixtures/`, so the same parser reads both.
  *
  * Pure: no Node imports, no clock and no randomness, so core tests can use it.
- * The scale run takes its clock as an argument.
  */
 import fc from 'fast-check';
 import { describeDiffOutputError } from '#lib/core/diff/diff-output-error.ts';
 import { parseDiffTreeOutput } from '#lib/core/diff/diff-tree-output.ts';
-import { assign, type AssignRequest } from '#lib/core/diff/assign.ts';
-import { coverage } from '#lib/core/diff/coverage.ts';
+import { type AssignRequest } from '#lib/core/diff/assign.ts';
 import { makeDiff, type Diff } from '#lib/core/diff/diff.ts';
-import { initialState } from '#lib/core/diff/state.ts';
 import { encodePathText } from '#lib/core/path-bytes.ts';
 import { RangeSet } from '#lib/core/range-set.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -266,62 +263,4 @@ export function marksFrom(d: Diff, flags: readonly boolean[]): ReviewedMarks {
 		if (entry !== undefined) files.set(file.file.path, entry);
 	}
 	return { files };
-}
-
-// --- Scale ----------------------------------------------------------------------
-
-export interface ScaleRun {
-	/** Milliseconds by `now` from git's output to coverage, not counting writing the output. */
-	readonly elapsed: number;
-	readonly unitCount: number;
-	readonly uncategorised: number;
-}
-
-/**
- * Times the pure pipeline on `fileCount` files of 100 changed lines each: parse,
- * index, initial state, two `assign` items, coverage. A fifth of the files go to
- * one section by glob and ten lines of one file to another.
- */
-export function runAtScale(fileCount: number, now: () => number): ScaleRun {
-	// Each file: two hunks, each a run of 25 deleted and 25 added lines between context.
-	const run: readonly LineKind[] = [
-		' ',
-		...Array<LineKind>(25).fill('-'),
-		...Array<LineKind>(25).fill('+'),
-		' '
-	];
-	const files: SyntheticFile[] = Array.from({ length: fileCount }, (_, i) => ({
-		path: `src/module-${String(i).padStart(5, '0')}/file.ts`,
-		change: 'modified',
-		hunks: [
-			{ gap: 10, lines: run },
-			{ gap: 20, lines: run }
-		]
-	}));
-	const output = syntheticDiffTreeOutput(files);
-	const fifth = Math.floor(fileCount / 5);
-
-	const started = now();
-	const parsed = parseDiffTreeOutput(output);
-	if (!parsed.ok) throw new Error(describeDiffOutputError(parsed.error));
-	const diff = makeDiff(parsed.value);
-	if (!diff.ok) throw new Error('duplicate path');
-	const outcome = assign(diff.value, initialState(diff.value), [
-		...Array.from({ length: fifth / 100 }, (_, i) => ({
-			glob: `src/module-${String(i).padStart(3, '0')}??/**`,
-			section: 'first'
-		})),
-		{
-			file: `src/module-${String(fileCount - 1).padStart(5, '0')}/file.ts`,
-			lines: '+12..+21',
-			section: 'second'
-		}
-	]);
-	if (outcome.rejected.length > 0) throw new Error('an item was rejected');
-	const result = coverage(diff.value, outcome.state);
-	return {
-		elapsed: now() - started,
-		unitCount: diff.value.unitCount,
-		uncategorised: result.uncategorised.units
-	};
 }

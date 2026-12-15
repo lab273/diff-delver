@@ -1,6 +1,18 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
+// At the top the section is current, sometimes with its first file too.
+// Keep both links so returning focus cannot silently change the file.
+async function scrollToTop(page: Page): Promise<string[]> {
+	const outline = page.getByRole('navigation', { name: 'Sections' });
+	await page.mouse.move(400, 400);
+	await page.mouse.wheel(0, -100000);
+	await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+	await expect(outline.locator('a[href^="#group-"][aria-current="location"]')).toHaveCount(1);
+	await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(0);
+	return outline.locator('[aria-current="location"]').allTextContents();
+}
+
 // The outline marks the file the keyboard is in until the reader scrolls by
 // their own input (src/lib/ui/viewer/reading-line.svelte.ts). Space on a file's
 // tick box ticks it and scrolls nothing of itself: when the tick puts the file
@@ -93,22 +105,7 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		// A key that scrolls the page is the reader's: the outline follows the line. The page's
 		// own refresh, now and then, reads the frame the tick changed again, while the keyboard
 		// is still on the file; the outline stays where the reader scrolled, not on that file.
-		// The page draws no frame for longer than `SCROLL_STARTS_WITHIN_MS` after the key, as on a
-		// busy machine: the key's scroll, which starts only once it draws, is still the reader's.
-		await page.evaluate(() => {
-			const busy = (event: KeyboardEvent): void => {
-				if (event.key !== 'PageUp') return;
-				window.removeEventListener('keydown', busy, true);
-				// Held once the key has reached every listener, whichever was added first.
-				setTimeout(() => {
-					const from = performance.now();
-					while (performance.now() - from < 600) {
-						// The page's main thread held, as a busy machine holds it.
-					}
-				}, 0);
-			};
-			window.addEventListener('keydown', busy, true);
-		});
+		// reader-input.test.ts covers a late scroll event with a controlled clock.
 		await page.keyboard.press('PageUp');
 		// Off that file, onto another or onto a section's head, where the line may rest on none.
 		await expect(outline.locator('[aria-current="location"][title="src/new-name.ts"]')).toHaveCount(
@@ -123,8 +120,8 @@ test('ticking a file with Space at the foot of the page keeps the outline on it'
 		holding = false;
 		await Promise.all(held.map((route) => route.continue()));
 		await page.unroute(isRefresh);
-		// A refresh sent before the tick's answer came is let go unused; the next, five seconds
-		// on, applies the changed frame.
+		// Returning to the page requests the same refresh as the periodic timer.
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 		await expect(page.locator('main[data-frame]')).not.toHaveAttribute(
 			'data-frame',
 			frameBefore ?? '',
@@ -176,13 +173,7 @@ test('moving the keyboard within a file the reader scrolled away from marks it a
 
 		// The reader scrolls to the top with the wheel: the outline follows the line, off the
 		// file, which is still on the screen below it.
-		await page.mouse.move(400, 400);
-		await page.mouse.wheel(0, -2000);
-		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-		await expect(outline.locator('[aria-current="location"]')).toHaveCount(1);
-		await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
-			0
-		);
+		await scrollToTop(page);
 		await expect(tick).toBeInViewport();
 
 		// Tab to the file's lines, in the same file: the outline marks it again.
@@ -225,31 +216,21 @@ test('focus given back to a file the reader scrolled away from leaves the outlin
 		await expect(marked).toHaveAccessibleName(/^notes\/odd\.txt,/);
 
 		// The reader scrolls to the top with the wheel: the outline follows the line.
-		await page.mouse.move(400, 400);
-		await page.mouse.wheel(0, -2000);
-		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-		await expect(current).toHaveCount(1);
-		await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
-			0
-		);
-		const scrolledTo = await current.textContent();
-
+		const scrolledTo = await scrollToTop(page);
 		// The list of keys, opened and closed: the keyboard is back on the tick.
 		await page.keyboard.press('?');
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(tick).toBeFocused();
-		await expect(current).toHaveCount(1);
-		await expect(current).toHaveText(scrolledTo ?? '');
+		await expect(current).toHaveText(scrolledTo);
 
 		// The search, opened and closed: the same.
 		await page.keyboard.press('/');
 		await expect(page.getByRole('searchbox')).toBeFocused();
 		await page.keyboard.press('Escape');
 		await expect(tick).toBeFocused();
-		await expect(current).toHaveCount(1);
-		await expect(current).toHaveText(scrolledTo ?? '');
+		await expect(current).toHaveText(scrolledTo);
 	} finally {
 		await world.close();
 	}
@@ -276,18 +257,6 @@ test('focus handed on as a comment box closes leaves the outline where the reade
 		const number = file.locator('button.pick-line').first();
 		const box = file.getByRole('textbox');
 
-		/** The wheel to the top of the page, with the outline then on another file. */
-		const scrollAway = async (): Promise<string | null> => {
-			await page.mouse.move(400, 400);
-			await page.mouse.wheel(0, -100000);
-			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-			await expect(current).toHaveCount(1);
-			await expect(outline.locator('[aria-current="location"][title="notes/odd.txt"]')).toHaveCount(
-				0
-			);
-			return current.textContent();
-		};
-
 		// A comment box on the file's first line, with a word in it.
 		await page.evaluate(() => {
 			window.scrollTo(0, document.documentElement.scrollHeight);
@@ -300,11 +269,10 @@ test('focus handed on as a comment box closes leaves the outline where the reade
 		await page.keyboard.type('Why?');
 
 		// The reader scrolls away, then saves: the keyboard is back on the line's number.
-		const scrolledTo = await scrollAway();
+		const scrolledTo = await scrollToTop(page);
 		await page.keyboard.press('Control+Enter');
 		await expect(file.locator(`button.pick-line[data-reading-line="${line ?? ''}"]`)).toBeFocused();
-		await expect(current).toHaveCount(1);
-		await expect(current).toHaveText(scrolledTo ?? '');
+		await expect(current).toHaveText(scrolledTo);
 
 		// Its words edited, with the reader scrolled away meanwhile: the keyboard goes to the comment.
 		const comment = file.getByRole('article', { name: /^Your comment on/ });
@@ -313,11 +281,10 @@ test('focus handed on as a comment box closes leaves the outline where the reade
 		await page.keyboard.press('Enter');
 		await expect(box).toBeFocused();
 		await page.keyboard.type(' Really?');
-		const scrolledAgain = await scrollAway();
+		const scrolledAgain = await scrollToTop(page);
 		await page.keyboard.press('Control+Enter');
 		await expect(comment).toBeFocused();
-		await expect(current).toHaveCount(1);
-		await expect(current).toHaveText(scrolledAgain ?? '');
+		await expect(current).toHaveText(scrolledAgain);
 	} finally {
 		await world.close();
 	}

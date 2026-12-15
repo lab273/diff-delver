@@ -7,7 +7,7 @@
  * In a file of its own, so the highlighter here starts fresh, with no
  * grammar prepared.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LANGUAGES, type Language } from '#lib/core/highlight/language.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { colourLines } from './highlighter.ts';
@@ -78,24 +78,15 @@ describe('colours that never depend on time or order', () => {
 		}
 	});
 
-	it('colours a file the same while the event loop is kept busy', async () => {
-		const file = linesOf(
-			...Array.from({ length: 400 }, (_, i) => FIRST_LINES.typescript.replace('f', `f${String(i)}`))
-		);
+	it('keeps the same colours when slow slices make the next slice shorter', async () => {
+		const file = linesOf(...Array.from({ length: 40 }, () => FIRST_LINES.typescript));
 		const quiet = await colourLines(file, 'typescript');
-		let busy = true;
-		const hog = (): void => {
-			const until = performance.now() + 20;
-			while (performance.now() < until) {
-				// Keep the event loop from answering for a while.
-			}
-			if (busy) setImmediate(hog);
-		};
-		setImmediate(hog);
+		let elapsed = 0;
+		const clock = vi.spyOn(performance, 'now').mockImplementation(() => (elapsed += 25));
 		try {
 			expect(await colourLines(file, 'typescript')).toEqual(quiet);
 		} finally {
-			busy = false;
+			clock.mockRestore();
 		}
 	});
 });

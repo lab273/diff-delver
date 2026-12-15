@@ -12,6 +12,7 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 	page
 }) => {
 	const world = await makeJourneyWorld();
+	const release = Promise.withResolvers<undefined>();
 	try {
 		const idOf = (address: string) => new URL(address).pathname.split('/')[2] ?? '';
 		const ready = (on: Page) => expect(on.locator('html[data-ready]')).toBeAttached();
@@ -48,7 +49,11 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 		}
 		await rm(assorted, { recursive: true, force: true });
 
-		// Something written on a Delve and not saved.
+		// Keep the draft unsaved even when navigation outlasts the autosave debounce.
+		await page.route('**/writing', async (route) => {
+			await release.promise;
+			await route.continue();
+		});
 		await page.goto(writing.address);
 		await ready(page);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });
@@ -98,6 +103,7 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 			more.getByRole('link', { name: 'Choose commits or a branch in reading' })
 		).toBeVisible();
 	} finally {
+		release.resolve(undefined);
 		await world.close();
 	}
 });

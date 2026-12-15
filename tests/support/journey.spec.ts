@@ -319,10 +319,10 @@ test.describe('the journey helper lets the app do what apps do', () => {
 		const journey = await planted(
 			pageWith(`<h1>Later</h1>
 <label>Status <input></label><p></p>
-<script>setTimeout(() => {
+<script>requestAnimationFrame(() => {
 	document.querySelector('input').value = 'Updated';
 	document.querySelector('p').textContent = 'Written';
-}, 0);</script>`)
+});</script>`)
 		);
 		await journey.expectVisible(journey.byText('Written'));
 		await journey.step('Written later');
@@ -834,11 +834,11 @@ ${['a.ts', 'b.ts', 'c.ts']
 		const journey = await planted(
 			pageWith(`<h1>Sorting</h1>
 <p role="status">Sorting the diff</p><p id="busy">Working</p>
-<script>setTimeout(() => {
+<script>requestAnimationFrame(() => {
 	document.querySelector('[role=status]').textContent = 'Sorted 12 files';
 	document.getElementById('busy').remove();
 	document.querySelector('main').insertAdjacentHTML('beforeend', '<button type="button">Start reviewing</button>');
-}, 300);</script>`)
+});</script>`)
 		);
 		await journey.expectText(journey.byRole('status'), /Sorted \d+ files/);
 		await journey.expectText(journey.byRole('status'), 'Sorted 12');
@@ -946,68 +946,48 @@ ${lines.join('')}<h2 id="under" tabindex="-1">Under</h2><h2 id="below" tabindex=
 	});
 });
 
-/**
- * Makes the page slow to start, as on a busy machine: the CPU four times slower
- * and the page's own scripts late by `delay` milliseconds, so it is drawn and
- * can be read well before it can act on a key.
- */
-async function slowDown(page: Page, delay: number): Promise<void> {
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-	await page.route('**/_app/immutable/nodes/**', async (route) => {
-		await new Promise((resolve) => setTimeout(resolve, delay));
+// Hold hydration until the test has sent the pre-start keys. Each navigation
+// gets its own gate, so neither CPU speed nor network timing decides the order.
+async function beforeStartup(
+	page: Page,
+	address: string,
+	keys: () => Promise<void>
+): Promise<void> {
+	const scripts = '**/_app/immutable/nodes/**';
+	const gate = Promise.withResolvers<undefined>();
+	await page.route(scripts, async (route) => {
+		await gate.promise;
 		await route.continue();
 	});
+	try {
+		await page.goto(address, { waitUntil: 'domcontentloaded' });
+		await keys();
+	} finally {
+		gate.resolve(undefined);
+	}
+	await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+	await page.unroute(scripts);
 }
 
 test.describe('no key is lost on a page that is slow to start', () => {
-	test('the helper waits until the page can act before it presses a key', async ({
-		page
-	}, testInfo) => {
-		const world = await makeJourneyWorld();
-		try {
-			await slowDown(page, 1_000);
-			const running = await startJourney(
-				page,
-				testInfo,
-				world.daemon.origin,
-				{ screenshots: 'take' },
-				world
-			);
-			const { journey } = running;
-			const run = await journey.command([], await journey.repository('shop'));
-			await journey.open(run.address);
-			// Go straight to the file even if Declarations changed is already a reading stop.
-			await journey.press('j');
-			await journey.expectFocused(journey.byRole('button', { name: 'src/cart.ts', exact: true }));
-			await journey.press('r');
-			await journey.expectState(journey.byRole('checkbox', { name: 'Reviewed: src/cart.ts' }), {
-				checked: true
-			});
-			await journey.step('Ticked on a slow page');
-			await running.finish();
-		} finally {
-			await world.close();
-		}
-	});
-
 	test('the app acts on keys pressed before its scripts have run', async ({ page }) => {
 		const world = await makeJourneyWorld();
 		try {
-			await slowDown(page, 1_500);
 			const run = await world.command([], await world.repository('shop'));
 			// Not the helper: keys straight after the page is drawn, before it says it is ready.
-			await page.goto(run.address);
-			await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			await page.keyboard.press('n');
-			await page.keyboard.press('r');
+			await beforeStartup(page, run.address, async () => {
+				await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+				await page.keyboard.press('n');
+				await page.keyboard.press('r');
+			});
 			await expect(page.getByRole('checkbox', { name: 'Reviewed: src/cart.ts' })).toBeChecked();
 			// Enter on a button that had focus before then does what the button does.
-			await page.goto(page.url());
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			await page.getByRole('button', { name: /^Next/ }).focus();
-			await page.keyboard.press('Enter');
+			await beforeStartup(page, page.url(), async () => {
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+				await page.getByRole('button', { name: /^Next/ }).focus();
+				await page.keyboard.press('Enter');
+			});
 			await expect(page.locator('#part-1-toggle')).toBeFocused();
 		} finally {
 			await world.close();
@@ -1017,15 +997,15 @@ test.describe('no key is lost on a page that is slow to start', () => {
 	test('a key held down before the page is ready acts as held, once', async ({ page }) => {
 		const world = await makeJourneyWorld();
 		try {
-			await slowDown(page, 1_500);
 			const run = await world.command([], await world.repository('shop'));
-			await page.goto(run.address);
-			await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			// Every press after the first is a repeat, as when r is held down.
-			for (let n = 0; n < 8; n += 1) await page.keyboard.down('r');
-			await page.keyboard.up('r');
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
+			await beforeStartup(page, run.address, async () => {
+				await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+				// Every press after the first is a repeat, as when r is held down.
+				for (let n = 0; n < 8; n += 1) await page.keyboard.down('r');
+				await page.keyboard.up('r');
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+			});
 			await expect(page.getByRole('checkbox', { name: 'Reviewed: src/cart.ts' })).toBeChecked();
 			await expect(page.locator('#part-1-toggle')).toBeFocused();
 			// One more press marks the next file: had the repeats each marked one, the
@@ -1048,34 +1028,33 @@ test.describe('no key is lost on a page that is slow to start', () => {
 		try {
 			// Short enough that there is something to scroll to.
 			await page.setViewportSize({ width: 1280, height: 500 });
-			await slowDown(page, 1_500);
 			const run = await world.command([], await world.repository('shop'));
-			await page.goto(run.address);
-			await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
-			// A scrolling key scrolls at once, as the browser would, though the page is not ready.
-			await page.keyboard.press('PageDown');
-			await expect
-				.poll(() =>
-					page.evaluate(() => ({
-						scrolled: scrollY > 0,
-						ready: document.documentElement.hasAttribute('data-ready')
-					}))
-				)
-				.toEqual({ scrolled: true, ready: false });
-
-			// Enter on a tick box does not tick it; Space does, once.
-			await page.goto(page.url());
+			await beforeStartup(page, run.address, async () => {
+				await expect(page.getByRole('button', { name: /^Start reviewing/ })).toBeVisible();
+				// A scrolling key scrolls at once, as the browser would, though the page is not ready.
+				await page.keyboard.press('PageDown');
+				await expect
+					.poll(() =>
+						page.evaluate(() => ({
+							scrolled: scrollY > 0,
+							ready: document.documentElement.hasAttribute('data-ready')
+						}))
+					)
+					.toEqual({ scrolled: true, ready: false });
+			});
 			const tick = page.getByRole('checkbox', { name: 'Reviewed: src/cart.ts' });
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			await tick.focus();
-			await page.keyboard.press('Enter');
-			await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+			// Enter on a tick box does not tick it; Space does, once.
+			await beforeStartup(page, page.url(), async () => {
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+				await tick.focus();
+				await page.keyboard.press('Enter');
+			});
 			await expect(tick).not.toBeChecked();
-			await page.goto(page.url());
-			expect(await page.locator('html[data-ready]').count()).toBe(0);
-			await tick.focus();
-			await page.keyboard.press(' ');
-			await page.locator('html[data-ready]').waitFor({ state: 'attached' });
+			await beforeStartup(page, page.url(), async () => {
+				expect(await page.locator('html[data-ready]').count()).toBe(0);
+				await tick.focus();
+				await page.keyboard.press(' ');
+			});
 			await expect(tick).toBeChecked();
 		} finally {
 			await world.close();

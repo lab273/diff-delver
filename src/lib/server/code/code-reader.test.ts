@@ -18,7 +18,6 @@ import { hasPack } from '#lib/core/code/packs.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { ensureBuild } from '../../../../tests/support/build.ts';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import { at } from '../../../../tests/support/report-rows.ts';
@@ -203,7 +202,6 @@ describe('reading code in the code worker', () => {
 	});
 
 	it('runs the built worker, with the runtime and every grammar beside it, in any folder', async () => {
-		ensureBuild();
 		// The build's folder copied elsewhere, as an install puts it: the worker finds its files beside itself.
 		const elsewhere = await tempDirectory();
 		await cp(join(ROOT, 'build', 'cli'), elsewhere, { recursive: true });

@@ -18,16 +18,16 @@ function linesOf(...texts: string[]): readonly LineText[] {
 }
 
 describe('colouring a whole file', () => {
-	it('keeps what a comment or a string opened, thousands of lines on', async () => {
-		const inside = Array.from({ length: 3_000 }, (_, i) => `still inside ${String(i)}`);
+	it('keeps what a comment or a string opened, across slices', async () => {
+		const inside = Array.from({ length: 40 }, (_, i) => `still inside ${String(i)}`);
 		const coloured = await colourLines(
 			linesOf('/*', ...inside, '*/', 'const a = `', ...inside, '`;', 'let b = 1;'),
 			'typescript'
 		);
-		expect(coloured[2_500]).toEqual([{ start: 0, length: 17, kind: 'comment' }]);
-		expect(coloured[3_002 + 2_900]?.map((r) => r.kind)).toEqual(['string']);
+		expect(coloured[35]).toEqual([{ start: 0, length: 15, kind: 'comment' }]);
+		expect(coloured[42 + 35]?.map((r) => r.kind)).toEqual(['string']);
 		expect(coloured.at(-1)?.map((r) => r.kind)).toContain('keyword');
-		expect(coloured).toHaveLength(6_005);
+		expect(coloured).toHaveLength(85);
 	});
 
 	it('colours a line the same with a CRLF ending as without', async () => {

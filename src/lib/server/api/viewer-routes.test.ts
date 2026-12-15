@@ -89,7 +89,10 @@ function path(text: string) {
 }
 
 /** A file of whole lines, over the most the page reads of a file. */
-const HUGE_LINES = Array.from({ length: 170_000 }, (_, i) => `line ${String(i).padStart(19, '0')}`);
+function overLimit(middle: string): string {
+	const padding = 'x'.repeat(2_000_000);
+	return `${padding}\na\nb\nc\nd\n${middle}\ne\nf\ng\nh\n${padding}\n`;
+}
 
 describe('the viewer’s routes', () => {
 	it('give the frame, a part’s lines and the lines between its hunks, of the version shown', async () => {
@@ -264,7 +267,7 @@ describe('the viewer’s routes', () => {
 			await repo.write('src/empty.txt', '');
 			await repo.write('src/binary.bin', Uint8Array.of(1, 0, 255));
 			await repo.write('src/huge.txt', 'x'.repeat(4_000_001));
-			await repo.write('src/huge-lines.txt', HUGE_LINES.join('\n') + '\n');
+			await repo.write('src/huge-lines.txt', overLimit('original'));
 			await repo.write('src/odd猫.txt', Uint8Array.of(0x68, 0xff));
 			await repo.write(String.raw`src/odd\xFF.txt`, 'Literal backslash');
 			await repo.symlink('src/link', '../../outside.txt');
@@ -281,10 +284,7 @@ describe('the viewer’s routes', () => {
 		// In the diff, with no lines changed, so the page may ask for its colours.
 		await repo.setExecutable('src/huge.txt', true);
 		// A real change in the middle of a file too large to read its lines.
-		await repo.write(
-			'src/huge-lines.txt',
-			HUGE_LINES.map((line, i) => (i === 1000 ? 'changed' : line)).join('\n') + '\n'
-		);
+		await repo.write('src/huge-lines.txt', overLimit('changed'));
 		const opened = value(await client.start({ directory: repo.dir }));
 		if (opened.kind !== 'opened') throw new Error(opened.kind);
 		const id = opened.diff.id;
@@ -348,7 +348,7 @@ describe('the viewer’s routes', () => {
 			})
 		);
 		expect(lines.tooLarge).toEqual({
-			size: HUGE_LINES.length * 25 - ('line '.length + 19 - 'changed'.length),
+			size: overLimit('changed').length,
 			limit: 4_000_000
 		});
 		expect(lines.blocks.map((b) => b.kind)).toEqual(['hidden', 'hunk']);

@@ -14,6 +14,11 @@ import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 import { README_AFTER, README_BEFORE } from '../support/markdown-fixtures.ts';
 
+// Cross both the 1 MiB rendering limit and the 800-row large-change threshold.
+function changelog(third: string): string {
+	return `# Changelog\n\n${third}\n${'- entry '.padEnd(1024, 'x').concat('\n').repeat(1024)}`;
+}
+
 async function opened(page: Page, address: string): Promise<void> {
 	await page.goto(address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
@@ -120,13 +125,6 @@ test('a note on a Markdown file too large to draw rendered is drawn among its li
 		const directory = await world.repository('readme');
 		const repo = GitRepo.open(absolutePath(directory));
 		// Over 1 MiB, with one line near its top changed.
-		const entries = Array.from(
-			{ length: 12_000 },
-			(_, n) =>
-				`- Entry ${String(n)}: ${'a change to the shop, written out at some length. '.repeat(2)}`
-		);
-		const changelog = (third: string): string =>
-			['# Changelog', '', third, ...entries, ''].join('\n');
 		await repo.write('README.md', README_BEFORE);
 		await repo.write('CHANGELOG.md', changelog('Nothing yet.'));
 		await repo.commit('Add a changelog');
@@ -168,15 +166,7 @@ test('going to a note on a large Markdown file never read leaves the others rend
 		const directory = await world.repository('readme');
 		const repo = GitRepo.open(absolutePath(directory));
 		// Over 1 MiB and all new: its part is too large to draw until asked, so its sides are never read.
-		const entries = Array.from(
-			{ length: 12_000 },
-			(_, n) =>
-				`- Entry ${String(n)}: ${'a change to the shop, written out at some length. '.repeat(2)}`
-		);
-		await repo.write(
-			'CHANGELOG.md',
-			['# Changelog', '', 'Cake is sold too.', ...entries, ''].join('\n')
-		);
+		await repo.write('CHANGELOG.md', changelog('Cake is sold too.'));
 
 		const { address } = await world.command([], directory);
 		const report = new URL(address).pathname.split('/').at(-1);

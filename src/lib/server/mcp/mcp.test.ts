@@ -880,7 +880,7 @@ describe('the agent interface, through the stdio shim', () => {
 
 	it('refuses a file larger than it reads from its size, and finds the other side without reading it', async () => {
 		const { session, repo } = await shopAgent();
-		await repo.write('data/huge.txt', `${'x'.repeat(99)}\n`.repeat(90_000));
+		await repo.write('data/huge.txt', 'x'.repeat(9_000_000));
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		const huge = await session.call('get_file', { report, path: 'data/huge.txt' });
 		expect(huge.refused).toBe(true);

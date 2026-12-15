@@ -30,13 +30,7 @@ import {
 	type TestTiming
 } from './test-timings.ts';
 
-/**
- * Past this, the whole run counts as unreasonably long and verify warns. Two
- * minutes: about ten times a run today, so only a real slowdown reaches it, and
- * the point at which running verify before every commit starts to be put off.
- * CI machines, several times slower, stay under it. Override with
- * VERIFY_WARN_AFTER_SECONDS.
- */
+// Guidance only. CI runs independent parts of verification concurrently.
 const DEFAULT_WARN_AFTER_SECONDS = 120;
 const SLOWEST_SHOWN = 5;
 
@@ -77,7 +71,22 @@ const stepEnvironment = Object.fromEntries(
 const inCi = process.env['CI'] !== undefined;
 const inGitHubActions = process.env['GITHUB_ACTIONS'] === 'true';
 
-const steps: readonly Step[] = [
+// Only the workflow splits verification. An ordinary invocation (including
+// releases) still runs every step and audits all committed screenshots.
+const args = process.argv.slice(2);
+const lane = args[0];
+if (
+	args.length > 1 ||
+	(lane !== undefined && !['checks', 'browser', 'screenshots'].includes(lane))
+) {
+	throw new Error('Usage: pnpm verify [checks|browser|screenshots]');
+}
+const checks = lane === undefined || lane === 'checks';
+const browser = lane === undefined || lane === 'browser';
+const screenshots = lane === undefined || lane === 'screenshots';
+const hostScreenshots = screenshots && process.platform !== 'darwin';
+
+const staticChecks: Step[] = [
 	{ name: 'Format', commands: [{ program: bin('prettier'), args: ['--check', '.'] }] },
 	{ name: 'Lint', commands: [{ program: bin('eslint'), args: ['.', '--max-warnings', '0'] }] },
 	{
@@ -89,51 +98,63 @@ const steps: readonly Step[] = [
 				args: ['--tsconfig', './tsconfig.json', '--fail-on-warnings', '--output', 'human']
 			}
 		]
-	},
-	{
-		name: 'Production build',
-		// The app, then the command (vite.cli.config.ts), as pnpm build makes them.
-		commands: [
-			{ program: bin('vite'), args: ['build', '--logLevel', 'warn'] },
-			{
-				program: bin('vite'),
-				args: ['build', '--config', 'vite.cli.config.ts', '--logLevel', 'warn']
-			}
-		]
-	},
-	{
-		name: 'Unit and integration tests',
-		commands: [
-			{
-				program: bin('vitest'),
-				args: ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${vitestReport}`]
-			}
-		]
-	},
-	{
-		name: 'Journeys',
-		commands: [
-			{
-				program: bin('playwright'),
-				args: [
-					'test',
-					`--reporter=${inCi ? 'list,github,json' : 'list,json'}`,
-					...(process.platform === 'darwin'
-						? ['tests/browser/', 'tests/support/', 'tests/speed/']
-						: [])
-				],
-				env: { PLAYWRIGHT_JSON_OUTPUT_FILE: playwrightReport }
-			},
-			// Committed screenshots that no step produces any more fail too.
-			{
-				program: process.execPath,
-				args: [
-					join(root, 'scripts', 'journeys.ts'),
-					...(process.platform === 'darwin' ? ['screenshots'] : ['check', playwrightReport])
-				]
-			}
-		]
 	}
+];
+
+const build: Step = {
+	name: 'Production build',
+	// The app, then the command (vite.cli.config.ts), as pnpm build makes them.
+	commands: [
+		{ program: bin('vite'), args: ['build', '--logLevel', 'warn'] },
+		{
+			program: bin('vite'),
+			args: ['build', '--config', 'vite.cli.config.ts', '--logLevel', 'warn']
+		}
+	]
+};
+
+const unit: Step = {
+	name: 'Unit and integration tests',
+	commands: [
+		{
+			program: bin('vitest'),
+			args: ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${vitestReport}`]
+		}
+	]
+};
+
+const playwright: Command = {
+	program: bin('playwright'),
+	args: [
+		'test',
+		`--reporter=${inCi ? 'list,github,json' : 'list,json'}`,
+		...(browser ? ['tests/browser/', 'tests/support/'] : []),
+		...(hostScreenshots ? ['tests/journeys/'] : [])
+	],
+	env: { PLAYWRIGHT_JSON_OUTPUT_FILE: playwrightReport }
+};
+const audit: Command = {
+	program: process.execPath,
+	args: [
+		join(root, 'scripts', 'journeys.ts'),
+		...(hostScreenshots ? ['check', playwrightReport] : ['screenshots'])
+	]
+};
+const steps: Step[] = [
+	...(checks ? staticChecks : []),
+	build,
+	...(checks ? [unit] : []),
+	...(browser || screenshots
+		? [
+				{
+					name: 'Journeys',
+					commands: [
+						...(browser || hostScreenshots ? [playwright] : []),
+						...(screenshots ? [audit] : [])
+					]
+				}
+			]
+		: [])
 ];
 
 function run(command: Command): Promise<number> {

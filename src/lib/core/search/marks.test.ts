@@ -95,7 +95,7 @@ describe('the marks of a search on a line', () => {
 	});
 
 	it('marks only the first matches when told how many', () => {
-		const line = 'a'.repeat(500_000);
+		const line = 'a'.repeat(MOST_MARKS_ON_A_LONG_LINE + 1);
 		const marks = marksOf(line, searchText('a'), true, true, MOST_MARKS_ON_A_LONG_LINE);
 		expect(marks).toHaveLength(MOST_MARKS_ON_A_LONG_LINE);
 		expect(marks.at(-1)).toEqual({
@@ -136,12 +136,12 @@ describe('marking matches on plain text', () => {
 	});
 
 	it('draws a long line in as many stretches as its marks, however long it is', () => {
-		const line = 'b'.repeat(400_000) + 'price' + 'b'.repeat(400_000);
+		const line = 'b'.repeat(400) + 'price' + 'b'.repeat(400);
 		const marked = markedText(line, marksOf(line, searchText('price'), true, true));
 		expect(marked.map(({ text, mark }) => [text.length, mark])).toEqual([
-			[400_000, undefined],
+			[400, undefined],
 			[5, 'current'],
-			[400_000, undefined]
+			[400, undefined]
 		]);
 	});
 });

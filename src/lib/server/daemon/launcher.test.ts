@@ -385,9 +385,9 @@ describe('a daemon started as a systemd user service', () => {
 
 	/** Waits until the stand-in has been asked something `times` times more than `before`. */
 	async function askedAgain(standIn: SystemdStandIn, before: number, times: number): Promise<void> {
-		while ((await standIn.calls()).length < before + times) {
-			await new Promise((resolve) => setTimeout(resolve, 20));
-		}
+		await expect
+			.poll(async () => (await standIn.calls()).length)
+			.toBeGreaterThanOrEqual(before + times);
 	}
 
 	it('waits on a unit of its name another command is still starting, and uses the daemon that then answers', async () => {

@@ -11,13 +11,12 @@ import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs
 import { homedir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
 import { LEFT_OUT_GRAMMARS } from '../src/lib/server/highlight/left-out-grammars.ts';
 import { GRAMMARS, GRAMMARS_FOLDER, RUNTIME_FILE } from '../src/lib/core/code/grammars.ts';
 import { parseGrammarRecord } from '../src/lib/core/code/grammar-record.ts';
-import { ensureBuild } from '../tests/support/build.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import { codeHash } from './code-hash.ts';
 import { checkPackage, describeCheckError, unexpectedEntries } from './release-check.ts';
@@ -50,36 +49,38 @@ function release(text: string): ReleaseVersion {
 	return parsed.value;
 }
 
-describe('the released package', () => {
-	it('packs from the build, installs with npx from an address with only Node and git, opens a diff and stops, offline', async () => {
-		ensureBuild();
-		const out = await tempDirectory();
-		const packaged = await packageRelease({ root: ROOT, out, version: undefined });
-		if (!packaged.ok) throw new Error(describePackageError(packaged.error));
-		expect(packaged.value.version).toMatch(/^0\.0\.1-dev\+[0-9a-f]{12}$/);
+// The integration setup owns both the production build and this temporary
+// root. Share one read-only package, packing a second only to compare bytes.
+async function pack(out: AbsolutePath) {
+	const result = await packageRelease({ root: ROOT, out, version: undefined });
+	if (!result.ok) throw new Error(describePackageError(result.error));
+	return result.value;
+}
 
-		const bytes = await readFile(packaged.value.tarball);
+describe('the released package', () => {
+	const out = absolute(join(inject('fixtureRoot'), 'release'));
+	let firstPackage: ReturnType<typeof pack> | undefined;
+	const shared = () => (firstPackage ??= pack(out));
+
+	it('packs from the build, installs with npx from an address with only Node and git, opens a diff and stops, offline', async () => {
+		const packaged = await shared();
+		expect(packaged.version).toMatch(/^0\.0\.1-dev\+[0-9a-f]{12}$/);
+
+		const bytes = await readFile(packaged.tarball);
 		const sha256 = createHash('sha256').update(bytes).digest('hex');
-		expect(packaged.value.sha256).toBe(sha256);
+		expect(packaged.sha256).toBe(sha256);
 		expect(await readFile(join(out, CHECKSUM_NAME), 'utf8')).toBe(`${sha256}  diff-delver.tgz\n`);
 		expect(await readFile(join(out, NOTES_NAME), 'utf8')).toContain(RUN_COMMAND);
 
-		const checked = await checkPackage({ tarball: packaged.value.tarball, version: undefined });
+		const checked = await checkPackage({ tarball: packaged.tarball, version: undefined });
 		if (!checked.ok) throw new Error(describeCheckError(checked.error));
-		expect(checked.value.version).toBe(packaged.value.version);
+		expect(checked.value.version).toBe(packaged.version);
 		expect(checked.value.downloaded).toBeGreaterThanOrEqual(bytes.length);
 	});
 
 	it("packs the same build into the same bytes every time, owned by nobody and dated by no clock, the code worker's WebAssembly with it", async () => {
-		ensureBuild();
-		const tarballs = [];
-		for (const out of [await tempDirectory(), await tempDirectory()]) {
-			const packaged = await packageRelease({ root: ROOT, out, version: undefined });
-			if (!packaged.ok) throw new Error(describePackageError(packaged.error));
-			tarballs.push(await readFile(packaged.value.tarball));
-		}
-		const [first, second] = tarballs;
-		if (first === undefined || second === undefined) throw new Error('Nothing was packed.');
+		const first = await readFile((await shared()).tarball);
+		const second = await readFile((await pack(await tempDirectory())).tarball);
 		expect(first.equals(second)).toBe(true);
 		// gzip's header: no time (bytes 4 to 7) and no file name (flag 8).
 		expect(first.readUInt32LE(4)).toBe(0);
@@ -131,7 +132,6 @@ describe('the released package', () => {
 	});
 
 	it('is built with a version made of its code, not the time it was built, and fonts as WOFF2 alone', async () => {
-		ensureBuild();
 		const version: unknown = JSON.parse(
 			await readFile(join(ROOT, 'build', 'client', '_app', 'version.json'), 'utf8')
 		);
@@ -142,12 +142,9 @@ describe('the released package', () => {
 	});
 
 	it('carries the licence of every font the build bundles, copied from the font package it came from', async () => {
-		ensureBuild();
-		const out = await tempDirectory();
-		const packaged = await packageRelease({ root: ROOT, out, version: undefined });
-		if (!packaged.ok) throw new Error(describePackageError(packaged.error));
+		const packaged = await shared();
 		const unpacked = await tempDirectory();
-		execFileSync('tar', ['-xzf', packaged.value.tarball, '-C', unpacked]);
+		execFileSync('tar', ['-xzf', packaged.tarball, '-C', unpacked]);
 		const folder = join(unpacked, 'package');
 		const fonts = (await readdir(join(folder, 'build'), { recursive: true }))
 			.filter((path) => /\.(woff2?|ttf|otf)$/.test(path))
@@ -208,7 +205,6 @@ describe('the released package', () => {
 	});
 
 	it('carries the notices of the npm packages the build bundles, each with its own licence text', async () => {
-		ensureBuild();
 		const made = await thirdPartyNotices(ROOT);
 		if (!made.ok) throw new Error(describePackageError(made.error));
 		const notices = made.value;
@@ -318,7 +314,6 @@ describe('the released package', () => {
 	});
 
 	it('names every tree-sitter grammar the build holds, with the package it came from or, for Kotlin, its record and licence', async () => {
-		ensureBuild();
 		const made = await thirdPartyNotices(ROOT);
 		if (!made.ok) throw new Error(describePackageError(made.error));
 		const notices = made.value;

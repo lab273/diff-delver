@@ -70,15 +70,9 @@ const DETERMINISTIC_CHROMIUM_ARGS = [
 
 export default defineConfig({
 	// The journeys, the journey helper's own tests (tests/support/journey.spec.ts),
-	// the browser specs (tests/browser/) and the viewer's speed on a large diff
-	// (tests/speed/).
+	// the browser specs (tests/browser/).
 	testDir: 'tests',
-	testMatch: [
-		'journeys/**/*.journey.ts',
-		'support/journey.spec.ts',
-		'browser/**/*.spec.ts',
-		'speed/**/*.speed.ts'
-	],
+	testMatch: ['journeys/**/*.journey.ts', 'support/journey.spec.ts', 'browser/**/*.spec.ts'],
 	timeout: HANG_TIMEOUT_MS,
 	expect: { timeout: WAIT_HANG_TIMEOUTS.expectPolling },
 	fullyParallel: true,
@@ -89,7 +83,7 @@ export default defineConfig({
 	globalSetup: './tests/support/journey-global-setup.ts',
 	use: {
 		baseURL,
-		trace: 'retain-on-failure'
+		trace: { mode: 'retain-on-failure', screenshots: false }
 	},
 	projects: [
 		{

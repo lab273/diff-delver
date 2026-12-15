@@ -312,7 +312,7 @@ test('horizontal navigation draws the far side of a long replacement without dra
 			exact: true
 		});
 		const middle = file.getByRole('button', {
-			name: 'Comment on, flag or ask about line 10000, before',
+			name: 'Comment on, flag or ask about line 600, before',
 			exact: true
 		});
 		await expect(first).toBeVisible();
@@ -326,7 +326,7 @@ test('horizontal navigation draws the far side of a long replacement without dra
 		await page.keyboard.press('ArrowLeft');
 		await expect(
 			file.getByRole('button', {
-				name: 'Comment on, flag or ask about line 40000, before',
+				name: 'Comment on, flag or ask about line 1200, before',
 				exact: true
 			})
 		).toBeFocused();

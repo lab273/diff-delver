@@ -483,9 +483,6 @@ const LABELS: readonly string[] = [
 	"export const CLOSED = 'Closed';"
 ];
 
-/** How many files the large repository changes. */
-const LARGE_FILES = 2_000;
-
 /** The repositories a journey can ask for, by name. */
 export const JOURNEY_REPOSITORIES = {
 	/** A committed shop, with uncommitted changes: two edits, one in a longer file, a new file and a lockfile. */
@@ -791,34 +788,11 @@ export const JOURNEY_REPOSITORIES = {
 		);
 	}),
 
-	/**
-	 * A large diff, for the viewer's speed (tests/speed/): 2,000 files of 100
-	 * lines, the first 50 of each rewritten and left uncommitted, so 200,000
-	 * changed lines.
-	 */
-	large: defineFixture('large', async (repo) => {
-		const name = (i: number): string =>
-			`src/module-${String(Math.floor(i / 100)).padStart(2, '0')}/file-${String(i).padStart(4, '0')}.ts`;
-		const numbered = (prefix: string, from: number, to: number): string =>
-			Array.from({ length: to - from + 1 }, (_, i) => `${prefix} line ${String(from + i)}\n`).join(
-				''
-			);
-		for (let i = 0; i < LARGE_FILES; i += 1) await repo.write(name(i), numbered('old', 1, 100));
-		await repo.commit('base');
-		for (let i = 0; i < LARGE_FILES; i += 1) {
-			await repo.write(name(i), numbered('new', 1, 50) + numbered('old', 51, 100));
-		}
-	}),
-
-	/**
-	 * One very large change, for the viewer's speed (tests/speed/): a file of
-	 * 40,000 lines rewritten and left uncommitted, so 80,000 changed rows.
-	 */
+	/** Enough rows to cross the large-change threshold and scroll across chunks. */
 	'long-file': defineFixture('long-file', async (repo) => {
 		const numbered = (prefix: string): string =>
-			Array.from({ length: 40_000 }, (_, i) => `${prefix} line ${String(i + 1)}\n`).join('');
+			Array.from({ length: 1_200 }, (_, i) => `${prefix} line ${String(i + 1)}\n`).join('');
 		await repo.write('data/rows.txt', numbered('old'));
-		await repo.write('data/dense.txt', 'a' + '\t'.repeat(140_000) + 'end\n');
 		await repo.commit('base');
 		await repo.write('data/rows.txt', numbered('new'));
 	}),

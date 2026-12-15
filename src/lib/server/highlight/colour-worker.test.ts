@@ -18,7 +18,6 @@ import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { ensureBuild } from '../../../../tests/support/build.ts';
 import type { Result } from '#lib/core/result.ts';
 import {
 	ColourWorker,
@@ -354,7 +353,6 @@ describe('colouring off the daemon’s thread', () => {
 	});
 
 	it('runs the built worker, beside the command', async () => {
-		ensureBuild();
 		const built = worker({
 			file: pathToFileURL(join(ROOT, 'build', 'cli', 'highlight-worker.js'))
 		});

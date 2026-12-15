@@ -170,14 +170,12 @@ async function serveFromCopy(place: Place): Promise<void> {
 	onTestFinished(() => {
 		if (daemon.exitCode === null && daemon.signalCode === null) daemon.kill('SIGKILL');
 	});
-	const state = { gone: false };
-	daemon.once('exit', () => {
-		state.gone = true;
-	});
-	while (!(await answering(place))) {
-		if (state.gone) throw new Error('The copy’s daemon ended before it answered.');
-		await new Promise((resolve) => setTimeout(resolve, 25));
-	}
+	await expect
+		.poll(async () => {
+			if (daemon.exitCode !== null || daemon.signalCode !== null) return 'exited';
+			return (await answering(place)) ? 'ready' : 'starting';
+		})
+		.toBe('ready');
 }
 
 describe('diff-delver upgrade', () => {

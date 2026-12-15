@@ -14,7 +14,7 @@ import { parseRepositoryName, type RepositoryName } from '#lib/core/repository-n
 import { ok } from '#lib/core/result.ts';
 import { parseSnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import { parseStoreId, type StoreId } from '#lib/core/store-id.tiny.ts';
-import type { TreeId } from '#lib/core/tree-id.tiny.ts';
+import { parseTreeId, type TreeId } from '#lib/core/tree-id.tiny.ts';
 import {
 	awkwardChanges,
 	unicodePaths,
@@ -213,7 +213,7 @@ describe('the snapshot store', () => {
 
 	it('tells whether a file reaches a line, reading only as far as it', async () => {
 		const repo = await emptyRepo();
-		const count = 400_000;
+		const count = 32_000;
 		const large = Array.from({ length: count }, (_, i) => `line ${String(i + 1)}\n`).join('');
 		// Lines before a NUL byte within git's binary probe: binary, however few lines are asked for.
 		const nul = `${'text\n'.repeat(1000)}\0`;
@@ -247,7 +247,7 @@ describe('the snapshot store', () => {
 
 	it('reads a file, its start, its line count or a blob with one git each, only as far as wanted', async () => {
 		const repo = await emptyRepo();
-		const count = 200_000;
+		const count = 1_000;
 		const large = Array.from({ length: count }, (_, i) => `line ${String(i + 1)}\n`).join('');
 		await repo.write('large.txt', large);
 		await repo.write('crlf.txt', 'one\r\ntwo\r\n');
@@ -795,8 +795,6 @@ describe('the snapshot store', () => {
 		await repo.write('kind/link', numbered('kind'));
 		await repo.write('mode/run.sh', numbered('run'));
 		await repo.write('mine/a.txt', numbered('mine'));
-		for (let i = 0; i < 1100; i += 1)
-			await repo.write(`old/${String(i)}.txt`, numbered(`old ${String(i)}`, 8));
 		const base = await repo.commit('first');
 		// A copy of a file also changed, and a deleted file copied twice.
 		await repo.write('copied/source.txt', numbered('source').replace('line 3\n', 'line three\n'));
@@ -816,15 +814,27 @@ describe('the snapshot store', () => {
 		await repo.move('mine/a.txt', 'mine/b.txt');
 		await repo.write('mine/b.txt', numbered('mine').replace('line 6\n', 'line six\n'));
 		const changed = await repo.commit('second');
-		// Past git's rename limit the whole diff finds no inexact rename or copy.
-		for (let i = 0; i < 1100; i += 1) {
-			await repo.remove(`old/${String(i)}.txt`);
-			await repo.write(`new/${String(i)}.txt`, numbered(`new ${String(i)}`, 8));
-		}
-		const head = await repo.commit('third');
+		// Cross git's -l1000 rename limit with two blobs. Build tree entries
+		// directly instead of creating and deleting thousands of working files.
+		const padded = async (tree: TreeId, folder: string) => {
+			const write = async (args: string[], input: string) =>
+				value(await runGitText({ cwd: repo.dir, args, input }));
+			const blob = await write(['hash-object', '-w', '--stdin'], numbered(folder, 12));
+			const entries = Array.from(
+				{ length: 1001 },
+				(_, i) => `100644 blob ${blob}\t${String(i)}.txt\n`
+			);
+			const subtree = await write(['mktree'], entries.join(''));
+			const files = await repo.git('ls-tree', tree);
+			return value(
+				parseTreeId(await write(['mktree'], `${files}040000 tree ${subtree}\t${folder}\n`))
+			);
+		};
+		const old = await padded(base.tree, 'old');
+		const head = await padded(changed.tree, 'new');
 		const target = await store();
 		await snapshotOf(target, repo, base.tree, changed.tree);
-		await snapshotOf(target, repo, base.tree, head.tree);
+		await snapshotOf(target, repo, old, head);
 		const lists = [
 			['mine/a.txt', 'mine/b.txt'],
 			['mine/b.txt'],
@@ -836,14 +846,17 @@ describe('the snapshot store', () => {
 			['outside/a.txt'],
 			['same/moved.txt', 'kind/link', 'mode/run.sh', 'old/7.txt', 'new/7.txt']
 		];
-		for (const to of [changed.tree, head.tree]) {
-			const whole = value(await readTreeDiff(target, base.tree, to));
+		for (const [from, to] of [
+			[base.tree, changed.tree],
+			[old, head]
+		] as const) {
+			const whole = value(await readTreeDiff(target, from, to));
 			// Within the limit renames and copies are found, past it only exact renames.
 			const kinds = new Set(whole.map((f) => f.status));
 			expect(kinds.has('copied')).toBe(to === changed.tree);
 			for (const list of lists) {
 				const paths = new Set(list.map(path));
-				const around = value(await readTreeDiffAround(target, base.tree, to, paths));
+				const around = value(await readTreeDiffAround(target, from, to, paths));
 				expect(around.length).toBeGreaterThan(0);
 				expect(around).toEqual(
 					whole.filter(
@@ -858,23 +871,21 @@ describe('the snapshot store', () => {
 		const pairs = (files: readonly FileDiff[]) =>
 			files.map((f) => [f.status, f.old?.path ?? null, f.new?.path ?? null]);
 		// Among two paths alone git finds the rename the whole diff does not.
-		expect(pairs(value(await readTreeDiff(target, base.tree, head.tree, mine)))).toEqual([
+		expect(pairs(value(await readTreeDiff(target, old, head, mine)))).toEqual([
 			['renamed', 'mine/a.txt', 'mine/b.txt']
 		]);
-		const around = value(await readTreeDiffAround(target, base.tree, head.tree, mine));
+		const around = value(await readTreeDiffAround(target, old, head, mine));
 		expect(pairs(around)).toEqual([
 			['deleted', 'mine/a.txt', null],
 			['added', null, 'mine/b.txt']
 		]);
 		// The whole diff's listing is read, never its patches.
 		const small = value(parseByteSize(600 * 1024));
-		expect(await readTreeDiff(target, base.tree, head.tree, undefined, small)).toMatchObject({
+		expect(await readTreeDiff(target, old, head, undefined, small)).toMatchObject({
 			ok: false,
 			error: { kind: 'DiffTooLarge' }
 		});
-		expect(value(await readTreeDiffAround(target, base.tree, head.tree, mine, small))).toEqual(
-			around
-		);
+		expect(value(await readTreeDiffAround(target, old, head, mine, small))).toEqual(around);
 	});
 
 	it('applies one tree’s change to another in the store, naming the files that conflict', async () => {

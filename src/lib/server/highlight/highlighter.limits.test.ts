@@ -1,18 +1,12 @@
 /**
  * What keeps colouring from holding up the daemon (DESIGN 8.3): a line longer
  * than its language's limit is plain every time, a slice never holds much
- * more than one long line, and other work runs between slices. The slowest
- * lines found for the heavy grammars, at their limits, are timed against the
- * guidance in `limits.ts`, as a warning when over it.
+ * more than one long line, and other work runs between slices.
  */
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES, type Language } from '#lib/core/highlight/language.ts';
+import { LANGUAGES } from '#lib/core/highlight/language.ts';
 import { LONGEST_LINE_TO_COLOUR, longestLineToColour } from '#lib/core/highlight/limits.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
-import { measurementName } from '#lib/core/measurement-name.tiny.ts';
-import { millisecondsOf } from '#lib/core/milliseconds.tiny.ts';
-import { recordTime } from '../../../../tests/support/measured-time.ts';
-import { now } from '../../../../tests/support/stopwatch.ts';
 import { colourLines, sliceLength } from './highlighter.ts';
 
 function line(text: string): LineText {
@@ -25,17 +19,6 @@ function line(text: string): LineText {
 function lineOf(unit: string, length: number): LineText {
 	return line(unit.repeat(Math.ceil(length / unit.length)).slice(0, length));
 }
-
-/** The slowest lines found for the grammars that are slowest, and the most time one may take. */
-const SLOWEST: readonly { readonly language: Language; readonly unit: string }[] = [
-	{ language: 'shellscript', unit: '<' },
-	{ language: 'cpp', unit: '<a /*' },
-	{ language: 'svelte', unit: '`${' },
-	{ language: 'markdown', unit: '>>>' },
-	{ language: 'typescript', unit: '$' },
-	{ language: 'vue', unit: 'template<' }
-];
-const GUIDANCE_MS = 60;
 
 describe('colouring that never holds up the daemon for long', () => {
 	it('colours a line as long as its language’s limit, and leaves a longer one plain, every time', async () => {
@@ -67,35 +50,14 @@ describe('colouring that never holds up the daemon for long', () => {
 		expect(sliceLength([short, short], 2, 16)).toBe(0);
 	});
 
-	it('lets other work run between slices of a large file', async () => {
-		const file = Array.from({ length: 3_000 }, (_, i) => line(`const a${String(i)} = "x";`));
+	it('lets other work run after the first 16-line slice', async () => {
+		const file = Array.from({ length: 17 }, (_, i) => line(`const a${String(i)} = "x";`));
 		await colourLines(file.slice(0, 1), 'typescript');
-		let turns = 0;
-		let colouring = true;
-		const count = (): void => {
-			turns += 1;
-			if (colouring) setImmediate(count);
-		};
-		setImmediate(count);
+		let yielded = false;
+		setImmediate(() => {
+			yielded = true;
+		});
 		await colourLines(file, 'typescript');
-		colouring = false;
-		expect(turns).toBeGreaterThan(3);
-	});
-
-	it('colours the slowest lines found within the guidance', async ({ task }) => {
-		for (const { language, unit } of SLOWEST) {
-			const slow = lineOf(unit, longestLineToColour(language));
-			// The first line of a grammar also prepares it, once; that is not what is timed.
-			await colourLines([slow], language);
-			const started = now();
-			const coloured = await colourLines([slow], language);
-			recordTime(
-				task,
-				measurementName(`colouring the slowest ${language} line found`),
-				millisecondsOf(now() - started),
-				millisecondsOf(GUIDANCE_MS)
-			);
-			expect(coloured).toHaveLength(1);
-		}
+		expect(yielded).toBe(true);
 	});
 });

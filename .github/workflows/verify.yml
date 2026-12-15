@@ -38,15 +38,15 @@ jobs:
           AFTER: ${{ github.event.after || github.sha }}
           BRANCH: ${{ github.ref_name }}
           REMOTE: origin
-          # GitHub's limit on jobs in one matrix. More commits share jobs.
-          MAX_JOBS: 256
+          # Three jobs per batch fit GitHub's 256-job matrix limit.
+          MAX_JOBS: 85
         # Which commits, and why, is described in the script; its tests are next to it.
         # The script writes the step output itself, only once the listing has
         # succeeded, so a failure fails this step.
         run: scripts/ci-commits.sh
 
   verify:
-    name: Verify ${{ matrix.batch.name }}
+    name: Verify ${{ matrix.batch.name }} (${{ matrix.lane }})
     needs: commits
     runs-on: ubuntu-latest
     # Per commit in the batch, worked out by the script, since GitHub's
@@ -55,6 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        lane: [checks, browser, screenshots]
         batch: ${{ fromJSON(needs.commits.outputs.batches) }}
     steps:
       - uses: actions/checkout@v6
@@ -72,7 +73,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      # The verifier builds once per job. Skip the package prepare build.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       # jj is not on GitHub's runners; the test of a build in a jj workspace
       # (scripts/worktree-folder.test.ts) needs it.
@@ -80,6 +82,7 @@ jobs:
         run: scripts/ci-install-jj.sh
 
       - name: Find the Playwright version
+        if: matrix.lane != 'checks'
         id: playwright
         # Assigned first, so a failure fails the step instead of giving an empty version.
         run: |
@@ -88,6 +91,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Cache the Playwright browser
+        if: matrix.lane != 'checks'
         id: playwright-cache
         uses: actions/cache@v6
         with:
@@ -95,11 +99,11 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
 
       - name: Install Chromium
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: matrix.lane != 'checks' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Install Chromium's system libraries
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        if: matrix.lane != 'checks' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
 
       # Each commit on its own, in order. A failure does not stop the rest of the
@@ -107,13 +111,25 @@ jobs:
       # batch's first commit asks for; the dependencies are each commit's own.
       - name: Verify each commit
         env:
+          LANE: ${{ matrix.lane }}
+          FIRST: ${{ matrix.batch.first }}
           COMMITS: ${{ matrix.batch.commits }}
         run: |
+          verify_commit() {
+            if [[ "$1" != "$FIRST" ]]; then
+              git checkout --quiet --detach "$1" || return 1
+              pnpm install --frozen-lockfile --ignore-scripts || return 1
+              if [[ "$LANE" != checks ]]; then
+                pnpm exec playwright install chromium || return 1
+              fi
+            fi
+            pnpm exec svelte-kit sync || return 1
+            pnpm verify "$LANE"
+          }
           failed=""
           for commit in $COMMITS; do
             echo "::group::Verify $commit"
-            git checkout --quiet --detach "$commit"
-            if pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm verify; then
+            if verify_commit "$commit"; then
               echo "$commit passed"
             else
               echo "::error::$commit failed pnpm verify"
@@ -130,7 +146,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: journeys-${{ matrix.batch.first }}
+          name: journeys-${{ matrix.batch.first }}-${{ matrix.lane }}
           path: test-results
           if-no-files-found: ignore
           retention-days: 7

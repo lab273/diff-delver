@@ -840,7 +840,7 @@ async function stableScreenshot(page: Page, notBusy: () => Promise<void>): Promi
 	let previous = await shoot();
 	for (let n = 1; n < MAX_SHOTS; n += 1) {
 		const next = await shoot();
-		if (comparePngPixels(previous, next).kind === 'Same') return next;
+		if (previous.equals(next) || comparePngPixels(previous, next).kind === 'Same') return next;
 		previous = next;
 	}
 	throw new Error(
@@ -867,6 +867,7 @@ async function checkScreenshot(
 	const committed = join(REPOSITORY, SCREENSHOT_DIRECTORY, fileName);
 	const relative = `${SCREENSHOT_DIRECTORY}/${fileName}`;
 	const reference = existsSync(committed) ? await readFile(committed) : undefined;
+	if (reference?.equals(shot)) return undefined;
 	const comparison =
 		reference !== undefined && fileName.endsWith('.png')
 			? comparePngPixels(reference, shot)

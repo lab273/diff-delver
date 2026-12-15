@@ -74,7 +74,8 @@ test.describe('Regrouping a large change', () => {
 		const announcement = journey.byText(/^Bookmarked data\/rows\.txt, line \d+\./);
 		await journey.expectVisible(announcement);
 		const line = (await journey.textOf(announcement)).match(/line (\d+)\./)?.[1];
-		expect(Number(line)).toBeGreaterThan(250);
+		// The bookmark must require a chunk beyond the first 200 rows, regardless of line height.
+		expect(Number(line)).toBeGreaterThan(200);
 		const savedLine = { name: new RegExp(`old line ${line ?? ''}$`) };
 		await journey.expectInView(journey.within(original).byRole('row', savedLine));
 		await journey.open(await journey.address());

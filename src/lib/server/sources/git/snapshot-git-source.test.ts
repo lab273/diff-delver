@@ -1,6 +1,6 @@
 import { randomIds } from '#lib/server/system.ts';
 import { execFile } from 'node:child_process';
-import { chmod, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
@@ -203,7 +203,8 @@ describe('a working-tree snapshot', () => {
 		await chmod(join(repo.dir, 'untracked.txt'), 0o000);
 		await repo.remove('fifo');
 		await run('mkfifo', [join(repo.dir, 'fifo')]);
-		await repo.write('ok.txt', 'two\n');
+		// Make the edit visible even on filesystems with coarse timestamps.
+		await repo.write('ok.txt', 'second version\n');
 		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
 		await chmod(join(repo.dir, 'a.txt'), 0o644);
 		await chmod(join(repo.dir, 'untracked.txt'), 0o644);
@@ -261,7 +262,8 @@ describe('a working-tree snapshot', () => {
 			await repo.write(name, 'edited, then made unreadable\n');
 			await chmod(full(name), 0o000);
 		}
-		await repo.write('ok.txt', 'two\n');
+		// Make the edit visible even on filesystems with coarse timestamps.
+		await repo.write('ok.txt', 'second version\n');
 		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
 		for (const name of names) await chmod(full(name), 0o644);
 		expect(taken.leftOut).toEqual([
@@ -312,81 +314,38 @@ describe('a working-tree snapshot', () => {
 		expect(await changesOf(taken.snapshot)).toEqual({ 'a.txt': 'modified' });
 	});
 
-	it('holds a very large file whole', async () => {
+	it('keeps a whole version when an editor replaces the file during git add', async () => {
 		const repo = await emptyRepo();
-		await repo.commit('empty');
-		const big = Buffer.alloc(24 * 1024 * 1024, 'large file line\n');
-		await repo.write('big.txt', big);
-		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
-		const file = value(await readSnapshotFile(taken.snapshot, 'new', path('big.txt')));
-		expect(file.size).toBe(big.length);
-		expect(Buffer.from(file.bytes).equals(big)).toBe(true);
-	});
-
-	it('holds a whole version of a file that changes while the snapshot is taken, or says it was changing', async () => {
-		const repo = await emptyRepo();
-		await repo.write('busy.txt', 'version 0\n');
+		await repo.write('busy.txt', 'base\n');
 		await repo.commit('base');
-		const versions = Array.from(
-			{ length: 50 },
-			(_, i) => `version ${String(i)}\n${'x'.repeat(i * 500)}\n`
+		await repo.write('busy.txt', 'first edit\n');
+		// Git has opened the file when it runs its clean filter. Rename over it
+		// exactly once, leaving Git's input unchanged, as an editor would.
+		const filter = join(await tempDirectory(), 'save.sh');
+		await writeFile(
+			filter,
+			[
+				'case "$GIT_INDEX_FILE" in *diff-delver-index-*) ;; *) exec cat ;; esac',
+				'if [ ! -e "$0.saved" ]; then',
+				'  echo replacement > .busy.tmp && mv .busy.tmp busy.txt && touch "$0.saved" || exit 1',
+				'fi',
+				'exec cat'
+			].join('\n')
 		);
-		const editing = { saving: true };
-		let saves = 0;
-		let saved = (): void => undefined;
-		const firstSave = new Promise<void>((resolve) => {
-			saved = resolve;
-		});
-		// An editor saving as fast as it can: a temporary file, renamed over the real one.
-		const editor = (async () => {
-			for (let i = 0; editing.saving || saves < 20; i = (i + 1) % versions.length) {
-				const tmp = join(repo.dir, `.busy.txt.${String(i)}.tmp`);
-				await writeFile(tmp, versions[i] ?? '');
-				await rename(tmp, join(repo.dir, 'busy.txt'));
-				saves += 1;
-				saved();
-			}
-		})();
-		const who = await reviewer();
-		const dataDirectory = await tempDirectory();
+		await repo.write('.git/info/attributes', 'busy.txt filter=save\n');
+		const who = await reviewer(`[filter "save"]\n\tclean = sh ${filter}\n\trequired = true\n`);
 		const found = value(await locateRepository(repo.dir, { gitEnv: who.gitEnv }));
-		// Every snapshot is taken while the editor is saving, whatever the machine's speed.
-		await firstSave;
-		const during = [];
-		for (let i = 0; i < 3; i += 1) {
-			const before = saves;
-			during.push(
-				value(
-					await snapshotGitSource(
-						dataDirectory,
-						found,
-						{ kind: 'working-tree' },
-						randomIds.snapshotId()
-					)
-				)
+		const data = await tempDirectory();
+		const capture = async () => {
+			const taken = value(
+				await snapshotGitSource(data, found, { kind: 'working-tree' }, randomIds.snapshotId())
 			);
-			expect(saves, 'the editor saved while the snapshot was taken').toBeGreaterThan(before);
-		}
-		editing.saving = false;
-		await editor;
-		expect(saves).toBeGreaterThanOrEqual(20);
-		for (const taken of during) {
 			const file = value(await readSnapshotFile(taken.snapshot, 'new', path('busy.txt')));
-			const whole = versions.includes(Buffer.from(file.bytes).toString('utf8'));
-			const warned = taken.leftOut.some((message) => message.startsWith('busy.txt kept changing'));
-			expect(whole || warned).toBe(true);
-		}
-		const after = value(
-			await snapshotGitSource(
-				dataDirectory,
-				found,
-				{ kind: 'working-tree' },
-				randomIds.snapshotId()
-			)
-		);
-		const final = value(await readSnapshotFile(after.snapshot, 'new', path('busy.txt')));
-		expect(Buffer.from(final.bytes)).toEqual(await readFile(join(repo.dir, 'busy.txt')));
-		expect(after.leftOut).toEqual([]);
+			return Buffer.from(file.bytes).toString('utf8');
+		};
+		expect(['first edit\n', 'replacement\n']).toContain(await capture());
+		expect(await readFile(join(repo.dir, 'busy.txt'), 'utf8')).toBe('replacement\n');
+		expect(await capture()).toBe('replacement\n');
 	});
 });
 

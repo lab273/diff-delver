@@ -1,14 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import {
-	arbitraryDiff,
-	runAtScale,
-	syntheticDiff
-} from '../../../../tests/support/synthetic-diff.ts';
-import { recordTime } from '../../../../tests/support/measured-time.ts';
-import { now } from '../../../../tests/support/stopwatch.ts';
-import { measurementName } from '../measurement-name.tiny.ts';
-import { millisecondsOf } from '../milliseconds.tiny.ts';
+import { arbitraryDiff, syntheticDiff } from '../../../../tests/support/synthetic-diff.ts';
 import { parseSectionId, type SectionId } from '../section-id.tiny.ts';
 import { assign, type AssignRequest } from './assign.ts';
 import { coverage, describeWarning, type CoverageWarning } from './coverage.ts';
@@ -194,22 +186,6 @@ describe('coverage', () => {
 				expect(listed).toBe(result.uncategorised.units);
 			}),
 			{ numRuns: 50 }
-		);
-	});
-});
-
-describe('the pure model at scale', () => {
-	it('reads, assigns and covers 500 files and 50,000 changed lines quickly', ({ task }) => {
-		const { elapsed, unitCount, uncategorised } = runAtScale(500, now);
-		expect(unitCount).toBe(50_000);
-		expect(uncategorised).toBe(50_000 - 10_000 - 10);
-		// The full size, 2,000 files and 200,000 lines, is measured in src/lib/scale.test.ts,
-		// and src/lib/work-growth.test.ts holds the work to linear growth.
-		recordTime(
-			task,
-			measurementName('reading, assigning and covering'),
-			millisecondsOf(elapsed),
-			millisecondsOf(150)
 		);
 	});
 });

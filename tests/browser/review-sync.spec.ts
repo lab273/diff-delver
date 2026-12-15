@@ -6,6 +6,7 @@ test('a dropped tick warns before reload until the retry is acknowledged', async
 	const world = await makeJourneyWorld();
 	try {
 		const repo = await world.repository('reading');
+		await page.clock.install();
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const lexer = page.getByRole('article', { name: 'src/lexer.ts' });
@@ -28,11 +29,16 @@ test('a dropped tick warns before reload until the retry is acknowledged', async
 		expect(prompt.type()).toBe('beforeunload');
 		await prompt.dismiss();
 		await reloading;
+		await page.clock.pauseAt(Date.now() + 1000);
 		await bar.getByRole('button', { name: 'Retry now' }).click();
+		await expect(lexer.locator('[data-sync-spinner]')).toBeHidden();
+		await page.clock.fastForward(1000);
 		await expect(bar).toHaveText('Sync successful');
 		await expect(tick).toBeChecked();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await page.clock.fastForward(3000);
 		await expect(bar).toBeHidden();
+		await page.clock.resume();
 		await page.reload();
 		await expect(tick).toBeChecked();
 	} finally {
@@ -124,7 +130,10 @@ test('two changes made offline sync together when the connection returns', async
 		await expect(first).toHaveAttribute('aria-busy', 'true');
 		await expect(second).toHaveAttribute('aria-busy', 'true');
 		await context.setOffline(false);
-		await expect(bar).toHaveText('Sync successful');
+		// The retry test covers the temporary confirmation. Here both writes
+		// must be acknowledged and survive a reload.
+		await expect(first).not.toHaveAttribute('aria-busy', 'true');
+		await expect(second).not.toHaveAttribute('aria-busy', 'true');
 		await page.reload();
 		await expect(first).toBeChecked();
 		await expect(second).toBeChecked();
