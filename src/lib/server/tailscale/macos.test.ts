@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { parseIpAddress } from '#lib/core/daemon/ip-address.tiny.ts';
 import { parsePortNumber } from '#lib/core/port-number.tiny.ts';
@@ -14,6 +15,23 @@ const row =
 	'tcp4 0 0 127.0.0.1.50915 127.0.0.1.50917 ESTABLISHED 736 64177707 408000 671276 io.tailscale.ipn:9929 00182 0000000c';
 
 describe('Tailscale on macOS', () => {
+	it.runIf(process.platform === 'darwin')('reads a process start in the same zone as ps', () => {
+		const before = Date.now();
+		const start = execFileSync(
+			process.execPath,
+			[
+				'--input-type=module',
+				'-e',
+				`import { processStartedAt } from './src/lib/server/tailscale/processes.ts';
+			console.log(await processStartedAt(process.pid));`
+			],
+			{ encoding: 'utf8', env: { ...process.env, TZ: 'America/Los_Angeles' } }
+		);
+		// ps gives whole seconds.
+		expect(Number(start)).toBeGreaterThanOrEqual(before - 1000);
+		expect(Number(start)).toBeLessThanOrEqual(Date.now());
+	});
+
 	it('finds the bundled executable only on a Mac without a launcher on PATH', () => {
 		expect(machineTailscale('darwin', '/missing', process.execPath)).toBe(process.execPath);
 		expect(machineTailscale('linux', '/missing', process.execPath)).toBe('tailscale');

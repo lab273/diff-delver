@@ -60,7 +60,9 @@ export async function processStartedAt(pid: ProcessId): Promise<Timestamp | unde
 	try {
 		if (process.platform === 'darwin') {
 			const start = await macProcess(pid, 'lstart');
-			const parsed = parseTimestamp(Date.parse(start?.trim() ?? ''));
+			if (start === undefined) return undefined;
+			// ps prints no offset. Read it in the same zone we gave ps, even across DST.
+			const parsed = parseTimestamp(Date.parse(start.trim() + ' UTC'));
 			return parsed.ok ? parsed.value : undefined;
 		}
 		const [stat, system] = await Promise.all([

@@ -10,7 +10,7 @@ const run = promisify(execFile);
 async function output(tool: string, args: readonly string[]): Promise<string | undefined> {
 	try {
 		const { stdout } = await run(tool, args, {
-			env: { LC_ALL: 'C' },
+			env: { LC_ALL: 'C', TZ: 'UTC' },
 			timeout: 2000,
 			killSignal: 'SIGKILL',
 			maxBuffer: 8 * 1024 * 1024
