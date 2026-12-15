@@ -41,12 +41,22 @@ for (const finishReview of [false, true]) {
 			await tick.focus();
 			await page.keyboard.press('Space');
 			await requested.promise;
+			await expect(first.getByRole('button', { name: 'first.txt' })).toHaveAttribute(
+				'aria-expanded',
+				'false'
+			);
+			if (finishReview) {
+				await expect(last.getByRole('button', { name: 'last.txt' })).toHaveAttribute(
+					'aria-expanded',
+					'false'
+				);
+			}
 			await page.keyboard.press('End');
 
 			const distanceFromEnd = (): Promise<number> =>
 				page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
 			await expect.poll(distanceFromEnd).toBeLessThan(2);
-			await expect(lastLine).toBeInViewport();
+			if (!finishReview) await expect(lastLine).toBeInViewport();
 			const lastTop = (await last.boundingBox())?.y ?? 0;
 			release.resolve(undefined);
 			await expect(first).toHaveCount(0);

@@ -1,9 +1,10 @@
 /**
  * `diff-delver instances` and `diff-delver instances remove`, run as a process
- * from the build, as a person runs them, with `XDG_DATA_HOME` the test's own,
+ * from the build, as a person runs them, with a private home,
  * so the machine's default data folder is a temporary one. No daemon is
  * started as a systemd service (`DIFF_DELVER_NO_SERVICE`, set for every test).
  */
+import { instanceHome, instanceRoot } from '../../../../tests/support/instance-home.ts';
 import { execFile } from 'node:child_process';
 import { mkdir, readdir, stat, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -42,9 +43,9 @@ function path(text: string): AbsolutePath {
 	return parsed.value;
 }
 
-/** Runs the built command with the test's git setup, no display, and `XDG_DATA_HOME` as given. */
+/** Runs the built command with the test's git setup, no display, and the given home. */
 function run(args: readonly string[], cwd: string, who: Reviewer, dataHome: string): Promise<Ran> {
-	const env: NodeJS.ProcessEnv = { ...process.env, ...who.gitEnv, XDG_DATA_HOME: dataHome };
+	const env: NodeJS.ProcessEnv = { ...process.env, ...who.gitEnv, ...instanceHome(dataHome) };
 	delete env['DISPLAY'];
 	delete env['WAYLAND_DISPLAY'];
 	delete env['DIFF_DELVER_DATA_DIRECTORY'];
@@ -88,7 +89,7 @@ describe('diff-delver instances', () => {
 		const who = await reviewer();
 		const repo = await useFixture(edited);
 		const dataHome = await tempDirectory();
-		const instances = join(dataHome, 'diff-delver', 'instances');
+		const instances = join(instanceRoot(dataHome), 'instances');
 		onTestFinished(async () => {
 			await run(['stop', '--instance', 'listed-running'], repo.dir, who, dataHome);
 		});
@@ -181,7 +182,7 @@ describe('diff-delver instances', () => {
 		const who = await reviewer();
 		const repo = await emptyRepo();
 		const dataHome = await tempDirectory();
-		const folder = join(dataHome, 'diff-delver', 'instances', 'hangs');
+		const folder = join(instanceRoot(dataHome), 'instances', 'hangs');
 		await mkdir(folder, { recursive: true });
 		// This test's own process, which is there, at a port where nothing answers.
 		const server = createServer();
@@ -216,7 +217,7 @@ describe('diff-delver instances', () => {
 		const who = await reviewer();
 		const repo = await emptyRepo();
 		const dataHome = await tempDirectory();
-		const instances = join(dataHome, 'diff-delver', 'instances');
+		const instances = join(instanceRoot(dataHome), 'instances');
 		await mkdir(instances, { recursive: true });
 		const outside = await tempDirectory();
 		await writeFile(join(outside, 'keep.txt'), 'kept');
@@ -248,8 +249,8 @@ describe('diff-delver instances', () => {
 		const linkedHome = await tempDirectory();
 		const elsewhere = await tempDirectory();
 		await mkdir(join(elsewhere, 'held'));
-		await mkdir(join(linkedHome, 'diff-delver'));
-		await symlink(elsewhere, join(linkedHome, 'diff-delver', 'instances'));
+		await mkdir(instanceRoot(linkedHome), { recursive: true });
+		await symlink(elsewhere, join(instanceRoot(linkedHome), 'instances'));
 		const held = await run(['instances', 'remove', 'held'], repo.dir, who, linkedHome);
 		expect(held.code).toBe(1);
 		expect(held.stderr).toMatch(/^held was not removed: .*instances is a link or not a folder/);

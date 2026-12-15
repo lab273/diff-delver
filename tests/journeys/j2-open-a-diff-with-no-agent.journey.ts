@@ -23,7 +23,7 @@ test.describe('J2 Open a diff with no agent', () => {
 			journey.byRole('heading', { level: 1, name: 'discounts compared with main' })
 		);
 		await journey.expectText(
-			journey.byRole('status'),
+			journey.within(journey.byRole('banner')).byRole('status'),
 			'No changes in the repository since you opened it.'
 		);
 		const notSorted = journey.byRole('region', { name: /Not sorted yet/ });
@@ -81,7 +81,7 @@ test.describe('J2 Open a diff with no agent', () => {
 		);
 		expect(await journey.address()).toBe('/diffs/r_2');
 		await journey.expectText(
-			journey.byRole('status'),
+			journey.within(journey.byRole('banner')).byRole('status'),
 			'No changes in the repository since you opened it.'
 		);
 		await journey.step('The chosen comparison');
@@ -116,8 +116,6 @@ test.describe('J2 Open a diff with no agent', () => {
 		);
 		const prices = journey.byRole('article', { name: 'data/prices.csv' });
 		await journey.expectText(prices, 'This is a large change: 901 lines.');
-		// A file whose name is not valid UTF-8 shows its name escaped.
-		await journey.expectVisible(journey.byRole('article', { name: 'notes/caf\\xE9.txt' }));
 		// Names with characters that turn text round or cannot be seen show them written out.
 		const reversed = journey.byRole('article', { name: 'notes/report\\u202Etxt.exe' });
 		await journey.expectText(reversed, 'notes/report\\u202Etxt.exe');

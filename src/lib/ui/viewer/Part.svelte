@@ -6,6 +6,8 @@
 	pictures.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import type { PeekAsk } from './peek.ts';
 	import type { GroupKeyView, PlaceView } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
@@ -443,6 +445,7 @@
 				{#if !reviewed}<span class="tally muted">{describeTally(part.tally)}</span>{/if}
 				<label class="tick label">
 					<input
+						aria-busy={state.busy || undefined}
 						type="checkbox"
 						aria-label="Reviewed: {shown}{part.of > 1 ? ` in ${groupName}` : ''}{part.step === null
 							? ''
@@ -470,6 +473,7 @@
 							showTally(box, state.part.tally);
 						}}
 					/>
+					{#if state.busy && reviewSync.visible}<SyncSpinner />{/if}
 					Reviewed
 				</label>
 				{#if state.busy}<span class="visually-hidden" id="part-{at}-saving">Saving</span>{/if}

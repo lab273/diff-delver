@@ -5,11 +5,8 @@
  * commitment 7). So the comments of every Delve this tab has shown live here
  * for as long as the tab's document does, and the page asks for them by Delve.
  *
- * They are kept in this tab's memory and nowhere else: what is typed and not
- * saved is the reviewer's private text, so it is in no storage another page,
- * or another tab could read. Loading the document
- * again, or closing the tab, is the one thing that would lose it, and then the
- * browser asks first.
+ * Unfinished comments autosave privately on the daemon. Before a reload
+ * the browser warns about words and pending writes still held only here.
  */
 import type { ApiClient } from '#lib/api/client.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -22,7 +19,9 @@ function unsaved(comments: Comments | undefined): boolean {
 	if (comments === undefined) return false;
 	return (
 		comments.overallUnsaved ||
-		comments.writing.some((writing) => writing.worthKeeping) ||
+		comments.writing.some((writing) =>
+			writing.backedUp === undefined ? writing.worthKeeping : writing.backedUp !== writing.body
+		) ||
 		comments.asks.some((ask) => ask.worthKeeping) ||
 		comments.replyUnsaved
 	);
@@ -52,7 +51,7 @@ export function keptComments(id: ReportId, client: () => ApiClient): Comments {
 	kept.set(id, made);
 	if (!asksBeforeLeaving) {
 		asksBeforeLeaving = true;
-		// On whichever page of diff delver the tab is, while any Delve has words not saved.
+		// On whichever page of diff delver the tab is, while words still need saving.
 		window.addEventListener('beforeunload', (event) => {
 			if (hasAnyUnsavedWords()) event.preventDefault();
 		});

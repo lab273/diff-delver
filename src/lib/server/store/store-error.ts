@@ -164,6 +164,7 @@ export function describeLinesError(error: LinesError): ReviewerMessage {
 /** What happened and what to do next, for the reviewer. */
 export function describeSnapshotDiffError(error: SnapshotDiffError): ReviewerMessage {
 	switch (error.kind) {
+		case 'NonUtf8Path':
 		case 'MalformedRawListing':
 		case 'MalformedPatch':
 		case 'PatchCountMismatch':

@@ -3,23 +3,17 @@ import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseTreeId } from '#lib/core/tree-id.tiny.ts';
-import { assign } from '#lib/core/diff/assign.ts';
-import { makeDiff } from '#lib/core/diff/diff.ts';
-import { initialState } from '#lib/core/diff/state.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
-import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
-import { escapedRepoPath, repoPathBytes } from '#lib/core/path-bytes.ts';
 import {
 	awkwardChanges,
 	emptyFileAdded,
 	latin1Content,
-	oddPathBytes,
-	pathBytes,
 	sha256Repository
 } from '../../../../tests/support/diff-fixtures.ts';
 import { emptyRepo, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
-import { readDiff, runDiffTree } from './read-diff.ts';
+import { describeDiffOutputError } from '#lib/core/diff/diff-output-error.ts';
+import { readDiff, readDiffListingDirect, runDiffTree } from './read-diff.ts';
 import { describeGitError, runGit } from './run-git.ts';
 
 function byteSize(value: number): ByteSize {
@@ -191,59 +185,33 @@ describe('readDiff', () => {
 		]);
 	});
 
-	it('keeps paths that are not UTF-8 distinct and exact, so each file reads back', async () => {
-		const repo = await useFixture(oddPathBytes);
-		const head = await repo.snapshot('head');
-		const files = await diffOf(oddPathBytes);
-		// The file literally named `caf\xE9.txt` and the one whose name holds the
-		// byte E9 look different, and each is assigned by its own form.
-		expect(files.map((f) => escapedRepoPath(f.path))).toEqual([
-			'caf\\\\xE9.txt',
-			'caf\\xE8.txt',
-			'caf\\xE9.txt',
-			'dir\\xFF/inner.txt'
-		]);
-		const diff = makeDiff(files);
-		if (!diff.ok) throw new Error('makeDiff failed');
-		// Sent as it is, `caf\\xE9.txt` is the literal file's escaped form and also
-		// the text between the quotes of the other's JSON string: refused, never
-		// guessed. Quoted, as the agent is shown it, it names the literal file.
-		const ambiguous = assign(diff.value, initialState(diff.value), [
-			{ file: 'caf\\\\xE9.txt', section: 'literal' }
-		]);
-		expect(ambiguous.rejected.map((r) => r.rejection.kind)).toEqual(['AmbiguousFile']);
-		const outcome = assign(diff.value, initialState(diff.value), [
-			{ file: 'caf\\xE9.txt', section: 'odd' },
-			{ file: '"caf\\\\\\\\xE9.txt"', section: 'literal' }
-		]);
-		expect(outcome.rejected).toEqual([]);
-		const bucketOf = (path: RepoPath): string => {
-			const file = outcome.state.files.get(path);
-			const bucket = file?.new.get(2)?.bucket;
-			return bucket?.kind === 'section' ? bucket.section : String(bucket?.kind);
-		};
-		expect(files.map((f) => bucketOf(f.path))).toEqual([
-			'literal',
-			'uncategorised',
-			'odd',
-			'uncategorised'
-		]);
-		expect(files.map((f) => repoPathBytes(f.path))).toEqual([
-			pathBytes('caf\\xE9.txt'),
-			pathBytes('caf', 0xe8, '.txt'),
-			pathBytes('caf', 0xe9, '.txt'),
-			pathBytes('dir', 0xff, '/inner.txt')
-		]);
-		// Each path's bytes name its file in the head tree.
-		const request = Buffer.concat(
-			files.map((f) =>
-				Buffer.concat([Buffer.from(`${head.tree}:`), repoPathBytes(f.path), Buffer.from('\n')])
-			)
-		);
-		const read = await runGit({ cwd: repo.dir, args: ['cat-file', '--batch'], input: request });
-		const missing = read.ok ? read.value.stdout.toString('utf8').match(/missing/g) : ['git failed'];
-		expect(missing).toBeNull();
-		expect(read.ok && read.value.stdout.toString('utf8').match(/^one$/gm)?.length).toBe(4);
+	it('explains an invalid filename on either side of a rename without checking it out', async () => {
+		const repo = await emptyRepo();
+		await repo.write('good.txt', 'one\n');
+		const good = await repo.commit('base');
+		const blob = (await repo.git('rev-parse', 'HEAD:good.txt')).trim();
+		// Feed the bytes straight to Git. No invalid name reaches the filesystem.
+		const made = await runGit({
+			cwd: repo.dir,
+			args: ['mktree', '-z'],
+			input: Buffer.from(`100644 blob ${blob}\tcaf\xe9.txt\0`, 'latin1')
+		});
+		if (!made.ok) throw new Error(describeGitError(made.error));
+		const bad = parseTreeId(made.value.stdout.toString().trim());
+		if (!bad.ok) throw new Error('Invalid tree');
+		for (const [from, to] of [
+			[good.tree, bad.value],
+			[bad.value, good.tree]
+		] as const) {
+			for (const result of [
+				await readDiff(repo.dir, from, to),
+				await readDiffListingDirect(repo.dir, from, to, 'sha1')
+			]) {
+				if (result.ok || result.error.kind !== 'NonUtf8Path')
+					throw new Error('Expected a filename error');
+				expect(describeDiffOutputError(result.error)).toContain('caf\\xE9.txt is not valid UTF-8');
+			}
+		}
 	});
 
 	it('reports a tree the repository does not have', async () => {

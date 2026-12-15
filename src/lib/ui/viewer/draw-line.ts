@@ -135,6 +135,8 @@ interface SelectionEnds {
 }
 
 let selectionEnds: SelectionEnds | undefined;
+let buttonsHeld = false;
+const pending = new Map<HTMLElement, () => void>();
 
 function noteSelectionEnds(ends: SelectionEnds): void {
 	const selection = document.getSelection();
@@ -176,7 +178,15 @@ function knownSelectionEnds(): SelectionEnds {
 	};
 	// Whether a button is held, as in a drag, when the page may scroll and move
 	// the selection without the pointer moving.
-	let buttonsHeld = false;
+	const release = (): void => {
+		buttonsHeld = false;
+		ends.stale = true;
+		for (const [line, redraw] of pending) {
+			pending.delete(line);
+			if (line.isConnected) keepingSelection(line, redraw);
+		}
+	};
+	window.addEventListener('blur', release);
 	const options = { capture: true, passive: true };
 	document.addEventListener(
 		'pointerdown',
@@ -191,11 +201,12 @@ function knownSelectionEnds(): SelectionEnds {
 		(event) => {
 			buttonsHeld = event.buttons !== 0;
 			if (buttonsHeld) markStale();
+			else if (pending.size > 0) release();
 		},
 		options
 	);
 	const letGo = (event: PointerEvent): void => {
-		buttonsHeld = event.buttons !== 0;
+		if (event.buttons === 0) release();
 	};
 	document.addEventListener('pointerup', letGo, options);
 	document.addEventListener('pointercancel', letGo, options);
@@ -221,6 +232,7 @@ function knownSelectionEnds(): SelectionEnds {
  * have moved them (`knownSelectionEnds`).
  */
 function keepingSelection(line: HTMLElement, redraw: () => void): void {
+	pending.delete(line);
 	const known = knownSelectionEnds();
 	if (known.stale) {
 		noteSelectionEnds(known);
@@ -244,6 +256,13 @@ function keepingSelection(line: HTMLElement, redraw: () => void): void {
 	const focusHere = line.contains(focus);
 	if (!anchorHere && !focusHere) {
 		redraw();
+		return;
+	}
+	// On macOS, replacing the pressed text node before the first drag
+	// movement breaks Chromium's native drag even if the caret is restored.
+	// Leave just this line intact until release, keeping its latest drawing.
+	if (buttonsHeld && selection.isCollapsed && anchorHere) {
+		pending.set(line, redraw);
 		return;
 	}
 	const anchorPoint: Point = { node: anchor, offset: selection.anchorOffset };

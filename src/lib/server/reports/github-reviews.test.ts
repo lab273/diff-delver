@@ -837,6 +837,27 @@ describe('posting a review to its pull request', () => {
 		expect(value(w.service.draftComments(w.id))).toEqual([]);
 	});
 
+	it('joins a retry during posting and returns the receipt after a lost answer', async () => {
+		const w = await world();
+		overall(w, 'Only once.');
+		const draft = shown(w);
+		const action = { key: '84f67e45-6e46-42a8-9243-833ec999d9ed', fingerprint: 'a'.repeat(64) };
+		const send = () => w.service.postReview(w.id, FIRST, draft, COMMENT, action);
+		const [one, two] = await Promise.all([send(), send()]);
+		expect(value(two)).toEqual(value(one));
+		overall(w, 'Another review.');
+		expect(value(await send())).toEqual(value(one));
+		expect(reviewsOnGitHub(w)).toHaveLength(1);
+		expect(value(w.service.reviews(w.id))).toHaveLength(1);
+		expect(value(w.service.overallReview(w.id)).body).toBe('Another review.');
+		const next = shown(w);
+		const copy = { key: '84f67e45-6e46-42a8-9243-833ec999d9ee', fingerprint: 'b'.repeat(64) };
+		const finish = () => w.service.finishReview(w.id, FIRST, next, {}, copy);
+		const finished = value(await finish());
+		expect(value(await finish())).toEqual(finished);
+		expect(value(w.service.reviews(w.id))).toHaveLength(2);
+	});
+
 	it('posts or finishes a Delve’s draft once at a time', async () => {
 		const w = await world();
 		overall(w, 'Only once.');

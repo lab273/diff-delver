@@ -127,7 +127,7 @@ import {
 import { draftResolutionsOf, threadsOf, type StoredThread } from '../db/tables/threads.ts';
 import { threadStatus } from '#lib/core/review/threads.ts';
 import type { ThreadId } from '#lib/core/thread-id.tiny.ts';
-import { draftSummaryOf, writeDraftSummary } from '../db/tables/draft-summaries.ts';
+import { followsOwnSave, draftSummaryOf, writeDraftSummary } from '../db/tables/draft-summaries.ts';
 import {
 	agentNoteOf,
 	agentNotesOf,
@@ -147,6 +147,10 @@ import {
 	type NoteRequest
 } from '#lib/core/review/agent-note.ts';
 import type { AgentNoteId } from '#lib/core/agent-note-id.tiny.ts';
+import { unfinishedOf, storeWriting } from '../db/tables/unfinished-comments.ts';
+import type { SaveWriting } from '#lib/api/schemas.ts';
+import { saveCommentOnce, savedComment } from './draft-action.ts';
+import type { DraftAction } from '../db/tables/draft-actions.ts';
 import { reviewHolding } from '../db/tables/review-comments.ts';
 import { reviewMarkRowsOf } from '../db/tables/review-marks.ts';
 import { latestReviewNumber, reviewOf, reviewsOf, reviewTimesOf } from '../db/tables/reviews.ts';
@@ -2395,6 +2399,14 @@ export class ReportService {
 		return readSnapshotLinesWithin(snapshot, side, path, first, last, maxBytes);
 	}
 
+	unfinishedComments(id: ReportId): Result<readonly SaveWriting[], ReportError> {
+		return this.#db.read((q) => andThen(current(q, id), () => unfinishedOf(q, id)));
+	}
+
+	saveWriting(id: ReportId, writing: SaveWriting): Result<SaveWriting, ReportError> {
+		return this.#db.write((q) => andThen(currentOpen(q, id), () => storeWriting(q, id, writing)));
+	}
+
 	/** Reads the one private draft, including comments anchored to earlier versions. */
 	draftComments(id: ReportId): Result<readonly DraftComment[], ReportError> {
 		return this.#db.read((q) => andThen(current(q, id), () => draftCommentsOf(q, id)));
@@ -2413,10 +2425,17 @@ export class ReportService {
 		seen: RevisionNumber,
 		anchor: CommentAnchor,
 		body: string,
-		kind: ThreadKind = 'comment'
+		kind: ThreadKind = 'comment',
+		action?: DraftAction
 	): Promise<Result<DraftComment, ReportError>> {
 		if (!isThreadBody(kind, body)) return err({ kind: 'InvalidCommentBody' });
 		if (anchor.last < anchor.first) return err({ kind: 'InvalidCommentRange' });
+		// The Delve may have moved on since a successful write lost its reply.
+		if (action !== undefined) {
+			const saved = this.#db.read((q) => savedComment(q, id, action));
+			if (!saved.ok) return saved;
+			if (saved.value !== undefined) return ok(saved.value);
+		}
 		const found = this.#db.read((q) => currentAsSeen(q, id, seen));
 		if (!found.ok) return found;
 		const content = await this.#contentOf(found.value.report, found.value.revision);
@@ -2444,33 +2463,35 @@ export class ReportService {
 		if (!reach.ok) return reach;
 		if (reach.value.lineCount !== undefined) return err({ kind: 'InvalidCommentRange' });
 		return this.#db.write((q) =>
-			andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> => {
-				if (now.revision.id !== revision.id) {
-					return err({ kind: 'RevisionChangedWhileSaving', report: id });
-				}
-				const at = this.#clock.now();
-				const place = { ...anchor, path: side.path };
-				const insert = (): Result<DraftComment, ReportError> =>
-					andThen(
-						insertDraftComment(
-							q,
-							revision.id,
-							kind,
-							place,
-							storedThreadBody(kind, body),
-							at,
-							fileInDiff
-						),
-						(saved) => {
-							touchReport(q, id, at);
-							return ok(saved);
-						}
+			saveCommentOnce(q, id, action, () =>
+				andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> => {
+					if (now.revision.id !== revision.id) {
+						return err({ kind: 'RevisionChangedWhileSaving', report: id });
+					}
+					const at = this.#clock.now();
+					const place = { ...anchor, path: side.path };
+					const insert = (): Result<DraftComment, ReportError> =>
+						andThen(
+							insertDraftComment(
+								q,
+								revision.id,
+								kind,
+								place,
+								storedThreadBody(kind, body),
+								at,
+								fileInDiff
+							),
+							(saved) => {
+								touchReport(q, id, at);
+								return ok(saved);
+							}
+						);
+					if (kind !== 'flag') return insert();
+					return andThen(draftFlagOn(q, revision.id, place), (flagged) =>
+						flagged === undefined ? insert() : ok(flagged)
 					);
-				if (kind !== 'flag') return insert();
-				return andThen(draftFlagOn(q, revision.id, place), (flagged) =>
-					flagged === undefined ? insert() : ok(flagged)
-				);
-			})
+				})
+			)
 		);
 	}
 
@@ -2486,24 +2507,27 @@ export class ReportService {
 		seen: RevisionNumber,
 		comment: DraftCommentId,
 		edits: EditCount,
-		body: string
+		body: string,
+		action?: DraftAction
 	): Result<DraftComment, ReportError> {
 		if (!isThreadBody('flag', body)) return err({ kind: 'InvalidCommentBody' });
 		return this.#db.write((q) =>
-			andThen(currentAsSeen(q, id, seen), () =>
-				andThen(draftCommentOf(q, id, comment), (found): Result<DraftComment, ReportError> => {
-					if (found === undefined) return notInDraft(q, id, comment);
-					if (found.edits !== edits) return err({ kind: 'CommentChanged' });
-					if (!isThreadBody(found.kind, body)) return err({ kind: 'InvalidCommentBody' });
-					const words = storedThreadBody(found.kind, body);
-					if (found.body === words) return ok(found);
-					const at = this.#clock.now();
-					updateDraftComment(q, comment, words, at);
-					touchReport(q, id, at);
-					return andThen(draftCommentOf(q, id, comment), (changed) =>
-						changed === undefined ? err({ kind: 'CommentNotFound' }) : ok(changed)
-					);
-				})
+			saveCommentOnce(q, id, action, () =>
+				andThen(currentAsSeen(q, id, seen), () =>
+					andThen(draftCommentOf(q, id, comment), (found): Result<DraftComment, ReportError> => {
+						if (found === undefined) return notInDraft(q, id, comment);
+						if (found.edits !== edits) return err({ kind: 'CommentChanged' });
+						if (!isThreadBody(found.kind, body)) return err({ kind: 'InvalidCommentBody' });
+						const words = storedThreadBody(found.kind, body);
+						if (found.body === words) return ok(found);
+						const at = this.#clock.now();
+						updateDraftComment(q, comment, words, at);
+						touchReport(q, id, at);
+						return andThen(draftCommentOf(q, id, comment), (changed) =>
+							changed === undefined ? err({ kind: 'CommentNotFound' }) : ok(changed)
+						);
+					})
+				)
 			)
 		);
 	}
@@ -2540,9 +2564,10 @@ export class ReportService {
 		id: ReportId,
 		seen: RevisionNumber,
 		thread: ThreadId,
-		body: string
+		body: string,
+		action?: DraftAction
 	): Promise<Result<DraftComment, ReportError>> {
-		return this.#threads.reply(id, seen, thread, body);
+		return this.#threads.reply(id, seen, thread, body, action);
 	}
 
 	/** Resolves a thread of an earlier review in the draft, opens it again, or takes that back. */
@@ -2550,9 +2575,10 @@ export class ReportService {
 		id: ReportId,
 		seen: RevisionNumber,
 		thread: ThreadId,
-		resolved: boolean | undefined
+		resolved: boolean | undefined,
+		action?: DraftAction
 	): Promise<Result<readonly ShownResolution[], ReportError>> {
-		return this.#threads.resolve(id, seen, thread, resolved);
+		return this.#threads.resolve(id, seen, thread, resolved, action);
 	}
 
 	/** A thread's change (DESIGN 6.5), for a page that shows `version` or a finished review. */
@@ -2581,17 +2607,19 @@ export class ReportService {
 	saveOverallReview(
 		id: ReportId,
 		edits: EditCount,
-		body: string
+		body: string,
+		action?: DraftAction
 	): Result<OverallReview, ReportError> {
 		if (!isOverallReviewBody(body)) return err({ kind: 'InvalidOverallReview' });
 		const words = storedOverallReview(body);
 		return this.#db.write((q) =>
 			andThen(currentOpen(q, id), () =>
 				andThen(draftSummaryOf(q, id), (found): Result<OverallReview, ReportError> => {
-					if (found.edits !== edits) return err({ kind: 'OverallReviewChanged' });
+					if (found.edits !== edits && !followsOwnSave(q, id, action))
+						return err({ kind: 'OverallReviewChanged' });
 					if (found.body === words) return ok(found);
 					const at = this.#clock.now();
-					writeDraftSummary(q, id, words, at);
+					writeDraftSummary(q, id, words, at, action);
 					touchReport(q, id, at);
 					return draftSummaryOf(q, id);
 				})
@@ -2609,9 +2637,10 @@ export class ReportService {
 		id: ReportId,
 		seen: RevisionNumber,
 		shown: ShownDraft,
-		options: FinishOptions = {}
+		options: FinishOptions = {},
+		action?: DraftAction
 	): Promise<Result<JustFinished, ReportError>> {
-		return this.#reviewFinishing.finishReview(id, seen, shown, options);
+		return this.#reviewFinishing.finishReview(id, seen, shown, options, action);
 	}
 
 	/**
@@ -2632,9 +2661,10 @@ export class ReportService {
 		id: ReportId,
 		seen: RevisionNumber,
 		shown: ShownDraft,
-		posting: GitHubPosting
+		posting: GitHubPosting,
+		action?: DraftAction
 	): Promise<Result<JustFinished, ReportError>> {
-		return this.#reviewFinishing.postReview(id, seen, shown, posting);
+		return this.#reviewFinishing.postReview(id, seen, shown, posting, action);
 	}
 
 	/**

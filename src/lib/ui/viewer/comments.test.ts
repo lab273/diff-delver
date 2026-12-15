@@ -4,6 +4,8 @@
  * written is kept whatever the daemon answers, and a new comment follows the
  * reviewer to lines of the version the page shows.
  */
+import { ApiClient } from '#lib/api/client.ts';
+import { ReviewSync } from '../review-sync.svelte.ts';
 import { describe, expect, it } from 'vitest';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { escapedRepoPath, type EscapedPath } from '#lib/core/path-bytes.ts';
@@ -51,7 +53,7 @@ async function opened() {
 	if (started.kind !== 'opened') throw new Error(started.kind);
 	const comments = new Comments(started.diff.id, client);
 	await comments.load();
-	return { repo, client, comments, id: started.diff.id };
+	return { repo, client, comments, id: started.diff.id, daemon };
 }
 
 describe('the comments a page holds', () => {
@@ -551,6 +553,114 @@ describe('the overall review a page holds', () => {
 		value(await client.saveOverallReview(id, { edits: shown, body: 'Changed elsewhere.' }));
 		await comments.load();
 		expect(comments.overallText).toBe('Changed elsewhere.');
+		expect(comments.overallUnsaved).toBe(false);
+	});
+});
+
+describe('saving through a dropped connection', () => {
+	it('keeps unfinished text out of the review and rejects late saves after discard', async () => {
+		const { client, id } = await opened();
+		const key = crypto.randomUUID();
+		const send = (sequence: number, body: string | null) =>
+			client.saveWriting(
+				id,
+				() => ({
+					key,
+					sequence,
+					content:
+						body === null
+							? null
+							: { ...place(1, 'src/a.ts', 2), fileInDiff: true, editing: null, body }
+				}),
+				new AbortController().signal
+			);
+		value(await send(2, 'Private thought'));
+		expect((await send(1, 'Earlier words')).ok).toBe(false);
+		const draft = value(await client.draftComments(id));
+		expect(draft.comments).toHaveLength(0);
+		expect(draft.writing).toMatchObject([{ content: { body: 'Private thought' } }]);
+		expect(value(await client.previewReview(id, version(1))).text).not.toContain('Private thought');
+		value(await send(3, null));
+		expect((await send(4, 'Delayed')).ok).toBe(false);
+		expect(value(await client.draftComments(id)).writing).toBeUndefined();
+	});
+
+	async function interrupted() {
+		const { daemon, client, id } = await opened();
+		const sync = new ReviewSync();
+		const writes: unknown[] = [];
+		const retrying = new ApiClient({
+			base: daemon.origin,
+			sync: sync.send.bind(sync),
+			fetch: async (input, init) => {
+				const headers = new Headers(init?.headers);
+				if (init?.method !== 'GET') headers.set('origin', daemon.origin);
+				const response = await fetch(input, { ...init, headers });
+				if (init?.method === 'POST' && typeof init.body === 'string') {
+					writes.push(JSON.parse(init.body));
+					if (writes.length === 1) {
+						await response.text();
+						throw new TypeError('The reply was lost');
+					}
+				}
+				return response;
+			}
+		});
+		const comments = new Comments(id, retrying);
+		await comments.load();
+		return { client, comments, id, sync, writes };
+	}
+
+	it('keeps new words after the acknowledgement of a cleared line draft was lost', async () => {
+		const { client, comments, id, sync, writes } = await interrupted();
+		const writing = comments.start(place(1, 'src/a.ts', 2));
+		const old = writing.editor;
+		comments.typeComment(writing, 'First');
+		comments.typeComment(writing, '');
+		await expect.poll(() => sync.retryAt, { timeout: 5000 }).toBeDefined();
+		comments.typeComment(writing, 'Replacement');
+		sync.retryNow();
+		await expect.poll(() => writing.backedUp, { timeout: 5000 }).toBe('Replacement');
+		expect(writing.editor).not.toBe(old);
+		expect(writes).toMatchObject([
+			{ key: old, content: null },
+			{ key: old, content: null },
+			{ key: writing.editor, content: { body: 'Replacement' } }
+		]);
+		expect(value(await client.draftComments(id)).writing).toMatchObject([
+			{ content: { body: 'Replacement' } }
+		]);
+	});
+
+	it('recovers a lost comment acknowledgement without duplicating the comment', async () => {
+		const { client, comments, id, sync } = await interrupted();
+		const writing = comments.start(place(1, 'src/a.ts', 2));
+		writing.body = 'Can we avoid this?';
+		const saving = comments.save(writing, version(1));
+		await expect.poll(() => sync.retryAt).toBeDefined();
+		await comments.load();
+		expect(comments.saved).toHaveLength(1);
+		sync.retryNow();
+		expect((await saving).kind).toBe('saved');
+		expect(comments.saved).toHaveLength(1);
+		expect(value(await client.draftComments(id)).comments).toHaveLength(1);
+	});
+
+	it('retries with the latest typing after losing the first overall save acknowledgement', async () => {
+		const { client, comments, id, sync, writes } = await interrupted();
+		comments.overallText = 'First';
+		const saving = comments.saveOverall();
+		await expect.poll(() => sync.retryAt).toBeDefined();
+		comments.overallText = 'Second';
+		comments.overallText = 'Third';
+		expect(sync.pending).toBe(1);
+		sync.retryNow();
+		expect(await saving).toBe(true);
+		expect(writes).toEqual([
+			{ body: 'First', edits: 0 },
+			{ body: 'Third', edits: 0 }
+		]);
+		expect(value(await client.draftComments(id)).overall.body).toBe('Third');
 		expect(comments.overallUnsaved).toBe(false);
 	});
 });

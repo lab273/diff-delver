@@ -4,6 +4,7 @@
  * data folder and a git setup of the test's own. The daemons it starts run in
  * the background and are stopped when each test finishes.
  */
+import { instanceHome, instanceRoot } from '../../../../tests/support/instance-home.ts';
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
@@ -408,7 +409,7 @@ describe('the diff-delver command', () => {
 	it('uses the instance named after its worktree when built in a linked one, and the default instance when asked', async () => {
 		const who = await reviewer();
 		const repo = await emptyRepo();
-		const home = { XDG_DATA_HOME: await tempDirectory() };
+		const home = instanceHome(await tempDirectory());
 		// Whether this build was made in a linked worktree of diff delver, as its build tells.
 		const found = worktreeOf(dirname(dirname(BUILT_COMMAND)));
 		const worktree = found.kind === 'linked' ? instanceNameOfFolder(found.folder) : undefined;
@@ -424,8 +425,8 @@ describe('the diff-delver command', () => {
 		const who = await reviewer();
 		const repo = await emptyRepo();
 		const data = await tempDirectory();
-		// The machine's default data folder is the test's: XDG_DATA_HOME names where it is.
-		const home = { XDG_DATA_HOME: data };
+		// The machine's default data folder is the test's: give the command its own home.
+		const home = instanceHome(data);
 		const stopped = await run(['stop', '--instance', 'my-copy'], repo.dir, who, home);
 		expect(stopped).toEqual({
 			code: 0,
@@ -450,9 +451,9 @@ describe('the diff-delver command', () => {
 		const who = await reviewer();
 		const repo = await emptyRepo();
 		const data = await tempDirectory();
-		const home = { XDG_DATA_HOME: data };
+		const home = instanceHome(data);
 		const named = await run(
-			['stop', '--data-directory', join(data, 'diff-delver', 'instances', 'my-copy')],
+			['stop', '--data-directory', join(instanceRoot(data), 'instances', 'my-copy')],
 			repo.dir,
 			who,
 			home
@@ -461,9 +462,9 @@ describe('the diff-delver command', () => {
 			'Instance my-copy of diff delver, apart from your usual one.\ndiff delver is not running.\n'
 		);
 		// The default folder, by a link to it: the default instance, whatever the build defaults to.
-		await mkdir(join(data, 'diff-delver'), { recursive: true });
+		await mkdir(instanceRoot(data), { recursive: true });
 		const link = join(await tempDirectory(), 'link');
-		await symlink(join(data, 'diff-delver'), link);
+		await symlink(instanceRoot(data), link);
 		const usual = await run(['stop', '--data-directory', link], repo.dir, who, home);
 		expect(usual.stdout).toBe('diff delver is not running.\n');
 	});
@@ -482,10 +483,10 @@ describe('the diff-delver command', () => {
 			[real, link]
 		] as const) {
 			const named = await run(
-				['stop', '--data-directory', join(given, 'diff-delver', 'instances', 'foo')],
+				['stop', '--data-directory', join(instanceRoot(given), 'instances', 'foo')],
 				repo.dir,
 				who,
-				{ XDG_DATA_HOME: dataHome }
+				instanceHome(dataHome)
 			);
 			expect(named.stdout).toBe(message);
 		}

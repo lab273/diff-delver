@@ -291,24 +291,35 @@ test('opening the dock places the list again, so the section being read stays in
 		// and so half of it short beside it open.
 		const away = await outlineRoom(sections);
 		await toggleDock(true);
+		// aria-expanded changes before the resize observer updates the outline's height.
+		await expect
+			.poll(
+				async () => away.room - (await outlineRoom(sections)).room,
+				'how much less room the open dock leaves the outline'
+			)
+			.toBeGreaterThan(40);
 		const opened = await outlineRoom(sections);
 		await toggleDock(false);
+		await expect.poll(async () => (await outlineRoom(sections)).room).toBe(away.room);
 		expect(away.short || opened.short, 'every section fits on the tall window').toBe(false);
 		const rise = away.room - opened.room;
-		expect(rise, 'how much less room the open dock leaves the outline').toBeGreaterThan(40);
 		await page.setViewportSize({
 			width: 1280,
 			height: Math.round(TALL - (away.room - away.taken) + rise / 2)
 		});
-		expect(
-			(await outlineRoom(sections)).short,
-			'whether the list must scroll beside the dock put away, where every section must fit'
-		).toBe(false);
+		await expect
+			.poll(
+				async () => (await outlineRoom(sections)).short,
+				'whether the list must scroll beside the dock put away, where every section must fit'
+			)
+			.toBe(false);
 		await toggleDock(true);
-		expect(
-			(await outlineRoom(sections)).short,
-			'whether the list must scroll beside the dock open, where the sections must not all fit'
-		).toBe(true);
+		await expect
+			.poll(
+				async () => (await outlineRoom(sections)).short,
+				'whether the list must scroll beside the dock open, where the sections must not all fit'
+			)
+			.toBe(true);
 		await toggleDock(false);
 		// The first section's row, with its files, no longer fits beside the dock open: placed
 		// again, it keeps to its top, inside the padding, which stays in sight above it.

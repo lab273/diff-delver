@@ -131,6 +131,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'NothingToMark':
 		case 'SortingChanged':
 		case 'AssignmentsChanged':
+		case 'NonUtf8Path':
 		case 'MalformedRawListing':
 		case 'MalformedPatch':
 		case 'PatchCountMismatch':

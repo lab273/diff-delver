@@ -38,6 +38,7 @@ import {
 	type ReviewCommentRow
 } from '../db/tables/review-comments.ts';
 import { copyReviewMarks } from '../db/tables/review-marks.ts';
+import { draftActionOf, recordFinish, type DraftAction } from '../db/tables/draft-actions.ts';
 import { insertReview, latestReviewNumber, reviewOf } from '../db/tables/reviews.ts';
 import { insertDelivery, noteHandover } from '../db/tables/review-deliveries.ts';
 import {
@@ -396,7 +397,48 @@ export class ReviewFinishing {
 	 * Delves whose draft is being finished or posted to GitHub now, by either
 	 * press, so it is neither posted nor finished twice.
 	 */
-	readonly #finishing = new Set<ReportId>();
+	readonly #finishing = new Map<
+		ReportId,
+		{ action: DraftAction | undefined; result: Promise<Result<JustFinished, ReportError>> }
+	>();
+
+	// Join a retry while GitHub is answering. Once committed, look up the
+	// finished review before looking at the (now different) draft.
+	async #once(
+		id: ReportId,
+		action: DraftAction | undefined,
+		run: () => Promise<Result<JustFinished, ReportError>>
+	): Promise<Result<JustFinished, ReportError>> {
+		const active = this.#finishing.get(id);
+		if (action !== undefined) {
+			if (active?.action?.key === action.key && active.action.fingerprint === action.fingerprint)
+				return active.result;
+			const prior = this.#context.db.read((q): Result<JustFinished | undefined, ReportError> => {
+				const receipt = draftActionOf(q, id, action);
+				if (!receipt.ok || receipt.value === undefined) return receipt.ok ? ok(undefined) : receipt;
+				const { review, kept, fingerprint } = receipt.value;
+				if (review === undefined || fingerprint !== action.fingerprint)
+					return err({ kind: 'DraftChanged' });
+				const found = reviewOf(q, id, review);
+				if (!found.ok) return found;
+				return found.value === undefined
+					? err({ kind: 'ReviewNotFound', number: review })
+					: ok({ ...found.value, earlier: kept === undefined ? undefined : { draftKept: kept } });
+			});
+			if (!prior.ok) return prior;
+			if (prior.value !== undefined) return ok(prior.value);
+		}
+		if (active !== undefined) return this.#context.db.read((q) => beingFinished(q, id));
+		const result = run();
+		this.#finishing.set(id, { action, result });
+		try {
+			const finished = await result;
+			if (finished.ok) await this.#reads.catchUpThreads(id);
+			return finished;
+		} finally {
+			this.#finishing.delete(id);
+		}
+	}
 
 	constructor(
 		context: ServiceContext,
@@ -485,18 +527,12 @@ export class ReviewFinishing {
 		id: ReportId,
 		seen: RevisionNumber,
 		shown: ShownDraft,
-		options: FinishOptions = {}
+		options: FinishOptions = {},
+		action?: DraftAction
 	): Promise<Result<JustFinished, ReportError>> {
-		if (this.#finishing.has(id)) return this.#context.db.read((q) => beingFinished(q, id));
-		this.#finishing.add(id);
-		try {
-			const finished = await this.#finish(id, seen, shown, options.forgetEarlierPost === true);
-			// Its comments start threads on the versions they were written on: followed to this one.
-			if (finished.ok) await this.#reads.catchUpThreads(id);
-			return finished;
-		} finally {
-			this.#finishing.delete(id);
-		}
+		return this.#once(id, action, () =>
+			this.#finish(id, seen, shown, options.forgetEarlierPost === true)
+		);
 	}
 
 	async #finish(
@@ -535,6 +571,7 @@ export class ReviewFinishing {
 								text,
 								draft.overall.body
 							);
+							recordFinish(q, id, this.#finishing.get(id)?.action, number);
 							insertReviewComments(q, id, number, comments);
 							startThreads(q, id, number);
 							insertReviewResolutions(q, id, number, draft.resolutions);
@@ -644,17 +681,10 @@ export class ReviewFinishing {
 		id: ReportId,
 		seen: RevisionNumber,
 		shown: ShownDraft,
-		posting: GitHubPosting
+		posting: GitHubPosting,
+		action?: DraftAction
 	): Promise<Result<JustFinished, ReportError>> {
-		if (this.#finishing.has(id)) return this.#context.db.read((q) => beingFinished(q, id));
-		this.#finishing.add(id);
-		try {
-			const posted = await this.#post(id, seen, shown, posting);
-			if (posted.ok) await this.#reads.catchUpThreads(id);
-			return posted;
-		} finally {
-			this.#finishing.delete(id);
-		}
+		return this.#once(id, action, () => this.#post(id, seen, shown, posting));
 	}
 
 	async #post(
@@ -873,6 +903,13 @@ export class ReviewFinishing {
 						if (draftNow.overall.edits === note.overallEdits) {
 							if (note.overall !== '') writeDraftSummary(q, id, '', at);
 						} else if (isWritten(draftNow.overall.body)) kept = true;
+						recordFinish(
+							q,
+							id,
+							this.#finishing.get(id)?.action,
+							number,
+							earlier ? kept : undefined
+						);
 						touchReport(q, id, at);
 						return andThen(reviewOf(q, id, number), (finished) =>
 							finished === undefined

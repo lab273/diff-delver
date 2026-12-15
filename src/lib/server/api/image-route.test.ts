@@ -41,7 +41,7 @@ function jpegAfter(padding: number): Uint8Array {
 
 /**
  * A file named as a PNG past the largest image shown, a binary file named as
- * one that is not, an image whose name is not UTF-8, and JPEGs whose frame
+ * one that is not, an image with a Unicode name, and JPEGs whose frame
  * header is past the start read to know their format, and past the start read
  * to know their size.
  */
@@ -55,8 +55,8 @@ const odd = defineFixture('odd-images', async (repo) => {
 	await repo.write('late-frame.jpg', jpegAfter(20_000));
 	await repo.write('very-late-frame.jpg', jpegAfter(RASTER_HEADER_BYTES));
 	await repo.write('fake.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]));
-	// A name that is not UTF-8: "caf" and the byte E9.
-	await repo.writeRaw(Buffer.from('caf\xe9.png', 'latin1'), BADGE_BEFORE);
+
+	await repo.write('猫.png', BADGE_BEFORE);
 });
 
 /** 4 KiB of bytes git calls binary, the same each run. */
@@ -234,10 +234,10 @@ describe('images', () => {
 		});
 		expect(notImage.status).toBe(422);
 		expect(notImage.body).toContain('fake.png in the new version is not an image');
-		// A name that is not UTF-8 is asked for by its escaped form, and served.
-		const escaped = path('caf\udce9.png');
-		expect(escaped).toBe(String.raw`caf\xE9.png`);
-		expect(value(await client.readPart(id, part('caf\udce9.png'))).image).toMatchObject({
+		// A Unicode name survives the query string.
+		const escaped = path('猫.png');
+		expect(escaped).toBe('猫.png');
+		expect(value(await client.readPart(id, part('猫.png'))).image).toMatchObject({
 			new: { kind: 'image', format: 'png' }
 		});
 		const query = new URLSearchParams({ version: '1', side: 'new', path: escaped });

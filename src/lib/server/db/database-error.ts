@@ -26,6 +26,8 @@ export type TableName =
 	| 'reading_step_units'
 	| 'commit_runs'
 	| 'pull_requests'
+	| 'unfinished_comments'
+	| 'draft_actions'
 	| 'draft_comments'
 	| 'draft_summaries'
 	| 'reviews'
@@ -208,6 +210,8 @@ function tableInWords(table: TableName): string {
 		case 'reading_steps':
 		case 'reading_step_units':
 			return 'the order the agent gave the files of a Delve’s sections';
+		case 'unfinished_comments':
+		case 'draft_actions':
 		case 'draft_comments':
 			return 'a Delve’s draft comments';
 		case 'draft_summaries':
@@ -276,6 +280,8 @@ function storedRowAdvice(table: TableName): string {
 		case 'commit_runs':
 		case 'pull_requests':
 			return 'Delete that Delve from the list of Delves, where it shows as damaged, or restore the database from a backup.';
+		case 'unfinished_comments':
+		case 'draft_actions':
 		case 'draft_comments':
 		case 'draft_resolutions':
 			return 'Restore the database from a backup to recover the draft comments.';

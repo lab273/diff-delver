@@ -6,6 +6,8 @@
 	accounted for".
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import type { FileView, GroupKeyView } from '#lib/api/schemas.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
@@ -137,6 +139,7 @@
 						{#if !done(file.tally)}<span class="muted">{describeTally(file.tally)}</span>{/if}
 						<label class="tick label">
 							<input
+								aria-busy={viewer.savingFiles.has(file.path) || undefined}
 								type="checkbox"
 								aria-label="Reviewed: {shownPath(file.path)}"
 								checked={done(file.tally)}
@@ -153,6 +156,7 @@
 									moveOnFrom(i);
 								}}
 							/>
+							{#if viewer.savingFiles.has(file.path) && reviewSync.visible}<SyncSpinner />{/if}
 							Reviewed
 						</label>
 					{/if}

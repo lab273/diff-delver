@@ -20,6 +20,17 @@ import { BUILT_COMMAND } from '../../../../tests/support/build.ts';
 import { testDaemon } from '../../../../tests/support/daemons.ts';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
 
+import { servesFrom } from './upgrade.ts';
+
+it('recognises a serving daemon from another Node installation in a cache with spaces', () => {
+	const folder = '/cache with spaces/hash';
+	const command = `/old/bin/node ${folder}/node_modules/.bin/diff-delver`;
+	expect(servesFrom(`${command} serve\n`, folder)).toBe(true);
+	expect(servesFrom(`${command} serve --instance test`, folder)).toBe(true);
+	expect(servesFrom(`${command} server`, folder)).toBe(false);
+	expect(servesFrom(`${command} serve`, '/other')).toBe(false);
+});
+
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 const HASH = '0123456789abcdef';
 

@@ -72,7 +72,9 @@ else
 	if [ -z "$commits" ]; then commits="$AFTER"; fi
 fi
 
-mapfile -t list <<<"$commits"
+# macOS ships Bash 3, which lacks mapfile.
+list=()
+while IFS= read -r commit; do list+=("$commit"); done <<<"$commits"
 count=${#list[@]}
 jobs=$((count < MAX_JOBS ? count : MAX_JOBS))
 

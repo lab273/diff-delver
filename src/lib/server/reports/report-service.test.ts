@@ -19,7 +19,7 @@ import { parseAgentMarkdown } from '#lib/core/agent-markdown.tiny.ts';
 import { parseGitSourceSpec, type GitSourceSpec } from '#lib/core/sources/git-source-spec.ts';
 import { deleteSnapshot, listSnapshots, listStores } from '#lib/server/store/index.ts';
 import { snapshotGitSource } from '#lib/server/sources/git/index.ts';
-import { oddPathBytes } from '../../../../tests/support/diff-fixtures.ts';
+import { unicodePaths } from '../../../../tests/support/diff-fixtures.ts';
 import { listingsAround } from '../../../../tests/support/directory-listing.ts';
 import { emptyRepo, tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import type { GitRepo } from '../../../../tests/support/git-repo.ts';
@@ -876,26 +876,24 @@ describe('the report service', () => {
 		service.close();
 	});
 
-	it('stores paths that are not UTF-8 exactly, and takes them in their escaped form', async () => {
-		const repo = await useFixture(oddPathBytes);
+	it('stores and assigns distinct Unicode paths', async () => {
+		const repo = await useFixture(unicodePaths);
 		const who = await reviewer();
 		const service = await serviceOn(await tempDirectory(), settableClock(at(0)), who);
 		const id = created(value(await service.open(repo.dir, spec('HEAD'))));
 		value(await service.upsertSections(id, FIRST, [{ id: 'odd', title: 'Odd names' }]));
-		const outcome = value(
-			await service.assign(id, FIRST, [{ file: 'caf\\xE9.txt', section: 'odd' }])
-		);
+		const outcome = value(await service.assign(id, FIRST, [{ file: 'caf猫.txt', section: 'odd' }]));
 		expect(outcome.accepted.map((a) => a.units)).toEqual([1]);
 		const page = value(await service.load(id));
 		service.close();
 		expect(page.diff.files.map((f) => escapedRepoPath(f.file.path)).sort()).toEqual([
 			'caf\\\\xE9.txt',
-			'caf\\xE8.txt',
-			'caf\\xE9.txt',
-			'dir\\xFF/inner.txt'
+			'caf犬.txt',
+			'caf猫.txt',
+			'dir猫/inner.txt'
 		]);
 		expect(describeState(page).filter((line) => line.includes(' odd '))).toEqual([
-			'caf\\xE9.txt: new 2..2 odd code'
+			'caf猫.txt: new 2..2 odd code'
 		]);
 	});
 

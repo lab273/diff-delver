@@ -7,7 +7,7 @@
  *   character for character, with the words changed marked as on a changed
  *   line (`changed-words.ts`).
  * - Any other row is its header alone, and a container one muted line.
- * - A header runs over as many lines as it is written on, shortened past
+ * - A header drawn alone runs over as many lines as it is written on, shortened past
  *   `MOST_HEADER_LINES` to its first lines and a line of `…`, and is moved to
  *   the left as far as all its lines can go (`flushLeft`): the panel indents
  *   a row by what holds it, not by where it is in its file.
@@ -27,7 +27,7 @@ import { parseLineText } from '../line-text.tiny.ts';
 import type { Side } from '../side.tiny.ts';
 import { lineWordChanges, type TextRange } from './changed-words.ts';
 
-/** Past this many lines a header shows its first `FIRST_HEADER_LINES` and a line of `…`. */
+/** Past this many lines a standalone header shows its first `FIRST_HEADER_LINES` and a line of `…`. */
 export const MOST_HEADER_LINES = 6;
 export const FIRST_HEADER_LINES = 5;
 
@@ -171,8 +171,11 @@ interface HeaderDrawing<P> {
 	readonly name: string;
 }
 
-/** A header's lines as drawn, each on its own, shortened past `MOST_HEADER_LINES`. */
-function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
+/** Never shorten either side of a pair. The only edit may be in its last line. */
+function wholeLines<P>(
+	drawing: HeaderDrawing<P>,
+	mode: 'summary' | 'comparison' = 'summary'
+): readonly DrawnLine<P>[] {
 	const { source, kind } = drawing;
 	const lines = linesOf(source.header);
 	const own = nameIn(source.header, drawing.name);
@@ -180,7 +183,7 @@ function wholeLines<P>(drawing: HeaderDrawing<P>): readonly DrawnLine<P>[] {
 		own === undefined
 			? []
 			: [{ start: characterCount(own), length: characterCount(drawing.name.length) }];
-	const shortened = lines.length > MOST_HEADER_LINES;
+	const shortened = mode === 'summary' && lines.length > MOST_HEADER_LINES;
 	const drawn: DrawnLine<P>[] = (shortened ? lines.slice(0, FIRST_HEADER_LINES) : lines).map(
 		(line, i) => {
 			const shown = indented(
@@ -285,26 +288,32 @@ export function drawRow<P>(row: DrawnRow<P>, path: P, compact: boolean): readonl
 				}
 				const words = headerWords(oldHeader, row.header);
 				return [
-					...wholeLines({
-						kind: 'removed',
-						header: 'old',
-						source: {
-							side: 'old',
-							path: before.path,
-							header: oldHeader,
-							headerAt: before.headerAt,
-							headerLead: before.headerLead
+					...wholeLines(
+						{
+							kind: 'removed',
+							header: 'old',
+							source: {
+								side: 'old',
+								path: before.path,
+								header: oldHeader,
+								headerAt: before.headerAt,
+								headerLead: before.headerLead
+							},
+							changed: words.removed,
+							name: oldName
 						},
-						changed: words.removed,
-						name: oldName
-					}),
-					...wholeLines({
-						kind: 'added',
-						header: 'own',
-						source: own,
-						changed: words.added,
-						name: row.name
-					})
+						'comparison'
+					),
+					...wholeLines(
+						{
+							kind: 'added',
+							header: 'own',
+							source: own,
+							changed: words.added,
+							name: row.name
+						},
+						'comparison'
+					)
 				];
 			}
 		}

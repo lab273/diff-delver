@@ -823,9 +823,11 @@ async function charactersNotCovered(page: Page): Promise<readonly string[]> {
 }
 
 /** A screenshot taken once the screen has stopped changing. */
-async function stableScreenshot(page: Page): Promise<Buffer> {
-	const shoot = (): Promise<Buffer> =>
-		page.screenshot({
+async function stableScreenshot(page: Page, notBusy: () => Promise<void>): Promise<Buffer> {
+	const shoot = async (): Promise<Buffer> => {
+		// A slow call can reveal its status between themes or while checking fonts.
+		await notBusy();
+		return page.screenshot({
 			// What a person sees at this moment: the viewport. To show more, a journey
 			// scrolls with the keyboard and takes another step.
 			fullPage: false,
@@ -834,6 +836,7 @@ async function stableScreenshot(page: Page): Promise<Buffer> {
 			scale: 'css',
 			style: SCREENSHOT_CSS
 		});
+	};
 	let previous = await shoot();
 	for (let n = 1; n < MAX_SHOTS; n += 1) {
 		const next = await shoot();
@@ -1102,12 +1105,13 @@ export async function startJourney(
 
 	/**
 	 * Waits until nothing on the page says it is busy (`aria-busy="true"`), as
-	 * lines do while their colours are on their way, so a step's screenshot
+	 * lines do while their colours are on their way, and the transient sync
+	 * status has dismissed itself, so a step's screenshot
 	 * never depends on how soon something arrived.
 	 */
 	const notBusy = async (): Promise<void> => {
 		await expect(
-			page.locator('[aria-busy="true"]'),
+			page.locator('[aria-busy="true"], [data-review-sync]'),
 			'the page should finish what it is doing'
 		).toHaveCount(0);
 	};
@@ -1342,7 +1346,7 @@ export async function startJourney(
 					]) {
 						fontProblems.set(problem, [...(fontProblems.get(problem) ?? []), theme]);
 					}
-					const shot = await stableScreenshot(page);
+					const shot = await stableScreenshot(page, notBusy);
 					if (options.screenshots === 'check') {
 						const file = screenshotName(journeyName, stepNumberOf(number), slug.value, theme);
 						const problem = await checkScreenshot(testInfo, file, `${label} (${theme})`, shot);

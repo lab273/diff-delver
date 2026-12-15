@@ -1034,6 +1034,34 @@ CREATE TABLE declarations_read (
 	PRIMARY KEY (report_id, row_hash)
 ) STRICT, WITHOUT ROWID;
 `
+	},
+	{
+		version: schemaVersionOf(32),
+		name: 'recognise a draft action when its reply was lost',
+		sql: `
+-- Saved in the same transaction as the action. The id outlives a deleted
+-- or finished comment, so a late retry cannot create it again. Keep no text.
+ALTER TABLE draft_summaries ADD COLUMN writer TEXT;
+ALTER TABLE draft_summaries ADD COLUMN attempt INTEGER;
+CREATE TABLE draft_actions (
+ report_id TEXT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+ action TEXT NOT NULL CHECK (length(action) = 36),
+ fingerprint TEXT NOT NULL CHECK (length(fingerprint) = 64),
+ comment_id INTEGER,
+ review_number INTEGER,
+ draft_kept INTEGER,
+ PRIMARY KEY (report_id, action)
+) STRICT, WITHOUT ROWID;
+-- One latest version per editor. A null payload retires it permanently,
+-- even if a slow autosave reaches the server after Save or Discard.
+CREATE TABLE unfinished_comments (
+ report_id TEXT NOT NULL REFERENCES reports (id) ON DELETE CASCADE,
+ editor TEXT NOT NULL,
+ sequence INTEGER NOT NULL,
+ payload TEXT,
+ PRIMARY KEY (report_id, editor)
+) STRICT, WITHOUT ROWID;
+`
 	}
 ];
 

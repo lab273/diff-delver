@@ -113,6 +113,10 @@ test('a Go diff shows a changed method signature and finds the definition and re
 			.getByRole('article', { name: file })
 			.getByRole('row', { name: /return Money\(c\.cents\)/ })
 			.locator('td.code');
+		// Keep the name clear of the sticky review controls on either platform.
+		await code.evaluate((cell) => {
+			cell.scrollIntoView({ block: 'center' });
+		});
 		const point = await pointOver(page, code, 10, 'Money');
 		await page.mouse.click(point.x, point.y);
 		const peek = page.getByRole('dialog', { name: 'Definition of Money' });

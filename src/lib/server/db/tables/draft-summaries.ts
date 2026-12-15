@@ -15,6 +15,7 @@ import {
 } from '#lib/core/review/overall-review.ts';
 import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 import { parseRow, timestamp, whole } from '../columns.ts';
+import type { DraftAction } from './draft-actions.ts';
 import type { Queries } from '../database.ts';
 import type { StoredRowInvalid } from '../database-error.ts';
 
@@ -52,14 +53,31 @@ export function writeDraftSummary(
 	q: Queries,
 	report: ReportId,
 	body: string,
-	now: Timestamp
+	now: Timestamp,
+	action?: DraftAction
 ): void {
 	q.run(
-		`INSERT INTO draft_summaries (report_id, body, changed_at, edits) VALUES (?, ?, ?, 1)
+		`INSERT INTO draft_summaries (report_id, body, changed_at, edits,writer,attempt) VALUES (?, ?, ?, 1,?,?)
 		 ON CONFLICT (report_id) DO UPDATE SET
-			body = excluded.body, changed_at = excluded.changed_at, edits = edits + 1`,
+			body = excluded.body, changed_at = excluded.changed_at, edits = edits + 1, writer=excluded.writer, attempt=excluded.attempt`,
 		report,
 		body,
-		now
+		now,
+		action?.key ?? null,
+		action?.attempt ?? null
+	);
+}
+
+/** A retry may replace only an earlier attempt of this very save. Finishing
+ * the draft or writing from another tab clears that permission. */
+export function followsOwnSave(q: Queries, id: ReportId, action: DraftAction | undefined): boolean {
+	return (
+		action !== undefined &&
+		q.get(
+			'SELECT 1 FROM draft_summaries WHERE report_id=? AND writer=? AND attempt < ?',
+			id,
+			action.key,
+			action.attempt ?? 1
+		) !== undefined
 	);
 }

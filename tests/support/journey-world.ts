@@ -624,8 +624,7 @@ export const JOURNEY_REPOSITORIES = {
 	 * executable with nothing else changed, a binary image changed, a file with
 	 * tabs, trailing spaces, CRLF endings, a control character, a character that
 	 * turns text round, markup, a very long line and no newline at the end, a
-	 * generated data file too large to draw at once, a new file whose name is not
-	 * valid UTF-8, new files whose names hold a character that turns text round
+	 * generated data file too large to draw at once, new files whose names hold a character that turns text round
 	 * and one that cannot be seen, and a lockfile.
 	 */
 	assorted: defineFixture('assorted', async (repo) => {
@@ -658,14 +657,7 @@ export const JOURNEY_REPOSITORIES = {
 				...Array.from({ length: 900 }, (_, i) => `item-${String(i + 1)},${String(i % 97)}.99`)
 			)
 		);
-		await repo.writeRaw(
-			new Uint8Array([
-				...new TextEncoder().encode('notes/caf'),
-				0xe9,
-				...new TextEncoder().encode('.txt')
-			]),
-			lines('Saved by an editor that wrote its name in Latin-1.')
-		);
+		await repo.write('notes/cafe.txt', lines('A note about coffee.'));
 		// Names that would read as something else if drawn as they are.
 		await repo.write('notes/report\u202Etxt.exe', lines('Not an executable.'));
 		await repo.write('notes/a\u200Bb.txt', lines('A zero-width space in the name.'));

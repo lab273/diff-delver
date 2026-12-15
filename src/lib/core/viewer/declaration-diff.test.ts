@@ -153,6 +153,33 @@ describe('the headers of Declarations changed', () => {
 		expect(said(lines.at(-1))).toBe('+    …');
 	});
 
+	it('shows and marks a parameter changed past the usual header cutoff on phones and desktops', () => {
+		const old = [
+			'@Composable',
+			'context(env: EnvironmentContext, deps: Dependencies)',
+			'private fun total(',
+			'    viewModel: CartViewModel,',
+			'    searchTextState: TextFieldState,',
+			'    items: List<Item>,',
+			'    discount: Discount,',
+			'): Money'
+		].join('\n');
+		const header = old.replace('discount: Discount', 'discount: Voucher');
+		const change = row({
+			header,
+			headerAt: at(header, 20),
+			headerLead: '',
+			state: { kind: 'signature changed', old },
+			before: { path: 'Cart.kt', header: old, headerAt: at(old, 1), headerLead: '' }
+		});
+		for (const compact of [true, false]) {
+			const lines = drawRow(change, 'Cart.kt', compact);
+			const edits = lines.filter((line) => line.changed.length > 0);
+			expect(edits.map(said)).toEqual(['-    discount: [Discount],', '+    discount: [Voucher],']);
+			expect(edits.map(fileLinesOf)).toEqual([[7], [26]]);
+		}
+	});
+
 	it('draws one line a row on a phone, its parameters shortened, but a signature change whole', () => {
 		const header = 'fun total(discount: Discount? = null): Money';
 		expect(drawRow(row({ header, state: { kind: 'added' } }), 'Cart.kt', true).map(said)).toEqual([

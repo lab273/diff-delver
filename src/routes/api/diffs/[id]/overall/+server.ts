@@ -1,5 +1,5 @@
 import { SaveOverallReviewSchema } from '#lib/api/schemas.ts';
-import { PRIVATE, overallReviewView } from '#lib/server/api/comments.ts';
+import { PRIVATE, draftAction, overallReviewView } from '#lib/server/api/comments.ts';
 import { serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
@@ -15,10 +15,13 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!id.ok) return id.error;
 	const parsed = await readBody(request, SaveOverallReviewSchema);
 	if (!parsed.ok) return parsed.error;
+	const action = draftAction(request, parsed.value);
+	if (action instanceof Response) return action;
 	const saved = locals.daemon.service.saveOverallReview(
 		id.value,
 		parsed.value.edits,
-		parsed.value.body
+		parsed.value.body,
+		action
 	);
 	return saved.ok
 		? Response.json(overallReviewView(saved.value), { headers: PRIVATE })

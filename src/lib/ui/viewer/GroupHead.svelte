@@ -10,6 +10,8 @@
 	the reviewer's questions for the agent about the section.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import type { CrossReferenceView, TallyView } from '#lib/api/schemas.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
@@ -168,6 +170,7 @@
 	{#if group.key.kind !== 'ignored' && tally.units > 0}
 		<label class="tick label">
 			<input
+				aria-busy={viewer.savingGroups.has(group.id) || undefined}
 				type="checkbox"
 				aria-label="All reviewed: {group.name}"
 				disabled={readOnly}
@@ -179,6 +182,7 @@
 					if (box.isConnected) showTally(box, viewer.groupTally(group));
 				}}
 			/>
+			{#if viewer.savingGroups.has(group.id) && reviewSync.visible}<SyncSpinner />{/if}
 			All reviewed
 		</label>
 	{/if}

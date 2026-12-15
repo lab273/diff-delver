@@ -297,7 +297,17 @@ test('putting tests back with the pointer, in among them, keeps the test the rea
 			if (Math.abs(by) < 4) break;
 			await page.mouse.move(600, 300);
 			await page.mouse.wheel(0, by);
-			await page.waitForFunction(() => true);
+			// Wheel input is asynchronous. Let the browser apply it before measuring again.
+			await page.evaluate(
+				() =>
+					new Promise<void>((resolve) =>
+						requestAnimationFrame(() =>
+							requestAnimationFrame(() => {
+								resolve();
+							})
+						)
+					)
+			);
 		}
 		const before = await topOf();
 		expect(Math.abs(before - (await underBar()))).toBeLessThan(4);

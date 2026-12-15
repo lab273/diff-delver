@@ -33,6 +33,7 @@ import type { DiffOutputError } from '#lib/core/diff/diff-output-error.ts';
 import { MOST_DIFF_BYTES, type DiffTooLarge } from '#lib/core/diff/diff-too-large.ts';
 import { parseDiffTreeOutput } from '#lib/core/diff/diff-tree-output.ts';
 import { parseRawListing, type RawEntry } from '#lib/core/diff/raw-listing.ts';
+import { hasOddBytes } from '#lib/core/path-bytes.ts';
 import type { FileDiff } from '#lib/core/diff/file-diff.ts';
 import { parseLineCount, type LineCount } from '#lib/core/line-count.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -46,6 +47,23 @@ import { runGit, runGitText, type GitError, type GitOutput } from './run-git.ts'
 export type TreeIsh = TreeId | CommitId;
 
 export type ReadDiffError = GitError | DiffTooLarge | DiffOutputError;
+
+/**
+ * Git can store a path the local filesystem cannot represent. Keep the raw
+ * parser lossless, but refuse the comparison before it can be saved or
+ * filtered. Either name of a rename or copy can be the unsupported one.
+ */
+function reviewable<T extends FileDiff | RawEntry>(
+	result: Result<readonly T[], DiffOutputError>
+): Result<readonly T[], DiffOutputError> {
+	if (!result.ok) return result;
+	for (const { old, new: current } of result.value) {
+		if (old && hasOddBytes(old.path)) return err({ kind: 'NonUtf8Path', path: old.path });
+		if (current && current.path !== old?.path && hasOddBytes(current.path))
+			return err({ kind: 'NonUtf8Path', path: current.path });
+	}
+	return result;
+}
 
 /** What running the diff command can fail with: git's errors, or output past the limit. */
 export type RunDiffError = GitError | DiffTooLarge;
@@ -270,7 +288,7 @@ export async function readDiffListingDirect(
 	const past = pastLimit(output.value, limit);
 	if (past !== undefined) return err(past);
 	const listing = parseRawListing(output.value.stdout);
-	return listing.ok ? ok(listing.value.entries) : listing;
+	return listing.ok ? reviewable(ok(listing.value.entries)) : listing;
 }
 
 /**
@@ -332,7 +350,7 @@ export async function readDiffDirect(
 ): Promise<Result<readonly FileDiff[], ReadDiffError>> {
 	const output = await runDiffTreeDirect(ownRepository, base, head, format, pathspecs, limit);
 	if (!output.ok) return err(output.error);
-	return parseDiffTreeOutput(output.value);
+	return reviewable(parseDiffTreeOutput(output.value));
 }
 
 /** The diff between two trees of the repository at `repository`, one entry per changed file. */
@@ -344,5 +362,5 @@ export async function readDiff(
 ): Promise<Result<readonly FileDiff[], ReadDiffError>> {
 	const output = await runDiffTree(repository, base, head, limit);
 	if (!output.ok) return err(output.error);
-	return parseDiffTreeOutput(output.value);
+	return reviewable(parseDiffTreeOutput(output.value));
 }

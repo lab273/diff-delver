@@ -116,43 +116,31 @@ export const emptyFileAdded: Fixture = defineFixture('empty-file-added', async (
 	await repo.commit('head', 'head');
 });
 
-/** A path as bytes: text parts in UTF-8, numbers as single bytes. */
-export function pathBytes(...parts: readonly (string | number)[]): Uint8Array {
+/** File contents as bytes: text parts in UTF-8, numbers as single bytes. */
+function contentBytes(...parts: readonly (string | number)[]): Uint8Array {
 	return Uint8Array.from(
 		parts.flatMap((p) => (typeof p === 'number' ? [p] : [...new TextEncoder().encode(p)]))
 	);
 }
 
-/**
- * Paths that are not valid UTF-8: two that differ only in such a byte, one in a
- * directory whose name is not UTF-8, and a valid path that looks like an escaped
- * one. The work tree is emptied after the last commit, because copying a fixture
- * reads file names as text; the trees hold everything the tests need.
- */
-export const oddPathBytes: Fixture = defineFixture('odd-path-bytes', async (repo) => {
-	const paths = [
-		pathBytes('caf', 0xe9, '.txt'),
-		pathBytes('caf', 0xe8, '.txt'),
-		pathBytes('dir', 0xff, '/inner.txt'),
-		pathBytes('caf\\xE9.txt')
-	];
-	for (const path of paths) await repo.writeRaw(path, 'one\n');
+// Similar Unicode names and a literal backslash, all portable UTF-8.
+export const unicodePaths: Fixture = defineFixture('unicode-paths', async (repo) => {
+	const paths = ['caf犬.txt', 'caf猫.txt', 'dir猫/inner.txt', 'caf\\xE9.txt'];
+	for (const path of paths) await repo.write(path, 'one\n');
 	await repo.commit('base', 'base');
-	for (const path of paths) await repo.writeRaw(path, 'one\ntwo\n');
+	for (const path of paths) await repo.write(path, 'one\ntwo\n');
 	await repo.commit('head', 'head');
-	await repo.removeRaw(pathBytes('dir', 0xff));
-	for (const path of paths) await repo.removeRaw(path);
 });
 
 /**
  * A Latin-1 file whose first line changes only in a byte that is not valid
  * UTF-8, `caf` E9 to `caf` E8, beside a line with another such byte that does
- * not change. Not recorded, as `oddPathBytes` is not: recorded output is text.
+ * not change. Recorded output is text, so this fixture is read from git.
  */
 export const latin1Content: Fixture = defineFixture('latin1-content', async (repo) => {
-	await repo.write('menu.txt', pathBytes('caf', 0xe9, '\nna', 0xef, 've\n'));
+	await repo.write('menu.txt', contentBytes('caf', 0xe9, '\nna', 0xef, 've\n'));
 	await repo.commit('base', 'base');
-	await repo.write('menu.txt', pathBytes('caf', 0xe8, '\nna', 0xef, 've\n'));
+	await repo.write('menu.txt', contentBytes('caf', 0xe8, '\nna', 0xef, 've\n'));
 	await repo.commit('head', 'head');
 });
 
@@ -187,9 +175,8 @@ export const backslashBesideUnchanged: Fixture = defineFixture(
 );
 
 /**
- * Every fixture that `scripts/capture-diff-fixtures.ts` records. `oddPathBytes`
- * and `latin1Content` are not among them: core tests load recorded output as text, which cannot hold its
- * bytes, so it is read from the real repository instead.
+ * The fixtures recorded for core tests. The Unicode paths and Latin-1
+ * content fixtures run directly against Git.
  */
 export const diffFixtures: readonly Fixture[] = [awkwardChanges, emptyFileAdded, sha256Repository];
 

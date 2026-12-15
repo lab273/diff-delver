@@ -330,6 +330,11 @@ describe('the database', () => {
 				version: 31,
 				name: 'which rows of Declarations changed the reviewer has read',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 32,
+				name: 'recognise a draft action when its reply was lost',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
@@ -410,6 +415,8 @@ describe('the database', () => {
 			reading_step_units: [],
 			commit_runs: [],
 			pull_requests: [],
+			unfinished_comments: [],
+			draft_actions: [],
 			draft_comments: [],
 			draft_summaries: [],
 			reviews: [],

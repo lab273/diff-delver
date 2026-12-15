@@ -20,6 +20,7 @@ type Key = (typeof KEYS)[number];
 const ALL: readonly Key[] = KEYS;
 const LINE: readonly Key[] = [' ', 'ArrowDown', 'ArrowUp', 'Home', 'End'];
 const CHOICE: readonly Key[] = [' ', 'ArrowDown', 'ArrowUp'];
+const MAC = process.platform === 'darwin';
 const PRESSED: readonly Key[] = [' '];
 const SLIDER: readonly Key[] = ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'];
 const NONE: readonly Key[] = [];
@@ -43,7 +44,7 @@ const CASES: readonly Case[] = [
 		(type) => ({
 			name: `an input of type ${type}`,
 			html: `<input data-key type="${type}" value="12">`,
-			kept: LINE
+			kept: MAC ? CHOICE : LINE
 		})
 	),
 	...['date', 'time', 'datetime-local', 'month', 'week'].map((type) => ({
@@ -76,7 +77,7 @@ const CASES: readonly Case[] = [
 	{
 		name: 'a list to choose one from',
 		html: '<select data-key><option>a</option><option selected>b</option><option>c</option></select>',
-		kept: ALL
+		kept: MAC ? CHOICE : ALL
 	},
 	{
 		name: 'a list to choose several from',
@@ -86,7 +87,7 @@ const CASES: readonly Case[] = [
 	{
 		name: 'something editable',
 		html: '<div data-key data-caret contenteditable>a<br>b<br>c<br>d<br>e</div>',
-		kept: ALL
+		kept: MAC ? CHOICE : ALL
 	},
 	{
 		name: 'something not editable',
@@ -116,7 +117,10 @@ window.scrollTo(0, 5000);
 const target = document.querySelector('[data-key]');
 target.focus({ preventScroll: true });
 if (target.hasAttribute('data-caret')) {
-	if (target instanceof HTMLTextAreaElement) target.setSelectionRange(4, 4);
+	if (target instanceof HTMLTextAreaElement) {
+  target.setSelectionRange(4, 4);
+  target.scrollTop = (target.scrollHeight - target.clientHeight) / 2;
+ }
 	else getSelection().collapse(target, 4);
 }
 // As the reading line and the bar's fold read a key.

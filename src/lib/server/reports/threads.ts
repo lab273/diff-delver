@@ -32,6 +32,8 @@ import {
 import type { TreeChanges } from '#lib/core/update/line-map.ts';
 import { followThread, type Reanchored, type VersionChanges } from '#lib/core/update/reanchor.ts';
 import { diffFileAt } from '#lib/core/diff/diff.ts';
+import { saveCommentOnce, savedComment } from './draft-action.ts';
+import { draftActionOf, recordDraftAction, type DraftAction } from '../db/tables/draft-actions.ts';
 import { draftReplyTo, insertDraftComment } from '../db/tables/draft-comments.ts';
 import { touchReport } from '../db/tables/reports.ts';
 import { reviewOf } from '../db/tables/reviews.ts';
@@ -355,9 +357,16 @@ export class Threads {
 		id: ReportId,
 		seen: RevisionNumber,
 		thread: ThreadId,
-		body: string
+		body: string,
+		action?: DraftAction
 	): Promise<Result<DraftComment, ReportError>> {
 		if (!isThreadBody('comment', body)) return err({ kind: 'InvalidCommentBody' });
+		// The Delve may have moved on since a successful write lost its reply.
+		if (action !== undefined) {
+			const saved = this.#context.db.read((q) => savedComment(q, id, action));
+			if (!saved.ok) return saved;
+			if (saved.value !== undefined) return ok(saved.value);
+		}
 		await this.catchUp(id);
 		const shown = this.#context.db.read((q) => currentAsSeen(q, id, seen));
 		if (!shown.ok) return shown;
@@ -366,43 +375,45 @@ export class Threads {
 		if (!content.ok) return content;
 		const { diff } = content.value;
 		return this.#context.db.write((q) =>
-			andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> =>
-				andThen(draftReplyTo(q, id, thread), (replied) => {
-					if (now.revision.id !== content.value.revision.id) {
-						return err({ kind: 'RevisionChangedWhileSaving', report: id });
-					}
-					if (replied !== undefined) return err({ kind: 'ThreadReplied' });
-					return andThen(threadsOf(q, id), (stored): Result<DraftComment, ReportError> => {
-						const found = stored.find((t) => t.id === thread);
-						if (found === undefined || threadIn(found, now.revision) === undefined) {
-							return err({ kind: 'ThreadNotFound' });
+			saveCommentOnce(q, id, action, () =>
+				andThen(currentAsSeen(q, id, seen), (now): Result<DraftComment, ReportError> =>
+					andThen(draftReplyTo(q, id, thread), (replied) => {
+						if (now.revision.id !== content.value.revision.id) {
+							return err({ kind: 'RevisionChangedWhileSaving', report: id });
 						}
-						// On the version shown, so its status counts from there, on the lines the
-						// thread has there or, when they are gone, the lines it last had.
-						const lines = found.places
-							.filter((p) => p.version <= now.revision.number && p.anchor !== undefined)
-							.at(-1)?.anchor;
-						if (lines === undefined) return err({ kind: 'ThreadNotFound' });
-						const at = this.#context.clock.now();
-						return andThen(
-							// On a file of this version's diff, or one read in the file reader, as its lines are now.
-							insertDraftComment(
-								q,
-								now.revision.id,
-								'comment',
-								lines,
-								body,
-								at,
-								diffFileAt(diff, lines.path, lines.side) !== undefined,
-								thread
-							),
-							(saved) => {
-								touchReport(q, id, at);
-								return ok(saved);
+						if (replied !== undefined) return err({ kind: 'ThreadReplied' });
+						return andThen(threadsOf(q, id), (stored): Result<DraftComment, ReportError> => {
+							const found = stored.find((t) => t.id === thread);
+							if (found === undefined || threadIn(found, now.revision) === undefined) {
+								return err({ kind: 'ThreadNotFound' });
 							}
-						);
-					});
-				})
+							// On the version shown, so its status counts from there, on the lines the
+							// thread has there or, when they are gone, the lines it last had.
+							const lines = found.places
+								.filter((p) => p.version <= now.revision.number && p.anchor !== undefined)
+								.at(-1)?.anchor;
+							if (lines === undefined) return err({ kind: 'ThreadNotFound' });
+							const at = this.#context.clock.now();
+							return andThen(
+								// On a file of this version's diff, or one read in the file reader, as its lines are now.
+								insertDraftComment(
+									q,
+									now.revision.id,
+									'comment',
+									lines,
+									body,
+									at,
+									diffFileAt(diff, lines.path, lines.side) !== undefined,
+									thread
+								),
+								(saved) => {
+									touchReport(q, id, at);
+									return ok(saved);
+								}
+							);
+						});
+					})
+				)
 			)
 		);
 	}
@@ -418,7 +429,8 @@ export class Threads {
 		id: ReportId,
 		seen: RevisionNumber,
 		thread: ThreadId,
-		resolved: boolean | undefined
+		resolved: boolean | undefined,
+		action?: DraftAction
 	): Promise<Result<readonly ShownResolution[], ReportError>> {
 		await this.catchUp(id);
 		return this.#context.db.write((q) =>
@@ -430,6 +442,16 @@ export class Threads {
 					const found = stored.value.find((t) => t.id === thread);
 					const shown = found === undefined ? undefined : threadIn(found, now.revision);
 					if (shown === undefined) return err({ kind: 'ThreadNotFound' });
+					if (action !== undefined) {
+						const prior = draftActionOf(q, id, action);
+						if (!prior.ok) return prior;
+						if (prior.value !== undefined) {
+							if (prior.value.fingerprint !== action.fingerprint)
+								return err({ kind: 'CommentChanged' });
+							return map(draftResolutionsOf(q, id), shownResolutions);
+						}
+						recordDraftAction(q, id, action);
+					}
 					const already = shown.status === 'resolved';
 					if (resolved === undefined || resolved === already) deleteDraftResolution(q, thread);
 					else setDraftResolution(q, thread, now.revision.id, resolved);

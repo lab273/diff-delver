@@ -209,8 +209,18 @@ that is behind changes nothing and keeps what was typed
 (`editDraftComment`). Finishing records the draft with the review and starts a
 thread for each other comment and flag. What each row holds is said in
 `src/lib/server/db/tables/draft-comments.ts` and in the tables' comments in
-`migrations.ts`. On the page, what is typed and not saved is kept by the tab,
-in memory only, across updates and regroups (`kept-comments.ts`).
+`migrations.ts`. The tab keeps work in progress across updates and regroups
+(`kept-comments.ts`). Line editors autosave to `unfinished_comments` after a
+pause. Save and Discard retire the editor so a late request cannot restore it.
+Only an explicit submission adds the comment to the review.
+
+The browser's API client counts calls in `review-sync.svelte.ts`. A retry uses
+the same `x-review-action` ID and an increasing `x-review-attempt`. Allow
+automatic retries only for reads, repeatable writes and operations with
+duplicate protection. `draft_actions` records the result of a submission in
+the same transaction as the change. Overall review retries can replace an
+earlier attempt while it remains the last writer. The tab keeps outstanding
+requests in memory and asks the browser to warn before leaving.
 
 A comment or a flag can also be written on a row of Declarations changed
 (DESIGN 8.7), from its state's menu or with `c` and `f` on it. It is an
@@ -806,7 +816,9 @@ The first principle is checked, not assumed.
   and time, ids and fixture dates are supplied by the test.
 
 On an Apple silicon Mac with Rosetta, install [Apple Container](https://github.com/apple/container)
-and start it with `container system start`. `pnpm journeys:screenshots`
+and start it with `container system start`. On macOS, `pnpm verify` runs Vitest,
+the browser specs, journey helper tests and speed tests on the Mac. Only the
+screenshot journeys run in Linux, through `pnpm journeys:screenshots`. That command
 copies the checkout's tracked and unignored files into a disposable x86-64
 Ubuntu 26.04 container using Rosetta. The first run downloads the image, and
 each run installs the locked dependencies and Chromium inside Linux. The host

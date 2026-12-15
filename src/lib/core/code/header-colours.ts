@@ -117,6 +117,22 @@ export function headerColours(
 	return runsOf(shown);
 }
 
+/** Look up a character in the ordered, disjoint runs from runsOf. Drawing a
+ * late line must not build a colour array for every line before it. */
+function colourAt(runs: readonly ColourRun[], at: number): TokenKind | undefined {
+	let low = 0;
+	let high = runs.length;
+	while (low < high) {
+		const middle = Math.floor((low + high) / 2);
+		const run = runs[middle];
+		if (run === undefined) return undefined;
+		if (at < run.start) high = middle;
+		else if (at >= run.start + run.length) low = middle + 1;
+		else return run.kind;
+	}
+	return undefined;
+}
+
 /**
  * The pieces `shown` is drawn in: its characters' colours, from `runs` over
  * the header it was made from, and the words `changed` marks in it.
@@ -126,8 +142,6 @@ export function headerPieces(
 	runs: readonly ColourRun[] | undefined,
 	changed: readonly TextRange[] = []
 ): readonly HeaderPiece[] {
-	const length = shown.from.reduce((most, at) => Math.max(most, at + 1), 0);
-	const kinds = kindsOf(length, runs ?? []);
 	const marked = Array.from({ length: shown.text.length }, () => false);
 	for (const range of changed) {
 		const end = Math.min(shown.text.length, range.start + range.length);
@@ -136,7 +150,7 @@ export function headerPieces(
 	const pieces: HeaderPiece[] = [];
 	for (let at = 0; at < shown.text.length; at += 1) {
 		const from = shown.from[at] ?? -1;
-		const kind = from < 0 ? undefined : kinds[from];
+		const kind = from < 0 || runs === undefined ? undefined : colourAt(runs, from);
 		const mark = marked[at] === true;
 		const last = pieces.at(-1);
 		if (last !== undefined && last.kind === kind && last.changed === mark) {

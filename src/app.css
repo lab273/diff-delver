@@ -561,6 +561,21 @@ input:is([type='checkbox'], [type='radio']) {
 	cursor: pointer;
 }
 
+/* Keep the real checkbox focusable while its spinner occupies the same space. */
+.tick > input:has(+ [data-sync-spinner]) {
+	opacity: 0;
+}
+.tick > input + [data-sync-spinner] {
+	margin-inline-start: calc(-1 * var(--space-16) - var(--space-8));
+	width: 1rem;
+	height: 1rem;
+	pointer-events: none;
+}
+.tick > input:focus-visible + [data-sync-spinner] {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
 /* A few words about the thing they are beside; `attention` for what must not be missed. */
 .chip {
 	padding: 0 var(--space-8);

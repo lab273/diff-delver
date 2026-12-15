@@ -17,7 +17,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		const shop = await journey.repository('shop');
 		const first = await journey.command([], shop);
 		await journey.open(first.address);
-		const status = journey.byRole('status');
+		const status = journey.within(journey.byRole('banner')).byRole('status');
 		await journey.expectText(status, 'No changes in the repository since you opened it.');
 		const review = journey.byRole('complementary', { name: 'Outline' });
 

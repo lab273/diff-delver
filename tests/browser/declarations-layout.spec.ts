@@ -13,8 +13,8 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // column, as wide in every panel as "Signature changed" needs, every chip
 // filling it, level with its header's first line, and what a move was from
 // written under its word, wrapping within the column, the chip said as
-// "Moved from …"; and on a phone each row's state at its header's right on
-// its first line, as wide as its word, a run's stretches as wide as its chip, what
+// "Moved from …"; and on a phone each state at the right, above the code
+// for signature changes and beside it for the shorter states, what
 // a move was from under its header, and "and N more" starting where the
 // heading does.
 
@@ -299,7 +299,7 @@ test.describe('on a wide window', () => {
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 
-	test('each row’s state is at its header’s right on its first line, with the origin under the header and “and 6 more” where the heading starts', async ({
+	test('states sit at the right, signature changes above the code, origins under the header and “and 6 more” where the heading starts', async ({
 		page
 	}) => {
 		const world = await sortTheShop(page);
@@ -324,6 +324,8 @@ test.describe('on a phone', () => {
 					return {
 						state: row.querySelector('button.chip')?.getAttribute('aria-label')?.split(':')[0],
 						right: Math.abs((chip?.right ?? 0) - box.right) < 1,
+						above: (chip?.bottom ?? Number.NaN) <= (line?.top ?? 0),
+						fullWidth: Math.abs(box.right - (header?.right ?? 0)) < 1,
 						beside: (chip?.left ?? 0) >= (header?.right ?? Number.NaN) - 0.5,
 						onFirstLine:
 							(chip?.top ?? Number.NaN) <= (line?.top ?? 0) + 2.5 &&
@@ -334,7 +336,11 @@ test.describe('on a phone', () => {
 				})
 			);
 			expect(placed.length).toBeGreaterThan(2);
-			expect(placed.every((each) => each.right && each.beside && each.onFirstLine)).toBe(true);
+			for (const each of placed) {
+				expect(each.right).toBe(true);
+				if (each.state === 'Signature changed') expect(each.above && each.fullWidth).toBe(true);
+				else expect(each.beside && each.onFirstLine).toBe(true);
+			}
 			// As wide as its word, with the chip's padding: never the widest state's width.
 			expect(placed.every((each) => each.spare < 20)).toBe(true);
 			const added = placed.filter((each) => each.state === 'Added');
@@ -365,6 +371,80 @@ test.describe('on a phone', () => {
 			await world.close();
 		}
 	});
+});
+
+test('long signature changes share one chip above the code and a narrow, clickable bracket on phones', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('readme');
+		const repo = GitRepo.open(absolutePath(shop));
+		const before = ['charge', 'refund']
+			.map(
+				(name) => `fun ${name}(
+    account: String,
+    currency: String,
+    reference: String,
+    description: String,
+    recipient: String,
+    amount: Int,
+) = amount
+`
+			)
+			.join('');
+		await repo.write('Checkout.kt', before);
+		await repo.commit('Add payment functions');
+		await repo.write('Checkout.kt', before.replaceAll('Int', 'Long'));
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto((await world.command([], shop)).address);
+		const panel = panelOf(page, 'Not sorted yet');
+		await unfold(panel);
+		const chips = panel.getByRole('button', { name: /^Signature changed: function / });
+		await expect(chips).toHaveCount(2);
+		await expect(chips.first().locator('.word')).toBeVisible();
+		await expect(chips.last().locator('.word')).toBeHidden();
+		await expect(panel.locator('del.changed-word')).toHaveText(['Int', 'Int']);
+		await expect(panel.locator('ins.changed-word')).toHaveText(['Long', 'Long']);
+		for (const width of [390, 320]) {
+			await page.setViewportSize({ width, height: 844 });
+			const [first, last] = await chips.evaluateAll((buttons) =>
+				buttons.map((button) => {
+					const row = button.closest('li');
+					const code = row?.querySelector('.code-line')?.getBoundingClientRect();
+					if (!row || !code) throw new Error('Missing declaration');
+					const box = row.getBoundingClientRect();
+					const chip = button.getBoundingClientRect();
+					const bar = getComputedStyle(button, '::before');
+					return {
+						gutter: box.right - code.right,
+						above: chip.bottom <= code.top && chip.right === box.right,
+						barRight: chip.right - Number.parseFloat(bar.right),
+						barBottom: box.top + Number.parseFloat(bar.top) + Number.parseFloat(bar.height),
+						top: box.top
+					};
+				})
+			);
+			expect(first?.above).toBe(true);
+			expect(first?.gutter).toBeLessThanOrEqual(32);
+			expect(first?.gutter).toBeGreaterThanOrEqual(24);
+			expect(last?.gutter).toEqual(first?.gutter);
+			expect(first?.barRight).toBe(last?.barRight);
+			expect(first?.barBottom).toBe(last?.top);
+			expect(await outside(panel)).toEqual([]);
+		}
+		await chips.first().scrollIntoViewIfNeeded();
+		const badge = await chips.first().boundingBox();
+		if (!badge) throw new Error('Missing signature chip');
+		await page.mouse.click(badge.x + badge.width - 12, badge.y + badge.height + 16);
+		await expect(chips.first()).toHaveAttribute('aria-expanded', 'true');
+		await page.keyboard.press('Escape');
+		await expect(chips.first()).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await expect(chips.last()).toBeFocused();
+	} finally {
+		await world.close();
+	}
 });
 
 test('moved declarations share a long source path on phones until the origin changes', async ({

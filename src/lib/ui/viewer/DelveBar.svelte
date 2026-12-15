@@ -116,9 +116,13 @@
 		measure();
 		const changes = new MutationObserver(measure);
 		changes.observe(element, { subtree: true, childList: true, characterData: true });
+		// A resize can load another font weight once the full title wraps.
+		// Measure again when its final metrics are available.
+		document.fonts.addEventListener('loadingdone', measure);
 		window.addEventListener('resize', measure);
 		return () => {
 			changes.disconnect();
+			document.fonts.removeEventListener('loadingdone', measure);
 			window.removeEventListener('resize', measure);
 		};
 	});

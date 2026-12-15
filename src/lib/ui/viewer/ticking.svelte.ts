@@ -345,7 +345,6 @@ export class Ticking {
 			});
 		};
 		const animatePart = (part: PartState): void => {
-			if (kept === undefined) keepPlace();
 			if (
 				how.viewer() !== shown ||
 				inputAt !== undefined ||
@@ -354,20 +353,23 @@ export class Ticking {
 				this.closing.has(part)
 			)
 				return;
-			const animation = collapseReviewedPart(part.index, how.onlyWaiting(), how.stickyTop());
+			const animation = collapseReviewedPart(part.index, how.stickyTop());
 			if (animation === undefined) return;
 			this.closing.add(part);
 			animations.push({ part, animation });
 		};
 		try {
-			const outcome = await shown.tick(target, reviewed, reviewed ? animatePart : undefined);
+			// Finish the local animation independently of the network. The header
+			// and its spinner stay available until the unread filter can remove it.
+			const saving = shown.tick(target, reviewed, reviewed ? animatePart : undefined, keepPlace);
 			if (animations.length > 0) {
 				await Promise.allSettled(animations.map(({ animation }) => animation.finished));
-				keepPlace();
+				if (kept === undefined) keepPlace();
 				for (const { part } of animations) this.closing.delete(part);
 				await tick();
 				for (const { animation } of animations) animation.cancel();
 			}
+			const outcome = await saving;
 			await tick();
 			if (how.viewer() === shown) {
 				if (kept !== undefined) {

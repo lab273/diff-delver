@@ -196,6 +196,10 @@ On the page:
 | Write your overall review | `v`, or **Your review** at the foot of the page |
 | See every key | `?` |
 
+Line comments autosave privately as you type. **Save comment** adds the words to
+your review. If the connection drops, keep the tab open. The bar at the bottom
+counts pending actions and lets you retry before the next automatic attempt.
+
 Comments and flags are private drafts until you finish. **Finish and copy** puts
 the review on the clipboard, written for an agent, with the code each comment is
 on. Paste it to your agent, or ask your agent to act on your review in diff delver:

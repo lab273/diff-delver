@@ -44,6 +44,7 @@ import { releaseOfCodeVersion } from '#lib/core/release-version.tiny.ts';
 import { stopDaemon } from '#lib/server/daemon/launcher.ts';
 import { readLockfile } from '#lib/server/daemon/lockfile.ts';
 import { probeLock } from '#lib/server/daemon/probe.ts';
+import { macProcess } from '#lib/server/tailscale/macos.ts';
 import { processArguments } from '#lib/server/tailscale/processes.ts';
 
 /** How long npx has to download the newest release and run it. */
@@ -88,8 +89,19 @@ async function notPlainlyNpx(folder: string): Promise<string | undefined> {
 	return undefined;
 }
 
+/** macOS ps joins arguments with spaces. The daemon can use another Node installation. */
+export function servesFrom(command: string, folder: string): boolean {
+	return ['.bin/diff-delver', 'diff-delver/bin/diff-delver.js'].some((entry) =>
+		`${command.trimEnd()} `.includes(` ${folder}/node_modules/${entry} serve `)
+	);
+}
+
 /** Whether a process was started by a file inside `folder`, with links resolved; undefined when its arguments cannot be read. */
 async function runsFrom(pid: ProcessId, folder: string): Promise<boolean | undefined> {
+	if (process.platform === 'darwin') {
+		const command = await macProcess(pid, 'args');
+		return command === undefined ? undefined : servesFrom(command, folder);
+	}
 	const args = await processArguments(pid);
 	if (args === undefined) return undefined;
 	const inside = await Promise.all(

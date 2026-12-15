@@ -15,6 +15,8 @@
 	without a word: it says how far over the words are, and will not save them.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import { revealAsKeyboardOpens, revealInFooter } from './footer-scroll.ts';
 	import { onMount, tick } from 'svelte';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
@@ -202,7 +204,10 @@
 			rows="3"
 			aria-describedby={over > 0 ? `${ids}-over` : undefined}
 			bind:this={input}
-			bind:value={writing.body}
+			value={writing.body}
+			oninput={(event) => {
+				comments.typeComment(writing, event.currentTarget.value);
+			}}
 			readonly={writing.saving}
 			use:revealAsKeyboardOpens={() => (form === undefined ? [] : [form])}
 			onkeydown={onKey}></textarea>
@@ -212,6 +217,9 @@
 			{over === 1 ? '1 character' : `${formatCount(over)} characters`} too long: a comment holds up to
 			{formatCount(MAX_COMMENT_LENGTH)}. Shorten it to save.
 		</p>
+	{/if}
+	{#if writing.backupProblem}
+		<p class="problem" role="alert">Couldn’t autosave this draft. {writing.backupProblem}</p>
 	{/if}
 	{#if writing.changedElsewhere && writing.editing !== undefined}
 		<div class="muted">
@@ -228,7 +236,13 @@
 	{/if}
 	<div class="actions">
 		<button type="submit" class="primary" aria-disabled={blocked}>
-			{writing.saving ? 'Saving…' : flag ? 'Save words' : editing ? 'Save changes' : 'Save comment'}
+			{#if writing.saving && reviewSync.visible}<SyncSpinner />{/if}{writing.saving
+				? 'Saving…'
+				: flag
+					? 'Save words'
+					: editing
+						? 'Save changes'
+						: 'Save comment'}
 		</button>
 		{#if behind}
 			<button type="button" class="quiet" onclick={showNewer}>Show the new version</button>
@@ -236,7 +250,19 @@
 		<button type="button" class="quiet" aria-disabled={writing.saving} onclick={discard}>
 			{editing ? 'Cancel' : 'Discard'}
 		</button>
-		{#if !editing}<span class="private muted">A private draft: only you see it.</span>{/if}
+		{#if !editing}
+			<span
+				class="private muted"
+				title="Your words autosave privately. Save comment to include them in the review."
+			>
+				A private draft: only you see it.
+			</span>
+		{/if}
+		<span aria-live="polite" class="visually-hidden">
+			{#if writing.backedUp === writing.body && writing.worthKeeping}
+				Autosaved privately. {editing ? 'Save changes' : 'Save comment'} to include it in your review.
+			{/if}
+		</span>
 	</div>
 </form>
 

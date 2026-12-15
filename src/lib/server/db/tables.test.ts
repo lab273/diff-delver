@@ -35,7 +35,7 @@ import {
 	sameAssignmentState
 } from '#lib/core/storage/stored-units.ts';
 import { readSnapshotDiff } from '#lib/server/store/index.ts';
-import { oddPathBytes, pathBytes } from '../../../../tests/support/diff-fixtures.ts';
+import { unicodePaths } from '../../../../tests/support/diff-fixtures.ts';
 import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { take, value } from '../../../../tests/support/git-source-helpers.ts';
 import { aReport, aRevision, at, WORKTREE } from '../../../../tests/support/report-rows.ts';
@@ -367,8 +367,8 @@ describe('the tables', () => {
 		});
 	});
 
-	it('store every path exactly, including paths that are not UTF-8 and differ only in such a byte', async () => {
-		const repo = await useFixture(oddPathBytes);
+	it('store Unicode paths exactly, including similar names', async () => {
+		const repo = await useFixture(unicodePaths);
 		const who = await reviewer();
 		const taken = value(await take(repo.dir, 'HEAD', who));
 		const diff = value(makeDiff(value(await readSnapshotDiff(taken.snapshot))));
@@ -394,9 +394,7 @@ describe('the tables', () => {
 		expect(bytes.map((b) => b.toString('hex')).sort()).toEqual(
 			diff.files.map((f) => Buffer.from(repoPathBytes(f.file.path)).toString('hex')).sort()
 		);
-		expect(bytes.map((b) => b.toString('hex'))).toContain(
-			Buffer.from(pathBytes('caf', 0xe9, '.txt')).toString('hex')
-		);
+		expect(bytes.map((b) => b.toString('hex'))).toContain(Buffer.from('caf猫.txt').toString('hex'));
 	});
 
 	it('give back units ignored by a project pattern, a built-in rule and the agent, each with its reason', async () => {

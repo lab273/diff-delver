@@ -71,6 +71,7 @@
 	import { pullRequestShortName, type PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import VisibleText from '#lib/ui/VisibleText.svelte';
 	import { revealInFooter } from './footer-scroll.ts';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import type { Comments } from './comments.svelte.ts';
 	import { refusalOf, Said, wordsOf } from './said.ts';
@@ -197,6 +198,7 @@
 		}.${ownWords}`
 	);
 	const overallPending = $derived(comments.overallUnsaved);
+	const waiting = $derived(overallPending || reviewSync.pendingFor(id));
 	const unsaved = $derived(comments.writing.some((w) => w.worthKeeping));
 	/** The draft's comments and their words, so what finishing would hand over is read again when they change. */
 	const draftKey = $derived(
@@ -318,7 +320,7 @@
 		anyway = false,
 		posting: GitHubPosting = { kind: postedKind, draft: asDraft }
 	): Promise<void> {
-		if (finishing || overallPending) return;
+		if (finishing || waiting) return;
 		comments.setOverallSavePaused(true);
 		pressed = post ? 'post' : anyway ? 'anyway' : 'copy';
 		const empty = !drafted;
@@ -477,7 +479,9 @@
 			outcome; the button says what is under way. Not marked busy, so the outcome written
 			into it, or the refusal, is announced as it comes. -->
 		<p class="said" class:earlier={finishing} role="status" bind:this={saidBox}>{said}</p>
-		{#if drafted && open && overallPending}
+		{#if open && !finishing && reviewSync.visible && reviewSync.pendingFor(id)}
+			<p class="note muted">Wait for your changes to sync before finishing this review.</p>
+		{:else if drafted && open && overallPending}
 			<p class="note muted" role="status">
 				{comments.overallWriting.problem === '' && !comments.overallWriting.changedElsewhere
 					? 'Your overall review needs to save before you finish.'
@@ -545,12 +549,12 @@
 					type="button"
 					class="primary"
 					id="finish-and-copy"
-					disabled={finishing || overallPending}
+					disabled={finishing || waiting}
 					onclick={() => finish(true)}
 				>
 					{pressed === 'post' ? 'Posting…' : 'Finish and post to GitHub'}
 				</button>
-				<button type="button" disabled={finishing || overallPending} onclick={() => finish(false)}>
+				<button type="button" disabled={finishing || waiting} onclick={() => finish(false)}>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish and copy only'}
 				</button>
 			</div>
@@ -653,7 +657,7 @@
 					type="button"
 					class="primary"
 					id="finish-and-copy"
-					disabled={finishing || overallPending}
+					disabled={finishing || waiting}
 					onclick={() => finish(false)}
 				>
 					{finishing ? 'Finishing…' : 'Finish and copy'}
@@ -701,7 +705,7 @@
 					<button
 						type="button"
 						id="finish-and-copy"
-						disabled={finishing || overallPending}
+						disabled={finishing || waiting}
 						onclick={() => finish(true, false, { kind: 'approve', draft: false })}
 					>
 						{pressed === 'post' ? 'Posting…' : 'Finish and approve on GitHub'}
@@ -722,7 +726,7 @@
 				<button
 					type="button"
 					id="finish-and-copy"
-					disabled={finishing || overallPending}
+					disabled={finishing || waiting}
 					onclick={() => finish(false)}
 				>
 					{pressed === 'copy' ? 'Finishing…' : 'Finish review'}
@@ -730,7 +734,7 @@
 				{#if pullRequest !== undefined && emptyApprovalOffered}
 					<button
 						type="button"
-						disabled={finishing || overallPending}
+						disabled={finishing || waiting}
 						onclick={() => finish(true, false, { kind: 'approve', draft: false })}
 					>
 						{pressed === 'post' ? 'Posting…' : 'Finish and approve on GitHub'}
@@ -775,11 +779,7 @@
 		{/if}
 		{#if unchecked !== undefined && unchecked === next && open}
 			<div class="actions">
-				<button
-					type="button"
-					disabled={finishing || overallPending}
-					onclick={() => finish(false, true)}
-				>
+				<button type="button" disabled={finishing || waiting} onclick={() => finish(false, true)}>
 					{pressed === 'anyway'
 						? 'Finishing…'
 						: `${drafted ? 'Finish and copy anyway' : 'Finish anyway'} — review ${String(next)} may already be on GitHub`}

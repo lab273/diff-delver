@@ -4,7 +4,6 @@ import { chmod, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { escapedRepoPath, repoPathFromBytes } from '#lib/core/path-bytes.ts';
 import { parseRepoPath, type RepoPath } from '#lib/core/repo-path.tiny.ts';
 import {
 	defineFixture,
@@ -12,7 +11,6 @@ import {
 	tempDirectory,
 	useFixture
 } from '../../../../../tests/support/fixture-repos.ts';
-import { pathBytes } from '../../../../../tests/support/diff-fixtures.ts';
 import { absolutePath, GitRepo } from '../../../../../tests/support/git-repo.ts';
 import { changesOf, take, value } from '../../../../../tests/support/git-source-helpers.ts';
 import { reviewer, treeGitWouldCommit } from '../../../../../tests/support/reviewer-git.ts';
@@ -252,56 +250,37 @@ describe('a working-tree snapshot', () => {
 		}
 	);
 
-	it('keeps paths that are not UTF-8 exact', async () => {
+	it('names each unreadable file with a Unicode name', async () => {
+		const names = ['caf犬.txt', 'caf猫.txt'];
 		const repo = await emptyRepo();
-		await repo.write('plain.txt', 'one\n');
-		await repo.commit('base');
-		await repo.writeRaw(pathBytes('caf', 0xe9, '.txt'), 'latin-1 name\n');
-		await repo.writeRaw(pathBytes('dir', 0xff, '/inner.txt'), 'odd directory\n');
-		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
-		expect(Object.keys(await changesOf(taken.snapshot))).toEqual([
-			'caf\\xE9.txt',
-			'dir\\xFF/inner.txt'
-		]);
-		const odd = value(repoPathFromBytes(pathBytes('dir', 0xff, '/inner.txt')));
-		const file = value(await readSnapshotFile(taken.snapshot, 'new', odd));
-		expect(Buffer.from(file.bytes).toString('utf8')).toBe('odd directory\n');
-		expect(escapedRepoPath(file.path)).toBe('dir\\xFF/inner.txt');
-	});
-
-	it('names a file it cannot read whose path is not UTF-8 by its exact bytes', async () => {
-		// Two names that differ only in a byte that is not UTF-8, which decoding git's
-		// errors as text would make one, and which git lists again as differing.
-		const names = [pathBytes('caf', 0xe8, '.txt'), pathBytes('caf', 0xe9, '.txt')];
-		const repo = await emptyRepo();
-		for (const name of names) await repo.writeRaw(name, 'one\n');
+		for (const name of names) await repo.write(name, 'one\n');
 		await repo.write('ok.txt', 'one\n');
 		await repo.commit('base');
-		const full = (name: Uint8Array): Buffer => Buffer.concat([Buffer.from(`${repo.dir}/`), name]);
+		const full = (name: string) => join(repo.dir, name);
 		for (const name of names) {
-			await repo.writeRaw(name, 'edited, then made unreadable\n');
+			await repo.write(name, 'edited, then made unreadable\n');
 			await chmod(full(name), 0o000);
 		}
 		await repo.write('ok.txt', 'two\n');
 		const taken = value(await take(repo.dir, 'working-tree', await reviewer()));
 		for (const name of names) await chmod(full(name), 0o644);
 		expect(taken.leftOut).toEqual([
-			'Not included: caf\\xE8.txt, which could not be read (permission denied). Check that you can read it, then refresh.',
-			'Not included: caf\\xE9.txt, which could not be read (permission denied). Check that you can read it, then refresh.'
+			'Not included: caf犬.txt, which could not be read (permission denied). Check that you can read it, then refresh.',
+			'Not included: caf猫.txt, which could not be read (permission denied). Check that you can read it, then refresh.'
 		]);
 		expect(await changesOf(taken.snapshot)).toEqual({ 'ok.txt': 'modified' });
 	});
 
-	it('keeps leaving out a file whose path is not UTF-8 that is deleted while git adds, comes back and is deleted again', async () => {
+	it('keeps leaving out a file that is deleted while git adds, comes back and is deleted again', async () => {
 		const repo = await emptyRepo();
 		await repo.write('a.txt', 'one\n');
 		await repo.commit('base');
 		await repo.write('a.txt', 'two\n');
 		await repo.write('y.txt', 'gone in the second try\n');
-		await repo.writeRaw(pathBytes('z', 0xe9, '.txt'), 'gone, back, gone again\n');
+		await repo.write('z猫.txt', 'gone, back, gone again\n');
 		// Cleaning a.txt into the private index, which each try of `git add` does after
 		// it lists the new files and before it reads them, changes them: the first try
-		// deletes z\xE9.txt, the second puts it back and deletes y.txt, the third deletes
+		// deletes z猫.txt, the second puts it back and deletes y.txt, the third deletes
 		// it again. Only leaving it out by its exact bytes keeps the third try from it.
 		const filter = join(await tempDirectory(), 'vanish.sh');
 		await writeFile(
@@ -309,7 +288,7 @@ describe('a working-tree snapshot', () => {
 			[
 				'case "$GIT_INDEX_FILE" in *diff-delver-index-*) ;; *) exec cat ;; esac',
 				'n=$(($(cat "$0.count" 2>/dev/null || echo 0) + 1)); echo "$n" > "$0.count"',
-				"z=$(printf 'z\\351.txt')",
+				'z=z猫.txt',
 				'case "$n" in 1 | 3) rm -f "$z" ;; 2) rm -f y.txt; echo back > "$z" ;; esac',
 				'exec cat'
 			].join('\n')
@@ -327,7 +306,7 @@ describe('a working-tree snapshot', () => {
 			)
 		);
 		expect(taken.leftOut).toEqual([
-			'Not included: z\\xE9.txt, which was deleted while the snapshot was being taken. Refresh to include its change.',
+			'Not included: z猫.txt, which was deleted while the snapshot was being taken. Refresh to include its change.',
 			'Not included: y.txt, which was deleted while the snapshot was being taken. Refresh to include its change.'
 		]);
 		expect(await changesOf(taken.snapshot)).toEqual({ 'a.txt': 'modified' });

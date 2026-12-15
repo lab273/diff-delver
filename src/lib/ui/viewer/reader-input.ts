@@ -124,6 +124,19 @@ const INPUT_HOLDERS: ReadonlyMap<string, KeyHolder> = new Map<string, KeyHolder>
  */
 export function keyHolderOf(target: EventTarget | null): KeyHolder {
 	if (!(target instanceof HTMLElement)) return 'page';
+	// On macOS, Chromium lets Home, End and the page keys scroll the
+	// page outside a scrollable editor or list. Like a radio button, a
+	// single-line field there keeps only the arrows and Space.
+	if (navigator.platform.startsWith('Mac')) {
+		if (target instanceof HTMLInputElement) return INPUT_HOLDERS.get(target.type) ?? 'choice';
+		if (target instanceof HTMLSelectElement && !target.multiple && target.size <= 1)
+			return 'choice';
+		if (
+			(target.isContentEditable || target instanceof HTMLTextAreaElement) &&
+			target.scrollHeight <= target.clientHeight
+		)
+			return 'choice';
+	}
 	if (target.isContentEditable) return 'field';
 	if (target instanceof HTMLInputElement) return INPUT_HOLDERS.get(target.type) ?? 'line';
 	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return 'field';

@@ -265,7 +265,7 @@ describe('the viewer’s routes', () => {
 			await repo.write('src/binary.bin', Uint8Array.of(1, 0, 255));
 			await repo.write('src/huge.txt', 'x'.repeat(4_000_001));
 			await repo.write('src/huge-lines.txt', HUGE_LINES.join('\n') + '\n');
-			await repo.writeRaw(Buffer.from('src/oddÿ.txt', 'latin1'), Uint8Array.of(0x68, 0xff));
+			await repo.write('src/odd猫.txt', Uint8Array.of(0x68, 0xff));
 			await repo.write(String.raw`src/odd\xFF.txt`, 'Literal backslash');
 			await repo.symlink('src/link', '../../outside.txt');
 			const base = await repo.commit('Initial files');
@@ -369,7 +369,7 @@ describe('the viewer’s routes', () => {
 			kind: 'symlink',
 			lines: [{ text: '../../outside.txt' }]
 		});
-		expect(value(await read('src/odd\udcff.txt'))).toMatchObject({
+		expect(value(await read('src/odd猫.txt'))).toMatchObject({
 			nonUtf8: true,
 			lines: [{ text: 'h\udcff' }]
 		});
@@ -1011,6 +1011,54 @@ describe('the viewer’s routes', () => {
 });
 
 describe('private draft comments', () => {
+	it('saves concurrent retries once and never recreates a deleted comment', async () => {
+		const repo = await useFixture(viewed);
+		const daemon = await testDaemon();
+		const client = browserClient(daemon);
+		const started = value(await client.start({ directory: repo.dir }));
+		if (started.kind !== 'opened') throw new Error(started.kind);
+		const id = started.diff.id;
+		const action = 'c423d6a4-fbea-4fde-9b5e-7bf1acfca066';
+		const save = (key = action, body = 'What happens here?') =>
+			rawRequest(daemon.port, {
+				method: 'POST',
+				path: `/api/diffs/${id}/comments`,
+				headers: {
+					origin: daemon.origin,
+					'content-type': 'application/json',
+					'x-review-action': key
+				},
+				body: JSON.stringify({
+					kind: 'comment',
+					version: 1,
+					anchor: { path: 'src/long.ts', side: 'new', first: 14, last: 16 },
+					body
+				})
+			});
+		expect((await save('invalid')).status).toBe(400);
+		const [first, retry] = await Promise.all([save(), save()]);
+		expect([first.status, retry.status]).toEqual([201, 201]);
+		expect(retry.body).toBe(first.body);
+		const saved = value(await client.draftComments(id)).comments;
+		expect(saved).toHaveLength(1);
+		const comment = saved[0];
+		if (comment === undefined) throw new Error('Missing comment');
+		expect((await save(action, 'Different words')).status).toBe(409);
+		expect((await save('c423d6a4-fbea-4fde-9b5e-7bf1acfca067')).status).toBe(201);
+		value(
+			await client.deleteDraftComment(id, comment.id, {
+				version: revision(1),
+				edits: comment.edits
+			})
+		);
+		expect((await save()).status).toBe(404);
+		await repo.write('another.ts', 'export const other = 1;');
+		expect(value(await client.updateDiff(id)).kind).toBe('updated');
+		expect((await save('c423d6a4-fbea-4fde-9b5e-7bf1acfca067')).status).toBe(201);
+		expect((await save()).status).toBe(404);
+		expect(value(await client.draftComments(id)).comments).toHaveLength(1);
+	});
+
 	it('keeps comments on either side and on the version they were made on', async () => {
 		const repo = await useFixture(viewed);
 		const daemon = await testDaemon();

@@ -14,6 +14,8 @@
 	does to it says so, with the way to take that back.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import type { EarlierThreadView } from '#lib/api/schemas.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
 	import { describeThreadStart, threadStatusWords } from '#lib/core/review/threads.ts';
@@ -199,6 +201,7 @@
 			id={inputId}
 			rows="3"
 			value={typing}
+			readonly={busy}
 			use:revealAsKeyboardOpens={() =>
 				[replyLabel, saveButton].filter((element) => element !== undefined)}
 			oninput={(event) => {
@@ -208,7 +211,7 @@
 				if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 					event.preventDefault();
 					void saveReply();
-				} else if (event.key === 'Escape' && typing.trim() === '') {
+				} else if (event.key === 'Escape' && !busy && typing.trim() === '') {
 					event.preventDefault();
 					void cancelReply();
 				}
@@ -237,9 +240,9 @@
 						disabled={busy}
 						onclick={saveReply}
 					>
-						Save reply
+						{#if busy && reviewSync.visible}<SyncSpinner />{/if}Save reply
 					</button>
-					<button type="button" class="small quiet" onclick={cancelReply}>
+					<button type="button" class="small quiet" disabled={busy} onclick={cancelReply}>
 						{typing.trim() === '' ? 'Cancel' : 'Discard'}
 					</button>
 				{:else if reply === undefined}

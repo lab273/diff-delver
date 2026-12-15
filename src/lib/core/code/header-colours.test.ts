@@ -127,6 +127,21 @@ describe('headerColours', () => {
 });
 
 describe('headerPieces', () => {
+	it('finds a late parameter without reading every preceding colour run', () => {
+		let reads = 0;
+		const runs = Array.from({ length: 2048 }, (_, i): ColourRun => ({
+			get start() {
+				reads += 1;
+				return characterCount(i * 4);
+			},
+			length: characterCount(3),
+			kind: 'parameter'
+		}));
+		const shown = { text: ' qty:', from: [8187, 8188, 8189, 8190, 8191] };
+		expect(drawn(headerPieces(shown, runs))).toEqual([' ', 'qty:parameter', ':']);
+		expect(reads).toBeLessThan(200);
+	});
+
 	it('colours a header shortened to (…), each piece its own colour, and the dots none', () => {
 		const header = 'fun total(\n    items: List<Int>,\n): Int';
 		const runs = headerColours(header, [

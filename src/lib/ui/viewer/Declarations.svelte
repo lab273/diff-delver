@@ -25,7 +25,9 @@
 	narrow window it runs the page's full width, as a file's lines do, its
 	words at the page's margin, and on a phone each row is its header, whose
 	parameters are shortened, but for a signature change or a rename, shown
-	whole, with its state at its right, its chip as wide as its word.
+	whole, with its state at its right, its chip as wide as its word. The
+	long "Signature changed" chip sits above the code on a phone, leaving
+	only a run's bracket beside it.
 
 	The declaration's own name in its header goes to its first changed line in
 	the diff; a container's own name goes to its lines; every other name in a
@@ -1507,6 +1509,50 @@
 
 		.header {
 			flex: 1 1 0;
+		}
+
+		/* Give the long signature chip a line above the code. Only a run
+		 * needs a gutter, one narrow button wide for each row's bracket. */
+		.row:has(.chip.signature) {
+			position: relative;
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--space-4);
+		}
+
+		.row:has(.chip.signature.run) {
+			grid-template-columns: minmax(0, 1fr) var(--space-24);
+		}
+
+		.row:has(.chip.signature.run-first) .state {
+			grid-column: 1 / -1;
+			grid-row: 1;
+			justify-self: end;
+		}
+
+		/* Anchor the first stretch to the whole row, keeping the button's
+		 * focus ring on the chip and its hit area down the gutter. */
+		.chip.signature.run.run-first {
+			position: static;
+		}
+
+		.chip.signature.run::before,
+		.chip.signature.run-last::after {
+			left: auto;
+			right: var(--space-12);
+		}
+
+		.chip.signature.run.run-first::before,
+		.chip.signature.run.run-first::after {
+			top: calc(var(--space-2) + var(--line-code));
+		}
+
+		.chip.signature.run.run-first::after {
+			content: '';
+			position: absolute;
+			right: 0;
+			bottom: 0;
+			width: var(--space-24);
 		}
 
 		.from {

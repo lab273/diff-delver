@@ -6,7 +6,7 @@ import {
 import type { DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
 import { describeReportError } from '#lib/server/reports/index.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
-import { PRIVATE, commentView } from '#lib/server/api/comments.ts';
+import { PRIVATE, draftAction, commentView } from '#lib/server/api/comments.ts';
 import { failure, serviceFailure } from '#lib/server/api/present.ts';
 import { diffId, readBody } from '#lib/server/api/request.ts';
 import type { RequestHandler } from './$types';
@@ -32,13 +32,16 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 	if (!comment.ok) return comment.error;
 	const parsed = await readBody(request, EditDraftCommentSchema);
 	if (!parsed.ok) return parsed.error;
+	const receipt = draftAction(request, parsed.value);
+	if (receipt instanceof Response) return receipt;
 	const { version, edits, body } = parsed.value;
 	const saved = locals.daemon.service.editDraftComment(
 		id.value,
 		version,
 		comment.value,
 		edits,
-		body
+		body,
+		receipt && parsed.value.writing ? { ...receipt, writing: parsed.value.writing } : receipt
 	);
 	return saved.ok
 		? Response.json(commentView(saved.value), { headers: PRIVATE })

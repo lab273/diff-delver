@@ -224,7 +224,7 @@ test('a read of a Markdown file that failed is tried again from its part', async
 				return;
 			}
 			refused = true;
-			await route.abort();
+			await route.fulfill({ status: 400, json: {} });
 		});
 		await pressOnPage(page, 'm');
 		const readme = page.getByRole('article', { name: 'README.md' });

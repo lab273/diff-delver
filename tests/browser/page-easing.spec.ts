@@ -160,7 +160,7 @@ async function openStepsHeld(page: Page, height: number, failFirst = false) {
 	await page.route('**/api/diffs/*/agent', async (route) => {
 		if (failing) {
 			failing = false;
-			await route.abort('connectionrefused');
+			await route.fulfill({ status: 400, json: {} });
 			return;
 		}
 		await held.promise;

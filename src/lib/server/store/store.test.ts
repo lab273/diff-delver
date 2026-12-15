@@ -17,8 +17,7 @@ import { parseStoreId, type StoreId } from '#lib/core/store-id.tiny.ts';
 import type { TreeId } from '#lib/core/tree-id.tiny.ts';
 import {
 	awkwardChanges,
-	oddPathBytes,
-	pathBytes,
+	unicodePaths,
 	sha256Repository
 } from '../../../../tests/support/diff-fixtures.ts';
 import { listDirectory, listingsAround } from '../../../../tests/support/directory-listing.ts';
@@ -444,8 +443,8 @@ describe('the snapshot store', () => {
 		).toBe(true);
 	});
 
-	it('reads paths that are not UTF-8 exactly', async () => {
-		const repo = await useFixture(oddPathBytes);
+	it('reads Unicode paths and literal backslashes exactly', async () => {
+		const repo = await useFixture(unicodePaths);
 		const { snapshot } = await snapshotOf(
 			await store(),
 			repo,
@@ -455,11 +454,11 @@ describe('the snapshot store', () => {
 		const listed = value(await listSnapshotPaths(snapshot, 'new'));
 		expect(listed.map((entry) => escapedRepoPath(entry.path))).toEqual([
 			'caf\\\\xE9.txt',
-			'caf\\xE8.txt',
-			'caf\\xE9.txt',
-			'dir\\xFF/inner.txt'
+			'caf犬.txt',
+			'caf猫.txt',
+			'dir猫/inner.txt'
 		]);
-		const odd = value(repoPathFromBytes(pathBytes('dir', 0xff, '/inner.txt')));
+		const odd = value(repoPathFromBytes(Buffer.from('dir猫/inner.txt')));
 		const file = value(await readSnapshotFile(snapshot, 'new', odd));
 		expect(Buffer.from(file.bytes).toString('utf8')).toBe('one\ntwo\n');
 		const generated = value(
@@ -735,8 +734,8 @@ describe('the snapshot store', () => {
 		expect(value(await readSnapshotDiff(stale)).length).toBeGreaterThan(0);
 	});
 
-	it('limits a diff of two trees to some paths, whatever their bytes', async () => {
-		const repo = await useFixture(oddPathBytes);
+	it('limits a diff of two trees to some paths, including Unicode paths', async () => {
+		const repo = await useFixture(unicodePaths);
 		const target = await store();
 		const { snapshot } = await snapshotOf(
 			target,
@@ -744,16 +743,13 @@ describe('the snapshot store', () => {
 			(await repo.snapshot('base')).tree,
 			(await repo.snapshot('head')).tree
 		);
-		const e9 = value(repoPathFromBytes(pathBytes('caf', 0xe9, '.txt')));
-		const odd = value(repoPathFromBytes(pathBytes('dir', 0xff, '/inner.txt')));
+		const cat = value(repoPathFromBytes(Buffer.from('caf猫.txt')));
+		const odd = value(repoPathFromBytes(Buffer.from('dir猫/inner.txt')));
 		const limited = value(
-			await readTreeDiff(target, snapshot.base, snapshot.head, new Set([e9, odd]))
+			await readTreeDiff(target, snapshot.base, snapshot.head, new Set([cat, odd]))
 		);
-		// A `?` in a pathspec matches caf\xE8.txt too, which is held back.
-		expect(limited.map((f) => escapedRepoPath(f.path))).toEqual([
-			'caf\\xE9.txt',
-			'dir\\xFF/inner.txt'
-		]);
+		// Only the requested names are included.
+		expect(limited.map((f) => escapedRepoPath(f.path))).toEqual(['caf猫.txt', 'dir猫/inner.txt']);
 		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head, new Set()))).toEqual([]);
 		expect(value(await readTreeDiff(target, snapshot.base, snapshot.head))).toHaveLength(4);
 	});

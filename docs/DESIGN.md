@@ -948,7 +948,9 @@ takes something is reported back but does not refuse the item, so an agent that
 copies both sides of a hunk heading for an addition-only hunk still succeeds.
 Every answer says how many lines each item took and, when it took none, why.
 
-A path that is not valid UTF-8 is still one file with one exact identity. It is
+If a changed path on either side is not valid UTF-8, diff delver stops and
+names the path with its invalid bytes escaped. The reviewer can rename it or
+choose another comparison. A path read from an existing snapshot is still
 shown with its odd bytes escaped, and with characters that cannot be seen written
 as escapes, as on the page; an agent is shown it as a JSON string whenever it
 holds one. Every tool that takes a path accepts any form it is shown in, and the
@@ -1601,6 +1603,29 @@ comment whatever hid it: its part is opened, unchanged lines around it unfolded,
 "By file" goes back to sections and "Only what I have not reviewed" is turned off;
 nothing else the person chose is changed.
 
+**When the connection falters.** A slow review tick or comment save shows a
+spinner in place. Ticking folds the changes immediately. A refusal reopens
+them. Acknowledgement leaves anything the reader reopened alone. A bar at the foot of the page counts the actions still
+waiting for an answer across this tab's Delves. After a connection failure
+it counts down to another try in 30 seconds. The reviewer can retry sooner,
+and the tab tries when the browser comes back online. A refusal such as a
+conflicting edit goes straight to the reviewer. Retrying a saved comment
+whose answer was lost cannot add it twice. The bar says “Sync successful”
+briefly after a quiet second with no further calls or typing.
+
+The tab keeps pending saves in memory across page changes. It asks the
+browser to warn before reloading or leaving while they are outstanding.
+Every browser API call counts while it is outstanding. Reads and safe
+writes retry automatically. A retry of Finish or Post joins the original
+request or retrieves its saved result. If the daemon lost GitHub's answer,
+it checks the review's mark on GitHub before posting again.
+
+Unfinished line comments autosave privately after a pause, including edits
+to existing comments. They reopen with the Delve. Save comment or Save
+changes includes the words in the review. Discard removes the unfinished
+version. A retry uses the latest typing, and a delayed autosave cannot bring
+back a discarded or submitted comment.
+
 **The overall review.** The reviewer writes the review's summary (6.3) in the
 draft review's box. It saves after a pause in typing and keeps any words typed
 while a save is in flight. When another tab changed the saved words first, the
@@ -1726,11 +1751,12 @@ what is added, removed and reshaped before reading how.
   - **The header first, as code.** The declaration's header in the language's
     own syntax, in the code typeface, coloured as the same code is in the diff,
     plain until its colours are ready and without moving when they come. A
-    header is shortened only where it runs past a few lines.
+    header shown alone is shortened only where it runs past a few lines.
   - **A signature change or a rename** is a small diff of its own: the old
     header as a removed line, `−`, over the new as an added line, `+`, lined up
     character for character, with the words changed marked as on a changed
-    line.
+    line. Both headers are shown in full so even a change to the last
+    parameter is visible.
   - **The state at the right.** Each row ends with its state, a word on a
     small tinted chip: **Added**, **Removed**, **Signature changed**,
     **Changed**, **Renamed** or **Moved**, never colour alone. The chips
@@ -1831,7 +1857,10 @@ what is added, removed and reshaped before reading how.
     the sides or rounded corners. Inside, its heading and its rows start at
     one small margin, lined up with the file headers below it, and keep the
     same margin at the right. Each row is the header with its state at its
-    right, the chip as wide as its word and a run's bar as wide as its chip.
+    right, the chip as wide as its word. **Signature changed** sits above
+    the code at the right so both headers have the full width. When several
+    signatures change together, only a narrow gutter for the bracket stays
+    beside the code. Tap the bracket beside a signature to comment on it.
     "From *x*" wraps under the header, with room for a long path. Consecutive
     rows in a run with the same origin show it once, under the first header.
     Each chip still names its own origin to a screen reader.

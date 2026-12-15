@@ -43,7 +43,7 @@ test.describe('J0 First run', () => {
 			journey.byRole('heading', { level: 1, name: 'Uncommitted changes' })
 		);
 		await journey.expectText(
-			journey.byRole('status'),
+			journey.within(journey.byRole('banner')).byRole('status'),
 			'No changes in the repository since you opened it.'
 		);
 		// The overview: how far the review has got, every group, and one way to start.

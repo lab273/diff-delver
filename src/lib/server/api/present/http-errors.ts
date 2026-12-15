@@ -127,6 +127,7 @@ export function statusOf(error: ReportError): number {
 		case 'PullRequestNoMergeBase':
 		case 'NotACloneOf':
 		case 'NotOnGitHub':
+		case 'NonUtf8Path':
 		case 'DiffTooLarge':
 		case 'ComparisonTooLarge':
 			return 422;

@@ -8,11 +8,10 @@ import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.
 import type { RepoPath } from '../repo-path.tiny.ts';
 
 /**
- * git's diff output could not be read. Each of these means diff delver and git
- * disagree about the format, which is a bug to report, not something the reviewer
- * caused.
+ * A changed path is unsupported or git's output does not match the expected format.
  */
 export type DiffOutputError =
+	| { readonly kind: 'NonUtf8Path'; readonly path: RepoPath }
 	| {
 			/** The NUL-separated file listing did not have the expected shape. */
 			readonly kind: 'MalformedRawListing';
@@ -51,6 +50,8 @@ function diffOutputErrorText(error: DiffOutputError): string {
 	const report =
 		'This is a bug in diff delver, not in your repository. Please report it with your git version.';
 	switch (error.kind) {
+		case 'NonUtf8Path':
+			return `Cannot review this change because the filename ${shownRepoPath(error.path)} is not valid UTF-8. Rename the file using UTF-8 or choose a comparison that excludes it.`;
 		case 'MalformedRawListing':
 			return `git's list of changed files could not be read (at byte ${error.offset}: ${error.detail}). ${report}`;
 		case 'MalformedPatch':

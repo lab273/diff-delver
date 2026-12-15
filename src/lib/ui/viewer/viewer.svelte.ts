@@ -554,6 +554,8 @@ export class Viewer {
 	 * since: moving on from it marks it read.
 	 */
 	atSummary = $state<HeadPlace>();
+	readonly savingFiles = new SvelteSet<EscapedPath>();
+	readonly savingGroups = new SvelteSet<string>();
 	/** The rows of Declarations changed read on this page since its rows came, by their tokens. */
 	readonly #declarationsRead = new SvelteSet<DeclarationToken>();
 	/** What names the overview's words, when there is one. */
@@ -1732,10 +1734,22 @@ export class Viewer {
 	async tick(
 		target: TickTarget,
 		reviewed: boolean,
-		beforeClose?: (part: PartState) => void
+		beforeClose?: (part: PartState) => void,
+		beforeApply?: () => void
 	): Promise<TickOutcome> {
 		const busy = this.#partsOf(target);
+		if (busy.some((part) => part.busy)) return { kind: 'refused', outOfDate: false };
+		if (target.kind === 'file') this.savingFiles.add(target.path);
+		if (target.kind === 'group') this.savingGroups.add(target.group.id);
+		// Fold locally, but leave the counts and the unread filter authoritative.
+		// A late acknowledgement must not fold a part the reader reopened.
+		const closed: PartState[] = [];
 		for (const part of busy) {
+			if (reviewed && part.open && waits(part.part)) {
+				beforeClose?.(part);
+				part.open = false;
+				closed.push(part);
+			}
 			part.busy = true;
 			part.problem = '';
 			part.behind = false;
@@ -1761,12 +1775,18 @@ export class Viewer {
 						? { kind: 'file', path: target.path }
 						: { kind: 'group', group: target.group.key, sorting: this.#sorting }
 		});
+		if (target.kind === 'file') this.savingFiles.delete(target.path);
+		if (target.kind === 'group') this.savingGroups.delete(target.group.id);
 		for (const part of busy) part.busy = false;
 		this.#ticks += 1;
-		if (!sent.ok) return this.#refused(sent.error, busy, target);
+		if (!sent.ok) {
+			for (const part of closed) part.open = true;
+			return this.#refused(sent.error, busy, target);
+		}
 		if (sent.value.sorting !== this.#sorting) {
 			return { kind: 'marked', groupFinished: undefined, allDone: false, refresh: true };
 		}
+		beforeApply?.();
 		this.summary = sent.value.summary;
 		this.summarySentAt = sentAt;
 		for (const part of sent.value.parts) {
@@ -1774,12 +1794,8 @@ export class Viewer {
 			const state = at === undefined ? undefined : this.parts[at];
 			if (state === undefined) continue;
 			const wasDone = done(state.part.tally);
-			if (!wasDone && done(part.tally)) beforeClose?.(state);
 			state.part = part;
-			// A part just ticked is put away, and one just unticked is opened again, as
-			// GitHub does; its lines are fetched when it comes near the screen, as any
-			// part's are (Part.svelte), so unticking 2,000 parts fetches only those in view.
-			if (!wasDone && done(part.tally)) state.open = false;
+			// Unticking opens the part. Only parts near the screen fetch lines.
 			if (wasDone && !done(part.tally) && part.group.kind !== 'ignored') state.open = true;
 		}
 		this.#putFiles(sent.value.files);

@@ -505,6 +505,7 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'FileNotInDiff':
 		case 'NothingToMark':
 			return describeMarkError(error);
+		case 'NonUtf8Path':
 		case 'MalformedRawListing':
 		case 'MalformedPatch':
 		case 'PatchCountMismatch':

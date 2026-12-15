@@ -32,6 +32,8 @@
 	`tests/browser/dock-line.spec.ts` its line on a phone.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import {
@@ -505,7 +507,9 @@
 								{#if writing.saving || unsaved}
 									<div class="actions">
 										{#if writing.saving}
-											<span class="muted">Saving…</span>
+											<span class="muted">
+												{#if reviewSync.visible}<SyncSpinner />{/if}Saving…
+											</span>
 										{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
 											<button type="submit" class="small" aria-disabled={blocked}>
 												{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}

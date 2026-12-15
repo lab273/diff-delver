@@ -1,8 +1,7 @@
 /**
  * Searching the whole repository in the report service, with real git in the
  * store: every file of the version shown and the files its diff deletes, not
- * binary files; match case; text that starts with `-`; paths that are not
- * UTF-8; the most lines it gives, and the time it may take; and a Delve
+ * binary files; match case; text that starts with `-`; Unicode paths; the most lines it gives, and the time it may take; and a Delve
  * whose store is gone.
  */
 import { rm } from 'node:fs/promises';
@@ -56,10 +55,7 @@ describe('searching the whole repository', () => {
 		await repo.write('src/changed.ts', 'const greeting = 1;\n');
 		await repo.write('gone/old.ts', 'line one\nthe greeting that was\n');
 		await repo.write('image.bin', Buffer.from('greeting\0greeting\n'));
-		await repo.writeRaw(
-			Buffer.from([...Buffer.from('odd'), 0xff, ...Buffer.from('.txt')]),
-			'a greeting\n'
-		);
+		await repo.write('odd猫.txt', 'a greeting\n');
 		await repo.commit('first');
 		await repo.write('src/changed.ts', 'const greeting = 2;\nconst other = -greeting;\n');
 		await repo.remove('gone/old.ts');
@@ -73,7 +69,7 @@ describe('searching the whole repository', () => {
 				f.lines.map((l) => [l.number, l.text])
 			]);
 			expect(files).toEqual([
-				['odd\\xFF.txt', 'new', [[1, 'a greeting']]],
+				['odd猫.txt', 'new', [[1, 'a greeting']]],
 				[
 					'src/changed.ts',
 					'new',
@@ -154,10 +150,7 @@ describe('searching the whole repository', () => {
 		await Promise.all(names.map((name, i) => repo.write(name, `module ${String(i)}\n`)));
 		await repo.write(names[count - 1] ?? '', 'the last needle\n');
 		await repo.write('vendor/a*b[1]\\c?.txt', 'a needle in a glob\n');
-		await repo.writeRaw(
-			Buffer.from([...Buffer.from('vendor/odd'), 0xff, ...Buffer.from('.txt')]),
-			'a needle in odd bytes\n'
-		);
+		await repo.write('vendor/odd猫.txt', 'a needle in a Unicode path\n');
 		await repo.write('kept.txt', 'a needle kept\n');
 		await repo.commit('first');
 		await repo.remove('vendor');
@@ -168,7 +161,7 @@ describe('searching the whole repository', () => {
 			expect(found.files.map((f) => [escapedRepoPath(f.path), f.side, f.lines.length])).toEqual([
 				['kept.txt', 'new', 1],
 				['vendor/a*b[1]\\\\c?.txt', 'old', 1],
-				['vendor/odd\\xFF.txt', 'old', 1],
+				['vendor/odd猫.txt', 'old', 1],
 				[names[count - 1], 'old', 1]
 			]);
 		} finally {

@@ -37,6 +37,8 @@ import {
 	OverallReviewSchema,
 	type OverallReviewView,
 	type SaveOverallReview,
+	type SaveWriting,
+	SaveWritingSchema,
 	type FinishReview,
 	type JustFinishedView,
 	type FinishedReviewsView,
@@ -208,7 +210,18 @@ export function describeApiError(error: ApiError): ReviewerMessage {
 	}
 }
 
+export interface SyncRequest {
+	readonly method: Method;
+	readonly path: string;
+	readonly signal?: AbortSignal | undefined;
+}
+
 export interface ClientOptions {
+	/** Browser clients count every call and retry only operations safe to repeat. */
+	readonly sync?: <T>(
+		request: SyncRequest,
+		attempt: (signal: AbortSignal, key: string) => Promise<Result<T, ApiError>>
+	) => Promise<Result<T, ApiError>>;
 	/** The fetch to use: SvelteKit's in a load function, the global one elsewhere. */
 	readonly fetch: typeof fetch;
 	/** The daemon's address, such as `http://127.0.0.1:43210`, or '' for the page's own. */
@@ -226,16 +239,44 @@ export class ApiClient {
 		this.#options = options;
 	}
 
-	async #call<T>(
+	#call<T>(
 		method: Method,
 		path: string,
 		schema: z.ZodType<T>,
 		body?: unknown,
-		signal?: AbortSignal
+		signal?: AbortSignal,
+		latest?: () => unknown
+	): Promise<Result<T, ApiError>> {
+		let number = 0;
+		const attempt = (current?: AbortSignal, key?: string): Promise<Result<T, ApiError>> =>
+			this.#request(
+				method,
+				path,
+				schema,
+				latest === undefined ? body : latest(),
+				current,
+				key,
+				++number
+			);
+		return this.#options.sync?.({ method, path, signal }, attempt) ?? attempt(signal);
+	}
+
+	async #request<T>(
+		method: Method,
+		path: string,
+		schema: z.ZodType<T>,
+		body?: unknown,
+		signal?: AbortSignal,
+		action?: string,
+		attempt = 1
 	): Promise<Result<T, ApiError>> {
 		const headers: Record<string, string> = { accept: 'application/json' };
 		// Every change is sent as JSON, with or without a body: never as a form, which
 		// SvelteKit refuses from a caller with no Origin, such as the command.
+		if (action !== undefined && method !== 'GET') {
+			headers['x-review-action'] = action;
+			headers['x-review-attempt'] = String(attempt);
+		}
 		if (method !== 'GET') headers['content-type'] = 'application/json';
 		if (this.#options.token !== undefined)
 			headers['authorization'] = `Bearer ${this.#options.token}`;
@@ -249,7 +290,8 @@ export class ApiClient {
 			});
 		} catch (error) {
 			// Called off by the caller, which wants no answer: the daemon is not asked after it.
-			if (signal?.aborted === true) return err({ kind: 'interrupted', detail: 'called off' });
+			if (signal?.aborted === true || action !== undefined)
+				return err({ kind: 'interrupted', detail: 'called off' });
 			const detail =
 				error instanceof Error
 					? error.cause instanceof Error
@@ -263,7 +305,9 @@ export class ApiClient {
 		let json: unknown;
 		try {
 			json = await response.json();
-		} catch {
+		} catch (error) {
+			if (action !== undefined && response.ok && !(error instanceof SyntaxError))
+				return err({ kind: 'interrupted', detail: 'response interrupted' });
 			return err({
 				kind: 'unreadable',
 				status: response.status,
@@ -723,12 +767,36 @@ export class ApiClient {
 		);
 	}
 
+	/** Keeps just the latest text of an unfinished line comment, until saved or discarded. */
+	saveWriting(
+		id: ReportId,
+		latest: () => SaveWriting,
+		signal: AbortSignal
+	): Promise<Result<SaveWriting, ApiError>> {
+		return this.#call(
+			'POST',
+			`/api/diffs/${id}/writing`,
+			SaveWritingSchema,
+			undefined,
+			signal,
+			latest
+		);
+	}
+
 	/** Replaces the words of the draft's overall review, on the words the page read. */
 	saveOverallReview(
 		id: ReportId,
-		request: SaveOverallReview
+		request: SaveOverallReview,
+		latest?: () => string
 	): Promise<Result<OverallReviewView, ApiError>> {
-		return this.#call('POST', `/api/diffs/${id}/overall`, OverallReviewSchema, request);
+		return this.#call(
+			'POST',
+			`/api/diffs/${id}/overall`,
+			OverallReviewSchema,
+			request,
+			undefined,
+			latest === undefined ? undefined : () => ({ ...request, body: latest() })
+		);
 	}
 
 	/** Dismisses, promotes or brings back the agent's notes, from a page that shows the current version. */

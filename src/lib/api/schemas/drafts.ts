@@ -56,10 +56,12 @@ const draftThread = z.strictObject({
 });
 
 /** POST /api/diffs/[id]/comments: a new comment, or a flag, on lines of the version the page shows. */
-export const AddDraftCommentSchema = draftThread.refine(
-	({ kind, body }) => kind === 'flag' || body.trim() !== '',
-	{ message: 'write a comment before saving', path: ['body'] }
-);
+export const AddDraftCommentSchema = draftThread
+	.extend({ writing: z.uuidv4().optional() })
+	.refine(({ kind, body }) => kind === 'flag' || body.trim() !== '', {
+		message: 'write a comment before saving',
+		path: ['body']
+	});
 export type AddDraftComment = z.infer<typeof AddDraftCommentSchema>;
 
 /** POST /api/diffs/[id]/comments/[comment]: a comment's or a flag's new words, from a page that shows `version`. */
@@ -67,6 +69,7 @@ export const EditDraftCommentSchema = z.strictObject({
 	version,
 	/** How many times the comment's words had been changed when the page read them. */
 	edits: editCount,
+	writing: z.uuidv4().optional(),
 	body: commentBody
 });
 export type EditDraftComment = z.infer<typeof EditDraftCommentSchema>;
@@ -116,10 +119,27 @@ export type SaveOverallReview = z.infer<typeof SaveOverallReviewSchema>;
 /** A thread of an earlier review the draft resolves, or opens again. */
 export const shownResolution = z.strictObject({ thread: threadId, resolved: z.boolean() });
 
+// Unfinished text stays outside the review until the reviewer submits it.
+export const SaveWritingSchema = z.strictObject({
+	key: z.uuidv4(),
+	sequence: z.int().positive(),
+	content: z
+		.strictObject({
+			version,
+			anchor: commentRange,
+			body: commentBody,
+			fileInDiff: z.boolean(),
+			editing: z.strictObject({ id: draftCommentId, edits: editCount }).nullable()
+		})
+		.nullable()
+});
+export type SaveWriting = z.infer<typeof SaveWritingSchema>;
+
 /** GET /api/diffs/[id]/comments: the whole draft, with the daemon's time to say how long ago. */
 export const DraftCommentsSchema = z.strictObject({
 	now: timestamp,
 	comments: z.array(DraftCommentSchema),
+	writing: z.array(SaveWritingSchema).optional(),
 	overall: OverallReviewSchema,
 	/** The threads of earlier reviews it resolves or opens again. */
 	resolutions: z.array(shownResolution)

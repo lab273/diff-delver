@@ -12,6 +12,7 @@
  * saved comment of the draft that names its thread, drawn with the thread and
  * not among the lines, and the threads it resolves or opens again.
  */
+import { actionId, reviewSync } from '../review-sync.svelte.ts';
 import { SvelteMap } from 'svelte/reactivity';
 import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';
 import type {
@@ -41,7 +42,7 @@ import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 import { pageNow, refusalOf, Said, type ChangeRefused } from './said.ts';
 
 /** Lines of one side of a file, in the version they are numbered in. */
-export type CommentPlace = Omit<AddDraftComment, 'body' | 'kind'>;
+export type CommentPlace = Omit<AddDraftComment, 'body' | 'kind' | 'writing'>;
 
 function samePlace(a: CommentPlace, b: CommentPlace): boolean {
 	return (
@@ -82,6 +83,15 @@ export class Writing {
 	 */
 	fileInDiff = true;
 	body: string;
+	// A distinct editor survives reload. A later sequence always wins over a
+	// delayed request, and submitting or discarding retires the editor.
+	editor = actionId();
+	sequence = 0;
+	backedUp = $state<string>();
+	backupProblem = $state('');
+	backupTimer: ReturnType<typeof setTimeout> | undefined;
+	backup: AbortController | undefined;
+
 	/** Why the last save did not happen, in place. */
 	problem = $state.raw<Said>();
 	/** The version the page showed when a save was refused because the Delve had a newer one. */
@@ -211,6 +221,7 @@ export class Comments {
 	/** When, by the page's clock, the last refusal because the Delve was closed arrived. */
 	#closedRefusalAt: Milliseconds | undefined;
 	#keys = 0;
+	#restored = false;
 	#reading: Promise<void> | undefined;
 	#overallSaveTimer: ReturnType<typeof setTimeout> | undefined;
 	#overallSavePaused = false;
@@ -236,6 +247,22 @@ export class Comments {
 		}
 		this.problem = '';
 		this.saved = read.value.comments;
+		if (!this.#restored) {
+			this.#restored = true;
+			for (const { key, sequence, content } of read.value.writing ?? []) {
+				if (content === null || this.writing.some((w) => w.editor === key)) continue;
+				const { version, anchor, body, editing, fileInDiff } = content;
+				const comment = this.saved.find((c) => c.id === editing?.id);
+				const w = new Writing(++this.#keys, { version, anchor }, comment);
+				w.editor = key;
+				w.sequence = sequence;
+				w.fileInDiff = fileInDiff;
+				w.body = body;
+				w.backedUp = body;
+				if (comment && comment.edits !== editing?.edits) w.changedElsewhere = true;
+				this.writing = [...this.writing, w];
+			}
+		}
 		if (this.overall === undefined || read.value.overall.edits > this.overall.edits) {
 			if (!this.overallUnsaved && !this.overallWriting.changedElsewhere) this.discardOverall();
 			this.overall = read.value.overall;
@@ -313,6 +340,7 @@ export class Comments {
 			waiting.place = place;
 			waiting.problem = undefined;
 			waiting.behindOn = undefined;
+			this.typeComment(waiting, waiting.body);
 		}
 		writing.openedIn = panelRow === undefined ? 'lines' : 'panel';
 		writing.panelRow = panelRow;
@@ -372,7 +400,7 @@ export class Comments {
 			};
 		}
 		this.saved = (this.saved ?? []).filter((c) => c.id !== comment.id);
-		this.writing = this.writing.filter((w) => w.editing?.id !== comment.id);
+		for (const w of this.writing) if (w.editing?.id === comment.id) this.discard(w);
 		this.said = comment.kind === 'flag' ? 'Flag cleared.' : 'Comment deleted.';
 		return undefined;
 	}
@@ -383,6 +411,7 @@ export class Comments {
 	}
 
 	set overallText(text: string) {
+		reviewSync.edited();
 		const writing = this.overallWriting;
 		if (writing.typed === undefined) writing.base = this.overall;
 		writing.typed = text;
@@ -617,7 +646,7 @@ export class Comments {
 		if (this.#overallSavePaused || writing.saving || from === undefined || !this.overallUnsaved)
 			return false;
 		this.#cancelOverallSave();
-		const body = this.overallText;
+		let body = this.overallText;
 		if (!isOverallReviewBody(body)) {
 			writing.problem = `This overall review is too long to save: keep it to ${formatCount(MAX_OVERALL_REVIEW_LENGTH)} characters.`;
 			return false;
@@ -625,7 +654,10 @@ export class Comments {
 		writing.problem = '';
 		writing.refusedClosed = false;
 		writing.saving = true;
-		const saved = await this.#client.saveOverallReview(this.id, { edits: from.edits, body });
+		const saved = await this.#client.saveOverallReview(this.id, { edits: from.edits, body }, () => {
+			body = this.overallText;
+			return body;
+		});
 		let alreadySaved = false;
 		if (
 			!saved.ok &&
@@ -700,10 +732,84 @@ export class Comments {
 		writing.problem = '';
 	}
 
-	/** Puts away something being written, with its words. */
+	/** Typing never adds a second queued request for this box. A retry reads
+	 * the newest text, and an answer to an older save schedules one follow-up. */
+	typeComment(w: Writing, body: string): void {
+		reviewSync.edited();
+		w.body = body;
+		w.backupProblem = '';
+		clearTimeout(w.backupTimer);
+		if (w.backup || w.saving || body.length > MAX_COMMENT_LENGTH) return;
+		w.backupTimer = setTimeout(() => {
+			void this.#backup(w);
+		}, 750);
+	}
+
+	async #backup(w: Writing): Promise<void> {
+		if (w.backup || w.saving || !this.writing.includes(w)) return;
+		const controller = new AbortController();
+		w.backup = controller;
+		const key = w.editor;
+		// Clearing retires the editor permanently, even if its reply goes missing.
+		// Finish that clear before backing up any new words under a fresh key.
+		let clearing = false;
+		const saved = await this.#client.saveWriting(
+			this.id,
+			() => {
+				clearing ||= !w.worthKeeping;
+				return {
+					key,
+					sequence: ++w.sequence,
+					content: !clearing
+						? {
+								...w.place,
+								body: w.body,
+								fileInDiff: w.fileInDiff,
+								editing: w.editing ? { id: w.editing.id, edits: w.editing.edits } : null
+							}
+						: null
+				};
+			},
+			controller.signal
+		);
+		if (controller.signal.aborted) return;
+		w.backup = undefined;
+		if (!saved.ok) {
+			w.backupProblem = describeApiError(saved.error);
+			return;
+		}
+		const content = saved.value.content;
+		if (content === null) {
+			w.editor = actionId();
+			w.sequence = 0;
+		}
+		w.backedUp = content?.body;
+		if (
+			(content === null && w.worthKeeping) ||
+			(content !== null && (content.body !== w.body || !samePlace(w.place, content)))
+		)
+			this.typeComment(w, w.body);
+	}
+
+	#stopBackup(w: Writing): void {
+		clearTimeout(w.backupTimer);
+		w.backup?.abort();
+		w.backup = undefined;
+	}
+
+	/** Retire even a save whose answer has not arrived. */
 	discard(writing: Writing): void {
 		if (writing.saving) return;
+		this.#stopBackup(writing);
 		this.writing = this.writing.filter((w) => w !== writing);
+		if (writing.sequence > 0) {
+			const request = { key: writing.editor, sequence: writing.sequence + 1, content: null };
+			void this.#client
+				.saveWriting(this.id, () => request, new AbortController().signal)
+				.then((result) => {
+					if (!result.ok) this.problem = describeApiError(result.error);
+				});
+		}
 	}
 
 	/**
@@ -728,17 +834,21 @@ export class Comments {
 			return { kind: 'not-saved' };
 		}
 		writing.problem = undefined;
+		this.#stopBackup(writing);
 		writing.saving = true;
+		const editor = writing.sequence > 0 ? { writing: writing.editor } : {};
 		const saved =
 			editing === undefined
 				? await this.#client.addDraftComment(this.id, {
 						...writing.place,
+						...editor,
 						kind: 'comment',
 						body: writing.body
 					})
 				: await this.#client.editDraftComment(this.id, editing.id, {
 						version: shown,
 						edits: editing.edits,
+						...editor,
 						body: writing.body
 					});
 		if (!saved.ok && saved.error.kind === 'refused' && saved.error.reason === 'CommentChanged') {
@@ -762,8 +872,9 @@ export class Comments {
 		}
 		this.saved =
 			editing === undefined
-				? [...(this.saved ?? []), saved.value]
+				? [...(this.saved ?? []).filter((c) => c.id !== saved.value.id), saved.value]
 				: (this.saved ?? []).map((c) => (c.id === editing.id ? saved.value : c));
+		writing.sequence = 0; // The submission retired the editor atomically.
 		this.discard(writing);
 		this.said =
 			editing === undefined

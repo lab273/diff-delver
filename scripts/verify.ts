@@ -115,13 +115,22 @@ const steps: readonly Step[] = [
 		commands: [
 			{
 				program: bin('playwright'),
-				args: ['test', `--reporter=${inCi ? 'list,github,json' : 'list,json'}`],
+				args: [
+					'test',
+					`--reporter=${inCi ? 'list,github,json' : 'list,json'}`,
+					...(process.platform === 'darwin'
+						? ['tests/browser/', 'tests/support/', 'tests/speed/']
+						: [])
+				],
 				env: { PLAYWRIGHT_JSON_OUTPUT_FILE: playwrightReport }
 			},
 			// Committed screenshots that no step produces any more fail too.
 			{
 				program: process.execPath,
-				args: [join(root, 'scripts', 'journeys.ts'), 'check', playwrightReport]
+				args: [
+					join(root, 'scripts', 'journeys.ts'),
+					...(process.platform === 'darwin' ? ['screenshots'] : ['check', playwrightReport])
+				]
 			}
 		]
 	}

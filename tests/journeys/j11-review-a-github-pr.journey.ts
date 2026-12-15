@@ -53,7 +53,7 @@ test.describe('J11 Review a GitHub PR', () => {
 			journey.within(notSorted).byRole('button', { name: 'src/price.ts', exact: true })
 		);
 		await journey.expectText(
-			journey.byRole('status'),
+			journey.within(journey.byRole('banner')).byRole('status'),
 			'No changes to the pull request since you opened it.'
 		);
 		const onGitHub = journey.byRole('link', { name: 'Pull request #7 on GitHub', exact: true });
