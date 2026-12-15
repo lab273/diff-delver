@@ -210,7 +210,7 @@ describe('the account tailscaled runs as', () => {
 
 describe('what is missing for the tailnet', () => {
 	const ALL: readonly TailscaleProblem[] = [
-		{ kind: 'not-offered', platform: 'darwin' },
+		{ kind: 'not-offered', platform: 'win32' },
 		{ kind: 'not-default-folder' },
 		{ kind: 'not-installed' },
 		{ kind: 'not-running' },
@@ -229,12 +229,12 @@ describe('what is missing for the tailnet', () => {
 		{ kind: 'failed', detail: firstWords('it said no') }
 	];
 
-	it('is offered on Linux only, so far', () => {
+	it('is offered on Linux and macOS', () => {
 		expect(tailscaleOfferedOn('linux')).toBe(true);
-		expect(tailscaleOfferedOn('darwin')).toBe(false);
+		expect(tailscaleOfferedOn('darwin')).toBe(true);
 		expect(tailscaleOfferedOn('win32')).toBe(false);
-		expect(describeTailscaleProblem({ kind: 'not-offered', platform: 'darwin' })).toBe(
-			'Serving on your tailnet is not offered on macOS yet, only on Linux.'
+		expect(describeTailscaleProblem({ kind: 'not-offered', platform: 'win32' })).toBe(
+			'Serving on your tailnet is not offered on Windows yet, only on Linux and macOS.'
 		);
 	});
 
@@ -249,6 +249,7 @@ describe('what is missing for the tailnet', () => {
 		expect(describeTailscaleProblem({ kind: 'no-operator' })).toContain(
 			'sudo tailscale set --operator=$USER'
 		);
+		expect(describeTailscaleProblem({ kind: 'no-operator' }, 'darwin')).not.toContain('sudo');
 		expect(describeTailscaleProblem({ kind: 'port-taken' })).toContain('port 12321');
 		expect(describeTailscaleProblem({ kind: 'account-unknown' })).toContain(
 			'found no tailscaled process it could see, or found tailscaled run by more than one account'

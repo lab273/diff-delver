@@ -17,12 +17,14 @@
  * `tailscaled` runs as, from the system's tables of connections
  * (`/proc/net/tcp` and `tcp6`, read by `connection-table.ts`), so another
  * account on the machine cannot pose as the tailnet by connecting to the
- * listener itself. Where the tables cannot be read, as on any other system,
- * nothing is served.
+ * listener itself. On macOS, netstat identifies the client and ps gives its
+ * account. When the table is empty, lsof can identify visible sockets.
+ * Where ownership cannot be verified, nothing is served.
  *
  * Its log says when it starts and stops, and each kind of refusal at most every
  * ten minutes.
  */
+import { macConnectionOwner } from '../tailscale/macos.ts';
 import { readFile } from 'node:fs/promises';
 import { endianness } from 'node:os';
 import { join } from 'node:path';
@@ -139,13 +141,15 @@ function endpoint(address: string | undefined, port: number | undefined): Endpoi
 async function checkAccount(
 	socket: Socket,
 	account: AccountId,
-	tables: string
+	tables: string | undefined
 ): Promise<TailnetRefusal | undefined> {
 	const peer = endpoint(socket.remoteAddress, socket.remotePort);
 	const listener = endpoint(socket.localAddress, socket.localPort);
-	const rows = await readTables(tables);
-	if (peer === undefined || listener === undefined || rows === undefined) return 'account-unknown';
-	const owner = connectionOwner(rows, peer, listener);
+	if (peer === undefined || listener === undefined) return 'account-unknown';
+	const owner =
+		process.platform === 'darwin' && tables === undefined
+			? await macConnectionOwner(peer, listener)
+			: connectionOwner((await readTables(tables ?? '/proc/net')) ?? [], peer, listener);
 	if (owner === undefined) return 'account-unknown';
 	return owner === account ? undefined : 'wrong-account';
 }
@@ -164,7 +168,7 @@ export function tailnetServer(
 	options: TailnetOptions,
 	daemon: { readonly clock: Clock; readonly log: DaemonLog }
 ): Server {
-	const tables = options.connectionTables ?? '/proc/net';
+	const tables = options.connectionTables;
 	// Compressed here alone: on the machine nothing crosses a network (`compression.ts`).
 	const compressed = compressAnswers(app);
 	const checked = new WeakMap<Socket, Promise<TailnetRefusal | undefined>>();

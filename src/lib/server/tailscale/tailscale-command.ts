@@ -3,7 +3,7 @@
  * `status --json` and `serve status --json`, read with Zod here and handed to
  * the pure rules in `#lib/core/tailscale/tailscale.ts`; `serve --https=12321
  * off`; and `serve` itself, in the foreground, as the daemon's child, never
- * with `--bg` and never through Funnel. The command is found on `PATH` unless
+ * with `--bg` and never through Funnel. The command is found on `PATH` or in the Mac app unless
  * the daemon is given another (`TailscaleOptions.command`), as tests give a
  * stand-in, so no test runs the machine's Tailscale.
  *
@@ -21,7 +21,7 @@
  * than by SIGKILL kills every `serve` it started on its way out (`exit`).
  */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { constants } from 'node:fs';
+import { accessSync, constants } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -41,8 +41,35 @@ import {
 	type TailnetFacts,
 	type TailscaleProblem
 } from '#lib/core/tailscale/tailscale.ts';
-import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import {
+	MACHINE_TAILSCALE,
+	tailscaleCommand,
+	type TailscaleCommand
+} from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
+
+// The Mac app ships the CLI even when its optional PATH launcher isn't installed.
+export function machineTailscale(
+	platform = process.platform,
+	path = process.env['PATH'] ?? '',
+	app = '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
+): TailscaleCommand {
+	if (platform !== 'darwin') return MACHINE_TAILSCALE;
+	function executable(file: string): boolean {
+		try {
+			accessSync(file, constants.X_OK);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+	if (
+		!executable(app) ||
+		path.split(delimiter).some((folder) => executable(join(folder, 'tailscale')))
+	)
+		return MACHINE_TAILSCALE;
+	return tailscaleCommand(app);
+}
 
 /** How long one of `tailscale`'s questions may take. */
 export const ASK_WITHIN_MS = 10_000;

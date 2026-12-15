@@ -17,10 +17,8 @@
  */
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { TailscaleProblem } from '#lib/core/tailscale/tailscale.ts';
-import {
-	MACHINE_TAILSCALE,
-	type TailscaleCommand
-} from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import { machineTailscale } from './tailscale-command.ts';
+import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseTimestamp } from '#lib/core/timestamp.tiny.ts';
@@ -101,7 +99,7 @@ export interface TurnedOffAlone {
 
 export async function turnOffWithoutDaemon(
 	dataDirectory: AbsolutePath,
-	command: TailscaleCommand = MACHINE_TAILSCALE
+	command: TailscaleCommand = machineTailscale()
 ): Promise<TurnedOffAlone> {
 	const { on, serve } = (await readTailnetRecord(dataDirectory)).record;
 	if (!on && serve === undefined) return { wasOn: false };

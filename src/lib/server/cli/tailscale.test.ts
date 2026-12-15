@@ -174,7 +174,10 @@ describe('diff-delver --tailscale', () => {
 			{
 				what: 'Tailscale not running',
 				state: { running: false },
-				says: 'Start it with tailscale up'
+				says:
+					process.platform === 'darwin'
+						? 'Open the Tailscale app and connect'
+						: 'Start it with tailscale up'
 			},
 			{
 				what: 'signed out',
@@ -189,7 +192,10 @@ describe('diff-delver --tailscale', () => {
 			{
 				what: 'no operator rights',
 				state: { operator: false },
-				says: 'sudo tailscale set --operator=$USER'
+				says:
+					process.platform === 'darwin'
+						? 'Tailscale denied permission'
+						: 'sudo tailscale set --operator=$USER'
 			},
 			{
 				what: 'the port served by another',

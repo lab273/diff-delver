@@ -741,7 +741,10 @@ describe('serving on the tailnet through Tailscale', () => {
 			{
 				what: 'operator rights',
 				set: { operator: false },
-				says: 'sudo tailscale set --operator=$USER'
+				says:
+					process.platform === 'darwin'
+						? 'Tailscale denied permission'
+						: 'sudo tailscale set --operator=$USER'
 			},
 			{
 				what: 'port 12321 free',
@@ -814,7 +817,7 @@ describe('serving on the tailnet through Tailscale', () => {
 			expect(change.reason).toContain('cannot find the tailscale command');
 		});
 
-		it(': the default data folder, and Linux', async () => {
+		it(': the default data folder and a supported system', async () => {
 			const { data, standIn, start } = await world();
 			const other = await start({ machine: { defaultDataDirectory: await tempDirectory() } });
 			const notDefault = value(await clientOf(other).changeTailnet(true));
@@ -823,12 +826,12 @@ describe('serving on the tailnet through Tailscale', () => {
 			expect(notDefault.reason).toContain('default instance');
 			await other.stop();
 			const elsewhere = await start({
-				tailscale: { command: standIn.command, account: testAccount(), platform: 'darwin' }
+				tailscale: { command: standIn.command, account: testAccount(), platform: 'win32' }
 			});
-			const notLinux = value(await clientOf(elsewhere).changeTailnet(true));
-			expect(notLinux).toMatchObject({ kind: 'refused', stillOn: false });
-			if (notLinux.kind !== 'refused') throw new Error(notLinux.kind);
-			expect(notLinux.reason).toContain('not offered on macOS');
+			const unsupported = value(await clientOf(elsewhere).changeTailnet(true));
+			expect(unsupported).toMatchObject({ kind: 'refused', stillOn: false });
+			if (unsupported.kind !== 'refused') throw new Error(unsupported.kind);
+			expect(unsupported.reason).toContain('not offered on Windows');
 			expect(await standIn.calls()).toEqual([]);
 			expect(existsSync(join(data, TAILNET_FILE))).toBe(false);
 		});

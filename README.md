@@ -14,7 +14,7 @@ got, kept on your machine.
   <img src="tests/journeys/screenshots/trial-shop-codex.01.sections-in-reading-order.light.png" alt="A Delve sorted by an agent: its overview, then named sections in reading order, each with a summary, its files' changes and a tick box to mark each reviewed" width="800">
 </picture>
 
-> **Status: early build.** It runs on Linux only for now. See
+> **Status: early build.** It runs on Linux, with experimental macOS support. See
 > [What works today](#what-works-today).
 
 The pictures on this page are taken by the project's own tests, so they show the
@@ -23,7 +23,7 @@ what diff delver is and how it differs from other review tools.
 
 ## Quick start
 
-You need Linux, [Node](https://nodejs.org) 26 or newer, and git.
+You need Linux or macOS, [Node](https://nodejs.org) 26 or newer, and git.
 
 1. In a git repository with changes, run:
 
@@ -149,7 +149,9 @@ side by side, with a slider, in onion skin, or with the changed pixels marked
 
 **Review on your phone, or another computer.** The page works at phone width. With
 `--tailscale`, your other devices on your [Tailscale](https://tailscale.com)
-network can open your Delves too.
+network can open your Delves too. On macOS, sign in with the standalone
+Tailscale app in Applications. diff delver uses the app’s built-in command
+if there’s no `tailscale` on your path.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.dark.png">
@@ -349,7 +351,7 @@ Not built yet:
 - Each version's size on disk in a Delve's history.
 - An installable Claude Code plugin. `diff-delver setup` gives Claude Code the MCP
   server and the skill instead.
-- macOS and Windows.
+- Windows.
 
 The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 

@@ -47,7 +47,7 @@ export interface TailnetFacts {
 
 /** Why diff delver cannot serve on the tailnet: each with the one thing to do. */
 export type TailscaleProblem =
-	/** Serving on the tailnet is offered only on Linux so far. */
+	/** Serving on the tailnet is offered on Linux and macOS. */
 	| { readonly kind: 'not-offered'; readonly platform: Platform }
 	/** Only the daemon of the default instance, the machine's default data folder, may serve there (DESIGN 3.3). */
 	| { readonly kind: 'not-default-folder' }
@@ -87,9 +87,9 @@ export type TailscaleAnswerPart =
 /** The port diff delver is served at on the tailnet: the default data folder's, 12321. */
 export const SERVED_PORT: PortNumber = STABLE_PORT;
 
-/** Whether serving on the tailnet is offered on `platform` yet: Linux only, so far. */
+/** Whether serving on the tailnet is offered on `platform` yet: Linux and macOS. */
 export function tailscaleOfferedOn(platform: Platform): boolean {
-	return platform === 'linux';
+	return platform === 'linux' || platform === 'darwin';
 }
 
 /** The machine's name and addresses on the tailnet, or why it cannot be served there. */
@@ -239,11 +239,14 @@ function platformName(platform: Platform): string {
 }
 
 /** What is missing, and the one thing to do about it. */
-export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMessage {
+export function describeTailscaleProblem(
+	problem: TailscaleProblem,
+	platform?: Platform
+): ReviewerMessage {
 	switch (problem.kind) {
 		case 'not-offered':
 			return reviewerMessage(
-				`Serving on your tailnet is not offered on ${platformName(problem.platform)} yet, only on Linux.`
+				`Serving on your tailnet is not offered on ${platformName(problem.platform)} yet, only on Linux and macOS.`
 			);
 		case 'not-default-folder':
 			return reviewerMessage(
@@ -254,10 +257,18 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 				'diff delver cannot find the tailscale command on this computer. Install Tailscale from https://tailscale.com/download and sign in.'
 			);
 		case 'not-running':
+			if (platform === 'darwin')
+				return reviewerMessage(
+					'Tailscale is not running on this computer. Open the Tailscale app and connect.'
+				);
 			return reviewerMessage(
 				'Tailscale is not running on this computer. Start it with tailscale up.'
 			);
 		case 'signed-out':
+			if (platform === 'darwin')
+				return reviewerMessage(
+					'This computer is not signed in to a tailnet. Open the Tailscale app and sign in.'
+				);
 			return reviewerMessage(
 				'This computer is not signed in to a tailnet. Sign in with tailscale up.'
 			);
@@ -266,6 +277,10 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 				'Your tailnet has HTTPS certificates turned off, and diff delver’s address there needs one. Turn on HTTPS Certificates on the DNS page of Tailscale’s admin console, https://login.tailscale.com/admin/dns. As Tailscale says there, the names of your computers on the tailnet are then published in the public log of certificates.'
 			);
 		case 'no-operator':
+			if (platform === 'darwin')
+				return reviewerMessage(
+					'Tailscale denied permission to serve on this Mac. Open Tailscale and check that you are signed in with permission to use Serve.'
+				);
 			return reviewerMessage(
 				'Your account may not change Tailscale’s settings without sudo. Allow it once with sudo tailscale set --operator=$USER (diff delver never runs sudo itself).'
 			);
@@ -274,6 +289,10 @@ export function describeTailscaleProblem(problem: TailscaleProblem): ReviewerMes
 				`Something else already serves port ${String(SERVED_PORT)} on your tailnet. See what with tailscale serve status, and stop it.`
 			);
 		case 'account-unknown':
+			if (platform === 'darwin')
+				return reviewerMessage(
+					'diff delver cannot identify the account running Tailscale on this Mac. Check that only one Tailscale installation is running and that its network extension is enabled.'
+				);
 			return reviewerMessage(
 				'diff delver cannot tell which account Tailscale’s service, tailscaled, runs as on this computer: it found no tailscaled process it could see, or found tailscaled run by more than one account. Without it, diff delver cannot tell Tailscale’s requests from those of other programs. Check that tailscaled runs once, as one account, and that this account may see the system’s processes.'
 			);

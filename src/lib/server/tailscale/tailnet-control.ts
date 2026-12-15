@@ -13,7 +13,7 @@
  * a `TailscaleProblem`, said with the one thing to do.
  *
  * Only the daemon of the machine's default data folder serves there, since
- * only it keeps the same address, and only on Linux so far; any other turns
+ * only it keeps the same address, and only on Linux and macOS; any other turns
  * nothing on and says why.
  *
  * What it remembers is in the data folder (`tailnet-file.ts`): whether it is
@@ -51,10 +51,7 @@ import type { Clock } from '#lib/core/clock.ts';
 import type { Platform } from '#lib/core/data-directory.ts';
 import { tailnetOrigin } from '#lib/core/daemon/tailnet-gate.ts';
 import type { TailnetAddress } from '#lib/core/daemon/tailnet-address.tiny.ts';
-import {
-	MACHINE_TAILSCALE,
-	type TailscaleCommand
-} from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
 import { firstWords, type TailscaleWords } from '#lib/core/tailscale/tailscale-words.tiny.ts';
 import type { PortNumber } from '#lib/core/port-number.tiny.ts';
 import type { TailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
@@ -78,6 +75,7 @@ import type { TailnetListenerUnavailable, TailnetOptions } from '../daemon/tailn
 import { endServe } from './leftover-serve.ts';
 import { cutShort, findTailscaledAccount } from './processes.ts';
 import {
+	machineTailscale,
 	readServed,
 	readTailnetFacts,
 	startServe,
@@ -91,7 +89,7 @@ export interface TailscaleOptions {
 	readonly command?: TailscaleCommand;
 	/** The account `tailscaled` runs as: found from the machine's processes by default. */
 	readonly account?: AccountId;
-	/** Where the system's tables of connections are, for the listener: `/proc/net` by default. */
+	/** Override the native connection lookup with Linux tables in this folder. */
 	readonly connectionTables?: AbsolutePath;
 	/** The system the daemon runs on: this one by default. */
 	readonly platform?: Platform;
@@ -167,7 +165,7 @@ function recordOf(serving: Serving): RecordedServe {
 
 export async function tailnetControl(options: TailnetControlOptions): Promise<TailnetControl> {
 	const { clock, log, dataDirectory } = options;
-	const command = options.tailscale.command ?? MACHINE_TAILSCALE;
+	const command = options.tailscale.command ?? machineTailscale();
 	const platform = options.tailscale.platform ?? process.platform;
 	const notHere: TailscaleProblem | undefined = !tailscaleOfferedOn(platform)
 		? { kind: 'not-offered', platform }
@@ -317,7 +315,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		if (!ENDS_SERVING.has(facts.error.kind)) return;
 		await stopServing(signal);
 		lastTry = clock.now();
-		notServing(describeTailscaleProblem(facts.error));
+		notServing(describeTailscaleProblem(facts.error, platform));
 		await remember();
 	};
 
@@ -418,7 +416,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 		if (served.ok) {
 			nowServing(served.value);
 			await remember();
-		} else notServing(describeTailscaleProblem(served.error));
+		} else notServing(describeTailscaleProblem(served.error, platform));
 	};
 
 	/** Stops serving and ends whatever `serve` is recorded, remembering it is off. */
@@ -466,7 +464,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 					}
 					lastTry = clock.now();
 					if (!served.ok) {
-						const reason = describeTailscaleProblem(served.error);
+						const reason = describeTailscaleProblem(served.error, platform);
 						if (wasOn) notServing(reason);
 						return { kind: 'refused', reason, stillOn: wasOn };
 					}
@@ -497,7 +495,7 @@ export async function tailnetControl(options: TailnetControlOptions): Promise<Ta
 						const cleared = await endRecorded(signal);
 						if (!cleared.ok && !cutShort(signal) && !on) {
 							log(
-								`diff delver could not yet stop a tailscale serve an earlier diff delver left behind: ${describeTailscaleProblem(cleared.error)}`
+								`diff delver could not yet stop a tailscale serve an earlier diff delver left behind: ${describeTailscaleProblem(cleared.error, platform)}`
 							);
 						}
 					}

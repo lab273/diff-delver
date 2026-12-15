@@ -8,7 +8,10 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 // what to do, and the dialog's words for off. The stand-in Tailscale is signed
 // out, as a person's can be, or slow to serve; its names are made up.
 
-const SIGNED_OUT = 'This computer is not signed in to a tailnet. Sign in with tailscale up.';
+const SIGNED_OUT =
+	process.platform === 'darwin'
+		? 'This computer is not signed in to a tailnet. Open the Tailscale app and sign in.'
+		: 'This computer is not signed in to a tailnet. Sign in with tailscale up.';
 
 /** Says the person came back to the page, so its watch asks about the tailnet again. */
 async function comeBack(page: Page): Promise<void> {

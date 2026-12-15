@@ -65,7 +65,7 @@ what do they do next?
 - For building Kotlin's grammar again (`pnpm grammars:build`) only: x86_64 Linux and
   the network. It fetches its own tree-sitter CLI and toolchain.
 
-Running diff delver, rather than working on it, needs only Linux, Node 26 and git (see
+Running diff delver, rather than working on it, needs Linux or macOS, Node 26 and git (see
 [Use it](../README.md#use-it)): a release is a tarball of the build with no dependencies.
 
 A clone is large, because git keeps the history of every journey screenshot. `git

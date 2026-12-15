@@ -22,11 +22,13 @@ import type { ProcessId } from '#lib/core/process-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
 import {
 	isServeOf,
+	serveArguments,
 	servesListener,
 	whoServes,
 	type TailscaleProblem
 } from '#lib/core/tailscale/tailscale.ts';
 import type { TailscaleCommand } from '#lib/core/tailscale/tailscale-command.tiny.ts';
+import { macProcess } from './macos.ts';
 import { cutShort, processArguments, processGone, signalProcess } from './processes.ts';
 import { readServed, serveOff } from './tailscale-command.ts';
 import type { RecordedServe } from './tailnet-file.ts';
@@ -57,6 +59,14 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
 
 /** Whether `pid` is still a `serve` of `listener`, by its arguments now. */
 async function stillServeOf(pid: ProcessId, listener: PortNumber): Promise<boolean> {
+	// ps prints a single string, not argv. Require our exact final arguments.
+	if (process.platform === 'darwin') {
+		const line = await macProcess(pid, 'args');
+		return (
+			line?.trimEnd().endsWith(' ' + serveArguments(listener).join(' ')) === true &&
+			!(await processGone(pid))
+		);
+	}
 	const args = await processArguments(pid);
 	return args !== undefined && isServeOf(args, listener) && !(await processGone(pid));
 }

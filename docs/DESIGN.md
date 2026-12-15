@@ -2100,10 +2100,9 @@ again from the per-blob results when needed.
 
 The person can read and review on their tablet or another computer, through
 their [Tailscale](https://tailscale.com) network, their tailnet. The website is
-served there; `/mcp` never is, since agents run beside the daemon. Not built yet
-(dd-5tj). It is built for Linux first: elsewhere the command says it is not
-offered there yet and carries on without it, until what section 14 asks of macOS
-is answered.
+served there; `/mcp` never is, since agents run beside the daemon. This works on
+Linux and macOS. On macOS the daemon looks for `tailscale` on the path first,
+then uses the command inside /Applications/Tailscale.app.
 
 **Turning it on.** `--tailscale`, given to `diff-delver` alone or to any command
 that opens something, turns it on and does what the command would do besides.
@@ -2200,8 +2199,11 @@ person shares the machine with, decide who may reach it. The second listener:
   or turns serving on the tailnet on or off, which it refuses rather than hides,
   by the route the request reaches however its path is written; a token in a
   request is ignored there;
-- on Linux, refuses a connection that the system's table of connections does not
-  show as made by the account `tailscaled` runs as, so another account on the
+- refuses a connection unless it belongs to the account running Tailscale's
+  service. Linux gives the account in its connection tables. On macOS the
+  daemon looks up the connecting process with `netstat` and its account with
+  `ps`. If the table is empty it checks visible sockets with `lsof`. The account
+  must match the network extension or `tailscaled`, so another account on the
   machine cannot pose as the tailnet by connecting to the listener itself. Where
   that cannot tell anything apart, because `tailscaled` runs as the person's own
   account, as it does with userspace networking, the daemon says so in its log
@@ -2337,8 +2339,5 @@ wanted sooner. Finishing a review with comments (step 3) and the image viewer
 - Serving over Tailscale (9.2): that a request reaching `serve` arrives with
   where it came from last in `X-Forwarded-For`, whether from another device,
   from the machine's own tailnet address, from `127.0.0.1` or from the local
-  network. And what macOS needs before it is offered there: how the second
-  listener can learn which account made a connection, since without that it is
-  not served; where the `tailscale` command is, often only in the app; what
-  stands in for the operator setting, which macOS has not; and whether the App
+  network. Also whether the App
   Store's Tailscale, which is sandboxed, can pass requests to `127.0.0.1`.
