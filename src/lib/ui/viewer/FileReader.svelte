@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackToReview from './BackToReview.svelte';
 	import type { FileReaderView, ReaderSearch } from '#lib/api/schemas.ts';
 	import { marksOf, MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
 	import { describeApiError } from '#lib/api/client.ts';
@@ -646,7 +647,7 @@
 				<!-- On a phone, where the file is from and Find references share a row, and the rest go under it. -->
 				<span class="row-break" aria-hidden="true"></span>
 			{/if}
-			<button type="button" class="quiet tool" onclick={onback}>Back to the review</button>
+			<BackToReview onclick={onback} />
 			{#if trail.length > 1}
 				{@const previous = trail.at(-2)}
 				{#if previous !== undefined}

@@ -1815,6 +1815,7 @@
 					return part === undefined ? undefined : viewer.groupOfPart(part.index)?.name;
 				}}
 				onclose={files.closePeek}
+				onback={files.readerOpen ? files.backToReview : undefined}
 				onopen={files.openDefinition}
 				onchange={files.showChange}
 				onagain={files.peekAgain}

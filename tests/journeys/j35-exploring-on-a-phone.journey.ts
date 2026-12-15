@@ -68,6 +68,9 @@ test.describe('J35 Exploring on a phone', () => {
 		await journey.expectVisible(journey.within(sheet).byText('Changed in this Delve'));
 		// Once the repository's code is read, the sheet says nothing more of it.
 		await journey.expectHidden(journey.within(sheet).byText('files so far', { exact: false }));
+		await journey.expectVisible(
+			journey.within(sheet).byRole('button', { name: 'Back to the review' })
+		);
 		await journey.step('A definition in a sheet');
 
 		// Opened in the reader, then two more from it.

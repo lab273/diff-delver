@@ -10,6 +10,7 @@
 	tap opened it.
 -->
 <script lang="ts">
+	import BackToReview from './BackToReview.svelte';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { DefinitionView, FileReaderView, FoundDefinitionView } from '#lib/api/schemas.ts';
 	import {
@@ -41,6 +42,7 @@
 		colour,
 		sectionOf,
 		onclose,
+		onback,
 		onopen,
 		onchange,
 		onagain
@@ -51,6 +53,8 @@
 		/** The section of the Delve a changed file is in, if any. */
 		sectionOf: (path: EscapedPath) => string | undefined;
 		onclose: () => void;
+		/** In a reader, leave its entire trail as well as this peek. */
+		onback: (() => void) | undefined;
 		/** Opens the definition in the file reader. */
 		onopen: (path: EscapedPath, side: Side, line: LineNumber, name?: string) => void;
 		/** Goes to the change the Delve makes to it. */
@@ -299,7 +303,12 @@
 			{ask.references === undefined ? 'Definition of' : 'References to'}
 			<code class="name">{ask.name}</code>
 		</h2>
-		<button type="button" onclick={onclose}>Close</button>
+		<div class="returns">
+			{#if onback !== undefined}
+				<button type="button" onclick={onclose}>Back to file</button>
+			{/if}
+			<BackToReview onclick={onback ?? onclose} />
+		</div>
 	</header>
 	{#if ask.references !== undefined}
 		<PeekReferences {id} {ask} {onopen} {onchange} ondefinition={showDefinition} />
@@ -535,8 +544,16 @@
 		flex-direction: column;
 	}
 
+	.returns {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-8);
+		margin-left: auto;
+	}
+
 	header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-8);
 		padding: var(--space-12) var(--space-16) 0;

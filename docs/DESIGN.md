@@ -1923,9 +1923,10 @@ the review.
    It has the search's limits and says when it stops.
 
 Getting back:
-- **The way out is always in the same place.** The reader's bar always holds
+- **The way out is always in the same place.** The file reader and every peek show
   **Back to the review**, which returns to the Delve at the place the reader left
-  it in one press, however deep the trail. Closing the reader, with Escape, and
+  it in one press, however deep the trail. In a peek over a file, **Back to file**
+  closes only the peek, as Escape does. Closing the reader with Escape and
   going from it to a change in the diff leave it the same way; Back steps along
   the trail.
 - **The trail.** A separate Back button names the previous file and line.

@@ -355,6 +355,35 @@ test('Show in diff from a later step of the trail goes to the review, at that fi
 	}
 });
 
+test('a nested peek can return to the file or straight to the review', async ({ page }) => {
+	const world = await openShop(page);
+	try {
+		const total = await pointOver(page, codeOf(page, 'val due = cart.total'), 21, 'total');
+		await page.mouse.click(total.x, total.y);
+		const first = page.getByRole('dialog', { name: 'Definition of total' });
+		await first.getByRole('button', { name: 'Back to the review' }).click();
+		await expect(first).toBeHidden();
+		const totalAgain = await pointOver(page, codeOf(page, 'val due = cart.total'), 21, 'total');
+		await page.mouse.click(totalAgain.x, totalAgain.y);
+		await first.getByRole('button', { name: /^Open .+ at line [0-9]+$/ }).click();
+		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
+		const sum = reader.locator('.reader-row', { hasText: 'val sum = subtotal()' }).locator('code');
+		const subtotal = await pointOver(page, sum, 20, 'subtotal');
+		const peek = page.getByRole('dialog', { name: 'Definition of subtotal' });
+		await page.mouse.click(subtotal.x, subtotal.y);
+		await peek.getByRole('button', { name: 'Back to file' }).click();
+		await expect(peek).toBeHidden();
+		await expect(reader).toBeVisible();
+		const again = await pointOver(page, sum, 20, 'subtotal');
+		await page.mouse.click(again.x, again.y);
+		await peek.getByRole('button', { name: 'Back to the review' }).click();
+		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(page.getByRole('region', { name: 'Your review' })).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
 test('Escape leaves the reader for the review from any step of the trail, back where it began', async ({
 	page
 }) => {
