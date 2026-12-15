@@ -977,7 +977,8 @@ test.describe('no key is lost on a page that is slow to start', () => {
 			const { journey } = running;
 			const run = await journey.command([], await journey.repository('shop'));
 			await journey.open(run.address);
-			await journey.press('n');
+			// Go straight to the file even if Declarations changed is already a reading stop.
+			await journey.press('j');
 			await journey.expectFocused(journey.byRole('button', { name: 'src/cart.ts', exact: true }));
 			await journey.press('r');
 			await journey.expectState(journey.byRole('checkbox', { name: 'Reviewed: src/cart.ts' }), {

@@ -1861,12 +1861,14 @@ what is added, removed and reshaped before reading how.
 the review.
 1. **Peek definition.** A panel over the review shows where a name is defined:
    - the definition's header, its file, line and side;
-   - a few of its lines, coloured as code is, as the header is;
+   - a scrollable page of code around it, with its first line highlighted,
+     controls to read above and below, and a button to return to that line;
    - **Changed in this Delve** with a link to its section, when the definition's
      own lines are under review;
    - the other candidates, one press away.
 
-   Nothing behind the panel moves, and closing it leaves the page as it was. A
+   Click or tap outside the panel, press Escape or choose Close to return to
+   the line that opened it. Nothing behind the panel moves. A
    name on a removed line, or in a file read before the changes, is looked up
    in the base; any other in the head. The panel says which, in the words every
    line uses, and offers the other side when the definition is on both.
@@ -1887,8 +1889,9 @@ Getting back:
   it in one press, however deep the trail. Closing the reader, with Escape, and
   going from it to a change in the diff leave it the same way; Back steps along
   the trail.
-- **The trail.** Beside the button is the trail: each file and line visited, each
-  a link. On a phone it folds to its last step and a count.
+- **The trail.** A separate Back button names the previous file and line.
+  Earlier stops in the trail are links. On a phone the trail folds to its
+  last step and a count, with the Back button still in reach.
 - **The peek and Back.** The peek is an entry in the history too, so a phone's
   back gesture closes it.
 

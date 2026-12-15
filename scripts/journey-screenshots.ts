@@ -68,6 +68,11 @@ export const SCREENSHOT_ANNOTATION = 'journey-screenshot';
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
+/** The lossless baselines and the compressed variants published on the website. */
+export function isScreenshot(name: string): boolean {
+	return name.endsWith('.png') || name.endsWith('.jpg');
+}
+
 /** The longest step slug, so that names stay readable in a listing. */
 const MAX_SLUG_LENGTH = 60;
 
@@ -130,7 +135,7 @@ export function auditScreenshots(
 		seen.add(name);
 	}
 	return {
-		stale: committed.filter((name) => name.endsWith('.png') && !seen.has(name)).sort(),
+		stale: committed.filter((name) => isScreenshot(name) && !seen.has(name)).sort(),
 		duplicates: [...duplicates].sort()
 	};
 }

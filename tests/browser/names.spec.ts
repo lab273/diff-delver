@@ -117,7 +117,7 @@ test('a Go diff shows a changed method signature and finds the definition and re
 		await page.mouse.click(point.x, point.y);
 		const peek = page.getByRole('dialog', { name: 'Definition of Money' });
 		await expect(peek).toContainText('type Money int');
-		await peek.getByRole('button', { name: 'Find references' }).click();
+		await peek.getByRole('button', { name: /^Find references to / }).click();
 		const references = page.getByRole('dialog', { name: 'References to Money' });
 		await expect(references).toContainText('return Money(c.cents)');
 		await expect(references).toContainText('func (c Cart) Total() Money');
@@ -142,6 +142,26 @@ test('a name is underlined while the pointer is over it, and a click peeks at it
 		const peek = page.getByRole('dialog', { name: 'Definition of total' });
 		await expect(peek).toBeVisible();
 		await expect(peek).toContainText('fun total(discount: Discount? = null): Money');
+
+		const context = peek.getByRole('region', { name: 'Definition and surrounding code' });
+		await expect(context).toContainText('package shop');
+		await expect(context).toContainText('fun subtotal');
+		await expect(context.locator('[aria-current]')).toContainText('fun total');
+		const above = peek.getByRole('button', { name: /Lines above/ });
+		const below = peek.getByRole('button', { name: /Lines below/ });
+		await above.click();
+		await expect(above).toBeDisabled();
+		await expect(context.getByText('package shop')).toBeInViewport();
+		await below.click();
+		await expect(below).toBeDisabled();
+		await expect(context.getByText('fun count', { exact: false })).toBeInViewport();
+		await peek.getByRole('button', { name: 'Definition', exact: true }).click();
+		await expect(context.locator('[aria-current]')).toBeInViewport();
+		await page.mouse.click(8, 8);
+		await expect(peek).toBeHidden();
+		const reopened = await pointOver(page, due, 21, 'total');
+		await page.mouse.click(reopened.x, reopened.y);
+		await expect(peek).toBeVisible();
 
 		// Escape closes it, and the keyboard is on the line it came from.
 		await page.keyboard.press('Escape');
@@ -175,7 +195,7 @@ test('in the file reader, a click on a name peeks over it, and opening it is a s
 		await page.mouse.click(total.x, total.y);
 		await page
 			.getByRole('dialog', { name: 'Definition of total' })
-			.getByRole('button', { name: 'Open in file' })
+			.getByRole('button', { name: /^Open .+ at line [0-9]+$/ })
 			.click();
 		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
 		await expect(reader).toBeVisible();
@@ -185,11 +205,17 @@ test('in the file reader, a click on a name peeks over it, and opening it is a s
 		const subtotal = await pointOver(page, sum, 20, 'subtotal');
 		await page.mouse.click(subtotal.x, subtotal.y);
 		const peek = page.getByRole('dialog', { name: 'Definition of subtotal' });
-		await peek.getByRole('button', { name: 'Open in file' }).click();
+		await peek.getByRole('button', { name: /^Open .+ at line [0-9]+$/ }).click();
 		await expect(peek).toBeHidden();
 		const trail = reader.getByRole('navigation', { name: 'Trail' });
 		await expect(trail).toContainText('Cart.kt:4');
 		await expect(trail).toContainText('Cart.kt:9');
+
+		await reader.getByRole('button', { name: /Back to Cart.kt:4/ }).click();
+		await expect(trail.getByRole('link')).toHaveCount(0);
+		await expect(trail.locator('[aria-current]')).toHaveText('Cart.kt:4');
+		await page.goForward();
+		await expect(trail.getByRole('link')).toHaveCount(1);
 
 		// The other side of the file is the same step, which then names the file alone.
 		await reader.getByRole('button', { name: 'Show before' }).click();
@@ -218,7 +244,7 @@ async function openFromReader(
 	const point = await pointOver(page, code, column, name);
 	await page.mouse.click(point.x, point.y);
 	const peek = page.getByRole('dialog', { name: `Definition of ${name}` });
-	await peek.getByRole('button', { name: 'Open in file' }).click();
+	await peek.getByRole('button', { name: /^Open .+ at line [0-9]+$/ }).click();
 	await expect(peek).toBeHidden();
 }
 
@@ -290,7 +316,7 @@ async function twoSteps(page: Page): Promise<Locator> {
 	await page.mouse.click(total.x, total.y);
 	await page
 		.getByRole('dialog', { name: 'Definition of total' })
-		.getByRole('button', { name: 'Open in file' })
+		.getByRole('button', { name: /^Open .+ at line [0-9]+$/ })
 		.click();
 	const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
 	await expect(reader).toBeVisible();
@@ -365,6 +391,12 @@ test.describe('on a phone', () => {
 			expect(box.height).toBeLessThanOrEqual(844 * 0.6 + 1);
 			await expect(page.getByRole('region', { name: 'Your review' })).toBeHidden();
 
+			await page.touchscreen.tap(10, 10);
+			await expect(sheet).toBeHidden();
+			const again = await pointAt(line, 10);
+			await page.touchscreen.tap(again.x, again.y);
+			await expect(sheet).toBeVisible();
+
 			// A near miss is put right from the line's other names, each a full-size button.
 			const others = sheet.getByRole('region', { name: 'Other names on this line' });
 			const max = others.getByRole('button', { name: 'max', exact: true });
@@ -403,7 +435,7 @@ test('Escape pressed twice at once, two steps along the trail, goes back to the 
 		await page.mouse.click(total.x, total.y);
 		await page
 			.getByRole('dialog', { name: 'Definition of total' })
-			.getByRole('button', { name: 'Open in file' })
+			.getByRole('button', { name: /^Open .+ at line [0-9]+$/ })
 			.click();
 		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
 		await openFromReader(page, reader, 'val sum = subtotal()', 20, 'subtotal');

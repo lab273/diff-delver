@@ -7,7 +7,7 @@
  *   pnpm journeys:screenshots [journey ...]
  *       Compares the journey screenshots on Linux, using Apple Container on macOS.
  *   pnpm journeys:update
- *       Builds, runs every journey, rewrites the images whose pixels changed,
+ *       Builds, runs every journey, rewrites the changed PNG and JPEG images,
  *       adds new ones, removes the ones no step produces, and says which.
  *   pnpm journeys:repeat [runs]
  *       The determinism check: builds once and runs every journey many times
@@ -24,6 +24,7 @@ import { appleScreenshots } from './apple-screenshots.ts';
 import {
 	auditScreenshots,
 	describeAudit,
+	isScreenshot,
 	producedScreenshots,
 	SCREENSHOT_COPY_VARIABLE,
 	SCREENSHOT_DIRECTORY,
@@ -67,7 +68,7 @@ async function readJson(path: string): Promise<unknown> {
 
 async function committed(): Promise<readonly string[]> {
 	try {
-		return (await readdir(screenshots)).filter((name) => name.endsWith('.png')).sort();
+		return (await readdir(screenshots)).filter(isScreenshot).sort();
 	} catch {
 		return [];
 	}
@@ -227,11 +228,14 @@ async function repeat(runsArgument: string | undefined): Promise<number> {
 			const first = shots[0];
 			if (first === undefined) continue;
 			const byteHashes = new Set(shots.map((s) => createHash('sha256').update(s).digest('hex')));
-			const pixelSame = shots.every((s) => comparePngPixels(first, s).kind === 'Same');
-			if (!pixelSame) different += 1;
+			const jpeg = name.endsWith('.jpg');
+			const same = jpeg
+				? byteHashes.size === 1
+				: shots.every((s) => comparePngPixels(first, s).kind === 'Same');
+			if (!same) different += 1;
 			console.log(
-				`  ${pixelSame ? '✔' : '✘'} ${name}: ${String(shots.length)} screenshots, ` +
-					`${pixelSame ? 'identical pixels' : 'DIFFERENT pixels'}, ` +
+				`  ${same ? '✔' : '✘'} ${name}: ${String(shots.length)} screenshots, ` +
+					(jpeg ? '' : `${same ? 'identical pixels' : 'DIFFERENT pixels'}, `) +
 					`${String(byteHashes.size)} distinct file(s) by bytes`
 			);
 		}

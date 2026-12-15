@@ -38,7 +38,7 @@ async function referencesToTotal(page: Page): Promise<Locator> {
 		.getByRole('button', { name: 'total', exact: true })
 		.press('Enter');
 	const peek = page.getByRole('dialog', { name: 'Definition of total' });
-	await peek.getByRole('button', { name: 'Find references' }).press('Enter');
+	await peek.getByRole('button', { name: /^Find references to / }).press('Enter');
 	const references = page.getByRole('dialog', { name: 'References to total' });
 	await expect(references).toBeVisible();
 	return references;
@@ -117,10 +117,10 @@ test('the reader offers Find references at the definition it went to, and not on
 			.press('Enter');
 		await page
 			.getByRole('dialog', { name: 'Definition of total' })
-			.getByRole('button', { name: 'Open in file' })
+			.getByRole('button', { name: /^Open .+ at line [0-9]+$/ })
 			.click();
 		const reader = page.getByRole('dialog', { name: 'src/main/kotlin/shop/Cart.kt' });
-		const find = reader.getByRole('button', { name: 'Find references' });
+		const find = reader.getByRole('button', { name: /^Find references to / });
 		await expect(find).toBeVisible();
 		await reader.getByRole('button', { name: 'Show before' }).click();
 		await expect(reader.getByRole('button', { name: 'Show after' })).toBeVisible();
@@ -150,7 +150,7 @@ test('a changed line of a renamed file, found before the changes, goes to the di
 			.press('Enter');
 		await page
 			.getByRole('dialog', { name: 'Definition of Money' })
-			.getByRole('button', { name: 'Find references' })
+			.getByRole('button', { name: /^Find references to / })
 			.press('Enter');
 		const references = page.getByRole('dialog', { name: 'References to Money' });
 		await expect(references).toContainText('src/main/kotlin/shop/Old.kt');

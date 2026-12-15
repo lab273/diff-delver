@@ -29,10 +29,10 @@ where to run it and how it is made. It repeats only the README's essentials, the
 quick start among them; how to use it in detail stays in the README, which the page
 links to. Change the page when the README's quick start, requirements or status
 change. It is plain HTML and CSS, with no scripts, no build and nothing loaded from
-another site. Its pictures are journey screenshots, named as `screenshots/<file>`,
-which the Pages workflow copies in when it publishes, in both themes; the same test
-holds it to that, and its links to this repository's files on GitHub to files that
-exist.
+another site. Its pictures are compressed JPEGs derived from journey screenshots
+in both themes. The Pages workflow copies the named files into `screenshots/`
+when it publishes. The same test checks the pictures and the links to this
+repository's files on GitHub.
 
 ## Glossary
 
@@ -795,6 +795,10 @@ The first principle is checked, not assumed.
   without running it and a change to it shows up as a changed image in the
   commit. `pnpm verify` fails when a step no longer matches its image; a commit
   that changes the interface regenerates the images it affects.
+- **Website screenshots come from the same frames.** Selected steps in
+  `scripts/site-screenshots.ts` also crop and encode JPEGs in both themes.
+  `pnpm verify` checks their bytes, and `pnpm journeys:update` rewrites them
+  alongside the PNGs.
 - **Journeys are deterministic.** The same commit produces the same screenshots
   on every run and every machine of the reference platform. What could vary is
   fixed at its source, never masked or tolerated: fonts are bundled with the app,

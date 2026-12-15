@@ -55,10 +55,10 @@
 					<picture>
 						<source
 							media="(prefers-color-scheme: dark)"
-							srcset="screenshots/trial-shop-codex.01.sections-in-reading-order.dark.png"
+							srcset="screenshots/trial-shop-codex.01.sections-in-reading-order.dark.jpg"
 						/>
 						<img
-							src="screenshots/trial-shop-codex.01.sections-in-reading-order.light.png"
+							src="screenshots/trial-shop-codex.01.sections-in-reading-order.light.jpg"
 							alt="A Delve sorted by an agent: its overview, then named sections in reading order, each with a summary, its files' changes and a tick box to mark each reviewed"
 							width="1280"
 							height="800"
@@ -150,14 +150,15 @@
 						<source
 							media="(prefers-color-scheme: dark)"
 							srcset="
-								screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.dark.png
+								screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.dark.jpg
 							"
 						/>
 						<img
-							src="screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.light.png"
+							src="screenshots/j8-the-diff-changes-mid-review.03.updated-new-lines-marked-and-a-tick-taken-off.light.jpg"
 							alt="A Delve updated to version 2: 7 of 9 ticked changes are still ticked, a file's new lines are marked new, and a note says two ticks were taken off because lines close to them changed"
 							width="1280"
 							height="800"
+							loading="lazy"
 						/>
 					</picture>
 					<figcaption>
@@ -170,20 +171,61 @@
 						<source
 							media="(prefers-color-scheme: dark)"
 							srcset="
-								screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.dark.png
+								screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.dark.jpg
 							"
 						/>
 						<img
-							src="screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.light.png"
+							src="screenshots/j25-what-changed-since-my-review.02.the-changes-since-review-1-the-comment-beside-its-answer.light.jpg"
 							alt="Changes since review 1, after a rebase onto main: one changed line, with the comment from review 1 beside it marked Code changed since, and Reply and Resolve buttons"
 							width="1280"
 							height="800"
+							loading="lazy"
 						/>
 					</picture>
 					<figcaption>
 						The changes since the first review, after a rebase: one changed line, beside the earlier
 						comment about it.
 					</figcaption>
+				</figure>
+				<h3>Review images and Markdown</h3>
+				<p>
+					Compare images side by side, with a slider, or by highlighting the pixels that changed.
+				</p>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="screenshots/j13-visual-changes.04.comparing-pixel-by-pixel.dark.jpg"
+						/>
+						<img
+							src="screenshots/j13-visual-changes.04.comparing-pixel-by-pixel.light.jpg"
+							alt="Two changed PNGs with their before and after sizes, changed pixel counts, and changed areas shown in magenta"
+							width="1280"
+							height="669"
+							loading="lazy"
+						/>
+					</picture>
+					<figcaption>Pixel difference highlights the changed areas in magenta.</figcaption>
+				</figure>
+				<p>
+					Read a changed Markdown file rendered, with its repository images and changes marked in
+					the text.
+				</p>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="screenshots/j32-rendered-markdown.02.the-readme-rendered.dark.jpg"
+						/>
+						<img
+							src="screenshots/j32-rendered-markdown.02.the-readme-rendered.light.jpg"
+							alt="A rendered README showing an edited heading and list item, an added picture and a deleted section"
+							width="1280"
+							height="755"
+							loading="lazy"
+						/>
+					</picture>
+					<figcaption>Word changes stay visible in the rendered README.</figcaption>
 				</figure>
 			</section>
 
@@ -271,11 +313,11 @@
 						<source
 							media="(prefers-color-scheme: dark)"
 							srcset="
-								screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.dark.png
+								screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.dark.jpg
 							"
 						/>
 						<img
-							src="screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.light.png"
+							src="screenshots/j33-declarations-changed.01.declarations-changed-in-a-section.light.jpg"
 							alt="Declarations changed groups Kotlin declarations by file above the diff, with the old and new total signatures and an Added badge shared by the new discount declarations"
 							width="1280"
 							height="800"
@@ -286,6 +328,29 @@
 						The panel shows a changed signature in Cart.kt and added declarations in Discount.kt,
 						above the line diff.
 					</figcaption>
+				</figure>
+				<h3>Peek at a definition</h3>
+				<p>
+					Select a name in the diff to see its definition. From the peek, you can find references or
+					open the file.
+				</p>
+				<figure>
+					<picture>
+						<source
+							media="(prefers-color-scheme: dark)"
+							srcset="
+								screenshots/j34-exploring-the-code-in-typescript.02.a-peek-at-a-typescript-definition.dark.jpg
+							"
+						/>
+						<img
+							src="screenshots/j34-exploring-the-code-in-typescript.02.a-peek-at-a-typescript-definition.light.jpg"
+							alt="The definition of the TypeScript discount function shown over the diff, with buttons to find references and open the file"
+							width="980"
+							height="469"
+							loading="lazy"
+						/>
+					</picture>
+					<figcaption>The definition of discount opens over the diff.</figcaption>
 				</figure>
 			</section>
 
@@ -401,10 +466,10 @@
 					<picture>
 						<source
 							media="(prefers-color-scheme: dark)"
-							srcset="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.dark.png"
+							srcset="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.dark.jpg"
 						/>
 						<img
-							src="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.light.png"
+							src="screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.light.jpg"
 							alt="A Delve at a phone's width: the bar, Sections and progress, Your review with Start reviewing, and two files' changes"
 							width="390"
 							height="844"

@@ -68,10 +68,15 @@ test.describe('J4 One file, several sections', () => {
 		const toggleIn = (group: string, name: string): ReturnType<typeof journey.byRole> =>
 			journey.within(region(group)).byRole('button', { name, exact: true });
 
-		// The discounts' summary, then cart.ts there: its own lines, with the
+		// Wait for the declarations to join the reading order before stepping through it.
+		const declarations = region(`Declarations changed in ${discounts}`);
+		await journey.expectVisible(declarations);
+		// The discounts' summary and declarations, then cart.ts there: its own lines, with the
 		// total's lines folded and a link to the section they are read in.
 		await journey.press('n');
 		await journey.expectFocused(region(`Agent summary: ${discounts}`));
+		await journey.press('n');
+		await journey.expectFocused(declarations);
 		await journey.press('n');
 		const first = toggleIn(discounts, 'src/cart.ts, part 1 of 2');
 		await journey.expectFocused(first);

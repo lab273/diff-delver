@@ -26,7 +26,7 @@ async function openIt(journey: Journey, name: string): Promise<void> {
 	await journey.activate(
 		journey
 			.within(journey.byRole('dialog', { name: `Definition of ${name}` }))
-			.byRole('button', { name: 'Open in file' })
+			.byRole('button', { name: /^Open .+ at line [0-9]+$/ })
 	);
 }
 

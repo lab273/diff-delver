@@ -148,7 +148,10 @@ test.describe('J33 Declarations changed', () => {
 			journey.within(peek).byText('sealed interface Discount', { exact: true })
 		);
 		// Its first lines come after it: the step waits for them.
-		await journey.expectText(journey.within(peek).byLabel('Its first lines'), /interface Discount/);
+		await journey.expectText(
+			journey.within(peek).byLabel('Definition and surrounding code'),
+			/interface Discount/
+		);
 		await journey.expectHidden(journey.within(peek).byText('files so far', { exact: false }));
 		await journey.step('A type named in a header');
 		await journey.press('Escape');
@@ -167,7 +170,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.activate(holderNames.byRole('button', { name: 'Item', exact: true }));
 		const itemPeek = journey.byRole('dialog', { name: 'Definition of Item' });
 		await journey.expectText(
-			journey.within(itemPeek).byLabel('Its first lines'),
+			journey.within(itemPeek).byLabel('Definition and surrounding code'),
 			/data class Item/
 		);
 		await journey.expectHidden(journey.within(itemPeek).byText('files so far', { exact: false }));

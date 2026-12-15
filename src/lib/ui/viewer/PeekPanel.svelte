@@ -25,13 +25,14 @@
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
+	import { FILE_PAGE_LINES } from '#lib/core/viewer/file-reader.ts';
 	import { pageClient } from '#lib/ui/client.ts';
 	import PathText from '#lib/ui/PathText.svelte';
 	import { asWritten } from '#lib/core/code/declaration-words.ts';
 	import { headerColours, headerPieces } from '#lib/core/code/header-colours.ts';
 	import HeaderCode from './HeaderCode.svelte';
 	import { drawLine } from './draw-line.ts';
-	import { definitionQuery, type PeekAsk } from './peek.ts';
+	import { definitionQuery, fileName, type PeekAsk } from './peek.ts';
 	import PeekReferences from './PeekReferences.svelte';
 
 	let {
@@ -58,8 +59,23 @@
 		onagain: (ask: PeekAsk) => void;
 	} = $props();
 
-	/** The lines of a definition shown at most. */
-	const EXCERPT_LINES = 8;
+	/** Keep the definition in view with room to scroll in either direction. */
+	let excerpt = $state<HTMLDivElement>();
+	let excerptHeight = $state(0);
+	let contentHeight = $state(0);
+	let scrollTop = $state(0);
+
+	function centreDefinition(): void {
+		const row = excerpt?.querySelector<HTMLElement>('[aria-current="location"]');
+		if (excerpt === undefined || row === null || row === undefined) return;
+		excerpt.scrollTop = row.offsetTop - 2 * row.offsetHeight;
+		excerpt.scrollLeft = 0;
+	}
+
+	$effect(() => {
+		if (lines?.kind === 'text') centreDefinition();
+	});
+
 	/** How often the index's progress is asked for while it is read. */
 	const ASK_AGAIN_MS = 1000;
 
@@ -107,7 +123,9 @@
 		if (place?.side !== candidate.side || shown?.kind !== 'text' || runs === undefined) return [];
 		return headerColours(
 			candidate.header,
-			shown.lines.map((line) => ({ text: line.text, runs: runs.get(line.number) ?? [] }))
+			shown.lines
+				.filter((line) => line.number >= candidate.first && line.number <= candidate.last)
+				.map((line) => ({ text: line.text, runs: runs.get(line.number) ?? [] }))
 		);
 	});
 
@@ -168,8 +186,9 @@
 		if (version === undefined) return;
 		let stopped = false;
 		const abandoned = (): boolean => stopped;
-		const last = lineNumberOf(Math.min(at.last, at.first + EXCERPT_LINES - 1));
-		const query = { version, path: at.path, side: at.side, first: at.first, last };
+		const first = lineNumberOf(Math.max(1, at.first - Math.floor(FILE_PAGE_LINES / 2)));
+		const last = lineNumberOf(first + FILE_PAGE_LINES - 1);
+		const query = { version, path: at.path, side: at.side, first, last };
 		excerptBusy = true;
 		void pageClient()
 			.readFile(report, query)
@@ -184,7 +203,7 @@
 					excerptBusy = false;
 					return;
 				}
-				const spans = [{ first: at.first, last }];
+				const spans = [{ first, last }];
 				const coloured = await pageClient().readColours(report, {
 					version,
 					path: at.path,
@@ -214,8 +233,8 @@
 		shownSide = undefined;
 	}
 
-	function where(definition: FoundDefinitionView): string {
-		return `${kindWords(definition.kind, definition.nearness)}, line ${String(definition.first)}`;
+	function where(definition: FoundDefinitionView, line = definition.first): string {
+		return `${kindWords(definition.kind, definition.nearness)}, line ${String(line)}`;
 	}
 
 	/** Where a name with no definition was looked for, as the index had got. */
@@ -268,13 +287,19 @@
 	}
 </script>
 
-<dialog bind:this={dialog} class="peek" aria-labelledby="peek-heading" oncancel={close}>
+<dialog
+	bind:this={dialog}
+	closedby="any"
+	class="peek"
+	aria-labelledby="peek-heading"
+	oncancel={close}
+>
 	<header>
 		<h2 id="peek-heading">
 			{ask.references === undefined ? 'Definition of' : 'References to'}
 			<code class="name">{ask.name}</code>
 		</h2>
-		<button type="button" class="quiet tool" onclick={onclose}>Close</button>
+		<button type="button" onclick={onclose}>Close</button>
 	</header>
 	{#if ask.references !== undefined}
 		<PeekReferences {id} {ask} {onopen} {onchange} ondefinition={showDefinition} />
@@ -315,7 +340,9 @@
 				<p class="where">
 					<span class="path"><PathText path={place.path} /></span>
 					<span class="muted">
-						{where(candidate)} · {sideWords(place.side)} · {nearnessWords(candidate.nearness)}
+						{where(candidate, place.first)} · {sideWords(place.side)} · {nearnessWords(
+							candidate.nearness
+						)}
 					</span>
 				</p>
 				{#if candidate.changedAt !== null}
@@ -325,7 +352,7 @@
 						<span class="chip">Changed in this Delve</span>
 						<button
 							type="button"
-							class="small quiet"
+							class="small"
 							onclick={() => {
 								onchange(candidate.path, candidate.side, at);
 							}}
@@ -334,32 +361,68 @@
 						</button>
 					</p>
 				{/if}
-				<div class="excerpt" aria-label="Its first lines" aria-busy={excerptBusy}>
-					{#if lines?.kind === 'text'}
-						{#each lines.lines as line (line.number)}
-							<div class="excerpt-row">
-								<span class="gutter">{line.number}</span>
-								{#if line.text.length > LONGEST_LINE_TO_COLOUR}
-									<code class="excerpt-code">{line.text.slice(0, LONGEST_LINE_TO_COLOUR)}</code>
-								{:else}
-									<code
-										class="excerpt-code"
-										use:drawLine={{
-											text: line.text,
-											changed: false,
-											runs: colours?.get(line.number)
-										}}
-									></code>
-								{/if}
-							</div>
-						{/each}
-					{/if}
+				<!-- Keyboard users can scroll the code in both directions. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div
+					class="excerpt"
+					bind:this={excerpt}
+					bind:clientHeight={excerptHeight}
+					onscroll={(event) => {
+						scrollTop = event.currentTarget.scrollTop;
+					}}
+					role="region"
+					aria-label="Definition and surrounding code"
+					aria-busy={excerptBusy}
+					tabindex="0"
+				>
+					<div bind:offsetHeight={contentHeight}>
+						{#if lines?.kind === 'text'}
+							{#each lines.lines as line (line.number)}
+								<div
+									class="excerpt-row"
+									aria-current={line.number === place.first ? 'location' : undefined}
+								>
+									<span class="gutter">{line.number}</span>
+									{#if line.text.length > LONGEST_LINE_TO_COLOUR}
+										<code class="excerpt-code">{line.text.slice(0, LONGEST_LINE_TO_COLOUR)}</code>
+									{:else}
+										<code
+											class="excerpt-code"
+											use:drawLine={{
+												text: line.text,
+												changed: false,
+												runs: colours?.get(line.number)
+											}}
+										></code>
+									{/if}
+								</div>
+							{/each}
+						{/if}
+					</div>
 				</div>
+				{#if contentHeight > excerptHeight}
+					<div class="actions context">
+						<button
+							type="button"
+							disabled={scrollTop <= 0}
+							onclick={() => excerpt?.scrollBy(0, -excerptHeight * 0.8)}
+						>
+							↑ Lines above
+						</button>
+						<button type="button" onclick={centreDefinition}>Definition</button>
+						<button
+							type="button"
+							disabled={scrollTop + excerptHeight >= contentHeight - 1}
+							onclick={() => excerpt?.scrollBy(0, excerptHeight * 0.8)}
+						>
+							↓ Lines below
+						</button>
+					</div>
+				{/if}
 				<div class="actions">
 					{#if found.candidates.length > 1}
 						<button
 							type="button"
-							class="quiet tool"
 							onclick={() => {
 								chosen = undefined;
 							}}
@@ -371,7 +434,6 @@
 						{@const other = place.side === 'old' ? 'new' : 'old'}
 						<button
 							type="button"
-							class="quiet tool"
 							onclick={() => {
 								shownSide = other;
 							}}
@@ -379,24 +441,6 @@
 							{other === 'old' ? 'Show before the changes' : 'Show after the changes'}
 						</button>
 					{/if}
-					<button
-						type="button"
-						class="quiet tool"
-						onclick={() => {
-							findReferences(place);
-						}}
-					>
-						Find references
-					</button>
-					<button
-						type="button"
-						class="primary"
-						onclick={() => {
-							onopen(place.path, place.side, place.first, candidate.name);
-						}}
-					>
-						Open in file
-					</button>
 				</div>
 			{:else if found !== undefined}
 				<p>
@@ -456,6 +500,27 @@
 				</section>
 			{/if}
 		</div>
+		{#if candidate !== undefined && place !== undefined}
+			<footer>
+				<button
+					type="button"
+					onclick={() => {
+						findReferences(place);
+					}}
+				>
+					Find references to {candidate.name}
+				</button>
+				<button
+					type="button"
+					class="primary"
+					onclick={() => {
+						onopen(place.path, place.side, place.first, candidate.name);
+					}}
+				>
+					Open {fileName(place.path)} at line {place.first}
+				</button>
+			</footer>
+		{/if}
 	{/if}
 </dialog>
 
@@ -527,8 +592,36 @@
 		gap: var(--space-8);
 	}
 
+	footer {
+		display: flex;
+		gap: var(--space-8);
+		padding: var(--space-12) var(--space-16);
+		border-top: 1px solid var(--color-border);
+	}
+
+	footer button {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.actions:empty {
+		display: none;
+	}
+
+	.context {
+		justify-content: space-between;
+	}
+
+	.context button {
+		font-size: var(--size-code);
+		padding-inline: var(--space-8);
+	}
+
 	.excerpt {
-		overflow-x: auto;
+		position: relative;
+		max-height: calc(10 * var(--line-code) + 2px);
+		overflow: auto;
+		overscroll-behavior: contain;
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		line-height: var(--line-code);
@@ -539,6 +632,17 @@
 		display: grid;
 		grid-template-columns: 6.5ch 1fr;
 		min-width: max-content;
+	}
+
+	.excerpt-row[aria-current] {
+		background: var(--color-chosen);
+		box-shadow: inset 3px 0 var(--color-accent);
+	}
+
+	.excerpt-row[aria-current] .gutter {
+		background: transparent;
+		color: var(--color-accent);
+		font-weight: var(--weight-semibold);
 	}
 
 	.excerpt-code {
@@ -585,6 +689,15 @@
 			margin: auto 0 0;
 			border-bottom-left-radius: 0;
 			border-bottom-right-radius: 0;
+		}
+
+		.excerpt {
+			max-height: calc(6 * var(--line-code) + 2px);
+		}
+
+		footer button {
+			flex: 1;
+			min-height: 2.75rem;
 		}
 
 		.other-names button,

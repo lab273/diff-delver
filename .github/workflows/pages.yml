@@ -1,5 +1,5 @@
 # Publishes the website in site/ with GitHub Pages, at
-# https://lab273.github.io/diff-delver/. The page shows journey screenshots,
+# https://lab273.github.io/diff-delver/. The page shows JPEGs made by the journeys,
 # named in site/index.html as screenshots/<file>; this copies each one it names
 # from tests/journeys/screenshots/ at deploy time, so the site always shows the
 # current build, and fails when one is missing. Its actions are pinned to
@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p _site/screenshots
           cp -R site/. _site/
-          names=$(grep -oE 'screenshots/[A-Za-z0-9._-]+\.png' site/index.html | sort -u)
+          names=$(grep -oE 'screenshots/[A-Za-z0-9._-]+\.jpg' site/index.html | sort -u)
           test -n "$names"
           missing=""
           for name in $names; do

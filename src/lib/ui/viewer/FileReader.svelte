@@ -647,6 +647,19 @@
 				<span class="row-break" aria-hidden="true"></span>
 			{/if}
 			<button type="button" class="quiet tool" onclick={onback}>Back to the review</button>
+			{#if trail.length > 1}
+				{@const previous = trail.at(-2)}
+				{#if previous !== undefined}
+					<button
+						type="button"
+						onclick={() => {
+							onstep(trail.length - 2);
+						}}
+					>
+						Back to {stepName(previous)}
+					</button>
+				{/if}
+			{/if}
 			{#if trail.length > 0}
 				<nav class="trail" aria-label="Trail">
 					<ol class="bare">
@@ -659,7 +672,7 @@
 							{:else}
 								<li class="earlier">
 									<a
-										class="quiet path"
+										class="path"
 										href={resolve(
 											`/diffs/[id]?${new URLSearchParams({
 												file: step.path,
@@ -699,7 +712,7 @@
 						});
 					}}
 				>
-					Find references
+					Find references to {shown.name}
 				</button>
 			{/if}
 			<!-- A file the diff does not change is the same on both sides: there is no other to show. -->
@@ -727,6 +740,11 @@
 				</button>
 			{/if}
 		</div>
+		{#if explorable && definitionShown !== undefined}
+			<p class="explore muted">
+				Select a name to see its definition, or press <kbd>g</kbd> on a line.
+			</p>
+		{/if}
 	</header>
 	<!-- The pointer over a name underlines it, and a click peeks; the keyboard has the line numbers. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -1282,6 +1300,10 @@
 
 	footer {
 		border-top: 1px solid var(--color-border);
+	}
+
+	.explore {
+		margin: var(--space-8) 0 0;
 	}
 
 	.trail ol {

@@ -74,7 +74,7 @@ test.describe('J34 Exploring the code', () => {
 		// Once it is read, the peek says nothing more of it.
 		held.release();
 		await journey.expectHidden(total.byText('files so far', { exact: false }));
-		await journey.activate(total.byRole('button', { name: 'Open in file' }));
+		await journey.activate(total.byRole('button', { name: /^Open .+ at line [0-9]+$/ }));
 		const reader = journey.byRole('dialog', { name: CART });
 		await journey.expectVisible(reader);
 		const inReader = journey.within(reader);
@@ -89,7 +89,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.activate(
 			journey
 				.within(journey.byRole('dialog', { name: 'Definition of subtotal' }))
-				.byRole('button', { name: 'Open in file' })
+				.byRole('button', { name: /^Open .+ at line [0-9]+$/ })
 		);
 		await journey.expectFocused(
 			inReader.byRole('button', { name: 'Comment on or flag line 9, changed in this Delve' })
@@ -98,7 +98,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.activate(
 			journey
 				.within(journey.byRole('dialog', { name: 'Definition of Money' }))
-				.byRole('button', { name: 'Open in file' })
+				.byRole('button', { name: /^Open .+ at line [0-9]+$/ })
 		);
 		const money = journey.within(
 			journey.byRole('dialog', { name: 'src/main/kotlin/shop/Money.kt' })
@@ -126,7 +126,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.step('A comment on a file the diff does not change');
 
 		// Money's references, from the reader: the keyboard on the nearest, in the lines the Delve changes.
-		await journey.activate(money.byRole('button', { name: 'Find references' }));
+		await journey.activate(money.byRole('button', { name: /^Find references to / }));
 		const usesDialog = journey.byRole('dialog', { name: 'References to Money' });
 		const uses = journey.within(usesDialog);
 		await journey.expectText(usesDialog, /Used on 9 lines in 4 files/);

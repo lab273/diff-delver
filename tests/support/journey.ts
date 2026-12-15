@@ -75,6 +75,7 @@ import {
 	type Theme
 } from '../../scripts/journey-screenshots.ts';
 import { comparePngPixels } from '../../scripts/png-pixels.ts';
+import { SITE_SCREENSHOTS, type ScreenshotCrop } from '../../scripts/site-screenshots.ts';
 import { stepNumberOf } from '../../src/lib/core/step-number.tiny.ts';
 import { absolutePath, GitRepo } from './git-repo.ts';
 import {
@@ -862,25 +863,34 @@ async function checkScreenshot(
 
 	const committed = join(REPOSITORY, SCREENSHOT_DIRECTORY, fileName);
 	const relative = `${SCREENSHOT_DIRECTORY}/${fileName}`;
-	const exists = existsSync(committed);
-	const comparison = exists ? comparePngPixels(await readFile(committed), shot) : undefined;
+	const reference = existsSync(committed) ? await readFile(committed) : undefined;
+	const comparison =
+		reference !== undefined && fileName.endsWith('.png')
+			? comparePngPixels(reference, shot)
+			: undefined;
+	const same = comparison === undefined ? reference?.equals(shot) : comparison.kind === 'Same';
 	if (MODE === 'update') {
-		if (comparison?.kind !== 'Same') {
+		if (!same) {
 			await mkdir(dirname(committed), { recursive: true });
 			await writeFile(committed, shot);
 		}
 		return undefined;
 	}
-	if (comparison === undefined) {
+	if (reference === undefined) {
 		return (
 			`${label} has no committed screenshot (${relative}). Run pnpm journeys:update to make ` +
 			'it, look at the image, and commit it.'
 		);
 	}
-	if (comparison.kind === 'Same') return undefined;
+	if (same) return undefined;
 	const actual = testInfo.outputPath(fileName);
-	const diff = testInfo.outputPath(fileName.replace(/\.png$/, '.diff.png'));
 	await writeFile(actual, shot);
+	if (comparison === undefined) {
+		await testInfo.attach(`${fileName} (now)`, { path: actual, contentType: 'image/jpeg' });
+		return `${label} changed ${relative}. Run pnpm journeys:update and review the new JPEG.`;
+	}
+	if (comparison.kind === 'Same') return undefined;
+	const diff = testInfo.outputPath(fileName.replace(/\.png$/, '.diff.png'));
 	await writeFile(diff, comparison.diff);
 	await testInfo.attach(`${fileName} (now)`, { path: actual, contentType: 'image/png' });
 	await testInfo.attach(`${fileName} (differences)`, { path: diff, contentType: 'image/png' });
@@ -893,6 +903,36 @@ async function checkScreenshot(
 		`The new screenshot is ${actual}, the differences in magenta in ${diff}. If the change is ` +
 		'intended, run pnpm journeys:update and commit the new image.'
 	);
+}
+
+/** Crops and encodes the exact frame already captured for the PNG baseline. */
+async function siteJpeg(page: Page, shot: Buffer, crop: ScreenshotCrop | null): Promise<Buffer> {
+	const encoded = await page.evaluate(
+		async ({ source, crop }) => {
+			const bytes = Uint8Array.from(atob(source), (character) => character.charCodeAt(0));
+			const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+			const { x, y, width, height } = crop ?? {
+				x: 0,
+				y: 0,
+				width: image.width,
+				height: image.height
+			};
+			if (x + width > image.width || y + height > image.height) {
+				throw new Error('The website screenshot crop is outside its journey frame.');
+			}
+			const canvas = document.createElement('canvas');
+			canvas.width = width;
+			canvas.height = height;
+			const context = canvas.getContext('2d');
+			if (context === null) throw new Error('Chromium could not create a screenshot canvas.');
+			context.drawImage(image, x, y, width, height, 0, 0, width, height);
+			image.close();
+			return canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+		},
+		{ source: shot.toString('base64'), crop }
+	);
+	if (encoded === undefined) throw new Error('Chromium could not encode the website JPEG.');
+	return Buffer.from(encoded, 'base64');
 }
 
 /**
@@ -1307,6 +1347,17 @@ export async function startJourney(
 						const file = screenshotName(journeyName, stepNumberOf(number), slug.value, theme);
 						const problem = await checkScreenshot(testInfo, file, `${label} (${theme})`, shot);
 						if (problem !== undefined) problems.push(problem);
+						const crop = SITE_SCREENSHOTS.get(file.slice(0, -`.${theme}.png`.length));
+						if (crop !== undefined) {
+							const jpeg = await siteJpeg(page, shot, crop);
+							const webProblem = await checkScreenshot(
+								testInfo,
+								file.replace(/\.png$/, '.jpg'),
+								`${label} (website, ${theme})`,
+								jpeg
+							);
+							if (webProblem !== undefined) problems.push(webProblem);
+						}
 					}
 				}
 				await page.emulateMedia({ colorScheme: THEMES[0] });

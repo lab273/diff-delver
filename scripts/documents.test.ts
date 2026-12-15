@@ -13,6 +13,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasPack } from '../src/lib/core/code/packs.ts';
 import { LANGUAGES } from '../src/lib/core/highlight/language.ts';
+import { imageDimensionsOf } from '../src/lib/core/image/image-dimensions.ts';
+import { THEMES } from './journey-screenshots.ts';
+import { SITE_SCREENSHOTS } from './site-screenshots.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const DOCUMENTS = [
@@ -24,13 +27,13 @@ const DOCUMENTS = [
 const SCREENSHOTS = 'tests/journeys/screenshots/';
 const SITE = 'site/index.html';
 /** Where the website's pictures are: the Pages workflow copies them in beside the page. */
-const SITE_SCREENSHOTS = 'screenshots/';
+const SITE_IMAGE_PATH = 'screenshots/';
 /** How the website links to a file of this repository. */
 const REPOSITORY_FILE = /^https:\/\/github\.com\/lab273\/diff-delver\/blob\/main\/([^#?]+)/;
 /** The documents that show pictures, and where each finds them. */
 const SHOWING = [
-	{ document: 'README.md', screenshots: SCREENSHOTS },
-	{ document: SITE, screenshots: SITE_SCREENSHOTS }
+	{ document: 'README.md', screenshots: SCREENSHOTS, extension: 'png' },
+	{ document: SITE, screenshots: SITE_IMAGE_PATH, extension: 'jpg' }
 ];
 
 /** A document without its fenced code: a fence closes with at least as many backticks as opened it. */
@@ -110,8 +113,8 @@ describe('the documents', () => {
 				if (!existsSync(join(ROOT, onGitHub))) broken.push(`${target}: no such file`);
 			} else if (target.startsWith('#')) {
 				if (!ids.has(target.slice(1))) broken.push(`${target}: no such id`);
-			} else if (target.startsWith(SITE_SCREENSHOTS)) {
-				const name = target.slice(SITE_SCREENSHOTS.length);
+			} else if (target.startsWith(SITE_IMAGE_PATH)) {
+				const name = target.slice(SITE_IMAGE_PATH.length);
 				if (!existsSync(join(ROOT, SCREENSHOTS, name)))
 					broken.push(`${target}: no such screenshot`);
 			} else if (!/^[a-z][a-z0-9+.-]*:/i.test(target)) {
@@ -131,16 +134,43 @@ describe('the documents', () => {
 		expect(declarations.sort()).toEqual(LANGUAGES.filter(hasPack).sort());
 	});
 
+	it('shows exactly the generated JPEGs at their captured aspect ratios', async () => {
+		const page = compact(await read(SITE));
+		const names = targets(page).filter((target) => target.startsWith(SITE_IMAGE_PATH));
+		const expected = [...SITE_SCREENSHOTS.keys()].flatMap((step) =>
+			THEMES.map((theme) => `${SITE_IMAGE_PATH}${step}.${theme}.jpg`)
+		);
+		expect(names.sort()).toEqual(expected.sort());
+		const images = [
+			...page.matchAll(
+				/<img src="screenshots\/([^"]+)\.light\.jpg"[^>]* width="(\d+)" height="(\d+)"/g
+			)
+		];
+		expect(images).toHaveLength(SITE_SCREENSHOTS.size);
+		for (const [, step, width, height] of images) {
+			for (const theme of THEMES) {
+				const name = `${step ?? ''}.${theme}.jpg`;
+				const bytes = await readFile(join(ROOT, SCREENSHOTS, name));
+				expect(imageDimensionsOf('jpeg', bytes), name).toEqual({
+					width: Number(width),
+					height: Number(height)
+				});
+			}
+		}
+	});
+
 	it.each(SHOWING)(
 		'shows only journey screenshots in $document, each in both themes',
-		async ({ document, screenshots }) => {
-			const pictures = targets(await read(document)).filter((target) => target.endsWith('.png'));
+		async ({ document, screenshots, extension }) => {
+			const pictures = targets(await read(document)).filter((target) =>
+				target.endsWith(`.${extension}`)
+			);
 			expect(pictures.length).toBeGreaterThan(0);
 			expect(pictures.filter((picture) => !picture.startsWith(screenshots))).toEqual([]);
 			const steps = (theme: string): string[] =>
 				pictures
-					.filter((picture) => picture.endsWith(`.${theme}.png`))
-					.map((picture) => picture.slice(0, -`.${theme}.png`.length))
+					.filter((picture) => picture.endsWith(`.${theme}.${extension}`))
+					.map((picture) => picture.slice(0, -`.${theme}.${extension}`.length))
 					.sort();
 			expect(steps('light').length + steps('dark').length).toBe(pictures.length);
 			expect(steps('dark')).toEqual(steps('light'));
@@ -149,20 +179,24 @@ describe('the documents', () => {
 
 	it.each(SHOWING)(
 		'shows each picture of $document light by default and dark to a reader whose theme is dark',
-		async ({ document }) => {
+		async ({ document, extension }) => {
 			const text = compact(await read(document));
+			const darkSource =
+				/<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)\.dark\.(png|jpg)" ?\/?>/;
+			const lightImage = /<img src="([^"]+)\.light\.(png|jpg)" alt="[^"]+"/;
 			const shown = [...text.matchAll(/<picture>[\s\S]*?<\/picture>/g)].map(([picture]) => ({
-				dark: /<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)\.dark\.png" ?\/?>/.exec(
-					picture
-				)?.[1],
-				light: /<img src="([^"]+)\.light\.png" alt="[^"]+"/.exec(picture)?.[1]
+				dark: darkSource.exec(picture)?.slice(1),
+				light: lightImage.exec(picture)?.slice(1)
 			}));
 			expect(shown.length).toBeGreaterThan(0);
 			// Every picture of the document is in a <picture>, and none outside one.
-			expect(shown.length * 2).toBe(targets(text).filter((t) => t.endsWith('.png')).length);
+			expect(shown.length * 2).toBe(
+				targets(text).filter((target) => target.endsWith(`.${extension}`)).length
+			);
 			for (const { dark, light } of shown) {
 				expect(light).toBeDefined();
-				expect(dark).toBe(light);
+				expect(light?.[1]).toBe(extension);
+				expect(dark).toEqual(light);
 			}
 		}
 	);

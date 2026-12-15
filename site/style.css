@@ -39,9 +39,10 @@ html {
 }
 
 body {
+	--text-width: 44rem;
 	margin: 0 auto;
 	padding: 0 1rem 3rem;
-	max-width: 46rem;
+	max-width: 82rem;
 	background: var(--background);
 	color: var(--text);
 	font-family:
@@ -88,6 +89,14 @@ dl,
 pre,
 figure {
 	margin: 0 0 1rem;
+}
+
+header,
+footer,
+section > :not(figure),
+figcaption {
+	max-width: var(--text-width);
+	margin-inline: auto;
 }
 
 .lead {
@@ -176,12 +185,16 @@ pre code {
 }
 
 figure {
-	margin: 1.5rem 0;
+	margin: 1.75rem 0 2rem;
+}
+
+picture {
+	display: block;
 }
 
 img {
 	display: block;
-	max-width: 100%;
+	width: 100%;
 	height: auto;
 	border: 1px solid var(--rule);
 	border-radius: 6px;
@@ -193,8 +206,16 @@ figcaption {
 	font-size: 0.95rem;
 }
 
+.phone picture {
+	padding: clamp(0.5rem, 3vw, 2rem);
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--code-background);
+}
+
 .phone img {
-	width: 20rem;
+	max-width: 390px;
+	margin-inline: auto;
 }
 
 .status,

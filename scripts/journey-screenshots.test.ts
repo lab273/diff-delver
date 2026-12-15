@@ -77,10 +77,14 @@ describe('auditScreenshots', () => {
 	it('finds committed images no step produced, and names produced twice', () => {
 		const audit = auditScreenshots(
 			['a.01.x.light.png', 'a.01.x.light.png'],
-			['a.01.x.light.png', 'a.02.old.light.png', 'README.txt']
+			['a.01.x.light.png', 'a.02.old.light.png', 'a.02.old.light.jpg', 'README.txt']
 		);
-		expect(audit).toEqual({ stale: ['a.02.old.light.png'], duplicates: ['a.01.x.light.png'] });
+		expect(audit).toEqual({
+			stale: ['a.02.old.light.jpg', 'a.02.old.light.png'],
+			duplicates: ['a.01.x.light.png']
+		});
 		expect(describeAudit(audit)).toEqual([
+			'tests/journeys/screenshots/a.02.old.light.jpg is committed, but no journey step produces it any more. Run pnpm journeys:update to remove it, and commit the removal.',
 			'tests/journeys/screenshots/a.02.old.light.png is committed, but no journey step produces it any more. Run pnpm journeys:update to remove it, and commit the removal.',
 			'a.01.x.light.png is produced by more than one step. Each journey file holds one test, so give the other test its own journey file.'
 		]);
