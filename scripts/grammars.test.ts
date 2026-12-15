@@ -14,6 +14,7 @@ import { parseGrammarRecord, type GrammarRecord } from '../src/lib/core/code/gra
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import {
 	buildKotlin,
+	eligibleLatest,
 	Interrupted,
 	isolated,
 	KOTLIN_FOLDER,
@@ -128,6 +129,24 @@ describe("building Kotlin's grammar", () => {
 const MANIFESTS = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
 const REPOSITORY = join(import.meta.dirname, '..');
 
+describe('npm release age', () => {
+	const name = 'web-tree-sitter';
+	const version = '0.27.3';
+	const published = '2026-12-14T12:00:00.000Z';
+	const metadata = { 'dist-tags': { latest: version }, time: { [version]: published } };
+
+	it('defers the latest release until it meets the age cutoff', () => {
+		expect(eligibleLatest(name, metadata, new Date('2026-12-14T11:59:59.999Z'))).toBeUndefined();
+		expect(eligibleLatest(name, metadata, new Date(published))).toBe(version);
+	});
+
+	it('rejects metadata that cannot date the latest release', () => {
+		expect(() => eligibleLatest(name, { ...metadata, time: {} }, new Date(published))).toThrow(
+			'no publication time for web-tree-sitter@0.27.3'
+		);
+	});
+});
+
 /** Kotlin's grammar and the package's manifests as they are now, byte for byte, with every file in the grammar's folder. */
 async function everything(options: Options, root: string): Promise<readonly unknown[]> {
 	return [
@@ -172,6 +191,20 @@ async function spoil(root: string): Promise<void> {
 }
 
 describe("moving the grammars' pins", () => {
+	it('rolls back when a successful pnpm add changes the workspace policy', async () => {
+		const world = await updating(async (where) => {
+			await writeFile(
+				join(where, 'pnpm-workspace.yaml'),
+				'minimumReleaseAgeExclude:\n  - web-tree-sitter@0.27.3\n'
+			);
+		});
+		const before = await everything(world.options, world.root);
+		await expect(update(world.options, world.sources, world.root)).rejects.toThrow(
+			'pnpm add changed pnpm-workspace.yaml outside the grammar pins.'
+		);
+		expect(await everything(world.options, world.root)).toEqual(before);
+	});
+
 	it('puts back every file, byte for byte, when pnpm add fails after the grammar was written', async () => {
 		const world = await updating(async (where) => {
 			await spoil(where);
@@ -199,7 +232,7 @@ describe("moving the grammars' pins", () => {
 		expect(process.listenerCount('SIGTERM')).toBe(0);
 	});
 
-	it('writes the new pins and says what moved when everything succeeds', async () => {
+	it('updates eligible pins and leaves a deferred runtime and CLI pinned together', async () => {
 		const world = await updating(async (where, specs) => {
 			expect(specs).toEqual(['tree-sitter-java@9.9.9']);
 			const text = await readFile(join(where, 'package.json'), 'utf8');
@@ -210,11 +243,21 @@ describe("moving the grammars' pins", () => {
 		});
 		const summary = join(world.options.work, 'moved.md');
 		await writeFile(join(world.options.folder, 'grammar.json.partial'), 'left by a killed run');
-		await update({ ...world.options, summary }, world.sources, world.root);
+		const sources = {
+			...world.sources,
+			newestVersion: (name: string, signal: AbortSignal) =>
+				name === 'web-tree-sitter'
+					? Promise.resolve(undefined)
+					: world.sources.newestVersion(name, signal)
+		};
+		const before = await readRecord(world.options.folder);
+		await update({ ...world.options, summary }, sources, world.root);
+		expect((await readRecord(world.options.folder)).cli).toEqual(before.cli);
 		const moved = await readFile(summary, 'utf8');
 		expect(moved).toContain("- Kotlin's grammar:");
 		expect(moved).toContain('- tree-sitter-java:');
 		expect(moved).toContain('→ 9.9.9');
+		expect(moved).not.toContain('web-tree-sitter');
 		expect(await readFile(join(world.options.folder, 'tree-sitter-kotlin.wasm'), 'utf8')).toBe(
 			'built'
 		);

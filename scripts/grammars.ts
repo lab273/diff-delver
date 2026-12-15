@@ -16,7 +16,8 @@
  * `pnpm add`), and the CLI to the release of the newest `web-tree-sitter`,
  * since the two move together (`grammar-pins.ts`); then it builds Kotlin
  * again, writing it when its commit or the CLI moved and checking it
- * otherwise. It builds from the new pins before it writes any of them, and
+ * otherwise. An npm release younger than pnpm's minimum release age waits
+ * until a later run. It builds from the new pins before it writes any of them, and
  * runs `pnpm add` only once that build has succeeded; when anything fails, or
  * it is interrupted (SIGINT or SIGTERM, after which it exits 130 or 143), it
  * stops what it started and puts back every file it may change, so the working
@@ -41,7 +42,7 @@ import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { parseCommitId } from '../src/lib/core/commit-id.tiny.ts';
 import {
@@ -68,6 +69,9 @@ const LICENCE_FILE = 'LICENSE';
 
 /** What the package manager pins, which `pnpm add` may change, in the folder of the package. */
 const MANIFESTS: readonly string[] = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'];
+
+/** pnpm 12's default, in minutes, when `pnpm config get` reports no configured value. */
+const DEFAULT_RELEASE_AGE = 1440;
 
 /** A version as npm's registry gives the newest: three whole numbers, and nothing that could be read otherwise. */
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -389,15 +393,18 @@ async function branchHead(options: Options, record: GrammarRecord): Promise<stri
 	return commit.value;
 }
 
-async function newestVersion(name: string, signal: AbortSignal): Promise<string> {
-	const version = fieldOf(
-		await json(`https://registry.npmjs.org/${name}/latest`, signal),
-		'version'
-	);
+/** npm's latest release, if it was published at or before the cutoff. */
+export function eligibleLatest(name: string, metadata: unknown, cutoff: Date): string | undefined {
+	const version = fieldOf(fieldOf(metadata, 'dist-tags'), 'latest');
 	if (typeof version !== 'string' || !VERSION.test(version)) {
 		throw new Error(`npm gives no newest version of ${name} that is three whole numbers.`);
 	}
-	return version;
+	const published = fieldOf(fieldOf(metadata, 'time'), version);
+	const time = typeof published === 'string' ? Date.parse(published) : NaN;
+	if (!Number.isFinite(time)) {
+		throw new Error(`npm gives no publication time for ${name}@${version}.`);
+	}
+	return time <= cutoff.getTime() ? version : undefined;
 }
 
 /** The sha256 of the CLI's file in a release, from GitHub's digest of it or else by downloading it. */
@@ -428,21 +435,49 @@ async function cliSha256(version: string, asset: string, signal: AbortSignal): P
  */
 export interface UpdateSources {
 	branchHead(record: GrammarRecord, signal: AbortSignal): Promise<string>;
-	newestVersion(name: string, signal: AbortSignal): Promise<string>;
+	/** The latest version, or undefined when it is too new to install. */
+	newestVersion(name: string, signal: AbortSignal): Promise<string | undefined>;
 	cliSha256(version: string, asset: string, signal: AbortSignal): Promise<string>;
 	/** Pins each `name@version` exactly in devDependencies, in the package at `root`. */
 	add(root: string, specs: readonly string[], signal: AbortSignal): Promise<void>;
 }
 
-function networkSources(options: Options): UpdateSources {
+async function networkSources(
+	options: Options,
+	root: string,
+	signal: AbortSignal
+): Promise<UpdateSources> {
+	const env = {
+		...withoutTokens(process.env),
+		PNPM_CONFIG_MINIMUM_RELEASE_AGE_STRICT: 'true'
+	};
+	const { stdout } = await run('pnpm', ['config', 'get', 'minimumReleaseAge'], {
+		cwd: root,
+		env,
+		signal
+	});
+	const configured = stdout.trim();
+	const minutes = configured === 'undefined' ? DEFAULT_RELEASE_AGE : Number(configured);
+	if (configured === '' || !Number.isFinite(minutes) || minutes < 0) {
+		throw new Error(`pnpm gives an invalid minimum release age: ${configured}.`);
+	}
+	const cutoff = new Date(Date.now() - minutes * 60_000);
 	return {
 		branchHead: (record, signal) => branchHead({ ...options, signal }, record),
-		newestVersion,
+		newestVersion: async (name, signal) => {
+			const version = eligibleLatest(
+				name,
+				await json(`https://registry.npmjs.org/${name}`, signal),
+				cutoff
+			);
+			if (version === undefined) console.log(`Waiting for ${name}'s latest release to age.`);
+			return version;
+		},
 		cliSha256,
 		add: (root, specs, signal) =>
 			runInGroup('pnpm add', 'pnpm', ['add', '--save-dev', '--save-exact', ...specs], {
 				cwd: root,
-				env: withoutTokens(process.env),
+				env,
 				signal
 			})
 	};
@@ -471,10 +506,17 @@ async function restore(kept: ReadonlyMap<string, Uint8Array | undefined>): Promi
  */
 export async function update(
 	options: Options,
-	sources: UpdateSources = networkSources(options),
+	sources?: UpdateSources,
 	root: string = ROOT
 ): Promise<void> {
-	await interruptible((signal) => updating({ ...options, signal }, sources, root, signal));
+	await interruptible(async (signal) =>
+		updating(
+			{ ...options, signal },
+			sources ?? (await networkSources(options, root, signal)),
+			root,
+			signal
+		)
+	);
 }
 
 /**
@@ -516,6 +558,7 @@ async function updating(
 	const versions = new Map<string, string>();
 	for (const name of GRAMMAR_PACKAGES) {
 		const version = await sources.newestVersion(name, signal);
+		if (version === undefined) continue;
 		if (!VERSION.test(version)) throw new Error(`${name} ${version} is not three whole numbers.`);
 		versions.set(name, version);
 	}
@@ -539,6 +582,7 @@ async function updating(
 			}
 		: record;
 	const moving = [...versions].filter(([name, version]) => before.packages.get(name) !== version);
+	const workspace = join(root, 'pnpm-workspace.yaml');
 
 	signal.throwIfAborted();
 	const kept = await saved([
@@ -561,6 +605,10 @@ async function updating(
 				moving.map(([name, version]) => `${name}@${version}`),
 				signal
 			);
+			const after = await saved([workspace]);
+			if (!isDeepStrictEqual(after.get(workspace), kept.get(workspace))) {
+				throw new Error('pnpm add changed pnpm-workspace.yaml outside the grammar pins.');
+			}
 		}
 		signal.throwIfAborted();
 	} catch (error) {
