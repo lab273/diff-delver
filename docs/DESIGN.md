@@ -1831,8 +1831,11 @@ what is added, removed and reshaped before reading how.
     the sides or rounded corners. Inside, its heading and its rows start at
     one small margin, lined up with the file headers below it, and keep the
     same margin at the right. Each row is the header with its state at its
-    right, the chip as wide as its word, a run's bar as wide as its chip and
-    "from *x*" under it, the header wrapping in the room left. An added, removed, changed or moved row, and a container, has its
+    right, the chip as wide as its word and a run's bar as wide as its chip.
+    "From *x*" wraps under the header, with room for a long path. Consecutive
+    rows in a run with the same origin show it once, under the first header.
+    Each chip still names its own origin to a screen reader.
+    An added, removed, changed or moved row, and a container, has its
     parameters shortened to `(…)`; a signature change or a rename is shown
     whole, wrapping as the diff's lines do, since what changed is the point.
 - **Other views.** "Not sorted yet" and each Tests group have a panel as a

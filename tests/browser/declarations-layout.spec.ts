@@ -15,7 +15,7 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // written under its word, wrapping within the column, the chip said as
 // "Moved from …"; and on a phone each row's state at its header's right on
 // its first line, as wide as its word, a run's stretches as wide as its chip, what
-// a move was from under its word, and "and N more" starting where the
+// a move was from under its header, and "and N more" starting where the
 // heading does.
 
 /** As long as the names an agent gives sections can be. */
@@ -299,7 +299,7 @@ test.describe('on a wide window', () => {
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 
-	test('each row’s state is at its header’s right on its first line, as wide as its word, a run’s stretches as wide as its chip, what a move was from under it, and “and 6 more” starts where the heading does', async ({
+	test('each row’s state is at its header’s right on its first line, with the origin under the header and “and 6 more” where the heading starts', async ({
 		page
 	}) => {
 		const world = await sortTheShop(page);
@@ -344,13 +344,16 @@ test.describe('on a phone', () => {
 
 			const moved = receipt.getByRole('button', { name: /^Moved from the top level: / });
 			await expect(moved.locator('.word')).toHaveText('Moved');
-			const from = moved.locator('.from');
-			await expect(from).toHaveText('from the top level');
-			const wordBox = await moved.locator('.word').boundingBox();
-			const fromBox = await from.boundingBox();
-			// Under its word, within its chip.
-			expect(fromBox?.y ?? 0).toBeGreaterThanOrEqual((wordBox?.y ?? 0) + (wordBox?.height ?? 0));
-			expect(fromBox?.x ?? 0).toBeGreaterThanOrEqual((wordBox?.x ?? 0) - 0.5);
+			await expect(moved.locator('.from')).toBeHidden();
+			const row = receipt
+				.locator('li.row')
+				.filter({ has: page.getByRole('button', { name: /^Moved from the top level: / }) });
+			const origin = row.locator('.phone-origin');
+			await expect(origin).toHaveText('from the top level');
+			const line = await row.locator('.code-line').last().boundingBox();
+			const box = await origin.boundingBox();
+			expect(box?.y ?? 0).toBeGreaterThanOrEqual((line?.y ?? 0) + (line?.height ?? 0));
+			expect(box?.x).toBe(line?.x);
 
 			// "and 6 more" starts where the heading's toggle does.
 			const more = await discounts.getByRole('button', { name: 'and 6 more' }).boundingBox();
@@ -362,6 +365,49 @@ test.describe('on a phone', () => {
 			await world.close();
 		}
 	});
+});
+
+test('moved declarations share a long source path on phones until the origin changes', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('readme');
+		const repo = GitRepo.open(absolutePath(shop));
+		const source = 'integrations/src/commonMain/kotlin/shop/integrations/checkout/PaymentSource.kt';
+		const other = 'shop/Delivery.kt';
+		const payment = 'fun charge() = 1\nfun refund() = 2\n';
+		const delivery = 'fun ship() = 3\n';
+		const checkout = 'fun checkout() = 0\n';
+		await repo.write('Checkout.kt', checkout);
+		await repo.write(source, payment + 'fun keep() = 4\n');
+		await repo.write(other, delivery + 'fun stay() = 5\n');
+		await repo.commit('Add payment and delivery');
+		await repo.write(source, 'fun keep() = 4\n');
+		await repo.write(other, 'fun stay() = 5\n');
+		await repo.write('Checkout.kt', checkout + payment + delivery);
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto((await world.command([], shop)).address);
+		const panel = panelOf(page, 'Not sorted yet');
+		await unfold(panel);
+		const moves = panel.getByRole('button', { name: 'Moved from ' + source });
+		await expect(moves).toHaveCount(2);
+		const origins = panel.locator('.phone-origin');
+		await expect(origins).toHaveText(['from ' + source, 'from ' + other]);
+		for (const width of [390, 320]) {
+			await page.setViewportSize({ width, height: 844 });
+			const box = await origins.first().boundingBox();
+			expect(box?.width).toBeGreaterThan(width * 0.6);
+			expect(box?.height).toBeLessThan(90);
+			expect(await outside(panel)).toEqual([]);
+		}
+		await page.setViewportSize({ width: 1280, height: 844 });
+		await expect(origins.first()).toBeHidden();
+		await expect(moves.locator('.from')).toHaveText(['from ' + source, 'from ' + source]);
+		await expect(moves.first().locator('.from')).toBeVisible();
+	} finally {
+		await world.close();
+	}
 });
 
 test('a file path keeps both ends when it is too long and expands when the window widens', async ({

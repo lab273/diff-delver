@@ -1053,11 +1053,21 @@
 					{@const pair = isPair(row)}
 					{@const parts = partsOf(row)}
 					{@const run = runs[i] ?? { first: true, last: true }}
+					{@const previous = laid.lines[i - 1]}
+					{@const sharedOrigin =
+						!run.first && previous?.kind === 'row' && partsOf(previous.row).from === parts.from}
 					<li class="row" class:pair class:nested={each.depth > 0}>
 						<div class="header">
 							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
 								{@render code(line, each.path, row, undefined, target, key, pair)}
 							{/each}
+							{#if parts.from !== undefined && !sharedOrigin}
+								<span class="phone-origin" aria-hidden="true">
+									{#each parts.from.split('/') as segment, index (index)}
+										{#if index > 0}/<wbr />{/if}{segment}
+									{/each}
+								</span>
+							{/if}
 						</div>
 						<span class="state">
 							<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
@@ -1355,7 +1365,12 @@
 	}
 
 	/* What a rename or a move was from, quiet under its word, wrapping within the column. */
-	.from {
+	.phone-origin {
+		display: none;
+	}
+
+	.from,
+	.phone-origin {
 		contain: inline-size;
 		white-space: normal;
 		color: var(--color-muted);
@@ -1470,8 +1485,8 @@
 
 	/*
 	 * On a phone: the header, and at its right, on its first line, the state,
-	 * its chip as wide as its word, what it was from under it; the header
-	 * wraps in the room left.
+	 * its chip as wide as its word. Give the origin the header's width so
+	 * long paths don't wrap a few characters at a time under the chip.
 	 */
 	@media (max-width: 40rem) {
 		/* The count on the title's line, at its right; the words on reading it under them, small. */
@@ -1492,6 +1507,15 @@
 
 		.header {
 			flex: 1 1 0;
+		}
+
+		.from {
+			display: none;
+		}
+
+		.phone-origin {
+			display: block;
+			text-align: start;
 		}
 
 		.state {

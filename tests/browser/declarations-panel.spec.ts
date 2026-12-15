@@ -503,7 +503,7 @@ for (const how of ['folded', 'left for By file'] as const) {
 			const editing = { name: /^Editing your comment on After, line 4/ } as const;
 			const words = saved.getByRole('form', editing).getByRole('textbox', { name: 'Comment' });
 			await expect(words).toBeFocused();
-			await page.keyboard.press('Control+A');
+			await page.keyboard.press('ControlOrMeta+A');
 			await page.keyboard.type('Changed words');
 			if (how === 'folded') {
 				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
