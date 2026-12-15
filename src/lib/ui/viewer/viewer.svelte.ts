@@ -1206,6 +1206,10 @@ export class Viewer {
 		const rows = this.groupDeclarations(group);
 		const read = rows.every(({ row }) => this.#rowRead(row));
 		return {
+			select: () => {
+				const index = this.groups.indexOf(group);
+				if (index >= 0) this.atSummary = { kind: 'declarations', group: index };
+			},
 			read,
 			partial: !read && rows.some(({ row }) => this.#rowRead(row)),
 			saving: rows.some(({ row }) => this.#panelMarks.saving.has(row.token)),

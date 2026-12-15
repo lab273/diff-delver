@@ -137,6 +137,31 @@ test('a panel taken to and left for a file of another section stays unread; Tab 
 	}
 });
 
+for (const key of ['r', 'n']) {
+	test(`clicking a declaration path then pressing ${key} reads the panel and moves to its first file`, async ({
+		page
+	}) => {
+		const world = await openSortedShop(page);
+		try {
+			const panel = page.getByRole('region', {
+				name: 'Declarations changed in A cart takes a discount'
+			});
+			const path = 'src/main/kotlin/shop/Cart.kt';
+			await panel.getByRole('listitem', { name: path, exact: true }).click();
+			await expect(panel).toBeFocused();
+			await expect(panel.getByRole('checkbox')).not.toBeChecked();
+			await page.keyboard.press(key);
+			await expect(panel.getByRole('checkbox')).toBeChecked();
+			await expect(page.getByRole('article', { name: path }).first().locator(':focus')).toHaveCount(
+				1
+			);
+			await expect(page.locator('article input:checked')).toHaveCount(0);
+		} finally {
+			await world.close();
+		}
+	});
+}
+
 test('a click into a file of its own section reads a panel it was taken to', async ({ page }) => {
 	const world = await openSortedShop(page);
 	try {

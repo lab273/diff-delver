@@ -98,6 +98,7 @@
 	import { NamesByFile, type LineNames, type LineNamesAnswer } from './line-names.ts';
 	import NamesMenu from './NamesMenu.svelte';
 	import type { PeekAsk } from './peek.ts';
+	import { isPlainClick, ownControlAt, textSelected } from './reader-input.ts';
 	import CommentBox from './CommentBox.svelte';
 	import LineActions from './LineActions.svelte';
 	import SavedComment from './SavedComment.svelte';
@@ -606,6 +607,19 @@
 		underline(rangeOf(under.code, name.start, name.start + name.name.length));
 	}
 
+	let selectedAtPress = false;
+
+	/** A plain click puts the reading keys here without scrolling away from the row. */
+	function placeReader(event: MouseEvent): void {
+		const atPress = selectedAtPress;
+		selectedAtPress = false;
+		if (review === undefined || !isPlainClick(event, atPress, textSelected())) return;
+		const panel = event.currentTarget;
+		if (!(panel instanceof HTMLElement) || ownControlAt(event.target, panel) !== undefined) return;
+		review.select();
+		panel.focus({ preventScroll: true });
+	}
+
 	/** How the last press began: a finger's tap takes the nearest name. */
 	let pressedBy = '';
 
@@ -620,11 +634,15 @@
 				under?.column === undefined || known === undefined
 					? undefined
 					: nameAtColumn(known, under.column);
-			if (under !== undefined && name !== undefined) peekAt(under, name);
+			if (under !== undefined && name !== undefined) {
+				event.stopPropagation();
+				peekAt(under, name);
+			}
 			return;
 		}
 		const under = underPoint(event, false);
 		if (under === undefined || under.column === undefined) return;
+		event.stopPropagation();
 		const column = under.column;
 		void namesOf(under.line).then((found) => {
 			if (found.kind !== 'placed') return;
@@ -998,8 +1016,14 @@
 	{/if}
 {/snippet}
 
+<!-- The outline and Next step also select this panel with the keyboard. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <section
 	class="declarations"
+	onpointerdown={() => {
+		selectedAtPress = textSelected();
+	}}
+	onclick={placeReader}
 	{id}
 	tabindex="-1"
 	aria-label="Declarations changed in {of}"

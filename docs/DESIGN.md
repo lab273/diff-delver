@@ -1846,7 +1846,9 @@ what is added, removed and reshaped before reading how.
   version is unread again. The checkbox shows a partial tick when only some
   rows have been read. Tick it to mark the list read and fold it immediately,
   or untick to reopen it and put it back in the reading order. Neither
-  action changes the files’ review marks. Using a row or moving on marks the
+  action changes the files’ review marks. Click a file path or empty space in
+  the panel to make it the current step. Press `r` or `n` to mark it read and
+  move to the next unread step. Using a row or moving on marks the
   list read without folding it. A panel not read yet is no step until it arrives,
   and the page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
