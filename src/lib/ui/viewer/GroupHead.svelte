@@ -301,11 +301,11 @@
 		{onpeek}
 		review={viewer.panelReview(group)}
 		{readOnly}
-		ontick={(read: boolean) => viewer.readPanel(group, read)}
+		ontick={(read: boolean) => viewer.reviewPanel(group, read)}
 		commenting={{ comments, open: writable, shown, showNewer: onshownewer }}
 		onuse={() => {
 			// Using a row reads the panel it is in, as going to its lines does.
-			void viewer.readPanel(group);
+			viewer.usePanel(group);
 		}}
 	/>
 {/if}

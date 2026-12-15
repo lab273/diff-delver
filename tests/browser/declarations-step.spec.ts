@@ -142,7 +142,12 @@ for (const key of ['r', 'n']) {
 		page
 	}) => {
 		const world = await openSortedShop(page);
+		const release = Promise.withResolvers<undefined>();
 		try {
+			await page.route('**/declarations/read', async (route) => {
+				await release.promise;
+				await route.continue();
+			});
 			const panel = page.getByRole('region', {
 				name: 'Declarations changed in A cart takes a discount'
 			});
@@ -151,12 +156,21 @@ for (const key of ['r', 'n']) {
 			await expect(panel).toBeFocused();
 			await expect(panel.getByRole('checkbox')).not.toBeChecked();
 			await page.keyboard.press(key);
-			await expect(panel.getByRole('checkbox')).toBeChecked();
+			const box = panel.getByRole('checkbox');
+			await expect(box).toBeChecked();
+			await expect(box).toHaveAttribute('aria-busy', 'true');
+			const toggle = panel.getByRole('button', { name: /^Declarations changed,/ });
+			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			await expect(page.getByRole('article', { name: path }).first().locator(':focus')).toHaveCount(
 				1
 			);
 			await expect(page.locator('article input:checked')).toHaveCount(0);
+			await toggle.click();
+			release.resolve(undefined);
+			await expect(box).not.toHaveAttribute('aria-busy', 'true');
+			await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		} finally {
+			release.resolve(undefined);
 			await world.close();
 		}
 	});
@@ -196,7 +210,11 @@ test('the names of a header, open under a row, are not read again when the frame
 			name: 'Declarations changed in A cart takes a discount'
 		});
 		const total = panel.getByRole('button', { name: /^Signature changed: function total,/ });
-		await total.focus();
+		// Reading a row keeps the panel open, even when the agent updates the overview.
+		await total.click();
+		await expect(panel.getByRole('checkbox')).toBeChecked();
+		await page.keyboard.press('Escape');
+		await expect(total).toBeFocused();
 		await page.keyboard.press('g');
 		const discount = panel
 			.getByRole('group', { name: /^Names in the header of total/ })
@@ -292,6 +310,7 @@ test('the declaration checkbox reviews only that reading step, folds before sync
 		await expect(tick).not.toHaveAttribute('aria-busy', 'true');
 		await page.reload();
 		await expect(tick).toBeChecked();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 		await read.click();
 		await expect(panel).toBeFocused();
 		await tick.uncheck();

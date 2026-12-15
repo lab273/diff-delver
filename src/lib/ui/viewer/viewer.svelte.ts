@@ -557,6 +557,8 @@ export class Viewer {
 	atSummary = $state<HeadPlace>();
 	readonly savingFiles = new SvelteSet<EscapedPath>();
 	readonly savingGroups = new SvelteSet<string>();
+	/** A manual fold or a row in use overrides the default until the next review action. */
+	readonly #panelOpen: SvelteMap<string, boolean>;
 	/** Local overrides of the rows sent with the panel. Keep them through a regroup, including pending ticks. */
 	readonly #panelMarks: {
 		read: SvelteMap<DeclarationToken, boolean>;
@@ -661,6 +663,13 @@ export class Viewer {
 			previous.declarationsPending.length === 0;
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
+		// A new overview or other frame update must not close a row the reader is using.
+		this.#panelOpen =
+			previous !== undefined &&
+			previous.version === this.version &&
+			previous.assignments === page.assignments
+				? previous.#panelOpen
+				: new SvelteMap();
 		this.#panelMarks =
 			previous === undefined
 				? { read: new SvelteMap(), saving: new SvelteSet(), problems: new SvelteMap() }
@@ -1206,6 +1215,8 @@ export class Viewer {
 		const rows = this.groupDeclarations(group);
 		const read = rows.every(({ row }) => this.#rowRead(row));
 		return {
+			open: this.#panelOpen.get(group.id) ?? !read,
+			setOpen: (open: boolean) => this.#panelOpen.set(group.id, open),
 			select: () => {
 				const index = this.groups.indexOf(group);
 				if (index >= 0) this.atSummary = { kind: 'declarations', group: index };
@@ -1238,7 +1249,7 @@ export class Viewer {
 		if (at === undefined) return from;
 		if (at.kind === 'declarations') {
 			const group = this.groups[at.group];
-			if (group !== undefined) void this.readPanel(group);
+			if (group !== undefined) void this.reviewPanel(group, true);
 			return from;
 		}
 		const group = at.kind === 'summary' ? this.groups[at.group] : undefined;
@@ -1257,8 +1268,28 @@ export class Viewer {
 		return from;
 	}
 
-	/** Moving on or using a row reads the panel. Its checkbox can undo that same mark. */
-	async readPanel(group: GroupInfo, read = true): Promise<void> {
+	/** A row action counts as reading, but keep the menu, comment or jump target available. */
+	usePanel(group: GroupInfo): void {
+		this.#panelOpen.set(group.id, true);
+		void this.#savePanel(group, true);
+	}
+
+	/** As with a file, fold on review and reopen on undo, before the request finishes. */
+	async reviewPanel(group: GroupInfo, read: boolean): Promise<void> {
+		const before = this.#panelOpen.get(group.id);
+		this.#panelOpen.delete(group.id);
+		await this.#savePanel(group, read);
+		// A refused tick restores a manual fold unless the reader has since used the chevron.
+		if (
+			before !== undefined &&
+			this.#panelMarks.problems.has(group.id) &&
+			!this.#panelOpen.has(group.id)
+		) {
+			this.#panelOpen.set(group.id, before);
+		}
+	}
+
+	async #savePanel(group: GroupInfo, read: boolean): Promise<void> {
 		const rows = this.groupDeclarations(group);
 		const { saving, problems, read: marks } = this.#panelMarks;
 		// Avoid crossing an earlier request, including a retry after a lost reply.

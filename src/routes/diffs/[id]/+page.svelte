@@ -1116,7 +1116,8 @@
 			at?.kind === 'declarations' &&
 			moved &&
 			group !== undefined &&
-			viewer.groups[at.group] === group
+			viewer.groups[at.group] === group &&
+			viewer.panelUnread(group)
 		) {
 			viewer.moveOnFromSummary();
 		} else {
@@ -1662,7 +1663,7 @@
 										then?: 'comment' | 'flag' | 'ask'
 									) => {
 										// Using a row reads the panel it is in, as moving on from it does.
-										void viewer.readPanel(group);
+										viewer.usePanel(group);
 										goToDeclaration(path, at, then);
 									}}
 									onpeek={files.peek}

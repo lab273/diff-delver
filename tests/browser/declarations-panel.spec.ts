@@ -702,6 +702,10 @@ test('q on a chip does nothing where its jump is replaced by another, and on a c
 		).toBe(true);
 		await page.reload();
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		// Going to count read the list. Reopen it to use a chip in the closed Delve.
+		const toggle = panel.getByRole('button', { name: /^Declarations changed,/ });
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await toggle.click();
 		const more = panel.getByRole('button', { name: /^and \d+ more$/ });
 		await expect(chip(panel, TOTAL_TO_LINES).or(more).first()).toBeVisible();
 		if ((await more.count()) > 0) await more.click();

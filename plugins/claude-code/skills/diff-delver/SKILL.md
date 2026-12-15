@@ -71,12 +71,16 @@ nothing can be skipped unseen.
    carry a short `note`: a sentence on what it holds and why it comes here; most
    steps need none, and a note never judges the code. Most sections need
    no order at all.
-7. **Write the overview and summaries: what the code does.** `set_overview`: what
-   the change does and why, in two to five sentences or a short list in the order of
-   the sections. Each section's `summary`: what that part does now and what changed,
-   in one to three sentences. State facts from the diff and refer to code by path
-   and line (`src/cart.ts +4`). Never put advice, warnings, "look at" or "check
-   that" in either. Write as "How to write" says.
+7. **Summarise the change.** In `set_overview`, lead with what changed and why.
+   For one focused change, use a short paragraph. For several distinct changes,
+   follow the opening sentence with a blank line and a Markdown bullet list
+   (`- `), one change per bullet in reading order. Keep it concise and technical.
+   Name the relevant behaviour, API or constraint. Omit file paths and line
+   numbers unless they are essential to understanding the change.
+
+   Each section's `summary` explains what that part does now and what changed in
+   one to three sentences. Neither needs source citations. State facts from the
+   diff and leave advice, warnings and review instructions out of both.
 
    **Say what to look for only where it is needed.** A section's `look_for` is for a
    part that is complex or tricky enough that reading its lines in order is not
@@ -130,14 +134,14 @@ What each holds differs:
 
 | Instead of | Write |
 |---|---|
-| This section introduces a comprehensive refactor of the pricing logic to make it more robust. Look at the rounding carefully. | `price` rounds up to a multiple of five cents (`src/pricing.ts +2`). Totals are no longer rounded again. |
+| This section introduces a comprehensive refactor of the pricing logic to make it more robust. Look at the rounding carefully. | `price` rounds up to a multiple of five cents. Totals are no longer rounded again. |
 | Various improvements to session handling. | Sessions expire after 30 minutes without a request. `touch` resets the timer on every read. |
 
 ## Do not
 
 - Do not paste code or diff text into titles, summaries, `look_for`, the overview,
-  notes or an answer. Point to it by path and line instead (`references`, in an
-  answer).
+  notes or an answer. When a precise location matters, use a path and line
+  range (`references` in an answer).
 - Do not invent line numbers or hunk ids. Use only the labels `get_diff` printed.
 - Do not describe code you have not read. If you only skimmed a file, say less.
 - Do not fix, change, format or commit the code while sorting it, even when you

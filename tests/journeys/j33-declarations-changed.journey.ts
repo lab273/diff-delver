@@ -84,10 +84,12 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectFocused(
 			journey.byRole('region', { name: 'Agent summary: A cart takes a discount' })
 		);
-		await journey.press('n');
 		const inDiscounts = journey.byRole('region', {
 			name: 'Declarations changed in A cart takes a discount'
 		});
+		// The list joins the reading order only once the declarations have arrived.
+		await journey.expectVisible(inDiscounts);
+		await journey.press('n');
 		const discounts = journey.within(inDiscounts);
 		await journey.expectFocused(inDiscounts);
 		await journey.expectVisible(

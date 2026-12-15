@@ -43,7 +43,8 @@ export const setOverview = tool({
 	name: 'set_overview',
 	title: 'Write the overview',
 	description: [
-		'Writes the overview the person reads first, above the sections: what the change does and why, in reading order, in two to five sentences or a short list, in Markdown. Write it once the sections are clear; calling it again replaces it. It says what the code does as fact, without advice, warnings or opinion: what deserves care goes in a section\'s look_for, a suspected defect in add_notes. Refer to code by path and line ("src/auth/session.ts +40..+62"), never by pasting it. It is shown as written by an agent.',
+		'Writes the overview the person reads above the sections. Lead with what changed and why. Use a short paragraph for one focused change. For several distinct changes, follow the opening sentence with a blank line and Markdown bullets (- ), one change per bullet in reading order. Be concise and technical. Name relevant APIs, behaviours or constraints. Omit file paths and line numbers unless essential. Never paste code.',
+		'Write it once the sections are clear. Calling it again replaces it. Stick to facts. Put tricky review details in look_for and suspected defects in add_notes. The overview is labelled as written by an agent.',
 		WRITING_EXPLAINED
 	].join('\n\n'),
 	readOnly: false,
@@ -61,9 +62,9 @@ export const setOverview = tool({
 		if (!markdown.ok) {
 			return err(
 				markdown.error.reason === 'blank'
-					? 'The overview is blank. Write what the change does and why, in two to five sentences of Markdown.'
+					? 'The overview is blank. Write what the change does and why, in a short paragraph or Markdown bullets.'
 					: markdown.error.reason === 'too-long'
-						? 'The overview is too long: keep it to what a reviewer reads before the sections, a few paragraphs.'
+						? 'The overview is too long: keep it to what a reviewer reads before the sections, a short paragraph or a few bullets.'
 						: 'The overview holds a lone UTF-16 surrogate, which cannot be stored or shown. Write it again as plain text.'
 			);
 		}
@@ -125,7 +126,7 @@ export const upsertSections = tool({
 						.max(100_000)
 						.optional()
 						.describe(
-							`What the section's code does now and what changed, in one to three sentences of Markdown, as fact: no advice, warnings, opinion or "look at". Raw HTML is not shown.`
+							`What the section's code does now and what changed, in one to three concise technical sentences of Markdown. No file or line citations needed. Omit advice, warnings and opinion. Raw HTML is not shown.`
 						),
 					look_for: z
 						.string()

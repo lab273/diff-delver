@@ -177,14 +177,14 @@
 
 	/** Opened or closed by the reader; until then, as `folded` says. */
 	let toggled = $state<boolean | undefined>();
-	const open = $derived(toggled ?? !folded);
+	const open = $derived(review?.open ?? toggled ?? !folded);
 	let unfolded = $state(false);
 	const count = $derived(rows.length);
 	/** How many rows it holds, at the heading's right, where a file's counts are. */
 	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
 
-	/** Only a manual tick folds the panel. Using a row must leave it in place. */
+	/** A checkbox and moving on from the panel share the same fold. */
 	async function tickPanel(box: HTMLInputElement): Promise<void> {
 		if (review === undefined || ontick === undefined) return;
 		// As for a file, the checkbox keeps focus while waiting for the server.
@@ -193,13 +193,7 @@
 			box.indeterminate = review.partial;
 			return;
 		}
-		const before = toggled;
-		const read = box.checked;
-		toggled = !read;
-		await ontick(read);
-		await tick();
-		// Undo a refused fold unless the reader has already moved the chevron.
-		if (box.isConnected && review.problem !== undefined && toggled === !read) toggled = before;
+		await ontick(box.checked);
 	}
 
 	function stateOf(row: DeclarationRowView): string {
@@ -1042,7 +1036,10 @@
 					aria-label="Declarations changed, {counted}"
 					aria-expanded={open}
 					aria-controls="{id}-rows"
-					onclick={() => (toggled = !open)}
+					onclick={() => {
+						if (review !== undefined) review.setOpen(!open);
+						else toggled = !open;
+					}}
 				>
 					<span class="chevron" aria-hidden="true"></span>
 					Declarations changed

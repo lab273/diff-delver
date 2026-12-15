@@ -1094,9 +1094,11 @@ takes prose, and the skill ask for the same thing, so that every agent writes al
 - No praise, filler, first person or account of the agent's own work, and nothing the
   diff or the title already says. An overview and a summary also hold no opinion,
   advice or warning; a note says what is wrong or open and what shows it.
-- Short: an overview of two to five sentences, or a list in the order of the
-  sections; a summary of one to three sentences; a title that states the change in
-  one line.
+- The overview leads with what changed and why. Use a short paragraph for one
+  change. For several, follow the opening sentence with a Markdown bullet list
+  in reading order. Keep the overview and section summaries concise and technical.
+  File paths and line numbers are optional. A summary takes one to three sentences.
+  A title states the change in one line.
 
 ## 8. The reviewer interface
 
@@ -1104,8 +1106,8 @@ takes prose, and the skill ask for the same thing, so that every agent writes al
 
 This is principle 1.1 applied to the screen.
 
-**The first minute.** A new reviewer lands on the overview: two or three
-sentences on what the change does, a progress bar, the list of sections and a
+**The first minute.** A new reviewer lands on the overview of
+what the change does, a progress bar, the list of sections and a
 **Start reviewing** button. Nothing else needs to be understood to begin.
 
 **The loop.** Read a section's summary, read its files, tick each one. The next
@@ -1848,18 +1850,19 @@ what is added, removed and reshaped before reading how.
   or untick to reopen it and put it back in the reading order. Neither
   action changes the files’ review marks. Click a file path or empty space in
   the panel to make it the current step. Press `r` or `n` to mark it read and
-  move to the next unread step. Using a row or moving on marks the
-  list read without folding it. A panel not read yet is no step until it arrives,
-  and the page never waits for it.
+  move to the next unread step. Moving on folds the list immediately, just
+  like ticking it. Using a row also marks it read but keeps the list open
+  for the row's menu, comments and return from the code. A panel joins the
+  reading order when it arrives. The page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each. The row names no other section: its
   file's part, below, already says where the file's other lines are (4.3). A
   removed declaration is listed where its removed lines are, and a renamed or
   moved one where its added lines are.
 - **Open or folded.**
-  - The panel is open to begin with, except in a section of one file, where the
-    file's own lines say the same: there it is folded, its heading saying how
-    many rows it holds, and it is no step.
+  - Reviewed panels start folded. Unread panels start open, except in a
+    section of one file. There the file's own lines say the same, so the
+    panel starts folded, shows its row count and has no step of its own.
   - Past about twelve rows it shows the first few and "and 23 more".
   - On a phone the panel runs the page's full width, edge to edge as a file's
     lines do, with its ground and its rules above and below but no border at
