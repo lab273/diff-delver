@@ -284,8 +284,8 @@ describe('a working-tree snapshot', () => {
 		// it lists the new files and before it reads them, changes them: the first try
 		// deletes z猫.txt, the second puts it back and deletes y.txt, the third deletes
 		// it again. Only leaving it out by its exact bytes keeps the third try from it.
-		const filter = join(await tempDirectory(), 'vanish.sh');
-		await writeFile(
+		const filter = '.git/vanish.sh';
+		await repo.write(
 			filter,
 			[
 				'case "$GIT_INDEX_FILE" in *diff-delver-index-*) ;; *) exec cat ;; esac',
@@ -321,8 +321,8 @@ describe('a working-tree snapshot', () => {
 		await repo.write('busy.txt', 'first edit\n');
 		// Git has opened the file when it runs its clean filter. Rename over it
 		// exactly once, leaving Git's input unchanged, as an editor would.
-		const filter = join(await tempDirectory(), 'save.sh');
-		await writeFile(
+		const filter = '.git/save.sh';
+		await repo.write(
 			filter,
 			[
 				'case "$GIT_INDEX_FILE" in *diff-delver-index-*) ;; *) exec cat ;; esac',
