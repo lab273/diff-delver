@@ -1825,18 +1825,19 @@ export class ReportService {
 	}
 
 	/**
-	 * The reviewer has read these rows of Declarations changed (DESIGN 8.7),
+	 * The reviewer marks rows of Declarations changed read or unread (DESIGN 8.7),
 	 * by the tokens the page was sent for them: moving on from a panel reads
 	 * the rows it lists. Never the agent's to say. A token of a row no
 	 * version lists reads nothing that is ever shown.
 	 */
 	markDeclarationsRead(
 		id: ReportId,
-		tokens: readonly DeclarationToken[]
+		tokens: readonly DeclarationToken[],
+		read: boolean
 	): Result<undefined, ReportError> {
 		return this.#db.write((q) =>
 			andThen(current(q, id), (): Result<undefined, ReportError> => {
-				markDeclarationsRead(q, id, tokens);
+				markDeclarationsRead(q, id, tokens, read);
 				return ok(undefined);
 			})
 		);

@@ -1662,7 +1662,7 @@
 										then?: 'comment' | 'flag' | 'ask'
 									) => {
 										// Using a row reads the panel it is in, as moving on from it does.
-										viewer.readPanel(group);
+										void viewer.readPanel(group);
 										goToDeclaration(path, at, then);
 									}}
 									onpeek={files.peek}

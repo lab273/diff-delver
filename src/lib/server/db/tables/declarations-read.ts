@@ -41,17 +41,15 @@ export function declarationsReadOf(
 	);
 }
 
-/** Records that the reviewer read these rows; reading one again changes nothing. */
+/** Sets the read state of exactly these rows. Repeating a request changes nothing. */
 export function markDeclarationsRead(
 	q: Queries,
 	report: ReportId,
-	tokens: readonly DeclarationToken[]
+	tokens: readonly DeclarationToken[],
+	read: boolean
 ): void {
-	for (const token of tokens) {
-		q.run(
-			`INSERT INTO declarations_read (report_id, row_hash) VALUES (?, ?) ON CONFLICT DO NOTHING`,
-			report,
-			token
-		);
-	}
+	const statement = read
+		? 'INSERT INTO declarations_read (report_id, row_hash) VALUES (?, ?) ON CONFLICT DO NOTHING'
+		: 'DELETE FROM declarations_read WHERE report_id = ? AND row_hash = ?';
+	for (const token of tokens) q.run(statement, report, token);
 }

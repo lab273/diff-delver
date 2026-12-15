@@ -80,5 +80,16 @@ test('J33 Declarations changed on a phone: the state at the header’s right, a 
 	await journey.expectVisible(
 		discounts.byRole('button', { name: 'Signature changed: function total,', exact: false })
 	);
+	const reviewed = discounts.byRole('checkbox', {
+		name: 'Reviewed: Declarations changed in A cart takes a discount'
+	});
+	await journey.expectState(reviewed, { checked: false });
 	await journey.step('Declarations changed on a phone');
+
+	await journey.activate(reviewed, 'Space');
+	await journey.expectState(reviewed, { checked: true });
+	await journey.expectState(discounts.byRole('button', { name: /^Declarations changed,/ }), {
+		expanded: false
+	});
+	await journey.step('Declarations reviewed with files still to read');
 });

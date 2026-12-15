@@ -1,4 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+	DeclarationsSchema,
+	DeclarationsReadRequestSchema,
+	MOST_ROWS_READ
+} from '../../src/lib/api/schemas.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 // The panel of Declarations changed as a step of reading (DESIGN 8.1, 8.7),
@@ -45,6 +50,7 @@ test('Tab through a panel leaves it unread; n from it reads it, and a reload kee
 		await page.reload();
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await expect(read).toBeVisible();
+		await expect(panel.getByRole('checkbox')).toBeChecked();
 	} finally {
 		await world.close();
 	}
@@ -212,6 +218,147 @@ test('opening a row’s menu from its chip reads its panel, never taken to', asy
 				.getByRole('complementary', { name: 'Outline' })
 				.getByRole('link', { name: 'Declarations changed, read' })
 		).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});
+
+test('the declaration checkbox reviews only that reading step, folds before syncing and can be undone after a reload', async ({
+	page
+}) => {
+	const world = await openSortedShop(page);
+	const release = Promise.withResolvers<undefined>();
+	try {
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		const tick = panel.getByRole('checkbox', {
+			name: 'Reviewed: Declarations changed in A cart takes a discount'
+		});
+		const toggle = panel.getByRole('button', { name: /^Declarations changed,/ });
+		const outline = page.getByRole('complementary', { name: 'Outline' });
+		const unread = outline.getByRole('link', { name: 'Declarations changed, not read' });
+		const read = outline.getByRole('link', { name: 'Declarations changed, read' });
+		await expect(tick).not.toBeChecked();
+		// The one-file panel has no step of its own.
+		await expect(
+			page
+				.getByRole('region', { name: 'Declarations changed in The cart’s other changes' })
+				.getByRole('checkbox')
+		).toHaveCount(0);
+		await page.route(
+			'**/declarations/read',
+			async (route) => {
+				await release.promise;
+				await route.continue();
+			},
+			{ times: 1 }
+		);
+		await tick.click();
+		await expect(tick).toBeChecked();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(read).toBeVisible();
+		await expect(panel.locator('[data-sync-spinner]')).toBeVisible();
+		await expect(tick).toBeFocused();
+		await page.keyboard.press('Space');
+		await expect(tick).toBeChecked();
+		await expect(page.locator('article input:checked')).toHaveCount(0);
+		release.resolve(undefined);
+		await expect(tick).not.toHaveAttribute('aria-busy', 'true');
+		await page.reload();
+		await expect(tick).toBeChecked();
+		await read.click();
+		await expect(panel).toBeFocused();
+		await tick.uncheck();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		await expect(unread).toBeVisible();
+		await expect(tick).not.toHaveAttribute('aria-busy', 'true');
+		const cart = page.getByRole('article', { name: 'src/main/kotlin/shop/Cart.kt' }).first();
+		await cart
+			.getByRole('button', { name: /^Comment on, flag or ask about line/ })
+			.first()
+			.click();
+		await expect(unread).toBeVisible();
+		await page.reload();
+		await expect(unread).toBeVisible();
+		await expect(tick).not.toBeChecked();
+	} finally {
+		release.resolve(undefined);
+		await world.close();
+	}
+});
+
+test('a refused declaration tick restores the panel and its previous read state', async ({
+	page
+}) => {
+	// One row of a previous version has already been read.
+	await page.route('**/declarations?*', async (route) => {
+		const response = await route.fetch();
+		const declarations = DeclarationsSchema.parse(await response.json());
+		const part = declarations.parts.find(
+			(part) =>
+				part.group.kind === 'section' && part.group.section === 'discounts' && part.rows.length > 1
+		);
+		if (part?.rows[0] !== undefined) part.rows[0].read = true;
+		await route.fulfill({ response, json: declarations });
+	});
+	const world = await openSortedShop(page);
+	try {
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		await page.route('**/declarations/read', (route) => route.fulfill({ status: 400, json: {} }));
+		const tick = panel.getByRole('checkbox');
+		await expect(tick).toBeChecked({ indeterminate: true });
+		await tick.click();
+		await expect(panel.getByRole('alert')).toContainText('Could not save');
+		await expect(tick).toBeChecked({ indeterminate: true });
+		await expect(panel.getByRole('button', { name: /^Declarations changed,/ })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
+		await expect(panel).toHaveAccessibleDescription('Not read yet');
+	} finally {
+		await world.close();
+	}
+});
+
+test('a large declaration list keeps saved rows when its last batch fails', async ({ page }) => {
+	await page.route('**/declarations?*', async (route) => {
+		const response = await route.fetch();
+		const declarations = DeclarationsSchema.parse(await response.json());
+		const part = declarations.parts.find(
+			(p) => p.group.kind === 'section' && p.group.section === 'discounts' && p.rows.length > 0
+		);
+		const row = part?.rows[0];
+		if (part === undefined || row === undefined) throw new Error('Missing discount declarations');
+		const rows = Array.from({ length: MOST_ROWS_READ + 1 }, (_, index) => ({
+			...row,
+			token: index.toString(16).padStart(64, '0')
+		}));
+		await route.fulfill({ response, json: { ...declarations, parts: [{ ...part, rows }] } });
+	});
+	const sizes: number[] = [];
+	await page.route('**/declarations/read', async (route) => {
+		const request = DeclarationsReadRequestSchema.parse(route.request().postDataJSON());
+		sizes.push(request.tokens.length);
+		if (sizes.length === 2) await route.fulfill({ status: 400, json: {} });
+		else await route.continue();
+	});
+	const world = await openSortedShop(page);
+	try {
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		const tick = panel.getByRole('checkbox');
+		await tick.click();
+		await expect(panel.getByRole('alert')).toContainText('Could not save');
+		await expect(tick).toBeChecked({ indeterminate: true });
+		await tick.click();
+		await expect(tick).not.toHaveAttribute('aria-busy', 'true');
+		await expect(tick).toBeChecked();
+		await expect(panel.getByRole('alert')).toHaveCount(0);
+		expect(sizes).toEqual([MOST_ROWS_READ, 1, 1]);
 	} finally {
 		await world.close();
 	}

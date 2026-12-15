@@ -220,6 +220,15 @@ describe('the routes of going to a definition', () => {
 			true
 		);
 
+		// Unticking is repeatable, and keeps the other read rows of the Delve.
+		value(await client.markDeclarationsRead(id, { tokens: rest.map((row) => row.token) }));
+		for (let attempt = 0; attempt < 2; attempt += 1) {
+			expect(
+				value(await client.markDeclarationsRead(id, { tokens: [first.token], read: false }))
+			).toEqual({ read: false });
+		}
+		expect((await rows()).filter((row) => !row.read)).toEqual([first]);
+
 		const refused = await rawRequest(daemon.port, {
 			method: 'POST',
 			path: `/api/diffs/${id}/declarations/read`,

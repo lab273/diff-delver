@@ -141,7 +141,12 @@ test.describe('on a wide window', () => {
 				.getByRole('article', { name: 'src/main/kotlin/shop/Discount.kt' })
 				.locator('header')
 				.first();
-			await expect(head.locator('.file-head-end')).toHaveText('14 declarations');
+			await expect(head.locator('.file-head-end .muted')).toHaveText('14 declarations');
+			await expect(
+				head.getByRole('checkbox', {
+					name: 'Reviewed: Declarations changed in A cart takes a discount'
+				})
+			).toBeVisible();
 			const box = async (target: Locator) =>
 				target.evaluate((element) => {
 					const at = element.getBoundingClientRect();

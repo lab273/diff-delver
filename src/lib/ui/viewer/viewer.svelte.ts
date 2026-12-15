@@ -23,6 +23,7 @@
  */
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { describeApiError, type ApiClient, type ApiError } from '#lib/api/client.ts';
+import { MOST_ROWS_READ } from '#lib/api/schemas.ts';
 import type {
 	DeclarationRowView,
 	DeclarationsView,
@@ -556,8 +557,12 @@ export class Viewer {
 	atSummary = $state<HeadPlace>();
 	readonly savingFiles = new SvelteSet<EscapedPath>();
 	readonly savingGroups = new SvelteSet<string>();
-	/** The rows of Declarations changed read on this page since its rows came, by their tokens. */
-	readonly #declarationsRead = new SvelteSet<DeclarationToken>();
+	/** Local overrides of the rows sent with the panel. Keep them through a regroup, including pending ticks. */
+	readonly #panelMarks: {
+		read: SvelteMap<DeclarationToken, boolean>;
+		saving: SvelteSet<DeclarationToken>;
+		problems: SvelteMap<string, string>;
+	};
 	/** What names the overview's words, when there is one. */
 	#overviewWriting = $state<WritingToken>();
 	/** The agent's texts the reviewer has read, by where each is and what names its words (`readKey`). */
@@ -656,9 +661,10 @@ export class Viewer {
 			previous.declarationsPending.length === 0;
 		// Read on the page before a regroup, whether or not it has been saved yet.
 		if (previous !== undefined) for (const key of previous.#read) this.#read.add(key);
-		if (previous !== undefined) {
-			for (const token of previous.#declarationsRead) this.#declarationsRead.add(token);
-		}
+		this.#panelMarks =
+			previous === undefined
+				? { read: new SvelteMap(), saving: new SvelteSet(), problems: new SvelteMap() }
+				: previous.#panelMarks;
 		// Only the way tests are shown has changed: what is fetched of a part is kept.
 		const regrouped =
 			previous !== undefined &&
@@ -1186,10 +1192,25 @@ export class Viewer {
 	panelUnread(group: GroupInfo): boolean {
 		return (
 			this.declarationsStep(group) &&
-			this.groupDeclarations(group).some(
-				({ row }) => !row.read && !this.#declarationsRead.has(row.token)
-			)
+			this.groupDeclarations(group).some(({ row }) => !this.#rowRead(row))
 		);
+	}
+
+	#rowRead(row: DeclarationRowView): boolean {
+		return this.#panelMarks.read.get(row.token) ?? row.read;
+	}
+
+	/** The panel's tick counts declarations independently of the lines in its files. */
+	panelReview(group: GroupInfo) {
+		if (!this.declarationsStep(group)) return undefined;
+		const rows = this.groupDeclarations(group);
+		const read = rows.every(({ row }) => this.#rowRead(row));
+		return {
+			read,
+			partial: !read && rows.some(({ row }) => this.#rowRead(row)),
+			saving: rows.some(({ row }) => this.#panelMarks.saving.has(row.token)),
+			problem: this.#panelMarks.problems.get(group.id)
+		};
 	}
 
 	/** Whether a group's summary, or what to look for in it, is unread. */
@@ -1213,7 +1234,7 @@ export class Viewer {
 		if (at === undefined) return from;
 		if (at.kind === 'declarations') {
 			const group = this.groups[at.group];
-			if (group !== undefined) this.readPanel(group);
+			if (group !== undefined) void this.readPanel(group);
 			return from;
 		}
 		const group = at.kind === 'summary' ? this.groups[at.group] : undefined;
@@ -1232,19 +1253,41 @@ export class Viewer {
 		return from;
 	}
 
-	/**
-	 * The person moves on from a group's panel of Declarations changed, or goes
-	 * from one of its rows to the row's lines: the rows it lists are read, at
-	 * once on the page and saved for the Delve, as a summary's words are.
-	 */
-	readPanel(group: GroupInfo): void {
-		const tokens = this.groupDeclarations(group)
-			.filter(({ row }) => !row.read && !this.#declarationsRead.has(row.token))
+	/** Moving on or using a row reads the panel. Its checkbox can undo that same mark. */
+	async readPanel(group: GroupInfo, read = true): Promise<void> {
+		const rows = this.groupDeclarations(group);
+		const { saving, problems, read: marks } = this.#panelMarks;
+		// Avoid crossing an earlier request, including a retry after a lost reply.
+		if (rows.some(({ row }) => saving.has(row.token))) return;
+		const tokens = rows
+			.filter(({ row }) => this.#rowRead(row) !== read)
 			.map(({ row }) => row.token);
 		if (tokens.length === 0) return;
-		for (const token of tokens) this.#declarationsRead.add(token);
+		if (
+			!read &&
+			this.atSummary?.kind === 'declarations' &&
+			this.groups[this.atSummary.group] === group
+		) {
+			// Tabbing into a file after unticking must not immediately mark the list read again.
+			this.atSummary = undefined;
+		}
+		problems.delete(group.id);
+		for (const token of tokens) marks.set(token, read);
 		// As of a finished review nothing is saved: it is read on this page only.
-		if (this.asOf === undefined) void this.client.markDeclarationsRead(this.id, { tokens });
+		if (this.asOf !== undefined) return;
+		for (const token of tokens) saving.add(token);
+		// A group can span more rows than the API accepts in one request.
+		for (let start = 0; start < tokens.length; start += MOST_ROWS_READ) {
+			const batch = tokens.slice(start, start + MOST_ROWS_READ);
+			const saved = await this.client.markDeclarationsRead(this.id, { tokens: batch, read });
+			if (!saved.ok) {
+				// Keep acknowledged batches. The next tick only needs the remaining rows.
+				for (const token of tokens.slice(start)) marks.set(token, !read);
+				problems.set(group.id, describeApiError(saved.error));
+				break;
+			}
+		}
+		for (const token of tokens) saving.delete(token);
 	}
 
 	#isRead(place: SummaryPlace, writing: WritingToken): boolean {

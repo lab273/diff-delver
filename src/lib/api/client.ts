@@ -864,7 +864,7 @@ export class ApiClient {
 		);
 	}
 
-	/** Records that the reviewer read rows of Declarations changed, by the tokens the page was sent. */
+	/** Records whether the reviewer read rows of Declarations changed, by the tokens the page was sent. */
 	markDeclarationsRead(
 		id: ReportId,
 		request: DeclarationsReadRequest

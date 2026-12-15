@@ -20,7 +20,7 @@ import { ColourRunsSchema } from './colours.ts';
 
 const declarationToken = parsed(z.string(), parseDeclarationToken);
 
-/** The most rows one request says were read: more than any panel lists. */
+/** Maximum rows per request. Larger panels save in batches. */
 export const MOST_ROWS_READ = 5000;
 
 /**
@@ -29,12 +29,14 @@ export const MOST_ROWS_READ = 5000;
  * they move on from a panel (DESIGN 8.7).
  */
 export const DeclarationsReadRequestSchema = z.object({
-	tokens: z.array(declarationToken).min(1).max(MOST_ROWS_READ)
+	tokens: z.array(declarationToken).min(1).max(MOST_ROWS_READ),
+	/** Omitted by a page that only records reading, before the panel had an undo. */
+	read: z.boolean().default(true)
 });
 export type DeclarationsReadRequest = z.input<typeof DeclarationsReadRequestSchema>;
 
-/** That they were recorded. */
-export const DeclarationsReadSchema = z.object({ read: z.literal(true) });
+/** The recorded state of the rows. */
+export const DeclarationsReadSchema = z.object({ read: z.boolean() });
 export type DeclarationsRead = z.output<typeof DeclarationsReadSchema>;
 
 export const DeclarationsQuerySchema = z.object({

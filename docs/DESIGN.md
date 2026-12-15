@@ -1746,7 +1746,10 @@ what is added, removed and reshaped before reading how.
   weight of a path but the text typeface, since it is no path, and, quiet,
   "in the order you will read them" and how to comment; where a file's header
   has its counts, at the right, the panel's says how many rows it holds, "14
-  declarations". Its rows keep a quietly tinted ground under the heading, so
+  declarations". A panel that counts as a reading step has the same
+  **Reviewed** checkbox as a file, after its count. On a phone, the count
+  beside the checkbox is shortened to "(14)". Its rows keep a quietly
+  tinted ground under the heading, so
   they are not taken for lines of a file. Inside, each row is one declaration:
   - **The header first, as code.** The declaration's header in the language's
     own syntax, in the code typeface, coloured as the same code is in the diff,
@@ -1840,7 +1843,11 @@ what is added, removed and reshaped before reading how.
   outline lists it under its group, before the files, and what is left to read
   counts the panels apart from the changes, beside the summaries: "41 changes,
   3 summaries, 2 lists of declarations". A list whose rows change in a new
-  version is unread again. A panel not read yet is no step until it arrives,
+  version is unread again. The checkbox shows a partial tick when only some
+  rows have been read. Tick it to mark the list read and fold it immediately,
+  or untick to reopen it and put it back in the reading order. Neither
+  action changes the files’ review marks. Using a row or moving on marks the
+  list read without folding it. A panel not read yet is no step until it arrives,
   and the page never waits for it.
 - **Rows in more than one section.** A declaration whose changed lines are split
   between sections is listed in each. The row names no other section: its

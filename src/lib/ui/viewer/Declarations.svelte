@@ -56,6 +56,9 @@
 	heading still counts its rows.
 -->
 <script lang="ts">
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
+	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
+	import type { Viewer } from './viewer.svelte.ts';
 	import type { DeclarationRowView, RowColoursView } from '#lib/api/schemas.ts';
 	import { stateParts, stateWords, WIDEST_STATE } from '#lib/core/code/declaration-words.ts';
 	import { headerPieces, type HeaderPiece } from '#lib/core/code/header-colours.ts';
@@ -110,7 +113,9 @@
 		version,
 		ongo,
 		onpeek,
-		read,
+		review,
+		readOnly = false,
+		ontick,
 		commenting,
 		onuse
 	}: {
@@ -135,8 +140,10 @@
 		) => void;
 		/** Peeks at where a name in a header is defined (DESIGN 8.7). */
 		onpeek: (ask: PeekAsk) => void;
-		/** Whether the reader has read it, where it is a step of reading; said with its name. */
-		read?: boolean | undefined;
+		/** Its review control, only where it is a step of reading. */
+		review?: ReturnType<Viewer['panelReview']>;
+		readOnly?: boolean;
+		ontick?: (read: boolean) => Promise<void>;
 		/**
 		 * The draft's comments: on a Delve that is not open, or a version not
 		 * the current one, `open` false, only shown. `shown` is whether the
@@ -175,6 +182,24 @@
 	/** How many rows it holds, at the heading's right, where a file's counts are. */
 	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
+
+	/** Only a manual tick folds the panel. Using a row must leave it in place. */
+	async function tickPanel(box: HTMLInputElement): Promise<void> {
+		if (review === undefined || ontick === undefined) return;
+		// As for a file, the checkbox keeps focus while waiting for the server.
+		if (review.saving) {
+			box.checked = review.read;
+			box.indeterminate = review.partial;
+			return;
+		}
+		const before = toggled;
+		const read = box.checked;
+		toggled = !read;
+		await ontick(read);
+		await tick();
+		// Undo a refused fold unless the reader has already moved the chevron.
+		if (box.isConnected && review.problem !== undefined && toggled === !read) toggled = before;
+	}
 
 	function stateOf(row: DeclarationRowView): string {
 		return stateWords(row.state, (path) => shownPath(path));
@@ -978,11 +1003,11 @@
 	{id}
 	tabindex="-1"
 	aria-label="Declarations changed in {of}"
-	aria-describedby={read === undefined ? undefined : `${id}-read`}
+	aria-describedby={review === undefined ? undefined : `${id}-read`}
 >
 	<!-- Heard as its description; hidden, so it takes no place on the page. -->
-	{#if read !== undefined}
-		<span id="{id}-read" hidden>{read ? 'Read' : 'Not read yet'}</span>
+	{#if review !== undefined}
+		<span id="{id}-read" hidden>{review.read ? 'Read' : 'Not read yet'}</span>
 	{/if}
 	<div class="panel" class:folded={!open}>
 		<header class="file-head">
@@ -1005,9 +1030,29 @@
 					</span><span class="touch-hint">{TAP_HINT}</span>{/if}
 			</span>
 			<div class="file-head-end">
-				<span class="muted" aria-hidden="true">{counted}</span>
+				<span class="muted" aria-hidden="true">
+					{compact && review !== undefined ? `(${String(count)})` : counted}
+				</span>
+				{#if review !== undefined}
+					<label class="tick label">
+						<input
+							type="checkbox"
+							aria-label="Reviewed: Declarations changed in {of}"
+							aria-busy={review.saving || undefined}
+							disabled={readOnly}
+							checked={review.read}
+							indeterminate={review.partial}
+							onchange={(event) => tickPanel(event.currentTarget)}
+						/>
+						{#if review.saving && reviewSync.visible}<SyncSpinner />{/if}
+						Reviewed
+					</label>
+				{/if}
 			</div>
 		</header>
+		{#if review?.problem !== undefined}
+			<p class="problem" role="alert">Could not save the declaration review. {review.problem}</p>
+		{/if}
 		<!-- The listeners are for the chips and names, and clicks on the code: one set serves them all. -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<ul
