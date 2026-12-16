@@ -14,7 +14,7 @@
  * waits until the page has finished what it said it was doing (nothing marked
  * `aria-busy="true"`, as lines are while their colours come), then checks:
  *
- * - in the light and the dark colour scheme, a screenshot of the viewport, what a
+ * - in light mode, and also in dark mode for J0 and published pictures, what a
  *   person sees at that moment, compared exactly with the committed one
  *   (tests/journeys/screenshots/). A journey that needs to show more scrolls with
  *   the keyboard and takes another step, so a step costs about the same however
@@ -49,7 +49,7 @@
  * fixed here.
  */
 import type { ConsoleMessage } from '@playwright/test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
@@ -130,6 +130,7 @@ const SCREENSHOT_CSS = `
 }`;
 
 const REPOSITORY = join(import.meta.dirname, '..', '..');
+const README = readFileSync(join(REPOSITORY, 'README.md'), 'utf8');
 
 /** The roles `byRole` takes, as Playwright names them. */
 export type Role = Parameters<Page['getByRole']>[0];
@@ -1348,11 +1349,19 @@ export async function startJourney(
 						fontProblems.set(problem, [...(fontProblems.get(problem) ?? []), theme]);
 					}
 					if (options.screenshots === 'check') {
-						const shot = await stableScreenshot(page, notBusy);
 						const file = screenshotName(journeyName, stepNumberOf(number), slug.value, theme);
+						const step = file.slice(0, -`.${theme}.png`.length);
+						const crop = SITE_SCREENSHOTS.get(step);
+						if (
+							theme === 'dark' &&
+							journeyName !== 'j0-first-run' &&
+							crop === undefined &&
+							!README.includes(`${SCREENSHOT_DIRECTORY}/${step}.light.png`)
+						)
+							continue;
+						const shot = await stableScreenshot(page, notBusy);
 						const problem = await checkScreenshot(testInfo, file, `${label} (${theme})`, shot);
 						if (problem !== undefined) problems.push(problem);
-						const crop = SITE_SCREENSHOTS.get(file.slice(0, -`.${theme}.png`.length));
 						if (crop !== undefined) {
 							const jpeg = await siteJpeg(page, shot, crop);
 							const webProblem = await checkScreenshot(

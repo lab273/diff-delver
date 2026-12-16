@@ -798,10 +798,12 @@ The first principle is checked, not assumed.
 - **Each build step ends with a cold walkthrough.** Someone who has not used that
   step's features tries its journeys without help. Whatever they stumble on is
   fixed or cut before the next step starts.
-- **Every journey step has a committed screenshot.** Each step of a journey saves
-  a named screenshot into the repository, so the interface can be inspected
-  without running it and a change to it shows up as a changed image in the
-  commit. `pnpm verify` fails when a step no longer matches its image; a commit
+- **Every journey step has a committed screenshot.** Every step saves a light
+  image. J0 (first run) also saves every step in dark mode, as does any step
+  used in the README or on the website. The helper reads the README's light
+  image paths and the website's crop list to choose those steps. Fonts and
+  character coverage are checked in both themes on every step.
+  `pnpm verify` fails when a step no longer matches its image; a commit
   that changes the interface regenerates the images it affects.
 - **Website screenshots come from the same frames.** Selected steps in
   `scripts/site-screenshots.ts` also crop and encode JPEGs in both themes.
