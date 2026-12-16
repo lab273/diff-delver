@@ -38,7 +38,7 @@
 	import { PageSettings } from '#lib/ui/viewer/page-settings.svelte.ts';
 	import { FileReading } from '#lib/ui/viewer/file-reading.svelte.ts';
 	import { GoTo } from '#lib/ui/viewer/go-to.svelte.ts';
-	import { ChangesSince, defaultSince, problemOf } from '#lib/ui/viewer/changes-since.svelte.ts';
+	import { ChangesSince, problemOf } from '#lib/ui/viewer/changes-since.svelte.ts';
 	import type { GroupKeyView } from '#lib/api/schemas.ts';
 	import { countOf, describeChanges } from '#lib/core/viewer/words.ts';
 	import { nextShown } from '#lib/core/viewer/reading-order.ts';
@@ -252,6 +252,7 @@
 		{
 			viewer: (): Viewer | undefined => viewer,
 			newsPutAway: () => newsPutAway,
+			newer: () => changes.check.kind === 'updated',
 			remember,
 			client: () => pageClient()
 		},
@@ -435,6 +436,9 @@
 
 	// What the comparison since the last review says, for the line under the bar, once the browser is idle.
 	$effect(() => changesSince.watchSaid());
+	$effect(() => {
+		if (viewer !== undefined) changesSince.rememberChoice(viewer);
+	});
 
 	/** Whether the window is wide enough for two sides; a narrower one shows one column, nothing lost. */
 	let wide = $state(true);
@@ -1359,12 +1363,12 @@
 				hasNotes={viewer.notes.length > 0}
 				hasDeclarations={viewer.mayDeclare}
 				hasTests={viewer.hasTests}
-				since={changesSince.compare ?? defaultSince(viewer)}
+				since={changesSince.selected(viewer)}
 				comparing={changesSince.compare !== undefined}
 				choices={viewer.sinceChoices}
 				now={page.now}
 				onsince={() => {
-					changesSince.set(changesSince.compare === undefined ? defaultSince(viewer) : undefined);
+					changesSince.toggle(viewer);
 				}}
 				oncompare={changesSince.set}
 				onbyfile={showByFile}
@@ -1470,6 +1474,8 @@
 		</div>
 
 		<Outline
+			changes={changesSince}
+			now={page.now}
 			{viewer}
 			{reading}
 			{byFile}
@@ -1529,7 +1535,7 @@
 						{#if changesSince.problem.offer === 'current-version'}
 							<a
 								href="{resolve('/diffs/[id]', { id: viewer.id })}{currentVersionQuery(
-									changesSince.compare ?? defaultSince(viewer)
+									changesSince.selected(viewer)
 								)}"
 							>
 								Show the current version

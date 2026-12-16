@@ -845,9 +845,21 @@ stay as they are; what changes is what each part draws:
 is what the author was answering. **Compare with** in the view's line and in the
 View menu offers every earlier version and finished review, newest first, each
 with when, but a review finished on the current version, which has nothing since, and the History page gives each earlier version and review **Compare
-with now**. Before any review is finished, the comparison is offered from the
-View menu only, from the version before. Where the view is, and since when, is in
-the page's address, so a reload, Back and a copied link keep it.
+with now**. Before the first review, the previous version is the default. The address
+includes the active comparison, so a reload, Back and a copied link keep it.
+
+**Switching while reading.** When there is an earlier version, **Whole diff**
+and **Since review 2** (or **Since version 1**) stay beside the review progress,
+in the Sections row on a phone. The selected side is highlighted. The arrow
+opens the other available starting points with their dates. Choosing one shows
+that comparison immediately. The switch, the View menu and `C` all use the same
+choice, remembered in this tab for this version of the Delve.
+
+On first switching, keep the same current line in view where possible, then
+the nearest visible change in that file. The earlier side can refer to different
+code in each view. If the file is absent, move to a nearby file. Keep the place
+in each range independently while the page is open, so switching back returns
+to the file and offset the reviewer left.
 
 **The author's changes alone.** When the branch was not rebased, the two
 versions' bases are the same tree and the comparison is the diff between their

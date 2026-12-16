@@ -170,6 +170,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		// refused once, not once a press.
 		await journey.returnToPage();
 		await journey.expectVisible(journey.byRole('button', { name: 'Version 3 is newer' }));
+		await journey.expectHidden(journey.byRole('group', { name: 'Diff range' }));
 		const marking = await journey.holdTick();
 		await journey.press('r');
 		await marking.requested;

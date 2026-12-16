@@ -232,8 +232,9 @@ test('the outline ends above the dock while the update line pushes it down, and 
 	test.setTimeout(60_000);
 	const world = await makeJourneyWorld();
 	try {
-		// The dock open leaves the outline less room than its sections take.
-		await page.setViewportSize({ width: 1280, height: 600 });
+		// Leave room for the pinned comparison and more than the minimum one row
+		// of sections once the update scrolls away, with the dock still open.
+		await page.setViewportSize({ width: 1280, height: 660 });
 		await openUpdatedShop(page, world, true);
 		const place = (): Promise<{ bottom: number; dock: number; list: number; news: number }> =>
 			page.evaluate(() => {

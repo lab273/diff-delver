@@ -585,3 +585,75 @@ test('draws the files shown apart as a part would: an image as pictures, a binar
 		await world.close();
 	}
 });
+
+test('the pinned phone switch keeps the chosen comparison and returns to a file absent from it', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 700 });
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('numbered');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write('src/a.txt', numbered(75));
+		await repo.write('src/b.txt', numbered(100));
+		const { address } = await world.command([], directory);
+		await page.goto(address);
+		await ready(page);
+		const range = page.getByRole('group', { name: 'Diff range' });
+		await expect(range).toHaveCount(0);
+		await repo.write(
+			'src/b.txt',
+			numbered(100, (i) => (i >= 30 && i <= 85 ? `edited ${String(i)}` : undefined))
+		);
+		await update(page);
+		await expect(range.getByRole('button', { name: 'Since version 1' })).toBeVisible();
+		await repo.write(
+			'src/b.txt',
+			numbered(100, (i) => (i >= 30 && i <= 85 ? `changed ${String(i)}` : undefined))
+		);
+		await update(page);
+		const whole = range.getByRole('button', { name: 'Whole diff' });
+		await expect(range.getByRole('button', { name: 'Since version 2' })).toBeVisible();
+		await ready(page);
+		const line = (file: string, n: number) =>
+			page
+				.getByRole('article', { name: file })
+				.locator(`[data-reading-line="new:${String(n)}"]`)
+				.first()
+				.locator('xpath=ancestor::tr');
+		const y = (file: string, n: number) =>
+			line(file, n).evaluate((row) => row.getBoundingClientRect().top);
+		const reading = line('src/b.txt', 48);
+		await reading.evaluate((row) => {
+			window.scrollBy(0, row.getBoundingClientRect().top - 255);
+		});
+		await expect(range).toBeInViewport();
+		const first = await y('src/b.txt', 48);
+		await range.getByRole('combobox').selectOption('version-1');
+		const since = range.getByRole('button', { name: 'Since version 1' });
+		await expect(since).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(async () => Math.abs((await y('src/b.txt', 48)) - first)).toBeLessThan(2);
+		await whole.click();
+		await expect(whole).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(async () => Math.abs((await y('src/b.txt', 48)) - first)).toBeLessThan(2);
+		await line('src/a.txt', 30).evaluate((row) => {
+			row.scrollIntoView({ block: 'center' });
+		});
+		const earlier = await y('src/a.txt', 30);
+		await page.keyboard.press('C');
+		await expect(since).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.getByRole('article', { name: 'src/a.txt' })).toHaveCount(0);
+		await whole.click();
+		await expect.poll(async () => Math.abs((await y('src/a.txt', 30)) - earlier)).toBeLessThan(2);
+		await page.reload();
+		await ready(page);
+		await expect(since).toHaveAttribute('aria-pressed', 'false');
+		await page.setViewportSize({ width: 320, height: 700 });
+		await expect(range).toBeInViewport({ ratio: 1 });
+		expect(await range.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(46);
+		await since.click();
+		await expect(page).toHaveURL(/since=version-1/);
+	} finally {
+		await world.close();
+	}
+});

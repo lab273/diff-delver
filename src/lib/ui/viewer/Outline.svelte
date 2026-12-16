@@ -8,7 +8,7 @@
 	Only the sections scroll, within it, so progress and the next step stay in
 	sight; its foot always ends above the dock, and when even a row does not fit
 	the whole outline scrolls (`tests/browser/outline-place.spec.ts`). On a
-	narrow window it keeps only the progress and a Sections button, which opens
+	narrow window it keeps progress, the comparison switch and a Sections button, which opens
 	the same list in a dialog.
 -->
 <script lang="ts">
@@ -22,11 +22,16 @@
 	import Mark from '#lib/ui/Mark.svelte';
 	import OutlineFiles from './OutlineFiles.svelte';
 	import { keyMayScroll, READER_INPUT } from './reader-input.ts';
+	import ComparisonSwitch from './ComparisonSwitch.svelte';
+	import type { ChangesSince } from './changes-since.svelte.ts';
+	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 	import ProgressBar from './ProgressBar.svelte';
 	import { OVERVIEW, type ReadingLine } from './reading-line.svelte.ts';
 	import type { GroupInfo, Viewer } from './viewer.svelte.ts';
 
 	let {
+		changes,
+		now,
 		viewer,
 		reading,
 		byFile,
@@ -43,6 +48,8 @@
 		sectionsOpen = $bindable(false)
 	}: {
 		viewer: Viewer;
+		changes: ChangesSince;
+		now: Timestamp;
 		reading: ReadingLine;
 		/** In the list of files there is no section being read. */
 		byFile: boolean;
@@ -253,10 +260,18 @@
 	<button type="button" class="quiet tool" aria-haspopup="dialog" onclick={showSections}>
 		Sections <span class="chevron" aria-hidden="true"></span>
 	</button>
-	<p>{progress.short}</p>
-	<div class="section-meter">
-		<ProgressBar tally={overall} label="Reviewed" text={progress.full} />
-	</div>
+	{#if !beside.current && changes.selected(viewer) !== undefined}
+		<div class="range-progress" title={progress.full}>
+			<span>{overall.reviewed}/{overall.units}</span>
+			<ProgressBar tally={overall} label="Reviewed" text={progress.full} />
+		</div>
+		<ComparisonSwitch {viewer} {changes} {now} />
+	{:else}
+		<p>{progress.short}</p>
+		<div class="section-meter">
+			<ProgressBar tally={overall} label="Reviewed" text={progress.full} />
+		</div>
+	{/if}
 </div>
 
 {#if beside.current}
@@ -270,6 +285,7 @@
 		bind:this={outline}
 	>
 		<div class="progress">
+			<ComparisonSwitch {viewer} {changes} {now} />
 			<p
 				class="short"
 				data-progress
@@ -473,6 +489,42 @@
 		font-size: var(--size-small);
 	}
 
+	.progress :global(.switch) {
+		margin-bottom: var(--space-12);
+	}
+	.range-progress {
+		flex: 1;
+		min-width: 2rem;
+		font-size: var(--size-small);
+		text-align: center;
+	}
+	.range-progress span {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.section-bar:has(.range-progress) {
+		gap: var(--space-8);
+		padding-right: var(--space-8);
+	}
+	@media (max-width: 23rem) {
+		.range-progress {
+			position: absolute;
+			bottom: 0;
+			left: var(--space-8);
+			width: 5rem;
+		}
+		.range-progress span {
+			display: none;
+		}
+		.range-progress :global(.bar) {
+			height: 3px;
+		}
+		.section-bar:has(.range-progress) {
+			justify-content: space-between;
+		}
+	}
 	.progress button {
 		width: 100%;
 		margin-top: var(--space-12);

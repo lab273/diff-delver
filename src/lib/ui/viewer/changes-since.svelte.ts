@@ -14,8 +14,8 @@ import type { ApiClient } from '#lib/api/client.ts';
 import type { ChangesSinceView, DiffPage } from '#lib/api/schemas.ts';
 import { previousRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
-import { reviewUpdatedSince } from '#lib/core/since/since-choices.ts';
-import { describeSinceStart, sameSinceStart } from '#lib/core/since/since-view.ts';
+import { reviewUpdatedSince, startOfChoice } from '#lib/core/since/since-choices.ts';
+import { describeSinceStart, sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
 import { describeChanges } from '#lib/core/viewer/words.ts';
 import { startOf, type Viewer } from './viewer.svelte.ts';
 
@@ -47,19 +47,6 @@ export function problemOf(refused: SinceRefused): SinceProblem {
 	}
 }
 
-/**
- * The earlier version or finished review the changes since start from when
- * asked for: the last review, else the version before. None while the
- * Delve has no earlier version (DESIGN 6.5).
- */
-export function defaultSince(shown: Viewer): SinceStart | undefined {
-	if (shown.asOf !== undefined) return undefined;
-	const before = previousRevisionNumber(shown.version);
-	if (before === null) return undefined;
-	if (shown.latestReview !== null) return { kind: 'review', review: shown.latestReview };
-	return { kind: 'version', version: before };
-}
-
 /** What the page shows once the changes since are shown, or the whole diff again, said once it does. */
 export function describeSinceShown(shown: Viewer): string {
 	if (shown.since === undefined) return 'The whole diff is shown.';
@@ -87,6 +74,8 @@ export interface ChangesSinceHow {
 	readonly viewer: () => Viewer | undefined;
 	/** The version whose update the person put away, if any. */
 	readonly newsPutAway: () => number | undefined;
+	/** A newer version arrived in another tab, even if the review frame has yet to refresh. */
+	readonly newer: () => boolean;
 	/** Keeps the view and the filter in the address. */
 	readonly remember: () => void;
 	readonly client: () => ApiClient;
@@ -198,6 +187,43 @@ export class ChangesSince {
 		);
 	}
 
+	#saved = $state.raw<{ key: string; choice: string | null }>();
+
+	/** Remember only a comparison actually shown, scoped to this tab and version. */
+	rememberChoice(shown: Viewer): void {
+		const key = this.#key(shown);
+		const active = shown.since;
+		let choice = untrack(() => (this.#saved?.key === key ? this.#saved.choice : null));
+		try {
+			if (active !== undefined) {
+				choice = sinceStartText(active);
+				sessionStorage.setItem(key, choice);
+			} else choice ??= sessionStorage.getItem(key);
+		} catch {
+			// The in-memory choice still works without browser storage.
+		}
+		this.#saved = { key, choice };
+	}
+
+	#key(shown: Viewer): string {
+		return `diff-delver:compare:${shown.id}:${String(shown.version)}`;
+	}
+
+	/** A chosen review or version, otherwise the last applicable review or previous version. */
+	selected(shown: Viewer): SinceStart | undefined {
+		if (shown.asOf !== undefined) return undefined;
+		if (this.compare !== undefined) return this.compare;
+		if (this.#how.newer()) return undefined;
+		const choices = shown.sinceChoices;
+		const saved = this.#saved;
+		const remembered =
+			saved?.key === this.#key(shown)
+				? choices.find((c) => sinceStartText(startOfChoice(c)) === saved.choice)
+				: undefined;
+		const choice = remembered ?? this.reviewBefore ?? choices.find((c) => c.kind === 'version');
+		return choice === undefined ? undefined : startOfChoice(choice);
+	}
+
 	/** Shows the changes since `start`, or, with none, the whole diff, keeping the reader's place. */
 	set = (start: SinceStart | undefined): void => {
 		this.problem = undefined;
@@ -205,14 +231,14 @@ export class ChangesSince {
 		this.#how.remember();
 	};
 
-	/** `C`: the changes since the last review, or the version before, or the whole diff again. */
+	/** `C`: switch between the chosen comparison and the whole diff. */
 	toggle(shown: Viewer): void {
-		const start = this.compare === undefined ? defaultSince(shown) : undefined;
+		const start = this.compare === undefined ? this.selected(shown) : undefined;
 		if (this.compare === undefined && start === undefined) {
 			// Said in place, as other refusals are, in the card, which is a live region of its own.
 			this.problem = {
 				text:
-					shown.asOf === undefined
+					shown.asOf === undefined && !this.#how.newer()
 						? 'This Delve has no earlier version to compare with yet. Once it is updated, C shows what changed since.'
 						: 'The changes since are shown only on the Delve as it is now.',
 				offer: 'nothing'

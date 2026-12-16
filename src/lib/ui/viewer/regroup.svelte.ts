@@ -11,14 +11,15 @@
  * shown, and how to keep the reader's place.
  */
 
+import { SvelteMap } from 'svelte/reactivity';
 import { tick, untrack } from 'svelte';
 import type { DiffPage } from '#lib/api/schemas.ts';
 import type { ViewKind } from '#lib/core/diff/slices.ts';
 import type { PartIndex } from '#lib/core/part-index.tiny.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
-import { describeSinceStart, sameSinceStart } from '#lib/core/since/since-view.ts';
+import { describeSinceStart, sameSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
 import { AGENT_OVERVIEW, DELVE_TITLE } from './bar-ids.ts';
-import { isOwnChange, lineInView } from './bookmark.ts';
+import { bookmarkedRow, isOwnChange, lineInView } from './bookmark.ts';
 import { describeSinceShown, type ChangesSince } from './changes-since.svelte.ts';
 import { linesHome } from './go-to.svelte.ts';
 import { focusLost } from './hand-focus.ts';
@@ -84,6 +85,13 @@ export interface RegroupHow {
 }
 
 export class Regroup {
+	// Only keep coordinates and part keys, never the old viewers and their loaded files.
+	readonly #positions = new SvelteMap<
+		string,
+		{ key: string; top: number; open: boolean; large: boolean }
+	>();
+	#positionVersion = '';
+
 	readonly #how: RegroupHow;
 	/** The frame read again for a regroup, and the Delve it was read for, which the page's viewer is made from. */
 	refreshed = $state.raw<{ initial: DiffPage; read: FrameRead }>();
@@ -211,7 +219,7 @@ export class Regroup {
 		const heading = active?.closest('section.group')?.querySelector('h2')?.id;
 		const held = shows(shown.view, shown.since) ? undefined : heldFocus(shown, active);
 		const keeping = places.placeToKeep(shown);
-		const atTop = keeping === undefined && window.scrollY === 0;
+		let atTop = keeping === undefined && window.scrollY === 0;
 		/** The line the reader is in, so its new part is found by what it holds. */
 		const inView = (element: HTMLElement): ReturnType<typeof lineInView> =>
 			lineInView(
@@ -241,6 +249,23 @@ export class Regroup {
 			groupAnchor === undefined
 				? undefined
 				: document.getElementById(`${groupAnchor}-heading`)?.getBoundingClientRect().top;
+		const changingRange = !sameSinceStart(shown.since, startOf(frame.comparison)) && !how.byFile();
+		// Leave room for a taller sticky file header in the other range.
+		// The first row can be partially hidden even before switching.
+		if (changingRange && anchor !== undefined) {
+			const inset = places.scrollPadding();
+			const middle = (inset.top + window.innerHeight - inset.bottom) / 2;
+			const central = lineInView(anchor, middle, window.innerHeight - inset.bottom);
+			if (central?.side === 'new') seen = central;
+		}
+		const row =
+			changingRange && anchor !== undefined && seen?.side === 'new'
+				? bookmarkedRow(anchor, seen)
+				: null;
+		const line =
+			row !== null && seen !== null
+				? { number: seen.line, top: row.getBoundingClientRect().top }
+				: undefined;
 		this.refreshed = { initial, read };
 		const next = how.viewer();
 		if (next === undefined) return;
@@ -281,6 +306,40 @@ export class Regroup {
 				seen = null;
 			}
 		}
+		let returning = false;
+		if (changingRange) {
+			const scope = `${shown.id}:${String(shown.version)}`;
+			if (scope !== this.#positionVersion) {
+				this.#positions.clear();
+				this.#positionVersion = scope;
+			}
+			const range = (v: Viewer) => (v.since === undefined ? 'whole' : sinceStartText(v.since));
+			if (before !== undefined && top !== undefined) {
+				this.#positions.set(range(shown), {
+					key: before.key,
+					top,
+					open: before.open,
+					large: before.showLarge
+				});
+			} else if (atTop) this.#positions.delete(range(shown));
+			const saved = this.#positions.get(range(next));
+			const previous =
+				saved === undefined
+					? undefined
+					: next.parts.find((p) => p.key === saved.key && next.shows(p.index));
+			if (previous !== undefined && saved !== undefined) {
+				before = previous;
+				before.open = saved.open;
+				before.showLarge = saved.large;
+				top = saved.top;
+				seen = null;
+				atTop = false;
+				returning = true;
+			} else if (seen?.side === 'old') {
+				// Old-side line numbers refer to different snapshots in different ranges.
+				seen = null;
+			}
+		}
 		let anchorAt = before === undefined ? undefined : next.nearestPart(before);
 		if (before !== undefined && seen !== null) {
 			const files = next.parts.filter((p) => p.part.path === before.part.path);
@@ -310,8 +369,21 @@ export class Regroup {
 			if (top !== undefined) {
 				// A large part's placeholder cannot hold a deep offset at all.
 				waitingForHeight = top < 0 && before.showLarge && destination.open;
-				void places.restorePlace(next, destination, top, keeping?.atTop === true);
+				void places.restorePlace(
+					next,
+					destination,
+					top,
+					!returning && keeping?.atTop === true,
+					returning ? undefined : line
+				);
 			}
+		}
+		if (changingRange && destination?.part.path !== before?.part.path) {
+			// The file is absent. Start at a nearby file, never at an unrelated deep offset.
+			if (destination !== undefined) {
+				top = places.scrollPadding().top;
+				void places.restorePlace(next, destination, top, true);
+			} else atTop = true;
 		}
 		if (anchorAt !== undefined) next.drawUpTo(anchorAt);
 		if (focusAt !== undefined) next.drawUpTo(focusAt);
@@ -328,7 +400,7 @@ export class Regroup {
 			// A neighbouring file gives focus somewhere to go when the old one is
 			// gone. Its contents cannot stand in for the old viewport offset.
 			if (destination?.part.path === before?.part.path) {
-				if (keeping?.atTop === true) {
+				if (!returning && keeping?.atTop === true) {
 					// As the move that kept it there, so the bar draws in when this alone goes down past it.
 					const below = top - places.scrollPadding().top;
 					mover.follow(() => places.keptPlaceTop(anchorNow, below));

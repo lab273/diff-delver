@@ -232,7 +232,13 @@ export class PlaceKeeping {
 	 * laid out for it. User input and further handovers cancel the restoration
 	 * without cancelling the parts' ordinary loads.
 	 */
-	async restorePlace(shown: Viewer, part: PartState, top: number, atTop = false): Promise<void> {
+	async restorePlace(
+		shown: Viewer,
+		part: PartState,
+		top: number,
+		atTop = false,
+		line?: { number: number; top: number }
+	): Promise<void> {
 		this.#viewportRestore?.stop();
 		part.measuring = true;
 		const attempt = { stopped: false };
@@ -294,6 +300,32 @@ export class PlaceKeeping {
 				putBack(destination, top);
 				keptForNext = true;
 				return;
+			}
+			if (line !== undefined && part.open) {
+				// The current side is the same snapshot in both views. A folded-away
+				// line falls back to the closest visible change in this file.
+				const exact = bookmarkedRow(destination, { side: 'new', line: line.number });
+				let nearest = exact;
+				if (exact === null) {
+					let distance = Infinity;
+					for (const marker of destination.querySelectorAll(
+						'tr.added [data-reading-line^="new:"], td.cell-added [data-reading-line^="new:"]'
+					)) {
+						const delta = Math.abs(
+							Number(marker.getAttribute('data-reading-line')?.slice(4)) - line.number
+						);
+						if (delta < distance) {
+							distance = delta;
+							nearest = marker.closest('tr');
+						}
+					}
+				}
+				if (nearest !== null) {
+					const header = destination.querySelector('header')?.getBoundingClientRect().height ?? 0;
+					const target = Math.max(this.#how.stickyTop() + header, line.top);
+					window.scrollBy(0, nearest.getBoundingClientRect().top - target);
+					return;
+				}
 			}
 			putBack(destination, restoredOffset(top, box.height, window.innerHeight, part.showLarge));
 		} finally {
