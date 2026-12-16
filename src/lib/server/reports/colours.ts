@@ -21,7 +21,7 @@ import { colouredFences } from '#lib/core/markdown/fences.ts';
 import { parseLineText } from '#lib/core/line-text.tiny.ts';
 import { ColourCache, type FileColours } from '#lib/server/highlight/file-colours.ts';
 import { headerColours } from '#lib/core/code/header-colours.ts';
-import { ColourWorker, MOST_AT_ONCE } from '#lib/server/highlight/colour-worker.ts';
+import { type ColourWorker, MOST_AT_ONCE } from '#lib/server/highlight/colour-worker.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -76,10 +76,10 @@ export class Colours {
 	/** Files' colours, kept by blob and language for the daemon's life. */
 	readonly #cache: ColourCache;
 
-	constructor(context: ServiceContext, since: SinceReads) {
+	constructor(context: ServiceContext, since: SinceReads, worker: ColourWorker) {
 		this.#context = context;
 		this.#since = since;
-		this.#worker = new ColourWorker(context.log);
+		this.#worker = worker;
 		this.#cache = new ColourCache(this.#worker.colour, context.log);
 	}
 
@@ -120,11 +120,6 @@ export class Colours {
 			}
 			return headerColours(header, over);
 		};
-	}
-
-	/** Answers what is being coloured as not coloured, and ends the worker. */
-	close(): void {
-		void this.#worker.close();
 	}
 
 	/**

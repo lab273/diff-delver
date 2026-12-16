@@ -51,24 +51,31 @@ test('the dock is held at the foot of the window on a desktop', async ({ page })
 	const { world, toggle, width, tapToggle, toEnd } = await open(page, size);
 	try {
 		const atFoot = async (): Promise<void> => {
-			await expect
-				.poll(async () => {
-					const box = await dockBox(page);
-					return { left: box.x, width: box.width, bottom: box.y + box.height };
-				})
-				.toEqual({ left: 0, width, bottom: size.height });
+			const box = await dockBox(page);
+			expect({ left: box.x, width: box.width, bottom: box.y + box.height }).toEqual({
+				left: 0,
+				width,
+				bottom: size.height
+			});
+		};
+		const checkEnd = async (): Promise<void> => {
+			// The dock grows before its ResizeObserver updates the space at the
+			// end of the page. Scrolling earlier leaves us at the old end forever.
+			await page.waitForFunction(() => {
+				const room = document.querySelector<HTMLElement>('.dock-room');
+				const dock = document.querySelector<HTMLElement>('[data-overall-review]');
+				return dock && dock.offsetHeight > 0 && room?.offsetHeight === dock.offsetHeight;
+			});
+			await toEnd();
+			await atFoot();
+			const dock = await dockBox(page);
+			const content = await boxOf(page, 'main.content');
+			const lastLine = await page.locator('main.content tr').last().boundingBox();
+			expect(content.y + content.height).toBeLessThanOrEqual(dock.y + 0.5);
+			expect((lastLine?.y ?? Infinity) + (lastLine?.height ?? 0)).toBeLessThanOrEqual(dock.y + 0.5);
 		};
 		await atFoot();
-
-		// The end of the diff scrolls clear above the dock.
-		await toEnd();
-		await atFoot();
-		const dock = await dockBox(page);
-		const content = await boxOf(page, 'main.content');
-		const lastLine = await page.locator('main.content tr').last().boundingBox();
-		expect(lastLine).not.toBeNull();
-		expect(content.y + content.height).toBeLessThanOrEqual(dock.y + 0.5);
-		expect((lastLine?.y ?? 0) + (lastLine?.height ?? 0)).toBeLessThanOrEqual(dock.y + 0.5);
+		await checkEnd();
 
 		// A tap on the toggle opens the dock and puts it away again.
 		await tapToggle();
@@ -76,15 +83,7 @@ test('the dock is held at the foot of the window on a desktop', async ({ page })
 		await atFoot();
 
 		// Open, the dock is at its tallest, and the end of the diff still scrolls clear above it.
-		await toEnd();
-		await expect
-			.poll(async () => {
-				const opened = await dockBox(page);
-				const line = await page.locator('main.content tr').last().boundingBox();
-				return (line?.y ?? Infinity) + (line?.height ?? 0) <= opened.y + 0.5;
-			})
-			.toBe(true);
-		await atFoot();
+		await checkEnd();
 
 		await tapToggle();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -259,9 +258,10 @@ test('the page as the server draws it keeps the dock line’s room at the top of
 	const size = { width: 390, height: 844 };
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('shop');
-		// Each address lets one browser in.
-		const address = async (): Promise<string> => (await world.command([], repo)).address;
+		// The same page before and after hydration. A Markdown-only change
+		// needs no declaration index while we measure the initial layout.
+		const repo = await world.repository('readme');
+		const { address } = await world.command([], repo);
 		// Where the diff starts, and whether the dock's line is drawn anywhere.
 		const place = (page: Page) =>
 			page.evaluate(() => {
@@ -274,14 +274,14 @@ test('the page as the server draws it keeps the dock line’s room at the top of
 			});
 		const before = await browser.newContext({ viewport: size, javaScriptEnabled: false });
 		const served = await before.newPage();
-		await served.goto(await address());
+		await served.goto(address);
 		await expect(served.locator('article.part').first()).toBeVisible();
 		const drawn = await place(served);
 		await before.close();
 
 		const after = await browser.newContext({ viewport: size });
 		const page = await after.newPage();
-		await page.goto(await address());
+		await page.goto(address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await expect(page.locator('main.content tr').first()).toBeVisible();
 		await page.evaluate(() => {
@@ -388,10 +388,21 @@ test('on a phone the keyboard reaches the dock under the Sections row, opens and
 
 		// `v` opens it at the overall review's box, and Escape puts it away, the page not moving.
 		const scrollY = () => page.evaluate(() => window.scrollY);
-		await page.evaluate(() => {
-			window.scrollTo(0, 300);
-		});
-		await expect.poll(scrollY).toBe(300);
+		// The dock restores the pre-key position on the next frame (keepPage).
+		// Start each new scroll after that restoration has run.
+		const scrollAfterKey = (top: number) =>
+			page.evaluate(
+				(y) =>
+					new Promise<void>((resolve) => {
+						requestAnimationFrame(() => {
+							window.scrollTo(0, y);
+							resolve();
+						});
+					}),
+				top
+			);
+		await scrollAfterKey(300);
+		expect(await scrollY()).toBe(300);
 		await page.keyboard.press('v');
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.getByRole('textbox', { name: /^Your overall review/ })).toBeFocused();
@@ -401,9 +412,7 @@ test('on a phone the keyboard reaches the dock under the Sections row, opens and
 		expect(await scrollY()).toBe(300);
 
 		// `n` takes the reader to the next part, its head below the dock's line, not under it.
-		await page.evaluate(() => {
-			window.scrollTo(0, 0);
-		});
+		await scrollAfterKey(0);
 		await page.getByRole('button', { name: 'src/cart.ts', exact: true }).focus();
 		await page.keyboard.press('n');
 		const next = page.getByRole('button', { name: 'src/checkout.ts', exact: true });

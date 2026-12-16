@@ -107,12 +107,12 @@ const CASES: readonly Case[] = [
  * key pressed, in `data-may-scroll`; once it is ready, a scroll sets
  * `data-scrolled`.
  */
-function pageWith(html: string): string {
+function pageWith(html: string, module: string): string {
 	return `<!doctype html>
 <html lang="en"><body style="height: 10000px; margin: 0">
 <div style="position: fixed; top: 100px; left: 100px">${html}</div>
 <script type="module">
-import { keyHolderOf, keyMayScroll } from './reader-input.js';
+${module}
 const root = document.documentElement;
 const target = document.querySelector('[data-key]');
 target.addEventListener('focus', () => {
@@ -146,44 +146,48 @@ test.describe('which keys an element keeps for itself', () => {
 	for (const { name, html, kept } of CASES) {
 		test(name, async ({ page }) => {
 			const module = stripTypeScriptTypes(await readFile(READER_INPUT, 'utf8'));
-			await page.route('**/key-holder/**', async (route) => {
-				if (new URL(route.request().url()).pathname.endsWith('.js')) {
-					await route.fulfill({ body: module, contentType: 'text/javascript' });
-				} else if (route.request().url().endsWith('/page')) {
-					const frames = KEYS.map(() => '<iframe src="control"></iframe>').join('');
-					await route.fulfill({ body: frames, contentType: 'text/html' });
-				} else {
-					await route.fulfill({ body: pageWith(html), contentType: 'text/html' });
-				}
-			});
 			// A file input's Space opens a chooser, which is let go.
 			page.on('filechooser', () => undefined);
 			// Each key gets its own document so the browser can finish scrolling it
-			// while we press the next key, without changing the next key’s starting place.
-			await page.goto('/key-holder/page');
-			const frames = page.mainFrame().childFrames();
-			expect(frames).toHaveLength(KEYS.length);
-			const checks = KEYS.map((key, index) => {
-				const frame = frames[index];
-				if (frame === undefined) throw new Error('Missing key frame.');
-				return { frame, key };
-			});
-			for (const { frame, key } of checks) {
-				await frame.waitForFunction(() => document.documentElement.hasAttribute('data-ready'));
-				await frame.locator('[data-key]').focus();
+			// while we press the next key. Plant them together, without a server or
+			// a separate request for each frame and its copy of reader-input.
+			await page.evaluate(
+				({ source, count }) => {
+					for (let i = 0; i < count; i++) {
+						const frame = document.createElement('iframe');
+						frame.srcdoc = source;
+						document.body.append(frame);
+					}
+				},
+				{ source: pageWith(html, module), count: KEYS.length }
+			);
+			await page.waitForFunction(() =>
+				Array.from(document.querySelectorAll('iframe')).every((frame) =>
+					frame.contentDocument?.documentElement.hasAttribute('data-ready')
+				)
+			);
+			for (const [index, key] of KEYS.entries()) {
+				await page.evaluate((i) => {
+					const target = window.frames[i]?.document.querySelector<HTMLElement>('[data-key]');
+					if (!target) throw new Error('Missing key target.');
+					target.focus();
+				}, index);
 				await page.keyboard.press(key);
 			}
-			await Promise.all(
-				checks.map(async ({ frame, key }) => {
-					await frame.waitForFunction(() => document.documentElement.hasAttribute('data-done'));
+			const results = await page.waitForFunction(() => {
+				const frames = Array.from(document.querySelectorAll('iframe'));
+				const states = frames.map((frame) => frame.contentDocument?.documentElement.dataset);
+				if (states.some((state) => state?.done === undefined)) return false;
+				return states.map((state) => ({
+					key: state?.pressed,
+					scrolled: state?.scrolled === 'yes',
+					mayScroll: state?.mayScroll
+				}));
+			});
+			expect(await results.jsonValue()).toEqual(
+				KEYS.map((key) => {
 					const scrolls = !kept.includes(key);
-					expect(
-						await frame.evaluate(() => {
-							const { pressed, scrolled, mayScroll } = document.documentElement.dataset;
-							return { key: pressed, scrolled: scrolled === 'yes', mayScroll };
-						}),
-						key
-					).toEqual({ key, scrolled: scrolls, mayScroll: String(scrolls) });
+					return { key, scrolled: scrolls, mayScroll: String(scrolls) };
 				})
 			);
 		});

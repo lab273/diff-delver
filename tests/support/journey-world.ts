@@ -37,6 +37,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import { access, cp, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { CodeReader } from '../../src/lib/server/code/code-reader.ts';
+import { ColourWorker } from '../../src/lib/server/highlight/colour-worker.ts';
 import { ApiClient, describeApiError } from '../../src/lib/api/client.ts';
 import { parseCommandLine, describeCommandLineError } from '../../src/lib/core/cli/command-line.ts';
 import { settableClock } from '../../src/lib/core/clock.ts';
@@ -1261,6 +1263,8 @@ export interface JourneyWorld {
 
 /** What a test may change of the journey's world. */
 export interface JourneyWorldOptions {
+	/** Screenshot journeys also exercise a cold start. */
+	readonly freshWorkers?: boolean;
 	/**
 	 * The daemon is this release, and the stand-in GitHub names `newest` as the
 	 * newest release (`release-stand-in.ts`): for what the pages say of a newer
@@ -1274,6 +1278,15 @@ export interface JourneyWorldOptions {
 	 * (J34); by default the daemon's own.
 	 */
 	readonly mostIndexedFiles?: number;
+}
+
+// One pair per Playwright process. Both threads unref when idle and exit with
+// that process. Only grammars stay warm, never a daemon's results or database.
+let workers: { code: CodeReader; colour: ColourWorker } | undefined;
+
+function sharedWorkers() {
+	workers ??= { code: new CodeReader(console.warn), colour: new ColourWorker(console.warn) };
+	return workers;
 }
 
 export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promise<JourneyWorld> {
@@ -1324,6 +1337,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 	/** Where the index of each tree is held, until released (`holdIndex`). */
 	let indexHold: { readonly at: number; readonly gate: Promise<undefined> } | undefined;
 	const started = await startDaemon({
+		...(options.freshWorkers ? {} : { sharedWorkers: sharedWorkers() }),
 		codeIndex: {
 			...(options.mostIndexedFiles === undefined ? {} : { mostFiles: options.mostIndexedFiles }),
 			beforeFile: (file) =>

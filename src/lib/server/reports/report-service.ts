@@ -279,6 +279,7 @@ import {
 import { DiskUsage } from './disk-usage.ts';
 import { Colours, type HeaderColourer } from './colours.ts';
 import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
+import { ColourWorker } from '#lib/server/highlight/colour-worker.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
@@ -510,6 +511,7 @@ export class ReportService {
 	readonly #colours: Colours;
 	/** Reading code with its language's grammar, in the code worker, started when first needed (DESIGN 8.7). */
 	readonly #code: CodeReader;
+	readonly #ownedWorkers: ReportServiceOptions['sharedWorkers'];
 	/** What reading code found, kept on disk by blob (DESIGN 8.7, 9.1). */
 	readonly #keptCode: KeptCode;
 	/** Declarations changed, matched from what reading code found (DESIGN 8.7). */
@@ -573,8 +575,13 @@ export class ReportService {
 		this.#search = new Searches(this.#context, (id, version, start) =>
 			this.#comparisons.compare(id, version, start)
 		);
-		this.#colours = new Colours(this.#context, this.#comparisons);
-		this.#code = new CodeReader(this.#log);
+		const workers = options.sharedWorkers ?? {
+			colour: new ColourWorker(this.#log),
+			code: new CodeReader(this.#log)
+		};
+		if (options.sharedWorkers === undefined) this.#ownedWorkers = workers;
+		this.#colours = new Colours(this.#context, this.#comparisons, workers.colour);
+		this.#code = workers.code;
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
 		this.#declarations = new Declarations(this.#keptCode, this.#log);
 		this.#declarationColours = new DeclarationColours<Snapshot>(
@@ -636,11 +643,10 @@ export class ReportService {
 	close(): void {
 		// Every wait ends first, and none touches the database again.
 		this.#agentRequests.close();
-		// What it is colouring is answered as not coloured, and the thread ends.
-		this.#colours.close();
-		// No more of a tree is indexed, and what it is reading is answered as unavailable.
 		this.#treeIndexes.close();
-		void this.#code.close();
+		// End our own threads. Borrowed ones serve other daemons too.
+		void this.#ownedWorkers?.colour.close();
+		void this.#ownedWorkers?.code.close();
 		this.#db.close();
 	}
 

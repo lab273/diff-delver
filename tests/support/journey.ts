@@ -1747,7 +1747,7 @@ export const test = base.extend<{ journey: Journey; journeyWorld: JourneyWorldOp
 	journeyWorld: [{}, { option: true }],
 	journey: async ({ page, journeyWorld }, use, testInfo) => {
 		// A daemon of the journey's own, with its own data folder, clock and ids.
-		const world = await makeJourneyWorld(journeyWorld);
+		const world = await makeJourneyWorld({ ...journeyWorld, freshWorkers: true });
 		try {
 			// A release asks for the newest one before the journey begins, so its first page knows.
 			if (journeyWorld.release !== undefined) await world.releaseLooksAgain();

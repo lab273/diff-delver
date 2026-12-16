@@ -76,7 +76,7 @@ import { timeBetween } from '#lib/core/timestamp.tiny.ts';
 import { GRACE_PERIOD } from '../store/index.ts';
 import type { DatabaseError } from '../db/index.ts';
 import { describeDatabaseError } from '../db/index.ts';
-import { ReportService, describeReportError } from '../reports/index.ts';
+import { ReportService, describeReportError, type ReportServiceOptions } from '../reports/index.ts';
 import type { RepositoryOptions } from '../sources/git/index.ts';
 import type { AppHandler } from './app-handler.ts';
 import { appWithContext, type DaemonContext } from './context.ts';
@@ -137,6 +137,8 @@ export interface DaemonOptions {
 	 * may hold an index part way.
 	 */
 	readonly codeIndex?: TreeIndexOptions;
+	/** Browser tests can reuse loaded grammars across otherwise independent daemons. */
+	readonly sharedWorkers?: ReportServiceOptions['sharedWorkers'];
 	/**
 	 * Opens an address in the person's browser, for an agent's `create_report`
 	 * through a shim that asks for it; whether it could. The command gives the
@@ -478,6 +480,7 @@ export async function startDaemon(
 		...(options.repository === undefined ? {} : { repository: options.repository }),
 		...(options.github === undefined ? {} : { github: options.github }),
 		...(options.mostDiffBytes === undefined ? {} : { mostDiffBytes: options.mostDiffBytes }),
+		...(options.sharedWorkers === undefined ? {} : { sharedWorkers: options.sharedWorkers }),
 		...(options.codeIndex === undefined ? {} : { codeIndex: options.codeIndex })
 	});
 	if (!opened.ok) return opened;

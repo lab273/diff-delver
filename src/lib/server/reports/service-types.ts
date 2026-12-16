@@ -3,6 +3,8 @@
  * options it is opened with and the results its routes, the MCP tools and the
  * command read. `index.ts` exports those its callers need.
  */
+import type { CodeReader } from '../code/code-reader.ts';
+import type { ColourWorker } from '../highlight/colour-worker.ts';
 import type { TreeIndexOptions } from '../code/tree-index.ts';
 import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts';
 import type {
@@ -108,6 +110,8 @@ export interface ReportServiceOptions {
 	 * small one, and may hold an index part way.
 	 */
 	readonly codeIndex?: TreeIndexOptions;
+	/** Borrowed grammar workers. The caller owns their lifetime. All result caches stay local. */
+	readonly sharedWorkers?: { readonly code: CodeReader; readonly colour: ColourWorker };
 }
 
 /** A report as a list or a page header shows it. */

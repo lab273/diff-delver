@@ -606,6 +606,17 @@ test('an agent’s sections that come while a file is kept at the top put it at 
 			await route.fallback();
 		});
 		await openLongDelve(page, world);
+		// The heading can appear before the browser has reported nearby files
+		// in the new groups. Keep the lines held until the regrouped page is
+		// actually loading the file above the one the reader moved to.
+		const loadingFirst = page.waitForRequest((request) => {
+			const url = new URL(request.url());
+			return (
+				part(url) &&
+				url.searchParams.get('group') === 'section:lists' &&
+				url.searchParams.get('path') === 'first.txt'
+			);
+		});
 		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
 		await page.keyboard.press('j');
 		await page.keyboard.press('j');
@@ -635,9 +646,9 @@ test('an agent’s sections that come while a file is kept at the top put it at 
 
 		// Once the lines come, the file is under the bar, where it was to be kept, and the page,
 		// gone down past the bar to put it there, has drawn the bar in.
+		await loadingFirst;
 		lines.resolve(undefined);
 		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-		await settledScroll(page);
 		await expect(compact(page)).toHaveCount(1);
 		const gap = await toggle('second.txt').evaluate((button) => {
 			const header = document.querySelector('header.delve');
