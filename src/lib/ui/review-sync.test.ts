@@ -41,9 +41,14 @@ describe('pending review actions', () => {
 		expect(attempts).toHaveLength(3);
 		expect(new Set(attempts).size).toBe(1);
 		expect(sync.pending).toBe(0);
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(999);
+		expect(sync.visible).toBe(true);
+		expect(sync.successful).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(sync.successful).toBe(true);
-		await vi.advanceTimersByTimeAsync(3000);
+		await vi.advanceTimersByTimeAsync(2999);
+		expect(sync.successful).toBe(true);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(sync.successful).toBe(false);
 	});
 

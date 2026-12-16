@@ -4,9 +4,13 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 
 test('a dropped tick warns before reload until the retry is acknowledged', async ({ page }) => {
 	const world = await makeJourneyWorld();
+	const retry = Promise.withResolvers<number>();
+	const release = Promise.withResolvers<undefined>();
 	try {
 		const repo = await world.repository('reading');
-		await page.clock.install();
+		// Hold automatic retries until the reviewer explicitly retries.
+		await page.clock.install({ time: 0 });
+		await page.clock.pauseAt(60_000);
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const lexer = page.getByRole('article', { name: 'src/lexer.ts' });
@@ -15,7 +19,7 @@ test('a dropped tick warns before reload until the retry is acknowledged', async
 		await tick.click();
 		const bar = page.locator('[data-review-sync]');
 		await expect(bar).toContainText('1 action still syncing');
-		await expect(bar).toContainText(/Retrying in \d+\s+seconds/);
+		await expect(bar).toContainText('Retrying in 30 seconds');
 		await expect(lexer.locator('[data-sync-spinner]')).toBeVisible();
 		const toggle = lexer.getByRole('button', { name: 'src/lexer.ts', exact: true });
 		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -29,19 +33,32 @@ test('a dropped tick warns before reload until the retry is acknowledged', async
 		expect(prompt.type()).toBe('beforeunload');
 		await prompt.dismiss();
 		await reloading;
-		await page.clock.pauseAt(Date.now() + 1000);
+
+		await page.route('**/reviewed', async (route) => {
+			const response = await route.fetch();
+			retry.resolve(response.status());
+			await release.promise;
+			await route.fulfill({ response });
+		});
 		await bar.getByRole('button', { name: 'Retry now' }).click();
+		expect(await retry.promise).toBe(200);
+		// The server has saved the tick, but the browser hasn't received the reply.
+		await expect(tick).toHaveAttribute('aria-busy', 'true');
+		const mayLeave = () =>
+			page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+		expect(await mayLeave()).toBe(false);
+		// The global confirmation also depends on unrelated reads. Its exact
+		// timing is covered with a controlled queue in review-sync.test.ts.
+		release.resolve(undefined);
+		await expect(tick).not.toHaveAttribute('aria-busy', 'true');
 		await expect(lexer.locator('[data-sync-spinner]')).toBeHidden();
-		await page.clock.fastForward(1000);
-		await expect(bar).toHaveText('Sync successful');
 		await expect(tick).toBeChecked();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		await page.clock.fastForward(3000);
-		await expect(bar).toBeHidden();
-		await page.clock.resume();
+		expect(await mayLeave()).toBe(true);
 		await page.reload();
 		await expect(tick).toBeChecked();
 	} finally {
+		release.resolve(undefined);
 		await world.close();
 	}
 });
