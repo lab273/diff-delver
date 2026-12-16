@@ -658,6 +658,10 @@ kbd {
  * On a narrow window it runs edge to edge, its words at the page's margin.
  */
 .file-head {
+	position: sticky;
+	top: var(--sticky-top, 0px);
+	overflow-anchor: none;
+	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;

@@ -1412,6 +1412,11 @@
 		background: var(--chip-ground);
 	}
 
+	/* Keep the raised focus ring below the sticky header. */
+	.rows:has(.chip:focus-visible) {
+		isolation: isolate;
+	}
+
 	.chip:focus-visible {
 		z-index: 1;
 	}

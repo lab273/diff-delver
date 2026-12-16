@@ -684,14 +684,6 @@
 		scroll-margin-top: var(--space-16);
 	}
 
-	/* Drawn as `file-head` (src/app.css), kept in sight as its lines scroll by. */
-	header {
-		position: sticky;
-		top: var(--sticky-top, 0px);
-		overflow-anchor: none;
-		z-index: 1;
-	}
-
 	.part:has(.body[hidden]) header {
 		border-radius: var(--radius);
 	}

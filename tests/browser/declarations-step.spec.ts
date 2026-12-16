@@ -15,6 +15,44 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
 // it, as using one of its rows' chips does. And a header's
 // names, open under a row, stay as they are while the page takes a new frame.
 
+test('the declaration header stays below search until the last row scrolls past', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('kotlin');
+		await page.goto((await world.command([], shop)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
+		const header = panel.locator('header');
+		await expect(header).toBeVisible();
+		await page.keyboard.press('/');
+		const search = page.getByRole('search');
+		await expect(search).toBeVisible();
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 760 });
+			await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+			const start = await search.evaluate((el) => el.getBoundingClientRect().bottom);
+			await panel.evaluate((el, top) => {
+				const box = el.getBoundingClientRect();
+				window.scrollBy(0, box.top + box.height / 3 - top);
+			}, start);
+			const edge = await search.evaluate((el) => el.getBoundingClientRect().bottom);
+			expect(await panel.evaluate((el) => el.getBoundingClientRect().top)).toBeLessThan(edge);
+			expect(await header.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(edge, 0);
+			await expect(header.getByRole('checkbox')).toBeInViewport();
+			await panel.evaluate((el, top) => {
+				window.scrollBy(0, el.getBoundingClientRect().bottom - top);
+			}, edge);
+			expect(await header.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(
+				edge + 1
+			);
+		}
+	} finally {
+		await world.close();
+	}
+});
+
 test('Tab through a panel leaves it unread; n from it reads it, and a reload keeps it read', async ({
 	page
 }) => {
