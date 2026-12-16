@@ -14,7 +14,8 @@ import { expect, test } from '@playwright/test';
 
 const READER_INPUT = join(import.meta.dirname, '../../src/lib/ui/viewer/reader-input.ts');
 
-const KEYS = [' ', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'] as const;
+// Space can open a native picker that would take the remaining keys. Press it last.
+const KEYS = ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '] as const;
 type Key = (typeof KEYS)[number];
 
 const ALL: readonly Key[] = KEYS;
@@ -113,32 +114,32 @@ function pageWith(html: string): string {
 <script type="module">
 import { keyHolderOf, keyMayScroll } from './reader-input.js';
 const root = document.documentElement;
-window.scrollTo(0, 5000);
 const target = document.querySelector('[data-key]');
-target.focus({ preventScroll: true });
-if (target.hasAttribute('data-caret')) {
+target.addEventListener('focus', () => {
+	if (!target.hasAttribute('data-caret')) return;
 	if (target instanceof HTMLTextAreaElement) {
-  target.setSelectionRange(4, 4);
-  target.scrollTop = (target.scrollHeight - target.clientHeight) / 2;
- }
-	else getSelection().collapse(target, 4);
-}
+		target.setSelectionRange(4, 4);
+		target.scrollTop = (target.scrollHeight - target.clientHeight) / 2;
+	} else getSelection().collapse(target, 4);
+});
 // As the reading line and the bar's fold read a key.
 addEventListener('keydown', (event) => {
+	root.dataset.pressed = event.key;
 	root.dataset.mayScroll = String(keyMayScroll(event.key, keyHolderOf(event.target)));
+	let frames = 0;
+	const look = () => {
+		if (++frames > 10 || root.dataset.scrolled) root.dataset.done = '';
+		else requestAnimationFrame(look);
+	};
+	requestAnimationFrame(look);
 }, { capture: true });
-requestAnimationFrame(() => requestAnimationFrame(() => {
-	addEventListener('scroll', () => { root.dataset.scrolled = ''; });
+addEventListener('scroll', () => {
+	addEventListener('scroll', () => { root.dataset.scrolled = 'yes'; }, { once: true });
 	root.dataset.ready = '';
-}));
+}, { once: true });
+window.scrollTo(0, 5000);
 </script>
 </body></html>`;
-}
-
-/** What a key did: whether the page scrolled within a few frames, and whether the module says it may. */
-interface Pressed {
-	readonly scrolled: boolean;
-	readonly mayScroll: boolean;
 }
 
 test.describe('which keys an element keeps for itself', () => {
@@ -148,41 +149,43 @@ test.describe('which keys an element keeps for itself', () => {
 			await page.route('**/key-holder/**', async (route) => {
 				if (new URL(route.request().url()).pathname.endsWith('.js')) {
 					await route.fulfill({ body: module, contentType: 'text/javascript' });
+				} else if (route.request().url().endsWith('/page')) {
+					const frames = KEYS.map(() => '<iframe src="control"></iframe>').join('');
+					await route.fulfill({ body: frames, contentType: 'text/html' });
 				} else {
 					await route.fulfill({ body: pageWith(html), contentType: 'text/html' });
 				}
 			});
 			// A file input's Space opens a chooser, which is let go.
 			page.on('filechooser', () => undefined);
-			const found: Record<string, Pressed> = {};
-			const expected: Record<string, Pressed> = {};
-			for (const key of KEYS) {
-				// A page of its own for each key: a scroll the browser eases into place
-				// would otherwise carry on into the next.
-				await page.goto('/key-holder/page');
-				await expect(page.locator('html[data-ready]')).toHaveCount(1);
+			// Each key gets its own document so the browser can finish scrolling it
+			// while we press the next key, without changing the next key’s starting place.
+			await page.goto('/key-holder/page');
+			const frames = page.mainFrame().childFrames();
+			expect(frames).toHaveLength(KEYS.length);
+			const checks = KEYS.map((key, index) => {
+				const frame = frames[index];
+				if (frame === undefined) throw new Error('Missing key frame.');
+				return { frame, key };
+			});
+			for (const { frame, key } of checks) {
+				await frame.waitForFunction(() => document.documentElement.hasAttribute('data-ready'));
+				await frame.locator('[data-key]').focus();
 				await page.keyboard.press(key);
-				found[key] = await page.evaluate(
-					() =>
-						new Promise<Pressed>((resolve) => {
-							const root = document.documentElement;
-							let frames = 0;
-							const look = (): void => {
-								frames += 1;
-								const scrolled = root.dataset['scrolled'] !== undefined;
-								if (scrolled || frames > 10) {
-									resolve({ scrolled, mayScroll: root.dataset['mayScroll'] === 'true' });
-								} else {
-									requestAnimationFrame(look);
-								}
-							};
-							requestAnimationFrame(look);
-						})
-				);
-				const scrolls = !kept.includes(key);
-				expected[key] = { scrolled: scrolls, mayScroll: scrolls };
 			}
-			expect(found).toEqual(expected);
+			await Promise.all(
+				checks.map(async ({ frame, key }) => {
+					await frame.waitForFunction(() => document.documentElement.hasAttribute('data-done'));
+					const scrolls = !kept.includes(key);
+					expect(
+						await frame.evaluate(() => {
+							const { pressed, scrolled, mayScroll } = document.documentElement.dataset;
+							return { key: pressed, scrolled: scrolled === 'yes', mayScroll };
+						}),
+						key
+					).toEqual({ key, scrolled: scrolls, mayScroll: String(scrolls) });
+				})
+			);
 		});
 	}
 });

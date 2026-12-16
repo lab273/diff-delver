@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 import { showChange } from '../support/reader-change.ts';
 
@@ -9,21 +8,10 @@ import { showChange } from '../support/reader-change.ts';
 // reader's own input meanwhile stops it, and a new visit opens at the top.
 test.use({ viewport: { width: 1000, height: 600 } });
 
-const FILES = ['one.txt', 'two.txt', 'three.txt', 'four.txt', 'five.txt', 'six.txt'];
-
 /** A Delve of six new files of sixty lines, opened, with every part's lines drawn. */
 async function openDelve(page: Page, world: JourneyWorld): Promise<void> {
-	const directory = await world.repository('reading');
-	const repo = GitRepo.open(absolutePath(directory));
-	await repo.commit('Before the lists');
-	const from = (await repo.git('rev-parse', 'HEAD')).trim();
-	for (const name of FILES) {
-		const lines = Array.from({ length: 60 }, (_, i) => `${name} line ${String(i + 1)}\n`);
-		await repo.write(name, lines.join(''));
-	}
-	await repo.commit('Add the lists');
-	const to = (await repo.git('rev-parse', 'HEAD')).trim();
-	await page.goto((await world.command(['open', `${from}..${to}`], directory)).address);
+	const directory = await world.repository('lists');
+	await page.goto((await world.command(['open', 'HEAD'], directory)).address);
 	await settled(page);
 }
 

@@ -231,6 +231,8 @@ test('the names of a header, open under a row, are not read again when the frame
 			version: 1,
 			markdown: 'The cart takes discounts.'
 		});
+		// Returning to the page requests the same refresh as the periodic timer.
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 		await expect(frame).not.toHaveAttribute('data-frame', before ?? '');
 		await expect(page.getByText('The cart takes discounts.')).toBeVisible();
 

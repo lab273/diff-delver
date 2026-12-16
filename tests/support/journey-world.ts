@@ -483,8 +483,65 @@ const LABELS: readonly string[] = [
 	"export const CLOSED = 'Closed';"
 ];
 
+const lexer = (rule: string): string =>
+	lines(
+		'/**',
+		' * A small lexer for the shop’s search box.',
+		' *',
+		' * It reads what the shopper typed and splits it into words, so that',
+		' * each word can be looked up on its own. Nothing here knows about',
+		' * products or prices: that is the search index’s work.',
+		' *',
+		' * Rules:',
+		' *   1. Words are split on white space.',
+		' *   2. Upper and lower case are the same.',
+		' *   3. Punctuation at either end of a word is dropped.',
+		` *   4. ${rule}`,
+		' *',
+		' * Nothing is ever thrown: text the lexer cannot read gives no words.',
+		' */',
+		'export function lex(text: string): string[] {',
+		'\treturn text',
+		'\t\t.toLowerCase()',
+		'\t\t.split(/\\s+/)',
+		"\t\t.map((word) => word.replace(/^\\W+|\\W+$/g, ''))",
+		'\t\t.filter((word) => word.length > 0);',
+		'}'
+	);
+
+/** A file with numbered lines, for following changes across versions. */
+export const numbered = (
+	count: number,
+	change: (i: number) => string | undefined = () => undefined
+) => lines(...Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`));
+
 /** The repositories a journey can ask for, by name. */
 export const JOURNEY_REPOSITORIES = {
+	/** Just the reading fixture's lexer, for tests of comments on its lines. */
+	lexer: defineFixture('reading', async (repo) => {
+		await repo.write('src/lexer.ts', lexer('Numbers are words too.'));
+		await repo.commit('Start');
+		await repo.write('src/lexer.ts', lexer('A number is a word, and keeps its digits.'));
+	}),
+	numbered: defineFixture('numbered', async (repo) => {
+		await repo.write('src/long.ts', numbered(30));
+		await repo.commit('A long file');
+	}),
+	lists: defineFixture('lists', async (repo) => {
+		await repo.commit('Before the lists');
+		for (const name of ['one.txt', 'two.txt', 'three.txt', 'four.txt', 'five.txt', 'six.txt']) {
+			await repo.write(
+				name,
+				numbered(60, (n) => `${name} line ${String(n)}`)
+			);
+		}
+		await repo.commit('Add the lists');
+	}),
+	price: defineFixture('price', async (repo) => {
+		await repo.write('src/price.ts', 'export const original = 0;\n');
+		await repo.commit('Start price file');
+		await repo.write('src/price.ts', 'export const first = "one";\n');
+	}),
 	/** A committed shop, with uncommitted changes: two edits, one in a longer file, a new file and a lockfile. */
 	shop: defineFixture('shop', async (repo) => {
 		await repo.write('README.md', lines('# Shop', '', 'A small shop.'));
@@ -703,31 +760,6 @@ export const JOURNEY_REPOSITORIES = {
 					if (n === 35) return changed.at35;
 					return [`export const price${String(n)} = ${String(n * 10)};`];
 				}).flat()
-			);
-		const lexer = (rule: string): string =>
-			lines(
-				'/**',
-				' * A small lexer for the shop’s search box.',
-				' *',
-				' * It reads what the shopper typed and splits it into words, so that',
-				' * each word can be looked up on its own. Nothing here knows about',
-				' * products or prices: that is the search index’s work.',
-				' *',
-				' * Rules:',
-				' *   1. Words are split on white space.',
-				' *   2. Upper and lower case are the same.',
-				' *   3. Punctuation at either end of a word is dropped.',
-				` *   4. ${rule}`,
-				' *',
-				' * Nothing is ever thrown: text the lexer cannot read gives no words.',
-				' */',
-				'export function lex(text: string): string[] {',
-				'\treturn text',
-				'\t\t.toLowerCase()',
-				'\t\t.split(/\\s+/)',
-				"\t\t.map((word) => word.replace(/^\\W+|\\W+$/g, ''))",
-				'\t\t.filter((word) => word.length > 0);',
-				'}'
 			);
 		const basket = (...add: string[]): string =>
 			lines(

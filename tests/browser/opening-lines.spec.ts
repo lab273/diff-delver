@@ -9,7 +9,7 @@ test('going to a comment in unchanged lines still being opened waits for them', 
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });

@@ -18,26 +18,23 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 		const ready = (on: Page) => expect(on.locator('html[data-ready]')).toBeAttached();
 		const shop = await world.repository('shop');
 		const assorted = await world.repository('assorted');
-		const reading = await world.repository('reading');
+		const reading = await world.repository('lexer');
 		const closed = await world.command([], shop);
 		const damaged = await world.command(['open', 'HEAD'], shop);
 		await world.command([], assorted);
 		const writing = await world.command([], reading);
 
-		// One Delve closed, as its page closes it.
-		await page.goto(closed.address);
-		await ready(page);
-		const status = await page.evaluate(
-			async (to) =>
-				(
-					await fetch(to, {
-						method: 'POST',
-						headers: { accept: 'application/json', 'content-type': 'application/json' }
-					})
-				).status,
-			`/api/diffs/${idOf(closed.address)}/close`
+		// Close the first Delve through the same endpoint as its page.
+		const closedResponse = await page.request.post(
+			`${world.daemon.origin}/api/diffs/${idOf(closed.address)}/close`,
+			{
+				headers: {
+					authorization: `Bearer ${world.daemon.token}`,
+					'content-type': 'application/json'
+				}
+			}
 		);
-		expect(status).toBe(200);
+		expect(closedResponse.status()).toBe(200);
 		// One that cannot be read, and one whose repository's folder is gone.
 		const database = new DatabaseSync(join(world.dataDirectory, 'diff-delver.sqlite'));
 		try {

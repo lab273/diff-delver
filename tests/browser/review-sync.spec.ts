@@ -7,7 +7,7 @@ test('a dropped tick warns before reload until the retry is acknowledged', async
 	const retry = Promise.withResolvers<number>();
 	const release = Promise.withResolvers<undefined>();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		// Hold automatic retries until the reviewer explicitly retries.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(60_000);
@@ -67,7 +67,7 @@ test('a refused tick restores the folded code and leaves the checkbox clear', as
 	const world = await makeJourneyWorld();
 	const release = Promise.withResolvers<undefined>();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });

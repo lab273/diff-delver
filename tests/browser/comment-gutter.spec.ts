@@ -9,7 +9,7 @@ test('pressing a line number opens the menu under it, Comment or Flag, and dragg
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });
@@ -134,7 +134,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const delve = page.url();
@@ -275,7 +275,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 test('a browser that follows an agent’s link comments from a line at once', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		await page.goto(await world.agentLink(repo));
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const file = page.getByRole('article', { name: 'src/lexer.ts' });

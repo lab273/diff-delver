@@ -10,7 +10,7 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 // back, the reader's is not, before the lines come or after.
 
 /**
- * The file the one match is in, last in path order, below sixty files of other
+ * The file the one match is in, last in path order, below forty files of other
  * lines. The match is far enough down it that, kept in the middle, its file is
  * still the one under the reading line when the reader scrolls up a little: the
  * page's current file, which the keeping also ends on, stays the same.
@@ -66,7 +66,7 @@ function steadyMatchTop(page: Page): Promise<number> {
 }
 
 /**
- * Opens a Delve of sixty files and the match's, searches for the match with
+ * Opens a Delve of forty files and the match's, searches for the match with
  * the lines of every other part held back, and gives where the page keeps it.
  */
 async function keptMatch(
@@ -74,12 +74,13 @@ async function keptMatch(
 	world: Awaited<ReturnType<typeof makeJourneyWorld>>,
 	beforeInput: () => Promise<void> = async () => {}
 ): Promise<{ parts: HeldParts; centred: number }> {
-	const directory = await world.repository('reading');
+	const directory = await world.repository('nothing-new');
 	const repo = GitRepo.open(absolutePath(directory));
-	await repo.commit('Base for the search check');
-	for (let n = 1; n <= 60; n += 1) {
+	// Even before any lines load, the file headers must put the match outside
+	// the viewport and its 1500px preload margin. Only a few lines each suffice.
+	for (let n = 1; n <= 40; n += 1) {
 		const name = `fill-${String(n).padStart(2, '0')}.txt`;
-		await repo.write(name, Array.from({ length: 60 }, (_, i) => `${name} ${i + 1}\n`).join(''));
+		await repo.write(name, Array.from({ length: 5 }, (_, i) => `${name} ${i + 1}\n`).join(''));
 	}
 	await repo.write(
 		MATCH_FILE,

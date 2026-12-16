@@ -29,7 +29,7 @@ test('a cross-site MCP link opens the Delve, where the browser may comment and d
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const repo = await world.repository('reading');
+		const repo = await world.repository('lexer');
 		const { daemon } = world;
 		const mcp = await mcpOverHttp({
 			origin: daemon.origin,

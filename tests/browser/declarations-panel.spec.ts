@@ -643,6 +643,8 @@ test('a box begun under a row keeps its words when an agent sorts the diff', asy
 			version: 1,
 			items: [{ file: CART, section: 'cart' }]
 		});
+		// Returning to the page requests the same refresh as the periodic timer.
+		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 		await expect(page.getByRole('heading', { name: 'The cart', exact: true })).toBeVisible();
 		const boxes = page.getByRole('form', { name: /^New comment on After, line 4/ });
 		await expect(boxes).toHaveCount(1);

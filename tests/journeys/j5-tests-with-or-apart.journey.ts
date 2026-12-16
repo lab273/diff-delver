@@ -110,6 +110,15 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.activate(toggleIn(totals, 'src/rounding.rs'));
 		await journey.expectState(toggleIn(totals, 'src/rounding.rs'), { expanded: false });
 		await journey.activate(toggleIn(totals, 'src/rounding.rs'));
+		// Jump from the outline to frame the tests from the first one. Tabbing
+		// through collapsing files alone can leave the bar full or compact.
+		const snapshot = 'src/__snapshots__/cart.test.ts.snap';
+		await journey.tabBackTo(
+			journey.within(groups).byRole('link', { name: `${snapshot}, reviewed`, exact: true })
+		);
+		await journey.press('Enter');
+		await journey.expectFocused(toggleIn(totals, snapshot));
+		await journey.expectInView(toggleIn(totals, 'src/cart.test.ts'));
 		await journey.step('Tests with their section');
 
 		// Apart, from the menu: ticks kept, and the tests of each section after the

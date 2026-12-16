@@ -26,12 +26,9 @@ for (const { reload, startPinned, name } of [
 	test(`Forward opens the reader’s own version ${name}`, async ({ page }) => {
 		const world = await makeJourneyWorld();
 		try {
-			const directory = await world.repository('reading');
+			const directory = await world.repository('price');
 			const repo = GitRepo.open(absolutePath(directory));
 			const path = 'src/price.ts';
-			await repo.write(path, 'export const original = 0;\n');
-			await repo.commit('Start price file');
-			await repo.write(path, 'export const first = "one";\n');
 			const address = new URL((await world.command([], directory)).address);
 			if (startPinned) address.searchParams.set('version', '1');
 			await page.goto(address.href);

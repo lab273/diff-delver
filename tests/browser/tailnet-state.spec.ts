@@ -101,6 +101,8 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 	const world = await makeJourneyWorld();
 	try {
 		const repo = await world.repository('feature-branch');
+		await page.clock.install({ time: 0 });
+		await page.clock.pauseAt(60_000);
 		const opened = await world.command([], repo);
 		await page.goto(opened.address);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -129,6 +131,8 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 		await expect(dialog.getByRole('heading', { level: 2 })).toBeFocused();
 		await world.setTailscale({ serveHeld: false });
 
+		expect((await turning).output).toContain('diff delver is on your tailnet too');
+		await page.clock.fastForward(2_000);
 		// Once it serves, the page has asked again on its own: the dialog gives the address.
 		const serving = page.getByRole('dialog', { name: 'Open on another device' });
 		await expect(serving).toContainText('https://', { timeout: 15_000 });
@@ -136,7 +140,6 @@ test('a page says diff delver is starting on the tailnet, and gives the address 
 		// The keyboard stays on the heading, whose words changed, and what is under it is read out.
 		await expect(serving.getByRole('heading', { name: 'Open on another device' })).toBeFocused();
 		await expect(serving.locator('[aria-live="polite"]')).toContainText('https://');
-		expect((await turning).output).toContain('diff delver is on your tailnet too');
 		await page.keyboard.press('Escape');
 		await expect(bar.getByRole('button', { name: 'On your tailnet', exact: true })).toBeVisible();
 	} finally {

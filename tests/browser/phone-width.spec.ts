@@ -8,10 +8,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
-import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
-
-const numbered = (count: number, change: (i: number) => string | undefined = () => undefined) =>
-	`${Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`).join('\n')}\n`;
+import { numbered, makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
 async function ready(page: Page): Promise<void> {
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
@@ -23,10 +20,8 @@ async function ready(page: Page): Promise<void> {
  * line 2 put back as it was before these changes.
  */
 async function openUpdated(page: Page, world: JourneyWorld): Promise<Locator> {
-	const directory = await world.repository('tested');
+	const directory = await world.repository('numbered');
 	const repo = GitRepo.open(absolutePath(directory));
-	await repo.write('src/long.ts', numbered(30));
-	await repo.commit('A long file');
 	await repo.write(
 		'src/long.ts',
 		numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'mine 20' : undefined))

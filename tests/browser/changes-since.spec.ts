@@ -10,10 +10,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { BADGE_AFTER, BADGE_BEFORE } from '../support/image-fixtures.ts';
-import { makeJourneyWorld } from '../support/journey-world.ts';
-
-const numbered = (count: number, change: (i: number) => string | undefined = () => undefined) =>
-	`${Array.from({ length: count }, (_, i) => change(i + 1) ?? `line ${String(i + 1)}`).join('\n')}\n`;
+import { numbered, makeJourneyWorld } from '../support/journey-world.ts';
 
 async function ready(page: Page): Promise<void> {
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
@@ -114,10 +111,8 @@ test('folds the files only the base changed under one line, and says when there 
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? 'mine 2' : undefined))
@@ -187,10 +182,8 @@ test('folds the files only the base changed under one line, and says when there 
 test('marks a line put back as it was at the line, with nothing to tick', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'mine 20' : undefined))
@@ -230,10 +223,8 @@ test('marks a line put back as it was when its change since is only white space,
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? '\tline 2' : i === 3 ? 'mine 3' : undefined))
@@ -276,10 +267,8 @@ test('never folds away a line put back when the rest of its hunk is white space 
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? '\tline 2' : i === 3 ? '\tline 3' : undefined))
@@ -316,10 +305,8 @@ test('never folds away a line put back when the rest of its hunk is white space 
 test('draws the main branch’s lines in a part compared head to head unmarked', async ({ page }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('nothing-new');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.git('checkout', '--quiet', '-b', 'mine');
 		await repo.write(
 			'src/long.ts',
@@ -371,10 +358,8 @@ test('lists a file whose only change since is a line put back, with that line', 
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? 'mine 2' : i === 20 ? 'mine 20' : undefined))
@@ -415,10 +400,8 @@ test('lists in the dock what is on lines this version deletes, and never goes to
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('tested');
+		const directory = await world.repository('numbered');
 		const repo = GitRepo.open(absolutePath(directory));
-		await repo.write('src/long.ts', numbered(30));
-		await repo.commit('A long file');
 		await repo.write(
 			'src/long.ts',
 			numbered(30, (i) => (i === 2 ? 'mine 2' : undefined))
