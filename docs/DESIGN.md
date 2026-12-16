@@ -1213,11 +1213,16 @@ needed for a first review.
     And it holds whether lines show their numbers, in the diff and the file reader
     (Declarations changed has none). Until the person chooses, numbers are hidden on
     a narrow window, where the code needs the width, and shown on a wide one; once chosen, it is
-    used at every width. With numbers hidden, each line keeps its marker (`+`, `−`, or
-    blank on an unchanged line), and the marker takes the number's place in everything:
+    used at every width. With numbers hidden, each line normally keeps its marker
+    (`+`, `−`, or blank on an unchanged line), and the marker takes the number's place:
     a tap, a click or the keyboard takes it to choose the line and open its menu, it
     carries a line's mark as new since the last version, and what is read out for it
-    still says the line's number.
+    still says the line's number. On a narrow window **Show + and −** lets
+    the reader hide the signs separately. It starts on. With both numbers
+    and signs hidden, the code takes the full width, with no left gutter.
+    Colour and position distinguish the old and new lines. Tap a name to
+    look it up or elsewhere on the line to open its menu. Keyboard actions
+    and the line number and side read aloud stay the same.
   - **More** holds the rest: the bookmark, the Delve's history, its details (exact
     sizes, version, last activity, what one change is), the keyboard shortcuts and all
     your Delves.
@@ -1252,7 +1257,7 @@ as two lines of its own, comes back only at the top or when the reader scrolls u
 so the code keeps most of the width. For the same reason each file's lines run the
 window's full width, edge to edge, the page's margins and a file's padding are as narrow as
 still keeps them apart, and a line new since the last
-version, or put back as before, is marked on its line number, or its marker when numbers are hidden, in the colour for attention and
+version, or put back as before, is marked on its line number, its marker or the line itself when both are hidden, in the colour for attention and
 in what is read out, instead of in a column of its own that most lines leave empty.
 
 **Moving between Delves.** Every page's header has a link to the list of Delves.
@@ -1597,7 +1602,8 @@ notes. On a wide window the two stand side by side as columns of one width; on a
 narrow one they are one column in that order. While it is open its line offers
 Finish review only once finishing is scrolled out of view. Hints that name keys or a drag
 are shown only with a fine pointer; a touch screen is told to tap a line's
-number, or to tap beside a line while numbers are hidden. Putting it away keeps
+number, beside the line when only the marker shows, or on the line outside
+a name when both are hidden. Putting it away keeps
 everything in it as it was, a post under way too.
 `v` opens it at the overall review and Escape puts it away; whether it is open is
 the person's setting, for every Delve. Going to a comment from it shows the
@@ -1787,6 +1793,13 @@ what is added, removed and reshaped before reading how.
     *x*" is written in its own stretch, beside the line. A container's row,
     another file or anything drawn under a row ends a run, and the row after
     it starts another, its chip shown again.
+  - **New since the last review.** A declaration added or changed since the
+    last finished review carries **New** on its own row, even when several
+    rows share a state. For example, a function added before review 1 can
+    still say **Added** and gain **New** when its body changes afterwards.
+    Another update keeps the comparison with review 1 until the reviewer
+    finishes another review. Ticking the panel does not move that point.
+    Before the first review there are no **New** labels.
   - **No line numbers.** The panel is about declarations, not lines; a row goes
     to its lines instead.
 - **In reading order, by file, by what holds what.** Rows are ordered by

@@ -121,7 +121,8 @@
 							class="without-numbers"
 						>
 							beside a line
-						</span> and choose Ask: it moves there.
+						</span><span class="without-gutter">a line outside a name</span> and choose Ask: it moves
+						there.
 					</span>
 					<button
 						type="button"
@@ -170,7 +171,9 @@
 				<span class="touch-hint">
 					To write one, or to flag lines to look at again, tap <span class="with-numbers">
 						the number of a line
-					</span><span class="without-numbers">beside a line</span> in a file.
+					</span><span class="without-numbers">beside a line</span><span class="without-gutter">
+						a line outside a name
+					</span> in a file.
 				</span>
 			</p>
 		{:else}

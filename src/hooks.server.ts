@@ -25,7 +25,7 @@ import {
 	keepEarlyKeys
 } from '#lib/ui/early-input.ts';
 import { CODE_FONT_PLACE, CODE_SPACING_PLACE } from '#lib/ui/code-font.ts';
-import { LINE_NUMBERS_PLACE } from '#lib/ui/line-numbers.ts';
+import { DIFF_SIGNS_PLACE, LINE_NUMBERS_PLACE } from '#lib/ui/line-numbers.ts';
 import { SHORTCUTS } from '#lib/ui/viewer/keys.ts';
 
 /** Where src/app.html takes the script that keeps keys pressed before the page is ready. */
@@ -89,6 +89,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 				.replace(CODE_FONT_PLACE, () => daemon.service.settings().codeFont)
 				.replace(CODE_SPACING_PLACE, () => daemon.service.settings().codeSpacing)
 				.replace(LINE_NUMBERS_PLACE, () => daemon.service.settings().lineNumbers)
+				.replace(DIFF_SIGNS_PLACE, () =>
+					daemon.service.settings().narrowDiffSigns ? 'shown' : 'hidden'
+				)
 	});
 };
 

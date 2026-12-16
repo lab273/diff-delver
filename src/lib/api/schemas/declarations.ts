@@ -13,7 +13,7 @@ import { parseLineLead } from '#lib/core/code/line-lead.tiny.ts';
 import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseTextColumn } from '#lib/core/code/text-column.tiny.ts';
-import { escapedPath, inQuery, lineNumber, parsed, ViewSchema } from './fields.ts';
+import { escapedPath, inQuery, lineNumber, parsed, reviewNumber, ViewSchema } from './fields.ts';
 import { GroupKeySchema } from './places.ts';
 import { side } from './frame.ts';
 import { ColourRunsSchema } from './colours.ts';
@@ -113,7 +113,9 @@ export const DeclarationRowSchema = z.object({
 	/** What names it as listed here, to say it was read (DESIGN 8.7). */
 	token: declarationToken,
 	/** Whether the reviewer has read it as listed here. */
-	read: z.boolean()
+	read: z.boolean(),
+	/** The last finished review, only when this declaration changed since it. */
+	newSince: reviewNumber.nullable()
 });
 export type DeclarationRowView = z.output<typeof DeclarationRowSchema>;
 

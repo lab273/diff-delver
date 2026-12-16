@@ -105,7 +105,7 @@ export function describeLineNumbers(choice: LineNumbers): string {
 		case 'shown':
 			return 'Line numbers are shown.';
 		case 'hidden':
-			return 'Line numbers are hidden: a line is chosen by its marker.';
+			return 'Line numbers are hidden.';
 	}
 }
 
@@ -156,6 +156,8 @@ export interface ViewSettings {
 	readonly codeSpacing: CodeSpacing;
 	/** Whether lines show their numbers. */
 	readonly lineNumbers: LineNumbers;
+	/** Whether to show + and − on diff lines in narrow windows. */
+	readonly narrowDiffSigns: boolean;
 	/**
 	 * Whether each group shows Declarations changed (DESIGN 8.7), a panel and
 	 * a step to read, or none, nothing counting them.
@@ -190,6 +192,7 @@ export const DEFAULT_SETTINGS: ViewSettings = {
 	codeFont: 'automatic',
 	codeSpacing: 'automatic',
 	lineNumbers: 'automatic',
+	narrowDiffSigns: true,
 	declarations: true,
 	checkReleases: true,
 	namesHint: true
@@ -211,6 +214,7 @@ export type SettingChange =
 	| { readonly name: 'code-font'; readonly value: CodeFont }
 	| { readonly name: 'code-spacing'; readonly value: CodeSpacing }
 	| { readonly name: 'line-numbers'; readonly value: LineNumbers }
+	| { readonly name: 'narrow-diff-signs'; readonly value: boolean }
 	| { readonly name: 'declarations'; readonly value: boolean }
 	| { readonly name: 'check-releases'; readonly value: boolean }
 	| { readonly name: 'names-hint'; readonly value: boolean };
@@ -244,6 +248,8 @@ export function withSetting(settings: ViewSettings, change: SettingChange): View
 			return { ...settings, codeFont: change.value };
 		case 'code-spacing':
 			return { ...settings, codeSpacing: change.value };
+		case 'narrow-diff-signs':
+			return { ...settings, narrowDiffSigns: change.value };
 		case 'line-numbers':
 			return { ...settings, lineNumbers: change.value };
 		case 'declarations':

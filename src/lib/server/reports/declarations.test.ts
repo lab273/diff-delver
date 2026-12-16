@@ -11,6 +11,7 @@ import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import type { PartDeclarations } from '#lib/core/code/declaration-places.ts';
+import { NO_EDITS } from '#lib/core/edit-count.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
 import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -76,6 +77,71 @@ async function keptFiles(data: string): Promise<readonly string[]> {
 }
 
 describe('declarations changed', () => {
+	it('labels changes since the finished review across updates, independently of read marks', async () => {
+		const repo = await emptyRepo();
+		const write = (...lines: string[]) => repo.write('shop.ts', [...lines, ''].join('\n'));
+		const remove = 'function retired() { return 5; }';
+		const same = 'function same() { return 7; }';
+		const changed = 'function total() { return 1; }';
+		await write(remove, 'function old() { return 8; }');
+		await repo.commit('Start');
+		await write(remove, same, changed);
+		const service = value(
+			await ReportService.open({
+				dataDirectory: await tempDirectory(),
+				clock: settableClock(at(1_700_000_000_000)),
+				ids: sequentialIds(),
+				repository: { gitEnv: (await reviewer()).gitEnv }
+			})
+		);
+		try {
+			const id = created(
+				value(await service.open(repo.dir, value(parseGitSourceSpec('working-tree'))))
+			);
+			const labels = async (version: number) => {
+				const found = value(
+					await service.readDeclarations(id, value(parseRevisionNumber(version)), 'sections')
+				);
+				return found.parts.flatMap((part) =>
+					part.rows.map((placed) => ({ name: placed.row.name, ...found.read(part, placed) }))
+				);
+			};
+			const first = await labels(1);
+			expect(first.map((r) => r.newSince)).toEqual([null, null, null]);
+			value(
+				service.markDeclarationsRead(
+					id,
+					first.map((r) => r.token),
+					true
+				)
+			);
+			value(await service.finishReview(id, FIRST, { comments: [], overall: NO_EDITS }));
+			await write('function same() { return 9; }', 'function total() { return 2; }');
+			value(await service.update(id));
+			// total changed in version 2 alone. The intervening edit to same is gone.
+			await write('function added() { return 3; }', '', same, 'function total() { return 2; }');
+			value(await service.update(id));
+			const third = await labels(3);
+			expect(Object.fromEntries(third.map((row) => [row.name, row.newSince]))).toEqual({
+				retired: 1,
+				old: null,
+				added: 1,
+				same: null,
+				total: 1
+			});
+			expect(third.find((row) => row.name === 'total')?.read).toBe(true);
+			value(
+				await service.finishReview(id, value(parseRevisionNumber(3)), {
+					comments: [],
+					overall: NO_EDITS
+				})
+			);
+			expect((await labels(3)).filter((row) => row.newSince !== null)).toEqual([]);
+		} finally {
+			service.close();
+		}
+	});
+
 	it('reads a Kotlin diff and says what each declaration became', async () => {
 		const repo = await emptyRepo();
 		await buildKotlinShop(repo);

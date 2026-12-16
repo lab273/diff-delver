@@ -117,6 +117,46 @@ export interface FileTags {
 /** The rows of each file, in the diff's order, with those of a file in the order of its lines. */
 export type DiffDeclarations = ReadonlyMap<RepoPath, readonly DeclarationRow[]>;
 
+/** A row in the snapshot also knows its definition's index on its side. */
+export interface IndexedDeclaration extends DeclarationRow {
+	readonly index: number;
+}
+export type IndexedDeclarations = ReadonlyMap<RepoPath, readonly IndexedDeclaration[]>;
+
+/**
+ * The rows new since a review (DESIGN 8.7). Pair definitions with the
+ * reviewed head just as we pair them with the base. A removal is new only
+ * if the declaration was still there at review time. An added container
+ * represents its members too, so compare its whole shape.
+ */
+export function newDeclarations(
+	rows: readonly IndexedDeclaration[],
+	sides: Pick<FileTags, 'old' | 'new'>,
+	reviewed: CodeTags | undefined
+): ReadonlySet<number> {
+	const earlier = entriesOf(reviewed).filter((e) => e !== undefined);
+	const now = entriesOf(sides.new).filter((e) => e !== undefined);
+	const { pairs, oldLeft } = pairEntries(earlier, now);
+	const previous = new Map(pairs.map(([o, n]) => [n.index, o.definition]));
+	const removed = new Set(rows.filter((r) => r.side === 'old').map((r) => r.index));
+	const gone = (removed.size === 0 ? [] : entriesOf(sides.old))
+		.filter((e) => e !== undefined)
+		.filter((e) => removed.has(e.index));
+	const recent = new Set(pairEntries(gone, oldLeft).pairs.map(([o]) => o.index));
+	const fresh = new Set<number>();
+	for (const [number, row] of rows.entries()) {
+		if (row.side === 'old') {
+			if (recent.has(row.index)) fresh.add(number);
+			continue;
+		}
+		const before = previous.get(row.index);
+		const current = sides.new?.definitions[row.index];
+		const field = row.state.kind === 'added' ? 'shape' : 'text';
+		if (before === undefined || before[field] !== current?.[field]) fresh.add(number);
+	}
+	return fresh;
+}
+
 /** A definition of a side, with what it is matched by and what it holds. */
 interface Entry {
 	readonly definition: CodeDefinition;
@@ -275,7 +315,7 @@ function rowOf(
 	state: DeclarationState,
 	before: DeclarationBefore | undefined,
 	touched: { readonly old: RangeSet; readonly new: RangeSet }
-): DeclarationRow {
+): IndexedDeclaration {
 	const d = entry.definition;
 	const definitions = file[side]?.definitions ?? [];
 	const containers = entry.containers.map(({ at, ...holder }): DeclarationContainer => {
@@ -293,6 +333,7 @@ function rowOf(
 	return {
 		kind: d.kind,
 		name: d.name,
+		index: entry.index,
 		header: d.header,
 		headerAt: d.headerAt,
 		headerLead: d.headerLead,
@@ -339,8 +380,8 @@ function movedState(removed: Left, added: Left): DeclarationState {
 }
 
 /** The declarations a diff changes, by file. */
-export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
-	const rows = new Map<RepoPath, DeclarationRow[]>();
+export function declarationsOf(files: readonly FileTags[]): IndexedDeclarations {
+	const rows = new Map<RepoPath, IndexedDeclaration[]>();
 	const removed: Left[] = [];
 	const added: Left[] = [];
 	/** Those added inside an added definition, which come with it. */
@@ -348,7 +389,7 @@ export function declarationsOf(files: readonly FileTags[]): DiffDeclarations {
 	const partnersOf = new Map<FileTags, Partners>();
 	for (const file of files) {
 		const { old, new: now } = file;
-		const list: DeclarationRow[] = [];
+		const list: IndexedDeclaration[] = [];
 		rows.set(file.path, list);
 		const oldAll = entriesOf(old);
 		const newAll = entriesOf(now);

@@ -1,7 +1,7 @@
 <!--
 	How the diff is shown, in the bar's View menu (DESIGN 8.2): by section or by
 	file, the changes since a review and since when (Compare with), tests with their section or apart, only what is not reviewed, unified or side by side, white-space
-	changes, colours, the agent's notes, Declarations changed (DESIGN 8.7), whether lines show their numbers, and the typeface and letter spacing code is drawn in. While it hides something its button
+	changes, colours, the agent's notes, Declarations changed (DESIGN 8.7), whether lines show their numbers and signs, and the typeface and letter spacing code is drawn in. While it hides something its button
 	is drawn as on and says what, so a filter is never a mystery.
 -->
 <script lang="ts">
@@ -54,7 +54,8 @@
 		ondeclarations,
 		oncodefont,
 		oncodespacing,
-		onlinenumbers
+		onlinenumbers,
+		onnarrowdiffsigns
 	}: {
 		byFile: boolean;
 		onlyWaiting: boolean;
@@ -90,6 +91,7 @@
 		oncodefont: (font: CodeFont) => void;
 		oncodespacing: (spacing: CodeSpacing) => void;
 		onlinenumbers: (choice: LineNumbers) => void;
+		onnarrowdiffsigns: (shown: boolean) => void;
 	} = $props();
 
 	/**
@@ -292,6 +294,16 @@
 			{/each}
 		</div>
 	</div>
+	{#if !wideWindow.current}
+		<MenuChoice
+			kind="checkbox"
+			checked={settings.narrowDiffSigns}
+			words="Show + and −"
+			onpick={() => {
+				onnarrowdiffsigns(!settings.narrowDiffSigns);
+			}}
+		/>
+	{/if}
 	<!-- Typeface and spacing side by side, so the menu fits a phone's window. -->
 	<div class="code" role="group" aria-label="Code">
 		<div class="columns">

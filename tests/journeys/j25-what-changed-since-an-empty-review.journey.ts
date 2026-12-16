@@ -22,6 +22,12 @@ test.describe('J25 What changed since my review, from a review with nothing in i
 		const opened = await journey.command([], shop);
 		await journey.open(opened.address);
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
+		const declarations = journey.within(
+			journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
+		);
+		const newLabel = declarations.byText('New', { exact: true });
+		await journey.expectVisible(declarations.byRole('button', { name: /function discount,/ }));
+		await journey.expectHidden(newLabel);
 
 		// Nothing to say: the draft review offers to finish it all the same.
 		await journey.activate(journey.byRole('button', { name: 'Your review', exact: true }));
@@ -56,6 +62,8 @@ test.describe('J25 What changed since my review, from a review with nothing in i
 			journey.byRole('region', { name: 'Updated to version 2 just now' })
 		);
 		await journey.expectVisible(news.byText(/^Since your review 1: /));
+		// Only discount's body changed. CODES shares its Added chip, but not its New label.
+		await journey.expectVisible(newLabel);
 		await journey.step('What changed since the empty review 1, in one line');
 
 		// Show changes since review 1: only the author's new change.
@@ -66,5 +74,14 @@ test.describe('J25 What changed since my review, from a review with nothing in i
 		await journey.expectVisible(journey.byRole('article', { name: 'src/discount.ts' }));
 		await journey.expectHidden(journey.byRole('article', { name: 'src/cart.ts' }));
 		await journey.step('The changes since the empty review 1');
+
+		// Finishing the next review clears the label without reloading the Delve.
+		await journey.activate(journey.byRole('button', { name: 'Show the whole diff', exact: true }));
+		await journey.expectVisible(newLabel);
+		await journey.press('v');
+		await journey.activate(finish.byRole('button', { name: 'Finish review', exact: true }));
+		await journey.expectVisible(finish.byText(/^Review 2: no comments, finished/));
+		await journey.expectHidden(newLabel);
+		await journey.expectVisible(declarations.byRole('button', { name: /function discount,/ }));
 	});
 });

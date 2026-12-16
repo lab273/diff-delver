@@ -452,7 +452,11 @@ function summariesReadIn(
 export type DeclarationReadOf = (
 	part: PartDeclarations,
 	placed: PlacedDeclaration
-) => { readonly token: DeclarationToken; readonly read: boolean };
+) => {
+	readonly token: DeclarationToken;
+	readonly read: boolean;
+	readonly newSince: ReviewNumber | null;
+};
 
 /** A change to a revision's assignment state or marks, for `#changeState`. */
 type StateChange<T> = (
@@ -1783,6 +1787,26 @@ export class ReportService {
 		});
 	}
 
+	/** Compare the declarations of the saved snapshots, regardless of the
+	 * sections they were in or the review marks the reader has set. An old
+	 * snapshot we cannot read must not hide today's declarations or tag
+	 * every one of them as new. */
+	async #newDeclarations(id: ReportId, version: RevisionNumber, found: FoundDeclarations) {
+		if (version === 1 || found.rows.size === 0) return undefined;
+		const reviews = this.#db.read((q) => reviewTimesOf(q, id));
+		if (!reviews.ok) return undefined;
+		const last = reviews.value.at(-1);
+		if (last === undefined || last.version >= version) return undefined;
+		const comparison = await this.#comparisons.compare(id, version, {
+			kind: 'version',
+			version: last.version
+		});
+		if (!comparison.ok) return undefined;
+		const { current, files } = comparison.value;
+		const changes = await this.#declarations.since(current, found, files);
+		return { review: last.review, ...changes };
+	}
+
 	/**
 	 * Declarations changed (DESIGN 8.7) of a version, as the groups of `view`
 	 * list them: each file's part's rows in each group. A file whose language
@@ -1817,15 +1841,18 @@ export class ReportService {
 		if (!state.ok) return state;
 		const found = await this.#declarations.of(snapshot, diff);
 		if (!found.ok) return found;
+		const since = await this.#newDeclarations(id, version, found.value);
 		const seen = this.#db.read((q) => declarationsReadOf(q, id));
 		if (!seen.ok) return seen;
 		return ok({
 			parts: placeDeclarations(found.value.rows, diff, state.value, view),
 			unread: [...found.value.unread],
-			pending: [...found.value.pending],
+			pending: [...found.value.pending, ...(since?.pending ?? [])],
 			read: (part, placed) => {
 				const token = declarationToken(declarationReadText(part.group, part.path, placed.row));
-				return { token, read: seen.value.has(token) };
+				const newSince =
+					since?.fresh.get(part.path)?.has(placed.number) === true ? since.review : null;
+				return { token, read: seen.value.has(token), newSince };
 			}
 		});
 	}

@@ -213,7 +213,8 @@
 		width: max-content;
 		min-width: 14rem;
 		max-width: min(22rem, calc(100vw - var(--space-32)));
-		max-height: calc(100vh - 5rem);
+		/* Leave room for the bar above and a tap outside even on short screens. */
+		max-height: calc(100dvh - 7rem);
 		overflow-y: auto;
 		padding: var(--space-4);
 		box-shadow: var(--shadow);

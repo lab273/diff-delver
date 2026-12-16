@@ -290,6 +290,7 @@
 		colours={viewer.declarationColoursOf}
 		report={viewer.id}
 		version={viewer.version}
+		latestReview={viewer.latestReview}
 		ongo={ondeclaration}
 		{onpeek}
 		review={viewer.panelReview(group)}

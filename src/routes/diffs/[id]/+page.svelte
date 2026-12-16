@@ -93,7 +93,7 @@
 	import type { Layout } from '#lib/core/settings.ts';
 	import { keepView } from '#lib/ui/viewer/page-view.ts';
 	import { showCodeFont, showCodeSpacing } from '#lib/ui/code-font.ts';
-	import { showLineNumbers } from '#lib/ui/line-numbers.ts';
+	import { showLineGutter } from '#lib/ui/line-numbers.ts';
 	import type { SinceStart } from '#lib/core/since/since-files.ts';
 	import { describeSince, describeSinceStart, sinceStartText } from '#lib/core/since/since-view.ts';
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
@@ -243,7 +243,7 @@
 	$effect(() => {
 		showCodeFont(prefs.settings.codeFont);
 		showCodeSpacing(prefs.settings.codeSpacing);
-		showLineNumbers(prefs.settings.lineNumbers);
+		showLineGutter(prefs.settings.lineNumbers, prefs.settings.narrowDiffSigns);
 	});
 	/** The view this page shows, by how it shows tests (`PageSettings.view`). */
 	const view = $derived(prefs.view);
@@ -1378,6 +1378,7 @@
 				oncodefont={prefs.setCodeFont}
 				oncodespacing={prefs.setCodeSpacing}
 				onlinenumbers={prefs.setLineNumbers}
+				onnarrowdiffsigns={prefs.setNarrowDiffSigns}
 			/>
 			<MoreMenu
 				id={summary.id}
@@ -1571,7 +1572,12 @@
 						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
 					</span>
 					<span class="by-touch">
-						Tap beside a line to comment on it, or a name to see where it is defined.
+						<span class="with-gutter">
+							Tap beside a line to comment on it, or a name to see where it is defined.
+						</span>
+						<span class="without-gutter">
+							Tap a name to see its definition, or elsewhere on a line to comment.
+						</span>
 					</span>
 					<button
 						type="button"

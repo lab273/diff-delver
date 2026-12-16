@@ -86,6 +86,7 @@
 	import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
+	import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 	import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -110,6 +111,7 @@
 		colours = () => undefined,
 		report,
 		version,
+		latestReview,
 		ongo,
 		onpeek,
 		review,
@@ -129,6 +131,7 @@
 		/** The Delve and the version shown, whose code the names in the headers are looked up in. */
 		report: ReportId;
 		version: RevisionNumber;
+		latestReview: ReviewNumber | null;
 		/** Goes to a row's lines, or a container's, then, for `c`, `f` or `q`, does there what the key does on a line. */
 		ongo: (
 			path: EscapedPath,
@@ -240,11 +243,17 @@
 		readonly said: string;
 	}
 
+	/** Finishing a review ends the comparison even while these rows stay mounted. */
+	function isNew(row: DeclarationRowView): boolean {
+		return row.newSince !== null && row.newSince === latestReview;
+	}
+
 	function rowTarget(path: EscapedPath, row: DeclarationRowView): Target {
+		const since = isNew(row) ? `, new since review ${String(row.newSince)}` : '';
 		return {
 			at: row.at,
 			name: row.name,
-			said: `${stateOf(row)}: ${row.kind} ${row.name}, in ${shownPath(path)}`
+			said: `${stateOf(row)}: ${row.kind} ${row.name}, in ${shownPath(path)}${since}`
 		};
 	}
 
@@ -1100,6 +1109,15 @@
 							!run.first && previous?.kind === 'row' && partsOf(previous.row).from === parts.from}
 						<li class="row" class:pair class:nested={each.depth > 0}>
 							<div class="header">
+								{#if isNew(row)}
+									<span
+										class="chip attention fresh"
+										aria-hidden="true"
+										title="New since review {row.newSince}"
+									>
+										New
+									</span>
+								{/if}
 								{#each drawn.get(key)?.lines ?? [] as line, k (k)}
 									{@render code(line, each.path, row, undefined, target, key, pair)}
 								{/each}
@@ -1239,7 +1257,7 @@
 	 * rename or a move was from is under the word, in the row's control too.
 	 * Each state's tint is its chip's ground and edge.
 	 */
-	.chip {
+	button.chip {
 		--chip-ground: var(--color-background);
 		--chip-edge: var(--color-border);
 		display: flex;
@@ -1418,6 +1436,23 @@
 	.header {
 		min-width: 0;
 		padding-block: var(--space-2);
+	}
+
+	.header:has(.fresh) {
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr);
+		column-gap: var(--space-8);
+		align-items: start;
+	}
+
+	.header > .fresh {
+		grid-row: 1;
+		grid-column: 1;
+		line-height: calc(var(--line-code) - 2px);
+	}
+
+	.header:has(.fresh) > :not(.fresh) {
+		grid-column: 2;
 	}
 
 	/* Under what holds it: indented, with a quiet guide line. */

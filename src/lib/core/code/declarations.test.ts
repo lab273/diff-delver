@@ -18,7 +18,12 @@ import { RangeSet } from '../range-set.ts';
 import { parseRepoPath, type RepoPath } from '../repo-path.tiny.ts';
 import { parseCodeHeader } from './code-header.tiny.ts';
 import { parseCodeName } from './code-name.tiny.ts';
-import { declarationsOf, type DeclarationRow, type FileTags } from './declarations.ts';
+import {
+	declarationsOf,
+	newDeclarations,
+	type DeclarationRow,
+	type FileTags
+} from './declarations.ts';
 import type { CodeDefinition, CodeTags, DefinitionKind } from './tags.ts';
 import { parseTextHash } from './text-hash.tiny.ts';
 
@@ -127,6 +132,18 @@ function said(rows: readonly DeclarationRow[] | undefined): readonly string[] {
 }
 
 describe('declarations changed in a file', () => {
+	it('matches overloads across a review and ignores a change confined to the base', () => {
+		const a = { name: 'sum', header: 'fun sum(n: Int)', lines: [1, 2] } as const;
+		const b = { name: 'sum', header: 'fun sum(n: Double)', lines: [3, 4] } as const;
+		const reviewed = tags(a, b);
+		const base = tags({ ...a, header: 'fun sum(n: Long)' }, { ...b, body: 'base' });
+		const now = tags({ ...b, lines: [1, 2], body: 'updated' }, { ...a, lines: [3, 4] });
+		const current = file('Sum.kt', base, now, { old: lines([1, 4]), new: lines([1, 4]) });
+		const rows = declarationsOf([current]).get(current.path) ?? [];
+		expect(rows.map((r) => r.state.kind)).toEqual(['changed', 'signature changed']);
+		expect([...newDeclarations(rows, current, reviewed)]).toEqual([0]);
+	});
+
 	it('says what each declaration whose lines changed became, and leaves the rest out', () => {
 		const old = tags(
 			{ kind: 'class', name: 'Cart', lines: [1, 20], header: 'class Cart' },

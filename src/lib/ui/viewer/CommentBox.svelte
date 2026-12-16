@@ -188,7 +188,8 @@
 					class="without-numbers"
 				>
 					beside a line here
-				</span> and choose Comment: it moves there with your words.
+				</span><span class="without-gutter">a line here outside a name</span> and choose Comment: it moves
+				there with your words.
 			</span>
 		</p>
 	{:else if where === 'waiting'}

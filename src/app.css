@@ -725,6 +725,7 @@ button.file-head-toggle {
 /* Words for a line's place, as lines are drawn: `with-numbers` names its number and
    `without-numbers` the place beside it, by the same rule as the lines (`data-line-numbers`,
    `src/lib/ui/line-numbers.ts`): hidden when chosen, and on a narrow window left automatic. */
+.without-gutter,
 .without-numbers {
 	display: none;
 }
@@ -747,6 +748,17 @@ button.file-head-toggle {
 
 		& .without-numbers {
 			display: revert;
+		}
+
+		&[data-narrow-diff-signs='hidden'] {
+			& .without-numbers,
+			& .with-gutter {
+				display: none;
+			}
+
+			& .without-gutter {
+				display: revert;
+			}
 		}
 	}
 }

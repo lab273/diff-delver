@@ -1027,11 +1027,12 @@
 	/** How the last press began: a finger's tap takes the nearest name. */
 	let pressedBy = '';
 
-	/** A click on code: on a name with a mouse, or anywhere on a line with a finger, peeks. */
-	function clickName(event: MouseEvent): boolean {
+	/** A tap usually takes the nearest name. Without a gutter the line also
+	 * takes a press, so only a press on the name itself peeks. */
+	function clickName(event: MouseEvent, pick: Pressed | undefined): boolean {
 		if (!explorable || event.detail === 0) return false;
 		const touched = pressedBy === 'touch';
-		if (!touched) {
+		if (!touched && pick === undefined) {
 			// Where the click is, not where the pointer last moved: a wheel scrolls the page under it.
 			const under = nameUnder(event, true);
 			const known = under === undefined ? undefined : lineNames().known(under.side, under.line);
@@ -1044,17 +1045,19 @@
 			leaveName();
 			return true;
 		}
-		const under = nameUnder(event, false);
+		const under = nameUnder(event, pick !== undefined);
 		if (under === undefined || under.column === undefined) return false;
 		const column = under.column;
 		void lineNames()
 			.of(under.side, under.line)
 			.then((answer) => {
-				if (answer.kind !== 'names') return;
-				const name = nearestName(answer.names, column);
-				if (name !== undefined) peekAt(under.side, under.line, name, answer.names);
+				if (pick !== undefined && document.activeElement !== pick.button) return;
+				const names = answer.kind === 'names' ? answer.names : [];
+				const name = pick === undefined ? nearestName(names, column) : nameAt(names, column);
+				if (name !== undefined) peekAt(under.side, under.line, name, touched ? names : undefined);
+				else if (pick !== undefined) void compose(pick);
 			});
-		return false;
+		return pick !== undefined;
 	}
 
 	async function drawAndFocus(
@@ -1194,16 +1197,22 @@
 		if (ownControlAt(event.target, table) !== undefined) return;
 		const cell = event.target instanceof Element ? event.target.closest('td') : null;
 		if (cell === null || !table.contains(cell)) return;
-		numberInRow(cell)?.focus({ preventScroll: true });
+		const button = numberInRow(cell);
+		// The style that hides both columns also moves their action onto the code.
+		const pick =
+			cell.matches('td.code') &&
+			getComputedStyle(table).getPropertyValue('--pick-on-code') === 'yes'
+				? lineAt(button ?? null)
+				: undefined;
+		pick?.button.focus({ preventScroll: true });
+		if (clickName(event, pick)) return;
+		if (pick !== undefined) void compose(pick);
+		else button?.focus({ preventScroll: true });
 	}
 
 	function onClick(event: MouseEvent): void {
 		const line = lineAt(event.target);
 		if (line === undefined) {
-			if (isPlainClick(event, selectedAtPress, textSelected()) && clickName(event)) {
-				selectedAtPress = false;
-				return;
-			}
 			placeKeyboard(event);
 			return;
 		}
@@ -2684,6 +2693,45 @@
 
 		.hidden-row {
 			padding: 0 var(--page-margin);
+		}
+
+		/* Keep Added and Removed for screen readers, even without a visible sign. */
+		:global(:root[data-narrow-diff-signs='hidden']) .lines {
+			& .marker-column,
+			& .marker {
+				width: 0;
+			}
+
+			& .marker > span[aria-hidden='true'] {
+				display: none;
+			}
+		}
+
+		/* No gutter. Keep the keyboard target at the line, and draw its state on the code. */
+		:global(:root[data-narrow-diff-signs='hidden']:not([data-line-numbers='shown'])) .lines {
+			--pick-on-code: yes;
+
+			& .pick-line,
+			& .alternate {
+				width: 1px;
+				clip-path: inset(50%);
+				pointer-events: none;
+			}
+
+			& tr:has(.pick-line:focus, .pick-line.marked) .code {
+				outline: 1px solid var(--color-accent);
+				outline-offset: -1px;
+			}
+
+			& .fresh .code,
+			& td.cell-fresh.code {
+				box-shadow: inset 0 -2px 0 var(--color-attention-border);
+			}
+
+			& .put-back .code,
+			& td.cell-put-back.code {
+				box-shadow: inset 0 -2px 0 var(--color-muted);
+			}
 		}
 	}
 </style>

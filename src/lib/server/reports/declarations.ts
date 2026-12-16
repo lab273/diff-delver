@@ -20,7 +20,8 @@
 import { mayDeclare } from '#lib/core/code/packs.ts';
 import {
 	declarationsOf,
-	type DiffDeclarations,
+	newDeclarations,
+	type IndexedDeclarations,
 	type FileTags
 } from '#lib/core/code/declarations.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -28,6 +29,7 @@ import type { CodeTags } from '#lib/core/code/tags.ts';
 import type { Diff, DiffFile } from '#lib/core/diff/diff.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import { ok, type Result } from '#lib/core/result.ts';
+import type { SinceFile } from '#lib/core/since/since-files.ts';
 import type { Snapshot } from '../store/index.ts';
 import { blobTags, type BlobTags } from '../code/blob-tags.ts';
 import type { KeptCode } from '../code/kept-code.ts';
@@ -41,7 +43,7 @@ const AT_ONCE = 8;
 
 /** The declarations a diff changes, by file, and the files whose code could not be read. */
 export interface FoundDeclarations {
-	readonly rows: DiffDeclarations;
+	readonly rows: IndexedDeclarations;
 	readonly unread: ReadonlySet<RepoPath>;
 	/** The files not read yet, since the code worker was not there for them: read when next asked for. */
 	readonly pending: ReadonlySet<RepoPath>;
@@ -113,6 +115,29 @@ export class Declarations {
 			this.#bySnapshot.delete(oldest.value);
 		}
 		return made.then(ok);
+	}
+
+	/** Only files changed since the review need their earlier tags. Read
+	 * them by blob, including the merged old side after a clean rebase. */
+	async since(snapshot: Snapshot, found: FoundDeclarations, files: readonly SinceFile[]) {
+		const fresh = new Map<RepoPath, ReadonlySet<number>>();
+		const pending = new Set<RepoPath>();
+		const wanted = files.filter((f) => f.kind !== 'base-only');
+		for (let at = 0; at < wanted.length; at += AT_ONCE) {
+			await Promise.all(
+				wanted.slice(at, at + AT_ONCE).map(async (file) => {
+					const path = file.inDiff;
+					if (path === undefined) return;
+					const rows = found.rows.get(path);
+					const sides = found.tags.get(path);
+					if (rows === undefined || rows.length === 0 || sides === undefined) return;
+					const earlier = await this.#sideTags(snapshot, file.change.old);
+					if (earlier.kind === 'tags') fresh.set(path, newDeclarations(rows, sides, earlier.tags));
+					else if (earlier.why === 'not yet') pending.add(path);
+				})
+			);
+		}
+		return { fresh, pending };
 	}
 
 	async #sideTags(snapshot: Snapshot, side: FileVersion | undefined): Promise<BlobTags> {

@@ -276,6 +276,15 @@ export class PageSettings {
 		void this.changeSetting({ name: 'line-numbers', value: choice }, describeLineNumbers(choice));
 	};
 
+	setNarrowDiffSigns = (shown: boolean): void => {
+		void this.changeSetting(
+			{ name: 'narrow-diff-signs', value: shown },
+			shown
+				? 'Plus and minus signs are shown.'
+				: 'Plus and minus signs are hidden on narrow screens.'
+		);
+	};
+
 	setColours = (colours: boolean): void => {
 		void this.changeSetting({ name: 'colours', value: colours }, coloursSaid(colours));
 	};

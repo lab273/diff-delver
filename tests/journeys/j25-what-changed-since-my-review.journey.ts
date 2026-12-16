@@ -93,6 +93,11 @@ test.describe('J25 What changed since my review', () => {
 				{ exact: true }
 			)
 		);
+		// Version 3 changed only the base. The author's edit in version 2 is still new to review 1.
+		const declarations = journey.within(
+			journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
+		);
+		await journey.expectVisible(declarations.byText('New', { exact: true }));
 		await journey.step('What changed since review 1, in one line');
 
 		// Show changes since review 1: the comment whose code changed comes first.

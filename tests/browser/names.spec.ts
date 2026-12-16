@@ -441,6 +441,21 @@ test.describe('on a phone', () => {
 			await page.goBack();
 			await expect(maxSheet).toBeHidden();
 			await expect(page.getByRole('region', { name: 'Your review' })).toBeVisible();
+
+			// Without a gutter a space chooses the line, but the name still peeks.
+			await page.getByRole('button', { name: 'View', exact: true }).tap();
+			const signs = page.getByRole('menuitemcheckbox', { name: 'Show + and −' });
+			await signs.tap();
+			await expect(signs).not.toBeChecked();
+			await page.keyboard.press('Escape');
+			const space = await pointAt(line, 10);
+			await page.touchscreen.tap(space.x, space.y);
+			const actions = page.getByRole('group', { name: 'After, line 10: comment, flag or ask' });
+			await actions.getByRole('button', { name: 'Cancel', exact: true }).tap();
+			await expect(actions).toBeHidden();
+			const receipt = await pointAt(line, 13);
+			await page.touchscreen.tap(receipt.x, receipt.y);
+			await expect(sheet).toBeVisible();
 		} finally {
 			await world.close();
 		}

@@ -10,7 +10,11 @@ import type { LineNumbers } from '#lib/core/settings.ts';
 /** Where src/app.html takes the choice, as the root element's `data-line-numbers`. */
 export const LINE_NUMBERS_PLACE = '%diff-delver.line-numbers%';
 
-/** Draws lines on this page with or without their numbers, as chosen, at once. */
-export function showLineNumbers(choice: LineNumbers): void {
+/** Diff signs have their own choice, used only on a narrow window. */
+export const DIFF_SIGNS_PLACE = '%diff-delver.narrow-diff-signs%';
+
+/** Draws the chosen numbers and signs at once. */
+export function showLineGutter(choice: LineNumbers, signs: boolean): void {
 	document.documentElement.dataset['lineNumbers'] = choice;
+	document.documentElement.dataset['narrowDiffSigns'] = signs ? 'shown' : 'hidden';
 }

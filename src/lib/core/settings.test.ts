@@ -138,9 +138,7 @@ describe('line numbers', () => {
 		expect(describeLineNumbers('automatic')).toBe(
 			'Line numbers are hidden on a narrow window and shown on a wide one.'
 		);
-		expect(describeLineNumbers('hidden')).toBe(
-			'Line numbers are hidden: a line is chosen by its marker.'
-		);
+		expect(describeLineNumbers('hidden')).toBe('Line numbers are hidden.');
 	});
 });
 

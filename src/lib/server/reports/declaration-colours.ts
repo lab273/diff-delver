@@ -13,7 +13,7 @@
  * next asked for, which for a side too large to colour is only asking git
  * its size.
  */
-import type { DeclarationRow } from '#lib/core/code/declarations.ts';
+import type { DeclarationRow, DiffDeclarations } from '#lib/core/code/declarations.ts';
 import type { FileHeaderColours, RowHeaderColours } from '#lib/core/code/header-colours.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
 import type { ColourRun } from '#lib/core/highlight/colour-run.ts';
@@ -76,7 +76,7 @@ export class DeclarationColours<S> {
 	async of(
 		snapshot: S,
 		sides: (path: RepoPath) => SidePaths | undefined,
-		found: Pick<FoundDeclarations, 'rows' | 'tags'>
+		found: Pick<FoundDeclarations, 'tags'> & { readonly rows: DiffDeclarations }
 	): Promise<readonly FileHeaderColours[]> {
 		const key = this.#keyOf(snapshot);
 		const kept = this.#bySnapshot.get(key) ?? new Map<RepoPath, Promise<FileHeaderColours>>();

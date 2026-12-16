@@ -80,6 +80,61 @@ async function overMarker(button: Locator): Promise<boolean> {
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, viewport: PHONE });
 
+	test('hiding both numbers and signs gives the whole row to the code and its actions', async ({
+		page
+	}) => {
+		const { part, close } = await open(page);
+		try {
+			const fifth = lineButton(part, 5, 'after');
+			const code = fifth.locator('xpath=ancestor::tr[1]').locator('td.code');
+			const before = await box(code);
+			const marker = await box(markerOf(fifth));
+			const view = page.getByRole('button', { name: 'View', exact: true });
+			const signs = page.getByRole('menuitemcheckbox', { name: 'Show + and −' });
+			await view.tap();
+			await expect(signs).toBeChecked();
+			await signs.tap();
+			await expect(signs).not.toBeChecked();
+			await page.keyboard.press('Escape');
+			await expect(markerOf(fifth)).toBeHidden();
+			await expect(markerOf(lineButton(part, 4, 'before'))).toBeHidden();
+			expect((await box(code)).x).toBeCloseTo(marker.x, 0);
+			expect((await box(code)).width).toBeCloseTo(before.width + marker.width, 0);
+
+			const review = page.getByRole('button', { name: 'Your review', exact: true });
+			await review.tap();
+			await expect(page.getByText('a line outside a name', { exact: true })).toBeVisible();
+			await review.tap();
+
+			await code.tap({ position: { x: 2, y: 10 } });
+			const menu = part.getByRole('group', { name: 'After, line 5: comment, flag or ask' });
+			await expect(menu).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(fifth).toBeFocused();
+			await expect(code).toHaveCSS('outline-style', 'solid');
+			await page.keyboard.press('ArrowDown');
+			await expect(lineButton(part, 6, 'after')).toBeFocused();
+			await page.keyboard.press('Enter');
+			await expect(
+				part.getByRole('group', { name: 'After, line 6: comment, flag or ask' })
+			).toBeVisible();
+			await page.keyboard.press('Escape');
+
+			await choose(page, 'Shown');
+			await expect(markerOf(fifth)).toBeHidden();
+			expect((await box(fifth)).width).toBeGreaterThan(1);
+			await page.setViewportSize(WIDE);
+			await expect(markerOf(fifth)).toBeVisible();
+			await view.click();
+			await expect(signs).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await page.setViewportSize(PHONE);
+			await expect(markerOf(fifth)).toBeHidden();
+		} finally {
+			await close();
+		}
+	});
+
 	test('the file reader shows markers too, which take a tap', async ({ page }) => {
 		const { part, close } = await open(page);
 		try {

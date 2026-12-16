@@ -27,6 +27,7 @@ export const SettingsSchema = z.object({
 	codeFont: CodeFontSchema,
 	codeSpacing: CodeSpacingSchema,
 	lineNumbers: LineNumbersSchema,
+	narrowDiffSigns: z.boolean(),
 	declarations: z.boolean(),
 	checkReleases: z.boolean(),
 	namesHint: z.boolean()
@@ -49,6 +50,7 @@ export const SettingChangeSchema = z.discriminatedUnion('name', [
 	z.object({ name: z.literal('code-font'), value: CodeFontSchema }),
 	z.object({ name: z.literal('code-spacing'), value: CodeSpacingSchema }),
 	z.object({ name: z.literal('line-numbers'), value: LineNumbersSchema }),
+	z.object({ name: z.literal('narrow-diff-signs'), value: z.boolean() }),
 	z.object({ name: z.literal('declarations'), value: z.boolean() }),
 	z.object({ name: z.literal('check-releases'), value: z.boolean() }),
 	z.object({ name: z.literal('names-hint'), value: z.boolean() })

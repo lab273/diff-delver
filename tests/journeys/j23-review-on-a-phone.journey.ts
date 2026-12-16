@@ -174,4 +174,18 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.scroll('PageUp');
 	await full();
 	await journey.step('The bar full again on a phone');
+
+	// Without numbers or signs, the code gets more room and the line can still be used.
+	const signs = journey.byRole('menuitemcheckbox', { name: 'Show + and −', exact: true });
+	await journey.pickInMenu(view, signs);
+	await journey.expectState(signs, { checked: false });
+	await journey.press('Escape');
+	await journey.expectFocused(view);
+	await journey.activate(sections);
+	await journey.activate(
+		journey.within(panel).byRole('link', { name: 'src/cart.ts, not reviewed', exact: true })
+	);
+	await journey.expectFocused(cart.byRole('button', { name: 'src/cart.ts', exact: true }));
+	await journey.expectUncovered(firstRow);
+	await journey.step('More room for code without line numbers or signs');
 });
