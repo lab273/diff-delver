@@ -63,6 +63,12 @@ export const UPDATE_MODE_NOTICE = [
 
 /** The annotation each step adds to its test for every image it produced or checked. */
 export const SCREENSHOT_ANNOTATION = 'journey-screenshot';
+const RECAPTURE_ANNOTATION = 'journey-recapture';
+
+/** Keep the machine-readable counts separate from the wording of the console log. */
+export function recaptureAnnotation(file: string, extra: number, ms: number) {
+	return { type: RECAPTURE_ANNOTATION, description: `${String(extra)} ${String(ms)} ${file}` };
+}
 
 /** Both colour schemes, in the order a step takes them. */
 export const THEMES = ['light', 'dark'] as const;
@@ -167,12 +173,8 @@ function list(value: unknown): readonly unknown[] {
 	return Array.isArray(value) ? value : [];
 }
 
-/**
- * Every screenshot name the steps of a run recorded, from a Playwright JSON
- * report, once per attempt that recorded it. Undefined when there is no readable
- * report, so a missing report is never mistaken for a run with no images.
- */
-export function producedScreenshots(report: unknown): readonly string[] | undefined {
+/** Only the final attempt for each test counts in the audit and timings. */
+function descriptions(report: unknown, type: string): readonly string[] | undefined {
 	const root = fields(report);
 	if (!root.has('suites')) return undefined;
 	const names: string[] = [];
@@ -185,7 +187,7 @@ export function producedScreenshots(report: unknown): readonly string[] | undefi
 				for (const annotation of list(fields(result).get('annotations'))) {
 					const a = fields(annotation);
 					const description = a.get('description');
-					if (a.get('type') === SCREENSHOT_ANNOTATION && typeof description === 'string') {
+					if (a.get('type') === type && typeof description === 'string') {
 						names.push(description);
 					}
 				}
@@ -195,4 +197,24 @@ export function producedScreenshots(report: unknown): readonly string[] | undefi
 	};
 	for (const suite of list(root.get('suites'))) visit(suite);
 	return names;
+}
+
+/** A missing report must not be mistaken for a run with no images. */
+export function producedScreenshots(report: unknown): readonly string[] | undefined {
+	return descriptions(report, SCREENSHOT_ANNOTATION);
+}
+
+/** Worker times overlap. Count only browser frames, never the JPEGs made from them. */
+export function captureSummary(report: unknown, produced: readonly string[]): string {
+	const images = produced.filter((name) => name.endsWith('.png')).length;
+	let extra = 0;
+	let ms = 0;
+	const retries = descriptions(report, RECAPTURE_ANNOTATION) ?? [];
+	for (const retry of retries) {
+		const match = /^(\d+) (\d+) /.exec(retry);
+		if (match === null) continue;
+		extra += Number(match[1]);
+		ms += Number(match[2]);
+	}
+	return `Captured ${String(images)} PNGs in ${String(images + extra)} shots. ${String(retries.length)} needed recaptures (${String(extra)} extra shots, ${String(ms)} ms of worker time).`;
 }

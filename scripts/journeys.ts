@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { appleScreenshots } from './apple-screenshots.ts';
 import {
 	auditScreenshots,
+	captureSummary,
 	describeAudit,
 	isScreenshot,
 	producedScreenshots,
@@ -106,14 +107,15 @@ async function journeys(
 	});
 }
 
-async function check(reportPath: string | undefined): Promise<number> {
+async function check(reportPath: string | undefined, complete = true): Promise<number> {
 	if (reportPath === undefined) {
 		console.error(
 			'Say which Playwright JSON report to check: node scripts/journeys.ts check <report.json>.'
 		);
 		return 2;
 	}
-	const produced = producedScreenshots(await readJson(reportPath));
+	const report = await readJson(reportPath);
+	const produced = producedScreenshots(report);
 	if (produced === undefined) {
 		console.error(
 			`Could not read the journey report ${reportPath}, so the screenshots could not be checked. ` +
@@ -121,6 +123,9 @@ async function check(reportPath: string | undefined): Promise<number> {
 		);
 		return 1;
 	}
+	console.log(captureSummary(report, produced));
+	// A filtered run deliberately omits images from the other journeys.
+	if (!complete) return 0;
 	const problems = describeAudit(auditScreenshots(produced, await committed()));
 	for (const problem of problems) console.error(`✘ ${problem}`);
 	if (problems.length === 0)
@@ -145,7 +150,7 @@ async function compareScreenshots(filters: readonly string[]): Promise<number> {
 			{ [SCREENSHOT_MODE_VARIABLE]: undefined, [SCREENSHOT_COPY_VARIABLE]: undefined },
 			selected.length === 0 ? ['tests/journeys/'] : selected
 		);
-		return code === 0 && filters.length === 0 ? await check(report) : code;
+		return code === 0 ? await check(report, filters.length === 0) : code;
 	} finally {
 		await rm(scratch, { recursive: true, force: true });
 	}

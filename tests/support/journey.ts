@@ -65,6 +65,7 @@ import {
 } from '@playwright/test';
 import {
 	journeySlug,
+	recaptureAnnotation,
 	SCREENSHOT_ANNOTATION,
 	SCREENSHOT_COPY_VARIABLE,
 	SCREENSHOT_DIRECTORY,
@@ -74,6 +75,7 @@ import {
 	THEMES,
 	type Theme
 } from '../../scripts/journey-screenshots.ts';
+import { capturePng } from '../../scripts/capture-png.ts';
 import { comparePngPixels } from '../../scripts/png-pixels.ts';
 import { SITE_SCREENSHOTS, type ScreenshotCrop } from '../../scripts/site-screenshots.ts';
 import { stepNumberOf } from '../../src/lib/core/step-number.tiny.ts';
@@ -117,9 +119,6 @@ export const COMPARES_SCREENSHOTS = process.platform === 'linux';
 
 /** Most Tab presses `activate` makes looking for its target. */
 const MAX_TABS = 200;
-
-/** Most screenshots taken while waiting for the screen to stop changing. */
-const MAX_SHOTS = 10;
 
 // Successful sync is a temporary overlay. Its lifetime is tested in the
 // browser specs. Keep waiting for pending saves and retries below.
@@ -837,8 +836,10 @@ async function referenceImage(file: string): Promise<Buffer | undefined> {
 
 /** An exact match needs no second capture. For a new or changed image,
  * updates and repeat runs, require two consecutive frames to agree. */
-async function stableScreenshot(
+function stableScreenshot(
 	page: Page,
+	testInfo: TestInfo,
+	file: string,
 	notBusy: () => Promise<void>,
 	reference: Buffer | undefined
 ): Promise<Buffer> {
@@ -855,18 +856,12 @@ async function stableScreenshot(
 			style: SCREENSHOT_CSS
 		});
 	};
-	let previous = await shoot();
-	if (MODE === 'compare' && COPY_DIRECTORY === undefined && reference?.equals(previous))
-		return previous;
-	for (let n = 1; n < MAX_SHOTS; n += 1) {
-		const next = await shoot();
-		if (previous.equals(next) || comparePngPixels(previous, next).kind === 'Same') return next;
-		previous = next;
-	}
-	throw new Error(
-		`The screen kept changing across ${String(MAX_SHOTS)} screenshots. Something on it moves ` +
-			'or keeps loading; stop it, or wait in the journey for what it is waiting on.'
-	);
+	const comparing = MODE === 'compare' && COPY_DIRECTORY === undefined;
+	return capturePng(shoot, comparing ? reference : undefined, (extra, ms) => {
+		if (!comparing || !COMPARES_SCREENSHOTS) return;
+		testInfo.annotations.push(recaptureAnnotation(file, extra, ms));
+		console.log(`${file} needed ${String(extra)} extra shots in ${String(ms)} ms.`);
+	});
 }
 
 /** Compares a screenshot with its committed image, or writes it in update mode. */
@@ -1395,7 +1390,7 @@ export async function startJourney(
 						)
 							continue;
 						const reference = await referenceImage(file);
-						const shot = await stableScreenshot(page, notBusy, reference);
+						const shot = await stableScreenshot(page, testInfo, file, notBusy, reference);
 						const problem = await checkScreenshot(
 							testInfo,
 							file,

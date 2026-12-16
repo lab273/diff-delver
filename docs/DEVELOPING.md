@@ -807,9 +807,13 @@ The first principle is checked, not assumed.
   used in the README or on the website. The helper reads the README's light
   image paths and the website's crop list to choose those steps. Fonts and
   character coverage are checked in both themes on every step.
-  A first capture identical to the committed PNG is enough. For changes,
-  missing baselines, updates and repeat runs, two consecutive frames must
-  agree before comparison or regeneration.
+  A first capture with the same dimensions and RGBA pixels as the committed
+  PNG is enough, even if the compression differs. For changes, missing
+  baselines, updates and repeat runs, two consecutive frames must agree
+  before comparison or regeneration. Comparison runs name each PNG that
+  needed another capture and report the extra shots and time across workers.
+  That time includes waiting for readiness again and comparing the extra
+  frames. It can overlap across workers. Website JPEGs reuse the PNG capture.
   `pnpm verify` fails when a step no longer matches its image; a commit
   that changes the interface regenerates the images it affects.
 - **Website screenshots come from the same frames.** Selected steps in

@@ -1,6 +1,7 @@
 /** Exact PNG comparison (scripts/png-pixels.ts): one channel of one pixel is a difference. */
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { capturePng } from './capture-png.ts';
 import { comparePngPixels } from './png-pixels.ts';
 
 /** A PNG of the given size, filled with one colour, with some pixels changed. */
@@ -24,12 +25,24 @@ describe('comparePngPixels', () => {
 		expect(comparePngPixels(image(4, 3), image(4, 3))).toEqual({ kind: 'Same' });
 	});
 
-	it('looks at the pixels, not at how the file was compressed', () => {
+	it('accepts the first capture even when the same pixels were compressed differently', async () => {
 		const png = PNG.sync.read(image(4, 3));
 		const loose = PNG.sync.write(png, { deflateLevel: 0 });
 		const tight = PNG.sync.write(png, { deflateLevel: 9 });
 		expect(loose.equals(tight)).toBe(false);
 		expect(comparePngPixels(loose, tight)).toEqual({ kind: 'Same' });
+		let shots = 0;
+		await capturePng(
+			() => {
+				shots++;
+				return Promise.resolve(loose);
+			},
+			tight,
+			() => {
+				throw new Error('Unexpected recapture');
+			}
+		);
+		expect(shots).toBe(1);
 	});
 
 	it('counts a difference of one in one channel of one pixel, with no tolerance', () => {
@@ -51,5 +64,39 @@ describe('comparePngPixels', () => {
 			expectedSize: '4×3',
 			actualSize: '4×4'
 		});
+	});
+});
+
+describe('capturePng', () => {
+	const baseline = image(2, 1);
+	const changed = image(2, 1, [{ x: 0, y: 0, rgba: [199] }]);
+
+	it('requires consecutive matches after even a single changed channel', async () => {
+		let shots = 0;
+		let extra = 0;
+		const frame = await capturePng(
+			() => Promise.resolve(shots++ === 0 ? changed : baseline),
+			baseline,
+			(count) => {
+				extra = count;
+			}
+		);
+		expect(frame).toBe(baseline);
+		expect(shots).toBe(3);
+		expect(extra).toBe(2);
+	});
+
+	it('confirms a new image and stops at ten if the screen never settles', async () => {
+		let extra = 0;
+		const record = (count: number): void => {
+			extra = count;
+		};
+		await capturePng(() => Promise.resolve(changed), undefined, record);
+		expect(extra).toBe(1);
+		let shots = 0;
+		await expect(
+			capturePng(() => Promise.resolve(shots++ % 2 === 0 ? changed : baseline), baseline, record)
+		).rejects.toThrow('across 10 screenshots');
+		expect(extra).toBe(9);
 	});
 });

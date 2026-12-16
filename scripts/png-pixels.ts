@@ -22,12 +22,20 @@ export type PixelComparison =
 
 const size = (png: PNG): string => `${String(png.width)}×${String(png.height)}`;
 
+function equal(a: PNG, b: PNG): boolean {
+	return a.width === b.width && a.height === b.height && a.data.equals(b.data);
+}
+
+/** No diagnostic diff is needed while waiting for a stable frame. */
+export function samePngPixels(a: Buffer, b: Buffer): boolean {
+	return a.equals(b) || equal(PNG.sync.read(a), PNG.sync.read(b));
+}
+
 /** Compares two PNG files' pixels exactly. */
 export function comparePngPixels(expected: Buffer, actual: Buffer): PixelComparison {
 	const a = PNG.sync.read(expected);
 	const b = PNG.sync.read(actual);
-	if (a.width === b.width && a.height === b.height && a.data.equals(b.data))
-		return { kind: 'Same' };
+	if (equal(a, b)) return { kind: 'Same' };
 
 	const width = Math.max(a.width, b.width);
 	const height = Math.max(a.height, b.height);

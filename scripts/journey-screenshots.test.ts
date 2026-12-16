@@ -3,6 +3,8 @@ import { stepNumberOf } from '../src/lib/core/step-number.tiny.ts';
 import { describe, expect, it } from 'vitest';
 import {
 	auditScreenshots,
+	captureSummary,
+	recaptureAnnotation,
 	describeAudit,
 	journeySlug,
 	producedScreenshots,
@@ -106,8 +108,17 @@ describe('producedScreenshots', () => {
 							tests: [
 								{
 									results: [
-										{ annotations: [annotation('old.png')] },
-										{ annotations: [annotation('a.png'), { type: 'other', description: 'x' }] }
+										{
+											annotations: [annotation('old.png'), recaptureAnnotation('old.png', 5, 400)]
+										},
+										{
+											annotations: [
+												annotation('a.png'),
+												annotation('a.jpg'),
+												recaptureAnnotation('a.png', 2, 53),
+												{ type: 'other', description: 'x' }
+											]
+										}
 									]
 								}
 							]
@@ -117,7 +128,11 @@ describe('producedScreenshots', () => {
 				}
 			]
 		};
-		expect(producedScreenshots(report)).toEqual(['a.png', 'b.png']);
+		const names = producedScreenshots(report);
+		expect(names).toEqual(['a.png', 'a.jpg', 'b.png']);
+		expect(captureSummary(report, names ?? [])).toBe(
+			'Captured 2 PNGs in 4 shots. 1 needed recaptures (2 extra shots, 53 ms of worker time).'
+		);
 	});
 
 	it('tells a missing report from a run with no images', () => {
