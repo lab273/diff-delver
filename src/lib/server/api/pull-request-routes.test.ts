@@ -10,8 +10,7 @@ import { parseReportId } from '#lib/core/report-id.tiny.ts';
 import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 import { openOutcome } from '../cli/outcome.ts';
 import { clientOf, testDaemon } from '../../../../tests/support/daemons.ts';
-import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
-import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
+import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
 	startGitHubStandIn,
@@ -19,7 +18,7 @@ import {
 } from '../../../../tests/support/github-stand-in.ts';
 import { mcpOverHttp, reportIn } from '../../../../tests/support/mcp-client.ts';
 import {
-	buildShopUpstream,
+	shopUpstream,
 	cloneShop,
 	DISCOUNT_PULL,
 	serveShop
@@ -32,8 +31,7 @@ afterEach(async () => {
 
 async function setUp() {
 	const root = await tempDirectory();
-	const upstream = await GitRepo.init(absolutePath(join(root, 'upstream')));
-	await buildShopUpstream(upstream);
+	const upstream = await useFixture(shopUpstream);
 	const clone = await cloneShop(upstream, join(root, 'shop'));
 	const github = await startGitHubStandIn();
 	standIns.push(github);

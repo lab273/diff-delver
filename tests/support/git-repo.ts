@@ -154,15 +154,19 @@ export class GitRepo {
 
 	/** The commit and tree a revision such as a tag names. */
 	async snapshot(revision: string): Promise<Snapshot> {
+		// Read both ids from one commit, including when revision names an annotated tag.
 		const output = await this.git(
-			'rev-parse',
-			'--verify',
+			'show',
+			'-s',
+			'--format=%H %T',
 			'--end-of-options',
-			`${revision}^{commit}`
+			`${revision}^{commit}`,
+			'--'
 		);
-		const commit = parseCommitId(output.trim());
-		const tree = parseTreeId((await this.git('rev-parse', `${output.trim()}^{tree}`)).trim());
-		if (!commit.ok || !tree.ok) throw new Error(`Unexpected rev-parse output for ${revision}`);
+		const [id, root] = output.trim().split(' ');
+		const commit = parseCommitId(id ?? '');
+		const tree = parseTreeId(root ?? '');
+		if (!commit.ok || !tree.ok) throw new Error(`Unexpected git show output for ${revision}`);
 		return { commit: commit.value, tree: tree.value };
 	}
 }

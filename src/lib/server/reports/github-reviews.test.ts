@@ -7,7 +7,7 @@
  * finishes nothing and leaves the draft, and nothing is ever posted twice.
  */
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
 import {
 	IN_TEXT_HEADING,
@@ -25,8 +25,8 @@ import { parseReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { parseRevisionNumber, type RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 import type { Side } from '#lib/core/side.tiny.ts';
-import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
-import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
+import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
+import { absolutePath, type GitRepo } from '../../../../tests/support/git-repo.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
 	FIRST_REVIEW_ID,
@@ -35,7 +35,7 @@ import {
 	type GitHubStandIn
 } from '../../../../tests/support/github-stand-in.ts';
 import {
-	buildShopUpstream,
+	shopUpstream,
 	cloneShop,
 	DISCOUNT_PULL,
 	serveShop,
@@ -71,8 +71,7 @@ afterEach(async () => {
 /** The shop's pull request #7 opened as a Delve, by a person signed in to the stand-in. */
 async function world(): Promise<World> {
 	const root = await tempDirectory();
-	const upstream = await GitRepo.init(absolutePath(join(root, 'upstream')));
-	await buildShopUpstream(upstream);
+	const upstream = await useFixture(shopUpstream);
 	const clone = await cloneShop(upstream, join(root, 'shop'));
 	const github = await startGitHubStandIn();
 	standIns.push(github);
@@ -95,6 +94,9 @@ async function world(): Promise<World> {
 			}
 		})
 	);
+	onTestFinished(() => {
+		service.close();
+	});
 	const opened = value(await service.open(clone.dir, DISCOUNT));
 	if (opened.kind !== 'created') throw new Error(opened.kind);
 	return { upstream, clone, github, clock, service, id: opened.report.id, signIn };

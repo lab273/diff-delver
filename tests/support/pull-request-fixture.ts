@@ -8,7 +8,7 @@
  */
 import { join } from 'node:path';
 import { runGit } from '#lib/server/git/run-git.ts';
-import { absolutePath, GitRepo } from './git-repo.ts';
+import { absolutePath, defineFixture, GitRepo } from './git-repo.ts';
 import type { GitHubStandIn, StandInPull } from './github-stand-in.ts';
 
 export const SHOP_OWNER = 'acme';
@@ -66,6 +66,8 @@ export async function buildShopUpstream(repo: GitRepo): Promise<void> {
 	await repo.commit('Print a receipt');
 	await repo.git('checkout', '--quiet', 'main');
 }
+
+export const shopUpstream = defineFixture('shop-upstream', buildShopUpstream);
 
 /** A clone of `upstream` in `dir`, whose `origin` is then github.com's address for the shop. */
 export async function cloneShop(upstream: GitRepo, dir: string): Promise<GitRepo> {

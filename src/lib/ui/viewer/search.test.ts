@@ -21,6 +21,10 @@ import { Viewer } from './viewer.svelte.ts';
 import { pageNow } from './said.ts';
 import type { CurrentMatch } from './search.svelte.ts';
 
+// Search reads diff parts. Don't launch an unrelated declaration lookup
+// that would still be in flight when the test stops its daemon.
+const searchSettings = { ...DEFAULT_SETTINGS, declarations: false };
+
 const numbered = (n: number): string => `const n${String(n)} = ${String(n)};`;
 
 /** Sixty lines with an unchanged `findme` among the hidden ones, at line 30. */
@@ -103,7 +107,7 @@ async function opened(settings: Partial<ViewSettings> = {}) {
 	const viewer = new Viewer(
 		{ frame: page, sentAt: pageNow() },
 		false,
-		{ ...DEFAULT_SETTINGS, ...settings },
+		{ ...searchSettings, ...settings },
 		client
 	);
 	return { viewer, search: viewer.search, held };
@@ -478,7 +482,7 @@ describe('searching within the diff on its page', () => {
 					since ? { kind: 'version', version: value(parseRevisionNumber(1)) } : undefined
 				)
 			);
-			return new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+			return new Viewer({ frame: page, sentAt: pageNow() }, false, searchSettings, client);
 		};
 
 		// The whole diff: the line added before and kept, and b.ts.
@@ -567,7 +571,7 @@ describe('searching within the diff on its page', () => {
 		});
 		expect(assigned.refused).toBe(false);
 		const page = value(await client.loadDiff(id));
-		const viewer = new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+		const viewer = new Viewer({ frame: page, sentAt: pageNow() }, false, searchSettings, client);
 		// Line 12 is unchanged: kept with beta's own, folded in alpha's with beta's changes.
 		// The file has a match in each of its two parts.
 		await searchFor(viewer, 'const n12');
@@ -661,7 +665,7 @@ describe('searching within the diff on its page', () => {
 					since ? { kind: 'version', version: value(parseRevisionNumber(1)) } : undefined
 				)
 			);
-			return new Viewer({ frame: page, sentAt: pageNow() }, false, DEFAULT_SETTINGS, client);
+			return new Viewer({ frame: page, sentAt: pageNow() }, false, searchSettings, client);
 		};
 		const query = value(parseSearchText('const n10'));
 		for (const since of [false, true]) {

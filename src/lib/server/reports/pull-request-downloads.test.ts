@@ -16,7 +16,7 @@ import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
 import { runGit } from '#lib/server/git/run-git.ts';
 import { GRACE_PERIOD } from '#lib/server/store/index.ts';
 import { partialClone } from '../../../../tests/support/partial-clone.ts';
-import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
+import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
@@ -24,7 +24,7 @@ import {
 	type GitHubStandIn
 } from '../../../../tests/support/github-stand-in.ts';
 import {
-	buildShopUpstream,
+	shopUpstream,
 	cloneShop,
 	DISCOUNT_PULL,
 	RECEIPT_PULL,
@@ -72,8 +72,7 @@ async function serviceFor(github: GitHubStandIn): Promise<{
 
 /** The shop served as acme/shop, with pull request #7 open. */
 async function shop(): Promise<{ upstream: GitRepo; github: GitHubStandIn }> {
-	const upstream = await GitRepo.init(absolutePath(join(await tempDirectory(), 'upstream')));
-	await buildShopUpstream(upstream);
+	const upstream = await useFixture(shopUpstream);
 	const github = await startGitHubStandIn();
 	standIns.push(github);
 	await serveShop(github, upstream);

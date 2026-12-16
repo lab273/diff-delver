@@ -11,7 +11,7 @@ import { access, cp, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inject, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
-import { absolutePath, GitRepo, type Fixture } from './git-repo.ts';
+import { absolutePath, defineFixture, GitRepo, type Fixture } from './git-repo.ts';
 
 export { defineFixture, type Fixture } from './git-repo.ts';
 
@@ -52,11 +52,11 @@ export async function tempDirectory(): Promise<AbsolutePath> {
 	return absolutePath(dir);
 }
 
-/** A fresh empty repository for the current test. */
-export async function emptyRepo(): Promise<GitRepo> {
-	const dir = join(inject('fixtureRoot'), 'tests', randomUUID());
-	onTestFinished(() => rm(dir, { recursive: true, force: true }));
-	return GitRepo.init(absolutePath(dir));
+// Reuse git init and the fixture's local configuration, never the working copy.
+const empty = defineFixture('empty', () => Promise.resolve());
+
+export function emptyRepo(): Promise<GitRepo> {
+	return useFixture(empty);
 }
 
 async function buildTemplate(root: string, key: string, fixture: Fixture): Promise<string> {

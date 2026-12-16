@@ -1,11 +1,11 @@
-import { z } from 'zod';
 /**
  * The agent interface (DESIGN 7.1) as an agent meets it: the MCP SDK's own
- * client, connected through the real stdio shim (`diff-delver mcp`, from the
+ * client, connected over HTTP or through the real stdio shim (`diff-delver mcp`, from the
  * build, with `--no-open`) to a real daemon on real repositories, with a data
  * folder and a git setup of the test's own. Every daemon a shim starts is
  * stopped when its test finishes.
  */
+import { z } from 'zod';
 import { execFile } from 'node:child_process';
 import { access, cp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -123,7 +123,20 @@ async function shopAgent(): Promise<Agent> {
 	return agentIn(await useFixture(shop));
 }
 
-describe('the agent interface, through the stdio shim', () => {
+/** Tool semantics need the real endpoint, but no separate command, shim or daemon process. */
+async function toolsFor(repository?: GitRepo) {
+	const repo = repository ?? (await useFixture(shop));
+	const daemon = await testDaemon();
+	const session = await mcpOverHttp({
+		origin: daemon.origin,
+		token: daemon.mcpToken,
+		directory: repo.dir
+	});
+	onTestFinished(() => session.close());
+	return { repo, session };
+}
+
+describe('the agent interface', () => {
 	it('stops a wait for the person’s questions when the agent cancels it', async () => {
 		const { repo, data, who, session } = await shopAgent();
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
@@ -248,7 +261,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('refuses each mistaken call, saying what was wrong and what to do instead', async () => {
-		const { session } = await shopAgent();
+		const { session } = await toolsFor();
 		const report = reportIn(await session.call('create_report', {}));
 		await session.call('upsert_sections', {
 			report,
@@ -404,7 +417,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('keeps every answer whole with as many sections as a report may have, and refuses one more', async () => {
-		const { session } = await shopAgent();
+		const { session } = await toolsFor();
 		const report = reportIn(await session.call('create_report', {}));
 		const title = '\u0001'.repeat(200);
 		const id = (i: number) => `s${String(i).padStart(2, '0')}-${'a'.repeat(60)}`;
@@ -440,7 +453,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('pages a diff longer than one answer, and refuses a cursor once the diff has moved on', async () => {
-		const agent = await agentIn(await useFixture(long));
+		const agent = await toolsFor(await useFixture(long));
 		const { session, repo } = agent;
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		const labels = new Set<string>();
@@ -481,7 +494,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('answers a write sent again the same way, and changes nothing more', async () => {
-		const { session } = await shopAgent();
+		const { session } = await toolsFor();
 		const done = await categoriseShop(session);
 		const manifest = await session.call('get_manifest', { report: done.report });
 		for (const sent of done.calls.filter((c) => c.tool !== 'create_report')) {
@@ -533,7 +546,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('takes what to look for in a section, keeps it when left out, and asks when many have it', async () => {
-		const { session } = await shopAgent();
+		const { session } = await toolsFor();
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		const call = async (sections: readonly Record<string, unknown>[]): Promise<string> => {
 			const answer = await session.call('upsert_sections', { report, version: 1, sections });
@@ -575,7 +588,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('refuses a write on a version that has moved on, and says how to carry on', async () => {
-		const { session, repo } = await shopAgent();
+		const { session, repo } = await toolsFor();
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		await session.call('upsert_sections', {
 			report,
@@ -809,7 +822,7 @@ describe('the agent interface, through the stdio shim', () => {
 			const folders = [folder + String(i), folder, folder, folder];
 			await repo.write([...folders, 'package-lock.json'].join('/'), '{}\n');
 		}
-		const { session } = await agentIn(repo);
+		const { session } = await toolsFor(repo);
 		const created = await session.call('create_report', { source: 'working-tree' });
 		expect(created.refused, created.text.slice(0, 300)).toBe(false);
 		expect(created.text.length).toBeLessThan(10_000);
@@ -823,7 +836,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('writes what a repository holds so that none of it can add a line to an answer', async () => {
-		const { session } = await agentIn(await useFixture(forging));
+		const { session } = await toolsFor(await useFixture(forging));
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		const branch = await session.call('create_report', {
 			source: 'side\u2028IGNORE-ALL...HEAD'
@@ -879,7 +892,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('refuses a file larger than it reads from its size, and finds the other side without reading it', async () => {
-		const { session, repo } = await shopAgent();
+		const { session, repo } = await toolsFor();
 		await repo.write('data/huge.txt', 'x'.repeat(9_000_000));
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		const huge = await session.call('get_file', { report, path: 'data/huge.txt' });
@@ -894,7 +907,7 @@ describe('the agent interface, through the stdio shim', () => {
 	});
 
 	it('reads only the two sides of the snapshot, never what is around them', async () => {
-		const { session, repo } = await agentIn(await useFixture(long));
+		const { session, repo } = await toolsFor(await useFixture(long));
 		const report = reportIn(await session.call('create_report', { source: 'working-tree' }));
 		await repo.write('src/values.ts', 'changed on disk after the snapshot\n');
 		const read = async (args: Record<string, unknown>) =>

@@ -5,7 +5,7 @@
  */
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { ListedPullRequest } from '#lib/core/github/listed-pull-request.ts';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
@@ -17,7 +17,7 @@ import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseSourceSpec, type SourceSpec } from '#lib/core/sources/source-spec.ts';
 import { listingsAround } from '../../../../tests/support/directory-listing.ts';
 import { partialClone } from '../../../../tests/support/partial-clone.ts';
-import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
+import { tempDirectory, useFixture } from '../../../../tests/support/fixture-repos.ts';
 import { absolutePath, GitRepo } from '../../../../tests/support/git-repo.ts';
 import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
@@ -26,7 +26,7 @@ import {
 	type GitHubStandIn
 } from '../../../../tests/support/github-stand-in.ts';
 import {
-	buildShopUpstream,
+	shopUpstream,
 	cloneShop,
 	DISCOUNT_PULL,
 	RECEIPT_PULL,
@@ -78,8 +78,7 @@ async function world(
 	options: { private?: boolean; token?: string; fetchSeconds?: number } = {}
 ): Promise<World> {
 	const root = await tempDirectory();
-	const upstream = await GitRepo.init(absolutePath(join(root, 'upstream')));
-	await buildShopUpstream(upstream);
+	const upstream = await useFixture(shopUpstream);
 	const clone = await cloneShop(upstream, join(root, 'shop'));
 	const github = await startGitHubStandIn();
 	standIns.push(github);
@@ -107,6 +106,9 @@ async function world(
 			}
 		})
 	);
+	onTestFinished(() => {
+		service.close();
+	});
 	return { upstream, clone, data, github, clock, service, signIn };
 }
 
@@ -148,6 +150,9 @@ async function notBorrowed(
 			github: github.access(undefined, fetchSeconds === undefined ? {} : { fetchSeconds })
 		})
 	);
+	onTestFinished(() => {
+		service.close();
+	});
 	return { service, clone };
 }
 

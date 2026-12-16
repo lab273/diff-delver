@@ -118,6 +118,9 @@ const unit: Step = {
 	commands: [
 		{
 			program: bin('vitest'),
+			// Reuse compiled modules across test workers and the many fresh CLI,
+			// daemon and Tailscale processes. verify clears reportDir on every run.
+			env: { NODE_COMPILE_CACHE: join(reportDir, 'compile-cache') },
 			args: ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${vitestReport}`]
 		}
 	]

@@ -99,6 +99,9 @@ export default defineConfig({
 				extends: false,
 				test: {
 					name: 'core',
+					// Pure modules have no machine or daemon state. Reuse a worker
+					// across files here, keeping integration suites isolated.
+					isolate: false,
 					environment: 'node',
 					include: [`${CORE_TEST_DIRECTORY}**/*.test.ts`],
 					env: TEST_ENVIRONMENT,
