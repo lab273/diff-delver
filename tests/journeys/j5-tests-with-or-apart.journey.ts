@@ -167,9 +167,9 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.step('Test lines lead back to the code');
 
 		// Its section is a press away.
-		await journey.activate(
-			journey.byRole('link', { name: `Go to its code: ${totals}`, exact: true })
-		);
+		const goToCode = journey.byRole('link', { name: `Go to its code: ${totals}`, exact: true });
+		await journey.tabBackTo(goToCode);
+		await journey.press('Enter');
 		await journey.expectFocused(journey.byRole('heading', { name: totals, exact: true }));
 
 		// Read on: the section, its declarations, then the next, then the tests, with a
@@ -210,9 +210,8 @@ test.describe('J5 Tests with or apart', () => {
 		// With only what is left shown, its code is hidden: the way to it shows everything.
 		await journey.press('u');
 		await journey.expectHidden(region(totals));
-		await journey.activate(
-			journey.byRole('link', { name: `Go to its code: ${totals}`, exact: true })
-		);
+		await journey.tabBackTo(goToCode);
+		await journey.press('Enter');
 		await journey.expectFocused(journey.byRole('heading', { name: totals, exact: true }));
 		await journey.expectVisible(journey.byText('Showing everything.', { exact: true }));
 		await journey.activate(toggleIn(totalsTests, 'src/cart.test.ts'));

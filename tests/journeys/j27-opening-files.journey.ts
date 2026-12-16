@@ -13,7 +13,10 @@ test.describe('J27 Opening files', () => {
 		const pairs = journey.byRole('article', { name: 'src/pairs.ts' });
 
 		// A bookmark on the code in view, to come back to after opening files.
-		await journey.tabTo(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
+		await journey.activate(
+			journey.byRole('link', { name: 'src/pairs.ts, not reviewed', exact: true })
+		);
+		await journey.expectFocused(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
 		await journey.press('o');
 		await journey.press('o');
 		const savedRow = journey.within(pairs).byRole('row', { name: /export const price2 = 20;/ });

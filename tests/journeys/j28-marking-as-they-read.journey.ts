@@ -15,7 +15,10 @@ test.describe('J28 Marking as they read', () => {
 			journey.byRole('button', { name: path, exact: true });
 		const tickOf = (path: string): ReturnType<typeof journey.byRole> =>
 			journey.byRole('checkbox', { name: `Reviewed: ${path}` });
-		await journey.tabTo(nameOf('tools/total.ts'));
+		await journey.activate(
+			journey.byRole('link', { name: 'tools/total.ts, not reviewed', exact: true })
+		);
+		await journey.expectFocused(nameOf('tools/total.ts'));
 		await journey.press('r');
 		await journey.expectState(tickOf('tools/total.ts'), { checked: true });
 		await journey.expectFocused(nameOf('tools/workflow.yml'));

@@ -46,10 +46,12 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		await journey.activate(inSteps.byRole('button', { name: 'Copy the sentence' }));
 		expect(await journey.readClipboard()).toBe(sentence);
 		await journey.expectVisible(inSteps.byText('Copied. Paste it to your agent.'));
-		await journey.activate(inSteps.byRole('button', { name: 'Copy the folder' }));
+		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy the folder' }));
+		await journey.press('Enter');
 		expect(await journey.readClipboard()).toBe('cd ~/src/shop');
 		// The simplest way to connect an agent comes first: setup, for this copy.
-		await journey.activate(inSteps.byRole('button', { name: 'Copy the setup command' }));
+		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy the setup command' }));
+		await journey.press('Enter');
 		expect(await journey.readClipboard()).toBe(
 			'npx --yes https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz setup'
 		);

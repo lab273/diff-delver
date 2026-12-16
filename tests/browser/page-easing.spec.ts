@@ -1,67 +1,79 @@
 import { expect, test, type Page } from '@playwright/test';
-import { absolutePath, GitRepo } from '../support/git-repo.ts';
+import { openLongDelve } from '../support/long-delve.ts';
+import { EASE_MS } from '../../src/lib/ui/viewer/page-mover.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 // Journeys run with reduced motion, so a move jumps there. Without it, a move
 // the page makes eases into place over a few frames (`page-mover.ts`).
 test.use({ reducedMotion: 'no-preference', viewport: { width: 880, height: 500 } });
 
-/** The window's scroll on every frame while `act` runs and for a while after. */
-async function scrollsDuring(page: Page, act: () => Promise<void>): Promise<number[]> {
-	const recording = page.evaluate(
-		() =>
-			new Promise<number[]>((resolve) => {
-				const seen: number[] = [];
-				const start = performance.now();
-				const record = (): void => {
-					seen.push(window.scrollY);
-					if (performance.now() - start < 800) requestAnimationFrame(record);
-					else resolve(seen);
-				};
-				requestAnimationFrame(record);
-			})
-	);
-	await act();
-	return recording;
+// Include the frame that starts the move and a frame after it lands.
+const MOVE = EASE_MS + 2 * 16;
+
+async function controlMotion(page: Page): Promise<void> {
+	await page.clock.install({ time: 0 });
+	await page.clock.pauseAt(60_000);
 }
 
-test('a move to the next file eases into place, and jumps with reduced motion', async ({
+/** Sample every frame of one keyboard move, even on a busy runner. */
+async function nextFile(page: Page): Promise<number[]> {
+	const recording = await page.evaluateHandle((frames) => {
+		const seen: number[] = [];
+		const record = (): void => {
+			seen.push(window.scrollY);
+			if (seen.length < frames) requestAnimationFrame(record);
+		};
+		requestAnimationFrame(record);
+		return seen;
+	}, MOVE / 16);
+	try {
+		await page.keyboard.press('j');
+		await page.clock.runFor(MOVE);
+		return await recording.jsonValue();
+	} finally {
+		await recording.dispose();
+	}
+}
+
+test('a move to the next file jumps under the compact bar with reduced motion and otherwise eases into place', async ({
 	page
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('reading');
-		const repo = GitRepo.open(absolutePath(directory));
-		await repo.commit('Base for the easing check');
-		for (const name of ['first.txt', 'second.txt', 'third.txt']) {
-			await repo.write(name, Array.from({ length: 130 }, (_, i) => `${name} ${i + 1}\n`).join(''));
-		}
-		await page.goto((await world.command([], directory)).address);
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.setViewportSize({ width: 1000, height: 600 });
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await openLongDelve(page, world);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+		await controlMotion(page);
 		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
 		await page.keyboard.press('j');
 		await expect(toggle('first.txt')).toBeFocused();
-
-		const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
-		const start = await scrolled();
-		const eased = await scrollsDuring(page, () => page.keyboard.press('j'));
+		const compact = page.locator('header.delve.compact');
+		await expect(compact).toHaveCount(0);
+		const from = await page.evaluate(() => window.scrollY);
+		const jumped = await nextFile(page);
 		await expect(toggle('second.txt')).toBeFocused();
+		await expect(compact).toHaveCount(1);
+		const start = jumped.at(-1) ?? 0;
+		expect(start - from).toBeGreaterThan(1000);
+		// No correction after the bar folds. The file lands one margin below it.
+		expect(new Set(jumped.filter((y) => y !== from))).toEqual(new Set([start]));
+		const gap = await page.evaluate(() => {
+			const header = document.querySelector('header.delve');
+			const part = document.activeElement?.closest('article.part');
+			if (header === null || part == null) throw new Error('No bar or part focused.');
+			return part.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+		});
+		expect(gap).toBe(16);
+
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		const eased = await nextFile(page);
+		await expect(toggle('third.txt')).toBeFocused();
 		const end = eased.at(-1) ?? 0;
 		expect(end - start).toBeGreaterThan(1000);
-		// Several frames on the way, each further along, none past where it stops.
 		const between = eased.filter((y) => y > start + 1 && y < end - 1);
 		expect(between.length).toBeGreaterThanOrEqual(3);
 		expect(eased).toEqual([...eased].sort((a, b) => a - b));
-
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		const from = await scrolled();
-		const jumped = await scrollsDuring(page, () => page.keyboard.press('j'));
-		await expect(toggle('third.txt')).toBeFocused();
-		const to = jumped.at(-1) ?? 0;
-		expect(to - from).toBeGreaterThan(1000);
-		// There at once: from the first frame that moved, every one is where it stops.
-		const moved = jumped.slice(jumped.findIndex((y) => y !== from));
-		expect(moved.filter((y) => y !== to)).toEqual([]);
 	} finally {
 		await world.close();
 	}
@@ -72,16 +84,8 @@ test('typing straight after a comment box opens puts it wholly in view rather th
 }) => {
 	const world = await makeJourneyWorld();
 	try {
-		const directory = await world.repository('reading');
-		const repo = GitRepo.open(absolutePath(directory));
-		await repo.commit('Base for the typing check');
-		await repo.write(
-			'first.txt',
-			Array.from({ length: 130 }, (_, i) => `line ${i + 1}\n`).join('')
-		);
-		await page.goto((await world.command([], directory)).address);
-		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+		await openLongDelve(page, world);
+		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 		const line = page
 			.getByRole('article', { name: 'first.txt' })
 			.getByRole('button', { name: /line 20, after/ });
@@ -92,6 +96,7 @@ test('typing straight after a comment box opens puts it wholly in view rather th
 			window.scrollBy(0, element.getBoundingClientRect().bottom - foot + 2);
 			if (element instanceof HTMLElement) element.focus({ preventScroll: true });
 		});
+		await controlMotion(page);
 		await page.keyboard.press('c');
 		await page.keyboard.type('Hi');
 		const field = page.getByRole('textbox', { name: 'Comment', exact: true });
@@ -104,45 +109,13 @@ test('typing straight after a comment box opens puts it wholly in view rather th
 			const box = element.getBoundingClientRect();
 			return box.top >= top - 1 && box.bottom <= bottom + 1;
 		};
-		// Once the page has stopped moving: where it stopped, not where it went next.
-		await page.evaluate(
-			() =>
-				new Promise<void>((resolve) => {
-					let last = window.scrollY;
-					let still = 0;
-					const watch = (): void => {
-						still = window.scrollY === last ? still + 1 : 0;
-						last = window.scrollY;
-						if (still >= 20) resolve();
-						else requestAnimationFrame(watch);
-					};
-					requestAnimationFrame(watch);
-				})
-		);
+		await page.clock.runFor(MOVE);
 		expect(await save.evaluate(inRoom)).toBe(true);
 		expect(await field.evaluate(inRoom)).toBe(true);
 	} finally {
 		await world.close();
 	}
 });
-
-/** Waits until the window's scroll has not changed for 20 frames. */
-async function stillness(page: Page): Promise<void> {
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
-				let last = window.scrollY;
-				let still = 0;
-				const watch = (): void => {
-					still = window.scrollY === last ? still + 1 : 0;
-					last = window.scrollY;
-					if (still >= 20) resolve();
-					else requestAnimationFrame(watch);
-				};
-				requestAnimationFrame(watch);
-			})
-	);
-}
 
 /**
  * Opens the steps for having an agent sort the shop's Delve, their commands
@@ -154,7 +127,9 @@ async function openStepsHeld(page: Page, height: number, failFirst = false) {
 	await page.setViewportSize({ width: 1280, height });
 	await page.goto((await world.command([], directory)).address);
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
-	await expect(page.getByText('Loading the lines…')).toHaveCount(0);
+	// The declarations panel changes both the next keyboard stop and the scroll range.
+	await expect(page.getByRole('button', { name: /^Declarations changed/ })).toHaveCount(1);
+	await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 	const held = Promise.withResolvers<undefined>();
 	let failing = failFirst;
 	await page.route('**/api/diffs/*/agent', async (route) => {
@@ -167,14 +142,16 @@ async function openStepsHeld(page: Page, height: number, failFirst = false) {
 		await route.continue();
 	});
 	const button = page.getByRole('button', { name: 'Have an agent sort this', exact: true });
+	await controlMotion(page);
 	await button.click();
 	const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
 	if (!failFirst) {
 		await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
+		await page.clock.runFor(MOVE);
 	}
 	const arrived = async (): Promise<void> => {
 		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
-		await stillness(page);
+		await page.clock.runFor(MOVE);
 	};
 	const release = async (): Promise<void> => {
 		held.resolve(undefined);
@@ -200,7 +177,7 @@ test('steps that come once the reader has moved on, after their move arrived, le
 	const { world, release } = await openStepsHeld(page, 1100);
 	try {
 		await page.keyboard.press('j');
-		await stillness(page);
+		await page.clock.runFor(MOVE);
 		// As far as the page went then: the steps, still working out their commands, are short.
 		const arrived = await scrollAndEnd(page);
 		expect(arrived.y).toBeGreaterThan(0);
@@ -222,10 +199,7 @@ test('steps that come while the reader’s move is under way leave the move to a
 }) => {
 	const { world, steps, held } = await openStepsHeld(page, 1100);
 	try {
-		await stillness(page);
 		const start = await page.evaluate(() => window.scrollY);
-		await page.clock.install();
-		await page.clock.pauseAt(Date.now() + 1000);
 		await page.keyboard.press('j');
 		// A few frames of the move's 240 milliseconds.
 		await page.clock.runFor(64);
@@ -236,7 +210,7 @@ test('steps that come while the reader’s move is under way leave the move to a
 		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
 		const { y: arrivedAt } = await scrollAndEnd(page);
 		expect(arrivedAt).toBe(partway);
-		await page.clock.runFor(1000);
+		await page.clock.runFor(MOVE);
 		const { y, end } = await scrollAndEnd(page);
 		expect(arrivedAt).toBeLessThan(y);
 		expect(y).toBeGreaterThan(300);

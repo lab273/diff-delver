@@ -77,7 +77,8 @@ test.describe('J1 Review local changes with an agent', () => {
 		await journey.step('What finishing will hand over');
 
 		// One press finishes it and copies it.
-		await journey.activate(finish.byRole('button', { name: 'Finish and copy' }));
+		await journey.tabBackTo(finish.byRole('button', { name: 'Finish and copy' }));
+		await journey.press('Enter');
 		await journey.expectVisible(
 			finish.byText('Review 1 is finished and copied.', { exact: false })
 		);

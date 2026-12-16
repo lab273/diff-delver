@@ -771,9 +771,9 @@ test.describe('the journey helper has what a journey needs', () => {
 		const journey = await planted(
 			pageWith(`<h1>Files</h1>
 <ul aria-label="Files" onkeydown="const to = event.key === 'ArrowDown' ? event.target.closest('li').nextElementSibling : null; if (to) { event.preventDefault(); to.querySelector('button').focus(); }">
-<li><button type="button">One</button></li><li><button type="button" tabindex="-1">Two</button></li>
+<li><button type="button" onkeydown="if (event.key === 'Tab') { const after = document.getElementById('after'); after.replaceWith(after.cloneNode(true)); }">One</button></li><li><button type="button" tabindex="-1">Two</button></li>
 </ul>
-<button type="button">After</button>`)
+<button type="button" id="after">After</button>`)
 		);
 		expect(await journey.focused()).toBe('');
 		const one = journey.byRole('button', { name: 'One' });
@@ -786,6 +786,7 @@ test.describe('the journey helper has what a journey needs', () => {
 		await journey.expectFocused(journey.byRole('button', { name: 'After' }));
 		await journey.press('Shift+Tab');
 		await journey.expectFocused(one);
+		// One replaces After during Tab. The journey must find its replacement.
 		await journey.tabTo(journey.byRole('button', { name: 'After' }));
 		await journey.tabBackTo(one);
 		await journey.expectFocused(one);

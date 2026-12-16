@@ -64,11 +64,11 @@ test.describe('J14 Agent notes', () => {
 		await journey.expectVisible(bug);
 
 		// One is dismissed with a press, and brought back from the dock.
-		await journey.activate(
-			journey
-				.within(info)
-				.byRole('button', { name: 'Dismiss the agent note on After, line 1, info' })
-		);
+		const dismissInfo = journey
+			.within(info)
+			.byRole('button', { name: 'Dismiss the agent note on After, line 1, info' });
+		await journey.tabBackTo(dismissInfo);
+		await journey.press('Enter');
 		await journey.expectHidden(info);
 		await journey.expectVisible(bar.byText('2 agent notes waiting', { exact: true }));
 		await journey.step('A note dismissed');
@@ -82,11 +82,8 @@ test.describe('J14 Agent notes', () => {
 		await journey.step('Dismissed notes brought back from the dock');
 		await journey.press('Escape');
 		await journey.expectState(toggle, { expanded: false });
-		await journey.activate(
-			journey
-				.within(info)
-				.byRole('button', { name: 'Dismiss the agent note on After, line 1, info' })
-		);
+		await journey.tabBackTo(dismissInfo);
+		await journey.press('Enter');
 		await journey.expectHidden(info);
 
 		// Promoted, a note becomes a comment of the reviewer's own, quoting the agent.
@@ -145,7 +142,8 @@ test.describe('J14 Agent notes', () => {
 			summary.byText('1 note waiting, 1 dismissed, 1 promoted.', { exact: false })
 		);
 		// With the dock put away, the keyboard goes back to the question at its lines.
-		await journey.activate(toggle);
+		await journey.tabBackTo(toggle);
+		await journey.press('Enter');
 		await journey.expectState(toggle, { expanded: false });
 		await journey.tabBackTo(
 			journey

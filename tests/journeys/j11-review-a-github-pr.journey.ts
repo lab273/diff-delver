@@ -221,7 +221,8 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.tabTo(post);
 		await journey.expectFocused(post);
 		const asDraft = finish.byRole('checkbox', { name: 'Post as a draft on GitHub', exact: true });
-		await journey.activate(asDraft, 'Space');
+		await journey.tabBackTo(asDraft);
+		await journey.press('Space');
 		await journey.expectState(asDraft, { checked: true });
 		await journey.expectState(asComment, { disabled: true });
 		await journey.expectVisible(
@@ -237,7 +238,8 @@ test.describe('J11 Review a GitHub PR', () => {
 
 		// Put away and opened again, the draft keeps what was chosen for posting.
 		const draftToggle = bar.byRole('button', { name: 'Your review', exact: true });
-		await journey.activate(draftToggle);
+		await journey.tabBackTo(draftToggle);
+		await journey.press('Enter');
 		await journey.expectState(draftToggle, { expanded: false });
 		await journey.activate(draftToggle);
 		await journey.expectState(asDraft, { checked: true });

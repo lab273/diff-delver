@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { absolutePath, GitRepo } from '../support/git-repo.ts';
-import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
+import { openLongDelve } from '../support/long-delve.ts';
+import { makeJourneyWorld } from '../support/journey-world.ts';
 import {
 	SCROLL_STARTS_WITHIN_FRAMES,
 	SCROLL_STARTS_WITHIN_MS
@@ -11,32 +11,6 @@ import {
 // and neither moves the code. Journeys run with reduced motion; here the bar
 // slides, as it does for most people.
 test.use({ reducedMotion: 'no-preference', viewport: { width: 1000, height: 600 } });
-
-const LONG_SUBJECTS = [
-	'Read every price list in one pass, keep the words of each line as they were written, and say which of them changed since the shop last looked at its prices',
-	'Write the prices out again in the order the shop reads them, with the old price beside each one that changed and a line that says how many changed in all'
-];
-
-/** A Delve of two commits with long subjects, and enough lines to scroll, opened. */
-async function openLongDelve(page: Page, world: JourneyWorld): Promise<void> {
-	const directory = await world.repository('reading');
-	const repo = GitRepo.open(absolutePath(directory));
-	await repo.commit('Before the long ones');
-	const from = (await repo.git('rev-parse', 'HEAD')).trim();
-	for (const [n, subject] of LONG_SUBJECTS.entries()) {
-		for (const name of ['first.txt', 'second.txt', 'third.txt']) {
-			const lines = Array.from({ length: 80 }, (_, i) => `${name} ${String(i + n)}\n`);
-			await repo.write(name, lines.join(''));
-		}
-		await repo.commit(subject);
-	}
-	const to = (await repo.git('rev-parse', 'HEAD')).trim();
-	await page.goto((await world.command(['open', `${from}..${to}`], directory)).address);
-	await expect(page.locator('html[data-ready]')).toHaveCount(1);
-	await expect(
-		page.getByRole('heading', { level: 1, name: /^2 commits: “Read every/ })
-	).toBeVisible();
-}
 
 const bar = (page: Page) => page.locator('header.delve');
 const compact = (page: Page) => page.locator('header.delve.compact');
@@ -51,25 +25,6 @@ function underTheBar(page: Page): Promise<number> {
 		if (next === null) throw new Error('Nothing follows the bar.');
 		return next.getBoundingClientRect().top + window.scrollY;
 	});
-}
-
-/** The window's scroll on every frame while `act` runs and for a while after. */
-async function scrollsDuring(page: Page, act: () => Promise<void>): Promise<number[]> {
-	const recording = page.evaluate(
-		() =>
-			new Promise<number[]>((resolve) => {
-				const seen: number[] = [];
-				const start = performance.now();
-				const record = (): void => {
-					seen.push(window.scrollY);
-					if (performance.now() - start < 500) requestAnimationFrame(record);
-					else resolve(seen);
-				};
-				requestAnimationFrame(record);
-			})
-	);
-	await act();
-	return recording;
 }
 
 /** Where the window's scroll is once a move under way has arrived: the same for ten frames. */
@@ -88,6 +43,15 @@ function settledScroll(page: Page): Promise<number> {
 				requestAnimationFrame(look);
 			})
 	);
+}
+
+/** Tab can open the compact bar. Let its slide finish before pressing the next key. */
+function scrollAfterFocus(page: Page): Promise<number> {
+	return bar(page).evaluate(async (header) => {
+		await new Promise(requestAnimationFrame);
+		await Promise.all(header.getAnimations().map((animation) => animation.finished));
+		return window.scrollY;
+	});
 }
 
 test('the tools keep their place beside a long title at every width', async ({ page }) => {
@@ -267,7 +231,7 @@ test('the keyboard moving through the drawn-in bar, and a menu of it, never scro
 		for (let press = 0; press < 12; press++) {
 			await page.keyboard.press('Tab');
 			reached.push(await page.evaluate(() => document.activeElement?.textContent.trim() ?? ''));
-			expect(await settledScroll(page), `after Tab reached “${reached.join('”, “')}”`).toBe(
+			expect(await scrollAfterFocus(page), `after Tab reached “${reached.join('”, “')}”`).toBe(
 				scrolled
 			);
 			if (await more.evaluate((button) => button === document.activeElement)) break;
@@ -281,11 +245,11 @@ test('the keyboard moving through the drawn-in bar, and a menu of it, never scro
 		await expect(page.getByRole('menu')).toBeVisible();
 		for (const key of ['ArrowDown', 'ArrowDown', 'End', 'ArrowUp', 'Home']) {
 			await page.keyboard.press(key);
-			expect(await settledScroll(page), `after ${key} in the menu`).toBe(scrolled);
+			expect(await scrollAfterFocus(page), `after ${key} in the menu`).toBe(scrolled);
 		}
 		await page.keyboard.press('Escape');
 		await expect(more).toBeFocused();
-		expect(await settledScroll(page)).toBe(scrolled);
+		expect(await scrollAfterFocus(page)).toBe(scrolled);
 	} finally {
 		await world.close();
 	}
@@ -311,7 +275,7 @@ test('Tab from nothing focused to More, with the bar opened out while scrolled d
 		const more = page.getByRole('button', { name: /^More/ });
 		for (let press = 0; press < 12; press++) {
 			await page.keyboard.press('Tab');
-			expect(await settledScroll(page), `after Tab ${String(press + 1)}`).toBe(scrolled);
+			expect(await scrollAfterFocus(page), `after Tab ${String(press + 1)}`).toBe(scrolled);
 			if (await more.evaluate((button) => button === document.activeElement)) break;
 		}
 		await expect(more).toBeFocused();
@@ -347,7 +311,7 @@ test('Tab from the last line of the diff into the dock, and through it, never sc
 
 		await page.keyboard.press('Tab');
 		await expect(toggle).toBeFocused();
-		expect(await settledScroll(page), 'after Tab reached Your review').toBe(scrolled);
+		expect(await scrollAfterFocus(page), 'after Tab reached Your review').toBe(scrolled);
 
 		// Opened, Tab to its box and Shift+Tab back leave the page where it was too.
 		await page.keyboard.press('Enter');
@@ -355,10 +319,10 @@ test('Tab from the last line of the diff into the dock, and through it, never sc
 		await expect(words).toBeVisible();
 		await page.keyboard.press('Tab');
 		await expect(words).toBeFocused();
-		expect(await settledScroll(page), 'after Tab to the box').toBe(scrolled);
+		expect(await scrollAfterFocus(page), 'after Tab to the box').toBe(scrolled);
 		await page.keyboard.press('Shift+Tab');
 		await expect(toggle).toBeFocused();
-		expect(await settledScroll(page), 'after Shift+Tab back').toBe(scrolled);
+		expect(await scrollAfterFocus(page), 'after Shift+Tab back').toBe(scrolled);
 	} finally {
 		await world.close();
 	}
@@ -394,11 +358,11 @@ for (const open of [false, true]) {
 			await expect
 				.poll(() => page.evaluate(() => document.activeElement === document.body))
 				.toBe(true);
-			expect(await settledScroll(page), 'after Tab past the end').toBe(scrolled);
+			expect(await scrollAfterFocus(page), 'after Tab past the end').toBe(scrolled);
 
 			await page.keyboard.press('Shift+Tab');
 			await expect(last).toBeFocused();
-			expect(await settledScroll(page), 'after Shift+Tab back in').toBe(scrolled);
+			expect(await scrollAfterFocus(page), 'after Shift+Tab back in').toBe(scrolled);
 		} finally {
 			await world.close();
 		}
@@ -428,14 +392,14 @@ test('focus coming back to the open dock as the window takes the focus back neve
 			const focused = document.activeElement;
 			if (focused instanceof HTMLElement) focused.blur();
 		});
-		expect(await settledScroll(page), 'after the keyboard left the page').toBe(scrolled);
+		expect(await scrollAfterFocus(page), 'after the keyboard left the page').toBe(scrolled);
 
 		await page.evaluate(() => window.dispatchEvent(new FocusEvent('focus')));
 		await last.evaluate((control) => {
 			if (control instanceof HTMLElement) control.focus();
 		});
 		await expect(last).toBeFocused();
-		expect(await settledScroll(page), 'after the window took the focus back').toBe(scrolled);
+		expect(await scrollAfterFocus(page), 'after the window took the focus back').toBe(scrolled);
 	} finally {
 		await world.close();
 	}
@@ -528,38 +492,6 @@ test.describe('on a phone', () => {
 			await world.close();
 		}
 	});
-});
-
-test('with reduced motion, a move down the page that draws the bar in lands at once under it', async ({
-	page
-}) => {
-	const world = await makeJourneyWorld();
-	try {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await openLongDelve(page, world);
-		const toggle = (name: string) => page.getByRole('button', { name, exact: true });
-		await page.keyboard.press('j');
-		await expect(toggle('first.txt')).toBeFocused();
-		await expect(compact(page)).toHaveCount(0);
-		const from = await page.evaluate(() => window.scrollY);
-
-		// The move is worked out against the bar drawn in, so it takes one place and keeps it:
-		// worked out against the full bar, it would leave a strip above the file and be put right after.
-		const places = await scrollsDuring(page, () => page.keyboard.press('j'));
-		await expect(toggle('second.txt')).toBeFocused();
-		await expect(compact(page)).toHaveCount(1);
-		expect(new Set(places.filter((y) => y !== from)).size).toBe(1);
-		/** How far the part focused starts under what shows of the bar: its margin, as when it eases there. */
-		const gap = await page.evaluate(() => {
-			const header = document.querySelector('header.delve');
-			const part = document.activeElement?.closest('article.part');
-			if (header === null || part == null) throw new Error('No bar or part focused.');
-			return part.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-		});
-		expect(gap).toBe(16);
-	} finally {
-		await world.close();
-	}
 });
 
 test('a move begun before the lines come draws the bar in once it goes down past it', async ({

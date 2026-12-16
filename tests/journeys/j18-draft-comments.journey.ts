@@ -15,7 +15,13 @@ test.describe('J18 Draft comments', () => {
 		const lexer = journey.byRole('article', { name: 'src/lexer.ts', exact: true });
 		const file = journey.within(lexer);
 		const toggle = file.byRole('button', { name: 'src/lexer.ts', exact: true });
-		const expand = file.byRole('button', { name: 'Show all 8 unchanged lines above' });
+		const openContext = async (): Promise<void> => {
+			await journey.activate(
+				journey.byRole('link', { name: 'src/lexer.ts, not reviewed', exact: true })
+			);
+			await journey.expectFocused(toggle);
+			await journey.activate(file.byRole('button', { name: 'Show all 8 unchanged lines above' }));
+		};
 		const line = (number: number, side: 'before' | 'after') =>
 			file.byRole('button', {
 				name: `Comment on, flag or ask about line ${String(number)}, ${side}`,
@@ -35,7 +41,7 @@ test.describe('J18 Draft comments', () => {
 		};
 
 		// From a file, `c` goes to its lines; the arrow keys move, Shift with them takes several.
-		await journey.activate(expand);
+		await openContext();
 		await journey.expectVisible(line(1, 'after'));
 		await journey.press('c');
 		await journey.expectFocused(line(1, 'after'));
@@ -55,7 +61,8 @@ test.describe('J18 Draft comments', () => {
 		await journey.step('Writing a comment under its lines');
 
 		// Its lines put away, the box waits in the draft at the foot of the page with what was typed.
-		await journey.activate(toggle);
+		await journey.tabBackTo(toggle);
+		await journey.press('Enter');
 		await journey.expectState(toggle, { expanded: false });
 		await journey.expectVisible(draft.byText('1 comment being written', { exact: true }));
 		await journey.activate(draftToggle);
@@ -132,7 +139,7 @@ test.describe('J18 Draft comments', () => {
 		await journey.step('The comment waits for a line of the new version');
 
 		await journey.press('s');
-		await journey.activate(expand);
+		await openContext();
 		await journey.expectVisible(line(1, 'after'));
 		await journey.press('c');
 		await journey.expectFocused(line(1, 'after'));
@@ -172,9 +179,12 @@ test.describe('J18 Draft comments', () => {
 		// Its lines are folded away again: the file says a comment is there, and the
 		// list goes to it, opening the lines around it.
 		await journey.expectVisible(file.byText('One of your comments is on these lines'));
-		await journey.activate(
-			list.byRole('button', { name: 'Go to its lines: src/lexer.ts, After, line 1', exact: true })
-		);
+		const goToLines = list.byRole('button', {
+			name: 'Go to its lines: src/lexer.ts, After, line 1',
+			exact: true
+		});
+		await journey.tabBackTo(goToLines);
+		await journey.press('Enter');
 		const there = file.byRole('article', { name: 'Your comment on After, line 1' });
 		await journey.expectFocused(there);
 		await journey.expectInView(there);
@@ -182,13 +192,12 @@ test.describe('J18 Draft comments', () => {
 
 		// Ticked reviewed and hidden by the filter, the file is opened and shown again
 		// when the reviewer goes to the comment from the draft, and the filter turned off.
-		await journey.activate(reviewed, 'Space');
+		await journey.tabBackTo(reviewed);
+		await journey.press('Space');
 		await journey.expectState(toggle, { expanded: false });
 		await journey.press('u');
 		await journey.expectHidden(lexer);
-		await journey.activate(
-			list.byRole('button', { name: 'Go to its lines: src/lexer.ts, After, line 1', exact: true })
-		);
+		await journey.activate(goToLines);
 		await journey.expectFocused(there);
 		await journey.expectInView(there);
 		await journey.expectHidden(unreadOnly);

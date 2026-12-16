@@ -17,7 +17,7 @@ test.describe('J26 Searching the diff', () => {
 
 		// tools/total.ts is reviewed, and so closed, which the search's options and a
 		// match in a closed file need; r goes on to the next file.
-		await journey.tabTo(journey.byRole('button', { name: 'tools/total.ts', exact: true }));
+		await journey.tabBackTo(journey.byRole('button', { name: 'tools/total.ts', exact: true }));
 		await journey.press('r');
 		await journey.expectState(
 			journey.within(total).byRole('checkbox', { name: 'Reviewed: tools/total.ts' }),
@@ -67,7 +67,8 @@ test.describe('J26 Searching the diff', () => {
 		await journey.expectState(skipClosed, { pressed: true });
 		await journey.expectText(found, '3 matches in 1 file');
 		await journey.step('Searching changed lines of open files');
-		await journey.activate(changedOnly);
+		await journey.tabBackTo(changedOnly);
+		await journey.press('Enter');
 		await journey.activate(skipClosed);
 		await journey.expectState(skipClosed, { pressed: false });
 		await journey.expectText(found, '13 matches in 2 files');
@@ -123,7 +124,8 @@ test.describe('J26 Searching the diff', () => {
 		// with what is in the box, searched again in the new version.
 		await journey.editFile(reading, 'notes/words.md', 'Numbers are words, as the lexer says.\n');
 		await journey.returnToPage();
-		await journey.activate(journey.byRole('button', { name: 'Update', exact: true }));
+		await journey.tabBackTo(journey.byRole('button', { name: 'Update', exact: true }));
+		await journey.press('Enter');
 		const updated = journey.byRole('heading', { name: 'Updated to version 2 just now' });
 		await journey.expectFocused(updated);
 		await journey.expectText(found, '2 matches in 2 files. Press Enter to go to the first.');
@@ -146,7 +148,10 @@ test.describe('J26 Searching the diff', () => {
 
 		// Bookmark the code in view, then expand context, move away and search.
 		const pairsToggle = journey.byRole('button', { name: 'src/pairs.ts', exact: true });
-		await journey.tabTo(pairsToggle);
+		await journey.activate(
+			journey.byRole('link', { name: 'src/pairs.ts, not reviewed', exact: true })
+		);
+		await journey.expectFocused(pairsToggle);
 		await journey.press('o');
 		await journey.press('o');
 		const savedRow = journey.within(pairs).byRole('row', { name: /export const price2 = 20;/ });
@@ -167,6 +172,7 @@ test.describe('J26 Searching the diff', () => {
 		await journey.expectText(found, '1 match in 1 file. Press Enter to go to the first.');
 		await journey.press('Enter');
 		await journey.expectInView(journey.within(total).byText('Math.round', { exact: false }));
+		await journey.tabBackTo(more);
 		await journey.pickInMenu(more, bookmark);
 		await journey.expectHidden(search);
 		await journey.expectFocused(savedRow);

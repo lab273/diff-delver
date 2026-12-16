@@ -622,7 +622,12 @@ async function fontsNotBundledOnce(
 	cdp: CDPSession,
 	afterCollecting: () => Promise<void>
 ): Promise<readonly string[] | 'changed'> {
-	const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+	const [{ root }, snapshot] = await Promise.all([
+		cdp.send('DOM.getDocument', { depth: -1, pierce: true }),
+		cdp.send('DOMSnapshot.captureSnapshot', {
+			computedStyles: ['font-family', 'font-style', 'font-weight', 'font-stretch']
+		})
+	]);
 	type Node = typeof root;
 	interface WithText {
 		readonly node: Node;
@@ -659,9 +664,6 @@ async function fontsNotBundledOnce(
 	// appears, not every element: on a long page, a few dozen instead of thousands.
 	// One snapshot gives every element's font settings; it leaves out the
 	// browser's own shadow roots, so text inside a form control is always asked about.
-	const snapshot = await cdp.send('DOMSnapshot.captureSnapshot', {
-		computedStyles: ['font-family', 'font-style', 'font-weight', 'font-stretch']
-	});
 	const settings = new Map<number, string>();
 	for (const doc of snapshot.documents) {
 		const ids = doc.nodes.backendNodeId ?? [];
@@ -1130,9 +1132,24 @@ export async function startJourney(
 			locatorOf(target),
 			`${target.description} should be on the page, for ${key} to reach it`
 		).toBeAttached(options.targetWaitMs === undefined ? {} : { timeout: options.targetWaitMs });
-		for (let n = 0; n < MAX_TABS; n += 1) {
-			if (await isFocused(target)) return;
-			await page.keyboard.press(key);
+		// Resolving a role across a large diff on every Tab costs more than the key
+		// itself. Follow the same element until it is replaced, then resolve it again.
+		const locator = locatorOf(target);
+		let element = await locator.elementHandle();
+		try {
+			for (let n = 0; n < MAX_TABS; n += 1) {
+				const state = await element.evaluate((node) =>
+					node.isConnected ? node === document.activeElement : null
+				);
+				if (state === null) {
+					await element.dispose();
+					element = await locator.elementHandle();
+				}
+				if (state !== false && (await isFocused(target))) return;
+				await page.keyboard.press(key);
+			}
+		} finally {
+			await element.dispose();
 		}
 		throw new Error(
 			`${target.description} could not be reached with ${key} in ${String(MAX_TABS)} presses. ` +
@@ -1342,10 +1359,11 @@ export async function startJourney(
 				for (const theme of THEMES) {
 					await page.emulateMedia({ colorScheme: theme });
 					await settle(page);
-					for (const problem of [
-						...(await fontsNotBundled(page)),
-						...(await charactersNotCovered(page))
-					]) {
+					const [fonts, characters] = await Promise.all([
+						fontsNotBundled(page),
+						charactersNotCovered(page)
+					]);
+					for (const problem of [...fonts, ...characters]) {
 						fontProblems.set(problem, [...(fontProblems.get(problem) ?? []), theme]);
 					}
 					if (options.screenshots === 'check') {

@@ -142,7 +142,8 @@ test.describe('J4 One file, several sections', () => {
 
 		// Folded again, the row holds all it did. A search whose match is on a
 		// folded line opens the row and the fold around it.
-		await journey.activate(betweenOpen);
+		await journey.tabBackTo(betweenOpen);
+		await journey.press('Enter');
 		await journey.expectFocused(between);
 		await journey.expectHidden(button('Hide them here'));
 		await journey.press('/');
@@ -165,11 +166,12 @@ test.describe('J4 One file, several sections', () => {
 		await journey.press('Escape');
 		await journey.expectHidden(search);
 		await journey.expectState(between, { expanded: false });
-		await journey.activate(
+		await journey.tabBackTo(
 			journey
 				.within(betweenRow)
 				.byRole('link', { name: `Go to src/orders.ts in ${cents}`, exact: true })
 		);
+		await journey.press('Enter');
 		const inCents = journey.within(region(cents));
 		await journey.expectFocused(
 			inCents.byRole('button', { name: 'src/orders.ts, part 2 of 5', exact: true })

@@ -106,9 +106,10 @@ test.describe('J6 Comment and flag', () => {
 		await journey.type('Check this against the tokens in the parser.');
 		await journey.press('Control+Enter');
 		await journey.expectVisible(flagged(2).byText('Check this against the tokens in the parser.'));
-		await journey.activate(
+		await journey.tabBackTo(
 			flagged(1).byRole('button', { name: 'Clear your flag on After, line 1', exact: true })
 		);
+		await journey.press('Enter');
 		await journey.expectHidden(file.byRole('article', { name: 'Your flag on After, line 1' }));
 		await journey.expectFocused(line(1));
 		await journey.expectVisible(bar.byText('1 comment and 1 flag', { exact: true }));

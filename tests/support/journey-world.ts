@@ -661,6 +661,26 @@ export const JOURNEY_REPOSITORIES = {
 		await repo.write('package-lock.json', lines('{ "lockfileVersion": 3, "packages": {} }'));
 	}),
 
+	// The bar tests need two long commit subjects and enough plain text to scroll.
+	'long-title': defineFixture('long-title', async (repo) => {
+		await repo.write('README.md', 'Start\n');
+		await repo.commit('Before the long ones');
+		const subjects = [
+			'Read every price list in one pass, keep the words of each line as they were written, and say which of them changed since the shop last looked at its prices',
+			'Write the prices out again in the order the shop reads them, with the old price beside each one that changed and a line that says how many changed in all'
+		];
+
+		for (const [n, subject] of subjects.entries()) {
+			for (const name of ['first.txt', 'second.txt', 'third.txt']) {
+				await repo.write(
+					name,
+					lines(...Array.from({ length: 80 }, (_, i) => `${name} ${String(i + n)}`))
+				);
+			}
+			await repo.commit(subject);
+		}
+	}),
+
 	/**
 	 * Code to read, uncommitted, for colours by language: a change deep inside a
 	 * TypeScript block comment, far from the line that opens it; Python, Rust and

@@ -792,6 +792,10 @@ The first principle is checked, not assumed.
   checks where the focus is. Journeys do not run an automated accessibility scan;
   do not add one. Contrast and the like are considered when a screen is designed
   and when its screenshots are looked at.
+- **Take the short keyboard route.** For a distant file, try its link in
+  Sections and check which file gets focus. For a control just behind the
+  current one, use `journey.tabBackTo`. Keep the longer route when testing
+  tab order or when the scroll position along the way matters.
 - **Keep fixtures small.** Cross the relevant boundary with the fewest rows or
   files needed. Keep load tests out of the suite and control concurrent actions
   with explicit events or a test clock.

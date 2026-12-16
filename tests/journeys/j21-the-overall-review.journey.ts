@@ -48,6 +48,12 @@ test.describe('J21 The overall review', () => {
 		// A comment on a line: the bar counts it.
 		const discount = journey.within(journey.byRole('article', { name: 'src/discount.ts' }));
 		await journey.activate(
+			journey.byRole('link', { name: 'src/discount.ts, not reviewed', exact: true })
+		);
+		await journey.expectFocused(
+			discount.byRole('button', { name: 'src/discount.ts', exact: true })
+		);
+		await journey.activate(
 			discount.byRole('button', {
 				name: 'Comment on, flag or ask about line 1, after',
 				exact: true
@@ -81,7 +87,8 @@ test.describe('J21 The overall review', () => {
 		// Put away, from the bar to Finish and copy, which finishes both and copies them. While the
 		// draft is open, finishing is beside the overall review and the line does not offer it.
 		await journey.expectHidden(bar.byRole('button', { name: 'Finish review', exact: true }));
-		await journey.activate(toggle);
+		await journey.tabBackTo(toggle);
+		await journey.press('Enter');
 		await journey.expectState(toggle, { expanded: false });
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));

@@ -51,7 +51,9 @@ test.describe('J16 Reading code', () => {
 		// the added run that replaces it, a line with nothing in its place beside an
 		// empty cell, and unchanged lines opened across both sides.
 		await journey.press('s');
-		await journey.tabTo(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
+		await journey.activate(
+			journey.byRole('link', { name: 'src/pairs.ts, not reviewed', exact: true })
+		);
 		const pairs = journey.byRole('article', { name: 'src/pairs.ts' });
 		await journey.expectFocused(journey.byRole('button', { name: 'src/pairs.ts', exact: true }));
 		await journey.expectVisible(

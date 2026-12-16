@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { ApiClient } from '../../src/lib/api/client.ts';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts';
 
@@ -15,29 +16,23 @@ import { makeJourneyWorld, type JourneyWorld } from '../support/journey-world.ts
  */
 async function openUpdatedShop(page: Page, world: JourneyWorld, dockOpen = false): Promise<void> {
 	const directory = await world.repository('shop');
+	// Start with declarations hidden so the outline contains only sections and files.
+	const client = new ApiClient({ fetch, base: world.daemon.origin, token: world.daemon.token });
+	expect((await client.changeSetting({ name: 'declarations', value: false })).ok).toBe(true);
 	await page.goto((await world.command([], directory)).address);
-	await expect(page.locator('html[data-ready]')).toHaveCount(1);
-	// Declarations changed hidden, as the View menu hides it, so the outline is its sections
-	// and their files alone, the room these measures are made of, with no list of them to read.
-	expect(
-		await page.evaluate(
-			async () =>
-				(
-					await fetch('/api/settings', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ name: 'declarations', value: false })
-					})
-				).ok
-		)
-	).toBe(true);
-	await page.reload();
 	await expect(page.locator('html[data-ready]')).toHaveCount(1);
 	if (dockOpen) {
 		const dock = page.getByRole('button', { name: 'Your review', exact: true });
 		await dock.click();
 		await expect(dock).toHaveAttribute('aria-expanded', 'true');
 	}
+	// The app coalesces checks in flight. Let the opening check finish before
+	// editing the repository so the focus event always starts a fresh check.
+	await expect(
+		page
+			.getByRole('banner')
+			.getByText('No changes in the repository since you opened it.', { exact: true })
+	).toBeAttached();
 	const repo = GitRepo.open(absolutePath(directory));
 	await repo.write('README.md', '# Shop\n\nA bigger shop.\n');
 	// Back on the page, the reviewer updates it in place.
@@ -125,28 +120,34 @@ function outlineRoom(sections: Locator): Promise<{ room: number; taken: number; 
  * draws in and opens out as it would, and waits until it all has settled.
  */
 async function scrollTo(page: Page, y: number): Promise<void> {
-	const { from, width } = await page.evaluate(() => ({
-		from: window.scrollY,
-		width: window.innerWidth
-	}));
-	await page.mouse.move(width - 40, 300);
-	await page.mouse.wheel(0, y - from);
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
-				let still = 0;
-				let last = '';
-				const look = (): void => {
-					const bar = document.querySelector('header.delve')?.getBoundingClientRect();
-					const now = `${String(window.scrollY)} ${String(bar?.top)} ${String(bar?.bottom)}`;
-					still = now === last ? still + 1 : 0;
-					last = now;
-					if (still >= 10) resolve();
-					else requestAnimationFrame(look);
-				};
-				requestAnimationFrame(look);
-			})
-	);
+	const width = await page.evaluate(() => window.innerWidth);
+	await page.mouse.move(width - 40, 160);
+	// Arm the listener before the wheel event. A zero-distance scroll has no scrollend.
+	const move = await page.evaluateHandle((target) => {
+		const delta = target - window.scrollY;
+		const done = new Promise<void>((resolve) => {
+			if (delta === 0) resolve();
+			else
+				document.addEventListener(
+					'scrollend',
+					() => {
+						resolve();
+					},
+					{ once: true }
+				);
+		});
+		return { delta, done };
+	}, y);
+	try {
+		const delta = await move.evaluate((scroll) => scroll.delta);
+		if (delta !== 0) await page.mouse.wheel(0, delta);
+		await move.evaluate(async (scroll) => {
+			await scroll.done;
+			await new Promise(requestAnimationFrame);
+		});
+	} finally {
+		await move.dispose();
+	}
 }
 
 test('the progress line stays in sight as the outline keeps the section being read in view', async ({
