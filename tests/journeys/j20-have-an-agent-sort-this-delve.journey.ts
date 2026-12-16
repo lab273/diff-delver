@@ -75,7 +75,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		await journey.step('The sentence copied, and the entry for Codex');
 
 		// An agent started in another repository: the page says where, and what to do.
-		const reading = await journey.repository('reading');
+		const reading = await journey.repository('lexer');
 		await journey.agentLink(reading);
 		await journey.returnToPage();
 		await journey.expectText(

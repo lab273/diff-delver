@@ -176,7 +176,7 @@ github:` does when it fetches diff delver.
 | `scripts/capture-diff-fixtures.ts` | The `pnpm fixtures:capture` script. `capture-old-database.ts` is `pnpm fixtures:old-database`'s, and `mcp-surface.ts` `pnpm mcp:surface`'s. |
 | `scripts/bd.ts` | The `pnpm bd` wrapper. `bd-push.ts` decides which commands are checked first, when a push is tried again and what a finding says; `private-data-scan.ts` finds personal and sensitive data in the issue data; `issue-tracker-identity.ts` holds the agent identity and the email allow-list. |
 | `scripts/ci-commits.sh`, `ci-install-jj.sh` | `ci-commits.sh` lists the commits a push must verify, for CI, and splits them into jobs; `ci-install-jj.sh` installs one release of jj, checked by its SHA-256, before every CI job that runs `pnpm verify`. |
-| `.github/workflows/verify.yml` | CI: `pnpm verify` on every commit of every push to `main`, including rewritten commits. Three jobs run in parallel per batch. `pnpm verify checks` runs static checks and Vitest, `pnpm verify browser` runs browser and helper specs, and `pnpm verify screenshots` runs every journey and audits the images. Each builds the same revision. |
+| `.github/workflows/verify.yml` | CI: `pnpm verify` on every commit of every push to `main`, including rewritten commits. Three jobs run in parallel per batch. `pnpm verify checks` runs formatting and type checking together, builds, then runs lint and Vitest together. A failed stage stops the next one. `pnpm verify browser` runs browser and helper specs, and `pnpm verify screenshots` runs every journey and audits the images. Each builds the same revision. |
 | `.github/workflows/pages.yml` | The website on GitHub Pages: on a push to `main` that changes `site/`, the journey screenshots or itself, and by hand, it copies `site/` and each screenshot `site/index.html` names, failing on one that is missing, and deploys them. It never builds or releases. Pages is turned on once in the repository's settings (Pages, Source: GitHub Actions). |
 | `.github/workflows/grammars.yml` | Newer grammars, proposed each week and when started by hand, in two jobs, so no code fetched from the network runs where a token can write. The first may only read: `pnpm grammars:update`, stopping quietly when nothing moved; otherwise `pnpm verify`, and what changed handed on as a patch in an artifact. The second, alone allowed to push and to open pull requests, runs only git, jq and gh: it refuses a patch that changes any file but `package.json`, `pnpm-lock.yaml` and Kotlin's grammar, record and LICENSE, or makes one other than a plain file, or, checked with jq against the commit, changes `package.json` other than by moving a grammar's or `web-tree-sitter`'s version in `devDependencies` to another exact version, or Kotlin's record other than its commit, its CLI's version and sha256 and its sha256; applies it to the commit the first job verified; commits it as the agent identity; and force-pushes the branch `grammar-updates`, with the token given to git for that one command, together with `refs/grammar-updates/pushed`, a ref only the workflow writes, which records what it pushed. It pushes only when the branch is not there or is that ref; otherwise someone else pushed to it, and it leaves it alone, saying so in the run's summary and with a warning. Then it opens or updates a pull request against `main`, saying what moved, that it is reviewed before it reaches `main`, and that the lockfile, which no check reads, is read before anything is run from the branch. Opening the pull request needs "Allow GitHub Actions to create and approve pull requests", in the organisation's settings as well as the repository's; when GitHub refuses it, the branch is still pushed, and the run's summary says what moved, GitHub's reason and the address to open the pull request by hand, with a warning on the run. No checkout keeps the token, and its actions are pinned to commits. |
 | `.github/workflows/release.yml` | The release, started only by hand: checks, `pnpm verify`, packing and trying the package, then the GitHub release. It uses no Actions cache, since code any job runs, such as the packages the grammar workflow fetches, can write one; `grammars.yml` uses none either. See [Releasing](#releasing). |
@@ -807,6 +807,9 @@ The first principle is checked, not assumed.
   used in the README or on the website. The helper reads the README's light
   image paths and the website's crop list to choose those steps. Fonts and
   character coverage are checked in both themes on every step.
+  A first capture identical to the committed PNG is enough. For changes,
+  missing baselines, updates and repeat runs, two consecutive frames must
+  agree before comparison or regeneration.
   `pnpm verify` fails when a step no longer matches its image; a commit
   that changes the interface regenerates the images it affects.
 - **Website screenshots come from the same frames.** Selected steps in
@@ -815,9 +818,12 @@ The first principle is checked, not assumed.
   alongside the PNGs.
 - **Journeys are deterministic.** The same commit produces the same screenshots
   on every run and every machine of the reference platform. What could vary is
-  fixed at its source, never masked or tolerated: fonts are bundled with the app,
+  fixed before comparison. Fonts are bundled with the app,
   the viewport, locale, timezone and colour scheme are set, animations are off,
-  and time, ids and fixture dates are supplied by the test.
+  and time, ids and fixture dates are supplied by the test. Capture waits for
+  visible sync activity to finish and hides the temporary “Sync successful”
+  message while taking the screenshot. Browser tests cover that message
+  with a controlled clock. No pixels are excluded from comparison.
 
 On an Apple silicon Mac with Rosetta, install [Apple Container](https://github.com/apple/container)
 and start it with `container system start`. On macOS, `pnpm verify` runs Vitest,

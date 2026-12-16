@@ -121,8 +121,12 @@ const MAX_TABS = 200;
 /** Most screenshots taken while waiting for the screen to stop changing. */
 const MAX_SHOTS = 10;
 
+// Successful sync is a temporary overlay. Its lifetime is tested in the
+// browser specs. Keep waiting for pending saves and retries below.
+const SYNC_SUCCESS = '[data-review-sync].success';
 /** Laid over the page for each screenshot: nothing moves and nothing blinks. */
 const SCREENSHOT_CSS = `
+${SYNC_SUCCESS} { visibility: hidden !important; }
 *, *::before, *::after {
 	animation: none !important;
 	transition: none !important;
@@ -825,8 +829,19 @@ async function charactersNotCovered(page: Page): Promise<readonly string[]> {
 	});
 }
 
-/** A screenshot taken once the screen has stopped changing. */
-async function stableScreenshot(page: Page, notBusy: () => Promise<void>): Promise<Buffer> {
+async function referenceImage(file: string): Promise<Buffer | undefined> {
+	if (!COMPARES_SCREENSHOTS) return undefined;
+	const path = join(REPOSITORY, SCREENSHOT_DIRECTORY, file);
+	return existsSync(path) ? readFile(path) : undefined;
+}
+
+/** An exact match needs no second capture. For a new or changed image,
+ * updates and repeat runs, require two consecutive frames to agree. */
+async function stableScreenshot(
+	page: Page,
+	notBusy: () => Promise<void>,
+	reference: Buffer | undefined
+): Promise<Buffer> {
 	const shoot = async (): Promise<Buffer> => {
 		// A slow call can reveal its status between themes or while checking fonts.
 		await notBusy();
@@ -841,6 +856,8 @@ async function stableScreenshot(page: Page, notBusy: () => Promise<void>): Promi
 		});
 	};
 	let previous = await shoot();
+	if (MODE === 'compare' && COPY_DIRECTORY === undefined && reference?.equals(previous))
+		return previous;
 	for (let n = 1; n < MAX_SHOTS; n += 1) {
 		const next = await shoot();
 		if (previous.equals(next) || comparePngPixels(previous, next).kind === 'Same') return next;
@@ -857,7 +874,8 @@ async function checkScreenshot(
 	testInfo: TestInfo,
 	fileName: string,
 	label: string,
-	shot: Buffer
+	shot: Buffer,
+	reference: Buffer | undefined
 ): Promise<string | undefined> {
 	testInfo.annotations.push({ type: SCREENSHOT_ANNOTATION, description: fileName });
 	if (COPY_DIRECTORY !== undefined) {
@@ -869,7 +887,6 @@ async function checkScreenshot(
 
 	const committed = join(REPOSITORY, SCREENSHOT_DIRECTORY, fileName);
 	const relative = `${SCREENSHOT_DIRECTORY}/${fileName}`;
-	const reference = existsSync(committed) ? await readFile(committed) : undefined;
 	if (reference?.equals(shot)) return undefined;
 	const comparison =
 		reference !== undefined && fileName.endsWith('.png')
@@ -1109,13 +1126,12 @@ export async function startJourney(
 
 	/**
 	 * Waits until nothing on the page says it is busy (`aria-busy="true"`), as
-	 * lines do while their colours are on their way, and the transient sync
-	 * status has dismissed itself, so a step's screenshot
-	 * never depends on how soon something arrived.
+	 * lines do while their colours are on their way, and any visible sync
+	 * has succeeded. Capture need not wait for the success message to expire.
 	 */
 	const notBusy = async (): Promise<void> => {
 		await expect(
-			page.locator('[aria-busy="true"], [data-review-sync]'),
+			page.locator(`[aria-busy="true"], [data-review-sync]:not(${SYNC_SUCCESS})`),
 			'the page should finish what it is doing'
 		).toHaveCount(0);
 	};
@@ -1357,7 +1373,8 @@ export async function startJourney(
 				// Fonts and characters in both schemes: a theme can change the font too.
 				const fontProblems = new Map<string, Theme[]>();
 				for (const theme of THEMES) {
-					await page.emulateMedia({ colorScheme: theme });
+					// The context starts light and each step restores it.
+					if (theme !== THEMES[0]) await page.emulateMedia({ colorScheme: theme });
 					await settle(page);
 					const [fonts, characters] = await Promise.all([
 						fontsNotBundled(page),
@@ -1377,16 +1394,25 @@ export async function startJourney(
 							!README.includes(`${SCREENSHOT_DIRECTORY}/${step}.light.png`)
 						)
 							continue;
-						const shot = await stableScreenshot(page, notBusy);
-						const problem = await checkScreenshot(testInfo, file, `${label} (${theme})`, shot);
+						const reference = await referenceImage(file);
+						const shot = await stableScreenshot(page, notBusy, reference);
+						const problem = await checkScreenshot(
+							testInfo,
+							file,
+							`${label} (${theme})`,
+							shot,
+							reference
+						);
 						if (problem !== undefined) problems.push(problem);
 						if (crop !== undefined) {
+							const webFile = file.replace(/\.png$/, '.jpg');
 							const jpeg = await siteJpeg(page, shot, crop);
 							const webProblem = await checkScreenshot(
 								testInfo,
-								file.replace(/\.png$/, '.jpg'),
+								webFile,
 								`${label} (website, ${theme})`,
-								jpeg
+								jpeg,
+								await referenceImage(webFile)
 							);
 							if (webProblem !== undefined) problems.push(webProblem);
 						}

@@ -29,7 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # The listing needs all commit ancestry, but only one file. Sparse
+          # checkout avoids downloading the history of screenshot images.
           fetch-depth: 0
+          sparse-checkout: scripts/ci-commits.sh
+          sparse-checkout-cone-mode: false
       - id: list
         name: List commits
         env:

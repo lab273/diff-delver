@@ -1,6 +1,6 @@
 /**
  * `pnpm verify`: everything a commit must pass, in order, stopping at the first
- * failure. Prints how long each step took, the slowest tests, a warning for
+ * failure. The checks lane overlaps independent steps within each stage. Prints how long each step took, the slowest tests, a warning for
  * every test over the time guidance for its type and for a run that has become
  * unreasonably long, and the notices tests recorded (tests/support/test-notices.ts),
  * such as an agent trial recorded with an older skill, and the commits not yet
@@ -81,25 +81,28 @@ if (
 ) {
 	throw new Error('Usage: pnpm verify [checks|browser|screenshots]');
 }
-const checks = lane === undefined || lane === 'checks';
 const browser = lane === undefined || lane === 'browser';
 const screenshots = lane === undefined || lane === 'screenshots';
 const hostScreenshots = screenshots && process.platform !== 'darwin';
 
-const staticChecks: Step[] = [
-	{ name: 'Format', commands: [{ program: bin('prettier'), args: ['--check', '.'] }] },
-	{ name: 'Lint', commands: [{ program: bin('eslint'), args: ['.', '--max-warnings', '0'] }] },
-	{
-		name: 'Type check',
-		commands: [
-			{ program: bin('svelte-kit'), args: ['sync'] },
-			{
-				program: bin('svelte-check'),
-				args: ['--tsconfig', './tsconfig.json', '--fail-on-warnings', '--output', 'human']
-			}
-		]
-	}
-];
+const format: Step = {
+	name: 'Format',
+	commands: [{ program: bin('prettier'), args: ['--check', '.'] }]
+};
+const lint: Step = {
+	name: 'Lint',
+	commands: [{ program: bin('eslint'), args: ['.', '--max-warnings', '0'] }]
+};
+const types: Step = {
+	name: 'Type check',
+	commands: [
+		{ program: bin('svelte-kit'), args: ['sync'] },
+		{
+			program: bin('svelte-check'),
+			args: ['--tsconfig', './tsconfig.json', '--fail-on-warnings', '--output', 'human']
+		}
+	]
+};
 
 const build: Step = {
 	name: 'Production build',
@@ -130,6 +133,9 @@ const playwright: Command = {
 	program: bin('playwright'),
 	args: [
 		'test',
+		// Three workers on the four-core Actions runners. Leave a core for
+		// Chromium and the daemons, and keep local runs on Playwright's default.
+		...(inGitHubActions && lane !== undefined ? ['--workers=75%'] : []),
 		`--reporter=${inCi ? 'list,github,json' : 'list,json'}`,
 		...(browser ? ['tests/browser/', 'tests/support/'] : []),
 		...(hostScreenshots ? ['tests/journeys/'] : [])
@@ -143,22 +149,20 @@ const audit: Command = {
 		...(hostScreenshots ? ['check', playwrightReport] : ['screenshots'])
 	]
 };
-const steps: Step[] = [
-	...(checks ? staticChecks : []),
-	build,
-	...(checks ? [unit] : []),
-	...(browser || screenshots
-		? [
-				{
-					name: 'Journeys',
-					commands: [
-						...(browser || hostScreenshots ? [playwright] : []),
-						...(screenshots ? [audit] : [])
-					]
-				}
-			]
-		: [])
-];
+const journeys: Step = {
+	name: 'Journeys',
+	commands: [...(browser || hostScreenshots ? [playwright] : []), ...(screenshots ? [audit] : [])]
+};
+
+// Only the checks lane overlaps work. SvelteKit sync and the production
+// build both write generated types. Finish both before lint and Vitest read
+// them. Keep a full local verification sequential and fail fast as before.
+const stages: Step[][] =
+	lane === 'checks'
+		? [[format, types], [build], [lint, unit]]
+		: lane === undefined
+			? [[format], [lint], [types], [build], [unit], [journeys]]
+			: [[build], [journeys]];
 
 function run(command: Command): Promise<number> {
 	return new Promise((resolve) => {
@@ -265,21 +269,23 @@ async function main(): Promise<number> {
 
 	const started = performance.now();
 	const timings: StepTiming[] = [];
-	let failedStep: string | undefined;
+	const failures: string[] = [];
 
-	for (const step of steps) {
-		heading(`▶ ${step.name}`);
-		const stepStarted = performance.now();
-		let code = 0;
-		for (const command of step.commands) {
-			code = await run(command);
-			if (code !== 0) break;
-		}
-		timings.push({ name: step.name, ms: elapsedSince(stepStarted) });
-		if (code !== 0) {
-			failedStep = step.name;
-			break;
-		}
+	for (const stage of stages) {
+		await Promise.all(
+			stage.map(async (step) => {
+				heading(`▶ ${step.name}`);
+				const stepStarted = performance.now();
+				for (const command of step.commands) {
+					if ((await run(command)) !== 0) {
+						failures.push(step.name);
+						break;
+					}
+				}
+				timings.push({ name: step.name, ms: elapsedSince(stepStarted) });
+			})
+		);
+		if (failures.length > 0) break;
 	}
 	const totalMs = elapsedSince(started);
 
@@ -330,11 +336,11 @@ async function main(): Promise<number> {
 	printUnapprovedCommits();
 
 	heading(`Total ${formatSeconds(totalMs)}`);
-	if (failedStep === undefined) {
+	if (failures.length === 0) {
 		console.log('\u001b[32m✔ verify passed\u001b[0m');
 		return 0;
 	}
-	console.error(`\u001b[31m✘ ${failedStep} failed. See its output above.\u001b[0m`);
+	console.error(`\u001b[31m✘ ${failures.join(', ')} failed. See its output above.\u001b[0m`);
 	return 1;
 }
 
