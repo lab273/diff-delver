@@ -18,7 +18,7 @@ export const SITE_SCREENSHOTS: ReadonlyMap<string, ScreenshotCrop | null> = new 
 	['j13-visual-changes.04.comparing-pixel-by-pixel', { x: 0, y: 0, width: 1280, height: 669 }],
 	['j32-rendered-markdown.02.the-readme-rendered', { x: 0, y: 0, width: 1280, height: 755 }],
 	[
-		'j34-exploring-the-code-in-typescript.02.a-peek-at-a-typescript-definition',
+		'j34-exploring-the-code-in-typescript.01.a-peek-at-a-typescript-definition',
 		{ x: 150, y: 181, width: 980, height: 469 }
 	]
 ]);

@@ -97,11 +97,17 @@ test.describe('J35 Exploring on a phone', () => {
 		const trail = journey.within(money.byRole('navigation', { name: 'Trail' }));
 		await journey.expectVisible(trail.byText('3 steps:'));
 		await journey.expectHidden(trail.byRole('link', { name: 'Cart.kt:4' }));
-		await journey.step('The trail folded to its last step');
+
+		await journey.expectFocused(
+			money.byRole('button', { name: 'Comment on or flag line 3', exact: true })
+		);
 
 		// Back closes a sheet, and leaves the reader where it was.
 		await journey.press('ArrowDown');
 		await journey.press('ArrowDown');
+		await journey.expectFocused(
+			money.byRole('button', { name: 'Comment on or flag line 5', exact: true })
+		);
 		await peekAt(journey, 'Money');
 		await journey.back();
 		await journey.expectHidden(journey.byRole('dialog', { name: 'Definition of Money' }));

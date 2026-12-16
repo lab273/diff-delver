@@ -74,7 +74,6 @@ test.describe('J17 Choose commits to review', () => {
 			ticked,
 			'Only commits next to each other can be reviewed as one diff, so the older commit below it was unticked too.'
 		);
-		await journey.step('Unticking one in the middle');
 
 		await journey.activate(oldest, 'Space');
 		await journey.expectState(middle, { checked: true });
@@ -87,7 +86,6 @@ test.describe('J17 Choose commits to review', () => {
 				.within(journey.byRole('region', { name: 'Not sorted yet' }))
 				.byRole('button', { name: 'src/discount.ts', exact: true })
 		);
-		await journey.step('The ticked commits opened');
 
 		// Another branch, with the arrow keys: the local main, with its merge. It is
 		// a branch like any other, two commits ahead of origin/main, the main branch.

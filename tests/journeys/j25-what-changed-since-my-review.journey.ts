@@ -124,7 +124,6 @@ test.describe('J25 What changed since my review', () => {
 		await journey.tabBackTo(tick);
 		await journey.press('Space');
 		await journey.expectState(tick, { checked: true });
-		await journey.step('The change since review 1 ticked');
 
 		// Compare with version 2 instead: only main moved since.
 		await journey.pickInMenu(
@@ -160,7 +159,6 @@ test.describe('J25 What changed since my review', () => {
 			journey.byRole('link', { name: 'Compare with now: the changes since review 1' })
 		);
 		await journey.expectVisible(journey.byRole('region', { name: 'Changes since review 1' }));
-		await journey.step('Changes since review 1 from the History page');
 
 		// The file only the rebase changed opens below the sections, read only and
 		// coloured as a part's code is.

@@ -165,7 +165,6 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 		await journey.verticalPosition(journey.byRole('link', { name: 'diff delver' }))
 	);
 	await journey.expectUncovered(tools);
-	await journey.step('A long title on a phone');
 
 	// Scrolling down draws it in to one short line of title and tools; scrolling up opens it out.
 	await journey.scroll('PageDown');

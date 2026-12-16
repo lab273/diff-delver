@@ -36,7 +36,6 @@ test.describe('J26 Searching the diff', () => {
 		const search = journey.byRole('search', { name: 'Search the diff' });
 		const found = journey.within(search).byRole('status');
 		await journey.expectText(found, '13 matches in 2 files. Press Enter to go to the first.');
-		await journey.step('A search across the diff');
 
 		// Enter goes from match to match, Shift+Enter back; focus stays in the box.
 		await journey.press('Enter');
@@ -53,7 +52,6 @@ test.describe('J26 Searching the diff', () => {
 		await journey.activate(matchCase);
 		await journey.expectState(matchCase, { pressed: true });
 		await journey.expectText(found, '11 matches in 2 files');
-		await journey.step('Searching with Match case');
 		await journey.activate(matchCase);
 		await journey.expectState(matchCase, { pressed: false });
 
@@ -95,7 +93,6 @@ test.describe('J26 Searching the diff', () => {
 		await journey.expectFocused(
 			journey.byRole('button', { name: 'tools/workflow.yml', exact: true })
 		);
-		await journey.step('The search closed');
 
 		// Side by side, with white-space changes hidden, matches are marked on both
 		// sides, and moving to one brings it to the middle of the screen.
@@ -112,7 +109,6 @@ test.describe('J26 Searching the diff', () => {
 		await journey.press('Shift+Enter');
 		await journey.expectText(found, '6 of 6 matches in 1 file');
 		await journey.expectInView(journey.within(total).byText('Math.round', { exact: false }));
-		await journey.step('A search side by side');
 		// A match far up the page, on the side before the change, is brought into view.
 		await journey.press('Escape');
 		await journey.press('/');
@@ -175,7 +171,6 @@ test.describe('J26 Searching the diff', () => {
 		await journey.expectHidden(search);
 		await journey.expectFocused(savedRow);
 		await journey.expectInView(savedRow);
-		await journey.step('Returned from search to the bookmarked line');
 
 		// A fresh page in the same tab keeps the bookmark, even with a different layout. Loaded
 		// again, as by a reload, it goes back to the line the reader was on, which the outline

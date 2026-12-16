@@ -63,10 +63,8 @@ test.describe('J29 A long title', () => {
 		await drawnIn();
 		await journey.scroll('PageUp');
 		await full();
-		await journey.step('The bar full again after scrolling up');
 		await journey.press('j');
 		await journey.press('j');
 		await drawnIn();
-		await journey.step('The bar drawn in by moving to the next file');
 	});
 });

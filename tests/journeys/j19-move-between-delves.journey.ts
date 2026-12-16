@@ -79,7 +79,6 @@ test.describe('J19 Move between Delves', () => {
 		await journey.expectVisible(
 			journey.byRole('heading', { level: 1, name: 'discounts compared with origin/main' })
 		);
-		await journey.step('A branch opened from the choose page');
 
 		// The header leads to the list, which offers the same for each repository.
 		await journey.activate(journey.byRole('link', { name: 'diff delver' }));

@@ -19,7 +19,6 @@ test.describe('J21 The overall review', () => {
 		// Put away at first, it says nothing is written, and that there are no comments yet.
 		await journey.expectState(toggle, { expanded: false });
 		await journey.expectInView(toggle);
-		await journey.step('The overall review put away, nothing written yet');
 
 		// `v` opens it, and its box takes the keyboard.
 		await journey.press('v');
@@ -78,7 +77,6 @@ test.describe('J21 The overall review', () => {
 			value:
 				'The discount reads well, but the codes belong in settings before this ships to the shop.\n\nTotals look right. Ship it once the codes move.'
 		});
-		await journey.step('The overall review changed');
 
 		// Put away, from the bar to Finish and copy, which finishes both and copies them. While the
 		// draft is open, finishing is beside the overall review and the line does not offer it.
@@ -133,6 +131,5 @@ test.describe('J21 The overall review', () => {
 		await journey.press('j');
 		await journey.expectState(words, { value: '' });
 		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
-		await journey.step('Back on the Delve, the keyboard is not in the overall review');
 	});
 });

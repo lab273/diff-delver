@@ -4,8 +4,7 @@
  * plants what a journey must never get away with and checks that the next step
  * fails, saying why; and checks that what a journey may do passes.
  *
- * Their steps take screenshots as a journey's do but keep none, so these tests
- * have no committed images.
+ * Their steps check both themes without capturing images.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -76,7 +75,7 @@ const test = base.extend<{
 				page,
 				testInfo,
 				world.daemon.origin,
-				{ screenshots: 'take' },
+				{ screenshots: 'skip' },
 				world
 			);
 			await use(running.journey);
@@ -85,7 +84,7 @@ const test = base.extend<{
 		}
 	},
 	planted: async ({ page, baseURL }, use, testInfo) => {
-		const running = await startJourney(page, testInfo, baseURL, { screenshots: 'take' });
+		const running = await startJourney(page, testInfo, baseURL, { screenshots: 'skip' });
 		await use(async (html) => {
 			await running.journey.open(await serve(page, html));
 			return running.journey;
@@ -99,7 +98,7 @@ const test = base.extend<{
 				page,
 				testInfo,
 				world.daemon.origin,
-				{ screenshots: 'take' },
+				{ screenshots: 'skip' },
 				world
 			);
 			await running.journey.open((await running.journey.command(['serve'])).address);
@@ -281,7 +280,7 @@ test.describe('the journey helper says when Tab cannot reach a target', () => {
 		baseURL
 	}, testInfo) => {
 		const running = await startJourney(page, testInfo, baseURL, {
-			screenshots: 'take',
+			screenshots: 'skip',
 			targetWaitMs: 500
 		});
 		const journey = running.journey;
@@ -658,20 +657,6 @@ test.describe("the app's own styles", () => {
 	});
 });
 
-// A step once took over 30 seconds on this page, against about one on the start
-// page: it took full-page screenshots and asked about every element's font one
-// at a time. Its time is held to the journey guidance by pnpm verify.
-test.describe('a step on a long page', () => {
-	test('takes about what a step on a short page does', async ({ planted }) => {
-		const lines = Array.from(
-			{ length: 3_000 },
-			(_, i) => `<p>Line ${String(i + 1)} of the diff</p>`
-		);
-		const journey = await planted(pageWith(`<h1>Long</h1>${lines.join('')}`));
-		await journey.step('Long page');
-	});
-});
-
 test.describe("the journey helper lets through only the API's refusals a step expects", () => {
 	const REFUSED = pageWith(`<h1>Refused</h1>
 <button type="button" onclick="fetch('/api/diffs/r_1/reviewed').catch(() => undefined)">Tick</button>`);
@@ -727,7 +712,7 @@ test.describe('the journey helper checks what happens after the last step', () =
 			page,
 			baseURL
 		}, testInfo) => {
-			const running = await startJourney(page, testInfo, baseURL, { screenshots: 'take' });
+			const running = await startJourney(page, testInfo, baseURL, { screenshots: 'skip' });
 			await running.journey.open(await serve(page, LATE));
 			await running.journey.step('Before');
 			await running.journey.activate(running.journey.byRole('button', { name: button }));

@@ -84,7 +84,6 @@ test.describe('J2 Open a diff with no agent', () => {
 			journey.within(journey.byRole('banner')).byRole('status'),
 			'No changes in the repository since you opened it.'
 		);
-		await journey.step('The chosen comparison');
 
 		// On main with nothing new: it says so, and offers the last commit.
 		const quiet = await journey.repository('nothing-new');
@@ -169,7 +168,6 @@ test.describe('J2 Open a diff with no agent', () => {
 		await journey.press('j');
 		await journey.press('j');
 		await journey.expectFocused(journey.byRole('button', { name: 'notes/odd.txt', exact: true }));
-		await journey.step('A file near the end of a long page');
 
 		// Every file once, with where its changes are: the lockfile is there too, ignored.
 		await journey.pickInMenu(

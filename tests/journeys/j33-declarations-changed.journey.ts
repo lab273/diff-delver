@@ -176,7 +176,6 @@ test.describe('J33 Declarations changed', () => {
 			/data class Item/
 		);
 		await journey.expectHidden(journey.within(itemPeek).byText('files so far', { exact: false }));
-		await journey.step('A name in what holds a declaration');
 		await journey.press('Escape');
 		await journey.expectFocused(cartClass);
 		await journey.press('ArrowDown');
@@ -252,7 +251,6 @@ test.describe('J33 Declarations changed', () => {
 				.within(journey.byRole('table', { name: 'Lines of src/main/kotlin/shop/Discount.kt' }))
 				.byRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
 		);
-		await journey.step('Another row’s lines');
 
 		// The next section is one file, Cart.kt: its panel starts folded, still counting its rows.
 		const inCart = journey.byRole('region', {

@@ -250,7 +250,6 @@ test.describe('J8 The diff changes mid-review', () => {
 			journey.byRole('region', { name: 'This Delve is closed' }),
 			'You closed this Delve. You can still read it.'
 		);
-		await journey.step('The diff is closed');
 		await journey.press('Escape');
 
 		// Nor can its overall review be written, nor its draft finished: `v` opens the

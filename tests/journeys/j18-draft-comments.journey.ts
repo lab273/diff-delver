@@ -11,7 +11,6 @@ test.describe('J18 Draft comments', () => {
 		const draft = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const draftToggle = draft.byRole('button', { name: 'Your review', exact: true });
 		await journey.expectVisible(draftToggle);
-		await journey.step('A Delve opened from an agent’s link');
 
 		const lexer = journey.byRole('article', { name: 'src/lexer.ts', exact: true });
 		const file = journey.within(lexer);
@@ -79,7 +78,6 @@ test.describe('J18 Draft comments', () => {
 		);
 		await journey.expectVisible(saved.byText('Can we shorten this introduction?'));
 		await journey.expectVisible(saved.byText('written just now'));
-		await journey.step('The comment shown at its lines');
 
 		// Its words are changed in place, in a box that starts with them.
 		await journey.activate(
@@ -181,7 +179,6 @@ test.describe('J18 Draft comments', () => {
 		await journey.expectFocused(there);
 		await journey.expectInView(there);
 		await journey.expectHidden(file.byText('One of your comments is on these lines'));
-		await journey.step('Gone from the list to a comment');
 
 		// Ticked reviewed and hidden by the filter, the file is opened and shown again
 		// when the reviewer goes to the comment from the draft, and the filter turned off.
@@ -221,6 +218,5 @@ test.describe('J18 Draft comments', () => {
 		await journey.expectHidden(there);
 		await journey.expectVisible(draft.byRole('heading', { name: 'Draft comments (1)' }));
 		await journey.expectFocused(line(1, 'after'));
-		await journey.step('The comment deleted');
 	});
 });

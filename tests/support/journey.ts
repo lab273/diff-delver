@@ -510,8 +510,8 @@ export interface Journey extends Finder {
 	 * Opens an address in a second tab, as running the command again does, does
 	 * `what` there with that tab's own journey, and closes the tab. This journey's
 	 * page is left as it was, and is not told it was left: `returnToPage` tells
-	 * it. The other tab's steps check its screen as any step does, but their
-	 * screenshots are not kept.
+	 * it. The other tab checks fonts and errors in both themes without
+	 * capturing images.
 	 */
 	inAnotherTab(address: string, what: (tab: Journey) => Promise<void>): Promise<void>;
 	/**
@@ -1030,10 +1030,10 @@ function refusalProblems(
 export interface JourneyOptions {
 	/**
 	 * `check`, for every journey: compared with the committed images (or written,
-	 * in update mode). `take`, for the helper's own tests: taken as a step takes
-	 * them, but neither compared nor kept.
+	 * in update mode). `skip` keeps the other checks for secondary tabs
+	 * and helper tests that have no reference images.
 	 */
-	readonly screenshots: 'check' | 'take';
+	readonly screenshots: 'check' | 'skip';
 	/**
 	 * How long `tabTo`, `tabBackTo` and `activate` wait for their target to be
 	 * on the page before saying it is not: by default as long as any wait of a
@@ -1347,8 +1347,8 @@ export async function startJourney(
 					]) {
 						fontProblems.set(problem, [...(fontProblems.get(problem) ?? []), theme]);
 					}
-					const shot = await stableScreenshot(page, notBusy);
 					if (options.screenshots === 'check') {
+						const shot = await stableScreenshot(page, notBusy);
 						const file = screenshotName(journeyName, stepNumberOf(number), slug.value, theme);
 						const problem = await checkScreenshot(testInfo, file, `${label} (${theme})`, shot);
 						if (problem !== undefined) problems.push(problem);
@@ -1614,7 +1614,7 @@ export async function startJourney(
 		async inAnotherTab(address, what) {
 			const other = await page.context().newPage();
 			try {
-				const tab = await startJourney(other, testInfo, origin, { screenshots: 'take' }, world);
+				const tab = await startJourney(other, testInfo, origin, { screenshots: 'skip' }, world);
 				await tab.journey.open(address);
 				await what(tab.journey);
 				await tab.finish();

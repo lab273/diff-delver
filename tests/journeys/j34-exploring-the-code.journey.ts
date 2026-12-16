@@ -81,7 +81,6 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectFocused(
 			inReader.byRole('button', { name: 'Comment on or flag line 4, changed in this Delve' })
 		);
-		await journey.step('The definition in the file reader');
 
 		// From name to name in the reader: subtotal(), then Money.
 		await journey.press('ArrowDown');
@@ -149,13 +148,11 @@ test.describe('J34 Exploring the code', () => {
 		// Back along the trail to its first step.
 		await journey.activate(longer.byRole('link', { name: 'Cart.kt:4' }));
 		await journey.expectVisible(inReader.byRole('button', { name: 'Back to the review' }));
-		await journey.step('Back along the trail');
 
 		// Back to the review, in one press, to the line it started from.
 		await journey.activate(inReader.byRole('button', { name: 'Back to the review' }));
 		await journey.expectHidden(reader);
 		await journey.expectFocused(lineIn(checkout, 8, 'after'));
-		await journey.step('Back to the review');
 
 		// The draft review's list goes to that comment in the reader, a step Back returns from.
 		await journey.press('v');
@@ -173,7 +170,6 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectFocused(
 			money.byRole('article', { name: 'Your comment on After, lines 3–4' })
 		);
-		await journey.step('Gone to it from the draft review');
 
 		// Finished, the review's text says the file is not in the diff.
 		await journey.activate(money.byRole('button', { name: 'Back to the review' }));
@@ -223,7 +219,6 @@ test.describe('J34 Exploring the code', () => {
 		);
 		const cart = journey.within(journey.byRole('article', { name: CART }));
 		await journey.expectFocused(cart.byRole('row', { name: /fun total\(discount/ }));
-		await journey.step('The change the Delve makes to it');
 
 		// A name on a removed line is looked up before the changes; the other side is a press away.
 		// From the line, `g` goes to the lines first, as `c` does.

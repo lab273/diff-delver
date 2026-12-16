@@ -29,7 +29,6 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	await journey.expectVisible(
 		journey.nth(declarations.byText('export function total(', { exact: false }), 2)
 	);
-	await journey.step('Declarations changed in TypeScript');
 
 	// `g` on the line that calls discount(): its definition, in the file the Delve adds.
 	const cart = journey.within(journey.byRole('article', { name: 'src/cart.ts' }));

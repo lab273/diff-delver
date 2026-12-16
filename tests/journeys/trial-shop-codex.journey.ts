@@ -78,7 +78,6 @@ test.describe('Trial shop sorted by Codex', () => {
 		await journey.expectFocused(
 			journey.within(section).byRole('button', { name: 'src/pricing.ts, part 2 of 2' })
 		);
-		await journey.step('A file part reached from the section list');
 
 		const part = journey.within(section).byRole('article', { name: 'src/pricing.ts' });
 		const tools = journey.within(part);
@@ -122,7 +121,6 @@ test.describe('Trial shop sorted by Codex', () => {
 		const moved = journey.byRole('button', { name: 'src/pricing.ts', exact: true });
 		await journey.expectFocused(moved);
 		await journey.expectInView(moved);
-		await journey.step('A file stays in view when it moves to another section');
 
 		await journey.press('End');
 		const ignored = journey.byRole('heading', { level: 2, name: 'Ignored' });

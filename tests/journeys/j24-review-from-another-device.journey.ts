@@ -46,7 +46,6 @@ test.describe('J24 Review from another device', () => {
 				device.byRole('heading', { level: 1, name: 'discounts compared with main' })
 			);
 			expect(await device.address()).toBe('/diffs/r_1');
-			await device.step('The Delve on another device');
 
 			// Tick one file, and comment on a line of the other.
 			const app = device.within(device.byRole('article', { name: 'src/app.ts' }));

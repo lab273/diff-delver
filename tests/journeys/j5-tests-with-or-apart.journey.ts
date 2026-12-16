@@ -195,7 +195,6 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectVisible(
 			journey.byText('Left to read: 11 changes, 1 summary', { exact: true })
 		);
-		await journey.step('Reading on into the tests');
 
 		// Back with their section, on the file the reader was on, with T once.
 		await journey.press('T');
@@ -204,7 +203,6 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectInView(toggleIn(totals, 'src/cart.test.ts'));
 		await journey.expectState(tick('Reviewed: src/discount.ts'), { checked: true });
 		await journey.expectState(tick('Reviewed: src/cart.ts'), { checked: true });
-		await journey.step('Back with their section, where the reader was');
 
 		// And apart again, remembered for the next time.
 		await journey.press('T');

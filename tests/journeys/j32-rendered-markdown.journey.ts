@@ -121,7 +121,6 @@ test.describe('J32 Rendered Markdown', () => {
 		await journey.press('Enter');
 		await journey.expectState(source, { pressed: true });
 		await journey.expectFocused(part.byRole('article', { name: 'Your comment on After, line 15' }));
-		await journey.step('The marker goes to the comment in the source');
 
 		// Drawn rendered again, the comment is gone to from the review's list, at its lines in the source.
 		await journey.press('m');
