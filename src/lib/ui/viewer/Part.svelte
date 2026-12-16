@@ -6,8 +6,8 @@
 	pictures.
 -->
 <script lang="ts">
-	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
-	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
+	import ReviewSection from './ReviewSection.svelte';
+	import ReviewCheck from './ReviewCheck.svelte';
 	import type { PeekAsk } from './peek.ts';
 	import type { GroupKeyView, PlaceView } from '#lib/api/schemas.ts';
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
@@ -40,7 +40,7 @@
 	import TickRefused from './TickRefused.svelte';
 	import { notColouredText } from './not-coloured.ts';
 	import AgentRequest from './AgentRequest.svelte';
-	import { done, partly, showTally, type Viewer } from './viewer.svelte.ts';
+	import { done, partly, type Viewer } from './viewer.svelte.ts';
 	import type { LinesState, PartState } from './part-state.ts';
 
 	import type { BookmarkLine } from './bookmark.ts';
@@ -336,93 +336,89 @@
 	}}
 	onclick={placeReader}
 >
-	<header class="file-head">
-		<h3>
-			<button
-				type="button"
-				class="file-head-toggle quiet tool"
-				id="part-{at}-toggle"
-				aria-expanded={state.open}
-				aria-controls="part-{at}-body"
-				aria-label="{shown}{part.of > 1
-					? `, part ${part.position} of ${part.of}`
-					: ''}{stepWords === '' ? '' : `, ${stepWords}`}"
-				onclick={() => {
-					state.open = !state.open;
-					viewer.current = at;
-					// Opened by the person: fetch at once rather than wait to be scrolled to.
-					if (state.open && !large) void viewer.load(at);
-				}}
-			>
-				<span class="chevron" aria-hidden="true"></span>
-				<span class="path" id="part-{at}-name">
-					<PathText path={part.path} marks={marks?.path ?? []} />
-				</span>
-			</button>
-		</h3>
-		{#if part.tests !== null}
-			<span class="chip">{part.tests === 'test' ? 'Test' : 'Snapshot'}</span>
-		{/if}
-		{#if change !== ''}
-			<span class="muted" class:ordinary={change === 'changed'}>{change}</span>
-		{/if}
-		{#if part.modeChange !== null}
-			<span class="chip attention">
-				{capitalised(part.modeChange.words)}
-				<span class="modes">
-					<code>{part.modeChange.from}</code> to <code>{part.modeChange.to}</code>
-				</span>
+	<ReviewSection
+		id="part-{at}"
+		open={state.open}
+		{closing}
+		{reviewed}
+		label="{shown}{part.of > 1 ? `, part ${part.position} of ${part.of}` : ''}{stepWords === ''
+			? ''
+			: `, ${stepWords}`}"
+		ontoggle={() => {
+			state.open = !state.open;
+			viewer.current = at;
+			// Opened by the person: fetch at once rather than wait to be scrolled to.
+			if (state.open && !large) void viewer.load(at);
+		}}
+	>
+		{#snippet title()}<span class="path" id="part-{at}-name">
+				<PathText path={part.path} marks={marks?.path ?? []} />
 			</span>
-		{/if}
-		{#if part.steps > 0}
-			<span class="chip" aria-hidden="true">{stepChip}</span>
-		{/if}
-		<!-- Where else the file's lines are, said once; how many parts it has is in the outline. -->
-		{#each part.others.length === 1 ? part.others : [] as other, i (i)}
-			<a
-				class="quiet aside also"
-				title={otherName(other)}
-				href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
-				aria-label="Also in {otherName(other)}: {shown}"
-				onclick={(event) => {
-					event.preventDefault();
-					ongo(part.path, other);
-				}}
-			>
-				Also in {otherName(other)}
-			</a>
-		{/each}
-		{#if part.others.length > 1}
-			<Menu label="Also in {part.others.length} places" id="part-{at}-also" named={shown} small>
-				{#each part.others as other, i (i)}
-					<a
-						class="menu-item"
-						role="menuitem"
-						tabindex="-1"
-						href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
-						onclick={(event) => {
-							event.preventDefault();
-							ongo(part.path, other);
-						}}
-					>
-						{otherName(other)}
-					</a>
-				{/each}
-			</Menu>
-		{/if}
-		{#if part.tally.fresh > 0 && !ignored}
-			<span class="chip attention">
-				{formatCount(part.tally.fresh)} new<span class="visually-hidden">
-					since version {previousVersion}
+		{/snippet}
+		{#snippet details()}{#if part.tests !== null}
+				<span class="chip">{part.tests === 'test' ? 'Test' : 'Snapshot'}</span>
+			{/if}
+			{#if change !== ''}
+				<span class="muted" class:ordinary={change === 'changed'}>{change}</span>
+			{/if}
+			{#if part.modeChange !== null}
+				<span class="chip attention">
+					{capitalised(part.modeChange.words)}
+					<span class="modes">
+						<code>{part.modeChange.from}</code> to <code>{part.modeChange.to}</code>
+					</span>
 				</span>
-			</span>
-		{/if}
-		{#each part.ignored as reason, r (r)}
-			<span class="chip">
-				{reason.kind === 'agent' ? `Agent: ${reason.reason}` : reason.text}
-			</span>
-		{/each}
-		<div class="file-head-end">
+			{/if}
+			{#if part.steps > 0}
+				<span class="chip" aria-hidden="true">{stepChip}</span>
+			{/if}
+			<!-- Where else the file's lines are, said once; how many parts it has is in the outline. -->
+			{#each part.others.length === 1 ? part.others : [] as other, i (i)}
+				<a
+					class="quiet aside also"
+					title={otherName(other)}
+					href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
+					aria-label="Also in {otherName(other)}: {shown}"
+					onclick={(event) => {
+						event.preventDefault();
+						ongo(part.path, other);
+					}}
+				>
+					Also in {otherName(other)}
+				</a>
+			{/each}
+			{#if part.others.length > 1}
+				<Menu label="Also in {part.others.length} places" id="part-{at}-also" named={shown} small>
+					{#each part.others as other, i (i)}
+						<a
+							class="menu-item"
+							role="menuitem"
+							tabindex="-1"
+							href="#{viewer.groupWithKey(other)?.anchor ?? ''}"
+							onclick={(event) => {
+								event.preventDefault();
+								ongo(part.path, other);
+							}}
+						>
+							{otherName(other)}
+						</a>
+					{/each}
+				</Menu>
+			{/if}
+			{#if part.tally.fresh > 0 && !ignored}
+				<span class="chip attention">
+					{formatCount(part.tally.fresh)} new<span class="visually-hidden">
+						since version {previousVersion}
+					</span>
+				</span>
+			{/if}
+			{#each part.ignored as reason, r (r)}
+				<span class="chip">
+					{reason.kind === 'agent' ? `Agent: ${reason.reason}` : reason.text}
+				</span>
+			{/each}
+		{/snippet}
+		{#snippet controls()}
 			{#if wholeFileOffered}
 				<button
 					type="button"
@@ -443,49 +439,39 @@
 				<span class="muted">Not counted</span>
 			{:else}
 				{#if !reviewed}<span class="tally muted">{describeTally(part.tally)}</span>{/if}
-				<label class="tick label">
-					<input
-						aria-busy={state.busy || undefined}
-						type="checkbox"
-						aria-label="Reviewed: {shown}{part.of > 1 ? ` in ${groupName}` : ''}{part.step === null
-							? ''
-							: `, step ${String(part.step)}`}"
-						checked={reviewed}
-						disabled={readOnly}
-						indeterminate={partly(part.tally)}
-						aria-describedby={[
-							state.busy ? `part-${String(at)}-saving` : '',
-							hiddenWhiteSpace > 0 && state.open ? `part-${String(at)}-white-space` : ''
-						]
-							.filter((id) => id !== '')
-							.join(' ') || undefined}
-						onchange={async (event) => {
-							const box = event.currentTarget;
-							// Never disabled while the tick is saved, so focus stays on it; a press
-							// meanwhile is ignored.
-							if (state.busy) {
-								box.checked = !box.checked;
-								return;
-							}
-							viewer.current = at;
-							await ontick(at, box.checked);
-							// A tick that was refused leaves the box as the diff has it.
-							showTally(box, state.part.tally);
-						}}
-					/>
-					{#if state.busy && reviewSync.visible}<SyncSpinner />{/if}
-					Reviewed
-				</label>
+				<ReviewCheck
+					busy={state.busy}
+					label="Reviewed: {shown}{part.of > 1 ? ` in ${groupName}` : ''}{part.step === null
+						? ''
+						: `, step ${String(part.step)}`}"
+					checked={reviewed}
+					{readOnly}
+					partial={partly(part.tally)}
+					describedBy={[
+						state.busy ? `part-${String(at)}-saving` : '',
+						hiddenWhiteSpace > 0 && state.open ? `part-${String(at)}-white-space` : ''
+					]
+						.filter((id) => id !== '')
+						.join(' ') || undefined}
+					ontick={(checked: boolean) => {
+						viewer.current = at;
+						return ontick(at, checked);
+					}}
+				/>
 				{#if state.busy}<span class="visually-hidden" id="part-{at}-saving">Saving</span>{/if}
 			{/if}
-		</div>
-	</header>
-	{#if sortingProblem !== undefined || state.problem !== ''}
-		<div class="refused">
-			<TickRefused message={sortingProblem ?? state.problem} behind={state.behind} {onshownewer} />
-		</div>
-	{/if}
-	<div class="body" id="part-{at}-body" hidden={!state.open && !closing}>
+		{/snippet}
+		{#snippet problem()}
+			{#if sortingProblem !== undefined || state.problem !== ''}
+				<div class="refused">
+					<TickRefused
+						message={sortingProblem ?? state.problem}
+						behind={state.behind}
+						{onshownewer}
+					/>
+				</div>
+			{/if}
+		{/snippet}
 		{#if state.open || closing}
 			{#if part.note !== null}
 				<div class="step-note">
@@ -562,6 +548,7 @@
 					ask, so the page stays quick.
 				</p>
 				<button
+					class="load-lines"
 					type="button"
 					onclick={() => {
 						state.showLarge = true;
@@ -661,6 +648,7 @@
 			{:else if state.lines.kind === 'failed'}
 				<p class="problem" role="alert">{state.lines.message}</p>
 				<button
+					class="load-lines"
 					type="button"
 					onclick={() => {
 						state.lines = { kind: 'waiting' };
@@ -675,7 +663,7 @@
 				<p class="about loading muted">Loading the lines…</p>
 			{/if}
 		{/if}
-	</div>
+	</ReviewSection>
 </article>
 
 <style>
@@ -684,15 +672,7 @@
 		scroll-margin-top: var(--space-16);
 	}
 
-	.part:has(.body[hidden]) header {
-		border-radius: var(--radius);
-	}
-
-	.part:not(:has(.body[hidden])) header {
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.file-head-toggle .path {
+	.path {
 		overflow-wrap: anywhere;
 	}
 
@@ -716,16 +696,11 @@
 		}
 	}
 
-	.body {
-		overflow: hidden;
-		border-radius: 0 0 var(--radius) var(--radius);
-	}
-
 	.unmarked,
 	.since-note,
 	.file-change,
 	.about,
-	.body > .problem {
+	.problem {
 		margin: 0;
 		padding: var(--space-8) var(--space-12);
 	}
@@ -787,7 +762,7 @@
 		border-bottom: 1px solid var(--color-border);
 	}
 
-	.body > button {
+	.load-lines {
 		margin: 0 var(--space-12) var(--space-12);
 	}
 
@@ -807,23 +782,18 @@
 			border-radius: 0;
 		}
 
-		.part:has(.body[hidden]) header,
-		.body {
-			border-radius: 0;
-		}
-
 		.unmarked,
 		.since-note,
 		.file-change,
 		.about,
-		.body > .problem,
+		.problem,
 		.white-space,
 		.markdown-ways,
 		.step-note {
 			padding-inline: var(--page-margin);
 		}
 
-		.body > button {
+		.load-lines {
 			margin-inline: var(--page-margin);
 		}
 	}

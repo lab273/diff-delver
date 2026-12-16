@@ -166,7 +166,6 @@
 								id="file-{String(i)}-declarations"
 								of={shownPath(file.path)}
 								rows={viewer.fileDeclarations(file.path)}
-								folded={true}
 								colours={viewer.declarationColoursOf}
 								report={viewer.id}
 								version={viewer.version}

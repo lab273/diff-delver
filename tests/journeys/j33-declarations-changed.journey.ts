@@ -17,8 +17,7 @@ import type { Journey } from '../support/journey.ts';
 // Space opens the menu under the row, whose Comment writes a comment on the
 // lines its header is on, drawn under the row and, in the diff, under those
 // lines, where Enter on the chip goes. The chips are one stop for Tab, which
-// comes back to the one last used. A section of one file starts with its
-// panel folded. total(), whose header is in one section and its body in
+// comes back to the one last used. Single-file sections have a step too. total(), whose header is in one section and its body in
 // another, is listed in both, naming neither. Hidden by View, the
 // panels are gone.
 
@@ -95,7 +94,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectVisible(
 			journey
 				.within(outline)
-				.byText('Left to read: 41 changes, 2 summaries, 1 list of declarations', { exact: true })
+				.byText('Left to read: 41 changes, 2 summaries, 3 lists of declarations', { exact: true })
 		);
 		await journey.expectVisible(
 			journey.within(outline).byRole('link', { name: 'Declarations changed, not read' })
@@ -230,7 +229,9 @@ test.describe('J33 Declarations changed', () => {
 			journey.within(outline).byRole('link', { name: 'Declarations changed, read' })
 		);
 		await journey.expectVisible(
-			journey.within(outline).byText('Left to read: 41 changes, 2 summaries', { exact: true })
+			journey
+				.within(outline)
+				.byText('Left to read: 41 changes, 2 summaries, 2 lists of declarations', { exact: true })
 		);
 		await journey.step('A row’s lines');
 
@@ -252,19 +253,20 @@ test.describe('J33 Declarations changed', () => {
 				.byRole('button', { name: 'Comment on, flag or ask about line 8, after', exact: false })
 		);
 
-		// The next section is one file, Cart.kt: its panel starts folded, still counting its rows.
+		// The next section is one file, Cart.kt: its panel starts open and has a review step.
 		const inCart = journey.byRole('region', {
 			name: 'Declarations changed in The cart’s other changes'
 		});
 		const cart = journey.within(inCart);
-		const folded = cart.byRole('button', { name: 'Declarations changed', exact: false });
-		await journey.expectState(folded, { expanded: false });
-		await journey.tabTo(folded);
-		await journey.step('The panel of a section of one file, folded');
-
-		// total()'s body is in it: it lists it too, as the first section does, naming neither.
-		await journey.press('Enter');
-		await journey.expectState(folded, { expanded: true });
+		const cartToggle = cart.byRole('button', { name: /^Declarations changed,/ });
+		await journey.expectState(cartToggle, { expanded: true });
+		await journey.tabTo(
+			cart.byRole('checkbox', {
+				name: 'Reviewed: Declarations changed in The cart’s other changes'
+			})
+		);
+		await journey.step('The panel of a section of one file, open');
+		// The declaration split between two sections is listed in both.
 		await journey.press('Tab');
 		await journey.expectFocused(cart.byRole('link', { name: 'class Cart,', exact: false }));
 		await journey.press('ArrowDown');
@@ -283,7 +285,7 @@ test.describe('J33 Declarations changed', () => {
 			journey.byRole('region', { name: 'Declarations changed in A receipt formats its own lines' })
 		);
 		const receiptPanel = receipt.byRole('button', { name: 'Declarations changed', exact: false });
-		await journey.activate(receiptPanel);
+		await journey.tabTo(receiptPanel);
 		await journey.expectVisible(
 			receipt.byRole('button', { name: 'Moved from the top level', exact: false })
 		);

@@ -399,8 +399,6 @@ test('a comment on a declaration whose body alone changed is on its header’s u
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
 		const file = page.getByRole('article', { name: 'src/main/kotlin/shop/Ledger.kt' });
-		// A section of one file: its panel starts folded.
-		await panel.getByRole('button', { name: 'Declarations changed, 3 declarations' }).click();
 		const said = (name: string) =>
 			chip(
 				panel,
@@ -609,7 +607,6 @@ test('a comment on a declaration whose header is on several lines is on all of t
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
 		const file = page.getByRole('article', { name: 'src/main/kotlin/shop/Ledger.kt' });
-		await panel.getByRole('button', { name: 'Declarations changed, 3 declarations' }).click();
 		await chip(
 			panel,
 			'Changed: function record, in src/main/kotlin/shop/Ledger.kt. Comment on, flag or ask about it'

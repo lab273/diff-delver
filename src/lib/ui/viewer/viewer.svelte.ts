@@ -1186,15 +1186,9 @@ export class Viewer {
 		return summariesLeft(this.toRead);
 	}
 
-	/**
-	 * Whether a group's panel of Declarations changed is a step to read
-	 * (DESIGN 8.7): shown, with rows, and open to begin with, as it is but in a
-	 * section of one file, whose lines say the same.
-	 */
+	/** Every section with visible declarations has its own reading step. */
 	declarationsStep(group: GroupInfo): boolean {
-		if (this.groupDeclarations(group).length === 0) return false;
-		const parts = this.parts.slice(group.first, group.first + group.count);
-		return parts.some((p) => p.part.path !== parts[0]?.part.path);
+		return this.groupDeclarations(group).length > 0;
 	}
 
 	/** Whether a group's panel is a step the person has not read: a row it lists is not read as listed. */

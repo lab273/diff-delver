@@ -6,7 +6,7 @@ import { test } from '../support/journey.ts';
 // line peeks at the definition of a name it uses, in another file of the
 // Delve. Escape puts the peek away, back on the line. A method indented with
 // tabs, in a class, has its header drawn from its first character, under
-// the class that holds it, in the folded panel of a Delve of one file.
+// the class that holds it, in the open panel of a Delve of one file.
 
 test('J34 Exploring the code in TypeScript: declarations changed, and a peek at a definition', async ({
 	journey
@@ -63,10 +63,9 @@ test('J34 Exploring the code in TypeScript: declarations changed, and a peek at 
 	const tillBlock = journey.within(
 		journey.byRole('region', { name: 'Declarations changed in Not sorted yet', exact: true })
 	);
-	// A Delve of one file: its panel is folded, since the file's lines say the same.
+	// A Delve of one file: unread declarations start open here too.
 	const tillFold = tillBlock.byRole('button', { name: /^Declarations changed/ });
-	await journey.expectState(tillFold, { expanded: false });
-	await journey.activate(tillFold);
+	await journey.expectState(tillFold, { expanded: true });
 	await journey.expectVisible(
 		tillBlock.byRole('button', {
 			name: /^Signature changed: \w+ total, in src\/till\.ts\. Comment on, flag or ask about it$/

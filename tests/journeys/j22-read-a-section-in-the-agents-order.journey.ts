@@ -96,18 +96,27 @@ test.describe("J22 Read a section in the agent's order", () => {
 		);
 		// The section's summary is the first thing to read, then its first step.
 		await journey.expectVisible(
-			journey.byText('Left to read: 14 changes, 2 summaries, 1 list of declarations', {
+			journey.byText('Left to read: 14 changes, 2 summaries, 2 lists of declarations', {
 				exact: true
 			})
 		);
 
 		// Following a section's link in the outline puts the reader on its summary:
-		// n goes on from there, to its file, and reads it.
+		// Even with a single file, n visits declarations before the file itself.
 		const groups = journey.byRole('navigation', { name: 'Sections' });
 		await journey.activate(
 			journey.within(groups).byRole('link', { name: 'Checkout asks for a code', exact: true })
 		);
 		await journey.press('n');
+		const checkoutPanel = journey.byRole('region', {
+			name: 'Declarations changed in Checkout asks for a code'
+		});
+		await journey.expectFocused(checkoutPanel);
+		await journey.expectCollapse(
+			journey.within(checkoutPanel).byRole('button', { name: /^Declarations changed,/ }),
+			'reduce',
+			() => journey.press('n')
+		);
 		await journey.expectFocused(toggle('src/checkout.ts'));
 		await journey.expectVisible(
 			journey.byText('Left to read: 14 changes, 1 summary, 1 list of declarations', { exact: true })

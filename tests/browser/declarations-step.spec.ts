@@ -151,7 +151,7 @@ test('a panel taken to and left for a file of another section stays unread; Tab 
 			.first()
 			.click();
 		await expect(
-			outline.getByText('Left to read: 41 changes, 3 summaries, 1 list of declarations', {
+			outline.getByText('Left to read: 41 changes, 3 summaries, 3 lists of declarations', {
 				exact: true
 			})
 		).toBeVisible();
@@ -323,12 +323,14 @@ test('the declaration checkbox reviews only that reading step, folds before sync
 		const unread = outline.getByRole('link', { name: 'Declarations changed, not read' });
 		const read = outline.getByRole('link', { name: 'Declarations changed, read' });
 		await expect(tick).not.toBeChecked();
-		// The one-file panel has no step of its own.
-		await expect(
-			page
-				.getByRole('region', { name: 'Declarations changed in The cart’s other changes' })
-				.getByRole('checkbox')
-		).toHaveCount(0);
+		const single = page.getByRole('region', {
+			name: 'Declarations changed in The cart’s other changes'
+		});
+		await expect(single.getByRole('checkbox')).not.toBeChecked();
+		await expect(single.getByRole('button', { name: /^Declarations changed,/ })).toHaveAttribute(
+			'aria-expanded',
+			'true'
+		);
 		await page.route(
 			'**/declarations/read',
 			async (route) => {

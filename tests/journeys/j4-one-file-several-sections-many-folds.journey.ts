@@ -90,10 +90,14 @@ test.describe('J4 One file, several sections', () => {
 		const button = (name: string): ReturnType<typeof journey.byRole> =>
 			inChecks.byRole('button', { name, exact: true });
 
-		// The checks' summary, then src/orders.ts there: their own lines in two
+		// The checks' summary, declarations and src/orders.ts: their own lines in two
 		// places, and above, between and below them one row each of what is not theirs.
 		await journey.press('n');
 		await journey.expectFocused(region(`Agent summary: ${checks}`));
+		const declarations = region(`Declarations changed in ${checks}`);
+		await journey.expectVisible(declarations);
+		await journey.press('n');
+		await journey.expectFocused(declarations);
 		await journey.press('n');
 		await journey.expectFocused(button('src/orders.ts, part 1 of 5'));
 		const above = button('Show them here: 46 lines above');

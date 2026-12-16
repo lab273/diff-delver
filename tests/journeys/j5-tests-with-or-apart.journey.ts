@@ -145,7 +145,7 @@ test.describe('J5 Tests with or apart', () => {
 		await journey.expectVisible(region(`Agent summary: ${smokeTests}`));
 		await journey.expectHidden(region(`Agent summary: ${totalsTests}`));
 		await journey.expectVisible(
-			journey.byText('Left to read: 16 changes, 3 summaries, 2 lists of declarations', {
+			journey.byText('Left to read: 16 changes, 3 summaries, 3 lists of declarations', {
 				exact: true
 			})
 		);
@@ -189,12 +189,14 @@ test.describe('J5 Tests with or apart', () => {
 		const code = toggleIn(totals, 'src/rounding.rs, part 1 of 2');
 		await journey.expectFocused(code);
 		await journey.expectVisible(
-			journey.byText('Left to read: 16 changes, 2 summaries, 1 list of declarations', {
+			journey.byText('Left to read: 16 changes, 2 summaries, 2 lists of declarations', {
 				exact: true
 			})
 		);
 		await journey.press('r');
 		await journey.expectFocused(region(`Agent summary: ${discounts}`));
+		await journey.press('r');
+		await journey.expectFocused(region(`Declarations changed in ${discounts}`));
 		await journey.press('r');
 		await journey.expectFocused(toggleIn(discounts, 'src/discount.ts'));
 		await journey.press('r');

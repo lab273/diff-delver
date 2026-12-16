@@ -3,10 +3,14 @@ import { whenReaderMoves } from './reader-input.ts';
 
 /** Close the visible outgoing part while the page keeps it mounted. */
 export function collapseReviewedPart(at: PartIndex, stickyTop: number): Animation | undefined {
-	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-	const article = document.getElementById(`part-${at}`);
 	const element = document.getElementById(`part-${at}-body`);
-	if (article === null || element === null) return;
+	return element === null ? undefined : collapseReviewed(element, stickyTop);
+}
+
+export function collapseReviewed(element: HTMLElement, stickyTop: number): Animation | undefined {
+	if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+	const article = element.parentElement;
+	if (article === null) return;
 	const box = element.getBoundingClientRect();
 	if (box.height === 0 || box.bottom <= stickyTop || box.top >= window.innerHeight) return;
 

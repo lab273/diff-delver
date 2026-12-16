@@ -103,7 +103,6 @@ test('a Go diff shows a changed method signature and finds the definition and re
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		const panel = page.getByRole('region', { name: 'Declarations changed in Not sorted yet' });
-		await panel.getByRole('button', { name: 'Declarations changed, 1 declaration' }).click();
 		await expect(
 			panel.getByRole('button', { name: /^Signature changed: method Total,/ })
 		).toBeVisible();

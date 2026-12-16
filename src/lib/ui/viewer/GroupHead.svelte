@@ -136,12 +136,6 @@
 					.map((path) => shownPath(path))
 					.join(', ')} and ${String(paths.length - 2)} more files`;
 	}
-	/** Whether it is a section of one file, whose block starts folded, as a file's own does. */
-	const oneFile = $derived(
-		new Set(viewer.parts.slice(group.first, group.first + group.count).map((p) => p.part.path))
-			.size === 1
-	);
-
 	/** How far it has got, after its name: "all reviewed", "2 of 5 changes reviewed". */
 	function groupProgress(of: TallyView): string {
 		return done(of) ? 'all reviewed' : describeTally(of);
@@ -293,7 +287,6 @@
 		id="{group.anchor}-declarations"
 		of={group.name}
 		rows={declared}
-		folded={oneFile}
 		colours={viewer.declarationColoursOf}
 		report={viewer.id}
 		version={viewer.version}

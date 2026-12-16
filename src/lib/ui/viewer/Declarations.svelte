@@ -51,13 +51,12 @@
 	not the current one, the chip goes to the lines, by Enter too, and is named
 	for that. A row whose lines are split between groups is listed in each,
 	naming none of the others: its file's part says where they are. A
-	long panel shows its first rows and "and N more". Open to begin with, unless `folded`, as in a section of
-	one file or a file's own, where the file's lines say the same; folded, its
+	long panel shows its first rows and "and N more". Only read panels and By file start folded. The
 	heading still counts its rows.
 -->
 <script lang="ts">
-	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
-	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
+	import ReviewSection from './ReviewSection.svelte';
+	import ReviewCheck from './ReviewCheck.svelte';
 	import type { Viewer } from './viewer.svelte.ts';
 	import type { DeclarationRowView, RowColoursView } from '#lib/api/schemas.ts';
 	import { stateParts, stateWords, WIDEST_STATE } from '#lib/core/code/declaration-words.ts';
@@ -108,7 +107,6 @@
 		id,
 		of,
 		rows,
-		folded,
 		colours = () => undefined,
 		report,
 		version,
@@ -126,8 +124,6 @@
 		of: string;
 		/** Its rows, each with its file, in the order they are read (`inReadingOrder`). */
 		rows: readonly PlacedRow<DeclarationRowView, EscapedPath>[];
-		/** Whether it starts folded: a file's own, or a section's of one file. */
-		folded: boolean;
 		/** The colours of a row's headers, by its file and place among the file's rows, once they have come. */
 		colours?: (path: EscapedPath, number: number) => RowColoursView | undefined;
 		/** The Delve and the version shown, whose code the names in the headers are looked up in. */
@@ -175,26 +171,14 @@
 	const phone = new MediaQuery('(max-width: 40rem)', false);
 	const compact = $derived(phone.current);
 
-	/** Opened or closed by the reader; until then, as `folded` says. */
-	let toggled = $state<boolean | undefined>();
-	const open = $derived(review?.open ?? toggled ?? !folded);
+	/** In By file there is no review step. The list starts closed. */
+	let toggled = $state(false);
+	const open = $derived(review?.open ?? toggled);
 	let unfolded = $state(false);
 	const count = $derived(rows.length);
 	/** How many rows it holds, at the heading's right, where a file's counts are. */
 	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
-
-	/** A checkbox and moving on from the panel share the same fold. */
-	async function tickPanel(box: HTMLInputElement): Promise<void> {
-		if (review === undefined || ontick === undefined) return;
-		// As for a file, the checkbox keeps focus while waiting for the server.
-		if (review.saving) {
-			box.checked = review.read;
-			box.indeterminate = review.partial;
-			return;
-		}
-		await ontick(box.checked);
-	}
 
 	function stateOf(row: DeclarationRowView): string {
 		return stateWords(row.state, (path) => shownPath(path));
@@ -1027,160 +1011,151 @@
 	{#if review !== undefined}
 		<span id="{id}-read" hidden>{review.read ? 'Read' : 'Not read yet'}</span>
 	{/if}
-	<div class="panel" class:folded={!open}>
-		<header class="file-head">
-			<h3 id="{id}-heading">
-				<button
-					type="button"
-					class="file-head-toggle quiet tool"
-					aria-label="Declarations changed, {counted}"
-					aria-expanded={open}
-					aria-controls="{id}-rows"
-					onclick={() => {
-						if (review !== undefined) review.setOpen(!open);
-						else toggled = !open;
-					}}
-				>
-					<span class="chevron" aria-hidden="true"></span>
-					Declarations changed
-				</button>
-			</h3>
-			<span class="muted order">
-				in the order you will read them{#if canComment}<span class="keys-hint">
-						{PRESS_HINT}
-					</span><span class="touch-hint">{TAP_HINT}</span>{/if}
-			</span>
-			<div class="file-head-end">
+	<div class="panel">
+		<ReviewSection
+			{id}
+			{open}
+			reviewed={review?.read ?? false}
+			label="Declarations changed, {counted}"
+			ontoggle={() => {
+				if (review !== undefined) review.setOpen(!open);
+				else toggled = !open;
+			}}
+		>
+			{#snippet title()}Declarations changed{/snippet}
+			{#snippet details()}<span class="muted order">
+					in the order you will read them{#if canComment}<span class="keys-hint">
+							{PRESS_HINT}
+						</span><span class="touch-hint">{TAP_HINT}</span>{/if}
+				</span>
+			{/snippet}
+			{#snippet controls()}
 				<span class="muted" aria-hidden="true">
 					{compact && review !== undefined ? `(${String(count)})` : counted}
 				</span>
-				{#if review !== undefined}
-					<label class="tick label">
-						<input
-							type="checkbox"
-							aria-label="Reviewed: Declarations changed in {of}"
-							aria-busy={review.saving || undefined}
-							disabled={readOnly}
-							checked={review.read}
-							indeterminate={review.partial}
-							onchange={(event) => tickPanel(event.currentTarget)}
-						/>
-						{#if review.saving && reviewSync.visible}<SyncSpinner />{/if}
-						Reviewed
-					</label>
+				{#if review !== undefined && ontick !== undefined}
+					<ReviewCheck
+						label="Reviewed: Declarations changed in {of}"
+						busy={review.saving}
+						{readOnly}
+						checked={review.read}
+						partial={review.partial}
+						{ontick}
+					/>
+				{/if}{/snippet}
+			{#snippet problem()}
+				{#if review?.problem !== undefined}
+					<p class="problem" role="alert">
+						Could not save the declaration review. {review.problem}
+					</p>
 				{/if}
-			</div>
-		</header>
-		{#if review?.problem !== undefined}
-			<p class="problem" role="alert">Could not save the declaration review. {review.problem}</p>
-		{/if}
-		<!-- The listeners are for the chips and names, and clicks on the code: one set serves them all. -->
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<ul
-			id="{id}-rows"
-			class="bare rows"
-			hidden={!open}
-			bind:this={rowsElement}
-			aria-labelledby="{id}-heading"
-			onkeydown={onKey}
-			onfocusin={keepStop}
-			onclick={clickName}
-			onpointerdown={(event) => {
-				pressedBy = event.pointerType;
-			}}
-			onpointermove={(event) => {
-				hoverName(event);
-			}}
-			onpointerleave={leaveName}
-			class:over-name={overName !== undefined}
-		>
-			{#each laid.lines as each, i (i)}
-				{#if each.kind === 'file'}
-					{@const path = shownPath(each.path)}
-					<!-- Its path, once, where its rows start: the rows name no file of their own. -->
-					<li class="file" class:first={each.first} aria-label={path}>
-						<DeclarationPath {path} />
-					</li>
-				{:else if each.kind === 'container'}
-					{@const key = containerKey(each.path, each.of, each.depth)}
-					{@const line = drawn.get(key)?.lines[0]}
-					{@const target = drawn.get(key)?.go?.target}
-					{#if line !== undefined}
-						<li class="row container" class:nested={each.depth > 0}>
+			{/snippet}<!-- The listeners are for the chips and names, and clicks on the code: one set serves them all. -->
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<ul
+				id="{id}-rows"
+				class="bare rows"
+				bind:this={rowsElement}
+				aria-labelledby="{id}-heading"
+				onkeydown={onKey}
+				onfocusin={keepStop}
+				onclick={clickName}
+				onpointerdown={(event) => {
+					pressedBy = event.pointerType;
+				}}
+				onpointermove={(event) => {
+					hoverName(event);
+				}}
+				onpointerleave={leaveName}
+				class:over-name={overName !== undefined}
+			>
+				{#each laid.lines as each, i (i)}
+					{#if each.kind === 'file'}
+						{@const path = shownPath(each.path)}
+						<!-- Its path, once, where its rows start: the rows name no file of their own. -->
+						<li class="file" class:first={each.first} aria-label={path}>
+							<DeclarationPath {path} />
+						</li>
+					{:else if each.kind === 'container'}
+						{@const key = containerKey(each.path, each.of, each.depth)}
+						{@const line = drawn.get(key)?.lines[0]}
+						{@const target = drawn.get(key)?.go?.target}
+						{#if line !== undefined}
+							<li class="row container" class:nested={each.depth > 0}>
+								<div class="header">
+									{@render code(line, each.path, each.of, each.depth, target, key, false)}
+								</div>
+								<span class="state"></span>
+							</li>
+							{@render namesRow(key)}
+						{/if}
+					{:else}
+						{@const row = each.row}
+						{@const key = rowKey(each.path, row)}
+						{@const target = rowTarget(each.path, row)}
+						{@const pair = isPair(row)}
+						{@const parts = partsOf(row)}
+						{@const run = runs[i] ?? { first: true, last: true }}
+						{@const previous = laid.lines[i - 1]}
+						{@const sharedOrigin =
+							!run.first && previous?.kind === 'row' && partsOf(previous.row).from === parts.from}
+						<li class="row" class:pair class:nested={each.depth > 0}>
 							<div class="header">
-								{@render code(line, each.path, each.of, each.depth, target, key, false)}
+								{#each drawn.get(key)?.lines ?? [] as line, k (k)}
+									{@render code(line, each.path, row, undefined, target, key, pair)}
+								{/each}
+								{#if parts.from !== undefined && !sharedOrigin}
+									<span class="phone-origin" aria-hidden="true">
+										{#each parts.from.split('/') as segment, index (index)}
+											{#if index > 0}/<wbr />{/if}{segment}
+										{/each}
+									</span>
+								{/if}
 							</div>
-							<span class="state"></span>
+							<span class="state">
+								<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
+								<span class="sizer" aria-hidden="true">{WIDEST_STATE}</span>
+								<button
+									type="button"
+									class="chip {chipOf(row)}"
+									class:run={!(run.first && run.last)}
+									class:run-first={run.first}
+									class:run-last={run.last}
+									tabindex="-1"
+									data-go
+									data-row
+									data-key={key}
+									title={canComment ? 'Comment, flag or ask' : 'Go to its lines'}
+									aria-label={canComment
+										? `${target.said}. Comment on, flag or ask about it`
+										: `${target.said}. Go to its lines`}
+									aria-expanded={canComment ? rowMenu === key : undefined}
+									aria-controls={canComment && rowMenu === key ? `${id}-row-menu` : undefined}
+									onclick={() => {
+										if (canComment) void openRowMenu(key);
+										else ongo(each.path, target.at);
+									}}
+								>
+									<!-- Its word once for a run: unseen further on, keeping the chip's width. -->
+									<span class="word" class:unseen={!run.first}>{parts.word}</span>
+									<!-- Said with the chip's name, as "Renamed from x", in the row's own stretch. -->
+									{#if parts.from !== undefined}
+										<span class="from" aria-hidden="true">{parts.from}</span>
+									{/if}
+								</button>
+							</span>
 						</li>
 						{@render namesRow(key)}
+						{@render rowMenuOf(each.path, row, key, target)}
+						{@render commentsOf(each.path, row, key)}
 					{/if}
-				{:else}
-					{@const row = each.row}
-					{@const key = rowKey(each.path, row)}
-					{@const target = rowTarget(each.path, row)}
-					{@const pair = isPair(row)}
-					{@const parts = partsOf(row)}
-					{@const run = runs[i] ?? { first: true, last: true }}
-					{@const previous = laid.lines[i - 1]}
-					{@const sharedOrigin =
-						!run.first && previous?.kind === 'row' && partsOf(previous.row).from === parts.from}
-					<li class="row" class:pair class:nested={each.depth > 0}>
-						<div class="header">
-							{#each drawn.get(key)?.lines ?? [] as line, k (k)}
-								{@render code(line, each.path, row, undefined, target, key, pair)}
-							{/each}
-							{#if parts.from !== undefined && !sharedOrigin}
-								<span class="phone-origin" aria-hidden="true">
-									{#each parts.from.split('/') as segment, index (index)}
-										{#if index > 0}/<wbr />{/if}{segment}
-									{/each}
-								</span>
-							{/if}
-						</div>
-						<span class="state">
-							<!-- Gives the column the width of the widest word on a wide window, the same in every panel. -->
-							<span class="sizer" aria-hidden="true">{WIDEST_STATE}</span>
-							<button
-								type="button"
-								class="chip {chipOf(row)}"
-								class:run={!(run.first && run.last)}
-								class:run-first={run.first}
-								class:run-last={run.last}
-								tabindex="-1"
-								data-go
-								data-row
-								data-key={key}
-								title={canComment ? 'Comment, flag or ask' : 'Go to its lines'}
-								aria-label={canComment
-									? `${target.said}. Comment on, flag or ask about it`
-									: `${target.said}. Go to its lines`}
-								aria-expanded={canComment ? rowMenu === key : undefined}
-								aria-controls={canComment && rowMenu === key ? `${id}-row-menu` : undefined}
-								onclick={() => {
-									if (canComment) void openRowMenu(key);
-									else ongo(each.path, target.at);
-								}}
-							>
-								<!-- Its word once for a run: unseen further on, keeping the chip's width. -->
-								<span class="word" class:unseen={!run.first}>{parts.word}</span>
-								<!-- Said with the chip's name, as "Renamed from x", in the row's own stretch. -->
-								{#if parts.from !== undefined}
-									<span class="from" aria-hidden="true">{parts.from}</span>
-								{/if}
-							</button>
-						</span>
-					</li>
-					{@render namesRow(key)}
-					{@render rowMenuOf(each.path, row, key, target)}
-					{@render commentsOf(each.path, row, key)}
-				{/if}
-			{/each}
-		</ul>
-		{#if open && laid.more > 0}
-			<button type="button" class="quiet small more" onclick={showAll}>
-				and {laid.more} more
-			</button>
-		{/if}
+				{/each}
+			</ul>
+			{#if laid.more > 0}
+				<button type="button" class="quiet small more" onclick={showAll}>
+					and {laid.more} more
+				</button>
+			{/if}
+		</ReviewSection>
 	</div>
 </section>
 
@@ -1208,15 +1183,6 @@
 		background: var(--color-subtle);
 	}
 
-	/* The rule under the heading while the rows are open, as under a file's header. */
-	.panel:not(.folded) .file-head {
-		border-bottom: 1px solid var(--color-border);
-	}
-
-	.folded .file-head {
-		border-radius: var(--radius);
-	}
-
 	/*
 	 * The headers first, taking the room; then the states in a column of their
 	 * own, as wide in every panel as the widest word needs.
@@ -1227,10 +1193,6 @@
 		column-gap: var(--space-12);
 		margin: 0;
 		padding: var(--space-8) var(--space-12);
-	}
-
-	.rows[hidden] {
-		display: none;
 	}
 
 	/* A row's room is its header's: nothing between one row and the next, so a run's bar runs on unbroken. */
@@ -1541,8 +1503,7 @@
 			margin-inline: calc(-1 * var(--page-margin));
 		}
 
-		.panel,
-		.folded .file-head {
+		.panel {
 			border-inline: 0;
 			border-radius: 0;
 		}
