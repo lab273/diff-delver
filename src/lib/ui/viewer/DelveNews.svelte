@@ -28,7 +28,7 @@
 		 */
 		reserve?: boolean;
 		children: Snippet;
-		/** What it offers to do, before Put away. */
+		/** What it offers to do, before Dismiss. */
 		actions?: Snippet;
 	} = $props();
 </script>
@@ -38,8 +38,8 @@
 	<p class="muted" class:reserve>{@render children()}</p>
 	{@render actions?.()}
 	{#if onputaway !== undefined}
-		<button type="button" class="small quiet" aria-label="Put away: {heading}" onclick={onputaway}>
-			Put away
+		<button type="button" class="small quiet" aria-label="Dismiss: {heading}" onclick={onputaway}>
+			Dismiss
 		</button>
 	{/if}
 </section>

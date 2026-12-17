@@ -164,8 +164,8 @@
 	} = $props();
 
 	/** How a row is commented on, said after the heading's words, for a pointer and for a touch screen. */
-	const PRESS_HINT = '; press a state to comment';
-	const TAP_HINT = '; tap a state to comment';
+	const PRESS_HINT = ' · Click a badge to comment';
+	const TAP_HINT = ' · Tap a badge to comment';
 
 	/** Whether its rows take comments now. */
 	const canComment = $derived(commenting?.open === true);
@@ -1033,7 +1033,7 @@
 		>
 			{#snippet title()}Declarations changed{/snippet}
 			{#snippet details()}<span class="muted order">
-					in the order you will read them{#if canComment}<span class="keys-hint">
+					Review order{#if canComment}<span class="keys-hint">
 							{PRESS_HINT}
 						</span><span class="touch-hint">{TAP_HINT}</span>{/if}
 				</span>

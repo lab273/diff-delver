@@ -1290,7 +1290,7 @@ is marked wherever it is listed. A pull request, when it is a source (build step
 6), is opened from the same place as commits and branches.
 
 **Asking an agent from the page.** A Delve with anything not sorted offers,
-under "Not sorted yet", **Have an agent sort this**. It opens three steps in
+under "Not sorted yet", **Sort with agent**. It opens three steps in
 place, each with something to copy: the command that connects a coding agent to
 this copy of diff delver once, for every folder (for Claude Code, for Codex, or
 the plain command for any other agent), the folder to start the agent in, and a
@@ -1450,8 +1450,10 @@ the default, since ticks, comments and flags are on lines.
 
 ### 8.5 Words the reviewer sees
 
-This document uses precise internal terms. The interface does not. This table is
-the starting vocabulary, to be adjusted by watching people use it.
+Use short, specific phrases for labels and statuses. Start actions with a
+verb and name their target. Reserve sentences for consequences, recovery
+steps and instructions that a label alone cannot convey. Keep internal
+terms out of the interface.
 
 | Internal term | On screen |
 |---|---|
@@ -1475,11 +1477,11 @@ the starting vocabulary, to be adjusted by watching people use it.
 | thread status | "Open", "Code changed since", "Resolved" |
 | submit | "Finish review" |
 | a review submitted with nothing in it | "no comments" where reviews are listed; "No comments." in its text |
-| an empty draft, the newest review on the version shown | "Your draft is empty. Review 2 marks where you got to on this version." |
+| an empty draft, the newest review on the version shown | "Review 2 complete. No pending comments." |
 | finishing an empty draft as an approval of a pull request | "Finish and approve on GitHub" |
 | no approval offered on one's own pull request | "GitHub does not let you approve your own pull request." |
 | own size | "About 40 MB on disk"; before deleting, "Deleting it frees about 40 MB on disk within about an hour" |
-| the structure summary (8.7) | "Declarations changed", "in the order you will read them", "tap a state to comment" or "press a state to comment", "On the lines of …" over a row's comment box, "14 declarations" at the heading's right, each file's name over its rows, each row a declaration's header, then "Added", "Removed", "Changed", "Signature changed", "Renamed" or "Moved", once for a run of rows with the same state, with "from *x*" under it; counted in what is left to read as "lists of declarations" |
+| the structure summary (8.7) | "Declarations changed", "Review order", "Tap a badge to comment" or "Click a badge to comment", "On the lines of …" over a row's comment box, "14 declarations" at the heading's right, each file's name over its rows, each row a declaration's header, then "Added", "Removed", "Changed", "Signature changed", "Renamed" or "Moved", once for a run of rows with the same state, with "from *x*" under it; counted in what is left to read as "lists of declarations" |
 | lookup by name (8.7) | "Peek definition", "Go to definition", "Find references", "Names on this line", and "Found by name" on every answer but a local variable's or parameter's |
 | a list of references (8.7) | "References to *x*", grouped under "In the lines this Delve changes", "Elsewhere in the files this Delve changes" and "In the rest of the repository" |
 | the way out of the file reader | "Back to the review" |
@@ -1586,7 +1588,7 @@ overall review is its text and each comment goes on its lines; a comment GitHub
 cannot place there, on lines outside its diff, on an earlier version or on a
 binary file, goes into the text with its file, lines and code, and if GitHub
 still refuses the lines the review is posted once more with every comment in the
-text, and the page says so. Before posting, "Show what will be posted" shows the review's
+text, and the page says so. Before posting, "Preview GitHub review" shows the review's
 text and which comments go on their lines, and the page says how many will go in
 the text. Nothing is finished unless the post was taken: a refusal keeps the
 draft and says why and what to do. A post is never made twice: one that may
@@ -1639,7 +1641,7 @@ everything in it as it was, a post under way too.
 `v` opens it at the overall review and Escape puts it away; whether it is open is
 the person's setting, for every Delve. Going to a comment from it shows the
 comment whatever hid it: its part is opened, unchanged lines around it unfolded,
-"By file" goes back to sections and "Only what I have not reviewed" is turned off;
+"By file" goes back to sections and "Unreviewed only" is turned off;
 nothing else the person chose is changed.
 
 **When the connection falters.** A slow review tick or comment save shows a
@@ -1783,7 +1785,7 @@ what is added, removed and reshaped before reading how.
   with the rule under it. Where a file's header has its chevron, its path and
   its state, the panel's has its chevron, "Declarations changed", in the
   weight of a path but the text typeface, since it is no path, and, quiet,
-  "in the order you will read them" and how to comment; where a file's header
+  "Review order" and how to comment; where a file's header
   has its counts, at the right, the panel's says how many rows it holds, "14
   declarations". A panel that counts as a reading step has the same
   **Reviewed** checkbox as a file, after its count. On a phone, the count
@@ -1871,8 +1873,8 @@ what is added, removed and reshaped before reading how.
     flag the reviewer wrote on those very lines in the diff is drawn under the
     row too. The page says so where it is written: "On the lines of
     `fun total(…)`", the declaration's header shortened. The panel's heading
-    says how, after "in the order you will read them": "tap a state to
-    comment" on a touch screen and "press a state to comment" with a pointer.
+    says how, after "Review order": "Tap a badge to
+    comment" on a touch screen and "Click a badge to comment" with a pointer.
     On phones the dismissible tip above the diff explains tapping a badge
     once, so the pinned heading only needs the title, count and review tick.
   - **Browsing the names.** Every other name in a header, a container's

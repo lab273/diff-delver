@@ -18,7 +18,7 @@ test.describe('J17 Choose commits to review', () => {
 		);
 		await journey.open(chose.address);
 		await journey.expectVisible(
-			journey.byRole('heading', { level: 1, name: 'Choose what to review in shop' })
+			journey.byRole('heading', { level: 1, name: 'Review changes in shop' })
 		);
 		await journey.expectVisible(
 			journey.byText('Last fetched from origin 2 days ago (13 January 2026, 09:30 UTC).')
@@ -182,7 +182,7 @@ test.describe('J17 Choose commits to review', () => {
 		await journey.step('The way in from the start page');
 		await journey.activate(way);
 		await journey.expectVisible(
-			journey.byRole('heading', { level: 1, name: 'Choose what to review in shop' })
+			journey.byRole('heading', { level: 1, name: 'Review changes in shop' })
 		);
 		expect(await journey.address()).toMatch(/^\/choose\?directory=/);
 	});

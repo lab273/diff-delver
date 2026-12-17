@@ -93,11 +93,11 @@
 	<h3 id="earlier-threads-heading">{heading}</h3>
 	<p class="muted">
 		{asOf === undefined
-			? 'What you said in earlier reviews, at its lines in this version.'
-			: `What you had said by the end of review ${String(asOf)}, at its lines in this version, as it stood then.`}{act
-			? ' A reply, and what you resolve, go in this review.'
+			? 'Earlier comments mapped to this version.'
+			: `Comments as of review ${String(asOf)}.`}{act
+			? ' Replies and resolutions count toward this review.'
 			: ''}
-		<span class="keys-hint"><kbd aria-hidden="true">p</kbd> goes to the next one open.</span>
+		<span class="keys-hint"><kbd aria-hidden="true">p</kbd> Next open thread</span>
 	</p>
 	{#if short.length > 0}
 		<ul class="bare">

@@ -69,7 +69,7 @@ test.describe('J19 Move between Delves', () => {
 			journey.within(panel).byRole('link', { name: 'Choose commits or a branch in shop' })
 		);
 		await journey.expectVisible(
-			journey.byRole('heading', { level: 1, name: 'Choose what to review in shop' })
+			journey.byRole('heading', { level: 1, name: 'Review changes in shop' })
 		);
 		await journey.activate(
 			journey.byRole('button', {

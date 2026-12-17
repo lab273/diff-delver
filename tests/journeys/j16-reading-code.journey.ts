@@ -30,7 +30,7 @@ test.describe('J16 Reading code', () => {
 
 		// Colours can be switched off, for every diff; the code is then plain.
 		const view = journey.byRole('button', { name: /^View/ });
-		const colours = journey.byRole('menuitemcheckbox', { name: 'Colour the code' });
+		const colours = journey.byRole('menuitemcheckbox', { name: 'Syntax highlighting' });
 		await journey.pickInMenu(view, colours);
 		await journey.expectState(colours, { checked: false });
 		await journey.step('The View menu');
@@ -88,7 +88,7 @@ test.describe('J16 Reading code', () => {
 		await journey.expectFocused(journey.byRole('button', { name: 'tools/total.ts', exact: true }));
 		await journey.expectText(
 			total,
-			'10 changes here only change white space, so they are drawn as unchanged lines. Marking this file as reviewed covers them too.'
+			'10 whitespace changes shown as unchanged. Included when marking this file reviewed.'
 		);
 		await journey.expectText(total, 'Only white space changed here: 2 changes hidden');
 		await journey.step('White-space changes hidden');
@@ -117,10 +117,7 @@ test.describe('J16 Reading code', () => {
 		await journey.expectFocused(
 			journey.byRole('button', { name: 'tools/workflow.yml', exact: true })
 		);
-		await journey.expectText(
-			workflow,
-			'In a YAML file, white space can change what a line means, so they are worth a look.'
-		);
+		await journey.expectText(workflow, 'Whitespace can affect behaviour in a YAML file.');
 		await journey.step('White space that matters, hidden');
 	});
 });

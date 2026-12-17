@@ -107,9 +107,7 @@ test.describe('J14 Agent notes', () => {
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy', exact: true }));
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		const copied = await journey.readClipboard();
 		expect(copied).toContain('### src/discount.ts:4 (new)');
 		expect(copied).toContain('> From an agent note (possible bug):');

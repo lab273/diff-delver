@@ -41,7 +41,7 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 		await expect(discount.getByText('What happens with a code nobody knows?')).toBeVisible();
 		await toggle.click();
 		await page.getByRole('button', { name: 'Finish and copy', exact: true }).click();
-		await expect(page.getByText('Review 1 is finished', { exact: false })).toBeVisible();
+		await expect(page.getByText('Review 1 finished', { exact: false })).toBeVisible();
 		await toggle.click();
 
 		// The author changes the code; the reviewer updates, replies to the earlier

@@ -125,7 +125,7 @@
 		{/each}
 	</div>
 	<label class="own">
-		<span class="label">Or ask in your own words</span>
+		<span class="label">Custom question</span>
 		<textarea
 			rows="2"
 			aria-describedby={over > 0 ? `${ids}-over` : undefined}
@@ -143,8 +143,8 @@
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}
 	<p class="muted">
 		{connected
-			? 'Agent connected: it gets your question at once, and its answer appears here.'
-			: 'No agent connected: your question waits here. Copy it as a prompt and paste it to your agent, or ask your agent to listen for your questions in diff delver and it gets them here.'}
+			? 'Agent connected. Replies appear here.'
+			: 'No agent connected. Questions stay queued until an agent connects. You can also copy the prompt.'}
 	</p>
 	<div class="actions">
 		<button type="submit" class="primary" aria-disabled={asking}>

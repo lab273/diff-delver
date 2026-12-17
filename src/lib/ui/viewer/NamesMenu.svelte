@@ -71,7 +71,7 @@
 	{:else if answer.kind === 'not read'}
 		<span>
 			{answer.later
-				? 'This file’s code is not read yet. Try again in a moment.'
+				? 'File analysis pending. Try again shortly.'
 				: 'This file’s code was not read, as generated or too large.'}
 		</span>
 	{:else}

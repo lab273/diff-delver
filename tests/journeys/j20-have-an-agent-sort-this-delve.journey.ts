@@ -20,14 +20,14 @@ test.describe('J20 Have an agent sort this Delve', () => {
 
 		// Where the page says nothing is sorted, it offers how to have an agent sort it.
 		const unsorted = journey.byRole('region', { name: 'Not sorted yet' });
-		const offer = journey.within(unsorted).byRole('button', { name: 'Have an agent sort this' });
+		const offer = journey.within(unsorted).byRole('button', { name: 'Sort with agent' });
 		await journey.tabTo(offer);
 		await journey.expectState(offer, { expanded: false });
 
 		// Three steps, in place: the command for this copy, the folder, and the sentence.
 		await journey.press('Enter');
 		await journey.expectState(offer, { expanded: true });
-		const steps = journey.byRole('region', { name: 'Have a coding agent sort this Delve' });
+		const steps = journey.byRole('region', { name: 'Agent setup' });
 		const sentence = `Sort diff delver report ${report ?? ''} into sections for review: “Uncommitted changes” in shop. The report already exists, so do not create another one. Start with get_manifest for report ${report ?? ''}.`;
 		await journey.expectText(
 			steps,
@@ -43,14 +43,14 @@ test.describe('J20 Have an agent sort this Delve', () => {
 
 		// Each is copied exactly as shown.
 		const inSteps = journey.within(steps);
-		await journey.activate(inSteps.byRole('button', { name: 'Copy the sentence' }));
+		await journey.activate(inSteps.byRole('button', { name: 'Copy prompt' }));
 		expect(await journey.readClipboard()).toBe(sentence);
-		await journey.expectVisible(inSteps.byText('Copied. Paste it to your agent.'));
-		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy the folder' }));
+		await journey.expectVisible(inSteps.byText('Prompt copied.'));
+		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy folder command' }));
 		await journey.press('Enter');
 		expect(await journey.readClipboard()).toBe('cd ~/src/shop');
 		// The simplest way to connect an agent comes first: setup, for this copy.
-		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy the setup command' }));
+		await journey.tabBackTo(inSteps.byRole('button', { name: 'Copy setup command' }));
 		await journey.press('Enter');
 		expect(await journey.readClipboard()).toBe(
 			'npx --yes https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz setup'
@@ -64,7 +64,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 			checked: true
 		});
 		await journey.expectText(steps, '[mcp_servers.diff-delver]');
-		await journey.activate(inSteps.byRole('button', { name: 'Copy the entry' }));
+		await journey.activate(inSteps.byRole('button', { name: 'Copy configuration' }));
 		expect(await journey.readClipboard()).toBe(
 			[
 				'[mcp_servers.diff-delver]',
@@ -80,7 +80,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		await journey.returnToPage();
 		await journey.expectText(
 			steps,
-			'An agent connected to this diff delver a moment ago, started in ~/src/reading. It is set up, so start it in the folder of step 2 and paste it the sentence of step 3.'
+			'An agent connected to this diff delver a moment ago, started in ~/src/reading. Different repository. Continue with step 2.'
 		);
 
 		// The reviewer starts their agent in the repository. Back on the page, it says one connected.
@@ -88,7 +88,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		await journey.returnToPage();
 		await journey.expectText(
 			steps,
-			'An agent connected to this diff delver a moment ago, started in ~/src/shop. That is this Delve’s repository, so you can go straight to step 3.'
+			'An agent connected to this diff delver a moment ago, started in ~/src/shop. Repository confirmed. Skip to step 3.'
 		);
 		await journey.step('An agent has connected');
 
@@ -138,11 +138,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 		);
 		await journey.expectHidden(steps);
 		await journey.expectVisible(
-			journey
-				.within(unsorted)
-				.byText(
-					'An agent has started sorting this Delve. Its sections appear on this page as it makes them.'
-				)
+			journey.within(unsorted).byText('Sorting in progress. Sections appear as they’re ready.')
 		);
 		await journey.expectFocused(offer);
 		await journey.expectState(offer, { expanded: false });
@@ -176,7 +172,7 @@ test.describe('J20 Have an agent sort this Delve', () => {
 			journey.byRole('heading', { level: 2, name: 'Deploy script and docs' })
 		);
 		await journey.expectHidden(journey.byRole('heading', { level: 2, name: 'Not sorted yet' }));
-		await journey.expectHidden(journey.byRole('button', { name: 'Have an agent sort this' }));
+		await journey.expectHidden(journey.byRole('button', { name: 'Sort with agent' }));
 		await journey.step('Everything sorted by the agent');
 	});
 });

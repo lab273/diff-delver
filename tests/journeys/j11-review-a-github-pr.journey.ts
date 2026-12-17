@@ -24,7 +24,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		const chose = await journey.command(['choose'], shop);
 		await journey.open(chose.address);
 		const pulls = journey.byRole('region', { name: 'Pull requests on GitHub' });
-		await journey.expectText(pulls, 'origin is acme/shop on GitHub.');
+		await journey.expectText(pulls, 'origin · acme/shop.');
 		await journey.tabTo(journey.byRole('button', { name: 'Show open pull requests' }));
 		await journey.step('The choose page offers pull requests');
 
@@ -81,10 +81,8 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.returnToPage();
 		await journey.activate(journey.byRole('button', { name: 'Version 2 is newer' }));
 		const newer = journey.byRole('region', { name: 'This Delve has a newer version' });
-		await journey.expectText(newer, 'It was updated to version 2 while this page was open');
-		await journey.activate(
-			journey.within(newer).byRole('button', { name: 'Show the new version' })
-		);
+		await journey.expectText(newer, 'Viewing version 1. Version 2 is available.');
+		await journey.activate(journey.within(newer).byRole('button', { name: 'Show latest version' }));
 		const updated = journey.byRole('region', { name: 'Updated to version 2 just now' });
 		await journey.expectFocused(
 			journey.byRole('heading', { name: 'Updated to version 2 just now' })
@@ -128,7 +126,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectFocused(post);
 		await journey.expectText(
 			journey.byRole('region', { name: 'Finish review' }),
-			'It is posted to acme/shop#7 on GitHub as one review from your GitHub account'
+			'Posting sends one review to acme/shop#7 from your GitHub account'
 		);
 		const asComment = finish.byRole('radio', { name: 'Comment', exact: true });
 		await journey.expectState(asComment, { checked: true });
@@ -136,9 +134,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.step('Finishing offers to post to GitHub');
 
 		// What GitHub will have, before it is posted.
-		await journey.activate(
-			finish.byRole('button', { name: 'Show what will be posted', exact: true })
-		);
+		await journey.activate(finish.byRole('button', { name: 'Preview GitHub review', exact: true }));
 		const willPost = journey.byRole('region', { name: 'What will be posted to GitHub' });
 		await journey.expectText(willPost, 'The discount reads well. One question on the coupons.');
 		await journey.expectVisible(finish.byText('On their lines on GitHub', { exact: true }));
@@ -146,7 +142,7 @@ test.describe('J11 Review a GitHub PR', () => {
 
 		await journey.activate(post);
 		await journey.expectVisible(
-			finish.byText('Review 1 is finished, posted to GitHub as a comment, and copied.', {
+			finish.byText('Review 1 finished, posted to GitHub as a comment, and copied.', {
 				exact: false
 			})
 		);
@@ -176,17 +172,16 @@ test.describe('J11 Review a GitHub PR', () => {
 		const approve = finish.byRole('button', { name: 'Finish and approve on GitHub', exact: true });
 		await journey.expectText(
 			journey.byRole('region', { name: 'Finish review' }),
-			'Your draft is empty. Review 1 marks where you got to on this version. To approve acme/shop#7 on GitHub, finish review 2 with no comments as an approval.'
+			'Review 1 complete. Approve acme/shop#7 on GitHub as review 2 without comments.'
 		);
 		await dockFromEnd(approve);
 		await journey.step('An empty draft can still approve on GitHub');
 
 		await journey.press('Enter');
 		await journey.expectVisible(
-			finish.byText(
-				'Review 2 is finished with no comments, as a mark of where you got to, and posted to GitHub as an approval.',
-				{ exact: false }
-			)
+			finish.byText('Review 2 finished without comments and posted to GitHub as an approval.', {
+				exact: false
+			})
 		);
 		await journey.expectVisible(
 			finish.byText('Posted to GitHub as an approval —', { exact: false })
@@ -195,7 +190,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectHidden(approve);
 		await journey.expectText(
 			journey.byRole('region', { name: 'Finish review' }),
-			'Your draft is empty. Review 2 marks where you got to on this version.'
+			'Review 2 complete. No pending comments.'
 		);
 		await dockFromEnd(finish.byRole('button', { name: 'Copy review 2', exact: true }));
 		await journey.step('Approved on GitHub with no comments');
@@ -226,12 +221,9 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectState(asDraft, { checked: true });
 		await journey.expectState(asComment, { disabled: true });
 		await journey.expectVisible(
-			finish.byText(
-				'As a draft, only you can see the review on GitHub until you submit it there.',
-				{
-					exact: false
-				}
-			)
+			finish.byText('Private until submitted on GitHub.', {
+				exact: false
+			})
 		);
 		await dockFromEnd(asDraft);
 		await journey.step('Posting as a draft on GitHub');
@@ -246,10 +238,9 @@ test.describe('J11 Review a GitHub PR', () => {
 
 		await journey.activate(post);
 		await journey.expectVisible(
-			finish.byText(
-				'Review 3 is finished, posted to GitHub as a draft, which only you can see there until you submit it, and copied.',
-				{ exact: false }
-			)
+			finish.byText('Review 3 finished, posted to GitHub as a private draft, and copied.', {
+				exact: false
+			})
 		);
 		await journey.expectText(
 			finish.byText('Posted as a draft —', { exact: false }),

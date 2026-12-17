@@ -220,11 +220,11 @@
 	{:else if kind === 'as-of' && page.asOf !== null}
 		{@const past = page.asOf}
 		<p>
-			This is the Delve as it stood when you finished review {past.review}
-			{describeTimeAgo(past.submittedAt, page.now)}: version {summary.version}, with what you had
-			marked as reviewed then, your comments and questions for the agent as they stood, and the
-			agent’s notes and answers written by then. Its overview, section summaries and sorting are as
-			they are today. Nothing can be changed here.
+			Read-only version {summary.version} at review {past.review}, completed {describeTimeAgo(
+				past.submittedAt,
+				page.now
+			)}. Review marks, comments and agent activity reflect that review. The overview, section
+			summaries and order are current.
 		</p>
 		<div class="actions">
 			{#if first?.kind !== 'as-of'}
@@ -241,8 +241,7 @@
 		</div>
 	{:else if kind === 'newer' && check.kind === 'updated'}
 		<p>
-			It was updated to version {check.version} while this page was open, so what you see here, version
-			{summary.version}, is out of date.
+			Viewing version {summary.version}. Version {check.version} is available.
 		</p>
 		<div class="actions">
 			<button
@@ -252,11 +251,11 @@
 					act(onshownewer);
 				}}
 			>
-				Show the new version
+				Show latest version
 			</button>
 		</div>
 	{:else if kind === 'closed' && summary.state.kind === 'closed'}
-		<p>{summary.state.reason} You can still read it.</p>
+		<p>{summary.state.reason} Read-only.</p>
 		<div class="actions">
 			<button
 				type="button"
@@ -274,8 +273,8 @@
 		<p>
 			{check.reason}
 			{check.files === 0
-				? 'None of the changes this diff shows are different, so updating brings nothing new to review.'
-				: `Update to see the ${countOf(check.files, 'file', 'files')} that changed as they are now. Lines you marked as reviewed stay marked, unless they or the lines close to them changed.`}
+				? 'No changes to review in this update.'
+				: `${countOf(check.files, 'file', 'files')} changed. Review marks carry over unless the marked lines or nearby code changed.`}
 		</p>
 		<div class="actions">
 			<button

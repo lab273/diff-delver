@@ -344,7 +344,7 @@ for (const open of [false, true]) {
 				await last.click();
 				// Something to finish, so the last control is at the foot of the dock's body.
 				await page.getByRole('textbox', { name: /^Your overall review/ }).fill('Reads well.');
-				last = dock.getByRole('button', { name: 'Show what will be copied' });
+				last = dock.getByRole('button', { name: 'Preview clipboard text' });
 			}
 			await expect(last).toBeVisible();
 			await page.evaluate(() => {
@@ -382,7 +382,7 @@ test('focus coming back to the open dock as the window takes the focus back neve
 		const dock = page.locator('[data-overall-review]');
 		await page.getByRole('button', { name: 'Your review', exact: true }).click();
 		await page.getByRole('textbox', { name: /^Your overall review/ }).fill('Reads well.');
-		const last = dock.getByRole('button', { name: 'Show what will be copied' });
+		const last = dock.getByRole('button', { name: 'Preview clipboard text' });
 		await expect(last).toBeVisible();
 		await page.evaluate(() => {
 			window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) / 2);
@@ -871,9 +871,9 @@ test('the button and the steps for having an agent sort a Delve, brought into vi
 		await page.setViewportSize({ width: 1280, height: 800 });
 		await page.goto((await world.command([], directory)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		const button = page.getByRole('button', { name: 'Have an agent sort this', exact: true });
+		const button = page.getByRole('button', { name: 'Sort with agent', exact: true });
 		await button.click();
-		const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
+		const steps = page.getByRole('region', { name: 'Agent setup' });
 		await expect(steps).toBeVisible();
 		await settledScroll(page);
 		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);

@@ -330,7 +330,7 @@
 			{:else if answer.found.kind === 'not read'}
 				<p>
 					{answer.found.later
-						? 'This file’s code is not read yet. Try again in a moment.'
+						? 'File analysis pending. Try again shortly.'
 						: 'This file’s code was not read, as generated or too large, so its names cannot be looked up.'}
 				</p>
 			{:else if answer.found.kind === 'none'}

@@ -11,7 +11,7 @@
 	reviewer sees on GitHub until they submit it there. "Finish and copy
 	only" hands it over without posting it. Before posting, it says how many
 	comments go in the review's text, since GitHub shows no lines for them,
-	and "Show what will be posted" shows the review's text as GitHub will
+	and "Preview GitHub review" shows the review's text as GitHub will
 	have it, and which comments go on their lines and which in the text. A
 	finished review says where it was posted, with a link to it on GitHub.
 
@@ -164,12 +164,15 @@
 	/** Something to finish: an overall review, a comment, or an earlier comment resolved or reopened. */
 	const drafted = $derived(saved.length > 0 || written || resolutions.length > 0);
 	const contents = $derived(
-		describeReviewContents({
-			comments: comments.commentCount,
-			flags: comments.flagCount,
-			overall: written,
-			resolutions: resolutions.length
-		})
+		describeReviewContents(
+			{
+				comments: comments.commentCount,
+				flags: comments.flagCount,
+				overall: written,
+				resolutions: resolutions.length
+			},
+			'listed'
+		)
 	);
 	/** The newest finished review, once they are read. */
 	const newest = $derived(reviews?.at(-1));
@@ -191,7 +194,7 @@
 	const ownWords = $derived(ownPullRequest ? ` ${OWN_PULL_REQUEST_WORDS}` : '');
 	/** What an empty draft's row says, in one piece so it is drawn as one run of text. */
 	const emptyLead = $derived(
-		`Your draft is empty. Finish review ${String(next)} with no comments to mark where you got to${
+		`Finish review ${String(next)} without comments to save a comparison point${
 			pullRequest !== undefined && emptyApprovalOffered
 				? `, or as an approval of ${pullRequestShortName(pullRequest)} on GitHub`
 				: ''
@@ -395,22 +398,22 @@
 		const posted = review.posted;
 		if (review.earlier !== null) {
 			const kept = review.earlier.draftKept
-				? ` What you added or changed since is still in your draft, for review ${String(review.number + 1)}.`
+				? ` Later edits saved in the draft for review ${String(review.number + 1)}.`
 				: '';
-			return `Your earlier post of review ${n} had reached GitHub, so it was not posted again: review ${n} is finished as it was posted then${copied ? ', and copied' : ''}.${kept}`;
+			return `Review ${n} already posted to GitHub. Original review recovered${copied ? ' and copied' : ''}.${kept}`;
 		}
 		if (posted === null) {
 			return copied
-				? `Review ${n} is finished and copied. Paste it to your agent, or ask your agent to act on your review in diff delver.`
-				: `Review ${n} is finished, but this browser would not let diff delver copy it. Press “Copy review ${n}” to try again, or show it and copy the text yourself.`;
+				? `Review ${n} finished and copied. Available to your agent in diff delver.`
+				: `Review ${n} finished, but clipboard access failed. Retry “Copy review ${n}” or copy the preview manually.`;
 		}
 		const where =
 			posted.as === 'draft'
-				? `posted to GitHub as a draft, which only you can see there until you submit it`
+				? `posted to GitHub as a private draft`
 				: `posted to GitHub ${describePostedAs(posted.as)}`;
 		return copied
-			? `Review ${n} is finished, ${where}, and copied.`
-			: `Review ${n} is finished and ${where}, but this browser would not let diff delver copy it. Press “Copy review ${n}” to try again.`;
+			? `Review ${n} finished, ${where}, and copied.`
+			: `Review ${n} finished and ${where}, but clipboard access failed. Retry “Copy review ${n}”.`;
 	}
 
 	/** What finishing an empty draft did, in words. */
@@ -421,9 +424,9 @@
 		if (review.earlier !== null) return finishedWords(review, false);
 		const finished =
 			review.posted === null
-				? `Review ${n} is finished, with no comments: a mark of where you got to.`
-				: `Review ${n} is finished with no comments, as a mark of where you got to, and posted to GitHub ${describePostedAs(review.posted.as)}.`;
-		return `${finished} Once this Delve is updated, you can show only the changes since review ${n}.`;
+				? `Review ${n} finished without comments.`
+				: `Review ${n} finished without comments and posted to GitHub ${describePostedAs(review.posted.as)}.`;
+		return `${finished} After the next update, compare changes since review ${n}.`;
 	}
 
 	/** What went in the review's text on GitHub, when anything did. */
@@ -484,19 +487,19 @@
 		{:else if drafted && open && overallPending}
 			<p class="note muted" role="status">
 				{comments.overallWriting.problem === '' && !comments.overallWriting.changedElsewhere
-					? 'Your overall review needs to save before you finish.'
-					: 'Keep or discard the unsaved overall review above before you finish.'}
+					? 'Saving overall review…'
+					: 'Save or discard the overall review before finishing.'}
 			</p>
 		{/if}
 		{#if drafted && !open}
 			<p class="lead">
-				Once it is reopened, {contents} can be finished as review {next}.
+				Reopen this Delve to finish review {next} with {contents}.
 			</p>
 		{:else if drafted && pullRequest !== undefined}
 			<p class="lead">
-				Finishing makes {contents} review {next}. It is posted to {pullRequestShortName(
+				Review {next} includes {contents}. Posting sends one review to {pullRequestShortName(
 					pullRequest
-				)} on GitHub as one review from your GitHub account, and copied, ready to paste to your agent.
+				)} from your GitHub account and copies the text.
 			</p>
 			<p
 				class="note in-text muted"
@@ -510,17 +513,13 @@
 					.join(' ')}
 			</p>
 			{#if unsaved}
-				<p class="note muted">
-					Save any comments you are still writing to include them in this review.
-				</p>
+				<p class="note muted">Only saved comments are included.</p>
 			{/if}
 			{#if ownPullRequest}
 				<!-- GitHub takes only a comment from the pull request's author: nothing to choose. -->
 				<p class="note muted">
-					{asDraft
-						? 'As a draft, only you can see the review on GitHub until you submit it there, as a comment:'
-						: 'It is posted as a comment:'} GitHub does not let you approve your own pull request, or
-					request changes on it.
+					{asDraft ? 'Private draft until submitted as a comment.' : 'Post as a comment.'} GitHub disables
+					approvals and change requests on your own pull requests.
 				</p>
 			{:else}
 				<fieldset class="kind" disabled={finishing || asDraft}>
@@ -539,9 +538,7 @@
 			</label>
 			{#if asDraft && !ownPullRequest}
 				<p class="note muted">
-					As a draft, only you can see the review on GitHub until you submit it there. GitHub asks
-					then whether it is a comment, an approval or a request for changes, so that is not chosen
-					here.
+					Private until submitted on GitHub. Choose the review type at submission.
 				</p>
 			{/if}
 			<div class="actions">
@@ -567,7 +564,7 @@
 					aria-controls={postedId}
 					onclick={() => (postedOpen = !postedOpen)}
 				>
-					Show what will be posted
+					Preview GitHub review
 				</button>
 				<button
 					type="button"
@@ -576,7 +573,7 @@
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
 				>
-					Show what will be copied
+					Preview clipboard text
 				</button>
 			</div>
 			<div id={postedId} hidden={!postedOpen} bind:this={postedBox}>
@@ -584,7 +581,7 @@
 					{#if previewProblem !== ''}
 						<p role="alert">{previewProblem}</p>
 					{:else if preview?.github == null}
-						<p role="status">Preparing what will be posted…</p>
+						<p role="status">Preparing GitHub preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be posted to GitHub">
 							<pre><code
@@ -594,9 +591,7 @@
 								></pre>
 						</div>
 						<p class="note muted">
-							This is the review’s text as posted, written in Markdown, which GitHub shows
-							formatted. It ends with a mark GitHub does not show, made when it is posted, so diff
-							delver can find it there again.
+							GitHub renders this Markdown. A hidden identifier prevents duplicate posts.
 						</p>
 						{#if lineComments.length > 0}
 							<h4>On their lines on GitHub</h4>
@@ -630,7 +625,7 @@
 					{#if previewProblem !== ''}
 						<p role="alert">{previewProblem}</p>
 					{:else if preview === undefined}
-						<p role="status">Preparing what will be copied…</p>
+						<p role="status">Preparing clipboard preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be copied">
 							<pre><code
@@ -644,13 +639,10 @@
 			</div>
 		{:else if drafted}
 			<p class="lead">
-				Finishing makes {contents} review {next}. It is copied, ready to paste to your agent, which
-				can also read it from diff delver.
+				Review {next} includes {contents}. Finish to copy and share with your agent.
 			</p>
 			{#if unsaved}
-				<p class="note muted">
-					Save any comments you are still writing to include them in this review.
-				</p>
+				<p class="note muted">Only saved comments are included.</p>
 			{/if}
 			<div class="actions">
 				<button
@@ -671,7 +663,7 @@
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
 				>
-					Show what will be copied
+					Preview clipboard text
 				</button>
 			</div>
 			<div id={previewId} hidden={!previewOpen} bind:this={previewBox}>
@@ -679,7 +671,7 @@
 					{#if previewProblem !== ''}
 						<p role="alert">{previewProblem}</p>
 					{:else if preview === undefined}
-						<p role="status">Preparing what will be copied…</p>
+						<p role="status">Preparing clipboard preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be copied">
 							<pre><code
@@ -698,9 +690,8 @@
 			{#if pullRequest !== undefined && emptyApprovalOffered}
 				<div class="actions empty">
 					<p class="lead">
-						Your draft is empty. Review {newest.number} marks where you got to on this version. To approve
-						{pullRequestShortName(pullRequest)} on GitHub, finish review {next} with no comments as an
-						approval.
+						Review {newest.number} complete. Approve {pullRequestShortName(pullRequest)} on GitHub as
+						review {next} without comments.
 					</p>
 					<button
 						type="button"
@@ -713,7 +704,7 @@
 				</div>
 			{:else}
 				<p class="lead">
-					Your draft is empty. Review {newest.number} marks where you got to on this version.{ownWords}
+					Review {newest.number} complete. No pending comments.{ownWords}
 				</p>
 			{/if}
 		{:else if open}
@@ -747,7 +738,7 @@
 					aria-controls={previewId}
 					onclick={() => (previewOpen = !previewOpen)}
 				>
-					Show the review’s text
+					Preview text
 				</button>
 			</div>
 			<div class="empty-text" id={previewId} hidden={!previewOpen} bind:this={previewBox}>
@@ -755,7 +746,7 @@
 					{#if previewProblem !== ''}
 						<p role="alert">{previewProblem}</p>
 					{:else if preview === undefined}
-						<p role="status">Preparing the review’s text…</p>
+						<p role="status">Preparing preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="The review’s text">
 							<pre><code
@@ -769,7 +760,7 @@
 			</div>
 		{:else}
 			<p class="lead">
-				Your draft is empty. Once this Delve is reopened, you can finish review {next}.
+				Reopen this Delve to finish review {next}.
 			</p>
 		{/if}
 		{#if problem !== ''}
@@ -789,8 +780,7 @@
 		{#if reviews !== undefined && reviews.length > 0}
 			<h3>Finished reviews</h3>
 			<p class="note muted">
-				<a href={resolve('/diffs/[id]/history', { id })}>History of this Delve</a>: every version
-				and review, what each review handed over, and the Delve as it stood then.
+				<a href={resolve('/diffs/[id]/history', { id })}>History of this Delve</a>
 			</p>
 			<ul class="reviews bare">
 				{#each [...reviews].reverse() as review (review.number)}

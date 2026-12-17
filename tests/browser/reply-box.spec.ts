@@ -52,7 +52,7 @@ async function openWithEarlierThread(
 		.getByRole('button', { name: 'Your review', exact: true });
 	await toggle.click();
 	await page.getByRole('button', { name: 'Finish and copy' }).click();
-	await expect(page.getByText(/Review 1 is finished/).first()).toBeVisible();
+	await expect(page.getByText(/Review 1 finished/).first()).toBeVisible();
 	await toggle.click();
 	await repo.write('src/cart.ts', version2);
 	await page.evaluate(() => window.dispatchEvent(new Event('focus')));

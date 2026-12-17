@@ -41,12 +41,12 @@ test('a comment refused because the Delve was closed stops saying so once it is 
 
 		// Coming back to the page, it learns it was closed; reopened, the refusal goes.
 		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-		await expect(box.getByText('This Delve is closed, so nothing can be saved.')).toBeVisible();
+		await expect(box.getByText('Reopen this Delve to save changes.')).toBeVisible();
 		await page.getByRole('button', { name: 'This Delve is closed' }).click();
 		await page.getByRole('button', { name: 'Reopen', exact: true }).click();
 		await expect(page.getByRole('button', { name: 'This Delve is closed' })).toBeHidden();
 		await expect(box.getByRole('textbox', { name: 'Comment' })).toHaveValue('Check the rounding.');
-		await expect(box.getByText('This Delve is closed, so nothing can be saved.')).toBeHidden();
+		await expect(box.getByText('Reopen this Delve to save changes.')).toBeHidden();
 		// Read once the page shows it open, as the box may be drawn again meanwhile.
 		expect(await box.innerText()).not.toContain('closed');
 		await expect(refusal).toHaveCount(0);

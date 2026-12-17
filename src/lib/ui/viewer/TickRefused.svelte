@@ -19,7 +19,7 @@
 <div class="refused">
 	<p class="problem" role="alert">{message}</p>
 	{#if behind}
-		<button type="button" class="small" onclick={onshownewer}>Show the new version</button>
+		<button type="button" class="small" onclick={onshownewer}>Show latest version</button>
 	{/if}
 </div>
 

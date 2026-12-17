@@ -8,7 +8,7 @@ const CHECKOUT_EDITED_AGAIN = CHECKOUT_CHANGED.map((line, i) =>
 // J8 The diff changes mid-review: the reviewer ticks two files, edits one of
 // them close to what they ticked, and updates. The new lines are marked new,
 // the tick near them was taken off and the page says why, the tick far away
-// was kept, and "Only what I have not reviewed" shows what is left. A tick
+// was kept, and "Unreviewed only" shows what is left. A tick
 // sent from a page that is behind changes nothing and says so. When the
 // changes are committed, the page keeps the diff and offers the commit; a
 // closed diff can be reopened.
@@ -74,7 +74,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.step('The files have changed');
 		await journey.activate(changedWords);
 		const changed = journey.byRole('region', { name: 'Your files have changed' });
-		await journey.expectText(changed, 'Update to see the 1 file that changed as they are now.');
+		await journey.expectText(changed, '1 file changed.');
 		await journey.step('What changed, in full');
 		await journey.press('Escape');
 		await journey.expectHidden(changed);
@@ -91,10 +91,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectState(cartTick, { checked: true });
 		await journey.expectState(checkoutTick, { checked: false });
 		const checkout = journey.byRole('article', { name: 'src/checkout.ts' });
-		await journey.expectText(
-			checkout,
-			'You had marked 2 changes here as reviewed. They are unmarked now because lines close to them changed in this version'
-		);
+		await journey.expectText(checkout, '2 changes marked unread because nearby code changed.');
 		await journey.expectText(checkout, '2 new');
 		await journey.expectVisible(
 			journey
@@ -203,7 +200,7 @@ test.describe('J8 The diff changes mid-review', () => {
 
 		// Where the tick was refused, the way to the new version is at hand.
 		await journey.activate(
-			journey.within(notSorted).byRole('button', { name: 'Show the new version' })
+			journey.within(notSorted).byRole('button', { name: 'Show latest version' })
 		);
 		await journey.expectFocused(
 			journey.byRole('heading', { name: 'Updated to version 3 just now' })
@@ -249,7 +246,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.press('Enter');
 		await journey.expectText(
 			journey.byRole('region', { name: 'This Delve is closed' }),
-			'You closed this Delve. You can still read it.'
+			'You closed this Delve. Read-only.'
 		);
 		await journey.press('Escape');
 
@@ -261,15 +258,11 @@ test.describe('J8 The diff changes mid-review', () => {
 		});
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
-			finish.byText('Once it is reopened, your 1 comment can be finished as review 1.')
+			finish.byText('Reopen this Delve to finish review 1 with 1 comment.')
 		);
-		await journey.expectHidden(finish.byRole('button', { name: 'Show what will be copied' }));
+		await journey.expectHidden(finish.byRole('button', { name: 'Preview clipboard text' }));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish and copy' }));
-		await journey.expectVisible(
-			bar.byText(
-				'This Delve is closed, so its overall review cannot be changed and the review cannot be finished. Reopen it, at the top of the page, to go on.'
-			)
-		);
+		await journey.expectVisible(bar.byText('Reopen this Delve to edit or finish the review.'));
 		await journey.expectHidden(bar.byRole('textbox'));
 		await journey.expectHidden(bar.byRole('button', { name: 'Finish review' }));
 		await journey.expectFocused(closed);
@@ -310,11 +303,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectVisible(closed);
 		await journey.expectHidden(words);
 		await journey.expectFocused(closed);
-		await journey.expectVisible(
-			bar.byText(
-				'What you typed before it was closed, not saved. It can be saved once the Delve is reopened:'
-			)
-		);
+		await journey.expectVisible(bar.byText('Unsaved draft. Reopen the Delve to save changes.'));
 		await journey.expectVisible(bar.byText('Ready to merge once the rounding is checked.'));
 		await journey.expectVisible(bar.byText('Not saved', { exact: true }));
 		await journey.step('Words typed as the diff was closed elsewhere', {

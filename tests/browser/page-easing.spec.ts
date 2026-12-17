@@ -141,16 +141,16 @@ async function openStepsHeld(page: Page, height: number, failFirst = false) {
 		await held.promise;
 		await route.continue();
 	});
-	const button = page.getByRole('button', { name: 'Have an agent sort this', exact: true });
+	const button = page.getByRole('button', { name: 'Sort with agent', exact: true });
 	await controlMotion(page);
 	await button.click();
-	const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
+	const steps = page.getByRole('region', { name: 'Agent setup' });
 	if (!failFirst) {
-		await expect(steps.getByText('Working out the commands for this Delve…')).toBeVisible();
+		await expect(steps.getByText('Preparing setup commands…')).toBeVisible();
 		await page.clock.runFor(MOVE);
 	}
 	const arrived = async (): Promise<void> => {
-		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
+		await expect(steps.getByRole('button', { name: 'Copy prompt' })).toBeAttached();
 		await page.clock.runFor(MOVE);
 	};
 	const release = async (): Promise<void> => {
@@ -207,7 +207,7 @@ test('steps that come while the reader’s move is under way leave the move to a
 		expect(partway).toBeGreaterThan(start);
 		// The steps come with the clock held: the move is where it was, partway.
 		held.resolve(undefined);
-		await expect(steps.getByRole('button', { name: 'Copy the sentence' })).toBeAttached();
+		await expect(steps.getByRole('button', { name: 'Copy prompt' })).toBeAttached();
 		const { y: arrivedAt } = await scrollAndEnd(page);
 		expect(arrivedAt).toBe(partway);
 		await page.clock.runFor(MOVE);
@@ -229,7 +229,7 @@ test('steps that come while the reader stays where they asked for them are broug
 		const before = await page.evaluate(() => window.scrollY);
 		await release();
 		expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
-		const steps = page.getByRole('region', { name: 'Have a coding agent sort this Delve' });
+		const steps = page.getByRole('region', { name: 'Agent setup' });
 		const { bottom } = await steps.evaluate((region) => region.getBoundingClientRect());
 		const dockTop = await page
 			.getByRole('region', { name: 'Your review' })

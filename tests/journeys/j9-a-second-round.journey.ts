@@ -58,9 +58,7 @@ test.describe('J9 A second round', () => {
 		// Finishing is in the draft at the foot of the page.
 		await journey.activate(toFinish);
 		await journey.activate(finishAndCopy);
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 
 		// The agent rewrites the line the second comment is on; the reviewer updates.
 		await journey.editFile(shop, 'src/discount.ts', `${DISCOUNT_FIXED.join('\n')}\n`);
@@ -150,9 +148,7 @@ test.describe('J9 A second round', () => {
 
 		// The draft is still open from review 1, with finishing beside the overall review.
 		await journey.activate(finishAndCopy);
-		await journey.expectVisible(
-			finish.byText('Review 2 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 2 finished and copied.', { exact: false }));
 		const copied = await journey.readClipboard();
 		expect(copied).toContain(
 			[

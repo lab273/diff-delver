@@ -81,16 +81,16 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 		await page.getByRole('button', { name: 'Uncommitted changes', exact: true }).click();
 		await expect(others.getByRole('listitem')).toHaveCount(2);
 		await expect(others.getByRole('listitem').filter({ hasText: 'reading' })).toContainText(
-			'Something you were writing here is not saved yet.'
+			'Unsaved draft.'
 		);
 		await expect(
 			panel.getByRole('link', { name: 'Choose commits or a branch in shop' })
 		).toBeVisible();
 
 		// The list says the folder is gone, in place of a link to it, and shows the damaged one.
-		await panel.getByRole('link', { name: 'See all your Delves' }).click();
+		await panel.getByRole('link', { name: 'All Delves' }).click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Your Delves' })).toBeVisible();
-		await expect(page.getByText('A Delve that cannot be read')).toBeVisible();
+		await expect(page.getByText('Unreadable Delve')).toBeVisible();
 		const more = page.getByRole('region', { name: 'Open something else' });
 		await expect(more).toContainText(
 			`Nothing new can be opened in assorted: its folder, ${assorted}, is no longer there. If it was moved, run diff delver in it where it is now.`

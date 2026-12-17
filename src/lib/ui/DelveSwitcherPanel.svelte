@@ -98,9 +98,9 @@
 	<h2 id="open-another-heading" tabindex="-1" bind:this={heading}>Open another Delve</h2>
 	{#if switcher.open}
 		{#if listed === undefined}
-			<p role="status">Finding your Delves…</p>
+			<p role="status">Loading Delves…</p>
 		{:else if !listed.ok}
-			<p role="alert">Your Delves cannot be listed. {describeApiError(listed.error)}</p>
+			<p role="alert">Unable to load Delves. {describeApiError(listed.error)}</p>
 		{:else}
 			{@const now = listed.value.now}
 			{@const theirName = here === undefined ? 'Your Delves' : 'Your other Delves'}
@@ -122,7 +122,7 @@
 						{found.length === others.length
 							? `${String(others.length)} ${here === undefined ? 'Delves' : 'other Delves'}`
 							: found.length === 0
-								? 'No Delve has that in its name or its repository’s. Try fewer letters.'
+								? 'No matching Delves or repositories.'
 								: found.length === 1
 									? '1 Delve found'
 									: `${String(found.length)} Delves found`}
@@ -134,7 +134,7 @@
 				<h3 id="their-heading">{theirName}</h3>
 				{#if others.length === 0}
 					<p class="muted">
-						{here === undefined ? 'No Delves yet.' : 'This is your only Delve so far.'}
+						{here === undefined ? 'No Delves yet.' : 'No other Delves.'}
 					</p>
 				{:else if found.length > 0}
 					<ul class="delves bare card" aria-labelledby="their-heading">
@@ -154,7 +154,7 @@
 			{#if repositories.length > 0}
 				<section class="new" aria-labelledby="new-heading">
 					<h3 id="new-heading">
-						Something new{here === undefined ? '' : ` in ${here.repository}`}
+						New Delve{here === undefined ? '' : ` in ${here.repository}`}
 					</h3>
 					<ul class="bare ways">
 						{#each repositories as repository (repository.directory)}
@@ -166,7 +166,7 @@
 		{/if}
 	{/if}
 	<div class="actions">
-		<a href={resolve('/')}>See all your Delves</a>
+		<a href={resolve('/')}>All Delves</a>
 		<button
 			type="button"
 			onclick={() => {

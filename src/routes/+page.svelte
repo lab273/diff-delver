@@ -75,9 +75,9 @@
 	<section class="empty" aria-labelledby="first-step">
 		<p class="muted">No Delves yet.</p>
 		<h2 id="first-step">Start a Delve</h2>
-		<p>In a terminal, go to a git repository with changes and run:</p>
+		<p>Run this command in a Git repository with changes.</p>
 		<CopyCommand command={RUN_COMMAND} label="Copy the command" />
-		<p>It opens your uncommitted changes or a comparison with the main branch in this browser.</p>
+		<p>Review uncommitted changes or compare the current branch with main.</p>
 	</section>
 {:else}
 	{@const now = data.listed.value.now}
@@ -90,7 +90,7 @@
 						<DelveEntry {diff} {now} folder={folderToShow(diff, repositories)} />
 					{:else}
 						<div class="line">
-							<span class="title">A Delve that cannot be read</span>
+							<span class="title">Unreadable Delve</span>
 							<span class="chip attention">Damaged</span>
 						</div>
 						<p class="details muted">{diff.problem}</p>
@@ -114,11 +114,11 @@
 		{/each}
 	</ul>
 	<p class="storage">
-		<a href={resolve('/storage')}>What your Delves take on disk</a>
+		<a href={resolve('/storage')}>Storage</a>
 	</p>
 	{#if release.read.running !== null && !release.read.checking}
 		<p class="releases muted">
-			diff delver does not check for new releases.
+			Update checks disabled.
 			<button
 				id={CHECK_RELEASES_OFFER}
 				type="button"

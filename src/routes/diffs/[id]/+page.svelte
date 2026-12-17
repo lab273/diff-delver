@@ -592,7 +592,7 @@
 	/** What a group's panel of Declarations changed is, in words, as the page takes the reader to it. */
 	function declarationsWords(shown: Viewer, group: GroupInfo): string {
 		const count = shown.groupDeclarations(group).length;
-		return `Declarations changed in ${group.name}: ${countOf(count, 'declaration', 'declarations')}, in the order you will read them.`;
+		return `Declarations changed in ${group.name}: ${countOf(count, 'declaration', 'declarations')} in review order.`;
 	}
 
 	/** What the agent wrote at the head of a group, as it is said when the reader is taken there. */
@@ -1280,7 +1280,7 @@
 		<DaemonReplaced {daemon} />
 		<h1>This Delve cannot be shown</h1>
 		<p>{data.loaded.ok ? '' : describeApiError(data.loaded.error)}</p>
-		<p><a href={resolve('/')}>See all your Delves</a></p>
+		<p><a href={resolve('/')}>All Delves</a></p>
 	</main>
 {:else}
 	{@const page = data.loaded.value}
@@ -1552,7 +1552,7 @@
 								changesSince.problem = undefined;
 							}}
 						>
-							Put away
+							Dismiss
 						</button>
 					</div>
 				</div>
@@ -1581,7 +1581,7 @@
 					writable && viewer.groups.some((group) => viewer.groupDeclarations(group).length > 0)}
 				<p class="names-hint muted">
 					<span class="by-keys">
-						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
+						Click a name or press <kbd>g</kbd> on its line to preview its definition.
 					</span>
 					<span class="by-touch">
 						Tap a name for its definition. {#if writable}
@@ -1602,7 +1602,7 @@
 								'The hint is put away. Press ? for every shortcut.'
 							)}
 					>
-						Put away
+						Dismiss
 					</button>
 				</p>
 			{/if}
@@ -1644,7 +1644,7 @@
 					{#if !anyShown}
 						<p class="muted">
 							{onlyWaiting
-								? 'You have reviewed everything: nothing is left to show with “Only what I have not reviewed”.'
+								? 'All changes reviewed. Turn off “Unreviewed only” to see all changes.'
 								: 'There is nothing to show.'}
 						</p>
 					{/if}
@@ -1780,7 +1780,7 @@
 			<div class="said card" style:bottom="{room.dockFoot + 8}px">
 				<span>{places.bookmarkMessage}</span>
 				<button type="button" class="small quiet" onclick={() => (places.bookmarkMessage = '')}>
-					Put away
+					Dismiss
 				</button>
 			</div>
 		{/if}

@@ -432,20 +432,14 @@
 					{:else if loaded && !open}
 						<h3>Your overall review</h3>
 						<div class="closed">
-							<p class="muted">
-								This Delve is closed, so its overall review cannot be changed and the review cannot
-								be finished. Reopen it, at the top of the page, to go on.
-							</p>
+							<p class="muted">Reopen this Delve to edit or finish the review.</p>
 							<div class="other">
 								{#if isWritten(comments.overall?.body ?? '')}<CommentWords
 										words={comments.overall?.body ?? ''}
-									/>{:else}<p>Nothing written yet.</p>{/if}
+									/>{:else}<p>No overall review.</p>{/if}
 							</div>
 							{#if unsaved}
-								<p class="muted">
-									What you typed before it was closed, not saved. It can be saved once the Delve is
-									reopened:
-								</p>
+								<p class="muted">Unsaved draft. Reopen the Delve to save changes.</p>
 								<div class="other"><CommentWords words={comments.overallText} /></div>
 								<div class="actions">
 									<button
@@ -488,7 +482,7 @@
 							{/if}
 							{#if writing.changedElsewhere && writing.base !== undefined}
 								<div class="muted">
-									<p>Its words now, as changed elsewhere. Use my words replaces them with yours.</p>
+									<p>Saved elsewhere. “Use my draft” overwrites this version.</p>
 									<div class="other">
 										{#if writing.base.body === ''}<p>
 												Nothing: it was emptied.
@@ -501,7 +495,7 @@
 							{/if}
 							<div class="foot">
 								<p class="hint muted" id="{ids}-hint">
-									Saved privately as you type. Appears first in your finished review.
+									Autosaved privately. Appears first in the review.
 								</p>
 								{#if writing.saving || unsaved}
 									<div class="actions">
@@ -511,7 +505,7 @@
 											</span>
 										{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
 											<button type="submit" class="small" aria-disabled={blocked}>
-												{writing.changedElsewhere ? 'Use my words' : 'Try saving again'}
+												{writing.changedElsewhere ? 'Use my draft' : 'Retry save'}
 											</button>
 										{/if}
 										{#if unsaved && !writing.saving}

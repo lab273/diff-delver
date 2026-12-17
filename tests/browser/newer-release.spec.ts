@@ -38,7 +38,7 @@ test('a newer release is said quietly, opens the command that upgrades, and can 
 		);
 		await expect(dialog.locator('code')).toHaveText(UPGRADE_COMMAND);
 		await expect(
-			dialog.getByRole('link', { name: 'What 0.3.0 brings, on GitHub' })
+			dialog.getByRole('link', { name: 'Release notes for 0.3.0 on GitHub' })
 		).toHaveAttribute('href', 'https://github.com/lab273/diff-delver/releases/tag/v0.3.0');
 		await expect(dialog.getByRole('checkbox', { name: 'Check for new releases' })).toBeChecked();
 		await page.keyboard.press('Escape');
@@ -64,17 +64,17 @@ test('a newer release is said quietly, opens the command that upgrades, and can 
 
 		// Turned off, nothing is said of it, and the list offers to turn it on again.
 		await dialog.getByRole('checkbox', { name: 'Check for new releases' }).uncheck();
-		await expect(dialog).toContainText('diff delver no longer asks GitHub about new releases.');
+		await expect(dialog).toContainText('Update checks disabled.');
 		await expect(header).toBeHidden();
 		await dialog.getByRole('button', { name: 'Close' }).click();
 		const main = page.getByRole('main');
-		await expect(main).toContainText('diff delver does not check for new releases.');
+		await expect(main).toContainText('Update checks disabled.');
 		const again = (await world.command([], repo)).output;
 		expect(again).not.toContain('is out');
 
 		await main.getByRole('button', { name: 'Check once a day' }).click();
 		await expect(header).toBeVisible();
-		await expect(main).not.toContainText('diff delver does not check for new releases.');
+		await expect(main).not.toContainText('Update checks disabled.');
 	} finally {
 		await world.close();
 	}

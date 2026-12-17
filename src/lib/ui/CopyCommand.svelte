@@ -8,7 +8,7 @@
 	async function copy(): Promise<void> {
 		try {
 			await navigator.clipboard.writeText(command);
-			status = 'Copied. Paste it into a terminal, in your repository.';
+			status = 'Command copied. Run it in the repository.';
 		} catch {
 			status = 'Could not copy: select the command and copy it yourself.';
 		}

@@ -35,8 +35,8 @@
 >
 	<h2 id="shortcuts-heading" tabindex="-1" bind:this={heading}>Keyboard shortcuts</h2>
 	<p class="muted">
-		Each does what a button on the page does. They work anywhere on the page except while you type,
-		and act on the file and line you are on: click a line to be on it.
+		Click a line to select it. Use ↑ or ↓ to move and Shift to extend the selection. Shortcuts pause
+		while typing.
 	</p>
 	<div class="purposes">
 		{#each SHORTCUT_PURPOSES as { purpose, heading: named } (purpose)}
@@ -58,7 +58,7 @@
 					{#if purpose === 'read'}
 						<div>
 							<dt><kbd>Tab</kbd></dt>
-							<dd>Move to the next control, as everywhere</dd>
+							<dd>Next control</dd>
 						</div>
 					{/if}
 				</dl>

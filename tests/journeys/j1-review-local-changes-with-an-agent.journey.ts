@@ -67,10 +67,8 @@ test.describe('J1 Review local changes with an agent', () => {
 		// What finishing will hand over can be read first, in the draft at the foot of the page.
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
-		await journey.expectVisible(
-			finish.byText('Finishing makes your 1 comment review 1.', { exact: false })
-		);
-		await journey.activate(finish.byRole('button', { name: 'Show what will be copied' }));
+		await journey.expectVisible(finish.byText('Review 1 includes 1 comment.', { exact: false }));
+		await journey.activate(finish.byRole('button', { name: 'Preview clipboard text' }));
 		const preview = finish.byRole('region', { name: 'What will be copied' });
 		await journey.expectText(preview, '### src/discount.ts:1 (new)');
 		await journey.expectText(preview, 'Read the codes from settings, not from the code.');
@@ -79,15 +77,11 @@ test.describe('J1 Review local changes with an agent', () => {
 		// One press finishes it and copies it.
 		await journey.tabBackTo(finish.byRole('button', { name: 'Finish and copy' }));
 		await journey.press('Enter');
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		await journey.expectFocused(finish.byRole('button', { name: 'Copy review 1' }));
 		await journey.expectVisible(bar.byRole('heading', { name: 'Draft comments (0)' }));
 		// Review 1 marks this version: finishing an empty draft here would add nothing.
-		await journey.expectVisible(
-			finish.byText('Your draft is empty. Review 1 marks where you got to on this version.')
-		);
+		await journey.expectVisible(finish.byText('Review 1 complete. No pending comments.'));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish review', exact: true }));
 		const copied = await journey.readClipboard();
 		expect(copied).toContain('# Review 1 of Uncommitted changes in shop\n');

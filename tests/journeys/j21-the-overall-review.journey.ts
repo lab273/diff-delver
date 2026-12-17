@@ -95,16 +95,14 @@ test.describe('J21 The overall review', () => {
 		const finishAndCopy = finish.byRole('button', { name: 'Finish and copy', exact: true });
 		await journey.expectFocused(finishAndCopy);
 		await journey.expectVisible(
-			finish.byText('Finishing makes your overall review and 1 comment review 1.', {
+			finish.byText('Review 1 includes an overall review and 1 comment.', {
 				exact: false
 			})
 		);
 		await journey.step('From the bar to Finish and copy');
 
 		await journey.activate(finishAndCopy);
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		const copied = await journey.readClipboard();
 		const overall = copied.indexOf(
 			[

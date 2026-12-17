@@ -32,7 +32,9 @@ test.describe('J30 A newer release', () => {
 			dialog.byRole('code'),
 			'npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz upgrade'
 		);
-		await journey.expectVisible(dialog.byRole('link', { name: 'What 0.3.0 brings, on GitHub' }));
+		await journey.expectVisible(
+			dialog.byRole('link', { name: 'Release notes for 0.3.0 on GitHub' })
+		);
 		const checking = dialog.byRole('checkbox', { name: 'Check for new releases' });
 		await journey.expectState(checking, { checked: true });
 		await journey.step('The release and the command that upgrades');
@@ -40,11 +42,7 @@ test.describe('J30 A newer release', () => {
 		// Turned off, the words beside the build go, and the dialog says how to turn it on again.
 		await journey.activate(checking, 'Space');
 		await journey.expectState(checking, { checked: false });
-		await journey.expectVisible(
-			dialog.byText(
-				'diff delver no longer asks GitHub about new releases. The page Your Delves offers to turn it on again.'
-			)
-		);
+		await journey.expectVisible(dialog.byText('Update checks disabled. Re-enable in Your Delves.'));
 		await journey.expectHidden(words);
 		await journey.step('Checking for new releases turned off');
 		// The words that opened it are gone: closed, the keyboard is on the bar's More button.
@@ -56,7 +54,7 @@ test.describe('J30 A newer release', () => {
 		await journey.pickInMenu(more, journey.byRole('menuitem', { name: 'Your Delves' }));
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Your Delves' }));
 		const offer = journey.within(journey.byRole('main'));
-		await journey.expectVisible(offer.byText('diff delver does not check for new releases.'));
+		await journey.expectVisible(offer.byText('Update checks disabled.'));
 		await journey.step('The offer to check again on Your Delves');
 
 		// Turned on again, the words are back, and the keyboard is on them, since the offer has gone.
@@ -64,7 +62,7 @@ test.describe('J30 A newer release', () => {
 		await journey.expectFocused(
 			journey.byRole('button', { name: 'diff delver 0.3.0 is out', exact: true })
 		);
-		await journey.expectHidden(offer.byText('diff delver does not check for new releases.'));
+		await journey.expectHidden(offer.byText('Update checks disabled.'));
 		await journey.step('Checking for new releases again');
 	});
 });

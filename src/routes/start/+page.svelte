@@ -56,7 +56,7 @@
 <svelte:head>
 	<title>
 		{data.suggested.ok
-			? `${data.suggested.value.repository}: what to review – diff delver`
+			? `${data.suggested.value.repository} – Review changes – diff delver`
 			: 'Nothing to review – diff delver'}
 	</title>
 </svelte:head>
@@ -64,7 +64,7 @@
 {#if !data.suggested.ok}
 	<h1>Nothing to review here</h1>
 	<p>{describeApiError(data.suggested.error)}</p>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<p><a href={resolve('/')}>All Delves</a></p>
 {:else}
 	{@const { repository, suggestion, asked } = data.suggested.value}
 	{@const opensNow = data.asked !== undefined && asked?.problem == null && asked?.changes === true}
@@ -72,7 +72,7 @@
 	{#if asked?.problem != null}
 		<h1>
 			{data.asked === undefined
-				? `What you asked for could not be opened in ${repository}`
+				? `Unable to open changes in ${repository}`
 				: `${describeGitSource(data.asked)} could not be opened in ${repository}`}
 		</h1>
 		<p>{asked.problem}</p>
@@ -88,7 +88,7 @@
 					void choose({ source });
 				}}
 			>
-				Open it
+				Open Delve
 			</button>
 		</p>
 	{:else if data.asked !== undefined}
@@ -98,12 +98,12 @@
 		<h1>Nothing to review in {repository}</h1>
 		<p>{suggestion.reason}</p>
 	{:else}
-		<h1>What would you like to review in {repository}?</h1>
+		<h1>Review changes in {repository}</h1>
 	{/if}
 
 	{#if candidates.length > 0}
 		{#if instead}
-			<h2>You could review instead</h2>
+			<h2>Other changes</h2>
 		{/if}
 		<ul class="candidates bare">
 			{#each candidates as candidate (candidate.source)}
@@ -122,18 +122,17 @@
 			{/each}
 		</ul>
 	{:else if data.asked !== undefined}
-		<p>There is nothing else to review here either.</p>
+		<p>No other changes available.</p>
 	{/if}
 	{#if problem !== ''}
-		<Notice tone="danger" heading="That could not be opened">
+		<Notice tone="danger" heading="Unable to open Delve">
 			<p>{problem}</p>
 		</Notice>
 	{/if}
 	<p class="choose">
-		<a href={resolve(`/choose?${chooseQuery}`)}>Choose commits or a branch</a> to review something
-		else in {repository}.
+		<a href={resolve(`/choose?${chooseQuery}`)}>Choose commits or a branch</a>
 	</p>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<p><a href={resolve('/')}>All Delves</a></p>
 {/if}
 
 <style>

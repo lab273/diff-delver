@@ -212,7 +212,7 @@
 		<MenuChoice
 			kind="checkbox"
 			checked={onlyWaiting}
-			words="Only what I have not reviewed"
+			words="Unreviewed only"
 			key="u"
 			onpick={() => {
 				ononlywaiting(!onlyWaiting);
@@ -231,7 +231,7 @@
 		<MenuChoice
 			kind="radio"
 			checked={settings.layout === 'side-by-side'}
-			words={wide ? 'Side by side' : 'Side by side, when the window is wider'}
+			words={wide ? 'Side by side' : 'Side by side (wide screens)'}
 			key="s"
 			onpick={() => {
 				onlayout('side-by-side');
@@ -242,7 +242,7 @@
 		<MenuChoice
 			kind="checkbox"
 			checked={settings.hideWhiteSpace}
-			words="Hide white-space changes"
+			words="Ignore whitespace changes"
 			key="w"
 			onpick={() => {
 				onwhitespace(!settings.hideWhiteSpace);
@@ -251,7 +251,7 @@
 		<MenuChoice
 			kind="checkbox"
 			checked={settings.colours}
-			words="Colour the code"
+			words="Syntax highlighting"
 			onpick={() => {
 				oncolours(!settings.colours);
 			}}
@@ -271,7 +271,7 @@
 			<MenuChoice
 				kind="checkbox"
 				checked={settings.declarations}
-				words="Show Declarations changed"
+				words="Show changed declarations"
 				onpick={() => {
 					ondeclarations(!settings.declarations);
 				}}

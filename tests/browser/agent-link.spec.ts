@@ -51,7 +51,7 @@ test('a cross-site MCP link opens the Delve, where the browser may comment and d
 			const drafts = page.getByRole('button', { name: 'Your review', exact: true });
 			await expect(drafts).toBeVisible();
 			await drafts.click();
-			await expect(page.getByText('No comments yet. To write one')).toBeVisible();
+			await expect(page.getByText('No comments yet. Click a line number')).toBeVisible();
 
 			// The list of Delves offers to delete it.
 			await page.getByRole('link', { name: 'diff delver' }).click();

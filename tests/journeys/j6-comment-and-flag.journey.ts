@@ -101,7 +101,7 @@ test.describe('J6 Comment and flag', () => {
 			file.byRole('form', { name: 'Words for your flag on After, line 2', exact: true })
 		);
 		await journey.expectFocused(
-			words.byRole('textbox', { name: 'Why look again (optional)', exact: true })
+			words.byRole('textbox', { name: 'Flag reason (optional)', exact: true })
 		);
 		await journey.type('Check this against the tokens in the parser.');
 		await journey.press('Control+Enter');
@@ -127,12 +127,10 @@ test.describe('J6 Comment and flag', () => {
 		// Finished from the open draft, the flag is in the review copied, under its own heading.
 		const finish = journey.within(journey.byRole('region', { name: 'Finish review' }));
 		await journey.expectVisible(
-			finish.byText('Finishing makes your 1 comment and 1 flag review 1.', { exact: false })
+			finish.byText('Review 1 includes 1 comment and 1 flag.', { exact: false })
 		);
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy', exact: true }));
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		const copied = await journey.readClipboard();
 		expect(copied).toContain(
 			[

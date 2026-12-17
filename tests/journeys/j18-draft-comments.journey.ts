@@ -68,7 +68,7 @@ test.describe('J18 Draft comments', () => {
 		await journey.activate(draftToggle);
 		await journey.expectState(draftToggle, { expanded: true });
 		const waiting = box('New comment on src/lexer.ts, Before, lines 1–2');
-		await journey.expectVisible(waiting.form.byText('Its lines are not on the page now'));
+		await journey.expectVisible(waiting.form.byText('Selected lines outside the current view.'));
 		await journey.activate(reviewed, 'Space');
 		await journey.press('u');
 		await journey.expectVisible(unreadOnly);
@@ -130,10 +130,10 @@ test.describe('J18 Draft comments', () => {
 
 		// On the new version it waits, with its words, for a line of that version.
 		await journey.activate(
-			second.form.byRole('button', { name: 'Show the new version', exact: true })
+			second.form.byRole('button', { name: 'Show latest version', exact: true })
 		);
 		const moving = box('New comment on src/lexer.ts, After, line 1');
-		await journey.expectVisible(moving.form.byText('These lines are in version 1'));
+		await journey.expectVisible(moving.form.byText('Draft from version 1'));
 		await journey.expectState(moving.save, { disabled: true });
 		await journey.expectState(moving.words, { value: 'Keep the heading on the after side.' });
 		await journey.step('The comment waits for a line of the new version');

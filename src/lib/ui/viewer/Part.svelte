@@ -491,27 +491,16 @@
 			{/if}
 			{#if part.tally.unmarked > 0}
 				<p class="unmarked">
-					You had marked {countOf(part.tally.unmarked, 'change', 'changes')} here as reviewed. {part
-						.tally.unmarked === 1
-						? 'It is'
-						: 'They are'} unmarked now because lines close to {part.tally.unmarked === 1
-						? 'it'
-						: 'them'} changed in this version, so {part.tally.unmarked === 1 ? 'it is' : 'they are'} worth
-					reading again.
+					{countOf(part.tally.unmarked, 'change', 'changes')} marked unread because nearby code changed.
 				</p>
 			{/if}
 			{#if hiddenWhiteSpace > 0}
 				<div class="white-space">
 					<p id="part-{at}-white-space">
-						{countOf(hiddenWhiteSpace, 'change', 'changes')} here only {hiddenWhiteSpace === 1
-							? 'changes'
-							: 'change'} white space, so {hiddenWhiteSpace === 1 ? 'it is' : 'they are'} drawn as unchanged
-						lines. Marking this file as reviewed covers {hiddenWhiteSpace === 1 ? 'it' : 'them'} too.
+						{countOf(hiddenWhiteSpace, 'whitespace change', 'whitespace changes')} shown as unchanged.
+						Included when marking this file reviewed.
 						{#if whiteSpaceMatters !== undefined}
-							In {whiteSpaceMatters}, white space can change what a line means, so {hiddenWhiteSpace ===
-							1
-								? 'it is'
-								: 'they are'} worth a look.
+							Whitespace can affect behaviour in {whiteSpaceMatters}.
 						{/if}
 					</p>
 					<button

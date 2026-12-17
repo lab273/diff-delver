@@ -44,9 +44,7 @@ test.describe('J34 Exploring the code', () => {
 		const held = journey.holdIndex(2);
 		const shop = await journey.repository('kotlin-explore');
 		await journey.open((await journey.command([], shop)).address);
-		await journey.expectVisible(
-			journey.byText('To see where a name in the code is defined', { exact: false })
-		);
+		await journey.expectVisible(journey.byText('Click a name or press', { exact: false }));
 		await journey.step('The one-time hint');
 
 		// `g` on a line of the new checkout: the names it uses.
@@ -158,9 +156,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.press('v');
 		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		const list = journey.within(bar.byRole('region', { name: 'Draft comments (1)' }));
-		await journey.expectVisible(
-			list.byText('On a file the diff does not change: its lines open in the file reader.')
-		);
+		await journey.expectVisible(list.byText('Unchanged file. Opens in the file reader.'));
 		await journey.activate(
 			list.byRole('button', {
 				name: 'Go to its lines: src/main/kotlin/shop/Money.kt, After, lines 3–4',
@@ -175,9 +171,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.activate(money.byRole('button', { name: 'Back to the review' }));
 		const finish = journey.within(bar.byRole('region', { name: 'Finish review' }));
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy' }));
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		await journey.step('In the finished review’s text');
 		const copied = await journey.readClipboard();
 		expect(copied).toContain(

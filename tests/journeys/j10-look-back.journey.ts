@@ -56,9 +56,7 @@ test.describe('J10 Look back', () => {
 		// Finishing is in the draft at the foot of the page.
 		await journey.activate(toFinish);
 		await journey.activate(finishAndCopy);
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		const first = await journey.readClipboard();
 
 		// After it, the checkout is ticked too; then the agent changes the discount.
@@ -85,9 +83,7 @@ test.describe('J10 Look back', () => {
 		);
 		// The draft is still open from review 1, with finishing beside the overall review.
 		await journey.activate(finishAndCopy);
-		await journey.expectVisible(
-			finish.byText('Review 2 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 2 finished and copied.', { exact: false }));
 
 		// The history, from the Delve's More menu.
 		await journey.pickInMenu(
@@ -111,7 +107,7 @@ test.describe('J10 Look back', () => {
 		const text = journey.byRole('region', { name: 'Review 1 as it was handed over' });
 		expect(await journey.textOf(text)).toBe(first.replace(/\n$/, ''));
 		await journey.expectText(
-			journey.byRole('list', { name: 'What review 1 held' }),
+			journey.byRole('list', { name: 'Review 1 contents' }),
 			/Comment\s+src\/discount\.ts, After, line 1\s+on version 1\s+Today: Resolved/
 		);
 		await journey.step('Review 1 as it was handed over');

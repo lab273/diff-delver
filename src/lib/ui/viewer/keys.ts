@@ -49,9 +49,9 @@ export type KeyAction =
 
 /** What a shortcut is for: the help lists them by it, in this order. */
 export const SHORTCUT_PURPOSES = [
-	{ purpose: 'read', heading: 'Go through the diff' },
-	{ purpose: 'write', heading: 'Review it' },
-	{ purpose: 'view', heading: 'Change what is shown' },
+	{ purpose: 'read', heading: 'Navigation' },
+	{ purpose: 'write', heading: 'Review' },
+	{ purpose: 'view', heading: 'Display' },
 	{ purpose: 'find', heading: 'Find and open' }
 ] as const;
 
@@ -66,132 +66,132 @@ export const SHORTCUTS: readonly {
 }[] = [
 	{
 		keys: ['n'],
-		does: 'Go to the next thing you have not read: a file you have not reviewed, or the agent’s summary before it',
+		does: 'Next unread item',
 		action: 'next-unread',
 		purpose: 'read'
 	},
-	{ keys: ['j', ']'], does: 'Go to the next file', action: 'next-part', purpose: 'read' },
-	{ keys: ['k', '['], does: 'Go to the previous file', action: 'previous-part', purpose: 'read' },
+	{ keys: ['j', ']'], does: 'Next file', action: 'next-part', purpose: 'read' },
+	{ keys: ['k', '['], does: 'Previous file', action: 'previous-part', purpose: 'read' },
 	{
 		keys: ['r'],
-		does: 'Mark the file you are on as reviewed and go to the next thing you have not read; on the agent’s summary, only go on. To take the mark off, use the file’s tick box',
+		does: 'Mark reviewed and advance. Use the checkbox to undo.',
 		action: 'mark-reviewed',
 		purpose: 'write'
 	},
 	{
 		keys: ['o'],
-		does: 'Show or hide the changes of the file you are on',
+		does: 'Expand or collapse the current file',
 		action: 'toggle-open',
 		purpose: 'view'
 	},
 	{
 		keys: ['c'],
-		does: 'Comment on the line you are on. From anywhere else, go to the lines of the file you are on: the arrow keys move between lines, and Shift with them takes several',
+		does: 'Comment on selected lines',
 		action: 'comment',
 		purpose: 'write'
 	},
 	{
 		keys: ['f'],
-		does: 'Flag the line you are on, or the lines taken, to look at again. From anywhere else, go to the lines of the file you are on',
+		does: 'Flag selected lines',
 		action: 'flag',
 		purpose: 'write'
 	},
-	{ keys: ['F'], does: 'Go to the next flag', action: 'next-flag', purpose: 'write' },
+	{ keys: ['F'], does: 'Next flag', action: 'next-flag', purpose: 'write' },
 	{
 		keys: ['p'],
-		does: 'Go to the next comment from a previous review that is still open, to reply to it or resolve it',
+		does: 'Next open review thread',
 		action: 'next-thread',
 		purpose: 'write'
 	},
 	{
 		keys: ['q'],
-		does: 'Ask the agent about the line you are on, or the lines taken. From anywhere else, go to the lines of the file you are on',
+		does: 'Ask the agent about selected lines',
 		action: 'ask',
 		purpose: 'write'
 	},
 	{
 		keys: ['g'],
-		does: 'Show the names used on the line you are on, to see where one is defined. From anywhere else, go to the lines of the file you are on',
+		does: 'Find definitions on the current line',
 		action: 'names',
 		purpose: 'find'
 	},
 	{
 		keys: ['e'],
-		does: 'Show the whole file you are on, or only its changes',
+		does: 'Toggle full file context',
 		action: 'whole-file',
 		purpose: 'view'
 	},
 	{
 		keys: ['u'],
-		does: 'Show only what you have not reviewed, or everything',
+		does: 'Toggle unreviewed changes only',
 		action: 'only-unreviewed',
 		purpose: 'view'
 	},
 	{
 		keys: ['s'],
-		does: 'Show changes side by side, or in one column',
+		does: 'Switch between unified and side-by-side views',
 		action: 'side-by-side',
 		purpose: 'view'
 	},
 	{
 		keys: ['T'],
-		does: 'Show tests apart from the sections they are in, or with them',
+		does: 'Group tests separately or with their sections',
 		action: 'tests-apart',
 		purpose: 'view'
 	},
 	{
 		keys: ['C'],
-		does: 'Show only what changed since your last review, or since the version before, or the whole diff again',
+		does: 'Switch between the whole diff and changes since the selected review or version',
 		action: 'changes-since',
 		purpose: 'view'
 	},
 	{
 		keys: ['w'],
-		does: 'Hide changes that only change white space, or show them',
+		does: 'Toggle whitespace changes',
 		action: 'white-space',
 		purpose: 'view'
 	},
 	{
 		keys: ['a'],
-		does: 'Hide the agent’s notes, or show them again',
+		does: 'Toggle agent notes',
 		action: 'agent-notes',
 		purpose: 'view'
 	},
 	{
 		keys: ['i'],
-		does: 'Compare changed images another way: side by side, with a slider, in onion skin, or by the pixels that changed',
+		does: 'Cycle image comparisons (side by side, slider, onion skin, pixel differences)',
 		action: 'compare-images',
 		purpose: 'view'
 	},
 	{
 		keys: ['m'],
-		does: 'Draw changed Markdown files rendered, as GitHub shows them, or as their source',
+		does: 'Switch between rendered Markdown and source',
 		action: 'markdown-view',
 		purpose: 'view'
 	},
 	{
 		keys: ['/'],
 		chords: ['Ctrl+F'],
-		does: 'Search the diff, or the whole repository when that is chosen under the search box. In the diff, Enter and Shift+Enter go from match to match; in the whole repository, Enter goes to the lines found and the arrow keys move among them. Escape closes the search. In the search box, Ctrl+F (Command+F on a Mac) is the browser’s own find',
+		does: 'Search the diff or repository. Enter or Shift+Enter navigates diff matches. Use arrows and Enter for repository results. Escape closes search.',
 		action: 'search',
 		purpose: 'find'
 	},
 	{ keys: ['t'], does: 'Open a file by name', action: 'open-file', purpose: 'find' },
-	{ keys: ['b'], does: 'Bookmark where you are reading', action: 'bookmark', purpose: 'read' },
-	{ keys: ['B'], does: 'Return to your bookmark', action: 'return-to-bookmark', purpose: 'read' },
+	{ keys: ['b'], does: 'Bookmark this position', action: 'bookmark', purpose: 'read' },
+	{ keys: ['B'], does: 'Return to bookmark', action: 'return-to-bookmark', purpose: 'read' },
 	{
 		keys: ['d'],
-		does: 'Open another Delve, or something new in this repository',
+		does: 'Switch or start a Delve',
 		action: 'other-delves',
 		purpose: 'find'
 	},
 	{
 		keys: ['v'],
-		does: 'Write your overall review of the change, at the foot of the page, or put it away',
+		does: 'Toggle overall review',
 		action: 'overall-review',
 		purpose: 'write'
 	},
-	{ keys: ['?'], does: 'Show these shortcuts', action: 'help', purpose: 'find' }
+	{ keys: ['?'], does: 'Keyboard shortcuts', action: 'help', purpose: 'find' }
 ];
 
 const BY_KEY: ReadonlyMap<string, KeyAction> = new Map(

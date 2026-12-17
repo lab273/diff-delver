@@ -40,7 +40,7 @@ test('no approval is offered on the pull request the person signed in to GitHub 
 		await comeBack(page);
 		await expect(approve).toHaveCount(0);
 		await expect(finish).toContainText(
-			`Your draft is empty. Finish review 1 with no comments to mark where you got to. ${OWN}`
+			`Finish review 1 without comments to save a comparison point. ${OWN}`
 		);
 		await expect(finish.getByRole('button', { name: 'Finish review', exact: true })).toBeVisible();
 
@@ -54,16 +54,14 @@ test('no approval is offered on the pull request the person signed in to GitHub 
 		await expect(post).toBeVisible();
 		await expect(finish.getByRole('radio')).toHaveCount(0);
 		await expect(finish).toContainText(
-			'It is posted as a comment: GitHub does not let you approve your own pull request, or request changes on it.'
+			'Post as a comment. GitHub disables approvals and change requests on your own pull requests.'
 		);
 		await finish.getByRole('checkbox', { name: 'Post as a draft on GitHub' }).check();
-		await expect(finish).toContainText(
-			'As a draft, only you can see the review on GitHub until you submit it there, as a comment:'
-		);
+		await expect(finish).toContainText('Private draft until submitted as a comment.');
 		await finish.getByRole('checkbox', { name: 'Post as a draft on GitHub' }).uncheck();
 		await post.click();
 		await expect(finish.getByRole('status').first()).toContainText(
-			/^Review 1 is finished and posted to GitHub as a comment/
+			/^Review 1 finished and posted to GitHub as a comment/
 		);
 
 		// Back as the reviewer, and signed out, where it cannot be known: approving is offered.
@@ -73,9 +71,7 @@ test('no approval is offered on the pull request the person signed in to GitHub 
 		world.signInToGitHub(DISCOUNT_PULL.author ?? undefined);
 		await comeBack(page);
 		await expect(approve).toHaveCount(0);
-		await expect(finish).toContainText(
-			`Your draft is empty. Review 1 marks where you got to on this version. ${OWN}`
-		);
+		await expect(finish).toContainText(`Review 1 complete. No pending comments. ${OWN}`);
 		world.signInToGitHub(undefined);
 		await comeBack(page);
 		await expect(approve).toBeVisible();

@@ -55,7 +55,7 @@ test.describe('J7 Ask for more context', () => {
 		const box = journey.within(discount.byRole('form', { name: 'Ask the agent' }));
 		await journey.expectFocused(box.byRole('button', { name: 'Explain this', exact: true }));
 		await journey.expectVisible(
-			box.byText('No agent connected: your question waits here', { exact: false })
+			box.byText('No agent connected. Questions stay queued', { exact: false })
 		);
 		await journey.step('The Ask box under a line');
 
@@ -67,11 +67,9 @@ test.describe('J7 Ask for more context', () => {
 		const asked = journey.within(question);
 		await journey.expectFocused(question);
 		await journey.expectVisible(asked.byText('Not sent yet: no agent is connected'));
-		await journey.expectVisible(
-			asked.byText('No agent connected. Copy this request and paste it into your agent.')
-		);
+		await journey.expectVisible(asked.byText('No agent connected. Send the prompt to your agent.'));
 		await journey.activate(asked.byRole('button', { name: 'Copy as prompt' }));
-		await journey.expectVisible(asked.byText('Copied. Paste it into your agent', { exact: false }));
+		await journey.expectVisible(asked.byText('Prompt copied.', { exact: false }));
 		const prompt = await journey.readClipboard();
 		expect(prompt).toContain(`In diff delver report ${report} (`);
 		expect(prompt).toContain(
@@ -107,7 +105,7 @@ test.describe('J7 Ask for more context', () => {
 		// With the agent connected, a question about the whole file goes to it at once.
 		await journey.activate(line(4), 'q');
 		await journey.expectVisible(
-			box.byText('Agent connected: it gets your question at once', { exact: false })
+			box.byText('Agent connected. Replies appear here.', { exact: false })
 		);
 		await journey.press('Shift+Tab');
 		await journey.expectFocused(box.byRole('radio', { name: 'After, line 4' }));
@@ -126,7 +124,7 @@ test.describe('J7 Ask for more context', () => {
 		await journey.activate(line(4), 'q');
 		await journey.press('Tab');
 		await journey.press('Tab');
-		await journey.expectFocused(box.byRole('textbox', { name: 'Or ask in your own words' }));
+		await journey.expectFocused(box.byRole('textbox', { name: 'Custom question' }));
 		await journey.type('Is a code ever upper case?');
 		await journey.pickInMenu(
 			journey.byRole('button', { name: /^View/ }),

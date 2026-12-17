@@ -179,27 +179,22 @@
 	</p>
 	{#if waiting}
 		<p class="muted">
-			These lines are in version {writing.place.version}, and this page now shows version {version}.
+			Draft from version {writing.place.version}. Select a line in version {version} to move it.
 			<span class="keys-hint">
-				To keep what you wrote, press the number of a line here, or press <kbd>c</kbd> on one: it moves
-				there with your words.
+				Click a line number or press <kbd>c</kbd> on the new line.
 			</span><span class="touch-hint">
-				To keep what you wrote, tap <span class="with-numbers">the number of a line here</span><span
-					class="without-numbers"
-				>
-					beside a line here
-				</span><span class="without-gutter">a line here outside a name</span> and choose Comment: it moves
-				there with your words.
+				Tap <span class="with-numbers">a line number</span><span class="without-numbers">
+					beside a line
+				</span><span class="without-gutter">outside a name on the line</span> and select Comment.
 			</span>
 		</p>
 	{:else if where === 'waiting'}
 		<p class="muted">
-			{editing ? 'The comment it changes is' : 'Its lines are'} not on the page now, so it waits here.
-			You can still save it.
+			{editing ? 'Original comment' : 'Selected lines'} outside the current view. Saving is still available.
 		</p>
 	{/if}
 	<label>
-		<span class="label">{flag ? 'Why look again (optional)' : 'Comment'}</span>
+		<span class="label">{flag ? 'Flag reason (optional)' : 'Comment'}</span>
 		<!-- No limit on the field itself: it would cut a long paste short without a word. -->
 		<textarea
 			rows="3"
@@ -224,7 +219,7 @@
 	{/if}
 	{#if writing.changedElsewhere && writing.editing !== undefined}
 		<div class="muted">
-			<p>Its words now, as changed elsewhere. Saving again puts yours in their place:</p>
+			<p>Comment updated elsewhere. Saving overwrites the version below.</p>
 			<div class="other"><CommentWords words={writing.editing.body} /></div>
 		</div>
 	{/if}
@@ -233,20 +228,20 @@
 		<p class="problem" role="alert">{problem}</p>
 	{/if}
 	{#if !open}
-		<p class="muted">This Delve is closed, so nothing can be saved. Reopen it to save this.</p>
+		<p class="muted">Reopen this Delve to save changes.</p>
 	{/if}
 	<div class="actions">
 		<button type="submit" class="primary" aria-disabled={blocked}>
 			{#if writing.saving && reviewSync.visible}<SyncSpinner />{/if}{writing.saving
 				? 'Saving…'
 				: flag
-					? 'Save words'
+					? 'Save reason'
 					: editing
 						? 'Save changes'
 						: 'Save comment'}
 		</button>
 		{#if behind}
-			<button type="button" class="quiet" onclick={showNewer}>Show the new version</button>
+			<button type="button" class="quiet" onclick={showNewer}>Show latest version</button>
 		{/if}
 		<button type="button" class="quiet" aria-disabled={writing.saving} onclick={discard}>
 			{editing ? 'Cancel' : 'Discard'}
@@ -254,9 +249,9 @@
 		{#if !editing}
 			<span
 				class="private muted"
-				title="Your words autosave privately. Save comment to include them in the review."
+				title="Autosaved privately. Select Save comment to include it in the review."
 			>
-				A private draft: only you see it.
+				Private draft
 			</span>
 		{/if}
 		<span aria-live="polite" class="visually-hidden">

@@ -109,9 +109,7 @@ test.describe('J33 Declarations changed', () => {
 		await journey.expectVisible(
 			discounts.byText('fun total(discount: Discount? = null): Money', { exact: true })
 		);
-		await journey.expectVisible(
-			discounts.byText('in the order you will read them; press a state to comment')
-		);
+		await journey.expectVisible(discounts.byText('Review order · Click a badge to comment'));
 		// Each file named once, over its rows.
 		await journey.expectVisible(
 			discounts.byRole('listitem', { name: 'src/main/kotlin/shop/Cart.kt', exact: true })
@@ -293,7 +291,7 @@ test.describe('J33 Declarations changed', () => {
 
 		// Hidden by View, every panel is gone.
 		const view = journey.byRole('button', { name: /^View/ });
-		const shown = journey.byRole('menuitemcheckbox', { name: 'Show Declarations changed' });
+		const shown = journey.byRole('menuitemcheckbox', { name: 'Show changed declarations' });
 		await journey.pickInMenu(view, shown);
 		await journey.expectState(shown, { checked: false });
 		await journey.press('Escape');

@@ -334,22 +334,22 @@
 {#if directory === undefined || data.history === undefined}
 	<h1>Choose what to review</h1>
 	<p>
-		This page needs a repository. In a terminal, in your repository, run
+		Run this command in a Git repository:
 		<code>diff-delver choose</code>.
 	</p>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<p><a href={resolve('/')}>All Delves</a></p>
 {:else if !data.history.ok}
 	<h1>Choose what to review</h1>
 	<Notice tone="danger" heading="This repository cannot be read">
 		<p>{describeApiError(data.history.error)}</p>
 	</Notice>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<p><a href={resolve('/')}>All Delves</a></p>
 {:else if loaded !== undefined}
 	{@const now = loaded.now}
 	{@const fetched = describeLastFetch(loaded.lastFetch, now)}
-	<h1>Choose what to review in {loaded.repository}</h1>
+	<h1>Review changes in {loaded.repository}</h1>
 	{#if !loaded.noCommits}
-		<p class="lead">Choose a branch, then tick one commit or the two ends of a range.</p>
+		<p class="lead">Select a branch, then a commit or both ends of a range.</p>
 	{/if}
 
 	{#if fetched !== undefined}
@@ -369,9 +369,7 @@
 							{outcome.kind === 'compared' ? describeComparison(outcome) : outcome.problem}
 						</p>
 						{#if outcome.kind === 'compared' && hasNews(outcome)}
-							<p>
-								To copy them here, run this in a terminal in your repository, then reload this page:
-							</p>
+							<p>Run this command in the repository, then reload the page.</p>
 							<CopyCommand command={fetchRemoteCommand(outcome.remote)} label="Copy the command" />
 						{/if}
 					{/each}
@@ -386,16 +384,16 @@
 			<div class="pulls-bar">
 				<p class="muted">
 					{pulls === undefined
-						? `${gitHub.remote} is ${gitHub.repository} on GitHub. Open one of its pull requests as a Delve; diff delver asks GitHub only when you press the button.`
+						? `${gitHub.remote} · ${gitHub.repository}. Pull requests load on demand.`
 						: pulls.summary}
 				</p>
 				<button type="button" aria-disabled={askingPulls} onclick={askForPulls}>
-					{pulls === undefined ? 'Show open pull requests' : 'Ask GitHub again'}
+					{pulls === undefined ? 'Show open pull requests' : 'Refresh pull requests'}
 				</button>
 			</div>
 			<div role="status" aria-busy={askingPulls || openingPull !== undefined}>
 				{#if askingPulls}
-					<p>Asking GitHub for {gitHub.repository}’s open pull requests…</p>
+					<p>Loading open pull requests for {gitHub.repository}…</p>
 				{:else if pullsProblem !== ''}
 					<p class="problem">{pullsProblem}</p>
 				{:else if openingPull !== undefined}
@@ -450,9 +448,7 @@
 					<p class="problem">{findProblem}</p>
 				{:else if branches.length === 0}
 					<p class="muted">
-						{find.trim() === ''
-							? describeNoBranches(loaded.noCommits)
-							: 'No branch has that in its name.'}
+						{find.trim() === '' ? describeNoBranches(loaded.noCommits) : 'No matching branches.'}
 					</p>
 				{:else}
 					<fieldset>
@@ -545,7 +541,7 @@
 					</button>
 				</div>
 				{#if problem !== ''}
-					<Notice tone="danger" heading="That could not be opened">
+					<Notice tone="danger" heading="Unable to open Delve">
 						<p>{problem}</p>
 					</Notice>
 				{/if}
@@ -600,9 +596,7 @@
 										{/if}
 									</span>
 									{#if row.parent.kind === 'not-downloaded'}
-										<span class="note">
-											The history before this commit was not downloaded: this is a shallow clone.
-										</span>
+										<span class="note"> Earlier history unavailable in this shallow clone. </span>
 									{/if}
 								</span>
 							</label>
@@ -625,7 +619,7 @@
 			{/if}
 		</section>
 	</div>
-	<p><a href={resolve('/')}>See all your Delves</a></p>
+	<p><a href={resolve('/')}>All Delves</a></p>
 {/if}
 
 <style>

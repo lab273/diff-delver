@@ -32,22 +32,18 @@ test.describe('J25 What changed since my review, from a review with nothing in i
 		// Nothing to say: the draft review offers to finish it all the same.
 		await journey.activate(journey.byRole('button', { name: 'Your review', exact: true }));
 		await journey.expectVisible(
-			finish.byText(
-				'Your draft is empty. Finish review 1 with no comments to mark where you got to.'
-			)
+			finish.byText('Finish review 1 without comments to save a comparison point.')
 		);
 		await journey.step('An empty draft, which can still be finished');
 		await journey.activate(finish.byRole('button', { name: 'Finish review', exact: true }));
 		await journey.expectVisible(
-			finish.byText('Review 1 is finished, with no comments: a mark of where you got to.', {
+			finish.byText('Review 1 finished without comments.', {
 				exact: false
 			})
 		);
 		await journey.expectVisible(finish.byText(/^Review 1: no comments, finished/));
 		// Finishing an empty draft again on this version would add nothing, so it is not offered.
-		await journey.expectVisible(
-			finish.byText('Your draft is empty. Review 1 marks where you got to on this version.')
-		);
+		await journey.expectVisible(finish.byText('Review 1 complete. No pending comments.'));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish review', exact: true }));
 		await journey.step('Review 1 finished with nothing in it');
 		await journey.activate(journey.byRole('button', { name: 'Your review', exact: true }));

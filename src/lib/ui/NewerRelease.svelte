@@ -75,12 +75,11 @@
 			copied="Copied. Paste it into a terminal."
 		/>
 		<p class="muted">
-			It replaces the copy of diff delver that npx keeps with the newest release. The next
-			diff-delver command runs it, and pages left open offer to reload. Run another way, as from a
-			clone, diff delver says what to do instead.
+			Updates the cached npx package. Run diff-delver again to use the new version. Other
+			installations show upgrade instructions instead.
 		</p>
 		<p>
-			<a href={releasePageAddress(newer)} rel="external">What {newer} brings, on GitHub</a>
+			<a href={releasePageAddress(newer)} rel="external">Release notes for {newer} on GitHub</a>
 		</p>
 	{/if}
 	<label class="tick">
@@ -95,11 +94,9 @@
 		{#if notice.problem !== ''}
 			{notice.problem}
 		{:else if notice.read.checking}
-			Once a day, diff delver asks GitHub which release is the newest, sending nothing about you or
-			your code.
+			Daily GitHub check. No code or account details sent.
 		{:else}
-			diff delver no longer asks GitHub about new releases. The page Your Delves offers to turn it
-			on again.
+			Update checks disabled. Re-enable in Your Delves.
 		{/if}
 	</p>
 	<div class="actions">

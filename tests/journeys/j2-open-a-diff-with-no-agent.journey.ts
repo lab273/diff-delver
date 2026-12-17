@@ -47,9 +47,7 @@ test.describe('J2 Open a diff with no agent', () => {
 			})
 		);
 		await journey.expectVisible(journey.byText(/^git does not know "mian" in this repository\./));
-		await journey.expectVisible(
-			journey.byRole('heading', { level: 2, name: 'You could review instead' })
-		);
+		await journey.expectVisible(journey.byRole('heading', { level: 2, name: 'Other changes' }));
 		await journey.expectVisible(
 			journey.byRole('button', { name: 'discounts compared with main (2 files)' })
 		);
@@ -65,7 +63,7 @@ test.describe('J2 Open a diff with no agent', () => {
 		await journey.expectVisible(
 			journey.byRole('heading', {
 				level: 1,
-				name: 'What would you like to review in two-main-branches?'
+				name: 'Review changes in two-main-branches'
 			})
 		);
 		const master = journey.byRole('button', { name: 'discounts compared with master (2 files)' });
@@ -101,11 +99,7 @@ test.describe('J2 Open a diff with no agent', () => {
 		const awkward = await journey.command([], assorted);
 		await journey.open(awkward.address);
 		const all = journey.byRole('region', { name: 'Not sorted yet' });
-		await journey.expectVisible(
-			journey
-				.within(all)
-				.byText('No agent has sorted this diff into sections, so every file is listed here.')
-		);
+		await journey.expectVisible(journey.within(all).byText('All files shown in one section.'));
 		// A binary file says what it is; a large one waits to be asked for; odd
 		// characters show for what they are, and markup as text.
 		const image = journey.byRole('article', { name: 'assets/logo.png' });

@@ -27,10 +27,7 @@ test.describe('J15 Disk space', () => {
 		await journey.expectVisible(journey.byRole('link', { name: 'Uncommitted changes' }));
 
 		// The Storage page, from the list.
-		await journey.activate(
-			journey.byRole('link', { name: 'What your Delves take on disk' }),
-			'Enter'
-		);
+		await journey.activate(journey.byRole('link', { name: 'Storage' }), 'Enter');
 		await journey.expectVisible(journey.byRole('heading', { level: 1, name: 'Storage' }));
 		expect(await journey.address()).toBe('/storage');
 		const store = journey.byRole('region', { name: /^shop/ });
@@ -41,7 +38,7 @@ test.describe('J15 Disk space', () => {
 		await journey.expectVisible(
 			journey.byRole('heading', {
 				level: 2,
-				name: 'Your Delves’ details, comments and reviews Not measured yet'
+				name: 'Delve metadata, comments and reviews Not measured yet'
 			})
 		);
 		await journey.step('What Delves take on disk');

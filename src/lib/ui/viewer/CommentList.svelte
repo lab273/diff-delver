@@ -98,7 +98,7 @@
 							ongo(writing.place, writing);
 						}}
 					>
-						Go to it
+						Go to draft
 					</button>
 				</li>
 			{/each}
@@ -159,14 +159,13 @@
 			<p role="alert">{comments.problem}</p>
 			<button type="button" onclick={() => void comments.load()}>Try again</button>
 		{:else if saved === undefined}
-			<p role="status">Loading your comments…</p>
+			<p role="status">Loading comments…</p>
 		{:else if saved.length === 0}
 			<p class="muted">
 				No comments yet.
 				<span class="keys-hint">
-					To write one, press the number of a line in a file, or press <kbd>c</kbd> on a line. Drag
-					over the numbers, or hold Shift with the arrow keys, to take several lines. To flag lines
-					to look at again, press <kbd>f</kbd> on one.
+					Click a line number or press <kbd>c</kbd> to comment. Press <kbd>f</kbd> to flag. Drag across
+					line numbers or use Shift + arrow keys to select a range.
 				</span>
 				<span class="touch-hint">
 					Tap <span class="with-numbers"> the number of a line </span><span class="without-numbers">

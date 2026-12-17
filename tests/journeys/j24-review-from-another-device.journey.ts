@@ -33,7 +33,7 @@ test.describe('J24 Review from another device', () => {
 		const dialog = journey.within(journey.byRole('dialog', { name: 'Open on another device' }));
 		await journey.expectText(dialog.byRole('code'), `${tailnetAddress}/diffs/r_1`);
 		await journey.activate(dialog.byRole('button', { name: 'Copy the address' }));
-		await journey.expectVisible(dialog.byText(/^Copied\./));
+		await journey.expectVisible(dialog.byText('Link copied. Open on the other device.'));
 		await journey.step('The address to open on another device');
 		const address = await journey.readClipboard();
 		expect(address).toBe(`${tailnetAddress}/diffs/r_1`);

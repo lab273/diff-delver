@@ -157,13 +157,10 @@
 		aria-controls="agent-help-steps"
 		onclick={() => (open = !open)}
 	>
-		<span class="wide">Have an agent sort this</span>
-		<span class="narrow">Sort with agent</span>
+		Sort with agent
 	</button>
 	{#if started && !open}
-		<p class="started" role="status">
-			An agent has started sorting this Delve. Its sections appear on this page as it makes them.
-		</p>
+		<p class="started" role="status">Sorting in progress. Sections appear as they’re ready.</p>
 	{/if}
 	{#if open}
 		<section
@@ -173,7 +170,7 @@
 			aria-labelledby="agent-help-heading"
 			aria-busy={found === undefined && problem === undefined}
 		>
-			<h3 id="agent-help-heading">Have a coding agent sort this Delve</h3>
+			<h3 id="agent-help-heading">Agent setup</h3>
 			{#if problem !== undefined}
 				<p class="problem" role="alert">{problem}</p>
 				<button type="button" bind:this={again} onclick={tryAgain}>Try again</button>
@@ -183,27 +180,27 @@
 				{/if}
 				<ol>
 					<li>
-						<h4>Connect your agent to this diff delver, once</h4>
+						<h4>Connect an agent</h4>
 						<div role="status">
 							{#if found.heard !== null}
 								<p class="heard">
 									<VisibleText text={found.heard.text} />
 									{found.heard.here
-										? 'That is this Delve’s repository, so you can go straight to step 3.'
-										: 'It is set up, so start it in the folder of step 2 and paste it the sentence of step 3.'}
+										? 'Repository confirmed. Skip to step 3.'
+										: 'Different repository. Continue with step 2.'}
 								</p>
 							{/if}
 						</div>
 						<p>
-							Run this in a terminal, in any folder. It connects Claude Code and Codex, whichever
-							you have, with the project’s skill, and says what it did:
+							Run once from any directory to configure installed Claude Code and Codex clients and
+							install the review skill.
 						</p>
 						<CopyText
 							text={found.connect.setup}
-							label="Copy the setup command"
-							copied="Copied. Paste it into a terminal, in any folder."
+							label="Copy setup command"
+							copied="Command copied."
 						/>
-						<p>Or connect your agent by hand:</p>
+						<p>Manual setup</p>
 						<fieldset>
 							<legend>Your agent</legend>
 							{#each AGENTS as choice (choice.agent)}
@@ -219,67 +216,61 @@
 							{/each}
 						</fieldset>
 						{#if agent === 'claudeCode'}
-							<p>
-								Run this in a terminal, in any folder. It adds diff delver for every folder you
-								start Claude Code in:
-							</p>
+							<p>Run once to enable diff delver in all Claude Code projects.</p>
 							<CopyText
 								text={found.connect.claudeCode}
 								label="Copy the command"
-								copied="Copied. Paste it into a terminal, in any folder."
+								copied="Command copied."
 							/>
 						{:else if agent === 'codex'}
-							<p>Add this to Codex’s settings file, <code>~/.codex/config.toml</code>:</p>
+							<p>Add this entry to <code>~/.codex/config.toml</code>.</p>
 							<CopyText
 								text={found.connect.codex}
-								label="Copy the entry"
+								label="Copy configuration"
 								copied="Copied. Paste it into Codex’s config.toml."
 							/>
 						{:else}
-							<p>Add an MCP server to your agent that runs this command:</p>
+							<p>Configure an MCP server with this command.</p>
 							<CopyText
 								text={found.connect.other}
 								label="Copy the command"
-								copied="Copied. Paste it where your agent keeps its MCP servers."
+								copied="MCP configuration copied."
 							/>
 						{/if}
 					</li>
 					<li>
-						<h4>Start the agent in this Delve’s repository</h4>
+						<h4>Start the agent in the repository</h4>
 						{#if found.folder.there}
-							<p>The agent reads the code there. In a terminal, go to the folder and start it:</p>
+							<p>Change directories before launching the agent.</p>
 							<CopyText
 								text={found.folder.command}
-								label="Copy the folder"
-								copied="Copied. Paste it into a terminal, then start your agent."
+								label="Copy folder command"
+								copied="Folder command copied."
 							/>
 						{:else}
 							<p>
-								Its folder, <code><VisibleText text={found.folder.shown} /></code>, is no longer
-								there. If the repository has moved, start the agent where it is now: the sentence in
-								step 3 finds this Delve from any folder.
+								Folder unavailable — <code><VisibleText text={found.folder.shown} /></code>. Start
+								the agent in the current repository folder.
 							</p>
 						{/if}
 					</li>
 					<li>
-						<h4>Ask it</h4>
-						<p>Paste this to the agent. It names this Delve, so the agent sorts this one:</p>
-						<CopyText
-							text={found.request}
-							label="Copy the sentence"
-							copied="Copied. Paste it to your agent."
-						/>
+						<h4>Request sorting</h4>
+						<p>Send this prompt to the agent.</p>
+						<CopyText text={found.request} label="Copy prompt" copied="Prompt copied." />
 					</li>
 				</ol>
 				<p class="muted">
-					The sections appear here as the agent makes them. It sorts better with the project’s
-					skill, which setup gives Claude Code and Codex; for another agent,
-					<a href={README_ADDRESS} target="_blank" rel="noopener noreferrer">
-						the README explains it
-					</a>.
+					Sections appear as the agent creates them. <a
+						href={README_ADDRESS}
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						Setup for other agents
+					</a>
 				</p>
 			{:else}
-				<p>Working out the commands for this Delve…</p>
+				<p>Preparing setup commands…</p>
 			{/if}
 		</section>
 	{/if}
@@ -303,17 +294,7 @@
 		margin-left: calc(-1 * var(--space-4));
 	}
 
-	.narrow {
-		display: none;
-	}
-
 	@media (max-width: 40rem) {
-		.wide {
-			display: none;
-		}
-		.narrow {
-			display: inline;
-		}
 		.agent > button {
 			font-size: var(--size-small);
 			min-height: 2.5rem;

@@ -135,11 +135,11 @@
 		</section>
 	{/each}
 	{#if offersCopy && request.prompt !== null}
-		<p class="alone">No agent connected. Copy this request and paste it into your agent.</p>
+		<p class="alone">No agent connected. Send the prompt to your agent.</p>
 		<CopyText
 			text={request.prompt}
 			label="Copy as prompt"
-			copied="Copied. Paste it into your agent: its answer comes back here."
+			copied="Prompt copied. Replies appear here."
 		/>
 	{/if}
 	{#if problem !== ''}<p class="problem" role="alert">{problem}</p>{/if}

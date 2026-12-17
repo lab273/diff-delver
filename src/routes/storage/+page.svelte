@@ -37,14 +37,14 @@
 {/if}
 
 {#if !data.storage.ok}
-	<Notice tone="danger" heading="What diff delver takes on disk cannot be read">
+	<Notice tone="danger" heading="Storage usage unavailable">
 		<p>{describeApiError(data.storage.error)}</p>
 	</Notice>
 {:else}
 	{@const storage = data.storage.value}
 	<p class="lead">
-		Delves from the same repository share a store. Deleting a Delve frees only the space it uses
-		alone. Sizes are estimates measured about a minute after a change.
+		Deleting a Delve frees only its unshared data. Estimates update about a minute after each
+		change.
 	</p>
 	{#if storage.stores.length === 0}
 		<p>No Delves are stored.</p>
@@ -55,7 +55,7 @@
 				{store.repository} <span class="size muted">{store.sizeText}</span>
 			</h2>
 			{#if store.delves.length === 0}
-				<p class="muted">No Delves. What is left is freed the next time it is tidied.</p>
+				<p class="muted">No Delves. Remaining data pending cleanup.</p>
 			{:else}
 				<ul class="delves bare card">
 					{#each store.delves as diff (diff.id)}
@@ -87,19 +87,18 @@
 	{/each}
 	<section aria-labelledby="database">
 		<h2 id="database">
-			Your Delves’ details, comments and reviews <span class="size muted">
+			Delve metadata, comments and reviews <span class="size muted">
 				{storage.databaseText}
 			</span>
 		</h2>
-		<p class="muted">Kept in one database, beside the stores.</p>
+		<p class="muted">Shared database for all repositories.</p>
 	</section>
 	<section aria-labelledby="code-read">
 		<h2 id="code-read">
-			What diff delver has read of your code <span class="size muted">{storage.codeText}</span>
+			Code index <span class="size muted">{storage.codeText}</span>
 		</h2>
 		<p class="muted">
-			The declarations found in each file, kept once for every Delve that has the file, and removed
-			once none has it.
+			Cached declarations shared across Delves. Unused entries are removed automatically.
 		</p>
 	</section>
 {/if}

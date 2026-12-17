@@ -452,7 +452,7 @@ for (const how of ['folded', 'put away'] as const) {
 				await panel.getByRole('button', { name: /^Declarations changed/ }).click();
 			} else {
 				await page.getByRole('button', { name: /^View/ }).click();
-				await page.getByRole('menuitemcheckbox', { name: 'Show Declarations changed' }).click();
+				await page.getByRole('menuitemcheckbox', { name: 'Show changed declarations' }).click();
 				await page.keyboard.press('Escape');
 				await expect(panel).toHaveCount(0);
 			}

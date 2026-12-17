@@ -248,9 +248,9 @@
 		<p class="muted">
 			{viewer.sorted
 				? started
-					? 'The agent has not placed these, so they are listed here.'
-					: 'The agent did not place these, so they are listed here.'
-				: 'No agent has sorted this diff into sections, so every file is listed here.'}
+					? 'Files awaiting assignment.'
+					: 'Files without an assigned section.'
+				: 'All files shown in one section.'}
 		</p>
 		{#if writable}
 			<span class="muted mobile-tally">{@render counts()}</span>
@@ -258,9 +258,7 @@
 		{/if}
 	</div>
 {:else if group.key.kind === 'ignored'}
-	<p class="explain muted">
-		These need no review and are not counted; each says why. Open one to read it.
-	</p>
+	<p class="explain muted">Excluded from review totals. Expand a file for details.</p>
 {/if}
 {#if viewer.groupMayDeclare(group)}
 	{#if viewer.declarationsWaiting}

@@ -59,9 +59,7 @@ test.describe('J25 What changed since my review', () => {
 		);
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy', exact: true }));
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		// The dock is put away again, as after any finish the reviewer is done with.
 		await journey.activate(journey.byRole('button', { name: 'Your review', exact: true }));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish and copy', exact: true }));

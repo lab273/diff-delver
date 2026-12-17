@@ -27,9 +27,7 @@ test.describe('J0 First run', () => {
 		expect(await journey.readClipboard()).toBe(
 			'npx https://github.com/lab273/diff-delver/releases/latest/download/diff-delver.tgz'
 		);
-		await journey.expectVisible(
-			journey.byText('Copied. Paste it into a terminal, in your repository.')
-		);
+		await journey.expectVisible(journey.byText('Command copied. Run it in the repository.'));
 		await journey.step('Start page');
 
 		const shop = await journey.repository('shop');
@@ -83,7 +81,7 @@ test.describe('J0 First run', () => {
 		await journey.press('?');
 		const shortcuts = journey.byRole('dialog', { name: 'Keyboard shortcuts' });
 		await journey.expectVisible(shortcuts);
-		await journey.expectText(shortcuts, 'Go to the next thing you have not read');
+		await journey.expectText(shortcuts, 'Next unread item');
 		await journey.step('The keyboard shortcuts');
 		await journey.press('Escape');
 		await journey.expectHidden(shortcuts);

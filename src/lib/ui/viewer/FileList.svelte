@@ -67,7 +67,7 @@
 	} = $props();
 
 	/**
-	 * When a tick takes the file from the list ("Only what I have not reviewed"),
+	 * When a tick takes the file from the list ("Unreviewed only"),
 	 * focus goes to the file that took its place (its tick, or the way to it when
 	 * it has none), or the one before when it was the last, or the list's heading.
 	 */

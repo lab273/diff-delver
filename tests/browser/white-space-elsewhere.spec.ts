@@ -64,16 +64,14 @@ test('a hunk whose hidden white-space changes all belong to another section is d
 		await expect(rowsOf(rounding, 'return Math.round(sum);')).toHaveCount(1);
 		await expect(rowsOf(rounding, 'return sum;')).toHaveCount(1);
 		await expect(rounding).not.toContainText('Only white space changed here');
-		await expect(rounding).not.toContainText('here only change white space');
-		await expect(rounding).not.toContainText('here only changes white space');
+		await expect(rounding).not.toContainText('whitespace changes shown as unchanged');
+		await expect(rounding).not.toContainText('whitespace change shown as unchanged');
 
 		// In Indenting, the same hunk is drawn too, with Rounding's change beside its own,
 		// and the part counts its own ten; its other hunk, white space alone, is folded away.
 		await expect(rowsOf(indenting, 'let sum = 0;')).toHaveCount(1);
 		await expect(rowsOf(indenting, 'return Math.round(sum);')).toHaveCount(1);
-		await expect(indenting).toContainText(
-			'10 changes here only change white space, so they are drawn as unchanged lines.'
-		);
+		await expect(indenting).toContainText('10 whitespace changes shown as unchanged.');
 		await expect(indenting).toContainText('Only white space changed here: 2 changes hidden');
 	} finally {
 		await world.close();

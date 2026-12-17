@@ -296,7 +296,7 @@ test('never folds away a line put back when the rest of its hunk is white space 
 		await expect(
 			long.getByTitle('Put back as it was before these changes: nothing to tick')
 		).toHaveCount(1);
-		await expect(long).toContainText('1 change here only changes white space');
+		await expect(long).toContainText('1 whitespace change shown as unchanged');
 	} finally {
 		await world.close();
 	}

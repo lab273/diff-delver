@@ -463,7 +463,7 @@
 		<strong>{formatCount(area)} of {formatCount(area)} pixels changed</strong>{comparedAt(factor)},
 		shown in magenta over a faded copy of the image {names.new.inSentence}.
 		{#if mayBeAnimated}
-			If an image is animated, only its first frame is compared.
+			Animated images use the first frame only.
 		{/if}
 	</span>
 	<span class="line held" aria-hidden="true">
@@ -471,7 +471,7 @@
 			? `the file's bytes are the same ${names.old.inSentence} and ${names.new.inSentence}.`
 			: 'the two images look the same, though their files differ.'}
 		{#if mayBeAnimated}
-			If an image is animated, only its first frame is compared.
+			Animated images use the first frame only.
 		{/if}
 	</span>
 {/snippet}
@@ -705,7 +705,7 @@
 						image {names.new.inSentence}.
 					{/if}
 					{#if mayBeAnimated}
-						If an image is animated, only its first frame is compared.
+						Animated images use the first frame only.
 					{/if}
 				</span>
 				{@render heldCount(found.width * found.height, difference.factor)}

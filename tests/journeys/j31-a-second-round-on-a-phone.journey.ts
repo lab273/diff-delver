@@ -65,9 +65,7 @@ test.describe('J31 A second round on a phone', () => {
 		await journey.activate(toggle);
 		await journey.expectState(toggle, { expanded: true });
 		await journey.activate(finish.byRole('button', { name: 'Finish and copy', exact: true }));
-		await journey.expectVisible(
-			finish.byText('Review 1 is finished and copied.', { exact: false })
-		);
+		await journey.expectVisible(finish.byText('Review 1 finished and copied.', { exact: false }));
 		await journey.activate(toggle);
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish and copy', exact: true }));
 

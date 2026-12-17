@@ -64,7 +64,7 @@
 			<CopyText
 				text={textToCopy(pageOnTailnet(tailnet.state.address, page.url))}
 				label="Copy the address"
-				copied="Copied. Paste it into a browser on the other device, or type it there."
+				copied="Link copied. Open on the other device."
 			/>
 			<p class="muted">
 				{WHO_CAN_REACH} The other device needs no code: being on your tailnet lets it in.

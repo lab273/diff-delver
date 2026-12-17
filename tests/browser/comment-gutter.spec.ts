@@ -166,7 +166,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 		// To the list of Delves and back with the browser's Back.
 		await page.getByRole('link', { name: 'diff delver' }).click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Your Delves' })).toBeVisible();
-		await expect(page.getByText('Something you were writing here is not saved yet.')).toBeVisible();
+		await expect(page.getByText('Unsaved draft.')).toBeVisible();
 		await page.goBack();
 		await expect(page).toHaveURL(delve);
 		await expect(words).toHaveValue(typed);
@@ -185,9 +185,7 @@ test('words typed in a box are kept when the page is left by its own links and c
 		await expect(page.getByRole('heading', { name: 'Draft comments (1)' })).toBeVisible();
 		await page.getByRole('link', { name: 'diff delver' }).click();
 		await expect(page.getByRole('heading', { level: 1, name: 'Your Delves' })).toBeVisible();
-		await expect(page.getByText('Something you were writing here is not saved yet.')).toHaveCount(
-			0
-		);
+		await expect(page.getByText('Unsaved draft.')).toHaveCount(0);
 	} finally {
 		await world.close();
 	}
@@ -251,7 +249,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 		await expect(file.getByRole('form', { name: /^Editing your comment/ })).toHaveCount(1);
 		// The words kept are exactly the ones typed.
 		await expect(editing.getByRole('textbox', { name: 'Comment' })).toHaveValue(typed);
-		await expect(listed).toContainText('You are changing its words under its lines, in the diff.');
+		await expect(listed).toContainText('Editing in the diff.');
 		// Edit pressed in the list brings the same box, with what it holds, there.
 		await editing.getByRole('textbox', { name: 'Comment' }).fill('Half changed.');
 		await listed
@@ -260,9 +258,7 @@ test('a comment is changed in one box, holds what was typed exactly, and shows w
 		await expect(editing).toHaveCount(1);
 		await expect(listed.getByRole('form', { name: /^Editing your comment/ })).toHaveCount(1);
 		await expect(editing.getByRole('textbox', { name: 'Comment' })).toHaveValue('Half changed.');
-		await expect(saved).toContainText(
-			'You are changing its words in the list of comments, in your draft review at the foot of the page.'
-		);
+		await expect(saved).toContainText('Editing in the draft comment list.');
 		await editing.getByRole('button', { name: 'Save changes', exact: true }).click();
 		await expect(editing).toHaveCount(0);
 		await expect(saved.locator('.words')).toHaveText('Half changed.');

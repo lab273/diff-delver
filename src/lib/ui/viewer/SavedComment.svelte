@@ -171,20 +171,18 @@
 		{#if listed && elsewhere === undefined && undrawn !== undefined}
 			<p class="elsewhere muted">{undrawn}</p>
 		{:else if listed && elsewhere === undefined && !comment.fileInDiff}
-			<p class="elsewhere muted">
-				On a file the diff does not change: its lines open in the file reader.
-			</p>
+			<p class="elsewhere muted">Unchanged file. Opens in the file reader.</p>
 		{/if}
 		{#if comment.body !== ''}<CommentWords words={comment.body} />{/if}
 		{#if changing !== undefined}
 			<p class="elsewhere muted">
-				You are changing its words {underRow
-					? 'under its declaration, in Declarations changed'
+				Editing in {underRow
+					? 'Declarations changed'
 					: changing.openedIn !== 'list'
 						? comment.fileInDiff
-							? 'under its lines, in the diff'
-							: 'under its lines, in the file reader'
-						: 'in the list of comments, in your draft review at the foot of the page'}.
+							? 'the diff'
+							: 'the file reader'
+						: 'the draft comment list'}.
 			</p>
 		{/if}
 		{#if notDeletedWords !== ''}
@@ -244,7 +242,7 @@
 				{/if}
 				{#if notDeleted?.behind === true}
 					<button type="button" class="small quiet" onclick={showNewer}>
-						Show the new version
+						Show latest version
 					</button>
 				{/if}
 			</p>

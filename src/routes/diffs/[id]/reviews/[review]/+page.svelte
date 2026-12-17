@@ -40,7 +40,7 @@
 		// Noted, then read again, so the copy is in the list of how it was handed over.
 		const noted = await pageClient().noteCopied(data.id, data.number);
 		if (noted.ok) await invalidate('app:past-review');
-		said = `Review ${n} copied. Paste it to your agent, or ask your agent to act on your review in diff delver.`;
+		said = `Review ${n} copied. Available to your agent in diff delver.`;
 	}
 </script>
 
@@ -123,18 +123,16 @@
 	</section>
 
 	<section aria-labelledby="what-it-held">
-		<h2 id="what-it-held">What it held</h2>
+		<h2 id="what-it-held">Review contents</h2>
 		{#if past.items.length === 0 && past.resolutions.length === 0}
 			<p>
-				{review.overall
-					? 'No comments or flags: only the overall review, in the text below.'
-					: 'No comments, flags or overall review: it was finished as a mark of where you got to.'}
+				{review.overall ? 'Overall review only.' : 'No comments or flags. Saved for comparison.'}
 			</p>
 		{:else}
 			<p class="muted">
 				Each on the version it was written on, with where it stands today, on version {past.current}.
 			</p>
-			<ul class="items bare card" aria-label="What review {n} held">
+			<ul class="items bare card" aria-label="Review {n} contents">
 				{#each past.items as item, i (i)}
 					<li class="reviewer-voice">
 						<p class="item-head">

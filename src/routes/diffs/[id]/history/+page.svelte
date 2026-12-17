@@ -106,10 +106,7 @@
 		{/each}
 	</ol>
 	{#if !history.entries.some((e) => e.kind === 'review')}
-		<p>
-			No review is finished yet. When you finish one with “Finish and copy” on the Delve’s page, it
-			is listed here.
-		</p>
+		<p>No completed reviews.</p>
 	{/if}
 {/if}
 

@@ -80,7 +80,7 @@
 	{/if}
 </div>
 {#if hasUnsavedWords(diff.id)}
-	<p class="unsaved">Something you were writing here is not saved yet. Open it to go on.</p>
+	<p class="unsaved">Unsaved draft. Open to resume.</p>
 {/if}
 
 <style>
