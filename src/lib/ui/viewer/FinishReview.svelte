@@ -639,7 +639,8 @@
 			</div>
 		{:else if drafted}
 			<p class="lead">
-				Review {next} includes {contents}. Finish to copy and share with your agent.
+				Review {next} includes {contents}. Finishing copies the review and makes it available to
+				your agent.
 			</p>
 			{#if unsaved}
 				<p class="note muted">Only saved comments are included.</p>
@@ -704,7 +705,9 @@
 				</div>
 			{:else}
 				<p class="lead">
-					Review {newest.number} complete. No pending comments.{ownWords}
+					Review {newest.number} complete. {unsaved
+						? 'Private draft in progress.'
+						: 'No pending comments.'}{ownWords}
 				</p>
 			{/if}
 		{:else if open}

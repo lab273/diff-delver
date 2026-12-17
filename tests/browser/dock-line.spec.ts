@@ -44,6 +44,15 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 		await expect(page.getByText('Review 1 finished', { exact: false })).toBeVisible();
 		await toggle.click();
 
+		// A private draft is still pending even without a saved comment for review 2.
+		await lineButton(discount, 1).click();
+		await page.getByRole('button', { name: 'Comment on After, line 1', exact: true }).click();
+		await page.keyboard.type('Check this again.');
+		await toggle.click();
+		await expect(dock).toContainText('Review 1 complete. Private draft in progress.');
+		await toggle.click();
+		await discount.getByRole('button', { name: 'Discard', exact: true }).click();
+
 		// The author changes the code; the reviewer updates, replies to the earlier
 		// comment and flags a line, so the line has a lot to say.
 		const repo = GitRepo.open(absolutePath(directory));
