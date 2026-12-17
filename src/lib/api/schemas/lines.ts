@@ -63,8 +63,10 @@ const DimensionsSchema = z.object({ width: pixelCount, height: pixelCount });
  * that is not an image, or a link), with its size when it has one.
  */
 const ImageSideSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('unavailable-vector'), problem: z.string(), size: byteSize }),
 	z.object({
 		kind: z.literal('image'),
+		drawable: z.literal(true).optional(),
 		format: z.enum(IMAGE_FORMATS),
 		size: byteSize,
 		dimensions: DimensionsSchema.nullable()

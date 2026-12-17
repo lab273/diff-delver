@@ -327,7 +327,7 @@ import { asOf, current, currentAsSeen, currentOpen, type Current } from './curre
 import { PullRequestChecks } from './pull-request-checks.ts';
 import type { ServiceContext } from './service-context.ts';
 import { Comparisons } from './changes-since.ts';
-import { imageSideOf, isPlainFile } from './image-sides.ts';
+import { imageSideOf, isPlainFile, mayHavePreview, previewImage } from './image-sides.ts';
 import type { SinceStart } from '#lib/core/since/since-files.ts';
 import { sincePartBlocks } from '#lib/core/since/since-view.ts';
 import { everyStoreSize } from '../db/tables/store-sizes.ts';
@@ -1643,7 +1643,7 @@ export class ReportService {
 		}
 		let image: PartImage | undefined;
 		const mayBeImage = (version: FileVersion | undefined): boolean =>
-			version !== undefined && namedAsImage(version.path) && isPlainFile(version);
+			version !== undefined && mayHavePreview(version.path) && isPlainFile(version);
 		if (kind.kind !== 'submodule' && (mayBeImage(old) || mayBeImage(now))) {
 			const before = await imageSideOf(snapshot, 'old', old);
 			if (!before.ok) return before;
@@ -2143,7 +2143,7 @@ export class ReportService {
 		if (file.file.content.kind === 'submodule') return err({ kind: 'NotAnImage', side, path });
 		const there = file.file[side];
 		if (there === undefined) return err({ kind: 'PathNotFound', side, path });
-		if (!namedAsImage(there.path) || !isPlainFile(there)) {
+		if (!mayHavePreview(there.path) || !isPlainFile(there)) {
 			return err({ kind: 'NotAnImage', side, path });
 		}
 		const entry = await snapshotEntry(snapshot, side, there.path);
@@ -2154,9 +2154,9 @@ export class ReportService {
 		}
 		const read = await readSnapshotFile(snapshot, side, there.path);
 		if (!read.ok) return read;
-		const format = imageFormatOf(there.path, read.value.bytes);
-		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
-		return ok({ format, bytes: read.value.bytes });
+		const image = previewImage(there.path, read.value.bytes);
+		if (image === undefined) return err({ kind: 'NotAnImage', side, path });
+		return ok(image);
 	}
 
 	/**

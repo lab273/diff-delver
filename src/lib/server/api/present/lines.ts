@@ -138,6 +138,7 @@ function imageSideView(side: ImageSide | undefined): ImageSideView | null {
 		case 'image':
 		case 'too-large':
 			return { ...side, dimensions: side.dimensions ?? null };
+		case 'unavailable-vector':
 		case 'other':
 			return side;
 	}

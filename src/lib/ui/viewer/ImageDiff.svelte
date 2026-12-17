@@ -91,7 +91,7 @@
 	/** A side's size in pixels as its header gave it, before any picture loads. */
 	function headerSize(side: Side): Dimensions | undefined {
 		const shown = image[side];
-		return shown === null || shown.kind === 'other' ? undefined : (shown.dimensions ?? undefined);
+		return shown === null || !('dimensions' in shown) ? undefined : (shown.dimensions ?? undefined);
 	}
 	/**
 	 * Each side's size in pixels: as the browser read it once its picture has
@@ -111,7 +111,9 @@
 	/** How much the image after shows over the one before, in onion skin, from 0 to 100. */
 	let opacity = $state(50);
 
-	/** Whether the file has both sides, whatever each is: a changed file, not an added or deleted one. */
+	const drawable = $derived(
+		[image.old, image.new].some((side) => side?.kind === 'image' && side.drawable)
+	);
 	const both = $derived(image.old !== null && image.new !== null);
 
 	/** The sides the file has, in order, each with what to call it. */
@@ -440,10 +442,12 @@
 
 	/** What a side is: "PNG, 48 × 32 pixels, 140 bytes", or "Not an image: binary file, 140 bytes". */
 	function facts(side: Side, shown: ImageSideView): string {
+		if (shown.kind === 'unavailable-vector')
+			return 'Vector drawable, ' + describeByteSize(shown.size);
 		if (shown.kind === 'other') return describeNotImage(shown.what, shown.size);
 		const size = sizes[side];
 		return [
-			formatName(shown.format),
+			shown.kind === 'image' && shown.drawable ? 'Vector drawable' : formatName(shown.format),
 			...(size === undefined ? [] : [describeDimensions(size)]),
 			describeByteSize(shown.size)
 		].join(', ');
@@ -471,6 +475,17 @@
 {/snippet}
 
 <div class="images" aria-busy={busy || saving} bind:this={container}>
+	{#if drawable}
+		<details open>
+			<summary>Vector preview</summary>
+			{@render pictures()}
+		</details>
+	{:else}
+		{@render pictures()}
+	{/if}
+</div>
+
+{#snippet pictures()}
 	{#if comparing}
 		<div class="modes">
 			<div class="switch" role="group" aria-label="Compare the images of {name}">
@@ -508,6 +523,8 @@
 					</figcaption>
 					{#if shown.kind === 'other'}
 						<!-- No picture: its caption says what it is. -->
+					{:else if shown.kind === 'unavailable-vector'}
+						<p class="about muted">No preview. {shown.problem} See the XML below.</p>
 					{:else if shown.kind === 'too-large'}
 						{@const tooLarge = describeTooLarge(shown.size, MAX_IMAGE_SIZE)}
 						<p class="about muted">
@@ -701,9 +718,15 @@
 			<p class="about muted">Comparing the pixels…</p>
 		{/if}
 	{/if}
-</div>
+{/snippet}
 
 <style>
+	summary {
+		cursor: pointer;
+		font-weight: var(--weight-semibold);
+		padding-block: var(--space-8);
+	}
+
 	.images {
 		padding: var(--space-12);
 		border-bottom: 1px solid var(--color-border);

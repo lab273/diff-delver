@@ -29,8 +29,7 @@ import type { FileDiff, FileVersion } from '#lib/core/diff/file-diff.ts';
 import { describeFileChange } from '#lib/core/diff/file-unit.ts';
 import type { Diff } from '#lib/core/diff/diff.ts';
 import type { UnitSet } from '#lib/core/diff/unit-set.ts';
-import { imageFormatOf, MAX_IMAGE_SIZE, namedAsImage } from '#lib/core/image/image-format.ts';
-import { bytesToKnowDimensions } from '#lib/core/image/image-dimensions.ts';
+import { MAX_IMAGE_SIZE } from '#lib/core/image/image-format.ts';
 import type { LineCount } from '#lib/core/line-count.tiny.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
@@ -72,7 +71,13 @@ import {
 	type StoreError
 } from '../store/index.ts';
 import { current, type Current } from './current-revision.ts';
-import { imageSideFrom, isPlainFile } from './image-sides.ts';
+import {
+	imageSideFrom,
+	isPlainFile,
+	mayHavePreview,
+	previewImage,
+	previewBytes
+} from './image-sides.ts';
 import type { ReportError } from './report-error.ts';
 import type { ServiceContext } from './service-context.ts';
 import type {
@@ -406,7 +411,7 @@ export class Comparisons {
 		const { old, new: now, content: kind } = change;
 		if (kind.kind === 'submodule') return ok({ sizes: undefined, image: undefined });
 		const mayBeImage = (there: FileVersion | undefined): boolean =>
-			there !== undefined && namedAsImage(there.path) && isPlainFile(there);
+			there !== undefined && mayHavePreview(there.path) && isPlainFile(there);
 		const images = mayBeImage(old) || mayBeImage(now);
 		if (kind.kind !== 'binary' && !images) return ok({ sizes: undefined, image: undefined });
 		const read = async (
@@ -416,7 +421,7 @@ export class Comparisons {
 			Result<{ readonly size: ByteSize; readonly start: Uint8Array } | undefined, ReportError>
 		> => {
 			if (there === undefined) return ok(undefined);
-			const length = bytesToKnowDimensions(there.path);
+			const length = previewBytes(there.path);
 			if (side === 'old') {
 				return this.earlierBlob(id, version, start, compared, file, async (snapshot, blob) => {
 					const found = await readBlobStart(snapshot, blob, length);
@@ -730,7 +735,7 @@ export class Comparisons {
 		if (there === undefined) return err({ kind: 'PathNotFound', side, path });
 		if (
 			file.change.content.kind === 'submodule' ||
-			!namedAsImage(there.path) ||
+			!mayHavePreview(there.path) ||
 			!isPlainFile(there)
 		) {
 			return err({ kind: 'NotAnImage', side, path });
@@ -748,8 +753,8 @@ export class Comparisons {
 		if (read.value.kind === 'large') {
 			return err({ kind: 'ImageTooLarge', side, path, size: read.value.size });
 		}
-		const format = imageFormatOf(there.path, read.value.bytes);
-		if (format === undefined) return err({ kind: 'NotAnImage', side, path });
-		return ok({ format, bytes: read.value.bytes });
+		const image = previewImage(there.path, read.value.bytes);
+		if (image === undefined) return err({ kind: 'NotAnImage', side, path });
+		return ok(image);
 	}
 }

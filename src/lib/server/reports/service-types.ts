@@ -423,8 +423,10 @@ export interface PartColours {
  * are not one.
  */
 export type ImageSide =
+	| { readonly kind: 'unavailable-vector'; readonly problem: string; readonly size: ByteSize }
 	| {
 			readonly kind: 'image';
+			readonly drawable?: true;
 			readonly format: ImageFormat;
 			readonly size: ByteSize;
 			readonly dimensions: Dimensions | undefined;

@@ -138,7 +138,8 @@ source lines, and says when a comment or a note is on them.
   <img src="tests/journeys/screenshots/j32-rendered-markdown.02.the-readme-rendered.light.png" alt="A changed README drawn rendered: headings, a picture from the repository, a link and a list, with green bars beside added blocks, the words a heading, a paragraph and a list item changed marked, and a removed section struck through on red" width="800">
 </picture>
 
-**Changed images as pictures.** PNG, JPEG, GIF, WebP and SVG files are compared
+**Changed images as pictures.** Compare PNG, JPEG, GIF, WebP, SVG and static
+Android or Compose vector drawables
 side by side, with a slider, in onion skin, or with the changed pixels marked
 (`i` switches).
 
@@ -305,8 +306,9 @@ offered as the Delve's next version, with your ticks kept.
 - A diff's size with the lines of tests counted apart (`+40 −12 tests +20 −4`), and
   its binary files with their sizes.
 - Changed images (PNG, JPEG, GIF, WebP and SVG) as pictures: side by side, with a
-  slider, in onion skin, or with the changed pixels marked. An SVG shows its text
-  too.
+  slider, in onion skin, or with the changed pixels marked. SVG and static Android and
+  Compose vector drawables show the source diff too. Vectors that need an app
+  theme or custom resources show the XML with an explanation.
 - Changed Markdown files rendered as GitHub shows them (`m`), with the repository's
   pictures, added blocks marked, the words a changed block added and removed,
   removed ones struck through, footnotes and fenced code coloured by its language,

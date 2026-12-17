@@ -1364,6 +1364,15 @@ yet.
 
 - **Image files** (PNG, JPEG, GIF, WebP, SVG): side by side, swipe, onion skin and
   pixel difference, with dimensions and file size. SVG also has its text diff.
+- **Android and Compose vector drawables**: a static XML `<vector>` with Android
+  attributes has a collapsible picture above its text diff. Each side is drawn
+  from its own snapshot, including in changes since a review. One dp is one
+  CSS pixel before zoom. Solid colours, alpha, strokes, transformed groups and
+  clipping paths are supported. When a side needs a theme, custom resources,
+  gradients or other unsupported features, the preview explains why that side
+  is unavailable. Ordinary XML and animated drawables stay text.
+  The daemon accepts up to 256 KiB per vector and builds a fresh SVG from
+  validated geometry and paint values. It never forwards XML markup.
 - **Snapshot-test images**: recognised by path convention (Playwright
   `*-snapshots/`, `__image_snapshots__/`, Paparazzi, and project patterns), given
   `role: snapshot`, and shown next to the test that owns them. They follow the
