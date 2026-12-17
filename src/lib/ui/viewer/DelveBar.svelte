@@ -170,7 +170,9 @@
 	}}
 >
 	<div class="bar" bind:this={bar} bind:offsetHeight={height}>
-		<a href={resolve('/')} class="product quiet" title="Your Delves">diff delver</a>
+		<a href={resolve('/')} class="product quiet" title="Your Delves" aria-label="diff delver">
+			<span>diff delver</span>
+		</a>
 		<div class="heading">
 			<h1>
 				<button
@@ -278,7 +280,6 @@
 		grid-area: product;
 		justify-self: start;
 		color: var(--color-muted);
-		white-space: nowrap;
 	}
 
 	/* The title, and beside it, or under it when there is no room, what the Delve is of. */
@@ -492,6 +493,16 @@
 
 		.end > :global(.notices) {
 			padding-block: var(--space-4);
+		}
+	}
+	@media (max-width: 22rem) {
+		.product span {
+			display: none;
+		}
+
+		header:not(.compact) .product {
+			min-width: 2.75rem;
+			min-height: 2.75rem;
 		}
 	}
 </style>

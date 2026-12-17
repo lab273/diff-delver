@@ -58,8 +58,10 @@ test('the tools keep their place beside a long title at every width', async ({ p
 	const world = await makeJourneyWorld();
 	try {
 		await openLongDelve(page, world);
-		for (const width of [1280, 1000, 760, 600, 390]) {
+		for (const width of [1280, 1000, 760, 600, 390, 360, 353, 320]) {
 			await page.setViewportSize({ width, height: 600 });
+			const home = page.getByRole('link', { name: 'diff delver', exact: true });
+			await expect(home).toBeInViewport({ ratio: 1 });
 			const place = await page.evaluate(() => {
 				const box = (selector: string): DOMRect | undefined =>
 					document.querySelector(selector)?.getBoundingClientRect();
@@ -71,8 +73,11 @@ test('the tools keep their place beside a long title at every width', async ({ p
 					title.left < tools.right &&
 					tools.top < title.bottom &&
 					title.top < tools.bottom;
-				return { right: tools.right, overlap };
+				const product = box('header .product');
+				if (product === undefined) throw new Error('No home link.');
+				return { right: tools.right, overlap, gap: tools.left - product.right };
 			});
+			expect(place.gap, `space beside the logo at ${String(width)} pixels`).toBeGreaterThan(0);
 			expect(place.right, `the tools at ${String(width)} pixels`).toBeLessThanOrEqual(width);
 			expect(place.overlap, `the tools over the title at ${String(width)} pixels`).toBe(false);
 			await expect(page.getByRole('button', { name: /^More/ })).toBeInViewport({ ratio: 1 });
