@@ -116,7 +116,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectFocused(bar.byRole('textbox', { name: /^Your overall review/ }));
 		await journey.type('The discount reads well. One question on the coupons.');
 		await journey.press('Control+Enter');
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectVisible(bar.byText('Draft saved', { exact: true }));
 		await journey.press('Escape');
 
 		// From the bar to finishing, which on a pull request offers to post to it.
@@ -190,7 +190,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectHidden(approve);
 		await journey.expectText(
 			journey.byRole('region', { name: 'Finish review' }),
-			'Review 2 complete. No pending comments.'
+			'No pending comments.'
 		);
 		await dockFromEnd(finish.byRole('button', { name: 'Copy review 2', exact: true }));
 		await journey.step('Approved on GitHub with no comments');

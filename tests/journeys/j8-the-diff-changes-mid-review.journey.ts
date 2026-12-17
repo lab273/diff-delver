@@ -316,7 +316,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectHidden(closed);
 		await journey.expectFocused(nothingWords);
 		await journey.expectState(words, { value: 'Ready to merge once the rounding is checked.' });
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectVisible(bar.byText('Draft saved', { exact: true }));
 		await journey.expectHidden(bar.byRole('alert'));
 		await journey.step('Reopened, the words are saved');
 	});

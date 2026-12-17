@@ -133,6 +133,7 @@
 
 {#if drawn}
 	<OverallReview
+		github={pullRequest !== undefined}
 		{comments}
 		{open}
 		expanded={expanded && !navigationOnly}

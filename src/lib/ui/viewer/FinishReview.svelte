@@ -484,12 +484,8 @@
 		<p class="said" class:earlier={finishing} role="status" bind:this={saidBox}>{said}</p>
 		{#if open && !finishing && reviewSync.visible && reviewSync.pendingFor(id)}
 			<p class="note muted">Wait for your changes to sync before finishing this review.</p>
-		{:else if drafted && open && overallPending}
-			<p class="note muted" role="status">
-				{comments.overallWriting.problem === '' && !comments.overallWriting.changedElsewhere
-					? 'Saving overall review…'
-					: 'Save or discard the overall review before finishing.'}
-			</p>
+		{:else if drafted && open && overallPending && (comments.overallWriting.problem !== '' || comments.overallWriting.changedElsewhere)}
+			<p class="note muted" role="status">Save or discard the overall review before finishing.</p>
 		{/if}
 		{#if drafted && !open}
 			<p class="lead">
@@ -655,8 +651,6 @@
 				>
 					{finishing ? 'Finishing…' : 'Finish and copy'}
 				</button>
-			</div>
-			<div class="disclosures">
 				<button
 					type="button"
 					class="small quiet"
@@ -705,7 +699,7 @@
 				</div>
 			{:else}
 				<p class="lead">
-					Review {newest.number} complete. {unsaved
+					{said === '' || unsaved ? `Review ${String(newest.number)} complete. ` : ''}{unsaved
 						? 'Private draft in progress.'
 						: 'No pending comments.'}{ownWords}
 				</p>
@@ -781,10 +775,12 @@
 			</div>
 		{/if}
 		{#if reviews !== undefined && reviews.length > 0}
-			<h3>Finished reviews</h3>
-			<p class="note muted">
-				<a href={resolve('/diffs/[id]/history', { id })}>History of this Delve</a>
-			</p>
+			<div class="history">
+				<h3>Finished reviews</h3>
+				<p class="note muted">
+					<a href={resolve('/diffs/[id]/history', { id })}>History of this Delve</a>
+				</p>
+			</div>
 			<ul class="reviews bare">
 				{#each [...reviews].reverse() as review (review.number)}
 					<li>
@@ -840,7 +836,9 @@
 
 <style>
 	.finish {
-		margin-block: var(--space-12);
+		margin: 0;
+		border-radius: 0 0 var(--radius) var(--radius);
+		background: var(--color-subtle);
 		padding: var(--space-12) var(--space-16);
 	}
 
@@ -878,7 +876,7 @@
 	.kind {
 		display: flex;
 		flex-wrap: wrap;
-		gap: var(--space-4) var(--space-16);
+		gap: var(--space-4);
 		border: none;
 		padding: 0;
 	}
@@ -888,6 +886,18 @@
 		margin-bottom: var(--space-4);
 	}
 
+	.kind label {
+		border-radius: var(--radius);
+		border: 1px solid var(--color-border);
+		background: var(--color-background);
+		padding: var(--space-4) var(--space-8);
+		cursor: pointer;
+	}
+	.kind:enabled label:has(input:checked),
+	button[aria-expanded='true'] {
+		background: var(--color-chosen);
+		border-color: var(--color-accent);
+	}
 	.kind:disabled label {
 		color: var(--color-muted);
 	}
@@ -916,8 +926,17 @@
 		white-space: inherit;
 	}
 
-	h3 {
-		margin-top: var(--space-8);
+	.history {
+		display: flex;
+		gap: var(--space-8);
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		border-top: 1px solid var(--color-border);
+		padding-top: var(--space-12);
+	}
+	.history > * {
+		margin: 0;
 	}
 
 	h4 {

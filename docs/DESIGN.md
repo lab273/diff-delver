@@ -1618,11 +1618,11 @@ the newest review marks, which review that is. Approving one's own pull request
 is refused, as GitHub refuses it.
 
 **The draft review.** Everything the reviewer has written in the draft, and
-finishing it, is in one place: "Your draft review", pinned to the foot of a
+finishing it, is in the "Your review" panel, pinned to the foot of a
 Delve's page, or on a narrow window under its bar, so it is at hand wherever they are in the diff. Put away, it is one
 line: the overall review's first words, or that there is none, whether something
 typed there is not saved, what the draft holds ("3 comments, 1 flag and 1 reply",
-and any being written), the agent notes waiting, and "Finish your review". On a
+and any being written), the agent notes waiting, and "Finish review". On a
 narrow window that line stays one row: what it counts gives way first, said more
 shortly and then left for the open dock, so the way to finish is never pushed onto
 a row of its own and the bars take as little of the screen as they can. Open,
@@ -1632,7 +1632,10 @@ request posting it, with what will be handed over and the reviews finished
 before; then the draft's comments, flags, replies and questions not yet asked,
 each a way back to its lines, the comments of earlier reviews and the agent's
 notes. On a wide window the two stand side by side as columns of one width; on a
-narrow one they are one column in that order. While it is open its line offers
+narrow one they are one column in that order. A shortcut in the open bar jumps
+between comments and the editor without moving the diff. The editor shows its
+save status beside the heading so typing never pushes the actions away.
+While it is open its line offers
 Finish review only once finishing is scrolled out of view. Hints that name keys or a drag
 are shown only with a fine pointer; a touch screen is told to tap a line's
 number, beside the line when only the marker shows, or on the line outside

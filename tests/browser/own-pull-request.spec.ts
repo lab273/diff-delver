@@ -71,7 +71,7 @@ test('no approval is offered on the pull request the person signed in to GitHub 
 		world.signInToGitHub(DISCOUNT_PULL.author ?? undefined);
 		await comeBack(page);
 		await expect(approve).toHaveCount(0);
-		await expect(finish).toContainText(`Review 1 complete. No pending comments. ${OWN}`);
+		await expect(finish).toContainText(`No pending comments. ${OWN}`);
 		world.signInToGitHub(undefined);
 		await comeBack(page);
 		await expect(approve).toBeVisible();

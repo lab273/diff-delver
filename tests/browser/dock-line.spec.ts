@@ -113,12 +113,25 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 		expect(narrowAction.x + narrowAction.width).toBeLessThanOrEqual(320);
 		expect(await action.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+		await toggle.click();
+		await expect(dock.getByRole('button', { name: 'Comments', exact: true })).toBeInViewport();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 		await page.setViewportSize({ width: 390, height: 844 });
 
 		// Open, the dock says all of it in full.
-		await toggle.click();
 		await expect(dock.getByRole('heading', { name: /^Draft comments: .*1 flag/ })).toBeVisible();
 		await expect(dock.getByRole('heading', { name: /^From earlier reviews/ })).toBeVisible();
+		const pageTop = await page.evaluate(() => window.scrollY);
+		await dock.getByRole('button', { name: 'Comments', exact: true }).click();
+		const comments = dock.getByRole('heading', { name: /^Draft comments/ });
+		await expect(comments).toBeFocused();
+		await expect(comments).toBeInViewport();
+		await dock.getByRole('button', { name: 'Overview', exact: true }).click();
+		const editor = dock.getByRole('textbox', { name: 'Your overall review' });
+		await expect(editor).toBeFocused();
+		await expect(editor).toBeInViewport();
+		expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 	} finally {
 		await world.close();
 	}

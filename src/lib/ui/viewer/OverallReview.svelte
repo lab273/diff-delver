@@ -53,6 +53,7 @@
 		open,
 		expanded,
 		navigationOnly = false,
+		github,
 		notesWaiting = 0,
 		earlierOpen = 0,
 		questions = 0,
@@ -69,6 +70,7 @@
 		bodyHeight = $bindable(0)
 	}: {
 		comments: Comments;
+		github: boolean;
 		/** Whether the Delve is open: a closed one saves nothing. */
 		open: boolean;
 		/** Whether the bar is open, with its box. */
@@ -115,6 +117,23 @@
 	 * offers it again.
 	 */
 	let finishInView = $state(false);
+	let side = $state<HTMLDivElement>();
+	let pastEditor = $state(false);
+
+	// Move only the panel. The diff must stay at the same line behind it.
+	function jumpWithinReview(): void {
+		if (!body) return;
+		const target = pastEditor ? input : side?.querySelector('h3');
+		if (!target) return;
+		target.focus({ preventScroll: true });
+		body.scrollTop = pastEditor
+			? 0
+			: body.scrollTop +
+				target.getBoundingClientRect().top -
+				body.getBoundingClientRect().top -
+				parseFloat(getComputedStyle(body).paddingTop);
+	}
+
 	$effect(() => {
 		if (!expanded || body === undefined) {
 			finishInView = false;
@@ -122,19 +141,24 @@
 		}
 		const scroller = body;
 		const look = (): void => {
+			const shown = scroller.getBoundingClientRect();
+			pastEditor =
+				input !== undefined &&
+				scroller.scrollTop > 0 &&
+				(input.getBoundingClientRect().bottom <= shown.top ||
+					scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1);
 			const button = scroller.querySelector('#finish-and-copy');
 			if (button === null) {
 				finishInView = false;
 				return;
 			}
-			const shown = scroller.getBoundingClientRect();
 			const at = button.getBoundingClientRect();
 			finishInView = at.bottom > shown.top && at.top < shown.bottom;
 		};
 		look();
 		const sizes = new ResizeObserver(look);
 		sizes.observe(scroller);
-		for (const child of scroller.children) sizes.observe(child);
+		for (const child of scroller.querySelectorAll('.layout, .main')) sizes.observe(child);
 		scroller.addEventListener('scroll', look, { passive: true });
 		return () => {
 			sizes.disconnect();
@@ -185,7 +209,14 @@
 			beingWritten: comments.writing.filter((w) => w.editing === undefined && w.worthKeeping).length
 		})
 	);
+	const canJump = $derived(
+		expanded && own && loaded && open && (counted !== '' || aside.length > 0)
+	);
 	const over = $derived(Math.max(0, comments.overallText.length - MAX_OVERALL_REVIEW_LENGTH));
+	const showWarning = $derived(own && loaded && unsaved && (!expanded || !open));
+	const needsAttention = $derived(
+		unsaved && !writing.saving && (writing.problem !== '' || writing.changedElsewhere || over > 0)
+	);
 	const blocked = $derived(writing.saving || !open || over > 0 || !unsaved);
 
 	// Asked to take the keyboard, as by its key: the box takes it once it is
@@ -350,7 +381,7 @@
 					aria-expanded={expanded}
 					aria-controls="{ids}-body"
 					aria-keyshortcuts="v"
-					aria-describedby="{ids}-unsaved {ids}-line-words"
+					aria-describedby="{ids}-line-words{showWarning ? ` ${ids}-unsaved` : ''}"
 					bind:this={toggle}
 					onclick={() => {
 						onexpand(!expanded);
@@ -363,8 +394,8 @@
 					the rest is one row said shortly and cut short at its end, it never gives way. The
 					toggle is described by both, so a reader who Tabs on to the way on has heard them.
 					A wide window draws each part in its place. -->
-				{#if own && loaded && unsaved}<span class="unsaved" id="{ids}-unsaved">Not saved</span>{/if}
-				<span class="line-words" id="{ids}-line-words">
+				{#if showWarning}<span class="unsaved" id="{ids}-unsaved"> Not saved </span>{/if}
+				<span class="line-words" class:jumpable={canJump} id="{ids}-line-words">
 					{#if asOf !== undefined}
 						<span class="muted">As of review {asOf}</span>
 					{/if}
@@ -380,6 +411,29 @@
 							</span>
 						</span>{/each}
 				</span>
+				{#if canJump}
+					<button type="button" class="jump small quiet" onclick={jumpWithinReview}>
+						<span>{pastEditor ? 'Overview' : 'Comments'}</span>
+						<svg
+							aria-hidden="true"
+							width="18"
+							height="18"
+							viewBox="0 0 20 20"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="1.6"
+							stroke-linejoin="round"
+						>
+							{#if pastEditor}
+								<path d="M10 17V3m-7 7 7-7 7 7" />
+							{:else}
+								<path
+									d="M4 3h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"
+								/>
+							{/if}
+						</svg>
+					</button>
+				{/if}
 				<!-- Open, finishing is in the body, beside the overall review: one way to it at a time,
 					offered here again once the body is scrolled past it. -->
 				{#if own && loaded && open && comments.finishable && !(expanded && finishInView)}
@@ -412,6 +466,7 @@
 		<!-- Kept drawn while put away, so nothing in it, such as a post under way, is lost. -->
 		<div
 			class="body"
+			class:github
 			id="{ids}-body"
 			hidden={!expanded || navigationOnly}
 			data-footer-body
@@ -455,7 +510,7 @@
 						</div>
 					{:else if loaded}
 						<form
-							class="overall reviewer-voice"
+							class="overall"
 							aria-busy={writing.saving}
 							onsubmit={(event) => {
 								event.preventDefault();
@@ -463,11 +518,25 @@
 							}}
 						>
 							<!-- Headed in the reviewer's own words, which say who speaks, as "You" does on a comment. -->
-							<h3><label for="{ids}-words">Your overall review</label></h3>
+							<div class="editor-head">
+								<h3><label for="{ids}-words">Your overall review</label></h3>
+								<span id="{ids}-hint" class="hint muted" role="status">
+									{#if needsAttention}
+										Not saved
+									{:else if unsaved}
+										{#if writing.saving && reviewSync.visible}<SyncSpinner />{/if}Saving…
+									{:else if isWritten(comments.overallText)}
+										Draft saved
+									{:else}
+										Private draft
+									{/if}
+								</span>
+							</div>
 							<!-- No limit on the field itself: it would cut a long paste short without a word. -->
 							<textarea
 								id="{ids}-words"
 								rows="4"
+								placeholder="Summarise your feedback or next steps…"
 								aria-describedby={over > 0 ? `${ids}-hint ${ids}-over` : `${ids}-hint`}
 								bind:this={input}
 								bind:value={
@@ -493,41 +562,29 @@
 							{#if writing.problem !== ''}
 								<p class="problem" role="alert">{writing.problem}</p>
 							{/if}
-							<div class="foot">
-								<p class="hint muted" id="{ids}-hint">
-									Autosaved privately. Appears first in the review.
-								</p>
-								{#if writing.saving || unsaved}
-									<div class="actions">
-										{#if writing.saving}
-											<span class="muted">
-												{#if reviewSync.visible}<SyncSpinner />{/if}Saving…
-											</span>
-										{:else if (writing.problem !== '' || writing.changedElsewhere) && over === 0}
-											<button type="submit" class="small" aria-disabled={blocked}>
-												{writing.changedElsewhere ? 'Use my draft' : 'Retry save'}
-											</button>
-										{/if}
-										{#if unsaved && !writing.saving}
-											<button
-												type="button"
-												class="small quiet"
-												aria-disabled={writing.saving}
-												onclick={() => {
-													comments.discardOverall();
-												}}
-											>
-												Discard changes
-											</button>
-										{/if}
-									</div>
-								{/if}
-							</div>
+							{#if needsAttention}
+								<div class="actions">
+									{#if over === 0}
+										<button type="submit" class="small" aria-disabled={blocked}>
+											{writing.changedElsewhere ? 'Use my draft' : 'Retry save'}
+										</button>
+									{/if}
+									<button
+										type="button"
+										class="small quiet"
+										onclick={() => {
+											comments.discardOverall();
+										}}
+									>
+										Discard changes
+									</button>
+								</div>
+							{/if}
 						</form>
 					{/if}
 					{#if own && loaded}{@render finishing?.()}{/if}
 				</div>
-				<div class="side">
+				<div class="side" bind:this={side}>
 					{#if own && loaded}{@render drafts?.()}{/if}
 					{@render earlier?.()}
 					{@render notes?.()}
@@ -558,6 +615,7 @@
 	}
 
 	.head {
+		position: relative;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -582,7 +640,28 @@
 		font-weight: var(--weight-semibold);
 	}
 
-	/* Points up to open the bar, which grows upwards, and down to put it away. */
+	/* The preview and counts are part of the toggle's hit area. Keep the
+	   navigation and finish buttons above it as independent controls. */
+	.toggle::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+	.head > button:not(.toggle) {
+		position: relative;
+		z-index: 1;
+	}
+	.toggle[aria-expanded='true'] {
+		color: var(--color-accent);
+		background: var(--color-chosen);
+	}
+	.jump {
+		display: none;
+	}
+	.expanded {
+		box-shadow: var(--shadow);
+	}
+
 	.chevron {
 		margin-top: var(--space-4);
 		transform: rotate(-135deg);
@@ -628,11 +707,25 @@
 
 	/* The whole footer stays under about 60% of the window, so the diff is never swallowed. */
 	.body {
+		box-sizing: border-box;
 		max-height: calc(60vh - 2.75rem);
+		overscroll-behavior: contain;
+		scrollbar-gutter: stable;
 		overflow-y: auto;
 		border-top: 1px solid var(--color-border);
 		background: var(--color-background);
 		padding: var(--space-12) var(--space-24) var(--space-16);
+	}
+
+	/* Keep the editor still when the draft becomes finishable, or a save
+	   changes the controls below it. The phone panel opens down instead. */
+	@media (min-width: 60.001rem) {
+		.body:has(.overall) {
+			height: 20rem;
+		}
+		.body.github:has(.overall) {
+			height: 26rem;
+		}
 	}
 
 	/* One column, readable however wide the window is; with the reviewer's draft, two on a wide
@@ -671,6 +764,16 @@
 			display: block;
 		}
 
+		.jump {
+			display: inline-flex;
+			margin-inline-start: auto;
+		}
+		.line-words.jumpable {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			clip-path: inset(50%);
+		}
 		.layout.columns {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -704,7 +807,7 @@
 			flex-wrap: nowrap;
 		}
 
-		.head > :not(.line-words) {
+		.head > :not(.line-words, .jump) {
 			flex: none;
 			white-space: nowrap;
 		}
@@ -774,11 +877,31 @@
 	}
 
 	@media (pointer: coarse) {
-		.head button {
+		.head button,
+		.body :global(button) {
 			min-height: 2.75rem;
 		}
 	}
 
+	.jump svg {
+		display: none;
+	}
+	@media (max-width: 24rem) {
+		.jump span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		.jump svg {
+			display: block;
+		}
+		.head:has(.jump) {
+			padding-inline: var(--space-8);
+			column-gap: var(--space-4);
+		}
+	}
 	@media (max-width: 48rem) {
 		.head,
 		.body {
@@ -810,8 +933,11 @@
 		gap: var(--space-8);
 	}
 
-	form {
-		padding-inline-start: var(--space-12);
+	.overall {
+		padding: var(--space-12);
+		border: 1px solid var(--color-border);
+		border-bottom: 0;
+		border-radius: var(--radius) var(--radius) 0 0;
 	}
 
 	h3 {
@@ -823,22 +949,18 @@
 		box-sizing: border-box;
 	}
 
-	/* What the box is for, and what saving it needs, if anything, side by side under it. */
-	.foot {
+	.editor-head {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-4) var(--space-12);
 	}
 
 	.hint {
-		flex: 1 1 16rem;
 		font-size: var(--size-small);
 	}
-
-	.foot .actions {
-		flex: none;
+	textarea::placeholder {
+		color: var(--color-muted);
 	}
 
 	p,

@@ -81,7 +81,7 @@ test.describe('J1 Review local changes with an agent', () => {
 		await journey.expectFocused(finish.byRole('button', { name: 'Copy review 1' }));
 		await journey.expectVisible(bar.byRole('heading', { name: 'Draft comments (0)' }));
 		// Review 1 marks this version: finishing an empty draft here would add nothing.
-		await journey.expectVisible(finish.byText('Review 1 complete. No pending comments.'));
+		await journey.expectVisible(finish.byText('No pending comments.'));
 		await journey.expectHidden(finish.byRole('button', { name: 'Finish review', exact: true }));
 		const copied = await journey.readClipboard();
 		expect(copied).toContain('# Review 1 of Uncommitted changes in shop\n');

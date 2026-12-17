@@ -30,7 +30,7 @@ test.describe('J21 The overall review', () => {
 		await journey.press('Enter');
 		await journey.press('Enter');
 		await journey.type('Totals look right.');
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectVisible(bar.byText('Draft saved', { exact: true }));
 		await journey.step('Writing the overall review');
 
 		// The words save on their own. Escape then puts the bar away.
@@ -78,7 +78,7 @@ test.describe('J21 The overall review', () => {
 		await journey.expectFocused(words);
 		await journey.press('Control+End');
 		await journey.type(' Ship it once the codes move.');
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectVisible(bar.byText('Draft saved', { exact: true }));
 		await journey.expectState(words, {
 			value:
 				'The discount reads well, but the codes belong in settings before this ships to the shop.\n\nTotals look right. Ship it once the codes move.'
@@ -135,6 +135,6 @@ test.describe('J21 The overall review', () => {
 		expect(await journey.focused()).not.toMatch(/^textbox "Your overall review/);
 		await journey.press('j');
 		await journey.expectState(words, { value: '' });
-		await journey.expectHidden(bar.byText('Not saved', { exact: true }));
+		await journey.expectVisible(bar.byText('Private draft', { exact: true }));
 	});
 });

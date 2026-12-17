@@ -15,6 +15,8 @@ test('overall review autosaves words typed while an earlier save is in flight', 
 		await page.getByRole('button', { name: 'Your review', exact: true }).click();
 		const words = page.getByRole('textbox', { name: /^Your overall review/ });
 		const finish = page.getByRole('button', { name: 'Finish and copy', exact: true });
+		await expect(words).toBeVisible();
+		const editor = await words.boundingBox();
 		await words.fill('A saved beginning.');
 		await page.clock.fastForward(600);
 		await expect(finish).toBeEnabled();
@@ -32,6 +34,8 @@ test('overall review autosaves words typed while an earlier save is in flight', 
 		await words.fill('The first words.');
 		await page.clock.fastForward(600);
 		await firstSave.promise;
+		await expect(page.locator('form.overall').getByRole('status')).toHaveText('Saving…');
+		expect(await words.boundingBox()).toEqual(editor);
 		await expect(finish).toBeDisabled();
 		await words.fill('The first words. One more thought.');
 		release.resolve(undefined);
@@ -41,6 +45,8 @@ test('overall review autosaves words typed while an earlier save is in flight', 
 		const dock = page.getByRole('region', { name: 'Your review' });
 		await expect(dock.getByText('Not saved', { exact: true })).toBeHidden();
 		await expect(finish).toBeEnabled();
+		await expect(dock.getByText('Draft saved')).toBeVisible();
+		expect(await words.boundingBox()).toEqual(editor);
 		await page.reload();
 		await expect(words).toHaveValue('The first words. One more thought.');
 	} finally {
