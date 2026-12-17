@@ -56,8 +56,6 @@ export interface TickingHow {
 	readonly leftPage: () => boolean;
 	/** How much of the window's top is covered, which what the page scrolls to is kept clear of. */
 	readonly stickyTop: () => number;
-	/** Where what sticks under the bars is held. */
-	readonly stuckTop: () => number;
 	/** Every move the page makes on its own. */
 	readonly mover: PageMover;
 	readonly places: PlaceKeeping;
@@ -197,7 +195,7 @@ export class Ticking {
 			part !== null &&
 			toggle !== null &&
 			how.places.onScreen(toggle) &&
-			part.getBoundingClientRect().top < how.stuckTop()
+			part.getBoundingClientRect().top < how.stickyTop()
 		) {
 			// The sticky header is already in view while reading deep in the file.
 			shown.current = at;

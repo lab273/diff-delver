@@ -12,6 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { declarationsShown } from '../support/declarations-shown.ts';
+import { openLongDelve } from '../support/long-delve.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 async function boxOf(page: Page, selector: string) {
@@ -159,27 +160,21 @@ test('the dock is held under the bars at the top on a phone', async ({ page }) =
 	}
 });
 
-test('the search puts the dock away on a phone, and opening it moves nothing stuck', async ({
+test('opening the phone review preserves the reading position and search puts it away', async ({
 	page
 }) => {
 	const { world, toggle, tapToggle } = await open(page, { width: 390, height: 844 });
 	try {
-		// Opening the dock leaves a file's stuck head and the page where they are.
+		// The header can follow the panel, but the underlying diff stays put.
 		await page.evaluate(() => {
 			window.scrollTo(0, 600);
 		});
-		// The parts brought near the screen have their lines first, so nothing moves but by the dock.
 		await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-		const stuckHead = () =>
-			page.evaluate(() => {
-				const heads = [...document.querySelectorAll('article.part > header')];
-				const tops = heads.map((head) => Math.round(head.getBoundingClientRect().top));
-				return { tops, y: window.scrollY };
-			});
-		const before = await stuckHead();
+		const readingPosition = () => page.evaluate(() => window.scrollY);
+		const before = await readingPosition();
 		await tapToggle();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		await expect.poll(stuckHead).toEqual(before);
+		expect(await readingPosition()).toBe(before);
 
 		// The search opened from something in the dock's body: with nothing in the draft it
 		// has no button, so its heading is given the keyboard.
@@ -428,6 +423,40 @@ test('on a phone the keyboard reaches the dock under the Sections row, opens and
 			})
 			.toBe(true);
 		await expect.poll(scrollY).toBeGreaterThan(0);
+	} finally {
+		await world.close();
+	}
+});
+
+test('a file stays pinned below the open phone review and follows it when closed', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const world = await makeJourneyWorld();
+	try {
+		await openLongDelve(page, world);
+		const file = page.getByRole('article', { name: 'second.txt', exact: true });
+		const header = file.locator('header');
+		const toggle = page.getByRole('button', { name: 'Your review', exact: true });
+		await file.evaluate((el) => {
+			window.scrollBy(0, el.getBoundingClientRect().top + 150);
+		});
+		for (const expanded of [true, false]) {
+			const top = await page.evaluate(() => window.scrollY);
+			await toggle.click();
+			await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+			expect(await page.evaluate(() => window.scrollY)).toBe(top);
+			await page.evaluate(() => {
+				window.scrollBy(0, 125);
+			});
+			const edge = await boxOf(page, expanded ? '[data-footer-body]' : '[data-overall-review]');
+			// The panel overlaps the bar's one-pixel bottom border.
+			const box = await header.boundingBox();
+			if (box === null) throw new Error('Missing file header.');
+			expect(Math.abs(box.y - (edge.y + edge.height))).toBeLessThanOrEqual(1);
+			await header.getByRole('checkbox').click({ trial: true });
+			expect(await page.evaluate(() => window.scrollY)).toBe(top + 125);
+		}
 	} finally {
 		await world.close();
 	}

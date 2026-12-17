@@ -739,7 +739,6 @@
 		dialogOpen,
 		leftPage,
 		stickyTop: () => room.stickyTop,
-		stuckTop: () => room.stuckTop,
 		mover,
 		places,
 		currentPart,
@@ -1135,7 +1134,7 @@
 		if (target.closest('.body') === null) return;
 		const header = target.closest('article.part')?.querySelector('header');
 		const pinned = header?.getBoundingClientRect();
-		if (pinned === undefined || pinned.top > room.stuckTop + 1) return;
+		if (pinned === undefined || pinned.top > room.stickyTop + 1) return;
 		const focused = target.getBoundingClientRect();
 		if (focused.bottom > pinned.top && focused.top < pinned.bottom) {
 			window.scrollBy(0, focused.top - pinned.bottom - 4);
@@ -1512,7 +1511,7 @@
 		<main
 			class="content"
 			data-frame={viewer.frame}
-			style:--sticky-top="{room.stuckTop}px"
+			style:--sticky-top="{room.stickyTop}px"
 			style:--bar-height="{room.barsHeight}px"
 			onfocusin={onFocusIn}
 		>

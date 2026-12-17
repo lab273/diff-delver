@@ -40,23 +40,18 @@ export class PageRoom {
 	readonly barsHeight = $derived(
 		this.barHeight + this.sectionsBarHeight + (this.dockAtTop ? this.overallHeight : 0)
 	);
-	/**
-	 * Where what sticks under the bars is held, a file's head among them: under the bars and,
-	 * when it is open, the search. The dock's body, open over the page on a narrow window,
-	 * does not move it, so opening the dock leaves the page as it is.
-	 */
-	readonly stuckTop = $derived.by(
-		() => this.barsHeight + (this.#how.viewer()?.search.open === true ? this.searchHeight : 0)
+	readonly #visibleSearchHeight = $derived.by(() =>
+		this.#how.viewer()?.search.open === true ? this.searchHeight : 0
 	);
-	/**
-	 * How much of the window's top is covered, which what the page scrolls to is kept clear
-	 * of: what sticks there, and over it, on a narrow window, the dock's body when it is open.
-	 */
+	/** Keep pinned headers and scroll targets below the search or the open phone review. */
 	readonly stickyTop = $derived(
-		Math.max(this.stuckTop, this.barsHeight + (this.dockAtTop ? this.overallBodyHeight : 0))
+		this.barsHeight +
+			Math.max(this.#visibleSearchHeight, this.dockAtTop ? this.overallBodyHeight : 0)
 	);
 	/** Where the outline's reading line is: under the bar as it is full, so it stays put as the bar draws in and opens out. */
-	readonly readingTop = $derived(this.stuckTop + this.barFullHeight - this.barHeight);
+	readonly readingTop = $derived(
+		this.barsHeight + this.#visibleSearchHeight + this.barFullHeight - this.barHeight
+	);
 
 	/** The dock's place under the Sections row, used on a narrow window. */
 	topSlot = $state<HTMLElement>();
