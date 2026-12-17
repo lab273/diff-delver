@@ -38,9 +38,11 @@ test.describe('J1 Review local changes with an agent', () => {
 			}
 		]);
 		await journey.open(opened.address);
-		await journey.expectVisible(
-			journey.byRole('heading', { level: 2, name: 'A cart total can take a discount' })
-		);
+		const firstSection = journey.byRole('heading', {
+			level: 2,
+			name: 'A cart total can take a discount'
+		});
+		await journey.expectVisible(firstSection);
 
 		// The person reads the first section, ticks a file and comments on a line of another.
 		await journey.activate(journey.byRole('checkbox', { name: 'Reviewed: src/cart.ts' }), 'Space');
@@ -63,6 +65,12 @@ test.describe('J1 Review local changes with an agent', () => {
 		await journey.activate(box.byRole('button', { name: 'Save comment', exact: true }));
 		const bar = journey.within(journey.byRole('region', { name: 'Your review' }));
 		await journey.expectVisible(bar.byText('1 comment', { exact: true }));
+
+		// Tabbing past checkout scrolls the diff. Return to the top before opening
+		// the panel so removing the inline draft cannot shift the viewport.
+		await journey.tabTo(bar.byRole('button', { name: 'Your review', exact: true }));
+		await journey.scroll('Home');
+		await journey.expectInView(firstSection);
 
 		// What finishing will hand over can be read first, in the draft at the foot of the page.
 		await journey.activate(bar.byRole('button', { name: 'Finish review', exact: true }));
