@@ -1558,11 +1558,9 @@
 	 * long paths don't wrap a few characters at a time under the chip.
 	 */
 	@media (max-width: 40rem) {
-		/* The count on the title's line, at its right; the words on reading it under them, small. */
+		/* The dismissible tip above the diff explains the badges once on phones. */
 		.order {
-			order: 1;
-			flex-basis: 100%;
-			font-size: var(--size-small);
+			display: none;
 		}
 
 		.rows {

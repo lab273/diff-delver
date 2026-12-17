@@ -157,7 +157,8 @@
 		aria-controls="agent-help-steps"
 		onclick={() => (open = !open)}
 	>
-		Have an agent sort this
+		<span class="wide">Have an agent sort this</span>
+		<span class="narrow">Sort with agent</span>
 	</button>
 	{#if started && !open}
 		<p class="started" role="status">
@@ -300,6 +301,23 @@
 
 	.agent:has(.steps) > button {
 		margin-left: calc(-1 * var(--space-4));
+	}
+
+	.narrow {
+		display: none;
+	}
+
+	@media (max-width: 40rem) {
+		.wide {
+			display: none;
+		}
+		.narrow {
+			display: inline;
+		}
+		.agent > button {
+			font-size: var(--size-small);
+			min-height: var(--space-32);
+		}
 	}
 
 	.started {

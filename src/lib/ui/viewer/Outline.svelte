@@ -39,6 +39,7 @@
 		bottom,
 		next,
 		onnext,
+		onshowtools,
 		onfinish,
 		onoverview,
 		ongroup,
@@ -59,6 +60,8 @@
 		/** The one next step, if any is left. */
 		next: 'start' | 'next' | 'finish' | undefined;
 		onnext: () => void;
+		/** Brings the title and tools back without scrolling up on a phone. */
+		onshowtools: () => void;
 		onfinish: () => void;
 		onoverview: () => void;
 		ongroup: (group: GroupInfo) => void;
@@ -257,7 +260,23 @@
 	bind:offsetHeight={barHeight}
 	style:--outline-top="{top}px"
 >
-	<button type="button" class="quiet tool" aria-haspopup="dialog" onclick={showSections}>
+	<button
+		type="button"
+		class="quiet tool show-tools"
+		aria-label="Show Delve tools"
+		title="Show Delve tools"
+		onclick={onshowtools}
+	>
+		<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+			<path
+				d="M2 4h16M2 10h16M2 16h16"
+				stroke="currentColor"
+				stroke-width="1.75"
+				stroke-linecap="round"
+			/>
+		</svg>
+	</button>
+	<button type="button" class="sections quiet tool" aria-haspopup="dialog" onclick={showSections}>
 		Sections <span class="chevron" aria-hidden="true"></span>
 	</button>
 	{#if !beside.current && changes.selected(viewer) !== undefined}
@@ -508,23 +527,6 @@
 		gap: var(--space-8);
 		padding-right: var(--space-8);
 	}
-	@media (max-width: 23rem) {
-		.range-progress {
-			position: absolute;
-			bottom: 0;
-			left: var(--space-8);
-			width: 5rem;
-		}
-		.range-progress span {
-			display: none;
-		}
-		.range-progress :global(.bar) {
-			height: 3px;
-		}
-		.section-bar:has(.range-progress) {
-			justify-content: space-between;
-		}
-	}
 	.progress button {
 		width: 100%;
 		margin-top: var(--space-12);
@@ -643,13 +645,72 @@
 		}
 	}
 
-	.section-bar button {
+	.sections {
 		min-height: 2.75rem;
 		margin-left: calc(-1 * var(--space-12));
 	}
 
+	.show-tools {
+		display: none;
+	}
+
+	@media (max-width: 40rem) {
+		/* The title and tools have drawn away, leaving any notice in place above us. */
+		:global(.delve.compact + .viewer) .show-tools {
+			display: inline-flex;
+			flex: none;
+			width: 2.75rem;
+			height: 2.75rem;
+			padding: 0;
+			margin-left: calc(-1 * var(--space-12));
+		}
+
+		.section-bar {
+			gap: var(--space-8);
+		}
+
+		.sections {
+			padding-right: var(--space-4);
+		}
+
+		:global(.delve.compact + .viewer) .sections {
+			margin-left: 0;
+			padding-left: 0;
+		}
+	}
+
+	/* On a phone with a range switch the meter fits below Sections. The count
+	   remains on wider screens and in the accessible name of the meter. */
+	@media (max-width: 26rem) {
+		.range-progress {
+			position: absolute;
+			bottom: 0;
+			left: var(--space-16);
+			width: 5rem;
+			pointer-events: none;
+		}
+
+		:global(.delve.compact + .viewer) .range-progress {
+			left: 3.5rem;
+		}
+
+		.range-progress span {
+			display: none;
+		}
+
+		.range-progress :global(.bar) {
+			height: 3px;
+		}
+
+		.section-bar :global(.switch) {
+			margin-left: auto;
+		}
+	}
+
 	.section-bar p {
-		flex: none;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		margin: 0;
 		font-size: var(--size-small);
 		font-variant-numeric: tabular-nums;

@@ -30,10 +30,7 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	// the words on how to have an agent sort it, whose rows are the headers of the code it
 	// changes, the files' lines under it. Without the hint,
 	// it starts a line higher still.
-	const hint = journey.byText(
-		'Tap beside a line to comment on it, or a name to see where it is defined.',
-		{ exact: true }
-	);
+	const hint = journey.byText('Tap a badge or the line margin to comment.', { exact: true });
 	const notSorted = journey.byRole('heading', { name: 'Not sorted yet', level: 2 });
 	const hintHeight =
 		(await journey.verticalPosition(notSorted)) - (await journey.verticalPosition(hint));
@@ -151,13 +148,7 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 		level: 1,
 		name: /^Commit [0-9a-f]{7}: “Let a cart take a discount/
 	});
-	// Full, the title has a line of its own under the name; drawn in, it is on the bar's one line.
-	const drawnIn = async (): Promise<void> => {
-		await expect.poll(() => journey.verticalPosition(title)).toBeLessThan(fullTop);
-	};
-	const full = async (): Promise<void> => {
-		await expect.poll(() => journey.verticalPosition(title)).toBe(fullTop);
-	};
+	const showTools = journey.byRole('button', { name: 'Show Delve tools' });
 	const tools = journey.byRole('group', { name: 'Tools' });
 	await journey.expectVisible(title);
 	const fullTop = await journey.verticalPosition(title);
@@ -166,13 +157,17 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	);
 	await journey.expectUncovered(tools);
 
-	// Scrolling down draws it in to one short line of title and tools; scrolling up opens it out.
+	// The code gains a whole row when reading. Sections and the way on stay put.
 	await journey.scroll('PageDown');
-	await drawnIn();
-	await journey.expectUncovered(tools);
+	await journey.expectInView(showTools);
+	await journey.expectInView(sections);
+	await journey.expectInView(start);
+	await expect.poll(() => journey.verticalPosition(sections)).toBe(0);
 	await journey.step('The bar drawn in on a phone');
 	await journey.scroll('PageUp');
-	await full();
+	await journey.expectHidden(showTools);
+	await journey.expectUncovered(tools);
+	expect(await journey.verticalPosition(title)).toBe(fullTop);
 	await journey.step('The bar full again on a phone');
 
 	// Without numbers or signs, the code gets more room and the line can still be used.

@@ -9,6 +9,7 @@
 
 	Full, the title has a line of its own, on as many as two lines; compact
 	(`bar-fold.svelte.ts`), one line holds the title, the notice and the tools.
+	On a phone only the notice stays, with the tools a tap away beside Sections.
 	Drawn in, the bar keeps the height it had full in the page's flow and is
 	pushed up out of the window by all but its last line, so the code under it
 	never moves; only what shows of it is its `height`, which the page clears.
@@ -458,6 +459,39 @@
 	@media (max-width: 40rem) {
 		.file {
 			display: none;
+		}
+
+		.bar {
+			padding-block: 0;
+			row-gap: 0;
+		}
+
+		.tools :global(.tool) {
+			padding-inline: var(--space-8);
+		}
+
+		.tools {
+			margin-right: calc(-1 * var(--space-8));
+		}
+
+		/* Keep the tab stops. Keyboard focus restores the bar before painting. */
+		.compact .heading,
+		.compact .tools {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		.compact .bar {
+			display: block;
+			min-height: 0;
+			border-bottom: 0;
+		}
+
+		.end > :global(.notices) {
+			padding-block: var(--space-4);
 		}
 	}
 </style>

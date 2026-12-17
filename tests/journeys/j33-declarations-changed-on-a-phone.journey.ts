@@ -76,7 +76,9 @@ test('J33 Declarations changed on a phone: the state at the header’s right, a 
 	await journey.expectVisible(
 		discounts.byRole('listitem', { name: 'src/main/kotlin/shop/Discount.kt', exact: true })
 	);
-	await journey.expectVisible(discounts.byText('tap a state to comment', { exact: false }));
+	await journey.expectVisible(
+		journey.byText('Tap a badge or the line margin to comment.', { exact: false })
+	);
 	await journey.expectVisible(
 		discounts.byRole('button', { name: 'Signature changed: function total,', exact: false })
 	);

@@ -169,11 +169,9 @@
 					to look at again, press <kbd>f</kbd> on one.
 				</span>
 				<span class="touch-hint">
-					To write one, or to flag lines to look at again, tap <span class="with-numbers">
-						the number of a line
-					</span><span class="without-numbers">beside a line</span><span class="without-gutter">
-						a line outside a name
-					</span> in a file.
+					Tap <span class="with-numbers"> the number of a line </span><span class="without-numbers">
+						beside a line
+					</span><span class="without-gutter"> a line outside a name </span> to comment or flag it.
 				</span>
 			</p>
 		{:else}

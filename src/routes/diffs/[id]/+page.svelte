@@ -1484,6 +1484,10 @@
 			{next}
 			bind:barHeight={room.sectionsBarHeight}
 			bind:sectionsOpen
+			onshowtools={() => {
+				fold.open();
+				document.getElementById(DELVE_TITLE)?.focus({ preventScroll: true });
+			}}
 			onnext={() => nextUnread()}
 			onfinish={goToFinish}
 			onoverview={() => goToSummary({ kind: 'overview' })}
@@ -1573,17 +1577,21 @@
 					const language = languageOf(part.path);
 					return language !== undefined && hasPack(language);
 				})}
+				{@const badges =
+					writable && viewer.groups.some((group) => viewer.groupDeclarations(group).length > 0)}
 				<p class="names-hint muted">
 					<span class="by-keys">
 						To see where a name in the code is defined, click it, or press <kbd>g</kbd> on its line.
 					</span>
 					<span class="by-touch">
-						<span class="with-gutter">
-							Tap beside a line to comment on it, or a name to see where it is defined.
-						</span>
-						<span class="without-gutter">
-							Tap a name to see its definition, or elsewhere on a line to comment.
-						</span>
+						Tap a name for its definition. {#if writable}
+							<span class="with-gutter">
+								Tap {badges ? 'a badge or ' : ''}the line margin to comment.
+							</span>
+							<span class="without-gutter">
+								Tap {badges ? 'a badge or ' : ''}the line itself to comment.
+							</span>
+						{/if}
 					</span>
 					<button
 						type="button"

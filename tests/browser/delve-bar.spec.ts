@@ -747,6 +747,18 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 			await page.mouse.move(Math.min(width - 20, 300), 400);
 			await page.mouse.wheel(0, 600);
 			await expect(compact(page), `drawn in at ${String(width)} pixels`).toHaveCount(1);
+			const notice = bar(page).locator('.notices');
+			if (width === 390) {
+				// A notice still gets its own line, even with the tools tucked away.
+				const show = page.getByRole('button', { name: 'Show Delve tools' });
+				await expect(show).toBeInViewport({ ratio: 1 });
+				await expect(notice).toBeInViewport({ ratio: 1 });
+				const at = await settledScroll(page);
+				await show.click();
+				await expect(compact(page)).toHaveCount(0);
+				await expect(bar(page).locator('h1 button')).toBeFocused();
+				expect(await scrollAfterFocus(page)).toBe(at);
+			}
 			const place = await page.evaluate(() => {
 				const box = (selector: string): DOMRect => {
 					const found = document.querySelector(`header.delve ${selector}`);

@@ -142,13 +142,15 @@
 	}
 </script>
 
-<div class="group-head">
+{#snippet counts()}
+	{countOf(group.count, 'file', 'files')}{group.key.kind === 'ignored'
+		? ', not counted'
+		: `, ${groupProgress(tally)}`}
+{/snippet}
+
+<div class="group-head" class:sortable={group.key.kind === 'uncategorised' && writable}>
 	<h2 id="{group.anchor}-heading" tabindex="-1">{group.name}</h2>
-	<span class="muted">
-		{countOf(group.count, 'file', 'files')}{group.key.kind === 'ignored'
-			? ', not counted'
-			: `, ${groupProgress(tally)}`}
-	</span>
+	<span class="muted tally">{@render counts()}</span>
 	{#if code !== undefined}
 		<a
 			href="#{code.anchor}"
@@ -251,6 +253,7 @@
 				: 'No agent has sorted this diff into sections, so every file is listed here.'}
 		</p>
 		{#if writable}
+			<span class="muted mobile-tally">{@render counts()}</span>
 			<SortWithAgent id={viewer.id} bind:open={helpOpen} {started} />
 		{/if}
 	</div>
@@ -375,7 +378,46 @@
 		margin: 0;
 	}
 
+	.mobile-tally {
+		display: none;
+	}
+
 	@media (max-width: 40rem) {
+		/* Keep the tick with the heading, even when a long section title wraps. */
+		.group-head:has(.tick) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			row-gap: 0;
+		}
+
+		.group-head .tick {
+			grid-column: 2;
+			grid-row: 1;
+			min-height: var(--space-32);
+		}
+
+		.group-head .tally,
+		.group-head a {
+			grid-column: 1 / -1;
+			font-size: var(--size-small);
+		}
+
+		/* The tally shares the second line with the optional agent action. */
+		.group-head.sortable .tally {
+			display: none;
+		}
+
+		.mobile-tally {
+			display: inline;
+			font-size: var(--size-small);
+		}
+
+		.unsorted.can-sort {
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: var(--space-8);
+		}
+
 		/* The heading and sort button already say what happened and what to do. */
 		.unsorted.can-sort p {
 			display: none;

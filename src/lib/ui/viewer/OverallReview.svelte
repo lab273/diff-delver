@@ -501,8 +501,7 @@
 							{/if}
 							<div class="foot">
 								<p class="hint muted" id="{ids}-hint">
-									What you think of the change as a whole. It comes first in the review you finish,
-									and is kept in your private draft as you type.
+									Saved privately as you type. Appears first in your finished review.
 								</p>
 								{#if writing.saving || unsaved}
 									<div class="actions">
@@ -794,6 +793,15 @@
 
 		.head {
 			column-gap: var(--space-8);
+			padding-block: var(--space-2);
+		}
+
+		.head button {
+			padding-inline: var(--space-8);
+		}
+
+		.toggle {
+			margin-left: calc(-1 * var(--space-8));
 		}
 
 		/* A phone has no room for the overall review's first words; they are in its box. */

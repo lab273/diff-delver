@@ -8,6 +8,7 @@
  * whose body scrolls within itself.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { declarationsShown } from '../support/declarations-shown.ts';
 import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
@@ -98,6 +99,8 @@ async function expectInRoom(element: Locator, within?: Locator): Promise<void> {
 }
 
 async function replyAmongLines(page: Page, under = false): Promise<void> {
+	// Position the thread only after the declaration list above it has its full height.
+	await declarationsShown(page);
 	const thread = page.locator('article[data-thread]');
 	const reply = thread.getByRole('button', { name: /^Reply to / });
 	await scrollToFoot(reply, under);

@@ -1197,7 +1197,7 @@ needed for a first review.
     up, the bar is full: the title has a line of its own under the name and the
     tools, wrapping onto a second line before it is cut short, with the
     repository, size and GitHub link beside or under it. Once the reader scrolls
-    down past it, the bar draws in to one compact line: the title, cut short, any
+    down past it on a wide screen, the bar draws in to one compact line: the title, cut short, any
     notice and the tools. The name, the repository line and the build wait in the
     full bar. A move the page makes on its own (to a part, a match, the next
     section) draws it in when it goes down the page and leaves it as it is
@@ -1263,9 +1263,12 @@ bar; and the next step is in the dock, which is under them, not at the foot of t
 window, and opens down over the page. A phone's browser may hide and show its own
 toolbar at the foot of the window as the reader scrolls, and Firefox for Android
 then draws what is held at the foot away from it, with the code showing between;
-nothing at the top moves with it. Room matters most there, so the compact bar
-is one short line of title and tools, and the full bar, with the title on as many
-as two lines of its own, comes back only at the top or when the reader scrolls up. Line numbers are hidden there unless the person shows them, and shown, they give up the side that says least,
+nothing at the top moves with it. On a phone, scrolling down puts the title and
+tools away. Notices stay visible, along with Sections, progress, the range
+switch when available, Your review and the next step. Tap the menu beside
+Sections, scroll up or Tab into the header to bring back the title and tools
+without losing your place. Line numbers are hidden there unless the person
+shows them, and shown, they give up the side that says least,
 so the code keeps most of the width. For the same reason each file's lines run the
 window's full width, edge to edge, the page's margins and a file's padding are as narrow as
 still keeps them apart, and a line new since the last
@@ -1870,6 +1873,8 @@ what is added, removed and reshaped before reading how.
     `fun total(…)`", the declaration's header shortened. The panel's heading
     says how, after "in the order you will read them": "tap a state to
     comment" on a touch screen and "press a state to comment" with a pointer.
+    On phones the dismissible tip above the diff explains tapping a badge
+    once, so the pinned heading only needs the title, count and review tick.
   - **Browsing the names.** Every other name in a header, a container's
     included, a parameter's type, a supertype, a return type, is code as in the
     diff: chosen with a click or a tap it peeks at its definition, looked up on
@@ -2342,7 +2347,7 @@ dropped, and their numbers are not used again.
 | J20 | Have an agent sort this Delve | on a Delve no agent has sorted, open the steps under "Not sorted yet", copy the command for an agent, the folder and the sentence that names this Delve, see the page say an agent connected, and see the steps give way to the agent's sections |
 | J21 | The overall review | write an overall review in the draft review pinned to the bottom of a Delve, put it away and see its first words and how many comments there are, change it, and find it at the top of the finished review |
 | J22 | Read a section in the agent's order | open a section the agent ordered, read its steps in order with the agent's note on each, a file split over two steps among them, tick each step and move on with `r`, and see lines no step names come last |
-| J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock; a long title on two lines in the full bar, one short line once they scroll down |
+| J23 | Review on a phone | open an unsorted diff at 390 px, see code and the next step, open Sections over the diff, close it with Escape, choose a file from it, and start reviewing from the expanded dock; a long title on two lines in the full bar and the tools tucked away once they scroll down |
 | J24 | Review from another device | turn on serving over Tailscale with one command, see the tailnet address and be told who can reach it, type it on another device, open a Delve there and tick and comment with no code to enter, see it on the machine's own page, and turn it off |
 | J25 | What changed since my review | come back to a Delve after the author answered review 1 with new commits and then a rebase onto a newer main, see what happened since in one line, show the changes since review 1, read each comment beside the change made in answer to it with the rebase's own changes folded away, tick what changed, compare with an earlier version instead, and go back to the whole diff |
 | J26 | Searching the diff | search the whole diff, move from match to match with its options, into a closed file and side by side, keep the search through an update, and come back to where they were and to a bookmark, also after opening the page again |

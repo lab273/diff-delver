@@ -50,6 +50,8 @@ test('bookmarks an expanded unchanged line by touch and restores a bounded windo
 
 		await page.reload();
 		const back = page.getByRole('menuitem', { name: `Return to bookmark ${path}` });
+		// Restoring the reading position folds the tools away on a phone.
+		await touch(page.getByRole('button', { name: 'Show Delve tools' }));
 		await touch(more);
 		await touch(back);
 		await expect(row).toBeFocused();
