@@ -1,7 +1,7 @@
 /**
  * The dock's line on a phone (DESIGN 8.6): put away, it stays one row however
  * much it has to say. What it counts is said shortly and cut short, and in full
- * in the open dock, so the way on, here "Start reviewing", is never pushed onto a row
+ * in the open dock, so the way on, here "Next unread", is never pushed onto a row
  * of its own or cut short, and the bars and the line take as little of the
  * screen as they can. Its words are still all there for a screen reader.
  */
@@ -75,7 +75,7 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 		await page.evaluate(() => {
 			window.scrollTo(0, 0);
 		});
-		const action = dock.getByRole('button', { name: 'Start reviewing', exact: true });
+		const action = dock.getByRole('button', { name: 'Next unread', exact: true });
 		await expect(action).toBeVisible();
 		const line = await dock.boundingBox();
 		const head = await toggle.boundingBox();

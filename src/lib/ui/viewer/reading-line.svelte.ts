@@ -21,6 +21,7 @@ import { InputMoment, keyHolderOf, keyMayScroll } from './reader-input.ts';
 /** A section, by its group's id, or the agent's overview. */
 export interface SectionPlace {
 	readonly section: string;
+	readonly declarations?: boolean;
 	/** The file's part in it, when it is one. */
 	readonly part?: PartIndex | undefined;
 }
@@ -162,7 +163,11 @@ export class ReadingLine {
 		// A part says more than the section it is in.
 		for (const element of this.#at) {
 			const place = this.#watched.get(element);
-			if (place !== undefined && (found === undefined || place.part !== undefined)) found = place;
+			if (
+				place !== undefined &&
+				(found === undefined || place.part !== undefined || place.declarations === true)
+			)
+				found = place;
 		}
 		// At the top of the page, above every section, as under a hint or a notice, the
 		// reader is at the start of the first.

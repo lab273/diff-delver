@@ -159,7 +159,7 @@ test('a historical Delve with no draft still offers the next change on a phone',
 		await page.goto(past.href);
 		await expect(page.locator('html[data-ready]')).toBeAttached();
 		const navigation = page.getByRole('region', { name: 'Review navigation' });
-		const next = navigation.getByRole('button', { name: 'Start reviewing', exact: true });
+		const next = navigation.getByRole('button', { name: 'Next unread', exact: true });
 		await expect(next).toBeInViewport();
 		await next.click();
 		// The first thing to read is the declarations the diff changes, then its first file.

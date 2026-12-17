@@ -506,7 +506,8 @@
 				case 'summary':
 				case 'declarations': {
 					const section = shown.groups[here.group]?.id;
-					if (section !== undefined) reading.goTo({ section });
+					if (section !== undefined)
+						reading.goTo({ section, declarations: here.kind === 'declarations' });
 					return;
 				}
 				case 'part': {
@@ -621,7 +622,11 @@
 			byFile = false;
 			remember();
 		}
-		if (group !== undefined) shown.drawUpTo(group.first);
+		if (group !== undefined) {
+			if (onlyWaiting) await drawHead(group);
+			else shown.drawUpTo(group.first);
+			if (viewer !== shown || stillGoing?.() === false) return;
+		}
 		shown.atSummary = place;
 		await tick();
 		if (stillGoing?.() === false || viewer !== shown) return;
@@ -1106,7 +1111,8 @@
 			const anchor = target.closest('section.group')?.id;
 			const section = viewer.groups.find((g) => g.anchor === anchor)?.id;
 			if (section === undefined) return;
-			if (keyboardMoved(target)) reading.goTo({ section });
+			if (keyboardMoved(target))
+				reading.goTo({ section, declarations: target.closest('.declarations') !== null });
 			return;
 		}
 		viewer.current = part.index;
@@ -1297,9 +1303,9 @@
 			? finishOffered
 				? 'finish'
 				: undefined
-			: overall.reviewed === 0
-				? 'start'
-				: 'next'}
+			: viewer.startedReading || comments.finishable
+				? 'next'
+				: 'start'}
 	{@const previousVersion = previousRevisionNumber(summary.version)}
 	{@const ignoredUnits = summary.progress.ignored}
 	{@const stale =
@@ -1448,7 +1454,20 @@
 					{updated.text}
 				</DelveNews>
 			{/if}
-			{#if allDone && viewer.since !== undefined}
+			{#if allDone && viewer.firstUnreadPanel >= 0}
+				<DelveNews headingId={EVERYTHING_REVIEWED} heading="All changes reviewed">
+					Unread declarations remain.
+					{#snippet actions()}
+						<button
+							type="button"
+							class="small"
+							onclick={() => goToSummary({ kind: 'declarations', group: viewer.firstUnreadPanel })}
+						>
+							Review declarations
+						</button>
+					{/snippet}
+				</DelveNews>
+			{:else if allDone && viewer.since !== undefined}
 				{@const since = describeSinceStart(viewer.since)}
 				{@const wholeLeft = summary.progress.counted - summary.progress.reviewed}
 				<DelveNews
@@ -1660,6 +1679,7 @@
 								use:reading.watch={{ section: group.id }}
 							>
 								<GroupHead
+									{reading}
 									{viewer}
 									{group}
 									{comments}

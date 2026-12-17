@@ -459,7 +459,7 @@
 					aria-keyshortcuts="n"
 					onclick={onnext}
 				>
-					{next === 'start' ? 'Start reviewing' : 'Next'}
+					{next === 'start' ? 'Start reviewing' : 'Next unread'}
 				</button>
 			{/if}
 		</div>

@@ -1122,9 +1122,13 @@ This is principle 1.1 applied to the screen.
 what the change does, a progress bar, the list of sections and a
 **Start reviewing** button. Nothing else needs to be understood to begin.
 
-**The loop.** Read a section's summary, read its files, tick each one. The next
-unread file is always one press away. Finishing a section moves on to the next.
-When everything is ticked, the page offers **Finish review**.
+**The loop.** Read a section's summary, declarations and files. Once reading
+starts, **Next unread** (`n`) takes the reviewer to the next unread item.
+The outline marks the current file or declaration list with a tinted row and a
+bar at its edge. The progress bar counts changes. When all changes are ticked,
+the page offers **Finish review**. If a declaration list is still unread,
+**Review declarations** goes to the first such list without requiring the
+reviewer to read it before finishing.
 
 The agent's writing is part of what there is to read. The overview and each
 section's summary count as unread until the reader has been to them, and the
@@ -1220,8 +1224,9 @@ needed for a first review.
     used at every width. Code never joins characters into ligatures, in either, since a
     ligature hides which characters are there. View also holds the letter spacing of code:
     a little tighter (letters 0.06em closer, so about an eighth more of a line fits) or as
-    the typeface draws it. Until the person chooses, it is tighter on a narrow window and
-    as drawn on a wide one; once chosen, it is used at every width, in either typeface.
+    the typeface draws it. Automatic spacing on a narrow window uses half that adjustment
+    (0.03em) so punctuation stays distinct. Wide windows use the original spacing.
+    An explicit choice applies at every width, in either typeface.
     And it holds whether lines show their numbers, in the diff and the file reader
     (Declarations changed has none). Until the person chooses, numbers are hidden on
     a narrow window, where the code needs the width, and shown on a wide one; once chosen, it is
@@ -1891,7 +1896,7 @@ what is added, removed and reshaped before reading how.
     panel, and `q` goes to the row's first line in the diff and asks there.
 - **A step to read.** The panel is part of what there is to read, as a
   summary is (8.1). It counts as unread until the reader has been to it, the
-  next unread thing may be it, so `n`, "Next step" and finishing a section stop
+  next unread thing may be it, so `n`, "Next unread" and finishing a section stop
   on it before the group's lines, and moving on from it marks it read. The
   outline lists it under its group, before the files, and what is left to read
   counts the panels apart from the changes, beside the summaries: "41 changes,

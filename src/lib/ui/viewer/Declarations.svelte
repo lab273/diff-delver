@@ -105,6 +105,7 @@
 	import type { CommentPlace, Comments, Writing } from './comments.svelte.ts';
 
 	let {
+		watch,
 		id,
 		of,
 		rows,
@@ -122,6 +123,7 @@
 	}: {
 		/** The panel's id on the page, unique on it: the place a reader is taken to. */
 		id: string;
+		watch?: (node: Element) => { destroy: () => void };
 		/** What it is of, for its name: a section's name or a file's path. */
 		of: string;
 		/** Its rows, each with its file, in the order they are read (`inReadingOrder`). */
@@ -1007,6 +1009,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <section
 	class="declarations"
+	{@attach (node: Element) => watch?.(node).destroy}
 	onpointerdown={() => {
 		selectedAtPress = textSelected();
 	}}

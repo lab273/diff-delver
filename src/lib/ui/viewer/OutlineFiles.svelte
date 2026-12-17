@@ -16,6 +16,7 @@
 		viewer,
 		group,
 		reading,
+		readingDeclarations,
 		ongo,
 		ondeclarations
 	}: {
@@ -23,6 +24,7 @@
 		group: GroupInfo;
 		/** The part being read, when it is in this section. */
 		reading: PartIndex | undefined;
+		readingDeclarations: boolean;
 		ongo: (at: PartIndex) => void;
 		/** Goes to its panel of Declarations changed. */
 		ondeclarations: () => void;
@@ -72,6 +74,7 @@
 			<a
 				href="#{group.anchor}-declarations"
 				class:done={!panelUnread}
+				aria-current={readingDeclarations ? 'location' : undefined}
 				aria-label="Declarations changed{panelUnread ? ', not read' : ', read'}"
 				onclick={(event) => {
 					if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -172,6 +175,12 @@
 
 	.done {
 		color: var(--color-muted);
+	}
+
+	a[aria-current] {
+		background: var(--color-chosen);
+		box-shadow: inset 3px 0 var(--color-accent);
+		color: inherit;
 	}
 
 	[aria-current] .name {

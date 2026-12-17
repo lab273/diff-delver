@@ -78,11 +78,13 @@
 
 	const overall = $derived(viewer.overall);
 	const progress = $derived(
-		describeProgress(
-			overall.reviewed,
-			overall.units,
-			viewer.since === undefined ? undefined : describeSinceStart(viewer.since)
-		)
+		overall.reviewed === overall.units && viewer.firstUnreadPanel >= 0
+			? { short: 'All changes reviewed', full: 'All changes reviewed' }
+			: describeProgress(
+					overall.reviewed,
+					overall.units,
+					viewer.since === undefined ? undefined : describeSinceStart(viewer.since)
+				)
 	);
 	const left = $derived(describeLeftToRead(overall.units - overall.reviewed, viewer.summariesLeft));
 	const place = $derived(reading.place);
@@ -103,13 +105,17 @@
 	let outline = $state<HTMLElement>();
 	let dialog = $state<HTMLDialogElement>();
 
+	function currentLink(list: Element): Element | null {
+		return list.querySelector('ul [aria-current]') ?? list.querySelector('[aria-current]');
+	}
+
 	async function showSections(): Promise<void> {
 		const panel = dialog;
 		if (panel === undefined || panel.open) return;
 		panel.showModal();
 		sectionsOpen = true;
 		await tick();
-		panel.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+		currentLink(panel)?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function putSectionsAway(): void {
@@ -179,7 +185,7 @@
 	// not in it.
 	function keepInView(list: HTMLElement, foot: number): void {
 		readerMoved = false;
-		const at = list.querySelector('[aria-current]')?.closest('li');
+		const at = currentLink(list)?.closest('li');
 		if (at == null) return;
 		// Measured inside the list's padding, so the row stops just inside it and the padding
 		// stays in sight above and below it.
@@ -197,7 +203,7 @@
 	}
 
 	$effect(() => {
-		if (current === undefined) return;
+		if (current === undefined || place === undefined) return;
 		const list = outline?.querySelector('nav');
 		if (list != null)
 			keepInView(
@@ -318,7 +324,7 @@
 				<button type="button" class="primary" onclick={onfinish}>Finish review</button>
 			{:else if next !== undefined}
 				<button type="button" class="primary" aria-keyshortcuts="n" onclick={onnext}>
-					{next === 'start' ? 'Start reviewing' : 'Next'}
+					{next === 'start' ? 'Start reviewing' : 'Next unread'}
 					<kbd aria-hidden="true">n</kbd>
 				</button>
 			{/if}
@@ -436,6 +442,9 @@
 				<OutlineFiles
 					{viewer}
 					{group}
+					readingDeclarations={!byFile &&
+						place?.section === group.id &&
+						place.declarations === true}
 					reading={!byFile && place?.section === group.id ? place.part : undefined}
 					ongo={(at: PartIndex) => {
 						putSectionsAway();

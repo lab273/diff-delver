@@ -35,7 +35,10 @@
 		type Viewer
 	} from './viewer.svelte.ts';
 
+	import type { ReadingLine } from './reading-line.svelte.ts';
+
 	let {
+		reading,
 		viewer,
 		group,
 		comments,
@@ -52,6 +55,7 @@
 		onpeek,
 		onshownewer
 	}: {
+		reading: ReadingLine;
 		viewer: Viewer;
 		group: GroupInfo;
 		comments: Comments;
@@ -285,6 +289,7 @@
 {/if}
 {#if declared.length > 0}
 	<Declarations
+		watch={(node: Element) => reading.watch(node, { section: group.id, declarations: true })}
 		id="{group.anchor}-declarations"
 		of={group.name}
 		rows={declared}

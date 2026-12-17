@@ -1186,6 +1186,26 @@ export class Viewer {
 		return summariesLeft(this.toRead);
 	}
 
+	/** Optional once all changed lines have been reviewed, so absent from summariesLeft. */
+	readonly firstUnreadPanel = $derived.by(() =>
+		this.groups.findIndex((group) => this.panelUnread(group))
+	);
+
+	/** Reading a declaration or summary does not move the line counter. */
+	get startedReading(): boolean {
+		return (
+			this.overall.reviewed > 0 ||
+			this.here() !== undefined ||
+			this.latestReview !== null ||
+			(this.#overviewWriting !== undefined && !this.overviewUnread) ||
+			this.groups.some(
+				(group) =>
+					(group.writing !== undefined && !this.summaryUnread(group)) ||
+					this.groupDeclarations(group).some(({ row }) => this.#rowRead(row))
+			)
+		);
+	}
+
 	/** Every section with visible declarations has its own reading step. */
 	declarationsStep(group: GroupInfo): boolean {
 		return this.groupDeclarations(group).length > 0;
@@ -2108,6 +2128,7 @@ export class Viewer {
 				? ` That includes ${countOf(hidden, 'change', 'changes')} to white space that ${hidden === 1 ? 'is' : 'are'} not shown.`
 				: '';
 		const said = `${what} ${reviewed ? 'marked as reviewed' : 'no longer marked as reviewed'}.${including} ${progress}`;
+		if (allDone && this.firstUnreadPanel >= 0) return `${said} Unread declarations remain.`;
 		if (allDone) return since === undefined ? `${said} Everything is reviewed.` : said;
 		if (finished !== undefined) return `${said} ${finished.name} is all reviewed.`;
 		return said;

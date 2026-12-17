@@ -1,6 +1,6 @@
 /**
  * The letter spacing of code (`codeSpacing` in src/lib/core/settings.ts).
- * Left automatic, letters 0.06em closer on a narrow window and as the typeface
+ * Left automatic, letters 0.03em closer on a narrow window and as the typeface
  * draws them on a wide one, decided by the window's width alone, so the page is
  * drawn so from the start; chosen in the View menu, the one chosen at every
  * width, and still after a reload. Journeys keep one window size each, so the
@@ -12,7 +12,7 @@ import { makeJourneyWorld } from '../support/journey-world.ts';
 const NARROW = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 800 };
 
-/** How the code's first line is spaced, once its fonts have loaded: tight, normal or something else. */
+/** How the code's first line is spaced, once its fonts have loaded: automatic on a phone, tight, normal or something else. */
 async function codeSpacing(page: Page) {
 	const code = page
 		.getByRole('table', { name: 'Lines of src/cart.ts', exact: true })
@@ -25,6 +25,7 @@ async function codeSpacing(page: Page) {
 		const fontSize = parseFloat(style.fontSize);
 		const spacing = style.letterSpacing;
 		if (spacing === 'normal' || spacing === '0px') return 'normal';
+		if (Math.abs(parseFloat(spacing) + 0.03 * fontSize) < 0.01) return 'compact';
 		return Math.abs(parseFloat(spacing) + 0.06 * fontSize) < 0.01 ? 'tight' : spacing;
 	});
 }
@@ -68,7 +69,7 @@ test('code is tighter on a narrow window and as the typeface draws it on a wide 
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
 		await expect(page.locator('html')).toHaveAttribute('data-code-spacing', 'automatic');
-		expect(await codeSpacing(page)).toBe('tight');
+		expect(await codeSpacing(page)).toBe('compact');
 		// Only the code: the table, and so the comments, notes and words drawn under its lines, keep the typeface's spacing.
 		const table = page.getByRole('table', { name: 'Lines of src/cart.ts', exact: true });
 		expect(await table.evaluate((element) => getComputedStyle(element).letterSpacing)).toBe(
@@ -91,13 +92,13 @@ test('the letter spacing chosen in View is used at every width and remembered', 
 		const repo = await world.repository('shop');
 		await page.goto((await world.command([], repo)).address);
 		await expect(page.locator('html[data-ready]')).toHaveCount(1);
-		expect(await codeSpacing(page)).toBe('tight');
-		const tight = await lineWidth(page);
+		expect(await codeSpacing(page)).toBe('compact');
+		const compact = await lineWidth(page);
 
 		await choose(page, 'As drawn');
 		await expect.poll(() => codeSpacing(page)).toBe('normal');
 		// The same line, in the same typeface, takes more room as the typeface draws it.
-		await expect.poll(() => lineWidth(page)).toBeGreaterThan(tight);
+		await expect.poll(() => lineWidth(page)).toBeGreaterThan(compact);
 		await reload(page);
 		await expect(page.locator('html')).toHaveAttribute('data-code-spacing', 'normal');
 		expect(await codeSpacing(page)).toBe('normal');
@@ -114,7 +115,7 @@ test('the letter spacing chosen in View is used at every width and remembered', 
 
 		// The choice says what it draws at the window's width.
 		await choose(page, 'Automatic (tighter)');
-		await expect.poll(() => codeSpacing(page)).toBe('tight');
+		await expect.poll(() => codeSpacing(page)).toBe('compact');
 		await page.setViewportSize(WIDE);
 		await expect.poll(() => codeSpacing(page)).toBe('normal');
 		await choose(page, 'Automatic (as drawn)');

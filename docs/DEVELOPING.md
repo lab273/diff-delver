@@ -756,7 +756,7 @@ downloads a face only when text on the page is drawn in it. Lines of code, in th
 diff, the file reader, read-only lines, a thread's code, a question's excerpts and
 the search's results, also take `letter-spacing: var(--code-spacing)`, the setting
 `codeSpacing`, chosen and written on the root element (`data-code-spacing`) the same
-way: left automatic, letters 0.06em closer on a narrow window and as the typeface
+way: left automatic, letters 0.03em closer on a narrow window and as the typeface
 draws them on a wide one. Paths, commands, keys and sizes keep the typeface's own
 spacing.
 

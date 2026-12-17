@@ -161,12 +161,12 @@
 
 /*
  * The letter spacing of lines of code (`codeSpacing`), written on the root
- * element as the typeface is. Left automatic, letters 0.06em closer on a
- * narrow window, which fits about an eighth more of a line, in either typeface.
+ * element as the typeface is. Left automatic, use half the tighter setting on a
+ * narrow window to leave punctuation legible in the condensed typeface.
  */
 @media (max-width: 60rem) {
 	:root {
-		--code-spacing: -0.06em;
+		--code-spacing: -0.03em;
 	}
 }
 

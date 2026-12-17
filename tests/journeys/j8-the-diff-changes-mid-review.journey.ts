@@ -30,7 +30,7 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectText(review, '9 of 14 reviewed');
 
 		// Running the command again opens the same diff in another tab, where the
-		// discount is ticked: everything is reviewed there.
+		// discount is ticked: all changed lines are reviewed, but the declarations still wait.
 		const discountTick = journey.byRole('checkbox', { name: 'Reviewed: src/discount.ts' });
 		await journey.expectState(discountTick, { checked: false });
 		const again = await journey.command([], shop);
@@ -40,8 +40,15 @@ test.describe('J8 The diff changes mid-review', () => {
 			const tabTick = tab.byRole('checkbox', { name: 'Reviewed: src/discount.ts' });
 			await tab.activate(tabTick, 'Space');
 			await tab.expectState(tabTick, { checked: true });
-			await tab.expectVisible(tab.byRole('heading', { name: 'Everything is reviewed' }));
+			await tab.expectVisible(tab.byRole('heading', { name: 'All changes reviewed' }));
+			const declarations = tab.byRole('button', { name: 'Review declarations' });
+			await tab.expectVisible(declarations);
+			await tab.expectVisible(tab.within(tabReview).byRole('button', { name: 'Finish review' }));
 			await tab.step('Everything reviewed in another tab');
+			await tab.activate(declarations);
+			await tab.expectFocused(
+				tab.byRole('region', { name: 'Declarations changed in Not sorted yet' })
+			);
 		});
 		// A tick here keeps the other tab's tick, whether it arrived already or comes with the refresh.
 		await journey.tabTo(checkoutTick);

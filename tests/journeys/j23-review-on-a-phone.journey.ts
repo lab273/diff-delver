@@ -89,9 +89,10 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	const toggle = dock.byRole('button', { name: 'Your review', exact: true });
 	await journey.activate(toggle);
 	await journey.expectState(toggle, { expanded: true });
-	await journey.expectInView(start);
+	const next = dock.byRole('button', { name: 'Next unread' });
+	await journey.expectInView(next);
 	await journey.step('The next step with Your review open');
-	await journey.activate(start);
+	await journey.activate(next);
 	await journey.expectState(toggle, { expanded: false });
 
 	// What an agent says of a section, and what to look for in it, fit the screen.

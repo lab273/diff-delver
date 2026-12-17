@@ -353,8 +353,10 @@ test('the declaration checkbox reviews only that reading step, folds before sync
 		await page.reload();
 		await expect(tick).toBeChecked();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await expect(outline.getByRole('button', { name: 'Next unread' })).toBeVisible();
 		await read.click();
 		await expect(panel).toBeFocused();
+		await expect(read).toHaveAttribute('aria-current', 'location');
 		await tick.uncheck();
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		await expect(unread).toBeVisible();
