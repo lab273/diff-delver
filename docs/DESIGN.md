@@ -1904,7 +1904,10 @@ what is added, removed and reshaped before reading how.
   version is unread again. The checkbox shows a partial tick when only some
   rows have been read. Tick it to mark the list read and fold it immediately,
   or untick to reopen it and put it back in the reading order. Neither
-  action changes the files’ review marks. Click a file path or empty space in
+  action changes the files’ review marks. From eight declarations onward,
+  **Skip to files** (**Files ↓** on phones) in the pinned header goes to the
+  first visible file without marking the list read. Its link in Sections
+  returns to the list. Click a file path or empty space in
   the panel to make it the current step. Press `r` or `n` to mark it read and
   move to the next unread step. Moving on folds the list immediately, just
   like ticking it. Using a row also marks it read but keeps the list open
@@ -1965,8 +1968,10 @@ the review.
    - the definition's header, its file, line and side;
    - a scrollable page of code around it, with its first line highlighted,
      controls to read above and below, and a button to return to that line;
-   - **Changed in this Delve** with a link to its section, when the definition's
-     own lines are under review;
+   - **See change** when the definition's own lines are under review. The
+     button names the section when the file belongs to just one named section.
+     The peek shows the lookup side separately only when it differs from the
+     displayed code or no definition is selected.
    - the other candidates, one press away.
 
    Click or tap outside the panel, press Escape or choose Close to return to

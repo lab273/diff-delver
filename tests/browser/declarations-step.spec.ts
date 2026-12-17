@@ -175,6 +175,40 @@ test('a panel taken to and left for a file of another section stays unread; Tab 
 	}
 });
 
+test('skip a long list, return through Sections and keep declarations unread', async ({ page }) => {
+	const world = await openSortedShop(page);
+	try {
+		const panel = page.getByRole('region', {
+			name: 'Declarations changed in A cart takes a discount'
+		});
+		const first = page.getByRole('article', { name: 'src/main/kotlin/shop/Cart.kt' }).first();
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 800 });
+			await panel
+				.getByRole('listitem', { name: 'src/main/kotlin/shop/Cart.kt', exact: true })
+				.click();
+			await expect(panel).toBeFocused();
+			const skip = panel.getByRole('button', { name: 'Skip to files' });
+			await skip.focus();
+			await page.keyboard.press('Enter');
+			await expect(
+				first.getByRole('button', {
+					name: 'src/main/kotlin/shop/Cart.kt, part 1 of 2',
+					exact: true
+				})
+			).toBeFocused();
+			await expect(first).toBeInViewport();
+			await expect(panel.getByRole('checkbox')).not.toBeChecked();
+			if (width === 390) await page.getByRole('button', { name: 'Sections', exact: true }).click();
+			await page.getByRole('link', { name: 'Declarations changed, not read' }).first().click();
+			await expect(panel).toBeFocused();
+			await expect(panel.getByRole('checkbox')).not.toBeChecked();
+		}
+	} finally {
+		await world.close();
+	}
+});
+
 for (const key of ['r', 'n']) {
 	test(`clicking a declaration path then pressing ${key} reads the panel and moves to its first file`, async ({
 		page

@@ -66,7 +66,7 @@ test.describe('J34 Exploring the code', () => {
 			journey.byRole('dialog', { name: 'Definition of total' }),
 			/2 of 5 files so far/
 		);
-		await journey.expectVisible(total.byText('Changed in this Delve'));
+		await journey.expectVisible(total.byRole('button', { name: 'See change', exact: true }));
 		await journey.step('A peek while the index is read');
 
 		// Once it is read, the peek says nothing more of it.
@@ -209,7 +209,7 @@ test.describe('J34 Exploring the code', () => {
 		await journey.activate(
 			journey
 				.within(journey.byRole('dialog', { name: 'Definition of total' }))
-				.byRole('button', { name: 'See the change', exact: false })
+				.byRole('button', { name: 'See change', exact: false })
 		);
 		const cart = journey.within(journey.byRole('article', { name: CART }));
 		await journey.expectFocused(cart.byRole('row', { name: /fun total\(discount/ }));
@@ -222,13 +222,15 @@ test.describe('J34 Exploring the code', () => {
 		await journey.expectFocused(lineIn(cart, 5, 'before'));
 		await peekAt(journey, 'ZERO');
 		const zero = journey.byRole('dialog', { name: 'Definition of ZERO' });
-		await journey.expectText(zero, /Looked up before the changes/);
+		await journey.expectText(zero, /Before the changes/);
 		await journey.activate(
 			journey.within(zero).byRole('button', { name: 'Show after the changes' })
 		);
 		await journey.expectVisible(
 			journey.within(zero).byRole('button', { name: 'Show before the changes' })
 		);
+		await journey.expectText(zero, /Looked up before the changes/);
+		await journey.expectText(zero, /After the changes/);
 		await journey.step('A name before the changes, and the other side');
 
 		// Escape closes the peek, the keyboard back on the line.

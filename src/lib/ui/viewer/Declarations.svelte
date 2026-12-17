@@ -72,6 +72,7 @@
 		type PlacedName
 	} from '#lib/core/viewer/declaration-diff.ts';
 	import {
+		FIRST_ROWS,
 		panelLines,
 		rowLimit,
 		runsOf,
@@ -105,6 +106,7 @@
 	import type { CommentPlace, Comments, Writing } from './comments.svelte.ts';
 
 	let {
+		onfiles,
 		watch,
 		id,
 		of,
@@ -123,6 +125,7 @@
 	}: {
 		/** The panel's id on the page, unique on it: the place a reader is taken to. */
 		id: string;
+		onfiles?: (() => void) | undefined;
 		watch?: (node: Element) => { destroy: () => void };
 		/** What it is of, for its name: a section's name or a file's path. */
 		of: string;
@@ -181,6 +184,7 @@
 	const open = $derived(review?.open ?? toggled);
 	let unfolded = $state(false);
 	const count = $derived(rows.length);
+	const canSkip = $derived(open && count >= FIRST_ROWS && onfiles !== undefined);
 	/** How many rows it holds, at the heading's right, where a file's counts are. */
 	const counted = $derived(`${String(count)} ${count === 1 ? 'declaration' : 'declarations'}`);
 	const laid = $derived(panelLines(rows, rowLimit(count, unfolded)));
@@ -1042,9 +1046,16 @@
 				</span>
 			{/snippet}
 			{#snippet controls()}
-				<span class="muted" aria-hidden="true">
-					{compact && review !== undefined ? `(${String(count)})` : counted}
-				</span>
+				{#if canSkip}
+					<button type="button" class="small quiet" aria-label="Skip to files" onclick={onfiles}>
+						{compact ? 'Files' : 'Skip to files'} <span aria-hidden="true">↓</span>
+					</button>
+				{/if}
+				{#if !compact || !canSkip}
+					<span class="muted" aria-hidden="true">
+						{compact && review !== undefined ? `(${String(count)})` : counted}
+					</span>
+				{/if}
 				{#if review !== undefined && ontick !== undefined}
 					<ReviewCheck
 						label="Reviewed: Declarations changed in {of}"

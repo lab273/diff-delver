@@ -38,6 +38,7 @@
 	import type { ReadingLine } from './reading-line.svelte.ts';
 
 	let {
+		onfiles,
 		reading,
 		viewer,
 		group,
@@ -55,6 +56,7 @@
 		onpeek,
 		onshownewer
 	}: {
+		onfiles: (() => void) | undefined;
 		reading: ReadingLine;
 		viewer: Viewer;
 		group: GroupInfo;
@@ -289,6 +291,7 @@
 {/if}
 {#if declared.length > 0}
 	<Declarations
+		{onfiles}
 		watch={(node: Element) => reading.watch(node, { section: group.id, declarations: true })}
 		id="{group.anchor}-declarations"
 		of={group.name}

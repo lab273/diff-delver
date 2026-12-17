@@ -19,7 +19,12 @@ test.describe('J1 Review local changes with an agent', () => {
 					report,
 					version: 1,
 					sections: [
-						{ id: 'discounts', title: 'A cart total can take a discount' },
+						// Keep the declaration header below the outline's reading line at Home.
+						{
+							id: 'discounts',
+							title: 'A cart total can take a discount',
+							summary: 'The cart applies a percentage discount for a valid code.'
+						},
 						{ id: 'checkout', title: 'Checkout asks for a code' }
 					]
 				}

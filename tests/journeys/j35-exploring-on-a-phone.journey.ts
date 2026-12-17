@@ -65,7 +65,13 @@ test.describe('J35 Exploring on a phone', () => {
 		await journey.step('The line’s names');
 		await journey.activate(names.byRole('button', { name: 'total', exact: true }));
 		const sheet = journey.byRole('dialog', { name: 'Definition of total' });
-		await journey.expectVisible(journey.within(sheet).byText('Changed in this Delve'));
+		await journey.expectVisible(
+			journey.within(sheet).byRole('button', { name: 'See change', exact: true })
+		);
+		await journey.expectText(sheet, 'After the changes · Found by name');
+		await journey.expectHidden(
+			journey.within(sheet).byText('Looked up after the changes', { exact: false })
+		);
 		// Once the repository's code is read, the sheet says nothing more of it.
 		await journey.expectHidden(journey.within(sheet).byText('files so far', { exact: false }));
 		await journey.expectVisible(

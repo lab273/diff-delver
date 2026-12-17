@@ -1679,6 +1679,12 @@
 								use:reading.watch={{ section: group.id }}
 							>
 								<GroupHead
+									onfiles={shown.length === 0
+										? undefined
+										: () => {
+												const first = shown[0];
+												if (first !== undefined) void goToPart(first.index, true);
+											}}
 									{reading}
 									{viewer}
 									{group}
@@ -1852,7 +1858,8 @@
 				colour={prefs.settings.colours}
 				sectionOf={(path: EscapedPath) => {
 					const part = viewer.parts.find((p) => p.part.path === path);
-					return part === undefined ? undefined : viewer.groupOfPart(part.index)?.name;
+					if (part === undefined || part.part.of > 1) return undefined;
+					return viewer.groupOfPart(part.index)?.title ?? undefined;
 				}}
 				onclose={files.closePeek}
 				onback={files.readerOpen ? files.backToReview : undefined}

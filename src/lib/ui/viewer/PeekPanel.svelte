@@ -313,12 +313,14 @@
 	{#if ask.references !== undefined}
 		<PeekReferences {id} {ask} {onopen} {onchange} ondefinition={showDefinition} />
 	{:else}
-		<p class="muted looked">
-			Looked up {ask.side === 'old' ? 'before the changes' : 'after the changes'}{found?.byName ===
-			true
-				? ' · Found by name'
-				: ''}
-		</p>
+		{#if place?.side !== ask.side}
+			<p class="muted looked">
+				Looked up {ask.side === 'old' ? 'before the changes' : 'after the changes'}{place ===
+					undefined && found?.byName === true
+					? ' · Found by name'
+					: ''}
+			</p>
+		{/if}
 		{#if index !== undefined}
 			<p class="index" role="status">{index}</p>
 		{/if}
@@ -349,16 +351,14 @@
 				<p class="where">
 					<span class="path"><PathText path={place.path} /></span>
 					<span class="muted">
-						{where(candidate, place.first)} · {sideWords(place.side)} · {nearnessWords(
-							candidate.nearness
-						)}
+						{where(candidate, place.first)} · {nearnessWords(candidate.nearness)}
 					</span>
 				</p>
-				{#if candidate.changedAt !== null}
-					{@const at = candidate.changedAt}
-					{@const section = sectionOf(candidate.path)}
-					<p class="changed">
-						<span class="chip">Changed in this Delve</span>
+				<p class="changed">
+					<span class="muted">{sideWords(place.side)}{found.byName ? ' · Found by name' : ''}</span>
+					{#if candidate.changedAt !== null}
+						{@const at = candidate.changedAt}
+						{@const section = sectionOf(candidate.path)}
 						<button
 							type="button"
 							class="small"
@@ -366,10 +366,10 @@
 								onchange(candidate.path, candidate.side, at);
 							}}
 						>
-							{section === undefined ? 'See the change' : `See the change in ${section}`}
+							{section === undefined ? 'See change' : `See change in ${section}`}
 						</button>
-					</p>
-				{/if}
+					{/if}
+				</p>
 				<!-- Keyboard users can scroll the code in both directions. -->
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div
@@ -605,8 +605,15 @@
 
 	.changed {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
 		align-items: center;
 		gap: var(--space-8);
+	}
+
+	.changed button {
+		max-width: 100%;
+		overflow-wrap: anywhere;
 	}
 
 	footer {
