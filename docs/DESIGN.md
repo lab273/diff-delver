@@ -1403,6 +1403,13 @@ says so in each case. An SVG that would be larger than that as drawn is compared
 at its own size instead. The chosen mode is the person's setting, remembered across
 Delves and restarts (1.1, point 9).
 
+For SVG and vector drawable previews, choose a transparent checkerboard (the
+default), white, black or magenta behind both sides of that file. The background
+stays while switching modes. Pixel difference always uses its own light ground
+and compares the original pixels. SVG files are served unchanged as images,
+never inserted into the page as markup. A sandboxed content security policy
+blocks scripts and external resources even when the image URL is opened directly.
+
 **Markdown files** (`.md` and `.markdown`, in any case) can be read as GitHub
 shows them. Above a changed Markdown file's lines, **Source** and **Rendered**
 choose how it is drawn; `m` switches, and one choice holds for every Markdown file

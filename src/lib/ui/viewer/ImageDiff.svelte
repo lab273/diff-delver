@@ -140,6 +140,8 @@
 	}
 	/** Whether either side is an SVG, which the browser draws crisp at any size, so its pixels are compared as drawn. */
 	const vector = $derived(isSvg('old') || isSvg('new'));
+	const grounds = ['Transparent', 'White', 'Black', 'Magenta'] as const;
+	let background = $state<(typeof grounds)[number]>('Transparent');
 
 	/**
 	 * How many of the screen's pixels the page has to each of its own, which
@@ -474,7 +476,12 @@
 	</span>
 {/snippet}
 
-<div class="images" aria-busy={busy || saving} bind:this={container}>
+<div
+	class="images"
+	data-ground={vector && shownMode !== 'pixel-difference' ? background : undefined}
+	aria-busy={busy || saving}
+	bind:this={container}
+>
 	{#if drawable}
 		<details open>
 			<summary>Vector preview</summary>
@@ -486,24 +493,45 @@
 </div>
 
 {#snippet pictures()}
-	{#if comparing}
+	{@const chooseGround = vector && shownMode !== 'pixel-difference'}
+	{#if comparing || chooseGround}
 		<div class="modes">
-			<div class="switch" role="group" aria-label="Compare the images of {name}">
-				{#each COMPARE_MODES as each (each)}
-					<button
-						type="button"
-						class="small"
-						bind:this={buttons[each]}
-						aria-pressed={mode === each}
-						onclick={() => {
-							onmode(each);
-						}}
-					>
-						{compareModeName(each)}
-					</button>
-				{/each}
-			</div>
-			<span class="muted" aria-hidden="true"><kbd>i</kbd> switches</span>
+			{#if comparing}
+				<div class="switch" role="group" aria-label="Compare the images of {name}">
+					{#each COMPARE_MODES as each (each)}
+						<button
+							type="button"
+							class="small"
+							bind:this={buttons[each]}
+							aria-pressed={mode === each}
+							onclick={() => {
+								onmode(each);
+							}}
+						>
+							{compareModeName(each)}
+						</button>
+					{/each}
+				</div>
+				<span class="muted" aria-hidden="true"><kbd>i</kbd> switches</span>
+			{/if}
+			{#if chooseGround}
+				<div class="grounds" role="group" aria-label="Background for {name}">
+					<span class="muted">Background</span>
+					{#each grounds as colour (colour)}
+						<button
+							type="button"
+							aria-label={colour}
+							title={colour}
+							aria-pressed={background === colour}
+							onclick={() => {
+								background = colour;
+							}}
+						>
+							<span class="swatch" data-ground={colour}></span>
+						</button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 	{#if differ !== undefined}
@@ -781,11 +809,55 @@
 		margin: 0;
 	}
 
-	/* A checked ground, so what is see-through in an image shows as such. */
+	.grounds {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+		margin-inline-start: auto;
+	}
+	.grounds button {
+		padding: var(--space-4);
+		background: var(--color-background);
+	}
+	.grounds button:hover,
+	.grounds button[aria-pressed='true'] {
+		border-color: var(--color-accent);
+	}
+	.grounds button[aria-pressed='true'] {
+		box-shadow: inset 0 0 0 1px var(--color-accent);
+	}
+	.swatch {
+		display: block;
+		width: var(--space-24);
+		height: var(--space-24);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-small);
+	}
+	[data-ground='White'] {
+		--image-ground: var(--color-light-ground);
+	}
+	[data-ground='Black'] {
+		--image-ground: var(--color-image-black);
+	}
+	[data-ground='Magenta'] {
+		--image-ground: var(--color-image-magenta);
+	}
+	.swatch[data-ground='Transparent'] {
+		--image-ground: repeating-conic-gradient(
+				var(--color-border) 0 25%,
+				var(--color-background) 0 50%
+			)
+			0 0 / var(--space-12) var(--space-12);
+	}
+	/* The slider must cover the old picture even where the new one is clear. */
 	.frame,
-	.sliding .after {
-		background: repeating-conic-gradient(var(--color-subtle) 0 25%, var(--color-background) 0 50%) 0
-			0 / var(--space-16) var(--space-16);
+	.sliding .after,
+	.swatch {
+		background: var(
+			--image-ground,
+			repeating-conic-gradient(var(--color-subtle) 0 25%, var(--color-background) 0 50%) 0 0 /
+				var(--space-16) var(--space-16)
+		);
 	}
 
 	/* The pixels that changed are marked over a pale copy of the image, read on light in both themes. */

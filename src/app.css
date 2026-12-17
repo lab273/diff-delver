@@ -134,6 +134,9 @@
 	 */
 	--color-light-ground: #ffffff;
 	--color-light-check: #e6e9ed;
+	/* Inspection backgrounds for transparent vector artwork, fixed in both themes. */
+	--color-image-black: #000000;
+	--color-image-magenta: #ff00ff;
 }
 
 /*

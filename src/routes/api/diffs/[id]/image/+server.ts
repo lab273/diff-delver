@@ -46,7 +46,7 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 			'Content-Type': contentTypeOf(image.value.format),
 			'Content-Length': String(image.value.bytes.byteLength),
 			'Content-Security-Policy':
-				"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox",
+				"default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox",
 			'X-Content-Type-Options': 'nosniff',
 			'Cache-Control': reviewed ? 'no-store' : 'private, max-age=3600'
 		}
