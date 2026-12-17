@@ -393,7 +393,7 @@
 		.group-head .tick {
 			grid-column: 2;
 			grid-row: 1;
-			min-height: var(--space-32);
+			min-height: 2.5rem;
 		}
 
 		.group-head .tally,

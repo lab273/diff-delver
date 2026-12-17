@@ -316,7 +316,7 @@
 		}
 		.agent > button {
 			font-size: var(--size-small);
-			min-height: var(--space-32);
+			min-height: 2.5rem;
 		}
 	}
 
