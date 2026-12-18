@@ -19,6 +19,7 @@ import {
 	describePullRequest,
 	describePullRequestNothingToReview,
 	pullRequestNothingLeft,
+	pullRequestStatus,
 	type PullRequestChange,
 	type PullRequestRef
 } from '#lib/core/github/pull-request.ts';
@@ -63,7 +64,7 @@ import { agentNotesOf, insertCarriedNote } from '../db/tables/agent-notes.ts';
 import { insertCommitRun, replaceCommitRun } from '../db/tables/commit-runs.ts';
 import { insertNewUnitRows } from '../db/tables/new-units.ts';
 import { overviewOf, setOverview as storeOverview } from '../db/tables/overviews.ts';
-import { writePullRequestText } from '../db/tables/pull-requests.ts';
+import { writePullRequestInfo } from '../db/tables/pull-requests.ts';
 import {
 	insertReport,
 	openReportFor,
@@ -160,9 +161,10 @@ interface Remembered {
 }
 
 /** What a look at a report's source before any snapshot found: its fingerprint, or that nothing is left. */
-type Look =
+type Look = { readonly refreshed?: Report['source'] } & (
 	| { readonly kind: 'fingerprint'; readonly fingerprint: SourceIdentity }
-	| ({ readonly kind: 'nothing-left' } & NothingLeft);
+	| ({ readonly kind: 'nothing-left' } & NothingLeft)
+);
 
 /**
  * Whether the repository is a clone of the pull request's repository on
@@ -424,6 +426,7 @@ export class OpenUpdate {
 		return {
 			kind: 'github',
 			pullRequest: spec.pullRequest,
+			status: kept === undefined ? undefined : pullRequestStatus(kept),
 			title: kept?.title ?? pullRequestTitleOf(''),
 			description: kept?.description
 		};
@@ -432,7 +435,7 @@ export class OpenUpdate {
 	/**
 	 * A look at the report's source before any snapshot: its fingerprint now,
 	 * or, for a pull request that has been merged or closed, that nothing is
-	 * left. A pull request is asked of GitHub as `asking` says; a new title or
+	 * left. A pull request is asked of GitHub as `asking` says; a new status, title or
 	 * description is kept.
 	 */
 	async #lookAt(
@@ -450,16 +453,26 @@ export class OpenUpdate {
 		const details = await this.#pullRequestChecks.details(source.pullRequest, asking);
 		if (!details.ok) return details;
 		const { title, description, state } = details.value;
-		if (title !== source.title || description !== source.description) {
+		const status = pullRequestStatus(details.value);
+		const refreshed = { ...source, title, description, status };
+		if (status !== source.status || title !== source.title || description !== source.description) {
 			const kept = this.#context.db.write((q) => {
-				writePullRequestText(q, report.id, { title, description });
+				writePullRequestInfo(q, report.id, refreshed);
 				return ok(undefined);
 			});
 			if (!kept.ok) return kept;
 		}
 		if (state !== 'open')
-			return ok({ kind: 'nothing-left', ...pullRequestNothingLeft(source.pullRequest, state) });
-		return ok({ kind: 'fingerprint', fingerprint: pullRequestFingerprint(details.value) });
+			return ok({
+				kind: 'nothing-left',
+				refreshed,
+				...pullRequestNothingLeft(source.pullRequest, state)
+			});
+		return ok({
+			kind: 'fingerprint',
+			refreshed,
+			fingerprint: pullRequestFingerprint(details.value)
+		});
 	}
 
 	async #openIn(
@@ -715,7 +728,10 @@ export class OpenUpdate {
 		const { report, revision } = found;
 		const look = await this.#lookAt(report, repo, 'check');
 		if (!look.ok) return look;
-		if (look.value.kind === 'nothing-left') return ok(look.value);
+		if (look.value.kind === 'nothing-left') {
+			const { reason, next } = look.value;
+			return ok({ kind: 'nothing-left', reason, next });
+		}
 		const { fingerprint } = look.value;
 		if (fingerprint === revision.fingerprint) return ok({ kind: 'unchanged' });
 		const remembered = this.#checks.get(report.id);
@@ -917,12 +933,16 @@ export class OpenUpdate {
 		for (let attempt = 0; ; attempt += 1) {
 			const found = this.#context.db.read((q) => currentOpen(q, id));
 			if (!found.ok) return found;
-			const { report, revision } = found.value;
+			const { revision } = found.value;
+			// Asked for by a person, so GitHub is asked again.
+			const look = await this.#lookAt(found.value.report, repo, 'person');
+			if (!look.ok) return look;
+			const report = {
+				...found.value.report,
+				source: look.value.refreshed ?? found.value.report.source
+			};
 			const unchanged = (): Result<UpdateOutcome, ReportError> =>
 				ok({ kind: 'unchanged', report: summaryOf(report, revision) });
-			// Asked for by a person, so GitHub is asked again.
-			const look = await this.#lookAt(report, repo, 'person');
-			if (!look.ok) return look;
 			if (look.value.kind === 'nothing-left') {
 				const { reason, next } = look.value;
 				return ok({ kind: 'nothing-left', report: summaryOf(report, revision), reason, next });

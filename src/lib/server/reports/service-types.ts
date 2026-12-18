@@ -61,7 +61,11 @@ import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { SnapshotId } from '#lib/core/snapshot-id.tiny.ts';
 import type { RemoteName } from '#lib/core/history/remote-name.tiny.ts';
 import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
-import type { PullRequestChange, PullRequestRef } from '#lib/core/github/pull-request.ts';
+import type {
+	PullRequestChange,
+	PullRequestRef,
+	PullRequestStatus
+} from '#lib/core/github/pull-request.ts';
 import type { GitHubAccess, OpenPullRequests } from '../sources/github/index.ts';
 import type { UnitSet } from '#lib/core/diff/unit-set.ts';
 import type { SectionId } from '#lib/core/section-id.tiny.ts';
@@ -134,7 +138,8 @@ export interface ReportSummary {
 	/** How many files could not be included; the report page lists them. */
 	readonly leftOut: FileCount;
 	/** The pull request it follows, for a Delve of one; undefined for a git source. */
-	readonly pullRequest: PullRequestRef | undefined;
+	readonly pullRequest:
+		(PullRequestRef & { readonly status: PullRequestStatus | undefined }) | undefined;
 	/**
 	 * What it takes on disk (DESIGN 9.1), once measured; only the list and the
 	 * Storage page say it, and undefined elsewhere.

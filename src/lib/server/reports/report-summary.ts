@@ -27,7 +27,10 @@ export function summaryOf(
 		binary: revision.binary,
 		progress: revision.progress,
 		leftOut: fileCountOf(revision.leftOut.length),
-		pullRequest: report.source.kind === 'github' ? report.source.pullRequest : undefined,
+		pullRequest:
+			report.source.kind === 'github'
+				? { ...report.source.pullRequest, status: report.source.status }
+				: undefined,
 		disk
 	};
 }

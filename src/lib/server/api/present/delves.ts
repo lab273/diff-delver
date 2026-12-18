@@ -93,6 +93,7 @@ export function summaryView(summary: ReportSummary): DiffSummary {
 				? null
 				: {
 						address: pullRequestAddress(summary.pullRequest),
+						status: summary.pullRequest.status ?? null,
 						text: describePullRequestOnGitHub(summary.pullRequest)
 					},
 		disk:

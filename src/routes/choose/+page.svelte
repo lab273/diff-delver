@@ -9,6 +9,7 @@
 	repository.
 -->
 <script lang="ts">
+	import PullRequestBadge from '#lib/ui/PullRequestBadge.svelte';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { untrack } from 'svelte';
@@ -419,7 +420,7 @@
 							>
 								<span class="subject">
 									<VisibleText text={pull.title} />
-									{#if pull.draft}<span class="chip">Draft</span>{/if}
+									<PullRequestBadge status={pull.draft ? 'draft' : 'open'} />
 								</span>
 								<span class="row-details">{pull.details}</span>
 							</button>

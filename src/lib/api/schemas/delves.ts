@@ -77,6 +77,8 @@ export const DiffSummarySchema = z.object({
 		.object({
 			/** Made from the pull request's identity, never taken from GitHub. */
 			address: parsed(z.string(), parsePullRequestAddress),
+			/** Unknown until an older Delve is next checked. */
+			status: z.enum(['draft', 'open', 'closed', 'merged']).nullable(),
 			/** "Pull request #12 on GitHub". */
 			text: message
 		})

@@ -19,6 +19,7 @@
 	does not hold it.
 -->
 <script lang="ts">
+	import PullRequestBadge from '#lib/ui/PullRequestBadge.svelte';
 	import { resolve } from '$app/paths';
 	import type { Snippet } from 'svelte';
 	import type { DiffSummary } from '#lib/api/schemas.ts';
@@ -206,6 +207,9 @@
 					</span>
 				</span>
 				{#if summary.pullRequest !== null}
+					{#if summary.pullRequest.status !== null}
+						<PullRequestBadge status={summary.pullRequest.status} />
+					{/if}
 					<a
 						class="github"
 						href={summary.pullRequest.address}

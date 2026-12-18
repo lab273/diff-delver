@@ -335,6 +335,11 @@ describe('the database', () => {
 				version: 32,
 				name: 'recognise a draft action when its reply was lost',
 				applied_at: 1_700_000_000_000
+			},
+			{
+				version: 33,
+				name: 'the last known status of a GitHub pull request',
+				applied_at: 1_700_000_000_000
 			}
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });

@@ -18,7 +18,7 @@ import { parseStoreId } from '#lib/core/store-id.tiny.ts';
 import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 import { nullable, parseRow, parseRows, text, timestamp } from '../columns.ts';
 import { commitRunOf, insertCommitRun } from './commit-runs.ts';
-import { pullRequestTextOf, writePullRequestText } from './pull-requests.ts';
+import { pullRequestInfoOf, writePullRequestInfo } from './pull-requests.ts';
 import type { Queries, RawRow } from '../database.ts';
 import type { StoredRowInvalid } from '../database-error.ts';
 
@@ -88,11 +88,10 @@ function sourceOf(
 		case 'github': {
 			const pull = parsePullRequestUrl(written);
 			if (!pull.ok) return invalid();
-			return map(pullRequestTextOf(q, id), (kept) => ({
+			return map(pullRequestInfoOf(q, id), (kept) => ({
 				kind: 'github',
 				pullRequest: pull.value,
-				title: kept.title,
-				description: kept.description
+				...kept
 			}));
 		}
 	}
@@ -132,7 +131,7 @@ export function insertReport(q: Queries, report: Report): void {
 	const { source } = report;
 	if (source.kind === 'git' && source.run !== undefined) insertCommitRun(q, report.id, source.run);
 	if (source.kind === 'github') {
-		writePullRequestText(q, report.id, { title: source.title, description: source.description });
+		writePullRequestInfo(q, report.id, source);
 	}
 }
 

@@ -24,6 +24,16 @@ export interface PullRequestRef {
 /** Where a pull request is now, as GitHub says. */
 export type PullRequestState = 'open' | 'closed' | 'merged';
 
+/** A draft that was closed or merged is shown by its outcome. */
+export type PullRequestStatus = PullRequestState | 'draft';
+
+export function pullRequestStatus(pull: {
+	readonly state: PullRequestState;
+	readonly draft: boolean;
+}): PullRequestStatus {
+	return pull.state === 'open' && pull.draft ? 'draft' : pull.state;
+}
+
 /** What was given is not the address of a pull request diff delver can open. */
 export interface InvalidPullRequestUrl {
 	readonly kind: 'InvalidPullRequestUrl';

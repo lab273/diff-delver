@@ -1062,6 +1062,13 @@ CREATE TABLE unfinished_comments (
  PRIMARY KEY (report_id, editor)
 ) STRICT, WITHOUT ROWID;
 `
+	},
+	{
+		version: schemaVersionOf(33),
+		name: 'the last known status of a GitHub pull request',
+		sql: `
+ALTER TABLE pull_requests ADD COLUMN status TEXT CHECK (status IN ('draft','open','closed','merged'));
+`
 	}
 ];
 

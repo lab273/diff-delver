@@ -233,6 +233,10 @@ quoted text. A pull request's Delve links back to it, "Pull request #7 on GitHub
 beside its repository's name on its page and in the list of Delves (not in the
 panel that opens another Delve), by an address made from the pull request's
 identity, never taken from GitHub's answers, which opens in a new tab.
+Beside that link, a badge shows the last state GitHub reported, even when the
+files have not changed. Draft is grey, Open green, Closed red and Merged purple,
+each with its own icon and name. The choose page shows Draft and Open. Closing
+a Delve and closing its pull request are separate actions.
 
 **Choosing commits.** The choose page lists a repository's branches and, for the
 one chosen, its commits, newest first, each with when it was made and how many

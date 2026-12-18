@@ -34,6 +34,7 @@ test.describe('J11 Review a GitHub PR', () => {
 			'2 open pull requests in acme/shop, most recently updated first. Choose one to review it.'
 		);
 		const discount = journey.byRole('button', { name: /^#7 Add a discount rate/ });
+		await journey.expectVisible(journey.within(discount).byText('Open', { exact: true }));
 		await journey.expectText(discount, 'By octo, from discount into main, updated 3 hours ago');
 		await journey.expectText(
 			journey.byRole('button', { name: /^#8 Print a receipt/ }),
@@ -57,6 +58,9 @@ test.describe('J11 Review a GitHub PR', () => {
 			'No changes to the pull request since you opened it.'
 		);
 		const onGitHub = journey.byRole('link', { name: 'Pull request #7 on GitHub', exact: true });
+		await journey.expectVisible(
+			journey.within(journey.byRole('banner')).byText('Open', { exact: true })
+		);
 		await journey.tabTo(onGitHub);
 		expect(await journey.destinationOf(onGitHub)).toBe('https://github.com/acme/shop/pull/7');
 		await journey.step('The pull request as a Delve');

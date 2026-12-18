@@ -27,8 +27,9 @@ export class FrameVersions {
 
 	frame(report: Report, revision: RevisionId, sorting: string): string {
 		const state = report.state.kind === 'open' ? 'open' : report.state.reason;
+		const pull = report.source.kind === 'github' ? (report.source.status ?? '') : '';
 		const edits = this.#edits.get(revision) ?? 0;
-		return `${sorting}:${String(edits)}:${state}:${String(report.lastActivityAt)}`;
+		return `${sorting}:${String(edits)}:${state}:${pull}:${String(report.lastActivityAt)}`;
 	}
 
 	/** A write count with the identity and external changes of this connection. */

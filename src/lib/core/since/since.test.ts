@@ -261,6 +261,7 @@ describe('how the source moved', () => {
 		const github: ReportSource = {
 			kind: 'github',
 			pullRequest: pullRequest.value,
+			status: 'open',
 			title: (() => {
 				const title = parsePullRequestTitle('Add prices');
 				if (!title.ok) throw new Error('not a title');

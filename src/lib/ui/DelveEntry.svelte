@@ -12,6 +12,7 @@
 	is described in one way.
 -->
 <script lang="ts">
+	import PullRequestBadge from '#lib/ui/PullRequestBadge.svelte';
 	import { resolve } from '$app/paths';
 	import type { DiffSummary } from '#lib/api/schemas.ts';
 	import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
@@ -49,6 +50,9 @@
 		{/if}
 	</span>
 	{#if pullRequestLink && diff.pullRequest !== null}
+		{#if diff.pullRequest.status !== null}
+			<PullRequestBadge status={diff.pullRequest.status} />
+		{/if}
 		<span>
 			<a href={diff.pullRequest.address} target="_blank" rel="external noopener noreferrer">
 				{diff.pullRequest.text}

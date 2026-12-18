@@ -386,6 +386,29 @@ describe('a GitHub pull request', () => {
 		expect(page.summary.title).toBe('Pull request #7: “A flat rate”');
 	});
 
+	it('reflects GitHub status changes without changing the version or closing the Delve', async () => {
+		const w = await world();
+		const id = created(await open(w));
+		const first = value(await w.service.load(id));
+		expect(first.summary.pullRequest?.status).toBe('open');
+		for (const status of ['draft', 'open', 'closed', 'merged']) {
+			const state = status === 'closed' || status === 'merged' ? status : 'open';
+			await w.github.setPull(SHOP_OWNER, SHOP_NAME, {
+				...DISCOUNT_PULL,
+				state,
+				draft: status !== 'open'
+			});
+			w.clock.advance(PULL_REQUEST_CHECK_SIGNED_OUT_EVERY_MS);
+			const checked = value(await w.service.checkForChanges(id));
+			expect(checked.kind).toBe(state === 'open' ? 'unchanged' : 'nothing-left');
+			const page = value(await w.service.load(id));
+			expect(page.summary.pullRequest?.status).toBe(status);
+			expect(page.summary.revision).toBe(FIRST);
+			expect(page.summary.state.kind).toBe('open');
+			expect(value(w.service.frameUnchanged(id, FIRST, first.frame))).toBe(status === 'open');
+		}
+	});
+
 	it('has nothing left to review once merged or closed, and says so', async () => {
 		const w = await world();
 		const id = created(await open(w));
