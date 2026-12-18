@@ -61,9 +61,25 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectVisible(
 			journey.within(journey.byRole('banner')).byText('Open', { exact: true })
 		);
+		const comments = journey.byRole('button', { name: /PR comments.*3.*Claude.*Codex/ });
+		await journey.expectVisible(comments);
 		await journey.tabTo(onGitHub);
 		expect(await journey.destinationOf(onGitHub)).toBe('https://github.com/acme/shop/pull/7');
-		await journey.step('The pull request as a Delve');
+		await journey.activate(comments);
+		const discussion = journey.byRole('dialog', { name: 'GitHub comments' });
+		await journey.expectText(discussion, 'Discounts apply before tax.');
+		const line = journey.within(discussion).byRole('button', { name: 'src/discount.ts:3 · After' });
+		await journey.tabTo(line);
+		await journey.step('Comments already on GitHub');
+		await journey.press('Escape');
+		await journey.expectFocused(comments);
+		await journey.press('Enter');
+		await journey.activate(line);
+		await journey.expectFocused(
+			journey
+				.within(journey.byRole('article', { name: 'src/discount.ts' }))
+				.byRole('button', { name: /Comment on, flag or ask about line 3, after/ })
+		);
 
 		const discountTick = journey.byRole('checkbox', { name: 'Reviewed: src/discount.ts' });
 		await journey.activate(discountTick, 'Space');
@@ -94,6 +110,7 @@ test.describe('J11 Review a GitHub PR', () => {
 		await journey.expectText(updated, '1 file changed: 1 change new to review.');
 		await journey.expectState(discountTick, { checked: true });
 		await journey.expectText(journey.byRole('article', { name: 'src/coupon.ts' }), '1 new');
+		await journey.expectVisible(comments);
 		await journey.step('A new commit, as the next version');
 
 		// A comment on the new file's line, and an overall review.

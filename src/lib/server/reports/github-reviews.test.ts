@@ -31,6 +31,7 @@ import { value } from '../../../../tests/support/git-source-helpers.ts';
 import {
 	FIRST_REVIEW_ID,
 	startGitHubStandIn,
+	STAND_IN_USER,
 	STAND_IN_TOKEN,
 	type GitHubStandIn
 } from '../../../../tests/support/github-stand-in.ts';
@@ -169,6 +170,66 @@ function nothingFinished(w: World, comments: number): void {
 	expect(value(w.service.reviews(w.id))).toEqual([]);
 	expect(value(w.service.draftComments(w.id))).toHaveLength(comments);
 }
+
+describe('reading the discussion on GitHub', () => {
+	it('reads all three lists across pages without counting draft reviews, empty approvals or mentions', async () => {
+		const w = await world();
+		await comment(w, 'src/discount.ts', 'new', 2, 3, 'Still writing.');
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, {
+			...DISCOUNT_PULL,
+			conversation: [
+				...Array.from({ length: 100 }, () => ({ login: 'claude', body: 'Codex and Claude' })),
+				{ login: 'Claude[bot]', body: '<script>\u202E' }
+			]
+		});
+		w.github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
+			user: 'chatgpt-codex-connector[bot]',
+			state: 'COMMENTED',
+			body: 'Review',
+			commitId: (await w.upstream.git('rev-parse', 'discount')).trim(),
+			comments: [{ path: 'src/discount.ts', line: 3, side: 'RIGHT', startLine: 2, body: 'Inline' }]
+		});
+		w.github.plantReview(SHOP_OWNER, SHOP_NAME, 7, { user: 'octo', state: 'APPROVED', body: '' });
+		w.github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
+			user: STAND_IN_USER,
+			state: 'PENDING',
+			body: 'Private'
+		});
+		w.github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
+			user: 'octo',
+			state: 'COMMENTED',
+			body: '',
+			comments: [{ path: 'src/price.ts', line: 3, side: 'LEFT', body: 'Old' }]
+		});
+		const { comments, more } = value(await w.service.discussion(w.id));
+		expect(more).toBe(false);
+		expect(comments).toHaveLength(104);
+		expect(comments.filter((c) => c.agent !== null)).toMatchObject([
+			{ agent: 'Codex', body: 'Review' },
+			{ agent: 'Claude', body: '<script>\\u202E' },
+			{ agent: 'Codex', location: { side: 'new', first: 2, last: 3, current: true } }
+		]);
+		expect(comments.find((c) => c.body === 'Old')?.location).toMatchObject({
+			side: 'old',
+			current: false
+		});
+		nothingFinished(w, 1);
+	});
+	it('respects GitHub’s wait across refreshes', async () => {
+		const w = await world();
+		w.github.refuseWith(429);
+		expect(await w.service.discussion(w.id)).toMatchObject({
+			ok: false,
+			error: { kind: 'GitHubRateLimited' }
+		});
+		const asked = w.github.requests.length;
+		expect(await w.service.discussion(w.id)).toMatchObject({
+			ok: false,
+			error: { kind: 'GitHubRateLimited' }
+		});
+		expect(w.github.requests).toHaveLength(asked);
+	});
+});
 
 describe('posting a review to its pull request', () => {
 	it('starts threads, and sends GitHub only the earlier threads a review replied to or resolved', async () => {

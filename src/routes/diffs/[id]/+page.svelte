@@ -61,6 +61,7 @@
 	import DaemonReplaced from '#lib/ui/DaemonReplaced.svelte';
 	import { describeBuild } from '#lib/core/build-identity.ts';
 	import { delveNotices } from '#lib/core/viewer/delve-notices.ts';
+	import PullDiscussion from '#lib/ui/viewer/PullDiscussion.svelte';
 	import DelveBar from '#lib/ui/viewer/DelveBar.svelte';
 	import DelveDock from '#lib/ui/viewer/DelveDock.svelte';
 	import GroupHead from '#lib/ui/viewer/GroupHead.svelte';
@@ -1342,6 +1343,13 @@
 		bind:height={room.barHeight}
 		bind:fullHeight={room.barFullHeight}
 	>
+		{#snippet discussion()}
+			{#if summary.pullRequest !== null && pastView === null}
+				{#key `${summary.id}/${String(summary.version)}`}
+					<PullDiscussion {summary} onJump={goToDeclaration} />
+				{/key}
+			{/if}
+		{/snippet}
 		{#snippet notices()}
 			<DelveNotices
 				notices={noticesShown}

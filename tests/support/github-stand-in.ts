@@ -28,6 +28,7 @@ export interface StandInPull {
 	readonly number: number;
 	readonly title: string;
 	readonly body?: string | null;
+	readonly conversation?: readonly { login: string; body: string }[];
 	/** `merged` is a closed pull request that was merged. */
 	readonly state: 'open' | 'closed' | 'merged';
 	readonly draft?: boolean;
@@ -144,7 +145,8 @@ export interface GitHubStandIn {
 		owner: string,
 		name: string,
 		number: number,
-		review: Pick<StandInReview, 'user' | 'state' | 'body'>
+		review: Pick<StandInReview, 'user' | 'state' | 'body'> &
+			Partial<Pick<StandInReview, 'comments' | 'commitId'>>
 	): void;
 	/**
 	 * Takes `token` as a sign-in too, as the account `login`, so a test can
@@ -349,6 +351,48 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			else json(response, 401, { message: 'Requires authentication' });
 			return;
 		}
+		const comments = /^\/repos\/([^/]+)\/([^/]+)\/(issues|pulls)\/(\d+)\/comments$/.exec(
+			url.pathname
+		);
+		if (comments !== null) {
+			const repo = repositories.get(key(comments[1] ?? '', comments[2] ?? ''));
+			const pull = repo?.pulls.get(Number(comments[4]));
+			if (!repo || !pull || (repo.private && !signedIn)) {
+				json(response, 404, { message: 'Not Found' });
+				return;
+			}
+			const created_at = new Date((pull.updatedAt - 3600) * 1000).toISOString();
+			const rows =
+				comments[3] === 'issues'
+					? (pull.conversation ?? []).map((c) => ({
+							user: { login: c.login },
+							body: c.body,
+							created_at
+						}))
+					: (repo.reviews.get(pull.number) ?? [])
+							.filter((r) => r.state !== 'PENDING')
+							.flatMap((r) =>
+								r.comments.map((c) => ({
+									user: { login: r.user },
+									body: c.body,
+									path: c.path,
+									line: c.line,
+									side: c.side,
+									start_line: c.startLine,
+									commit_id: r.commitId,
+									created_at
+								}))
+							);
+			const perPage = Number(url.searchParams.get('per_page') ?? '30');
+			const page = Number(url.searchParams.get('page') ?? '1');
+			json(
+				response,
+				200,
+				rows.map((row, i) => ({ ...row, id: i + 1 })).slice((page - 1) * perPage, page * perPage),
+				rows.length > page * perPage ? { link: '<http://stand-in/next>; rel="next"' } : {}
+			);
+			return;
+		}
 		const reviewsMatch = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)\/reviews$/.exec(url.pathname);
 		if (reviewsMatch !== null) {
 			await answerReviews(request, response, reviewsMatch, me, url);
@@ -417,6 +461,8 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			user: { login: review.user, id: userId(review.user) },
 			body: review.body,
 			state: review.state,
+			submitted_at:
+				review.state === 'PENDING' ? null : new Date(pull.updatedAt * 1000).toISOString(),
 			commit_id: review.commitId,
 			html_url: `https://github.com/${repository.owner}/${repository.name}/pull/${String(pull.number)}#pullrequestreview-${String(review.id)}`
 		});
@@ -626,7 +672,7 @@ export async function startGitHubStandIn(): Promise<GitHubStandIn> {
 			}
 			const all = repository.reviews.get(number) ?? [];
 			repository.reviews.set(number, all);
-			all.push({ ...review, id: nextReviewId, commitId: pull.head, comments: [] });
+			all.push({ id: nextReviewId, commitId: pull.head, comments: [], ...review });
 			nextReviewId += 1;
 		},
 		requests,

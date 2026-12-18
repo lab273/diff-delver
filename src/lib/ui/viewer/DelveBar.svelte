@@ -36,6 +36,7 @@
 		onswitch,
 		onsearch,
 		onopenfile,
+		discussion,
 		notices,
 		menus,
 		fold,
@@ -48,6 +49,7 @@
 		onswitch: () => void;
 		onsearch: () => void;
 		onopenfile: () => void;
+		discussion: Snippet;
 		notices: Snippet;
 		menus: Snippet;
 		/** Whether the bar is full or compact. */
@@ -222,6 +224,7 @@
 					</a>
 				{/if}
 			</p>
+			{@render discussion()}
 		</div>
 		<div class="end">
 			{@render notices()}
@@ -339,6 +342,7 @@
 
 	/* Out of sight, but still in the keyboard's way round: reached, they open the bar out. */
 	.compact .product,
+	.compact .heading :global(.open-discussion),
 	.compact .about {
 		position: absolute;
 		width: 1px;

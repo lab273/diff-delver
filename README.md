@@ -261,9 +261,12 @@ offered as the Delve's next version, with your ticks kept.
 - **Signing in.** Private repositories need a sign-in: diff delver uses the GitHub
   command's (`gh auth login`), or else a token in `GITHUB_TOKEN`. Posting a review
   needs a token that can write pull requests.
-- **When it asks GitHub.** Only when you open the list, open a pull request or bring
-  one up to date, and when a pull request's page checks for new commits: at most once
-  a minute, or once every five minutes when you are not signed in.
+- **PR comments** names Codex and Claude when they have commented. Open it to read
+  the discussion or jump to a line. Comments load when you open a version and
+  when you press **Refresh**.
+- **Checking for new commits.** Besides opening the list or opening or updating a
+  pull request, its page checks GitHub at most once a minute, or once every five
+  minutes when you are not signed in.
 - **Posting.** Finishing posts one review from your account, as a comment, an
   approval or a request for changes, or, with **Post as a draft on GitHub** ticked,
   as a draft only you see until you submit it there. Comments on lines GitHub does

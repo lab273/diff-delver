@@ -290,3 +290,4 @@ export type {
 	ReferenceFileView,
 	ReferencesView
 } from './schemas/code.ts';
+export { DiscussionSchema, type DiscussionView } from './schemas/discussion.ts';

@@ -37,7 +37,7 @@ import type { ThreadToday, TimelineVersion } from '#lib/core/reports/timeline.ts
 import { isUtf8 } from 'node:buffer';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { MOST_FILE_BYTES } from '#lib/core/viewer/file-reader.ts';
-import type { FileMatch, FileReaderView } from '#lib/api/schemas.ts';
+import type { DiscussionView, FileMatch, FileReaderView } from '#lib/api/schemas.ts';
 import { parseAbsolutePath, type AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { Clock } from '#lib/core/clock.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
@@ -180,6 +180,7 @@ import {
 	forgetPullRequestFetches,
 	gitHubRemoteOf,
 	listOpenPullRequests,
+	readDiscussion,
 	machineGitHubAccess,
 	type GitHubAccess
 } from '../sources/github/index.ts';
@@ -2675,6 +2676,27 @@ export class ReportService {
 		action?: DraftAction
 	): Promise<Result<JustFinished, ReportError>> {
 		return this.#reviewFinishing.finishReview(id, seen, shown, options, action);
+	}
+
+	/** The pull request's published comments, independent of the local review. */
+	async discussion(id: ReportId): Promise<Result<DiscussionView, ReportError>> {
+		const found = this.#db.read((q) => current(q, id));
+		if (!found.ok) return found;
+		const { report, revision } = found.value;
+		if (report.source.kind !== 'github') return err({ kind: 'NotAPullRequest' });
+		const ref = report.source.pullRequest;
+		const limited = await this.#pullRequestChecks.rateLimited(ref.repository.host);
+		if (limited !== undefined) return err(limited);
+		const now = this.#clock.now();
+		const answer = await readDiscussion(
+			this.#github,
+			ref,
+			revision.number,
+			revision.headCommit,
+			now
+		);
+		if (!answer.ok) this.#pullRequestChecks.noteRateLimit(answer.error, now);
+		return answer;
 	}
 
 	/**

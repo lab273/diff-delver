@@ -29,6 +29,8 @@ import {
 	DraftCommentsSchema,
 	JustFinishedSchema,
 	FinishedReviewsSchema,
+	DiscussionSchema,
+	type DiscussionView,
 	PullRequestAuthorshipSchema,
 	DelveHistorySchema,
 	PastReviewSchema,
@@ -837,6 +839,10 @@ export class ApiClient {
 	/** The Delve's finished reviews, oldest first. */
 	reviews(id: ReportId): Promise<Result<FinishedReviewsView, ApiError>> {
 		return this.#call('GET', `/api/diffs/${id}/reviews`, FinishedReviewsSchema);
+	}
+
+	discussion(id: ReportId): Promise<Result<DiscussionView, ApiError>> {
+		return this.#call('GET', `/api/diffs/${id}/discussion`, DiscussionSchema);
 	}
 
 	/** For a pull request's Delve: whether the person signed in to GitHub opened it. */

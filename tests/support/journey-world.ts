@@ -101,7 +101,13 @@ function journeyPulls(): readonly StandInPull[] {
 	const at = (hoursBefore: number): number =>
 		Math.floor(JOURNEY_TIME.getTime() / 1000) - hoursBefore * 3_600;
 	return [
-		{ ...DISCOUNT_PULL, updatedAt: at(3) },
+		{
+			...DISCOUNT_PULL,
+			updatedAt: at(3),
+			conversation: [
+				{ login: 'octo', body: 'Discounts apply before tax. Shipping stays at full price.' }
+			]
+		},
 		{ ...RECEIPT_PULL, updatedAt: at(2 * 24) }
 	];
 }
@@ -1405,6 +1411,25 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 				const upstream = GitRepo.open(absolutePath(join(copy, GITHUB_UPSTREAM)));
 				github.addRepository(SHOP_OWNER, SHOP_NAME, upstream);
 				for (const pull of journeyPulls()) await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
+				github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
+					user: 'claude[bot]',
+					state: 'COMMENTED',
+					body: 'The calculation looks right. Could we cover a full discount in the tests?'
+				});
+				github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
+					user: 'chatgpt-codex-connector[bot]',
+					state: 'COMMENTED',
+					body: '',
+					commitId: (await upstream.git('rev-parse', 'discount')).trim(),
+					comments: [
+						{
+							path: 'src/discount.ts',
+							line: 3,
+							side: 'RIGHT',
+							body: 'A rate above 1 gives a negative price. Check the range before rounding.'
+						}
+					]
+				});
 			}
 			return copy;
 		},

@@ -238,6 +238,16 @@ files have not changed. Draft is grey, Open green, Closed red and Merged purple,
 each with its own icon and name. The choose page shows Draft and Open. Closing
 a Delve and closing its pull request are separate actions.
 
+**PR comments.** A pull request’s Delve counts posted comments in its header
+and names Codex and Claude when their GitHub bot accounts have written. The
+count opens a read-only list, newest first, of conversation, reviews with text
+and comments on code. It stays separate from the reviewer’s draft. A comment on
+a line goes to it only when GitHub still places it on the commit of the current
+version and the reader is on that version. Every comment links back to GitHub.
+The list loads once on opening a version and again on **Refresh**, never while
+reading the Delve as of a finished review. It checks up to 300 entries of each
+kind and says when there are more or GitHub could not answer.
+
 **Choosing commits.** The choose page lists a repository's branches and, for the
 one chosen, its commits, newest first, each with when it was made and how many
 lines and files it changes. What a person picks there is always one of the sources

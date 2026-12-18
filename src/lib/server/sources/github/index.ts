@@ -44,3 +44,4 @@ export {
 	postReview,
 	problemOf
 } from './review-post.ts';
+export { readDiscussion } from './discussion.ts';

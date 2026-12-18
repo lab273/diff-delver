@@ -744,6 +744,18 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 		await expect(bar(page).locator('.notices')).toBeVisible();
 		await expect(bar(page).getByRole('link', { name: /GitHub$/ })).toHaveCount(1);
 
+		// On a phone the discussion fits, but an old line never jumps into this pinned version.
+		await page.setViewportSize({ width: 390, height: 500 });
+		const comments = bar(page).getByRole('button', { name: /PR comments.*Claude.*Codex/ });
+		await expect(comments).toBeInViewport({ ratio: 1 });
+		await comments.click();
+		const discussion = page.getByRole('dialog', { name: 'GitHub comments' });
+		await expect(discussion).toBeInViewport({ ratio: 1 });
+		await expect(discussion).toContainText('src/discount.ts:3 · After · Outdated');
+		await expect(discussion.getByRole('button', { name: /src\/discount/ })).toHaveCount(0);
+		await discussion.getByRole('button', { name: 'Close' }).click();
+		await expect(comments).toBeFocused();
+
 		for (const width of [769, 850, 1000, 390]) {
 			await page.setViewportSize({ width, height: 500 });
 			await page.evaluate(() => {
