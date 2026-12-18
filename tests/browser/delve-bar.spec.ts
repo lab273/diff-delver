@@ -751,7 +751,9 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 		await comments.click();
 		const discussion = page.getByRole('dialog', { name: 'GitHub comments' });
 		await expect(discussion).toBeInViewport({ ratio: 1 });
-		await expect(discussion).toContainText('src/discount.ts:3 · After · Outdated');
+		await expect(discussion).toContainText(
+			'src/discount.ts:3 · After · Line unavailable in this version'
+		);
 		await expect(discussion.getByRole('button', { name: /src\/discount/ })).toHaveCount(0);
 		await discussion.getByRole('button', { name: 'Close' }).click();
 		await expect(comments).toBeFocused();

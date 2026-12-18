@@ -135,7 +135,9 @@
 									{label}
 								</button>
 							{:else}
-								<span class="muted">{label}{line !== null ? ' · Outdated' : ''}</span>
+								<span class="muted">
+									{label}{line !== null ? ' · Line unavailable in this version' : ''}
+								</span>
 							{/if}
 						{/if}
 						<p dir="auto">{comment.body}</p>
