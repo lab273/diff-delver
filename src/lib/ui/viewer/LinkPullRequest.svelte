@@ -7,8 +7,14 @@
 	let {
 		summary,
 		open = $bindable(false),
-		onlinked
-	}: { summary: DiffSummary; open: boolean; onlinked: () => void } = $props();
+		onlinked,
+		onfailure
+	}: {
+		summary: DiffSummary;
+		open: boolean;
+		onlinked: () => void;
+		onfailure: (message: string) => void;
+	} = $props();
 	let dialog: HTMLDialogElement | undefined = $state();
 	let address = $state('');
 	let busy = $state(false);
@@ -37,7 +43,10 @@
 		if (result.ok) {
 			open = false;
 			onlinked();
-		} else problem = describeApiError(result.error);
+		} else {
+			problem = describeApiError(result.error);
+			if (!open) onfailure(problem);
+		}
 	}
 </script>
 

@@ -126,8 +126,10 @@
 		}
 	});
 
-	// Again for each diff and version this page shows: opening another one reuses the page.
+	// A link from another tab changes the source without changing the version.
+	const pullAddress = $derived.by(() => viewer && (viewer.summary.pullRequest?.address ?? null));
 	$effect(() => {
+		if (pullAddress === undefined) return;
 		changes.checkShown();
 	});
 
@@ -517,6 +519,7 @@
 	/** Whether the outline, put away behind Sections on a narrow window, is open. */
 	let sectionsOpen = $state(false);
 	let linking = $state(false);
+	let linkFailure = $state<{ id: ReportId; message: string }>();
 	$effect(() => {
 		if (
 			viewer?.summary.pullRequest !== null ||
@@ -1320,8 +1323,12 @@
 	{@const staleAt = stale?.part === undefined ? undefined : viewer.nearestPart(stale.part)}
 	{@const staleGroup = stale?.group === undefined ? undefined : viewer.groupWithKey(stale.group)}
 	{@const checked = changes.words(writable, pull, summary.version)}
+	{@const noticeProblem =
+		writable && !pull && !linking && linkFailure?.id === summary.id
+			? linkFailure.message
+			: changes.problem}
 	{@const noticesShown = delveNotices({
-		problem: changes.problem !== '',
+		problem: noticeProblem !== '',
 		daemon: daemon.state,
 		asOf: pastView?.review,
 		newer: changes.check.kind === 'updated' ? changes.check.version : undefined,
@@ -1360,7 +1367,7 @@
 				{page}
 				check={changes.check}
 				status={checked === '' ? (noticesShown[0]?.words ?? '') : checked}
-				problem={changes.problem}
+				problem={noticeProblem}
 				busy={changes.busy}
 				{daemon}
 				pullRequest={pull}
@@ -1410,7 +1417,10 @@
 				onbookmark={places.markReadingPlace}
 				onreturn={places.returnToBookmark}
 				onlink={writable && !pull && changes.check.kind !== 'updated'
-					? () => (linking = true)
+					? () => {
+							linkFailure = undefined;
+							linking = true;
+						}
 					: undefined}
 				ondetails={() => (detailsOpen = true)}
 				onshortcuts={() => (helpOpen = true)}
@@ -1892,9 +1902,11 @@
 			<LinkPullRequest
 				{summary}
 				bind:open={linking}
+				onfailure={(message: string) => {
+					linkFailure = { id: summary.id, message };
+				}}
 				onlinked={() => {
 					void regroup.refreshReview(true);
-					changes.checkShown();
 				}}
 			/>
 		{/key}

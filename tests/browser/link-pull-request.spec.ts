@@ -21,17 +21,34 @@ test('linking checks the files and enables PR comments and posting in place', as
 		await expect(dialog.getByRole('alert')).toContainText('Paste a GitHub pull request address');
 		await page.setViewportSize({ width: 375, height: 740 });
 		const submit = dialog.getByRole('button', { name: 'Link pull request' });
+		const release = Promise.withResolvers<undefined>();
+		await page.route(
+			'**/link-pull-request',
+			async (route) => {
+				const response = await route.fetch();
+				await release.promise;
+				await route.fulfill({ response });
+			},
+			{ times: 1 }
+		);
 		await address.fill('https://github.com/acme/shop/pull/8');
 		await submit.click();
+		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+		release.resolve(undefined);
+		await expect(page.getByRole('alert')).toContainText('differ from this version');
+		await more.click();
+		await link.click();
 		await expect(dialog.getByRole('alert')).toContainText('differ from this version');
 		await expect(submit).toBeInViewport();
 		expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
 			true
 		);
 		await address.fill('https://github.com/acme/shop/pull/7/files');
+		const rechecked = page.waitForRequest(/\/changes\?seen=/);
 		await submit.click();
 		await expect(dialog).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /PR comments/ })).toBeVisible();
+		await rechecked;
 		await more.click();
 		await expect(link).toHaveCount(0);
 		await page.keyboard.press('Escape');
