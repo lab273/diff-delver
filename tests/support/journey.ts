@@ -1434,6 +1434,12 @@ export async function startJourney(
 		},
 		async scroll(key) {
 			await ready();
+			// Home may already be at its destination, in which case there is no scrollend.
+			if (key === 'Home') {
+				await page.keyboard.press(key);
+				await page.waitForFunction(() => window.scrollY === 0);
+				return;
+			}
 			const scroll = await page.evaluateHandle(() => ({
 				finished: new Promise<void>((resolve) => {
 					document.addEventListener(

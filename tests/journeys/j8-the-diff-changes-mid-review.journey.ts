@@ -273,6 +273,14 @@ test.describe('J8 The diff changes mid-review', () => {
 		await journey.expectHidden(bar.byRole('textbox'));
 		await journey.expectHidden(bar.byRole('button', { name: 'Finish review' }));
 		await journey.expectFocused(closed);
+		// Closing can leave the page at the top or at the saved comment. Start
+		// at Home so End always moves the reading line and updates the outline.
+		await journey.scroll('Home');
+		await journey.scroll('End');
+		await journey.expectInView(journey.byRole('heading', { level: 2, name: 'Ignored' }));
+		await journey.expectInView(
+			journey.within(review).byRole('link', { name: /src\/checkout\.ts/ })
+		);
 		await journey.step('The overall review of a closed diff');
 
 		await journey.activate(journey.byRole('button', { name: 'Reopen', exact: true }));
