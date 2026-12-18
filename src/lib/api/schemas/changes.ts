@@ -3,6 +3,7 @@
  * page makes on the version it shows: ticks, summaries read, sorting and
  * deleting.
  */
+import { parsePullRequestUrl } from '#lib/core/github/pull-request.ts';
 import { z } from 'zod';
 import {
 	fileCount,
@@ -32,6 +33,21 @@ export const ChangeCheckSchema = z.discriminatedUnion('kind', [
 	z.object({ kind: z.literal('closed') })
 ]);
 export type ChangeCheckResponse = z.output<typeof ChangeCheckSchema>;
+
+/** The address is read as a GitHub identity. Nothing contacts the address supplied. */
+export const LinkPullRequestSchema = z.strictObject({
+	version,
+	address: z.string().transform((address, context) => {
+		const ref = parsePullRequestUrl(address);
+		if (ref.ok) return ref.value;
+		context.addIssue({
+			code: 'custom',
+			message: 'Paste a GitHub pull request address like https://github.com/owner/repo/pull/123.'
+		});
+		return z.NEVER;
+	})
+});
+export type LinkPullRequest = z.input<typeof LinkPullRequestSchema>;
 
 /** POST /api/diffs/:id/update: brings a diff up to date with its files. */
 export const UpdateResponseSchema = z.discriminatedUnion('kind', [

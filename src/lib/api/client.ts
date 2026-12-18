@@ -141,6 +141,7 @@ import {
 	type MarkdownSidesView,
 	type MarkdownColoursView,
 	type Marked,
+	type LinkPullRequest,
 	type MarkReviewedRequest,
 	type SummaryRead,
 	type SummaryReadRequest,
@@ -908,6 +909,10 @@ export class ApiClient {
 	/** Brings the diff up to date with its files. */
 	updateDiff(id: ReportId): Promise<Result<UpdateResponse, ApiError>> {
 		return this.#call('POST', `/api/diffs/${id}/update`, UpdateResponseSchema);
+	}
+
+	linkPullRequest(id: ReportId, request: LinkPullRequest): Promise<Result<StateChange, ApiError>> {
+		return this.#call('POST', `/api/diffs/${id}/link-pull-request`, StateChangeSchema, request);
 	}
 
 	closeDiff(id: ReportId): Promise<Result<StateChange, ApiError>> {

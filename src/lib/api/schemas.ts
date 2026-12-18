@@ -107,6 +107,7 @@ export type {
 export {
 	ChangeCheckSchema,
 	UpdateResponseSchema,
+	LinkPullRequestSchema,
 	MarkReviewedRequestSchema,
 	SummaryReadRequestSchema,
 	SummaryReadSchema,
@@ -117,6 +118,7 @@ export {
 export type {
 	ChangeCheckResponse,
 	UpdateResponse,
+	LinkPullRequest,
 	MarkReviewedRequest,
 	SummaryReadRequest,
 	SummaryRead,

@@ -241,6 +241,10 @@ export type ReportError =
 	| AnotherReportOpen
 	| ReportHasNoRevision
 	| RepositoryReplaced
+	| {
+			readonly kind: 'CannotLinkPullRequest';
+			readonly reason: 'duplicate' | 'linked' | 'closed' | 'merged' | 'moved' | 'base' | 'head';
+	  }
 	| RevisionChangedWhileSaving
 	| VersionOutOfDate
 	| { readonly kind: 'SortingChanged' }
@@ -336,6 +340,20 @@ export function describeReportError(error: ReportError): ReviewerMessage {
 		case 'RepositoryReplaced':
 			return reviewerMessage(
 				`${error.path} now holds a different repository from the one this Delve was opened in, so its changes cannot be checked. Open the changes again from the repository you want to review.`
+			);
+		case 'CannotLinkPullRequest':
+			return reviewerMessage(
+				{
+					duplicate:
+						'Another open Delve already follows this pull request. Continue there, or close it before linking this Delve.',
+					linked: 'This Delve already follows a different pull request. Reload to see it.',
+					closed:
+						'This pull request is closed. Reopen it on GitHub or choose an open pull request.',
+					merged: 'This pull request has already been merged. Choose an open pull request.',
+					moved: 'The pull request changed while its files were being checked. Try linking again.',
+					base: 'The pull request starts from different files. Check its base branch or open the pull request in a separate Delve.',
+					head: 'The files on the pull request’s branch differ from this version. Push any missing changes or check the pull request address.'
+				}[error.reason]
 			);
 		case 'RevisionChangedWhileSaving':
 			return reviewerMessage(

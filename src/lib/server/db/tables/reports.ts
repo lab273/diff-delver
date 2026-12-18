@@ -135,6 +135,21 @@ export function insertReport(q: Queries, report: Report): void {
 	}
 }
 
+/** Changes a local report's identity and source together, in the linking transaction. */
+export function linkReport(
+	q: Queries,
+	report: Report & { source: Extract<ReportSource, { kind: 'github' }> }
+): void {
+	q.run(
+		"UPDATE reports SET identity = ?, source_kind = 'github', source = ? WHERE id = ?",
+		report.identity,
+		sourceColumn(report.source),
+		report.id
+	);
+	writePullRequestInfo(q, report.id, report.source);
+	touchReport(q, report.id, report.lastActivityAt);
+}
+
 /** The report with this id, if there is one. */
 export function reportById(q: Queries, id: ReportId): Result<Report | undefined, StoredRowInvalid> {
 	const raw = q.get(`SELECT ${COLUMNS} FROM reports WHERE id = ?`, id);

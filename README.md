@@ -258,6 +258,10 @@ requests**. Pick one, or run `diff-delver open` with its address. diff delver
 downloads its commits into its own folder, never into your clone. New pushes are
 offered as the Delve's next version, with your ticks kept.
 
+Already reviewing locally? Choose **More → Link pull request…** and paste the
+pull request address. If the files before and after match, the same Delve follows
+the pull request, keeping your progress, drafts and history.
+
 - **Signing in.** Private repositories need a sign-in: diff delver uses the GitHub
   command's (`gh auth login`), or else a token in `GITHUB_TOKEN`. Posting a review
   needs a token that can write pull requests.

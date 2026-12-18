@@ -2918,6 +2918,15 @@ export class ReportService {
 		return this.#openUpdate.update(id);
 	}
 
+	/** Links the version shown to a matching GitHub pull request. */
+	linkPullRequest(
+		id: ReportId,
+		seen: RevisionNumber,
+		pullRequest: PullRequestRef
+	): Promise<Result<ReportSummary, ReportError>> {
+		return this.#openUpdate.linkPullRequest(id, seen, pullRequest);
+	}
+
 	/** Removes snapshots nothing has referred to for the grace period, then collects their stores. */
 	removeUnusedSnapshots(): Promise<Result<readonly StoredSnapshot[], ReportError>> {
 		return this.#housekeeping.removeUnusedSnapshots();

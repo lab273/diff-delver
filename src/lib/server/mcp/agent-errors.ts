@@ -177,6 +177,7 @@ export function describeForAgent(error: ReportError): TextForAgent {
 		case 'NotACloneOf':
 		case 'NotOnGitHub':
 		case 'ReviewNotPosted':
+		case 'CannotLinkPullRequest':
 		case 'NotAPullRequest':
 			return textForAgent(describeReportError(error));
 	}

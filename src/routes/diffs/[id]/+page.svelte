@@ -68,6 +68,7 @@
 	import DelveDetails from '#lib/ui/viewer/DelveDetails.svelte';
 	import DelveNews from '#lib/ui/viewer/DelveNews.svelte';
 	import DelveNotices from '#lib/ui/viewer/DelveNotices.svelte';
+	import LinkPullRequest from '#lib/ui/viewer/LinkPullRequest.svelte';
 	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
@@ -100,8 +101,7 @@
 	import SinceHead from '#lib/ui/viewer/SinceHead.svelte';
 	import { describeUpdateAfterSince } from '#lib/core/update/update-summary.ts';
 	import SinceApart from '#lib/ui/viewer/SinceApart.svelte';
-	import { parseSourceSpec } from '#lib/core/sources/source-spec.ts';
-	import type { PullRequestRef } from '#lib/core/github/pull-request.ts';
+	import { parsePullRequestUrl, type PullRequestRef } from '#lib/core/github/pull-request.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -135,16 +135,10 @@
 	// and ticks from another page appear on the version the reader already sees.
 	$effect(() => changes.watch());
 
-	/** Whether the Delve follows a GitHub pull request, so its banners speak of it and not of files. */
-	function followsPullRequest(source: string): boolean {
-		const spec = parseSourceSpec(source);
-		return spec.ok && spec.value.kind === 'pull-request';
-	}
-
-	/** The pull request the Delve follows, if it follows one, to post its reviews to. */
-	function pullRequestOf(source: string): PullRequestRef | undefined {
-		const spec = parseSourceSpec(source);
-		return spec.ok && spec.value.kind === 'pull-request' ? spec.value.pullRequest : undefined;
+	/** The summary follows links made in another tab, even on the same version. */
+	function pullRequestOf(address: string): PullRequestRef | undefined {
+		const ref = parsePullRequestUrl(address);
+		return ref.ok ? ref.value : undefined;
 	}
 
 	/** The version whose update the person put away, so it is said once. */
@@ -522,6 +516,15 @@
 	let helpOpen = $state(false);
 	/** Whether the outline, put away behind Sections on a narrow window, is open. */
 	let sectionsOpen = $state(false);
+	let linking = $state(false);
+	$effect(() => {
+		if (
+			viewer?.summary.pullRequest !== null ||
+			viewer.summary.state.kind !== 'open' ||
+			(data.loaded.ok && data.loaded.value.asOf !== null)
+		)
+			linking = false;
+	});
 	let detailsOpen = $state(false);
 	/** The tailnet's dialog, drawn by the layout, is one of the page's dialogs too. */
 	const tailnet = tailnetWatch();
@@ -893,6 +896,7 @@
 	function dialogOpen(): boolean {
 		return (
 			helpOpen ||
+			linking ||
 			detailsOpen ||
 			tailnet.dialogOpen ||
 			files.openerOpen ||
@@ -1274,8 +1278,8 @@
 
 <svelte:head>
 	<title>
-		{data.loaded.ok
-			? `${data.loaded.value.summary.title} in ${data.loaded.value.summary.repository} – diff delver`
+		{viewer !== undefined
+			? `${viewer.summary.title} in ${viewer.summary.repository} – diff delver`
 			: 'Delve not found – diff delver'}
 	</title>
 </svelte:head>
@@ -1291,7 +1295,7 @@
 {:else}
 	{@const page = data.loaded.value}
 	{@const summary = viewer.summary}
-	{@const pull = followsPullRequest(page.source)}
+	{@const pull = summary.pullRequest !== null}
 	{@const pastView = page.asOf}
 	{@const writable = pastView === null && summary.state.kind === 'open'}
 	{@const comments = pastView === null ? commentsFor(summary.id) : noComments(summary.id)}
@@ -1405,6 +1409,9 @@
 				onopenfile={files.openOpener}
 				onbookmark={places.markReadingPlace}
 				onreturn={places.returnToBookmark}
+				onlink={writable && !pull && changes.check.kind !== 'updated'
+					? () => (linking = true)
+					: undefined}
 				ondetails={() => (detailsOpen = true)}
 				onshortcuts={() => (helpOpen = true)}
 			/>
@@ -1785,7 +1792,9 @@
 			<DelveDock
 				{viewer}
 				{comments}
-				pullRequest={pullRequestOf(page.source)}
+				pullRequest={summary.pullRequest === null
+					? undefined
+					: pullRequestOf(summary.pullRequest.address)}
 				{writable}
 				asOf={pastView?.review}
 				expanded={prefs.settings.overallReviewOpen}
@@ -1878,6 +1887,18 @@
 		{/key}
 	{/if}
 	<Shortcuts bind:open={helpOpen} />
+	{#if writable && !pull}
+		{#key summary.id}
+			<LinkPullRequest
+				{summary}
+				bind:open={linking}
+				onlinked={() => {
+					void regroup.refreshReview(true);
+					changes.checkShown();
+				}}
+			/>
+		{/key}
+	{/if}
 	<DelveDetails bind:open={detailsOpen} {summary} now={page.now} status={checked} {build} />
 {/if}
 

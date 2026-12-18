@@ -35,6 +35,7 @@
 		onopenfile,
 		onbookmark,
 		onreturn,
+		onlink,
 		ondetails,
 		onshortcuts
 	}: {
@@ -46,6 +47,7 @@
 		onopenfile: () => void;
 		onbookmark: () => void;
 		onreturn: () => void;
+		onlink: (() => void) | undefined;
 		ondetails: () => void;
 		onshortcuts: () => void;
 	} = $props();
@@ -78,6 +80,9 @@
 			>
 				History of this Delve
 			</a>
+		{/if}
+		{#if onlink !== undefined}
+			<MenuItem onpick={onlink}>Link pull request…</MenuItem>
 		{/if}
 		<MenuItem onpick={ondetails}>Details</MenuItem>
 	</div>

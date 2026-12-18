@@ -1,0 +1,48 @@
+/** A local review becomes a pull request review without leaving the Delve. */
+import { expect, test } from '@playwright/test';
+import { makeJourneyWorld } from '../support/journey-world.ts';
+
+test('linking checks the files and enables PR comments and posting in place', async ({ page }) => {
+	const world = await makeJourneyWorld();
+	try {
+		const shop = await world.repository('on-github');
+		const opened = await world.command(['open', 'main...origin/discount'], shop);
+		await page.goto(opened.address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		const more = page.getByRole('button', { name: 'More', exact: true });
+		const link = page.getByRole('menuitem', { name: 'Link pull request' });
+		await more.click();
+		await link.click();
+		const dialog = page.getByRole('dialog', { name: 'Link a GitHub pull request' });
+		const address = dialog.getByRole('textbox', { name: 'Pull request address' });
+		await expect(address).toBeFocused();
+		await address.fill('https://example.com/acme/shop/pull/7');
+		await address.press('Enter');
+		await expect(dialog.getByRole('alert')).toContainText('Paste a GitHub pull request address');
+		await page.setViewportSize({ width: 375, height: 740 });
+		const submit = dialog.getByRole('button', { name: 'Link pull request' });
+		await address.fill('https://github.com/acme/shop/pull/8');
+		await submit.click();
+		await expect(dialog.getByRole('alert')).toContainText('differ from this version');
+		await expect(submit).toBeInViewport();
+		expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+			true
+		);
+		await address.fill('https://github.com/acme/shop/pull/7/files');
+		await submit.click();
+		await expect(dialog).toHaveCount(0);
+		await expect(page.getByRole('button', { name: /PR comments/ })).toBeVisible();
+		await more.click();
+		await expect(link).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await expect(page.getByRole('link', { name: 'Pull request #7 on GitHub' })).toHaveAttribute(
+			'href',
+			'https://github.com/acme/shop/pull/7'
+		);
+		await page.getByRole('button', { name: 'Your review', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Finish and approve on GitHub' })).toBeVisible();
+	} finally {
+		await world.close();
+	}
+});

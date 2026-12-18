@@ -387,3 +387,15 @@ export function snapshotsInStore(q: Queries, store: StoreId): readonly ReportSna
 			return row.ok ? [{ report: row.value.report_id, snapshot: row.value.snapshot_id }] : [];
 		});
 }
+
+/** Once both trees match, use GitHub's commits for links, posting and future checks. */
+export function linkRevision(q: Queries, revision: Revision): void {
+	q.run(
+		'UPDATE revisions SET fingerprint = ?, base_commit = ?, head_commit = ?, base_ref = ? WHERE id = ?',
+		revision.fingerprint,
+		revision.baseCommit ?? null,
+		revision.headCommit ?? null,
+		revision.baseRef ?? null,
+		revision.id
+	);
+}

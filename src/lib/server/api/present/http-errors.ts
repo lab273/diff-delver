@@ -73,6 +73,7 @@ export function statusOf(error: ReportError): number {
 			return 504;
 		case 'ReportClosed':
 		case 'AnotherReportOpen':
+		case 'CannotLinkPullRequest':
 		case 'RevisionChangedWhileSaving':
 		case 'CommentChanged':
 		case 'RequestCancelled':

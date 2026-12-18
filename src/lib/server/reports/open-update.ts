@@ -60,12 +60,14 @@ import { carryNotes } from '#lib/core/update/carry-notes.ts';
 import { carryOver, carryUnitSets } from '#lib/core/update/carry-over.ts';
 import type { TreeChanges } from '#lib/core/update/line-map.ts';
 import type { UpdateSummary } from '#lib/core/update/update-summary.ts';
+import type { Queries } from '../db/index.ts';
 import { agentNotesOf, insertCarriedNote } from '../db/tables/agent-notes.ts';
 import { insertCommitRun, replaceCommitRun } from '../db/tables/commit-runs.ts';
 import { insertNewUnitRows } from '../db/tables/new-units.ts';
 import { overviewOf, setOverview as storeOverview } from '../db/tables/overviews.ts';
 import { writePullRequestInfo } from '../db/tables/pull-requests.ts';
 import {
+	linkReport,
 	insertReport,
 	openReportFor,
 	reportById,
@@ -75,7 +77,7 @@ import {
 } from '../db/tables/reports.ts';
 import { replaceReviewedRows } from '../db/tables/reviewed-marks.ts';
 import { insertRevisionUpdate } from '../db/tables/revision-updates.ts';
-import { insertRevision } from '../db/tables/revisions.ts';
+import { insertRevision, linkRevision } from '../db/tables/revisions.ts';
 import { sectionsOf } from '../db/tables/sections.ts';
 import { insertUnmarkedUnitRows } from '../db/tables/unmarked-units.ts';
 import {
@@ -102,7 +104,7 @@ import {
 } from '../store/index.ts';
 import { asComparison } from './changes-since.ts';
 import { referenceRowsOf, referencesOf } from './cross-references.ts';
-import { current, currentOpen, type Current } from './current-revision.ts';
+import { current, currentAsSeen, currentOpen, type Current } from './current-revision.ts';
 import type { DiskUsage } from './disk-usage.ts';
 import type { Housekeeping } from './housekeeping.ts';
 import type { GitHubAsking, PullRequestChecks } from './pull-request-checks.ts';
@@ -320,6 +322,80 @@ export class OpenUpdate {
 		return this.#openIn(repo.value, spec);
 	}
 
+	/** Follow a pull request without making a new version. Both saved trees must
+	 * match, even when the local version was taken before its changes were committed.
+	 * Recheck the source, version and unique open report inside the final write. */
+	async linkPullRequest(
+		id: ReportId,
+		seen: RevisionNumber,
+		pullRequest: PullRequestRef
+	): Promise<Result<ReportSummary, ReportError>> {
+		const identity = pullRequestReportIdentity(pullRequest);
+		const check = (q: Queries): Result<Current, ReportError> => {
+			const found = currentAsSeen(q, id, seen);
+			if (!found.ok) return found;
+			const { report } = found.value;
+			if (report.identity === identity) return found;
+			if (report.source.kind === 'github')
+				return err({ kind: 'CannotLinkPullRequest', reason: 'linked' });
+			const other = openReportFor(q, identity);
+			if (!other.ok) return other;
+			if (other.value !== undefined)
+				return err({ kind: 'CannotLinkPullRequest', reason: 'duplicate' });
+			return found;
+		};
+		const found = this.#context.db.read(check);
+		if (!found.ok) return found;
+		const { report } = found.value;
+		if (report.identity === identity) return ok(summaryOf(report, found.value.revision));
+		const saved = await this.#context.snapshotOf(report, found.value.revision);
+		if (!saved.ok) return saved;
+		const repo = await this.repositoryOf(report);
+		if (!repo.ok) return repo;
+		const clone = await cloneOf(repo.value, pullRequest);
+		if (!clone.ok) return clone;
+		const details = await this.#pullRequestChecks.details(pullRequest, 'person');
+		if (!details.ok) return details;
+		const { state, title, description } = details.value;
+		if (state !== 'open') return err({ kind: 'CannotLinkPullRequest', reason: state });
+		const taken = await this.#takeSnapshot(
+			repo.value,
+			{ kind: 'pull-request', pullRequest },
+			report.store
+		);
+		if (!taken.ok) return taken;
+		const { snapshot, baseCommit, headCommit, baseRef, identity: fingerprint } = taken.value;
+		const written = this.#context.db.write((q): Result<ReportSummary, ReportError> => {
+			const now = check(q);
+			if (!now.ok) return now;
+			const { report, revision } = now.value;
+			if (report.identity === identity) return ok(summaryOf(report, revision));
+			if (fingerprint !== pullRequestFingerprint(details.value))
+				return err({ kind: 'CannotLinkPullRequest', reason: 'moved' });
+			if (snapshot.base !== revision.baseTree)
+				return err({ kind: 'CannotLinkPullRequest', reason: 'base' });
+			if (snapshot.head !== revision.headTree)
+				return err({ kind: 'CannotLinkPullRequest', reason: 'head' });
+			const source: Extract<Report['source'], { kind: 'github' }> = {
+				kind: 'github',
+				pullRequest,
+				status: pullRequestStatus(details.value),
+				title,
+				description
+			};
+			const linked = { ...report, identity, source, lastActivityAt: this.#context.clock.now() };
+			const matched = { ...revision, baseCommit, headCommit, baseRef, fingerprint };
+			replaceCommitRun(q, id, undefined);
+			linkReport(q, linked);
+			this.#disk.storeChanged(revision.store);
+			linkRevision(q, matched);
+			return ok(summaryOf(linked, matched));
+		});
+		await this.#housekeeping.discard(snapshot.store, snapshot.id);
+		if (written.ok) await this.forget(id);
+		return written;
+	}
+
 	/**
 	 * Whether the report's source has moved on since its current revision
 	 * (DESIGN 6.2). The fingerprint is checked first; only when it differs is a
@@ -341,7 +417,7 @@ export class OpenUpdate {
 		}
 		if (report.state.kind === 'closed') return ok({ kind: 'report-closed' });
 		// Several pages, or one that got the focus and became visible at once, share one look.
-		const key = `${report.id}/${revision.id}`;
+		const key = `${report.id}/${revision.id}/${report.identity}`;
 		const under = this.#checking.get(key);
 		if (under !== undefined) return under;
 		const checking = (async (): Promise<Result<SourceCheck, ReportError>> => {
@@ -536,6 +612,9 @@ export class OpenUpdate {
 				const { next } = updated.value;
 				const closed = this.#context.db.write((q) =>
 					andThen(reportById(q, found.report.id), (report): Result<void, ReportError> => {
+						// A local source that became empty can have been linked while we checked it.
+						if (report !== undefined && report.identity !== found.report.identity)
+							return err({ kind: 'RevisionChangedWhileSaving', report: report.id });
 						if (report?.state.kind === 'open') {
 							setReportState(
 								q,
@@ -1044,6 +1123,8 @@ export class OpenUpdate {
 		const id = found.report.id;
 		return this.#context.db.write((q) =>
 			andThen(currentOpen(q, id), (now): Result<Written, ReportError> => {
+				if (now.report.identity !== found.report.identity)
+					return err({ kind: 'RevisionChangedWhileSaving', report: id });
 				if (now.revision.id !== found.revision.id) return ok('stale');
 				return andThen(sectionsOf(q, now.revision.id), (sections) =>
 					andThen(stateOf(q, now.revision, before), ({ state, marks }) => {

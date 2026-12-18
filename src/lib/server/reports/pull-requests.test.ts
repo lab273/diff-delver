@@ -7,6 +7,7 @@ import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import { parsePullRequestUrl } from '#lib/core/github/pull-request.ts';
 import type { ListedPullRequest } from '#lib/core/github/listed-pull-request.ts';
 import { settableClock, type SettableClock } from '#lib/core/clock.ts';
 import { parseGitHubToken } from '#lib/core/github/github-token.tiny.ts';
@@ -176,6 +177,122 @@ async function everything(dir: string): Promise<string> {
 function login(pull: ListedPullRequest): string {
 	return pull.author.kind === 'account' ? pull.author.login : pull.author.kind;
 }
+
+describe('linking a local Delve to GitHub', () => {
+	const discount = value(parsePullRequestUrl('https://github.com/acme/shop/pull/7'));
+	const receipt = value(parsePullRequestUrl('https://github.com/acme/shop/pull/8'));
+	it('links a saved working tree, keeps the draft and ticks and follows future pushes', async () => {
+		const w = await world();
+		await w.clone.git('checkout', 'origin/discount', '--', '.');
+		const id = created(await open(w, { kind: 'working-tree' }));
+		const { service } = w;
+		value(
+			await service.markReviewed(id, FIRST, { kind: 'file', path: path('src/discount.ts') }, true)
+		);
+		const draft = value(
+			service.saveOverallReview(id, value(service.overallReview(id)).edits, 'Looks good.')
+		);
+		const before = value(await service.load(id));
+		await w.clone.git('reset', '--hard', 'HEAD');
+		const linked = value(await service.linkPullRequest(id, FIRST, discount));
+		expect(value(await service.linkPullRequest(id, FIRST, discount))).toEqual(linked);
+		const page = value(await service.load(id));
+		expect(page.report.source).toMatchObject({
+			kind: 'github',
+			status: 'open',
+			title: DISCOUNT_PULL.title
+		});
+		expect(page.revision).toMatchObject({
+			id: before.revision.id,
+			snapshot: before.revision.snapshot,
+			headCommit: (await w.upstream.snapshot('discount')).commit
+		});
+		expect(page.progress).toEqual(before.progress);
+		expect(value(service.overallReview(id))).toEqual(draft);
+		expect(await open(w)).toMatchObject({ kind: 'resumed', report: { id } });
+		expect(await service.linkPullRequest(id, FIRST, receipt)).toMatchObject({
+			error: { reason: 'linked' }
+		});
+		await push(w, 'src/coupon.ts', 'export const COUPON = 10;\n', 'Add a coupon');
+		expect(value(await service.update(id))).toMatchObject({
+			kind: 'updated',
+			report: { revision: 2 },
+			summary: { reviewedKept: 4 }
+		});
+		expect(await service.linkPullRequest(id, FIRST, discount)).toMatchObject({
+			error: { kind: 'VersionOutOfDate' }
+		});
+	});
+	it('posts only the matching version and uses the pull request commit', async () => {
+		const w = await world({ token: STAND_IN_TOKEN });
+		const { service, clone, github } = w;
+		await clone.git('checkout', 'origin/discount', '--', 'src/discount.ts');
+		const id = created(await open(w, { kind: 'working-tree' }));
+		await clone.git('checkout', 'origin/discount', '--', 'src/price.ts');
+		value(await service.update(id));
+		const second = value(parseRevisionNumber(2));
+		expect(await service.linkPullRequest(id, FIRST, discount)).toMatchObject({
+			error: { kind: 'VersionOutOfDate' }
+		});
+		value(await service.linkPullRequest(id, second, discount));
+		const draft = value(
+			service.saveOverallReview(id, value(service.overallReview(id)).edits, 'Looks good.')
+		);
+		const shown = {
+			comments: [],
+			overall: draft.edits,
+			resolutions: value(service.draftResolutions(id))
+		};
+		const post = (version: typeof FIRST) =>
+			service.postReview(id, version, shown, { kind: 'comment', draft: false });
+		expect(await post(FIRST)).toMatchObject({ error: { kind: 'VersionOutOfDate' } });
+		expect(github.reviews(SHOP_OWNER, SHOP_NAME, 7)).toHaveLength(0);
+		value(await post(second));
+		expect(github.reviews(SHOP_OWNER, SHOP_NAME, 7)).toMatchObject([
+			{ commitId: (await w.upstream.snapshot('discount')).commit }
+		]);
+	});
+	it('leaves the Delve alone on a different repository, head, closed pull or duplicate', async () => {
+		const w = await world();
+		const id = created(await open(w, value(parseSourceSpec('origin/receipt'))));
+		const { service } = w;
+		const before = value(await service.load(id));
+		const other = value(parsePullRequestUrl('https://github.com/other/shop/pull/8'));
+		expect(await service.linkPullRequest(id, FIRST, other)).toMatchObject({
+			error: { kind: 'NotACloneOf' }
+		});
+		expect(await service.linkPullRequest(id, FIRST, discount)).toMatchObject({
+			error: { reason: 'head' }
+		});
+		await w.github.setPull(SHOP_OWNER, SHOP_NAME, { ...DISCOUNT_PULL, state: 'closed' });
+		expect(await service.linkPullRequest(id, FIRST, discount)).toMatchObject({
+			error: { reason: 'closed' }
+		});
+		const duplicate = created(await open(w, RECEIPT));
+		expect(await service.linkPullRequest(id, FIRST, receipt)).toMatchObject({
+			error: { reason: 'duplicate' }
+		});
+		const after = value(await service.load(id));
+		expect(after.report).toEqual(before.report);
+		expect(after.revision).toEqual(before.revision);
+		value(service.closeReport(duplicate));
+		expect(value(await service.linkPullRequest(id, FIRST, receipt)).pullRequest?.status).toBe(
+			'draft'
+		);
+	});
+	it('refuses a different starting tree even with the exact same final files', async () => {
+		const w = await world();
+		await w.clone.git('checkout', '--quiet', '-b', 'local', 'origin/receipt');
+		await w.clone.git('read-tree', '--reset', '-u', 'origin/discount');
+		const id = created(await open(w, { kind: 'staged' }));
+		const before = value(await w.service.load(id));
+		expect(before.revision.headTree).toBe((await w.upstream.snapshot('discount')).tree);
+		expect(await w.service.linkPullRequest(id, FIRST, discount)).toMatchObject({
+			error: { reason: 'base' }
+		});
+		expect(value(await w.service.load(id)).report).toEqual(before.report);
+	});
+});
 
 describe('a GitHub pull request', () => {
 	it('lists a clone’s open pull requests only when asked, and offers them from its remote offline', async () => {

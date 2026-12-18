@@ -238,6 +238,16 @@ files have not changed. Draft is grey, Open green, Closed red and Merged purple,
 each with its own icon and name. The choose page shows Draft and Open. Closing
 a Delve and closing its pull request are separate actions.
 
+**Linking a local Delve.** A reviewer who started locally can choose **More →
+Link pull request…** and paste a GitHub address. The local repository must have a
+remote for that repository. The pull request must be open (a draft is fine) and
+have no other open Delve. Its merge base and head must have exactly the two file
+trees of the current version, even if those changes were uncommitted when it was
+saved. A mismatch leaves the Delve alone and says which side differs. Linking
+keeps its address, version, sorting, ticks, draft and history. It posts nothing.
+From then on the Delve follows the pull request, and opening the local changes
+again starts a separate Delve.
+
 **PR comments.** A pull request’s Delve counts posted comments in its header
 and names Codex and Claude when their GitHub bot accounts have written. The
 count opens a read-only list, newest first, of conversation, reviews with text
