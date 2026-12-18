@@ -44,7 +44,7 @@ export function knownRepositories(delves: readonly DelveOfRepository[]): KnownRe
 	}));
 }
 
-/** The panel has a box to find a Delve by name when it lists more than this many. */
+/** Either list has a box to find a Delve by name when it lists more than this many. */
 export const DELVES_LISTED_WITHOUT_FINDING = 5;
 
 /** Whether a list of this many Delves gets a box to find one by name. */

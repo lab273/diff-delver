@@ -742,12 +742,24 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 			page.getByRole('heading', { level: 1, name: /Add a discount rate to every/ })
 		).toBeVisible();
 		await expect(bar(page).locator('.notices')).toBeVisible();
-		await expect(bar(page).getByRole('link', { name: /GitHub$/ })).toHaveCount(1);
+		const github = bar(page).getByRole('link', { name: /GitHub$/ });
+		const badge = bar(page).getByTitle('Pull request on GitHub', { exact: true });
+		const checkAlignment = async (): Promise<void> => {
+			const middle = (element: Element): number => {
+				const rect = element.getBoundingClientRect();
+				return rect.top + rect.height / 2;
+			};
+			expect(
+				Math.abs((await badge.evaluate(middle)) - (await github.evaluate(middle)))
+			).toBeLessThan(1);
+		};
+		await checkAlignment();
 
 		// On a phone the discussion fits, but an old line never jumps into this pinned version.
 		await page.setViewportSize({ width: 390, height: 500 });
 		const comments = bar(page).getByRole('button', { name: /PR comments.*Claude.*Codex/ });
 		await expect(comments).toBeInViewport({ ratio: 1 });
+		await checkAlignment();
 		await comments.click();
 		const discussion = page.getByRole('dialog', { name: 'GitHub comments' });
 		await expect(discussion).toBeInViewport({ ratio: 1 });

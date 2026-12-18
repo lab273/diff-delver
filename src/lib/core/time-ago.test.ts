@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseTimestamp, type Timestamp } from './timestamp.tiny.ts';
-import { describeTimeAgo } from './time-ago.ts';
+import { describeTimeAgo, possiblyStale } from './time-ago.ts';
 
 const at = (ms: number): Timestamp => {
 	const parsed = parseTimestamp(ms);
@@ -32,4 +32,10 @@ describe('describeTimeAgo', () => {
 	it('says just now for a time after now, from a clock set back', () => {
 		expect(describeTimeAgo(at(now + 5000), now)).toBe('just now');
 	});
+});
+
+it('flags inactivity starting at four full days', () => {
+	const fourDays = 4 * 86_400_000;
+	expect(possiblyStale(at(now - fourDays + 1), now)).toBe(false);
+	expect(possiblyStale(at(now - fourDays), now)).toBe(true);
 });

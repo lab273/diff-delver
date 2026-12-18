@@ -6,14 +6,12 @@
 	import { resolve } from '$app/paths';
 	import { invalidate } from '$app/navigation';
 	import { describeApiError } from '#lib/api/client.ts';
-	import type { ListedDiff } from '#lib/api/schemas.ts';
-	import { folderToShow } from '#lib/core/reports/switch-delves.ts';
 	import { STARTING_TO_SERVE } from '#lib/core/tailscale/tailnet-state.ts';
 	import ChooseLink from '#lib/ui/ChooseLink.svelte';
 	import CopyCommand from '#lib/ui/CopyCommand.svelte';
 	import DeleteDelve from '#lib/ui/DeleteDelve.svelte';
 	import type { DeleteTarget } from '#lib/ui/delete-target.ts';
-	import DelveEntry from '#lib/ui/DelveEntry.svelte';
+	import DelveList from '#lib/ui/DelveList.svelte';
 	import Notice from '#lib/ui/Notice.svelte';
 	import { RUN_COMMAND } from '#lib/ui/run-command.ts';
 	import { CHECK_RELEASES_OFFER, NEWER_RELEASE_WORDS, YOUR_DELVES_LINK } from '#lib/ui/page-ids.ts';
@@ -40,10 +38,6 @@
 		handFocusTo(
 			document.getElementById(NEWER_RELEASE_WORDS) ?? document.getElementById(YOUR_DELVES_LINK)
 		);
-	}
-
-	function nameOf(diff: ListedDiff): string {
-		return diff.kind === 'diff' ? `${diff.title} in ${diff.repository}` : 'this damaged entry';
 	}
 
 	async function deleted(said: string): Promise<void> {
@@ -80,39 +74,14 @@
 		<p>Review uncommitted changes or compare the current branch with main.</p>
 	</section>
 {:else}
-	{@const now = data.listed.value.now}
 	{@const repositories = data.listed.value.repositories}
-	<ul class="diffs bare card" aria-labelledby="your-delves">
-		{#each data.listed.value.diffs as diff, index (diff.kind === 'diff' ? diff.id : `damaged-${String(index)}`)}
-			<li>
-				<div class="entry">
-					{#if diff.kind === 'diff'}
-						<DelveEntry {diff} {now} folder={folderToShow(diff, repositories)} />
-					{:else}
-						<div class="line">
-							<span class="title">Unreadable Delve</span>
-							<span class="chip attention">Damaged</span>
-						</div>
-						<p class="details muted">{diff.problem}</p>
-					{/if}
-				</div>
-				{#if diff.id !== null}
-					{@const id = diff.id}
-					<button
-						type="button"
-						class="small quiet delete-link"
-						aria-label="Delete {nameOf(diff)}"
-						onclick={() => {
-							problem = '';
-							deleting = { id, name: nameOf(diff), disk: diff.kind === 'diff' ? diff.disk : null };
-						}}
-					>
-						Delete
-					</button>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+	<DelveList
+		list={data.listed.value}
+		ondelete={(target: DeleteTarget) => {
+			problem = '';
+			deleting = target;
+		}}
+	/>
 	<p class="storage">
 		<a href={resolve('/storage')}>Storage</a>
 	</p>
@@ -196,31 +165,5 @@
 
 	.more {
 		margin: var(--space-12) 0 0;
-	}
-
-	.diffs li {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-16);
-		padding: var(--space-12) var(--space-16);
-	}
-
-	.entry {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.line {
-		display: flex;
-		align-items: center;
-		gap: var(--space-8);
-	}
-
-	.title {
-		font-weight: var(--weight-semibold);
-	}
-
-	.details {
-		margin: var(--space-2) 0 0;
 	}
 </style>

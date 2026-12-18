@@ -25,3 +25,8 @@ export function describeTimeAgo(then: Timestamp, now: Timestamp): ReviewerMessag
 	if (days < 365) return ago(Math.floor(days / 30), 'month');
 	return ago(Math.floor(days / 365), 'year');
 }
+
+/** A warning about inactivity, independent of changes to the source. */
+export function possiblyStale(lastActivity: Timestamp, now: Timestamp): boolean {
+	return now - lastActivity >= 4 * DAY;
+}

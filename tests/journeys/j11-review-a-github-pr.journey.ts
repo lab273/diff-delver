@@ -177,12 +177,13 @@ test.describe('J11 Review a GitHub PR', () => {
 		const price = journey.within(journey.byRole('article', { name: 'src/price.ts' }));
 		const priceToggle = price.byRole('button', { name: 'src/price.ts', exact: true });
 		const lastLine = price.byText("export { discounted } from './discount.ts';");
-		// Go to the end of the diff before tabbing into the dock. The dock changes
-		// height as the review finishes, so the earlier scroll position can vary.
+		// Anchor the background on the last file as the dock changes height.
+		const priceLink = journey
+			.within(journey.byRole('navigation', { name: 'Sections' }))
+			.byRole('link', { name: 'src/price.ts', exact: false });
 		const dockFromEnd = async (target: Target): Promise<void> => {
-			await journey.tabBackTo(priceToggle);
-			await journey.scroll('Home');
-			await journey.scroll('End');
+			await journey.activate(priceLink);
+			await journey.expectFocused(priceToggle);
 			await journey.expectInView(lastLine);
 			await journey.tabTo(target);
 		};

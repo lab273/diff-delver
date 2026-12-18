@@ -33,16 +33,18 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { onNavigate } from '$app/navigation';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { describeBuild } from '#lib/core/build-identity.ts';
 	import { parseReportId } from '#lib/core/report-id.tiny.ts';
 	import AppHeader from '#lib/ui/AppHeader.svelte';
+	import { appColors } from '#lib/ui/app-colors.ts';
 	import DaemonReplaced from '#lib/ui/DaemonReplaced.svelte';
 	import { provideDaemonWatch } from '#lib/ui/daemon-watch.svelte.ts';
 	import DelveSwitcherPanel from '#lib/ui/DelveSwitcherPanel.svelte';
 	import { provideDelveSwitcher } from '#lib/ui/delve-switcher.svelte.ts';
 	import { pageReady } from '#lib/ui/early-input.ts';
 	import ReviewSyncStatus from '#lib/ui/ReviewSyncStatus.svelte';
+	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
 	import NewerRelease from '#lib/ui/NewerRelease.svelte';
 	import OnAnotherDevice from '#lib/ui/OnAnotherDevice.svelte';
 	import { provideReleaseNotice } from '#lib/ui/release-notice.svelte.ts';
@@ -51,6 +53,21 @@
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	// Firefox on Android can take its status bar colour from the installed
+	// manifest even when the page supplies matching theme-color metadata.
+	let theme = $state<keyof typeof appColors>();
+	onMount(() => {
+		const dark = matchMedia('(prefers-color-scheme: dark)');
+		const update = (): void => {
+			theme = dark.matches ? 'dark' : 'light';
+		};
+		update();
+		dark.addEventListener('change', update);
+		return () => {
+			dark.removeEventListener('change', update);
+		};
+	});
 
 	const switcher = provideDelveSwitcher();
 	const daemon = provideDaemonWatch();
@@ -86,6 +103,14 @@
 	/** A Delve's page has a bar of its own in place of the header, and draws its own main part. */
 	const ownBar = $derived(page.route.id === '/diffs/[id]' && page.error === null);
 
+	// The list and switcher show progress on the chosen entry itself.
+	const openingFromLink = $derived(
+		navigating.type === 'link' &&
+			navigating.to?.route.id === '/diffs/[id]' &&
+			page.route.id !== '/' &&
+			!switcher.open
+	);
+
 	// Runs after the page's own, so its key handlers are in place for the keys kept until now.
 	onMount(pageReady);
 
@@ -97,6 +122,22 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link
+		rel="manifest"
+		href={theme ? `/manifest.webmanifest?theme=${theme}` : '/manifest.webmanifest'}
+	/>
+	<link rel="apple-touch-icon" href="/icon-maskable.png" />
+	<meta name="color-scheme" content="light dark" />
+	<meta
+		name="theme-color"
+		media="(prefers-color-scheme: light)"
+		content={appColors.light.theme_color}
+	/>
+	<meta
+		name="theme-color"
+		media="(prefers-color-scheme: dark)"
+		content={appColors.dark.theme_color}
+	/>
 </svelte:head>
 
 {#if ownBar}
@@ -120,3 +161,28 @@
 <NewerRelease />
 
 <ReviewSyncStatus />
+
+{#if openingFromLink}
+	<div class="opening" role="status"><SyncSpinner /> Loading Delve…</div>
+{/if}
+
+<style>
+	.opening {
+		position: fixed;
+		z-index: 5;
+		top: calc(env(safe-area-inset-top) + var(--space-12));
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: var(--space-8);
+		width: max-content;
+		padding: var(--space-8) var(--space-12);
+		color: var(--color-accent);
+		background: var(--color-background);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow);
+		pointer-events: none;
+	}
+</style>

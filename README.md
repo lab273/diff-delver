@@ -154,6 +154,10 @@ network can open your Delves too. On macOS, sign in with the standalone
 Tailscale app in Applications. diff delver uses the app’s built-in command
 if there’s no `tailscale` on your path.
 
+**Install as an app.** Open the local or Tailscale address and choose **Install app**
+in your browser, or **Share → Add to Home Screen** in Safari on iPhone or iPad.
+The app opens your list of Delves. Keep diff delver running and reachable.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="tests/journeys/screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.dark.png">
   <img src="tests/journeys/screenshots/j23-review-on-a-phone.01.the-diff-on-a-phone.light.png" alt="A Delve at a phone's width: the bar, Sections and progress, Your review with Start reviewing, and two files' changes" width="320">

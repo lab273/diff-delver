@@ -230,8 +230,8 @@ so, or why one could not be opened, without opening a page. For now a pull
 request opens only from a local clone of its repository; with no clone, and on
 GitHub Enterprise, it does not yet. The agent reads its title and description as
 quoted text. A pull request's Delve links back to it, "Pull request #7 on GitHub",
-beside its repository's name on its page and in the list of Delves (not in the
-panel that opens another Delve), by an address made from the pull request's
+beside its repository's name on its page, in Your Delves and in Open another
+Delve, by an address made from the pull request's
 identity, never taken from GitHub's answers, which opens in a new tab.
 Beside that link, a badge shows the last state GitHub reported, even when the
 files have not changed. Draft is grey, Open green, Closed red and Merged purple,
@@ -1318,6 +1318,14 @@ kept by the tab through every one of these ways out, and the Delve it belongs to
 is marked wherever it is listed. A pull request, when it is a source (build step
 6), is opened from the same place as commits and branches.
 
+Your Delves and Open another Delve share the same list. Both offer search by
+title or repository when there are more than five Delves. **Show closed**
+includes closed Delves, hidden by default even in search. The filter flags
+unsaved drafts among them. Closing or merging a pull request alone does not
+hide its Delve. After four days without recorded activity, an open Delve says
+**Possibly stale** beside its last activity. This is a reminder to check for
+updates, not a claim that the source changed.
+
 **Asking an agent from the page.** A Delve with anything not sorted offers,
 under "Not sorted yet", **Sort with agent**. It opens three steps in
 place, each with something to copy: the command that connects a coding agent to
@@ -2186,8 +2194,8 @@ counted.
 
 Where it is shown:
 
-- the reports list, one figure per report ("About 40 MB on disk", own, with shared on
-  hover)
+- both Delve lists, by expanding the file count ("About 40 MB on disk", own,
+  with shared on hover)
 - a **Storage** page, linked from the reports list: each repository's store with
   its size on disk, the database's size, each with when it was measured, the
   reports inside each store, largest first, and delete

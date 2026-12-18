@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAccountId, type AccountId } from '#lib/core/account-id.tiny.ts';
 import { parseIpAddress, type IpAddress } from '#lib/core/daemon/ip-address.tiny.ts';
 import { parseTailnetName } from '#lib/core/daemon/tailnet-name.tiny.ts';
+import { imageDimensionsOf } from '#lib/core/image/image-dimensions.ts';
 import {
 	defineFixture,
 	tempDirectory,
@@ -110,6 +111,39 @@ function comment(version: number, body: string): string {
 }
 
 describe('the tailnet listener', () => {
+	it('offers installation from a Delve and launches at the list on the same device address', async () => {
+		const daemon = await testDaemon({ tailnet: tailnet() });
+		const { id } = await openedDelve(daemon);
+		const page = await fromDevice(daemon, { path: `/diffs/${id}` });
+		expect(page.body).toContain('rel="manifest" href="/manifest.webmanifest"');
+		expect(page.body).toContain('rel="apple-touch-icon" href="/icon-maskable.png"');
+
+		const manifest = await fromDevice(daemon, { path: '/manifest.webmanifest' });
+		expect(manifest.headers['content-type']).toMatch(/^application\/manifest\+json/);
+		const icons = [
+			{ src: '/icon-192.png', size: 192 },
+			{ src: '/icon-512.png', size: 512 },
+			{ src: '/icon-maskable.png', size: 512, purpose: 'maskable' }
+		];
+		expect(JSON.parse(manifest.body)).toMatchObject({
+			name: 'diff delver',
+			id: '/',
+			start_url: '/',
+			scope: '/',
+			display: 'standalone',
+			icons: icons.map(({ size, ...icon }) => ({
+				...icon,
+				type: 'image/png',
+				sizes: `${String(size)}x${String(size)}`
+			}))
+		});
+		for (const { src, size } of icons) {
+			const image = await fromDevice(daemon, { path: src });
+			expect(image.headers['content-type']).toBe('image/png');
+			expect(imageDimensionsOf('png', image.bytes)).toEqual({ width: size, height: size });
+		}
+	});
+
 	it('lets another device read and write the drafts with no token or cookie', async () => {
 		const lines: string[] = [];
 		const daemon = await testDaemon({

@@ -383,6 +383,11 @@
 		display: none;
 	}
 
+	/* The badge's SVG supplies its baseline. Centre the whole pill on the text row. */
+	.about > :global(.pull-status) {
+		align-self: center;
+	}
+
 	.github {
 		flex: none;
 	}
