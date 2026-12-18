@@ -374,6 +374,9 @@ The plan is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Upgrading
 
+Versions such as `2026.12.001` count releases within each UTC month. Versions
+through `0.0.5` cannot show an update notice for this format. Upgrade manually once.
+
 npx keeps running the copy it downloaded first, even after a newer release. To move
 to the newest release, run:
 

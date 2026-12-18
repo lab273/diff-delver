@@ -165,7 +165,7 @@ github:` does when it fetches diff delver.
 | `src/app.css` | The design scale and the shared styles. See [Design scale](#design-scale). |
 | `scripts/design-scale.test.ts` | Holds every style to the [design scale](#design-scale). |
 | `scripts/documents.test.ts` | Holds the documents to what they point at: every link from `README.md`, `docs/` and `tests/agent-trials/README.md` to a file or a heading finds one, and every picture in the README is a journey screenshot with both themes; and the website's links, ids, pictures and links to this repository's files on GitHub likewise. |
-| `scripts/release-package.ts`, `release-check.ts`, `release-preflight.ts`, `third-party-notices.ts`, `bundled-packages.ts` | Releasing (see [Releasing](#releasing)): `pnpm release:package` and `pnpm release:check`, the release workflow's checks of what the person typed (`release-preflight.ts`), and the licences and notices the package carries. `release.test.ts` and `release-workflow.test.ts` hold them to their rules. |
+| `scripts/release-package.ts`, `release-check.ts`, `release-preflight.ts`, `release-changes.ts`, `third-party-notices.ts`, `bundled-packages.ts` | Releasing (see [Releasing](#releasing)): `pnpm release:package` and `pnpm release:check`, version allocation and publication checks (`release-preflight.ts`), the changelog (`release-changes.ts`), and the licences and notices the package carries. `release.test.ts` and `release-workflow.test.ts` hold them to their rules. |
 | `scripts/grammars.ts`, `code-grammars.ts` | `pnpm grammars:build` and `pnpm grammars:update`; and the command build's plugin that copies the code worker's WebAssembly beside it and records the packages it came from (`code-grammars.ts`). |
 | `scripts/test-environment.ts` | What every test runs with, set by the Vitest and Playwright configs (`prepareTestEnvironment`): no daemon started as a systemd user service, none of diff delver's variables that choose an instance or data folder, and none of git's that choose a repository, so no git a test runs, as under a rebase's `--exec`, writes into the repository the tests were run from. |
 | `scripts/test-time-limits.ts` | Each type of test's time guidance and its hang timeout, the only time limit that fails a test, and the hang timeouts of waits within a test. The Vitest and Playwright configs and `pnpm verify` read it. |
@@ -450,29 +450,28 @@ A release is a tarball on GitHub, `diff-delver.tgz`, which the command under
 [Use it](../README.md#use-it) fetches from the newest release. Only the release workflow makes one,
 and only when a person starts it.
 
-1. On GitHub, open **Actions**, choose **Release**, then **Run workflow**. Leave
-   **Use workflow from** on `main`: any other branch is refused.
-2. Type the **version**, three whole numbers with no `v`, after the newest release
-   (`0.2.0`), and the **commit** you mean to release: at least the first 7
-   characters of its id, from `main`'s history. If `main` has moved on since you
-   looked, the release stops.
-3. It checks what you typed and that no tag or release of that version exists; runs
-   `pnpm verify` on the commit; builds it with the version written in, packs it and
-   installs and runs the packed package (`pnpm release:package`, `pnpm
-   release:check`); checks what you typed again, in case another release was made
-   meanwhile; and only then makes the release `v<version>` on that commit, with the
-   tarball, its checksum and notes that say how to run it. A refusal, or a failure
-   before the step **Create the release**, says what is wrong, and nothing is
-   released. It takes around twenty minutes, most of it the tests; the run's page shows
-   each job as it goes.
-   If the last job fails once it has begun creating the release, the release or its
-   tag may already exist, and the run says so: open the release's page, keep the
-   release if it is whole (its notes and both files), and otherwise delete both the
-   release and its tag on GitHub and start the workflow again.
-4. Afterwards, open the release's page and check its notes and its two files; then, in
-   a repository with changes, run the command under [Use it](../README.md#use-it) after deleting
-   npx's copies (see [Upgrading](../README.md#upgrading)), and check `--version` shows the new
-   version.
+On GitHub, open **Actions → Release → Run workflow** and leave the branch on
+`main`. There are no inputs. Every job uses the commit at dispatch, even if
+`main` moves while the run waits or builds.
+
+The run's creation time in UTC determines the year and month. The first
+December 2026 release is `2026.12.001`, tagged `v2026.12.001`. The sequence
+advances past existing tags and releases and resets each month. The limit
+is 999 per month. The CLI preserves the padding. Inside the tarball, npm
+requires unpadded numbers in package.json, for example `2026.12.1`.
+
+The workflow runs `pnpm verify`, builds the named version, packs it and tries
+the tarball with npx. The notes list first-parent commit titles since the
+previous stable release, including direct pushes, with a link to the full
+comparison. The previous release must be an ancestor of the selected commit
+and there must be new work. Before publishing, the workflow checks the
+version and previous release again, including any draft name conflicts.
+
+Afterwards, check the notes, tarball and checksum on GitHub. If creation
+failed partway through, check the release and its tag before retrying.
+Keep a complete release. For an incomplete one, remove the partial release
+and its tag before starting another run. Follow [Upgrading](../README.md#upgrading)
+and check the version with `--version`.
 
 The scripts it runs can be run locally: `pnpm build`, `pnpm release:package`, `pnpm
 release:check`. They never publish, tag or upload anything.

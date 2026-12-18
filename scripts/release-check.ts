@@ -348,7 +348,8 @@ export async function checkPackage(options: {
 	const bytes = await readFile(options.tarball).catch(() => undefined);
 	if (bytes === undefined) return err({ kind: 'NoTarball', path: options.tarball });
 
-	const folder = await mkdtemp(join(tmpdir(), 'diff-delver-release-check-'));
+	// Leave room for the daemon socket under macOS's long temporary path.
+	const folder = await mkdtemp(join(tmpdir(), 'dd-'));
 	const served = await serveTarball(bytes);
 	const home = join(folder, 'home');
 	const data = join(folder, 'data');
@@ -530,7 +531,7 @@ function absolute(path: string): AbsolutePath {
 
 function usage(problem: string): never {
 	process.stderr.write(
-		`${problem}\nUsage: node scripts/release-check.ts <tarball> [--version <release, such as 0.2.0>]\n`
+		`${problem}\nUsage: node scripts/release-check.ts <tarball> [--version <release, such as 2026.12.001>]\n`
 	);
 	process.exit(2);
 }
@@ -544,7 +545,7 @@ async function main(args: readonly string[]): Promise<number> {
 		if (arg === '--version' && next !== undefined) {
 			const parsed = parseReleaseVersion(next);
 			if (!parsed.ok)
-				usage(`"${next}" is not a release version. Give three whole numbers, such as 0.2.0.`);
+				usage(`"${next}" is not a release version. Use YYYY.MM.PPP, such as 2026.12.001.`);
 			version = parsed.value;
 			i += 1;
 		} else if (arg !== undefined && !arg.startsWith('-') && tarball === undefined) {

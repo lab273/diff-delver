@@ -488,12 +488,12 @@ describe('the released package.json', () => {
 	};
 
 	it('keeps what running needs, stays private, and has no scripts or development dependencies', () => {
-		const made = releasePackageJson(source, '0.2.0');
+		const made = releasePackageJson(source, '2027.01.002');
 		expect(made).toEqual({
 			ok: true,
 			value: {
 				name: 'diff-delver',
-				version: '0.2.0',
+				version: '2027.1.2',
 				description: 'd',
 				license: 'AGPL-3.0-only',
 				private: true,

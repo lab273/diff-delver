@@ -47,6 +47,7 @@ import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-p
 import { parseByteSize, type ByteSize } from '../src/lib/core/byte-size.tiny.ts';
 import type { CodeVersion } from '../src/lib/core/code-version.tiny.ts';
 import {
+	isCalendarVersion,
 	parseReleaseVersion,
 	releaseOfCodeVersion,
 	releaseTag,
@@ -259,7 +260,8 @@ export function releasePackageJson(
 	}
 	return ok({
 		name: kept['name'],
-		version,
+		// npm requires unpadded numeric fields. The CLI and git tag retain the display version.
+		version: isCalendarVersion(version) ? version.split('.').map(Number).join('.') : version,
 		description: kept['description'],
 		license: kept['license'],
 		private: true,
@@ -433,7 +435,7 @@ export async function packageRelease(options: {
 
 function usage(problem: string): never {
 	process.stderr.write(
-		`${problem}\nUsage: node scripts/release-package.ts [--version <release, such as 0.2.0>] [--out <folder>]\n`
+		`${problem}\nUsage: node scripts/release-package.ts [--version <release, such as 2026.12.001>] [--out <folder>]\n`
 	);
 	process.exit(2);
 }
@@ -447,7 +449,7 @@ async function main(args: readonly string[]): Promise<number> {
 		if (arg === '--version' && next !== undefined) {
 			const parsed = parseReleaseVersion(next);
 			if (!parsed.ok) {
-				usage(`"${next}" is not a release version. Give three whole numbers, such as 0.2.0.`);
+				usage(`"${next}" is not a release version. Use YYYY.MM.PPP, such as 2026.12.001.`);
 			}
 			version = parsed.value;
 			i += 1;

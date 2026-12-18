@@ -14,15 +14,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'The version to release: three whole numbers with no v, such as 0.2.0, after the newest release.'
-        required: true
-        type: string
-      commit:
-        description: "The commit you mean to release: at least the first 7 characters of its id, from main's history. The release stops if main has moved on."
-        required: true
-        type: string
 
 permissions: {}
 
@@ -38,14 +29,17 @@ concurrency:
 
 jobs:
   check:
-    name: Check what was asked
+    name: Plan the release from main
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       version: ${{ steps.check.outputs.version }}
       tag: ${{ steps.check.outputs.tag }}
+      previous: ${{ steps.check.outputs.previous }}
+      created: ${{ steps.dispatch.outputs.created }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -56,6 +50,15 @@ jobs:
           node-version-file: .nvmrc
           # No Actions cache: code a job runs can write one (see the top).
           package-manager-cache: false
+
+      # Use the original dispatch, even after time in the queue or a rerun.
+      - id: dispatch
+        name: Read the workflow creation time
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          echo "created=$created" >> "$GITHUB_OUTPUT"
 
       # With read permission only, GitHub lists no drafts here; the releasing
       # job, which may write, sees them.
@@ -69,11 +72,10 @@ jobs:
 
       # The checks and their messages are in the script; its tests are next to it.
       - id: check
-        name: Check the version and the commit
+        name: Allocate the monthly version
         env:
           STAGE: before-tests
-          RELEASE_VERSION: ${{ inputs.version }}
-          EXPECTED_COMMIT: ${{ inputs.commit }}
+          CREATED_AT: ${{ steps.dispatch.outputs.created }}
           COMMIT: ${{ github.sha }}
           REF: ${{ github.ref }}
           TAGS_FILE: ${{ runner.temp }}/tags.txt
@@ -133,6 +135,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
+          # Commit titles since the last release, without historical screenshot blobs.
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: pnpm/action-setup@v6
 
@@ -155,6 +160,12 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: pnpm release:package --version "$VERSION" --out release
+
+      - name: Generate release notes since the last published release
+        env:
+          PREVIOUS: ${{ needs.check.outputs.previous }}
+          COMMIT: ${{ github.sha }}
+        run: node scripts/release-changes.ts
 
       # Installs it with npx from a local address, with only Node and git, opens
       # a diff and stops it. If this fails, nothing is released.
@@ -219,8 +230,9 @@ jobs:
       - name: Check the version and the commit again
         env:
           STAGE: before-release
-          RELEASE_VERSION: ${{ inputs.version }}
-          EXPECTED_COMMIT: ${{ inputs.commit }}
+          CREATED_AT: ${{ needs.check.outputs.created }}
+          RELEASE_VERSION: ${{ needs.check.outputs.version }}
+          PREVIOUS: ${{ needs.check.outputs.previous }}
           REF: ${{ github.ref }}
           TAGS_FILE: ${{ runner.temp }}/tags.txt
           RELEASES_FILE: ${{ runner.temp }}/releases.txt

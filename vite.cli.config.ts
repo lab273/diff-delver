@@ -63,7 +63,7 @@ function releaseVersion(): string {
 	const parsed = parseReleaseVersion(given);
 	if (!parsed.ok) {
 		throw new Error(
-			`DIFF_DELVER_RELEASE_VERSION is "${given}", which is not a release version. Give three whole numbers, such as 0.2.0, or leave it unset for a build that is no release.`
+			`DIFF_DELVER_RELEASE_VERSION is "${given}", which is not a release version. Use YYYY.MM.PPP, such as 2026.12.001, or leave it unset for a build that is no release.`
 		);
 	}
 	return parsed.value;

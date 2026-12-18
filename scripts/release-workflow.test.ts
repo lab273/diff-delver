@@ -18,7 +18,8 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { GRAMMAR_PACKAGES } from '../src/lib/core/code/grammar-pins.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
-import { describeProblem, preflight, type PreflightInput } from './release-preflight.ts';
+import { releaseChanges } from './release-changes.ts';
+import { preflight, type PreflightInput } from './release-preflight.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const WORKFLOWS = join(ROOT, '.github', 'workflows');
@@ -95,12 +96,16 @@ const PUBLISHING = [
 ];
 
 describe('the release workflow', () => {
-	it('runs only when a person starts it, with a version and the commit they expect', async () => {
+	it('requires no inputs and keeps the dispatch commit and time', async () => {
 		const text = await workflow('release.yml');
 		const on = block(text, 'on');
 		expect(keysOf(on)).toEqual(['workflow_dispatch']);
-		expect(on.join('\n')).toMatch(/^ {6}version:$/m);
-		expect(on.join('\n')).toMatch(/^ {6}commit:$/m);
+		expect(text).not.toContain('inputs:');
+		expect(text).toContain('actions/runs/$GITHUB_RUN_ID" --jq .created_at');
+		for (const job of jobs(text).values()) expect(job).toContain('ref: ${{ github.sha }}');
+		expect(text).toContain('--target "$COMMIT"');
+		expect(text).toContain('run: node scripts/release-changes.ts');
+		expect(text).toContain('fetch-depth: 0');
 		expect(text).not.toMatch(/^on:[ \t]*\S/m);
 	});
 
@@ -138,8 +143,9 @@ describe('the release workflow', () => {
 		expect(last.filter((step) => step.includes('gh release create'))).toHaveLength(1);
 		expect(last[creates - 1]).toMatch(/run: node scripts\/release-preflight\.ts$/);
 		expect(last[creates - 1]).toMatch(/STAGE: before-release\n/);
-		expect(last[creates - 1]).toMatch(/RELEASE_VERSION: \$\{\{ inputs\.version \}\}\n/);
-		expect(last[creates - 1]).toMatch(/EXPECTED_COMMIT: \$\{\{ inputs\.commit \}\}\n/);
+		expect(last[creates - 1]).toContain('RELEASE_VERSION: ${{ needs.check.outputs.version }}');
+		expect(last[creates - 1]).toContain('PREVIOUS: ${{ needs.check.outputs.previous }}');
+		expect(last[creates - 1]).toContain('CREATED_AT: ${{ needs.check.outputs.created }}');
 		expect(last[creates - 2]).toMatch(/run: scripts\/release-names\.sh$/);
 		expect(last[creates]).toMatch(/--latest\b/);
 	});
@@ -167,7 +173,11 @@ describe('the release workflow', () => {
 		for (const [name, body] of jobs(text)) {
 			const permissions = /^ {4}permissions:\n((?: {6}.+\n?)+)/m.exec(body)?.[1]?.trim();
 			expect(permissions, `job ${name}`).toBe(
-				name === 'release' ? 'contents: write' : 'contents: read'
+				name === 'release'
+					? 'contents: write'
+					: name === 'check'
+						? 'contents: read\n      actions: read'
+						: 'contents: read'
 			);
 		}
 	});
@@ -434,82 +444,82 @@ describe('the package', () => {
 });
 
 const fine: PreflightInput = {
-	stage: 'before-tests',
-	version: '0.3.0',
-	expectedCommit: 'abc1234',
-	commit: 'abc1234def5678abc1234def5678abc1234def56',
+	createdAt: '2026-12-31T23:59:59Z',
+	commit: 'a'.repeat(40),
 	ref: 'refs/heads/main',
-	tags: ['v0.1.0', 'v0.2.0', 'something-else'],
-	releases: ['v0.1.0', 'v0.2.0']
+	tags: ['v0.0.5', 'other'],
+	releases: ['v0.0.5']
 };
 
-function problemsOf(input: PreflightInput): readonly string[] {
-	const checked = preflight(input);
-	return checked.ok ? [] : checked.error.map((problem) => problem.kind);
-}
-
-describe("the release's first checks", () => {
-	it('pass a later version, on main, at the commit expected', () => {
-		expect(preflight(fine)).toEqual({ ok: true, value: { version: '0.3.0', tag: 'v0.3.0' } });
-		expect(preflight({ ...fine, tags: [], releases: [] }).ok).toBe(true);
-		expect(preflight({ ...fine, expectedCommit: 'ABC1234DEF' }).ok).toBe(true);
-	});
-
-	it('refuse a version that is malformed, not after the newest release, or taken', () => {
-		expect(problemsOf({ ...fine, version: 'v0.3.0' })).toEqual(['InvalidVersion']);
-		expect(problemsOf({ ...fine, version: '0.3' })).toEqual(['InvalidVersion']);
-		expect(problemsOf({ ...fine, version: '0.1.5' })).toEqual(['NotNewer']);
-		expect(problemsOf({ ...fine, version: '0.10.0', releases: ['v0.9.0'] })).toEqual([]);
-		expect(problemsOf({ ...fine, version: '0.2.0' })).toEqual(['TagExists', 'ReleaseExists']);
-		expect(problemsOf({ ...fine, releases: [...fine.releases, 'v0.3.0'] })).toEqual([
-			'ReleaseExists'
-		]);
-		expect(problemsOf({ ...fine, version: '0.2.5', tags: [...fine.tags, 'v0.4.0'] })).toEqual([
-			'NotNewer'
-		]);
-	});
-
-	it('before the release, refuse a name taken by a release, a draft or a tag, and a version a newer release passed', () => {
-		const last: PreflightInput = { ...fine, stage: 'before-release' };
-		expect(preflight(last).ok).toBe(true);
-		expect(problemsOf({ ...last, releases: [...fine.releases, 'v0.3.0'] })).toEqual(['NameTaken']);
-		expect(problemsOf({ ...last, tags: [...fine.tags, 'v0.3.0'] })).toEqual(['NameTaken']);
-		expect(problemsOf({ ...last, version: '0.2.0' })).toEqual(['NameTaken']);
-		// A re-run of a run for 0.3.0 after 0.4.0 was released.
+describe('planning a release', () => {
+	it('starts at 001 and resets at UTC month and year boundaries', () => {
+		expect(preflight(fine)).toEqual({
+			ok: true,
+			value: { version: '2026.12.001', tag: 'v2026.12.001', previous: 'v0.0.5' }
+		});
+		expect(preflight({ ...fine, releases: [], tags: [] })).toMatchObject({
+			value: { previous: '' }
+		});
 		expect(
-			problemsOf({
-				...last,
-				tags: [...fine.tags, 'v0.4.0'],
-				releases: [...fine.releases, 'v0.4.0']
-			})
-		).toEqual(['NotNewer']);
-		const taken = preflight({ ...last, releases: [...fine.releases, 'v0.3.0'] });
-		expect(taken.ok ? [] : taken.error.map(describeProblem)).toEqual([
-			'A release or a tag named v0.3.0 already exists, perhaps as a draft, which only this last check can see, or left by an earlier attempt of this run. Nothing was released. Look at the releases and tags on GitHub: if that release was made by mistake or is incomplete, delete the release and the tag v0.3.0, then start the release again; otherwise start it again with a later version.'
-		]);
+			preflight({ ...fine, tags: ['v2026.12.999'], createdAt: '2027-01-01T00:00:00Z' })
+		).toMatchObject({ value: { version: '2027.01.001' } });
+		expect(preflight({ ...fine, releases: ['v2026.11.074'] })).toMatchObject({
+			value: { version: '2026.12.001' }
+		});
 	});
-
-	it('refuse a run on another branch, or on a commit other than the one expected', () => {
-		expect(problemsOf({ ...fine, ref: 'refs/heads/feature' })).toEqual(['NotMain']);
-		expect(problemsOf({ ...fine, ref: 'refs/tags/v0.3.0' })).toEqual(['NotMain']);
-		expect(problemsOf({ ...fine, expectedCommit: 'def5678' })).toEqual(['UnexpectedCommit']);
-		expect(problemsOf({ ...fine, expectedCommit: 'abc12' })).toEqual(['InvalidExpectedCommit']);
-		expect(problemsOf({ ...fine, expectedCommit: 'main' })).toEqual(['InvalidExpectedCommit']);
-		expect(
-			problemsOf({ ...fine, ref: 'refs/heads/x', version: 'next', expectedCommit: '' })
-		).toEqual(['NotMain', 'InvalidExpectedCommit', 'InvalidVersion']);
+	it('counts reserved names but compares against the last published release', () => {
+		const input = {
+			...fine,
+			tags: ['v2026.12.009', 'v2026.12.002'],
+			releases: ['v2026.12.003', 'v0.0.5']
+		};
+		const planned = { version: '2026.12.010', previous: 'v2026.12.003' };
+		expect(preflight(input)).toMatchObject({ value: planned });
+		expect(preflight({ ...input, planned }).ok).toBe(true);
+		expect(preflight({ ...input, planned, tags: ['v2026.12.010'] }).ok).toBe(false);
+		expect(preflight({ ...input, planned, releases: ['v2026.12.004'] }).ok).toBe(false);
 	});
-
-	it('say what is wrong and what to do', () => {
-		const checked = preflight({ ...fine, version: '0.1.5', expectedCommit: 'def5678' });
-		expect(checked.ok).toBe(false);
-		if (checked.ok) return;
-		expect(checked.error.map(describeProblem)).toEqual([
-			"main is at abc1234def56, not def5678, the commit you expected: something was pushed after you looked, or the id is wrong. Look at main's history, then start the release again with the commit you mean to release.",
-			'Version 0.1.5 is not after the newest release, 0.2.0. Give a later version, such as 0.2.1, and start the release again.'
-		]);
+	it('fails closed on invalid dispatch data, future tags and monthly overflow', () => {
+		for (const change of [
+			{ ref: 'refs/heads/feature' },
+			{ commit: 'abc1234' },
+			{ createdAt: '' },
+			{ tags: ['v2026.12.999'] },
+			{ releases: ['v2027.01.001'] }
+		])
+			expect(preflight({ ...fine, ...change }).ok).toBe(false);
 	});
-
+	it('includes direct commits after the previous release and rejects a stale checkout', async () => {
+		const cwd = await tempDirectory();
+		const git = async (...args: string[]): Promise<string> =>
+			(
+				await run('git', args, {
+					cwd,
+					env: {
+						PATH: process.env['PATH'],
+						HOME: cwd,
+						GIT_CONFIG_NOSYSTEM: '1',
+						GIT_AUTHOR_NAME: 'Test',
+						GIT_AUTHOR_EMAIL: 'test@example.invalid',
+						GIT_COMMITTER_NAME: 'Test',
+						GIT_COMMITTER_EMAIL: 'test@example.invalid'
+					}
+				})
+			).stdout.trim();
+		await git('init', '-q');
+		await git('commit', '--allow-empty', '-m', 'Earlier work');
+		await git('tag', 'v0.0.5');
+		const before = await git('rev-parse', 'HEAD');
+		expect(() => releaseChanges('v0.0.5', before, cwd)).toThrow('no changes');
+		await git('commit', '--allow-empty', '-m', 'Improve the list');
+		const sha = await git('rev-parse', 'HEAD');
+		const notes = releaseChanges('v0.0.5', sha, cwd);
+		expect(notes).toContain('Improve the list');
+		expect(notes).not.toContain('Earlier work');
+		expect(notes).toContain('compare/v0.0.5...' + sha);
+		expect(releaseChanges('', sha, cwd)).toContain('Earlier work');
+		expect(() => releaseChanges('', before, cwd)).toThrow('checkout differs');
+	});
 	it('run as the workflow runs them, writing the version and tag for the later jobs', async () => {
 		const folder = await tempDirectory();
 		const tags = join(folder, 'tags.txt');
@@ -521,8 +531,7 @@ describe("the release's first checks", () => {
 		const env = {
 			PATH: process.env['PATH'] ?? '',
 			STAGE: 'before-tests',
-			RELEASE_VERSION: '0.3.0',
-			EXPECTED_COMMIT: 'abc1234',
+			CREATED_AT: fine.createdAt,
 			COMMIT: fine.commit,
 			REF: 'refs/heads/main',
 			TAGS_FILE: tags,
@@ -531,14 +540,21 @@ describe("the release's first checks", () => {
 		};
 		const script = join(import.meta.dirname, 'release-preflight.ts');
 		const passed = await run(process.execPath, [script], { env });
-		expect(passed.stdout).toContain('Releasing 0.3.0 as v0.3.0');
-		expect(await readFile(output, 'utf8')).toBe('version=0.3.0\ntag=v0.3.0\n');
+		expect(passed.stdout).toContain('Releasing 2026.12.001 as v2026.12.001');
+		expect(await readFile(output, 'utf8')).toBe(
+			'version=2026.12.001\ntag=v2026.12.001\nprevious=v0.2.0\n'
+		);
 
 		await writeFile(output, '');
-		const refused = await exitOf(process.execPath, [script], { ...env, RELEASE_VERSION: '0.2.0' });
+		const refused = await exitOf(process.execPath, [script], {
+			...env,
+			STAGE: 'before-release',
+			RELEASE_VERSION: '2026.12.001',
+			PREVIOUS: 'v0.1.0'
+		});
 		expect(refused.code).toBe(1);
 		expect(refused.stdout).toContain(
-			'::error title=The release was refused::A tag named v0.2.0 already exists'
+			'::error title=The release was refused::Tags or releases changed'
 		);
 		expect(await readFile(output, 'utf8')).toBe('');
 	});
@@ -547,7 +563,7 @@ describe("the release's first checks", () => {
 		const script = join(import.meta.dirname, 'release-preflight.ts');
 		const refused = await exitOf(process.execPath, [script], {
 			PATH: process.env['PATH'] ?? '',
-			RELEASE_VERSION: '0.3.0'
+			CREATED_AT: fine.createdAt
 		});
 		expect(refused.code).toBe(1);
 		expect(refused.stdout).toContain('not before-tests or before-release');

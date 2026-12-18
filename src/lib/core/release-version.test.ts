@@ -16,8 +16,8 @@ function release(text: string): ReleaseVersion {
 }
 
 describe('release versions', () => {
-	it('are three whole numbers with no leading zeros, after 0.0.0', () => {
-		for (const good of ['0.0.1', '0.2.0', '1.0.0', '12.345.6789']) {
+	it('accept padded calendar versions and earlier releases', () => {
+		for (const good of ['0.0.1', '0.2.0', '1.0.0', '12.345.6789', '2026.12.001', '2027.01.100']) {
 			expect(parseReleaseVersion(good).ok).toBe(true);
 		}
 		for (const bad of [
@@ -31,7 +31,12 @@ describe('release versions', () => {
 			'0.2.0-beta',
 			' 0.2.0',
 			'0.2.0+abc',
-			'1234567.0.0'
+			'1234567.0.0',
+			'2026.00.001',
+			'2026.13.001',
+			'2026.12.000',
+			'2026.1.1',
+			'2026.12.1000'
 		]) {
 			expect(parseReleaseVersion(bad)).toEqual({
 				ok: false,
@@ -60,6 +65,7 @@ describe('release versions', () => {
 			if (!parsed.ok) throw new Error(text);
 			return releaseOfCodeVersion(parsed.value);
 		};
+		expect(of('2026.12.001+1a2b3c4d5e6f')).toBe('2026.12.001');
 		expect(of('0.2.0+1a2b3c4d5e6f')).toBe('0.2.0');
 		expect(of('0.0.1-dev+1a2b3c4d5e6f')).toBeUndefined();
 		expect(of('0.0.1-dev+source')).toBeUndefined();
