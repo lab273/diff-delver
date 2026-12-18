@@ -630,6 +630,7 @@ input:is([type='checkbox'], [type='radio']) {
 }
 .pull-status.merged {
 	color: var(--color-agent);
+	background: var(--color-agent-background);
 }
 
 a.chip {
