@@ -200,6 +200,7 @@ describe('linking a local Delve to GitHub', () => {
 		expect(page.report.source).toMatchObject({
 			kind: 'github',
 			status: 'open',
+			branches: { base: 'main', head: 'discount' },
 			title: DISCOUNT_PULL.title
 		});
 		expect(page.revision).toMatchObject({
@@ -484,6 +485,10 @@ describe('a GitHub pull request', () => {
 			kind: 'changed',
 			files: 2,
 			pullRequest: 'base'
+		});
+		expect(value(await w.service.load(id)).summary.pullRequest?.branches).toEqual({
+			base: 'partway',
+			head: 'discount'
 		});
 	});
 

@@ -4,6 +4,7 @@
  * start page's choice.
  */
 import { z } from 'zod';
+import { parseGitHubBranchName } from '#lib/core/github/github-branch-name.tiny.ts';
 import { parsePullRequestAddress } from '#lib/core/github/pull-request-address.tiny.ts';
 import {
 	lineCount,
@@ -161,7 +162,15 @@ export const DiffListSchema = z.object({
 	now: timestamp,
 	diffs: z.array(
 		z.discriminatedUnion('kind', [
-			DiffSummarySchema.extend({ kind: z.literal('diff') }),
+			DiffSummarySchema.extend({
+				kind: z.literal('diff'),
+				branches: z
+					.object({
+						base: parsed(z.string(), parseGitHubBranchName),
+						head: parsed(z.string(), parseGitHubBranchName).nullable()
+					})
+					.nullable()
+			}),
 			z.object({
 				kind: z.literal('damaged'),
 				/** Null when even its id cannot be read; such an entry cannot be deleted from here. */

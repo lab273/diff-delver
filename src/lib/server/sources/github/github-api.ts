@@ -48,6 +48,7 @@ export interface PullRequestDetails {
 	readonly description: PullRequestDescription | undefined;
 	readonly state: PullRequestState;
 	readonly draft: boolean;
+	readonly fromFork: boolean;
 	readonly author: PullRequestAuthor;
 	/** The commit its branch is at, and the branch's name. */
 	readonly head: { readonly commit: CommitId; readonly branch: GitHubBranchName };
@@ -295,6 +296,7 @@ async function readWith(
 		description: pullRequestDescriptionOf(pull.body),
 		state: stateOf(pull),
 		draft: pull.draft ?? false,
+		fromFork: fromFork(pull),
 		author: pull.user,
 		head: { commit: pull.head.sha, branch: pull.head.ref },
 		base: { commit: pull.base.sha, branch: pull.base.ref }

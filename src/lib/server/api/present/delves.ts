@@ -130,7 +130,11 @@ export function updateView(version: RevisionNumber, summary: UpdateSummary): Upd
 export function listedView(listed: ListedReport): ListedDiff {
 	switch (listed.kind) {
 		case 'report':
-			return { kind: 'diff', ...summaryView(listed) };
+			return {
+				kind: 'diff',
+				...summaryView(listed),
+				branches: listed.pullRequest?.branches ?? null
+			};
 		case 'damaged':
 			return { kind: 'damaged', id: listed.id ?? null, problem: listed.problem };
 	}

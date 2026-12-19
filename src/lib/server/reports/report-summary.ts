@@ -29,7 +29,11 @@ export function summaryOf(
 		leftOut: fileCountOf(revision.leftOut.length),
 		pullRequest:
 			report.source.kind === 'github'
-				? { ...report.source.pullRequest, status: report.source.status }
+				? {
+						...report.source.pullRequest,
+						status: report.source.status,
+						branches: report.source.branches
+					}
 				: undefined,
 		disk
 	};

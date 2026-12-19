@@ -64,6 +64,7 @@ import type { GitHubRepository } from '#lib/core/github/github-repository.ts';
 import type {
 	PullRequestChange,
 	PullRequestRef,
+	PullBranches,
 	PullRequestStatus
 } from '#lib/core/github/pull-request.ts';
 import type { GitHubAccess, OpenPullRequests } from '../sources/github/index.ts';
@@ -139,7 +140,11 @@ export interface ReportSummary {
 	readonly leftOut: FileCount;
 	/** The pull request it follows, for a Delve of one; undefined for a git source. */
 	readonly pullRequest:
-		(PullRequestRef & { readonly status: PullRequestStatus | undefined }) | undefined;
+		| (PullRequestRef & {
+				readonly branches?: PullBranches | undefined;
+				readonly status: PullRequestStatus | undefined;
+		  })
+		| undefined;
 	/**
 	 * What it takes on disk (DESIGN 9.1), once measured; only the list and the
 	 * Storage page say it, and undefined elsewhere.

@@ -6,6 +6,7 @@
  * kept for the update that follows, and making the next revision with
  * everything carried over to it.
  */
+import type { PullRequestDetails } from '../sources/github/index.ts';
 import type { AbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { CommitId } from '#lib/core/commit-id.tiny.ts';
 import { autoIgnore } from '#lib/core/diff/auto-ignore.ts';
@@ -20,6 +21,7 @@ import {
 	describePullRequestNothingToReview,
 	pullRequestNothingLeft,
 	pullRequestStatus,
+	type PullBranches,
 	type PullRequestChange,
 	type PullRequestRef
 } from '#lib/core/github/pull-request.ts';
@@ -214,6 +216,10 @@ function carryOverInput(
 	};
 }
 
+function branchesOf(details: PullRequestDetails): PullBranches {
+	return { base: details.base.branch, head: details.fromFork ? null : details.head.branch };
+}
+
 export class OpenUpdate {
 	readonly #context: ServiceContext;
 	/** Every write of a revision's sorting, counted. */
@@ -380,6 +386,7 @@ export class OpenUpdate {
 				kind: 'github',
 				pullRequest,
 				status: pullRequestStatus(details.value),
+				branches: branchesOf(details.value),
 				title,
 				description
 			};
@@ -502,6 +509,7 @@ export class OpenUpdate {
 		return {
 			kind: 'github',
 			pullRequest: spec.pullRequest,
+			branches: kept && branchesOf(kept),
 			status: kept === undefined ? undefined : pullRequestStatus(kept),
 			title: kept?.title ?? pullRequestTitleOf(''),
 			description: kept?.description
@@ -530,8 +538,15 @@ export class OpenUpdate {
 		if (!details.ok) return details;
 		const { title, description, state } = details.value;
 		const status = pullRequestStatus(details.value);
-		const refreshed = { ...source, title, description, status };
-		if (status !== source.status || title !== source.title || description !== source.description) {
+		const branches = branchesOf(details.value);
+		const refreshed = { ...source, title, description, status, branches };
+		if (
+			branches.base !== source.branches?.base ||
+			branches.head !== source.branches.head ||
+			status !== source.status ||
+			title !== source.title ||
+			description !== source.description
+		) {
 			const kept = this.#context.db.write((q) => {
 				writePullRequestInfo(q, report.id, refreshed);
 				return ok(undefined);

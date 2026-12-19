@@ -1069,6 +1069,14 @@ CREATE TABLE unfinished_comments (
 		sql: `
 ALTER TABLE pull_requests ADD COLUMN status TEXT CHECK (status IN ('draft','open','closed','merged'));
 `
+	},
+	{
+		version: schemaVersionOf(34),
+		name: 'the branches of a GitHub pull request',
+		sql: `
+ALTER TABLE pull_requests ADD COLUMN base_branch TEXT;
+ALTER TABLE pull_requests ADD COLUMN head_branch TEXT;
+`
 	}
 ];
 

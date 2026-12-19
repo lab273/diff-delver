@@ -21,7 +21,7 @@ import type { SnapshotId } from '../snapshot-id.tiny.ts';
 import type { SourceIdentity } from '../source-identity.tiny.ts';
 import type { GitSourceSpec } from '../sources/git-source-spec.ts';
 import type { SourceSpec } from '../sources/source-spec.ts';
-import type { PullRequestRef, PullRequestStatus } from '../github/pull-request.ts';
+import type { PullRequestRef, PullBranches, PullRequestStatus } from '../github/pull-request.ts';
 import type { PullRequestDescription } from '../github/pull-request-description.tiny.ts';
 import type { PullRequestTitle } from '../github/pull-request-title.tiny.ts';
 import type { StoreId } from '../store-id.tiny.ts';
@@ -55,6 +55,7 @@ export type ReportSource =
 			readonly kind: 'github';
 			readonly pullRequest: PullRequestRef;
 			/** Last checked on GitHub, unknown for a Delve saved before this was kept. */
+			readonly branches?: PullBranches | undefined;
 			readonly status: PullRequestStatus | undefined;
 			readonly title: PullRequestTitle;
 			readonly description: PullRequestDescription | undefined;

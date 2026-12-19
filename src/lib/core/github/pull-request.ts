@@ -7,6 +7,7 @@
  * and repository in lowercase, as GitHub compares them, so opening it again,
  * from its address or from a list, resumes the same Delve.
  */
+import type { GitHubBranchName } from './github-branch-name.tiny.ts';
 import { visibleText } from '../hidden-characters.ts';
 import { err, ok, type Result } from '../result.ts';
 import { reviewerMessage, type ReviewerMessage } from '../reviewer-message.tiny.ts';
@@ -14,6 +15,12 @@ import type { NothingLeft } from '../reports/nothing-left.ts';
 import { gitHubRepositoryOf, type GitHubRepository } from './github-repository.ts';
 import { parsePullRequestNumber, type PullRequestNumber } from './pull-request-number.tiny.ts';
 import type { PullRequestTitle } from './pull-request-title.tiny.ts';
+
+export interface PullBranches {
+	readonly base: GitHubBranchName;
+	/** A fork or a deleted repository cannot provide a branch in the base repository. */
+	readonly head: GitHubBranchName | null;
+}
 
 /** One pull request: its repository and its number. */
 export interface PullRequestRef {

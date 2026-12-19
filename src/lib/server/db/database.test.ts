@@ -340,7 +340,8 @@ describe('the database', () => {
 				version: 33,
 				name: 'the last known status of a GitHub pull request',
 				applied_at: 1_700_000_000_000
-			}
+			},
+			{ version: 34, name: 'the branches of a GitHub pull request', applied_at: 1_700_000_000_000 }
 		]);
 		expect({ ...v.foreignKeys }).toEqual({ foreign_keys: 1 });
 		expect({ ...v.journal }).toEqual({ journal_mode: 'wal' });

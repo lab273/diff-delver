@@ -153,13 +153,14 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 	}
 });
 
-test('Home and the switcher show the same PR status, link and inactivity warning', async ({
+test('Home and the switcher show the same PR stack, status, link and inactivity warning', async ({
 	page
 }) => {
-	const world = await makeJourneyWorld();
+	const world = await makeJourneyWorld({ stackedPulls: true });
 	try {
 		const pull = 'https://github.com/acme/shop/pull/7';
-		await world.command(['open', pull], await world.repository('on-github'));
+		const shop = await world.repository('on-github');
+		await world.command(['open', pull], shop);
 		const db = new DatabaseSync(join(world.dataDirectory, 'diff-delver.sqlite'));
 		try {
 			db.exec(
@@ -168,6 +169,7 @@ test('Home and the switcher show the same PR status, link and inactivity warning
 		} finally {
 			db.close();
 		}
+		const child = await world.command(['open', 'https://github.com/acme/shop/pull/8'], shop);
 		const reading = await world.command([], await world.repository('lexer'));
 		await page.setViewportSize({ width: 375, height: 740 });
 		await page.goto(reading.address);
@@ -175,7 +177,13 @@ test('Home and the switcher show the same PR status, link and inactivity warning
 		await page.keyboard.press('d');
 		for (const name of ['Your other Delves', 'Your Delves']) {
 			const list = page.getByRole('list', { name, exact: true });
-			const entry = list.getByRole('listitem').filter({ hasText: 'Possibly stale' });
+			const items = list.getByRole('listitem');
+			const entry = items.filter({ hasText: 'Possibly stale' });
+			await expect(entry).toContainText('PR stack · 2 pull requests');
+			await expect(items.filter({ hasText: /Pull request #/ })).toContainText([
+				'1 PR stack · 2 pull requests Pull request #7',
+				'2 Based on #7 Pull request #8'
+			]);
 			await expect(entry).toContainText('Last active 4 days ago');
 			await expect(entry.getByText('Open', { exact: true })).toBeVisible();
 			await expect(entry.getByRole('link', { name: 'Pull request #7 on GitHub' })).toHaveAttribute(
@@ -186,6 +194,13 @@ test('Home and the switcher show the same PR status, link and inactivity warning
 			if (name === 'Your other Delves')
 				await page.getByRole('link', { name: 'All Delves' }).click();
 		}
+		await page.setViewportSize({ width: 1100, height: 800 });
+		await page.goto(child.address);
+		await expect(page.locator('html[data-ready]')).toBeAttached();
+		await page.keyboard.press('d');
+		const others = page.getByRole('list', { name: 'Your other Delves' });
+		await expect(others.getByText(/PR stack/)).toBeVisible();
+		await expect(others.getByText('Based on #7')).toHaveCount(0);
 	} finally {
 		await world.close();
 	}

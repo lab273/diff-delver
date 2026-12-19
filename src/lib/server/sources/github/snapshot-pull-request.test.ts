@@ -51,6 +51,7 @@ const COMMIT = value(parseCommitId('0123456789abcdef0123456789abcdef01234567'));
 const BASIC = Buffer.from(`x-access-token:${TOKEN}`).toString('base64');
 
 const details: PullRequestDetails = {
+	fromFork: false,
 	ref: value(parsePullRequestUrl('https://github.com/acme/shop/pull/7')),
 	title: pullRequestTitleOf('Add a discount rate'),
 	description: undefined,

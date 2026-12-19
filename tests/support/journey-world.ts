@@ -1269,6 +1269,8 @@ export interface JourneyWorld {
 
 /** What a test may change of the journey's world. */
 export interface JourneyWorldOptions {
+	/** Make the receipt PR target the discount PR. */
+	readonly stackedPulls?: boolean;
 	/** Screenshot journeys also exercise a cold start. */
 	readonly freshWorkers?: boolean;
 	/**
@@ -1322,10 +1324,15 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 	/** The person's sign-in to it, which `signInToGitHub` changes. */
 	let gitHubToken: string | undefined = STAND_IN_TOKEN;
 	const gitHubAccess = github.access(STAND_IN_TOKEN);
+	const pulls = journeyPulls().map((p) =>
+		options.stackedPulls && p.number === RECEIPT_PULL.number
+			? { ...p, base: DISCOUNT_PULL.head }
+			: p
+	);
 	/** Pull requests renamed since the fixture made them. */
 	const titles = new Map<number, string>();
 	const pullNumbered = (number: number): StandInPull | undefined => {
-		const pull = journeyPulls().find((p) => p.number === number);
+		const pull = pulls.find((p) => p.number === number);
 		const title = titles.get(number);
 		return pull === undefined || title === undefined ? pull : { ...pull, title };
 	};
@@ -1410,7 +1417,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 			if (name === 'on-github') {
 				const upstream = GitRepo.open(absolutePath(join(copy, GITHUB_UPSTREAM)));
 				github.addRepository(SHOP_OWNER, SHOP_NAME, upstream);
-				for (const pull of journeyPulls()) await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
+				for (const pull of pulls) await github.setPull(SHOP_OWNER, SHOP_NAME, pull);
 				github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
 					user: 'claude[bot]',
 					state: 'COMMENTED',

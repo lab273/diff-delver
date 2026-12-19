@@ -1326,6 +1326,13 @@ hide its Delve. After four days without recorded activity, an open Delve says
 **Possibly stale** beside its last activity. This is a reminder to check for
 updates, not a claim that the source changed.
 
+Open and draft PRs form a stack when one targets another’s branch in the
+same GitHub repository. Both lists keep the stack at its most recent activity.
+The base PR comes first, then each dependent PR names its parent. When several
+are ready, the earliest PR number goes first. Search and the switcher preserve
+the step numbers even when some steps are hidden. Branches come from the last
+GitHub check. Unknown or ambiguous links stay separate.
+
 **Asking an agent from the page.** A Delve with anything not sorted offers,
 under "Not sorted yet", **Sort with agent**. It opens three steps in
 place, each with something to copy: the command that connects a coding agent to

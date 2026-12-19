@@ -2,6 +2,8 @@
 <script lang="ts">
 	import type { DiffList, ListedDiff } from '#lib/api/schemas.ts';
 	import { findDelves, folderToShow, offersFinding } from '#lib/core/reports/switch-delves.ts';
+	import { inReviewOrder } from '#lib/core/github/pull-stacks.ts';
+	import { parsePullRequestUrl } from '#lib/core/github/pull-request.ts';
 	import DelveEntry from './DelveEntry.svelte';
 	import type { DeleteTarget } from './delete-target.ts';
 	import { hasUnsavedWords } from './viewer/kept-comments.ts';
@@ -26,8 +28,24 @@
 	const finding = $derived(offersFinding(readable.length));
 	const matches = $derived(finding ? findDelves(readable, typed, list.repositories) : readable);
 	const visible = $derived(new Set(matches.filter((d) => showClosed || d.state.kind !== 'closed')));
+	const ordered = $derived(
+		inReviewOrder(list.diffs, (d) => {
+			if (
+				d.kind !== 'diff' ||
+				d.state.kind === 'closed' ||
+				!d.branches ||
+				!d.pullRequest ||
+				(d.pullRequest.status !== 'open' && d.pullRequest.status !== 'draft')
+			)
+				return undefined;
+			const ref = parsePullRequestUrl(d.pullRequest.address);
+			if (!ref.ok) return undefined;
+			const { host, owner, name } = ref.value.repository;
+			return { ...d.branches, repository: `${host}/${owner}/${name}`, number: ref.value.number };
+		})
+	);
 	const rows = $derived(
-		list.diffs.filter((d) =>
+		ordered.filter(({ diff: d }) =>
 			d.kind === 'diff' ? visible.has(d) : !panel && (!finding || !typed.trim())
 		)
 	);
@@ -94,11 +112,23 @@
 {/if}
 {#if rows.length}
 	<ul class="bare card" class:panel={panel !== undefined} aria-label={label}>
-		{#each rows as diff, index (diff.id ?? `damaged-${String(index)}`)}
+		{#each rows as { diff, stack }, index (diff.id ?? `damaged-${String(index)}`)}
 			{@const remove = target(diff)}
-			<li>
+			<li
+				class:stacked={stack !== undefined}
+				class:root={stack?.position === 1}
+				class:above={stack && rows[index - 1]?.stack?.root === stack.root}
+				class:below={stack && rows[index + 1]?.stack?.root === stack.root}
+			>
 				<div class="entry">
 					{#if diff.kind === 'diff'}
+						{#if stack}
+							<div class="order">
+								<span class="step">{stack.position}</span>
+								{#if stack.parent === undefined}PR stack · {stack.total} pull requests{:else}Based
+									on #{stack.parent}{/if}
+							</div>
+						{/if}
 						<DelveEntry {diff} now={list.now} folder={folderToShow(diff, list.repositories)} />
 					{:else}
 						<strong>Unreadable Delve</strong> <span class="chip attention">Damaged</span>
@@ -167,6 +197,59 @@
 	li {
 		align-items: flex-start;
 		padding: var(--space-12);
+	}
+	.stacked {
+		position: relative;
+		padding-inline-start: calc(var(--space-12) + var(--space-32));
+	}
+	.root {
+		background: var(--color-subtle);
+	}
+	.order {
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-height: 1.4rem;
+		color: var(--color-muted);
+		font-size: var(--size-body);
+		margin-bottom: var(--space-4);
+	}
+	.root .order {
+		color: var(--color-accent);
+		font-weight: var(--weight-semibold);
+	}
+	.step {
+		position: absolute;
+		inset-inline-start: -2rem;
+		display: grid;
+		place-items: center;
+		width: 1.4rem;
+		height: 1.4rem;
+		border: 1px solid var(--color-accent);
+		color: var(--color-accent);
+		border-radius: var(--radius-round);
+		font-size: var(--size-small);
+		font-weight: var(--weight-semibold);
+	}
+	.root .step {
+		background: var(--color-accent);
+		color: var(--color-background);
+	}
+	.above::before,
+	.below::after {
+		content: '';
+		position: absolute;
+		inset-inline-start: calc(var(--space-12) + 0.7rem);
+		width: 2px;
+		background: var(--color-border);
+	}
+	.above::before {
+		top: -1px;
+		height: var(--space-12);
+	}
+	.below::after {
+		top: calc(var(--space-12) + 1.4rem);
+		bottom: 0;
 	}
 	.entry {
 		flex: 1;
