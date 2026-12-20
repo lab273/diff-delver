@@ -17,17 +17,13 @@
 	import { threadStatusWords } from '#lib/core/review/threads.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
 	import PathText from '#lib/ui/PathText.svelte';
-	import VisibleText from '#lib/ui/VisibleText.svelte';
+	import ReviewLines from '#lib/ui/viewer/ReviewLines.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
 	import CommentWords from '#lib/ui/viewer/CommentWords.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let said = $state('');
-
-	function linesOf(text: string): readonly string[] {
-		return text.replace(/\n$/, '').split('\n');
-	}
 
 	async function copyAgain(text: string): Promise<void> {
 		const n = String(data.number);
@@ -176,11 +172,7 @@
 	<section aria-labelledby="the-text">
 		<h2 id="the-text">The text handed over</h2>
 		<div class="text card" role="region" aria-label="Review {n} as it was handed over">
-			<pre><code
-					>{#each linesOf(review.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
-							text={line}
-						/>{/each}</code
-				></pre>
+			<pre><code><ReviewLines text={review.text} /></code></pre>
 		</div>
 	</section>
 {/if}

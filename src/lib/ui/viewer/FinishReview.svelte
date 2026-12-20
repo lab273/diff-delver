@@ -69,7 +69,7 @@
 		type PullRequestAuthorship
 	} from '#lib/core/github/authorship.ts';
 	import { pullRequestShortName, type PullRequestRef } from '#lib/core/github/pull-request.ts';
-	import VisibleText from '#lib/ui/VisibleText.svelte';
+	import ReviewLines from '#lib/ui/viewer/ReviewLines.svelte';
 	import { revealInFooter } from './footer-scroll.ts';
 	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import { pageClient } from '#lib/ui/client.ts';
@@ -470,10 +470,6 @@
 			: `This browser would not let diff delver copy review ${String(review.number)}. Show it and copy the text yourself.`;
 		await showOutcome();
 	}
-
-	function linesOf(text: string): readonly string[] {
-		return text.replace(/\n$/, '').split('\n');
-	}
 </script>
 
 {#if open || drafted || (reviews?.length ?? 0) > 0}
@@ -580,11 +576,7 @@
 						<p role="status">Preparing GitHub preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be posted to GitHub">
-							<pre><code
-									>{#each linesOf(preview.github.body) as line, i (i)}{i > 0
-											? '\n'
-											: ''}<VisibleText text={line} />{/each}</code
-								></pre>
+							<pre><code><ReviewLines text={preview.github.body} /></code></pre>
 						</div>
 						<p class="note muted">
 							GitHub renders this Markdown. A hidden identifier prevents duplicate posts.
@@ -624,11 +616,7 @@
 						<p role="status">Preparing clipboard preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be copied">
-							<pre><code
-									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
-											text={line}
-										/>{/each}</code
-								></pre>
+							<pre><code><ReviewLines text={preview.text} /></code></pre>
 						</div>
 					{/if}
 				{/if}
@@ -669,11 +657,7 @@
 						<p role="status">Preparing clipboard preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="What will be copied">
-							<pre><code
-									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
-											text={line}
-										/>{/each}</code
-								></pre>
+							<pre><code><ReviewLines text={preview.text} /></code></pre>
 						</div>
 					{/if}
 				{/if}
@@ -746,11 +730,7 @@
 						<p role="status">Preparing preview…</p>
 					{:else}
 						<div class="text card" role="region" aria-label="The review’s text">
-							<pre><code
-									>{#each linesOf(preview.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
-											text={line}
-										/>{/each}</code
-								></pre>
+							<pre><code><ReviewLines text={preview.text} /></code></pre>
 						</div>
 					{/if}
 				{/if}
@@ -820,11 +800,7 @@
 								role="region"
 								aria-label="Review {review.number} as it was copied"
 							>
-								<pre><code
-										>{#each linesOf(review.text) as line, i (i)}{i > 0 ? '\n' : ''}<VisibleText
-												text={line}
-											/>{/each}</code
-									></pre>
+								<pre><code><ReviewLines text={review.text} /></code></pre>
 							</div>
 						{/if}
 					</li>

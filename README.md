@@ -437,9 +437,17 @@ To work on diff delver itself:
 | Command | What it does |
 |---|---|
 | `pnpm exec playwright install chromium` | Once after cloning: the browser the tests use |
+| `pnpm fast` | Quick local checks for formatting, types and core tests |
+| `pnpm check` | Incremental TypeScript and Svelte checks, including templates |
 | `pnpm verify` | Everything a commit must pass: formatting, lint, types, a build and every test |
 | `pnpm dev` | The pages with live reload |
 | `pnpm build` | A production build, which `node bin/diff-delver.js` runs |
+
+With [Bun](https://bun.com/) 1.5.x on your `PATH`, `pnpm fast` uses Bun for all
+three checks. Run `pnpm check` after editing Svelte components, as Bun skips
+their templates. Without a compatible Bun, or with `pnpm fast --node`, the
+command uses Prettier, Svelte Check and Vitest. Bun is optional. Always run
+`pnpm verify` before committing.
 
 Before you change anything, read [docs/DEVELOPING.md](docs/DEVELOPING.md): how the
 code is laid out, written, tested, committed and released. What the tool does and
