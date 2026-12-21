@@ -244,7 +244,12 @@ export class KeptCode {
 				language,
 				pending.then((result) => (result.ok ? result.value?.colours : undefined))
 			);
-		const parsed = await pending;
+		let parsed = await pending;
+		// Colouring shares the worker deadline. Only a tags-only timeout can
+		// establish that the blob itself is too expensive to index.
+		if (both && !parsed.ok && parsed.error.kind === 'failed' && parsed.error.tooLong === true) {
+			parsed = await this.#read(read.value, language, 'tags');
+		}
 		if (!parsed.ok) {
 			const { error } = parsed;
 			// The file's own failure is remembered; one that has nothing to do with it is not.

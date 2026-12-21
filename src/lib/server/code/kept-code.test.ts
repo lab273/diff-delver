@@ -163,6 +163,25 @@ describe('what reading code found, kept by blob', () => {
 		expect(reader.count()).toBe(1);
 	});
 
+	it('retries tags alone after a combined timeout and keeps the recovered declarations', async () => {
+		const data = await tempDirectory();
+		const reader = counting();
+		const modes: Array<Parameters<ReadCode>[2]> = [];
+		const read: ReadCode = (lines, language, mode) => {
+			modes.push(mode);
+			if (mode === 'both') {
+				return Promise.resolve(err({ kind: 'failed', why: 'timed out', tooLong: true }));
+			}
+			return reader.read(lines, language, mode);
+		};
+		const open = () => new KeptCode(data, read, () => undefined, FILES);
+		const load = () => Promise.resolve(ok([value(parseLineText('export const price = 1;'))]));
+		const tags = value(await open().tagsOf(blob('a'), 'typescript', load, () => undefined));
+		expect(tags?.definitions.map((d) => d.name)).toEqual(['price']);
+		expect(value(await open().tagsOf(blob('a'), 'typescript', load))).toEqual(tags);
+		expect(modes).toEqual(['both', 'tags']);
+	});
+
 	it('keeps a blob that took too long, remembers one that failed while it runs, and neither of the others', async () => {
 		const data = await tempDirectory();
 		const answers: Awaited<ReturnType<ReadCode>>[] = [
