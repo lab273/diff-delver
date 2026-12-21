@@ -467,7 +467,7 @@ async function networkSources(
 		newestVersion: async (name, signal) => {
 			const version = eligibleLatest(
 				name,
-				await json(`https://registry.npmjs.org/${name}`, signal),
+				await json(`https://registry.npmjs.org/${encodeURIComponent(name)}`, signal),
 				cutoff
 			);
 			if (version === undefined) console.log(`Waiting for ${name}'s latest release to age.`);

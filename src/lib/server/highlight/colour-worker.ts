@@ -1,27 +1,27 @@
 /**
  * The daemon's side of its highlighting worker (`highlight-worker.ts`):
  * colouring a side of a file off the daemon's own thread, so a grammar
- * prepared the first time its language is used (half a second for C++) holds
+ * prepared the first time its language is used holds
  * up no other request.
  *
  * The worker is started when first needed, or before, when a page is about
  * to ask for colours (`prepare`), and ended with `close`, which the
  * report service calls when it closes. It holds the process open only while
  * it has work, so it never keeps a test's process alive. At most
- * `MOST_AT_ONCE` files are with it at a time, taking turns slice by slice;
+ * `MOST_AT_ONCE` files are with it at a time, sharing parser loads;
  * the rest wait here in order, at most `MOST_WAITING` of them, and one more is
  * refused at once. Should the worker end, as it would if it ran out of
  * memory, or still have a file `COLOUR_TIME_LIMIT_MS` after it took it (from
  * when it was ready, its highlighter made, if the file came before), as
- * when a grammar's pattern backtracks without end on some line, when it is
+ * when a parser stalls, when it is
  * ended, the files it had are answered as unavailable, never left waiting,
  * and a new worker is started for those still waiting and for the next. A
  * file the worker kept past the time limit is answered as `too-long` instead,
  * but only when the worker has said nothing for `SILENT_TO_BLAME_MS`, as when
- * it is stuck on one slice: the file it last said it was colouring, or, when
+ * it is stuck on a parse: the file it last said it was colouring, or, when
  * it said nothing of the files it has, the one file it had, if it had only
  * one. Files
- * taking turns are each named before their slices, so a silence that long is
+ * taking turns are each named before their parses, so a silence that long is
  * never two slow files sharing the worker. A file waiting with the same lines
  * and language as the one answered `too-long` is answered so too, never sent.
  * A worker that ends `MOST_FAILED_STARTS` times in a row before it says it
@@ -36,7 +36,7 @@ import { err, ok, type Result } from '#lib/core/result.ts';
 import { PackedColours } from './packed-colours.ts';
 import { ColourReplySchema, type ColourRequest } from './worker-messages.ts';
 
-/** How many files the worker colours at once, taking turns between their slices. */
+/** How many requests can share the worker while grammars load. */
 export const MOST_AT_ONCE = 4;
 /** How many more may wait for it; one past that is refused. */
 export const MOST_WAITING = 256;
@@ -48,10 +48,8 @@ export const MOST_WAITING = 256;
 export const COLOUR_TIME_LIMIT_MS = 30_000;
 /**
  * How long the worker must have said nothing, when the time limit passes, for
- * the file it was on to be blamed: 5 seconds, a sixth of the time limit and far
- * past one slice (`highlighter.ts`), while files taking turns are named about
- * every slice. Shorter, the worker is ended with every file answered as
- * `ended`, as a file that is slow but not stuck should be.
+ * the last file it named to be blamed. If it switched files recently, no
+ * single file can be blamed, so all requests are eligible for a retry.
  */
 export const SILENT_TO_BLAME_MS = 5_000;
 /** How many starts in a row that end before the worker is ready turn colouring off. */

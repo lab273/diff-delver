@@ -8,8 +8,8 @@
  * What is kept is packed: each run of colour in four bytes and each line in
  * four more (`PackedColours`), so a file's colours take what they hold and no
  * more, about 20 bytes a line for ordinary code. The colouring itself is
- * done in the code worker for languages with colour queries and in the
- * Shiki worker for the rest, including files with incomplete syntax.
+ * done in the code worker for languages with declaration packs and in the
+ * highlighting worker for the rest.
  * Files coloured longest ago are let go first once more than `MOST_BYTES_KEPT`
  * are kept. Besides those, what the cache holds is the files being coloured,
  * `MOST_AT_ONCE` with the worker and at most `MOST_WAITING` waiting for it,
@@ -21,7 +21,7 @@
  * of them, the oldest forgotten first. A file not coloured because the worker
  * was unavailable is not remembered, and is coloured when next asked for.
  */
-import { hasTreeColours } from '../code/tree-colours.ts';
+import { hasPack } from '#lib/core/code/packs.ts';
 import { ok } from '#lib/core/result.ts';
 import type { ReadCode } from '../code/code-reader.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
@@ -125,7 +125,7 @@ export class ColourCache {
 		lines: readonly LineText[],
 		language: Language
 	): ReturnType<Colour> {
-		if (hasTreeColours(language) && this.#read !== undefined) {
+		if (hasPack(language) && this.#read !== undefined) {
 			const pending = this.#parsing.get(key);
 			if (pending !== undefined) {
 				const colours = await pending;

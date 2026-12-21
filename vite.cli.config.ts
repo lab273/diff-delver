@@ -27,7 +27,6 @@
  * defaults to (DESIGN 3.3), so trying a change never touches the person's own
  * diff delver; the main checkout's build and every release record none.
  *
- * Shiki's GLSL grammar is left out of it (`scripts/left-out-grammars.ts`).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -43,7 +42,6 @@ import {
 } from './scripts/code-hash.ts';
 import { worktreeOf } from './scripts/worktree-folder.ts';
 import { bundledPackages } from './scripts/bundled-packages.ts';
-import { leftOutGrammars } from './scripts/left-out-grammars.ts';
 import { codeGrammars, copiedPackageFiles } from './scripts/code-grammars.ts';
 
 const root = import.meta.dirname;
@@ -132,11 +130,7 @@ function worktreeFolder(): string | null {
 }
 
 export default defineConfig({
-	plugins: [
-		leftOutGrammars(root),
-		codeGrammars(root),
-		bundledPackages(root, () => copiedPackageFiles(root))
-	],
+	plugins: [codeGrammars(root), bundledPackages(root, () => copiedPackageFiles(root))],
 	define: {
 		__DIFF_DELVER_VERSION__: JSON.stringify(`${releaseVersion()}+${codeHash(root)}`),
 		__DIFF_DELVER_COMMIT__: JSON.stringify(buildCommit()),
@@ -151,8 +145,8 @@ export default defineConfig({
 		sourcemap: true,
 		rolldownOptions: {
 			// The command, and the daemon's two workers, each a thread of its own: the
-			// highlighting worker, which alone holds Shiki and its grammars
-			// (`highlight-worker.ts`), and the code worker, which alone holds tree-sitter
+			// highlighting worker for all languages
+			// (`highlight-worker.ts`), and the code worker for declarations
 			// (`code-worker.ts`). The daemon finds them beside itself (`HIGHLIGHT_WORKER`,
 			// `CODE_WORKER`), so what they share goes in chunks beside them too, never in
 			// a folder of their own.

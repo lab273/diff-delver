@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCommitId, type CommitId } from '../commit-id.tiny.ts';
 import { describeMoves, GRAMMAR_PACKAGES, pinsMoved, type GrammarPins } from './grammar-pins.ts';
-import { GRAMMARS, RUNTIME_PACKAGE } from './grammars.ts';
+import { BUNDLED_GRAMMARS, RUNTIME_PACKAGE } from './grammars.ts';
 
 function commit(value: string): CommitId {
 	const parsed = parseCommitId(value.padEnd(40, '0'));
@@ -53,7 +53,7 @@ describe('the pins that moved', () => {
 	});
 
 	it('cover every grammar package and the runtime', () => {
-		const packages = GRAMMARS.flatMap(({ source }) =>
+		const packages = BUNDLED_GRAMMARS.flatMap(({ source }) =>
 			source.kind === 'package' ? [source.name] : []
 		);
 		expect(new Set(GRAMMAR_PACKAGES)).toEqual(new Set([...packages, RUNTIME_PACKAGE]));

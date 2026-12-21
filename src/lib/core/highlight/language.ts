@@ -4,8 +4,8 @@
  * its interpreter. A file in none of these is shown plain.
  *
  * To add a language, add its name here with the extensions (or interpreter)
- * that mean it, then its grammar to `GRAMMARS` in
- * `src/lib/server/highlight/highlighter.ts`, which lists one for each.
+ * that mean it, then register its parser in `core/code/grammars.ts`
+ * and its captures in `server/highlight/queries.ts`.
  */
 import type { EscapedPath } from '../escaped-path.tiny.ts';
 import type { LineText } from '../line-text.tiny.ts';

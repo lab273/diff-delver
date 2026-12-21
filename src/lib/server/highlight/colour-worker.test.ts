@@ -1,15 +1,13 @@
 /**
- * Colouring off the daemon's thread (`colour-worker.ts`): the first C++ file,
- * whose grammar takes half a second to prepare, holds up no other request; a
+ * Colouring off the daemon's thread (`colour-worker.ts`): a
  * worker that ends, or keeps a file past the time limit, is started again,
  * and what it had is answered, never left waiting; a file kept past the time
  * limit is shown plain from then on, never sent to a worker again, while one
  * whose worker ended for another reason, or that was slow taking turns with
  * another, is tried again; the worker names each file it turns to; one that
  * cannot start is given up on; a message the worker cannot read does not end it; and the
- * built worker colours as the sources do, a grammar the build leaves out among them.
+ * built worker colours as the sources do.
  */
-import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -107,39 +105,7 @@ afterEach(async () => {
 	await Promise.all(workers.splice(0).map((w) => w.close()));
 });
 
-/** Whether a promise has settled, asked without waiting for it. */
-function settledYet(promise: Promise<unknown>): () => boolean {
-	let settled = false;
-	promise.then(
-		() => (settled = true),
-		() => (settled = true)
-	);
-	return () => settled;
-}
-
 describe('colouring off the daemon’s thread', () => {
-	it('answers another request while the first C++ file is still being coloured', async () => {
-		const colours = worker();
-		// The worker is started and Shiki made, so only the C++ grammar is left to prepare.
-		coloured(await colours.colour(linesOf('const a = 1;'), 'typescript'));
-		// Another request, as the daemon answers one, over HTTP on this thread.
-		const server = createServer((_, res) => res.end('answered'));
-		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-		try {
-			const address = server.address();
-			if (address === null || typeof address === 'string') throw new Error('no port');
-			const cpp = colours.colour(CPP, 'cpp');
-			const done = settledYet(cpp);
-			// Colouring in this thread would prepare the grammar before any request is answered.
-			const answer = await fetch(`http://127.0.0.1:${String(address.port)}/`);
-			expect(await answer.text()).toBe('answered');
-			expect(done()).toBe(false);
-			expect(coloured(await cpp).line(lineNumberOf(2))).toEqual((await colourLines(CPP, 'cpp'))[1]);
-		} finally {
-			server.close();
-		}
-	});
-
 	it('colours exactly as the highlighter does in this thread', async () => {
 		const file = linesOf('/*', 'still a comment', '*/', 'let b = "x";\r');
 		const colours = worker();
@@ -318,7 +284,7 @@ describe('colouring off the daemon’s thread', () => {
 		}
 	});
 
-	it('names each file it turns to before colouring a slice of it', async () => {
+	it('names each file before parsing it', async () => {
 		const thread = new Worker(HIGHLIGHT_WORKER);
 		try {
 			const said: { id: number; kind: string }[] = [];
@@ -330,14 +296,13 @@ describe('colouring off the daemon’s thread', () => {
 					if (said.filter((m) => m.kind === 'coloured').length === 2) resolve();
 				});
 			});
-			// More lines than the first slice takes, so each file takes more than one turn.
-			const lines = Array.from({ length: 100 }, (_, i) => `const a${String(i)} = ${String(i)};`);
+			const lines = ['const a = 1;'];
 			thread.postMessage({ id: 1, lines, language: 'typescript' });
 			thread.postMessage({ id: 2, lines, language: 'typescript' });
 			await bothColoured;
 			const turns = said.filter((m) => m.kind === 'colouring').map((m) => m.id);
-			// They took turns, each named before it was coloured, never twice in a row.
-			expect(turns.length).toBeGreaterThanOrEqual(3);
+			// Each file is named before it is coloured.
+			expect(turns).toHaveLength(2);
 			for (const id of [1, 2]) {
 				const named = said.findIndex((m) => m.id === id && m.kind === 'colouring');
 				const done = said.findIndex((m) => m.id === id && m.kind === 'coloured');
@@ -358,7 +323,7 @@ describe('colouring off the daemon’s thread', () => {
 		});
 		const packed = coloured(await built.colour(CPP, 'cpp'));
 		expect(packed.line(lineNumberOf(2))).toEqual((await colourLines(CPP, 'cpp'))[1]);
-		// Without the GLSL grammar the build leaves out (left-out-grammars.ts), as the sources colour it.
+		// The raw string is part of the C++ tree.
 		const raw = linesOf('auto s = R"glsl(void main() {})glsl";');
 		const plain = coloured(await built.colour(raw, 'cpp'));
 		expect(plain.line(lineNumberOf(1))).toEqual((await colourLines(raw, 'cpp'))[0]);

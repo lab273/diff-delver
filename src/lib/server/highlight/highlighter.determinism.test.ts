@@ -7,7 +7,7 @@
  * In a file of its own, so the highlighter here starts fresh, with no
  * grammar prepared.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { LANGUAGES, type Language } from '#lib/core/highlight/language.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { colourLines } from './highlighter.ts';
@@ -31,7 +31,7 @@ const FIRST_LINES: Readonly<Record<Language, string>> = {
 	go: 'func main() { fmt.Println("x", 1) } // x',
 	graphql: 'query Q($id: ID!) { user(id: $id) { name } } # x',
 	html: '<div class="a"><script>let a = 1;</script><style>b { color: red }</style></div>',
-	ini: '[section] ; x',
+	ini: 'key = value',
 	java: 'public static void main(String[] args) { System.out.println("x"); } // x',
 	javascript: 'export const f = async (a, b = 1) => `x${a}` + /re/g.test(b); // x',
 	json: '{ "a": [1, true, null, "x"] }',
@@ -51,7 +51,7 @@ const FIRST_LINES: Readonly<Record<Language, string>> = {
 	sql: "SELECT a, COUNT(*) FROM t WHERE b = 'x' GROUP BY a; -- x",
 	svelte: '<script lang="ts">let a: number = 1;</script><p class:x={a}>{a}</p>',
 	swift: 'func f(_ a: Int) -> String { return "x\\(a)" } // x',
-	toml: '[a] b = "x" # y',
+	toml: 'b = "x" # y',
 	tsx: 'const a: JSX.Element = <A<number> b={1 as number}>x</A>; // x',
 	typescript:
 		'export async function f<T extends object>(a: T): Promise<keyof T> { return "x"; } // x',
@@ -74,19 +74,30 @@ describe('colours that never depend on time or order', () => {
 			const line = linesOf(FIRST_LINES[language]);
 			const first = await colourLines(line, language);
 			const second = await colourLines(line, language);
+			expect(first[0]?.length, language).toBeGreaterThan(0);
 			expect({ language, runs: first }).toEqual({ language, runs: second });
 		}
 	});
 
-	it('keeps the same colours when slow slices make the next slice shorter', async () => {
-		const file = linesOf(...Array.from({ length: 40 }, () => FIRST_LINES.typescript));
-		const quiet = await colourLines(file, 'typescript');
-		let elapsed = 0;
-		const clock = vi.spyOn(performance, 'now').mockImplementation(() => (elapsed += 25));
-		try {
-			expect(await colourLines(file, 'typescript')).toEqual(quiet);
-		} finally {
-			clock.mockRestore();
+	it('colours inline Markdown without losing the heading or the fenced language', async () => {
+		const [heading] = await colourLines(linesOf('# Try `code` and **bold**'), 'markdown');
+		expect(heading?.map((run) => run.kind)).toEqual(['function', 'string', 'function', 'keyword']);
+	});
+	it('keeps embedded script and style colours at the correct UTF-16 offsets', async () => {
+		const line =
+			'<p>🧭</p><script lang="ts">const x: number = 1;</script><style>p { color: red }</style>';
+		for (const language of ['svelte', 'vue', 'html'] as const) {
+			const [row] = await colourLines(linesOf(line), language);
+			expect(
+				row?.map(({ start, length, kind }) => [line.slice(start, start + length), kind]),
+				language
+			).toEqual(
+				expect.arrayContaining([
+					['const', 'keyword'],
+					['number', 'constant'],
+					['color', 'constant']
+				])
+			);
 		}
 	});
 });

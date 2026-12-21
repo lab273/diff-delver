@@ -22,21 +22,12 @@ export const MOST_LINES_TO_COLOUR = 30_000;
 export const LONGEST_AVERAGE_LINE = 300;
 
 /**
- * A line longer than this is shown plain, and the lines around it are still
- * coloured. A line is coloured in one go, so this is what bounds the longest
- * time the daemon gives to colouring before it answers anything else: at this
- * length the slowest line found for any grammar here, of characters chosen to
- * make it slow, took about 40 ms on a laptop (`highlighter.limits.test.ts`).
+ * Long lines still provide context for the parser, but the viewer leaves
+ * them plain to bound the number of spans it draws per line.
  */
 export const LONGEST_LINE_TO_COLOUR = 1_000;
 
-/**
- * The grammars whose worst lines grow much faster with their length, with a
- * lower limit of their own that keeps them to about the same time: in a shell
- * script, a line of 1,000 `<` took 300 ms and one of 2,000 more than two
- * seconds; in Svelte, a line of 1,000 `` `${ `` took 95 ms; in C++, one of
- * 1,000 `<a /*` took 58 ms.
- */
+/** Keep the viewer's existing tighter limits for dense source lines. */
 const LONGEST_LINE_FOR: Partial<Readonly<Record<Language, number>>> = {
 	cpp: 800,
 	shellscript: 500,

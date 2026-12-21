@@ -28,7 +28,6 @@
  * store holds any more, and the folders of packs that are no longer the
  * current ones.
  */
-import { hasTreeColours } from './tree-colours.ts';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -236,7 +235,7 @@ export class KeptCode {
 		if (!read.ok) return read;
 		if (read.value === undefined) return ok(undefined);
 		// Only a declaration scan needs colours. Repository indexing stays tags-only.
-		const both = hasTreeColours(language) && share !== undefined;
+		const both = share !== undefined;
 		const pending = this.#read(read.value, language, both ? 'both' : 'tags');
 		if (both)
 			share(

@@ -5,7 +5,7 @@
  * the code or highlighting worker, with the colours kept by
  * blob and language for the daemon's life (`file-colours.ts`).
  */
-import { hasTreeColours } from '../code/tree-colours.ts';
+import { hasPack } from '#lib/core/code/packs.ts';
 import { Buffer } from 'node:buffer';
 import { MOST_BYTES_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
@@ -97,7 +97,7 @@ export class Colours {
 			if (file.content.kind !== 'text') continue;
 			for (const side of [file.old, file.new]) {
 				const language = side && languageOf(side.path);
-				if (language !== undefined && !hasTreeColours(language)) {
+				if (language !== undefined && !hasPack(language)) {
 					this.#worker.prepare();
 					return;
 				}

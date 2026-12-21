@@ -1,21 +1,9 @@
 /**
- * The tree-sitter grammars diff delver reads code with (DESIGN 8.7), one for
- * each language of the first packs, and which language a file in each of
- * `LANGUAGES` (`highlight/language.ts`) is read in. A file in a language with
- * no grammar here is not read.
- *
- * Each grammar is a `.wasm` file. Most come from the grammar's own npm
- * package, pinned in package.json's devDependencies; Kotlin's is built by
- * diff delver from a pinned commit of the grammar's repository, since no
- * released Kotlin grammar parses Kotlin 2.x, and is committed with a record of
- * how it was made (`grammar-record.ts`, `pnpm grammars:build`). The command's
- * build puts every one beside the code worker, in `GRAMMARS_FOLDER`
- * (`scripts/code-grammars.ts`).
- *
- * To add a grammar, add it here, and its package to devDependencies, with
- * `allowBuilds` false for it in pnpm-workspace.yaml so that installing it
- * builds nothing; then its package to `GRAMMAR_PACKAGES` (`grammar-pins.ts`),
- * so the weekly update moves it.
+ * Tree-sitter files used by the two daemon workers. Only GRAMMARS have
+ * declaration packs. The other parsers supply syntax colours alone.
+ * BUNDLED_GRAMMARS drives the build, release notices and weekly pin check.
+ * Kotlin is built from a pinned commit for Kotlin 2.x support. The other
+ * files come from pinned npm packages, with no native build at install time.
  */
 import type { Language } from '../highlight/language.ts';
 
@@ -36,11 +24,15 @@ export type GrammarName = (typeof GRAMMAR_NAMES)[number];
 export type GrammarSource =
 	{ readonly kind: 'package'; readonly name: string } | { readonly kind: 'built' };
 
-export interface Grammar {
-	readonly name: GrammarName;
+export interface GrammarFile {
+	readonly name: string;
 	/** The file's name, the same in its package, in the repository and beside the worker. */
 	readonly file: string;
 	readonly source: GrammarSource;
+}
+
+export interface Grammar extends GrammarFile {
+	readonly name: GrammarName;
 }
 
 /** The folder beside the code worker, in the build, that holds the grammars. */
@@ -88,4 +80,55 @@ const BY_LANGUAGE: Partial<Readonly<Record<Language, GrammarName>>> = {
 export function grammarOf(language: Language): Grammar | undefined {
 	const name = BY_LANGUAGE[language];
 	return name === undefined ? undefined : GRAMMARS.find((grammar) => grammar.name === name);
+}
+
+/** Highlight-only parsers have no declaration pack. JSONC uses the JSON parser's comments. */
+const COLOUR_PARSERS = {
+	shellscript: 'bash',
+	c: 'c',
+	cpp: 'cpp',
+	csharp: 'csharp',
+	css: 'css',
+	diff: 'diff',
+	docker: 'dockerfile',
+	graphql: 'graphql',
+	html: 'html',
+	ini: 'ini',
+	json: 'json',
+	lua: 'lua',
+	make: 'make',
+	markdown: 'markdown',
+	markdown_inline: 'markdown_inline',
+	php: 'php',
+	proto: 'protobuf',
+	ruby: 'ruby',
+	scss: 'scss',
+	sql: 'sql',
+	svelte: 'svelte',
+	swift: 'swift',
+	toml: 'toml',
+	vue: 'vue',
+	xml: 'xml',
+	yaml: 'yaml',
+	jsonc: 'json'
+} as const;
+
+export const HIGHLIGHT_GRAMMARS: readonly GrammarFile[] = [
+	...new Set(Object.values(COLOUR_PARSERS))
+].map((name) => ({
+	name,
+	file: 'tree-sitter-' + name + '.wasm',
+	source: { kind: 'package', name: '@lumis-sh/wasm-' + name }
+}));
+
+export const BUNDLED_GRAMMARS = [...GRAMMARS, ...HIGHLIGHT_GRAMMARS];
+
+export type HighlightLanguage = Language | 'markdown_inline';
+export function highlightingGrammar(language: HighlightLanguage): GrammarFile {
+	const pack = language === 'markdown_inline' ? undefined : grammarOf(language);
+	if (pack) return pack;
+	const parsers: Partial<Record<HighlightLanguage, string>> = COLOUR_PARSERS;
+	const grammar = HIGHLIGHT_GRAMMARS.find((g) => g.name === parsers[language]);
+	if (!grammar) throw new Error('Missing highlighting grammar for ' + language);
+	return grammar;
 }

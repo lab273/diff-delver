@@ -67,7 +67,7 @@ describe('the colour cache', () => {
 	const file = (n: number): readonly LineText[] =>
 		Array.from({ length: 50 }, (_, i) => line(`const a${String(n)}_${String(i)} = "x"; // y`));
 
-	it('reuses settled and pending declaration colours and falls back to Shiki for a failed parse', async () => {
+	it('reuses settled and pending declaration colours and falls back to the highlighting worker for a failed parse', async () => {
 		const packed = PackedColours.of([[]]);
 		const fallback = vi.fn(colour);
 		const read = vi.fn(() => Promise.resolve(ok(undefined)));
@@ -91,7 +91,7 @@ describe('the colour cache', () => {
 		expect((await cache.colours(blob(3), 'typescript', bytes(12), lines)).kind).toBe('coloured');
 		expect(read).toHaveBeenCalledWith(lines, 'typescript', 'colours');
 		expect(fallback).toHaveBeenCalledOnce();
-		await cache.colours(blob(1), 'python', bytes(12), lines);
+		await cache.colours(blob(1), 'css', bytes(12), lines);
 		expect(read).toHaveBeenCalledOnce();
 		expect(fallback).toHaveBeenCalledTimes(2);
 	});

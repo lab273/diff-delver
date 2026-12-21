@@ -1,7 +1,7 @@
-/** Colour from the same syntax tree as the tags. Only the code worker runs these queries. */
-import type { Node, Query } from 'web-tree-sitter';
-import { grammarOf, type GrammarName } from '#lib/core/code/grammars.ts';
-import type { Language } from '#lib/core/highlight/language.ts';
+/** Colour from the same syntax tree as the tags. Shared by both workers. */
+import { colourQuery } from '../highlight/queries.ts';
+import type { Language as ParserLanguage, Node, Query } from 'web-tree-sitter';
+import type { GrammarName } from '#lib/core/code/grammars.ts';
 import { characterCount } from '#lib/core/character-count.tiny.ts';
 import { TOKEN_KINDS, type ColourRun } from '#lib/core/highlight/colour-run.ts';
 import { LONGEST_LINE_TO_COLOUR } from '#lib/core/highlight/limits.ts';
@@ -85,7 +85,41 @@ const GO = `
 ] @keyword
 `;
 
-export const COLOUR_QUERIES: Partial<Readonly<Record<GrammarName, string>>> = {
+const COLOUR_QUERIES: Readonly<Record<GrammarName, string>> = {
+	java: `
+ (method_declaration name: (identifier) @function)
+ (method_invocation name: (identifier) @function)
+ (constructor_declaration name: (identifier) @function)
+ (class_declaration name: (identifier) @function)
+ (formal_parameter name: (identifier) @parameter)`,
+	kotlin: `
+ (function_declaration (simple_identifier) @function)
+ (call_expression (simple_identifier) @function)
+ (parameter (simple_identifier) @parameter)
+ (class_parameter (simple_identifier) @parameter)
+ (interpolation_expression_start) @keyword
+ (interpolation_identifier_start) @keyword
+ (interpolation_expression_end) @keyword
+ (interpolated_identifier) @parameter`,
+	python: `
+ (function_definition name: (identifier) @function)
+ (class_definition name: (identifier) @function)
+ (call function: (identifier) @function)
+ (call function: (attribute attribute: (identifier) @function))
+ (parameters (identifier) @parameter)
+ (typed_parameter (identifier) @parameter)
+ (typed_default_parameter name: (identifier) @parameter)
+ (default_parameter name: (identifier) @parameter)
+ (type (identifier) @function)
+ (none) @constant`,
+	rust: `
+ (function_item name: (identifier) @function)
+ (macro_invocation macro: (identifier) @function)
+ (call_expression function: (identifier) @function)
+ (call_expression function: (field_expression field: (field_identifier) @function))
+ (parameter pattern: (identifier) @parameter)
+ (primitive_type) @constant`,
+
 	typescript: ECMA + TYPED,
 	tsx: ECMA + TYPED + JSX,
 	javascript:
@@ -96,9 +130,20 @@ export const COLOUR_QUERIES: Partial<Readonly<Record<GrammarName, string>>> = {
 	go: GO
 };
 
-export function hasTreeColours(language: Language): boolean {
-	const grammar = grammarOf(language);
-	return grammar !== undefined && COLOUR_QUERIES[grammar.name] !== undefined;
+export function queryForPack(language: ParserLanguage, name: GrammarName): string {
+	const specific = COLOUR_QUERIES[name];
+	switch (name) {
+		case 'java':
+		case 'python':
+		case 'rust':
+		case 'kotlin':
+			return colourQuery(language, name, specific);
+		case 'javascript':
+		case 'typescript':
+		case 'tsx':
+		case 'go':
+			return specific;
+	}
 }
 
 const kinds = new Map<string, number>(TOKEN_KINDS.map((kind, i) => [kind, i + 1]));
@@ -109,12 +154,7 @@ kinds.set('plain', 0);
  * unit lets nested captures overwrite a string's interpolation, then its
  * contents, without ever emitting overlapping or multi-line runs.
  */
-export function treeColours(
-	root: Node,
-	source: string,
-	lines: readonly string[],
-	query: Query
-): PackedColours {
+export function treeTokens(root: Node, source: string, query: Query): Uint8Array {
 	const tokens = new Uint8Array(source.length);
 	for (const { name, node } of query.captures(root)) {
 		const kind = kinds.get(name);
@@ -122,14 +162,22 @@ export function treeColours(
 		tokens.fill(kind, node.startIndex, node.endIndex);
 	}
 	if (query.didExceedMatchLimit()) throw new Error('Too many matches in a colour query');
+	return tokens;
+}
+export function colourRows(
+	tokens: Uint8Array,
+	lines: readonly string[],
+	longest = LONGEST_LINE_TO_COLOUR
+) {
 	let offset = 0;
 	const rows = lines.map((line) => {
 		const runs: ColourRun[] = [];
-		if (line.length <= LONGEST_LINE_TO_COLOUR) {
-			for (let start = 0; start < line.length;) {
+		const length = line.endsWith('\r') ? line.length - 1 : line.length;
+		if (length <= longest) {
+			for (let start = 0; start < length;) {
 				const token = tokens[offset + start] ?? 0;
 				let end = start + 1;
-				while (end < line.length && tokens[offset + end] === token) end++;
+				while (end < length && tokens[offset + end] === token) end++;
 				const kind = TOKEN_KINDS[token - 1];
 				if (kind !== undefined)
 					runs.push({ kind, start: characterCount(start), length: characterCount(end - start) });
@@ -139,5 +187,13 @@ export function treeColours(
 		offset += line.length + 1;
 		return runs;
 	});
-	return PackedColours.of(rows);
+	return rows;
+}
+export function treeColours(
+	root: Node,
+	source: string,
+	lines: readonly string[],
+	query: Query
+): PackedColours {
+	return PackedColours.of(colourRows(treeTokens(root, source, query), lines));
 }

@@ -15,13 +15,13 @@ import {
 	GRAMMARS_FOLDER,
 	RUNTIME_FILE,
 	RUNTIME_PACKAGE,
-	type Grammar
+	type GrammarFile
 } from '#lib/core/code/grammars.ts';
 
 /** The files the code worker reads, for a worker in `folder`. */
 export interface GrammarFiles {
 	readonly runtime: string;
-	readonly grammar: (grammar: Grammar) => string;
+	readonly grammar: (grammar: GrammarFile) => string;
 }
 
 /** The files beside the built worker, in `folder`. */

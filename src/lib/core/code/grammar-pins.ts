@@ -10,16 +10,13 @@
  * released together.
  */
 import type { CommitId } from '../commit-id.tiny.ts';
-import { RUNTIME_PACKAGE } from './grammars.ts';
+import { BUNDLED_GRAMMARS, RUNTIME_PACKAGE } from './grammars.ts';
 
 /** The npm packages the update moves to their newest version: every grammar's, and the runtime. */
 export const GRAMMAR_PACKAGES: readonly string[] = [
-	'tree-sitter-go',
-	'tree-sitter-java',
-	'tree-sitter-javascript',
-	'tree-sitter-python',
-	'tree-sitter-rust',
-	'tree-sitter-typescript',
+	...new Set(
+		BUNDLED_GRAMMARS.flatMap(({ source }) => (source.kind === 'package' ? [source.name] : []))
+	),
 	RUNTIME_PACKAGE
 ];
 

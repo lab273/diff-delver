@@ -16,7 +16,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import {
-	GRAMMARS,
+	BUNDLED_GRAMMARS,
 	GRAMMARS_FOLDER,
 	RUNTIME_FILE,
 	RUNTIME_PACKAGE
@@ -38,7 +38,7 @@ export function codeWorkerFiles(root: string): readonly CopiedFile[] {
 		realpathSync(join(root, 'node_modules', name, file));
 	return [
 		{ from: fromPackage(RUNTIME_PACKAGE, RUNTIME_FILE), fileName: RUNTIME_FILE },
-		...GRAMMARS.map((grammar) => ({
+		...BUNDLED_GRAMMARS.map((grammar) => ({
 			from:
 				grammar.source.kind === 'package'
 					? fromPackage(grammar.source.name, grammar.file)

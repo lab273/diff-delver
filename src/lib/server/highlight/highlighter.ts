@@ -1,268 +1,130 @@
-/**
- * Colouring code by language (DESIGN 8.3), in the daemon, with Shiki: the
- * TextMate grammars editors such as VS Code use, run by Shiki's JavaScript
- * regular-expression engine, so nothing is loaded at run time, from the
- * network or as WebAssembly. Every grammar is bundled into the build.
- *
- * A file is coloured whole, one side at a time, so a line inside a block
- * comment or a template string is coloured as such even when the lines that
- * open it are not shown. The work is done a slice of lines at a time, with the
- * grammar's state carried from one slice to the next (which gives exactly the
- * colours of one pass), and other files are coloured between slices. It runs
- * in the daemon's highlighting worker (`highlight-worker.ts`), off the
- * daemon's own thread, since preparing a grammar the first time is one
- * synchronous step that slicing cannot split; the tests run it in their own.
- *
- * Colours never depend on time or on what was coloured before (docs/DEVELOPING.md,
- * "Journeys are deterministic"): Shiki's limit on how long a line may take is
- * switched off, since a line cut short would keep its wrong colours for good,
- * and what bounds the work instead are the limits on a file's size and a
- * line's length (`limits.ts`), which give the same answer every time. Every
- * bundled grammar is registered when the highlighter is made, so a language
- * embedded in another (a fenced block in Markdown, a style in Vue) is coloured
- * whether or not a file in it was seen first; registering is cheap, and each
- * grammar's patterns are still compiled only when first used. The regular
- * expressions are made for one fixed version of JavaScript, not whatever the
- * runtime offers, and a grammar the engine cannot run fails the same way each
- * time, so its file is plain every time. GLSL, which Shiki's C++ grammars
- * embed, is left out of the build (`left-out-grammars.ts`).
- *
- * Colours come from Shiki's CSS-variables theme, whose colour names are the
- * kinds of code it found; those are mapped to the page's few kinds
- * (`TokenKind`), and the page chooses the colours.
- */
-import {
-	createCssVariablesTheme,
-	createHighlighterCoreSync,
-	type GrammarState,
-	type HighlighterCore,
-	type LanguageRegistration,
-	type ThemedToken
-} from 'shiki/core';
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import c from 'shiki/langs/c.mjs';
-import cpp from 'shiki/langs/cpp.mjs';
-import csharp from 'shiki/langs/csharp.mjs';
-import css from 'shiki/langs/css.mjs';
-import diff from 'shiki/langs/diff.mjs';
-import docker from 'shiki/langs/docker.mjs';
-import go from 'shiki/langs/go.mjs';
-import graphql from 'shiki/langs/graphql.mjs';
-import html from 'shiki/langs/html.mjs';
-import ini from 'shiki/langs/ini.mjs';
-import java from 'shiki/langs/java.mjs';
-import javascript from 'shiki/langs/javascript.mjs';
-import json from 'shiki/langs/json.mjs';
-import jsonc from 'shiki/langs/jsonc.mjs';
-import jsx from 'shiki/langs/jsx.mjs';
-import kotlin from 'shiki/langs/kotlin.mjs';
-import lua from 'shiki/langs/lua.mjs';
-import make from 'shiki/langs/make.mjs';
-import markdown from 'shiki/langs/markdown.mjs';
-import php from 'shiki/langs/php.mjs';
-import proto from 'shiki/langs/proto.mjs';
-import python from 'shiki/langs/python.mjs';
-import ruby from 'shiki/langs/ruby.mjs';
-import rust from 'shiki/langs/rust.mjs';
-import scss from 'shiki/langs/scss.mjs';
-import shellscript from 'shiki/langs/shellscript.mjs';
-import sql from 'shiki/langs/sql.mjs';
-import svelte from 'shiki/langs/svelte.mjs';
-import swift from 'shiki/langs/swift.mjs';
-import toml from 'shiki/langs/toml.mjs';
-import tsx from 'shiki/langs/tsx.mjs';
-import typescript from 'shiki/langs/typescript.mjs';
-import vue from 'shiki/langs/vue.mjs';
-import xml from 'shiki/langs/xml.mjs';
-import yaml from 'shiki/langs/yaml.mjs';
-import { characterCount } from '#lib/core/character-count.tiny.ts';
-import type { ColourRun, TokenKind } from '#lib/core/highlight/colour-run.ts';
-import type { Language } from '#lib/core/highlight/language.ts';
-import { LONGEST_LINE_TO_COLOUR, longestLineToColour } from '#lib/core/highlight/limits.ts';
+/** The highlighting worker loads a parser and its query once per grammar.
+ * It also handles fenced code and code inside markup, without asking the
+ * repository index for declarations or retaining a file's syntax tree. */
+import { readFile } from 'node:fs/promises';
+import { Language as ParserLanguage, Parser, Query, type Node } from 'web-tree-sitter';
+import { grammarOf, highlightingGrammar, type HighlightLanguage } from '#lib/core/code/grammars.ts';
+import { languageOfFence, type Language } from '#lib/core/highlight/language.ts';
+import { longestLineToColour } from '#lib/core/highlight/limits.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
-import { withoutLeftOutGrammars } from './left-out-grammars.ts';
+import { grammarFilesFor } from '../code/grammar-files.ts';
+import { colourRows, queryForPack, treeTokens } from '../code/tree-colours.ts';
+import { colourQuery } from './queries.ts';
 
-/** The grammar of each language `languageOf` names, with the grammars it embeds. */
-const GRAMMARS: Readonly<Record<Language, readonly LanguageRegistration[]>> = {
-	c,
-	cpp,
-	csharp,
-	css,
-	diff,
-	docker,
-	go,
-	graphql,
-	html,
-	ini,
-	java,
-	javascript,
-	json,
-	jsonc,
-	jsx,
-	kotlin,
-	lua,
-	make,
-	markdown,
-	php,
-	proto,
-	python,
-	ruby,
-	rust,
-	scss,
-	shellscript,
-	sql,
-	svelte,
-	swift,
-	toml,
-	tsx,
-	typescript,
-	vue,
-	xml,
-	yaml
-};
-
-const THEME = 'diff-delver';
-const PREFIX = '--diff-delver-';
-
-/** The theme's colour names that are a kind the page colours; any other is plain. */
-const KINDS: ReadonlyMap<string, TokenKind> = new Map<string, TokenKind>([
-	[`var(${PREFIX}token-keyword)`, 'keyword'],
-	[`var(${PREFIX}token-string)`, 'string'],
-	[`var(${PREFIX}token-string-expression)`, 'string'],
-	[`var(${PREFIX}token-link)`, 'string'],
-	[`var(${PREFIX}token-comment)`, 'comment'],
-	[`var(${PREFIX}token-function)`, 'function'],
-	[`var(${PREFIX}token-constant)`, 'constant'],
-	[`var(${PREFIX}token-parameter)`, 'parameter']
-]);
-
-/**
- * How long one slice of colouring may take, about, before the daemon turns to
- * other work: each slice is made longer or shorter to keep near it, so the
- * daemon keeps answering while a large file is coloured. A slice also ends
- * once it holds `MOST_SLICE_CHARACTERS`, so a run of long lines after short
- * ones cannot make one slice long: with the limit on a line's length, no
- * slice holds more than two lines' worth of the slowest kind. Where the slices
- * fall changes nothing in the colours.
- */
-const SLICE_MS = 10;
-const FIRST_SLICE_LINES = 16;
-const MOST_SLICE_LINES = 2_000;
-const MOST_SLICE_CHARACTERS = LONGEST_LINE_TO_COLOUR;
-
-/** How many of the lines from `first` the next slice takes: `size` at most, and at least one. */
-export function sliceLength(lines: readonly LineText[], first: number, size: number): number {
-	let characters = 0;
-	let taken = 0;
-	for (const line of lines.slice(first, first + size)) {
-		taken += 1;
-		characters += line.length;
-		if (characters >= MOST_SLICE_CHARACTERS) break;
-	}
-	return taken;
+const files = grammarFilesFor(import.meta.url);
+let runtime: Promise<void> | undefined;
+export function prepareHighlighter(): Promise<void> {
+	runtime ??= readFile(files.runtime).then((bytes) =>
+		Parser.init({ wasmBinary: bytes, locateFile: () => files.runtime })
+	);
+	return runtime;
 }
 
-let shared: Promise<HighlighterCore> | undefined;
-
-/**
- * The highlighter, made on first use with every bundled grammar, one
- * language per turn, so the daemon answers other requests while it is made.
- */
-function highlighter(): Promise<HighlighterCore> {
-	shared ??= (async () => {
-		const made = createHighlighterCoreSync({
-			themes: [createCssVariablesTheme({ name: THEME, variablePrefix: PREFIX, fontStyle: false })],
-			langs: [],
-			// Not `auto`, so the patterns are the same whatever the runtime supports.
-			engine: createJavaScriptRegexEngine({ target: 'ES2025', forgiving: false })
-		});
-		for (const grammars of Object.values(GRAMMARS)) {
-			await nextTurn();
-			made.loadLanguageSync(...withoutLeftOutGrammars(grammars));
-		}
-		return made;
+interface Engine {
+	readonly parser: Parser;
+	readonly query: Query;
+}
+const loaded = new Map<string, Promise<Engine>>();
+function engine(language: HighlightLanguage): Promise<Engine> {
+	const grammar = highlightingGrammar(language);
+	const found = loaded.get(grammar.name);
+	if (found) return found;
+	const made = (async () => {
+		await prepareHighlighter();
+		const syntax = await ParserLanguage.load(await readFile(files.grammar(grammar)));
+		const pack = language === 'markdown_inline' ? undefined : grammarOf(language);
+		const query = new Query(
+			syntax,
+			pack ? queryForPack(syntax, pack.name) : colourQuery(syntax, grammar.name)
+		);
+		const parser = new Parser();
+		parser.setLanguage(syntax);
+		return { parser, query };
 	})();
-	return shared;
+	loaded.set(grammar.name, made);
+	void made.catch(() => loaded.delete(grammar.name));
+	return made;
 }
 
-/** Makes the highlighter now, so the first file asked for need not wait for it. */
-export async function prepareHighlighter(): Promise<void> {
-	await highlighter();
+interface Embedded {
+	readonly start: number;
+	readonly end: number;
+	readonly language: HighlightLanguage;
 }
 
-function nextTurn(): Promise<void> {
-	return new Promise((resolve) => setImmediate(resolve));
-}
+/** Keep only offsets across awaits so the outer tree can be freed first. */
+function embedded(root: Node, language: HighlightLanguage): Embedded[] {
+	const parts: Embedded[] = [];
+	function add(node: Node, inner: HighlightLanguage | undefined) {
+		if (inner && node.endIndex > node.startIndex)
+			parts.push({ start: node.startIndex, end: node.endIndex, language: inner });
+	}
+	if (language === 'markdown') {
+		for (const node of root.descendantsOfType(['code_fence_content', 'inline', 'html_block'])) {
+			if (node.type === 'inline') {
+				add(node, 'markdown_inline');
+				continue;
+			}
+			if (node.type === 'html_block') {
+				add(node, 'html');
+				continue;
+			}
 
-/** One line's tokens as runs of colour, neighbours of one kind joined. */
-function runsOf(tokens: readonly ThemedToken[], lineStart: number): readonly ColourRun[] {
-	const runs: ColourRun[] = [];
-	for (const token of tokens) {
-		const kind = KINDS.get(token.color ?? '');
-		if (kind === undefined || token.content.length === 0) continue;
-		const start = token.offset - lineStart;
-		const last = runs.at(-1);
-		if (last !== undefined && last.kind === kind && last.start + last.length === start) {
-			runs[runs.length - 1] = {
-				...last,
-				length: characterCount(last.length + token.content.length)
-			};
-		} else {
-			runs.push({
-				start: characterCount(start),
-				length: characterCount(token.content.length),
-				kind
-			});
+			const info = node.parent?.namedChildren.find((child) => child.type === 'info_string');
+			add(node, languageOfFence(info?.text));
+		}
+	} else if (language === 'svelte' || language === 'html' || language === 'vue') {
+		for (const node of root.descendantsOfType(['raw_text', 'svelte_raw_text'])) {
+			const parent = node.parent;
+			if (parent?.type === 'script_element' || parent?.type === 'style_element') {
+				const tag = parent.firstNamedChild?.text ?? '';
+				const lang = /\slang\s*=\s*["']?([\w-]+)/i.exec(tag)?.[1];
+				add(
+					node,
+					lang ? languageOfFence(lang) : parent.type === 'script_element' ? 'javascript' : 'css'
+				);
+			} else if (node.type === 'svelte_raw_text' || parent?.type === 'interpolation')
+				add(node, 'typescript');
 		}
 	}
-	return runs;
+	return parts;
 }
 
-/**
- * The colours of a whole file's lines, in `language`: for each line, its runs
- * of colour in order. A carriage return at the end of a line is left out of
- * what is coloured, so a file with CRLF endings is coloured as any other.
- * `beforeSlice` hears when each slice is about to be coloured, so the worker
- * can say which file it is on should a slice never end.
- */
+async function paint(
+	source: string,
+	language: HighlightLanguage,
+	turn: () => void,
+	depth: number
+): Promise<Uint8Array> {
+	const { parser, query } = await engine(language);
+	turn();
+	const tree = parser.parse(source);
+	if (!tree) throw new Error('No syntax tree for ' + language);
+	let tokens: Uint8Array;
+	let parts: Embedded[];
+	try {
+		tokens = treeTokens(tree.rootNode, source, query);
+		// A Markdown fence may itself contain markup with a script or style.
+		parts = depth < 2 ? embedded(tree.rootNode, language) : [];
+	} finally {
+		tree.delete();
+	}
+	for (const { start, end, language: inner } of parts) {
+		const child = await paint(source.slice(start, end), inner, turn, depth + 1);
+		if (inner === 'markdown_inline') {
+			// An unstyled part of a heading keeps its outer colour.
+			for (const [offset, token] of child.entries())
+				if (token !== 0) tokens[start + offset] = token;
+		} else tokens.set(child, start);
+	}
+	return tokens;
+}
+
 export async function colourLines(
 	lines: readonly LineText[],
 	language: Language,
-	beforeSlice?: () => void
-): Promise<readonly (readonly ColourRun[])[]> {
-	const shiki = await highlighter();
-	// Each list ends with the language itself, after the grammars it embeds.
-	const grammar = GRAMMARS[language].at(-1)?.name ?? language;
-	const longest = longestLineToColour(language);
-	const coloured: (readonly ColourRun[])[] = [];
-	let state: GrammarState | undefined;
-	let size = FIRST_SLICE_LINES;
-	for (let first = 0; first < lines.length;) {
-		if (first > 0) await nextTurn();
-		beforeSlice?.();
-		const started = performance.now();
-		const slice = lines
-			.slice(first, first + sliceLength(lines, first, size))
-			.map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
-		const tokens = shiki.codeToTokensBase(slice.join('\n'), {
-			lang: grammar,
-			theme: THEME,
-			// Shiki leaves a line of this length or more plain.
-			tokenizeMaxLineLength: longest + 1,
-			// No limit on time: a line is coloured whole however long it takes.
-			tokenizeTimeLimit: 0,
-			...(state === undefined ? {} : { grammarState: state })
-		});
-		state = shiki.getLastGrammarState(tokens);
-		let lineStart = 0;
-		for (const [i, line] of slice.entries()) {
-			coloured.push(runsOf(tokens[i] ?? [], lineStart));
-			lineStart += line.length + 1;
-		}
-		first += slice.length;
-		const took = performance.now() - started;
-		if (took < SLICE_MS / 2) size = Math.min(MOST_SLICE_LINES, size * 2);
-		else if (took > SLICE_MS * 2) size = Math.max(1, Math.floor(size / 2));
-	}
-	return coloured;
+	turn: () => void = () => undefined
+) {
+	const tokens = await paint(lines.join('\n'), language, turn, 0);
+	return colourRows(tokens, lines, longestLineToColour(language));
 }

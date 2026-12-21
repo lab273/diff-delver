@@ -1,6 +1,6 @@
 /**
- * The daemon's code worker, a thread of its own (`worker_threads`): the one
- * place tree-sitter runs in the daemon (DESIGN 8.7), so loading a grammar,
+ * The daemon's code worker, a thread of its own (`worker_threads`): running
+ * tree-sitter for declarations (DESIGN 8.7), so loading a grammar,
  * which takes about a tenth of a second for Kotlin's, and reading a file
  * never hold up the daemon's own thread.
  *
@@ -26,7 +26,7 @@ import { GRAMMARS, type GrammarName } from '#lib/core/code/grammars.ts';
 import { bytesHash, grammarFilesFor, wasmIdentity } from './grammar-files.ts';
 import { CodeRequestIdSchema, CodeRequestSchema, type CodeReply } from './code-messages.ts';
 import { PACKS } from './packs/packs.ts';
-import { COLOUR_QUERIES, treeColours } from './tree-colours.ts';
+import { queryForPack, treeColours } from './tree-colours.ts';
 import { tagsOf } from './tags-of.ts';
 
 function workerPort(): MessagePort {
@@ -73,13 +73,10 @@ function parserFor(name: GrammarName): Promise<Reading> {
 		parser.setLanguage(language);
 		const pack = PACKS.get(name);
 		let colours: Query | undefined;
-		const query = COLOUR_QUERIES[name];
-		if (query !== undefined) {
-			try {
-				colours = new Query(language, query);
-			} catch (error) {
-				say(`Cannot load ${name} colours: ${String(error)}`);
-			}
+		try {
+			colours = new Query(language, queryForPack(language, name));
+		} catch (error) {
+			say(`Cannot load ${name} colours: ${String(error)}`);
 		}
 		return {
 			parser,
@@ -166,10 +163,9 @@ async function replyTo(
 				mode === 'colours' || pack === undefined || query === undefined
 					? undefined
 					: tagsOf(root, source, query, pack);
-			// A malformed file or a failed colour query falls back to Shiki.
-			// Neither should prevent the declaration reader getting its tags.
+			// Incomplete files can still use the recovered parts of the syntax tree.
 			let colours;
-			if (mode !== 'tags' && !root.hasError && reading.colours !== undefined) {
+			if (mode !== 'tags' && reading.colours !== undefined) {
 				try {
 					colours = treeColours(root, source, lines, reading.colours).parts;
 				} catch (error) {

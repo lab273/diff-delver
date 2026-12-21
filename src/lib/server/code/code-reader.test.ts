@@ -184,12 +184,8 @@ afterEach(async () => {
 async function readsEveryGrammar(code: CodeReader): Promise<void> {
 	for (const [language, lines] of SAMPLES) {
 		const read = value(await code.read(lines, language, 'both'));
-		const coloured = ['typescript', 'javascript', 'jsx', 'tsx', 'go'].includes(language);
-		expect(read?.colours !== undefined, language).toBe(coloured);
-		if (coloured) {
-			expect(read?.colours?.lineCount).toBe(lines.length);
-			expect(read?.colours?.parts.runs.length).toBeGreaterThan(0);
-		}
+		expect(read?.colours?.lineCount, language).toBe(lines.length);
+		expect(read?.colours?.parts.runs.length, language).toBeGreaterThan(0);
 		expect(read, language).toMatchObject({ hasErrors: false, errorLines: [] });
 		// Only a language with a pack has tags.
 		expect(read?.tags !== undefined, language).toBe(hasPack(language));
@@ -238,7 +234,7 @@ describe('reading code in the code worker', () => {
 		const broken = value(
 			await code.read(linesOf('const label = "unfinished'), 'typescript', 'both')
 		);
-		expect(broken?.colours).toBeUndefined();
+		expect(broken?.colours?.line(lineNumberOf(1))?.map((run) => run.kind)).toContain('keyword');
 		expect(broken?.hasErrors).toBe(true);
 		expect(broken?.tags).toBeDefined();
 	});

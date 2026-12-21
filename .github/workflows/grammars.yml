@@ -188,7 +188,7 @@ jobs:
             echo "::error::$1 Nothing was pushed."
             exit 1
           }
-          names='["tree-sitter-go","tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","web-tree-sitter"]'
+          names='["tree-sitter-go","tree-sitter-java","tree-sitter-javascript","tree-sitter-python","tree-sitter-rust","tree-sitter-typescript","@lumis-sh/wasm-bash","@lumis-sh/wasm-c","@lumis-sh/wasm-cpp","@lumis-sh/wasm-csharp","@lumis-sh/wasm-css","@lumis-sh/wasm-diff","@lumis-sh/wasm-dockerfile","@lumis-sh/wasm-graphql","@lumis-sh/wasm-html","@lumis-sh/wasm-ini","@lumis-sh/wasm-json","@lumis-sh/wasm-lua","@lumis-sh/wasm-make","@lumis-sh/wasm-markdown","@lumis-sh/wasm-markdown_inline","@lumis-sh/wasm-php","@lumis-sh/wasm-protobuf","@lumis-sh/wasm-ruby","@lumis-sh/wasm-scss","@lumis-sh/wasm-sql","@lumis-sh/wasm-svelte","@lumis-sh/wasm-swift","@lumis-sh/wasm-toml","@lumis-sh/wasm-vue","@lumis-sh/wasm-xml","@lumis-sh/wasm-yaml","web-tree-sitter"]'
           git show HEAD:package.json > "$RUNNER_TEMP/package.before.json"
           jq -e -n --argjson names "$names" \
             --slurpfile old "$RUNNER_TEMP/package.before.json" --slurpfile new package.json '

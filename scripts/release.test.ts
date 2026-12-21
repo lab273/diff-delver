@@ -14,8 +14,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, inject, it } from 'vitest';
 import { parseAbsolutePath, type AbsolutePath } from '../src/lib/core/absolute-path.tiny.ts';
 import { parseReleaseVersion, type ReleaseVersion } from '../src/lib/core/release-version.tiny.ts';
-import { LEFT_OUT_GRAMMARS } from '../src/lib/server/highlight/left-out-grammars.ts';
-import { GRAMMARS, GRAMMARS_FOLDER, RUNTIME_FILE } from '../src/lib/core/code/grammars.ts';
+import { BUNDLED_GRAMMARS, GRAMMARS_FOLDER, RUNTIME_FILE } from '../src/lib/core/code/grammars.ts';
 import { parseGrammarRecord } from '../src/lib/core/code/grammar-record.ts';
 import { tempDirectory } from '../tests/support/fixture-repos.ts';
 import { codeHash } from './code-hash.ts';
@@ -120,7 +119,7 @@ describe('the released package', () => {
 		expect(sizes.has(`${cli}/code-worker.js`)).toBe(true);
 		const files = [
 			RUNTIME_FILE,
-			...GRAMMARS.map((grammar) => `${GRAMMARS_FOLDER}/${grammar.file}`)
+			...BUNDLED_GRAMMARS.map((grammar) => `${GRAMMARS_FOLDER}/${grammar.file}`)
 		];
 		for (const file of files) {
 			const built = await readFile(join(ROOT, 'build', 'cli', file));
@@ -220,50 +219,8 @@ describe('the released package', () => {
 			expect(text, name).toMatch(/copyright/i);
 			expect(notices, name).toContain(text);
 		}
-		for (const name of [
-			'@shikijs/core',
-			'@shikijs/engine-javascript',
-			'@shikijs/langs',
-			'oniguruma-to-es'
-		]) {
-			expect(listed, name).toContain(name);
-		}
-		// Shiki's grammars, each named with its source and licence, and each covered by a
-		// licence's text, as tm-grammars gives them.
-		expect(notices).toMatch(/^Grammars bundled.*tm-grammars \d+\.\d+\.\d+/m);
-		const grammars = [...notices.matchAll(/^ {2}([a-z0-9-]+) \((.+)\): https:\/\/\S+$/gm)].map(
-			(match) => ({ name: match[1] ?? '', licence: match[2] ?? '' })
-		);
-		expect(grammars.length).toBeGreaterThan(30);
-		const covered = new Map(
-			[...notices.matchAll(/^----- Licence of the grammars? (.+?) \((.+)\) -----$/gm)].flatMap(
-				(match) => (match[1] ?? '').split(', ').map((name) => [name, match[2] ?? ''] as const)
-			)
-		);
-		for (const grammar of grammars) {
-			expect(covered.get(grammar.name) ?? '', grammar.name).toMatch(
-				new RegExp(`^${grammar.licence.replace(/[()'.]/g, '\\$&')}`)
-			);
-		}
-		expect([...covered.keys()].sort()).toEqual(grammars.map((grammar) => grammar.name).sort());
-		// Every grammar a bundled file of @shikijs/langs defines, embedded ones too.
-		for (const name of ['rust', 'typescript', 'cpp', 'cpp-macro', 'regexp']) {
-			expect(covered.has(name), name).toBe(true);
-		}
-		// But not a grammar left out (src/lib/server/highlight/left-out-grammars.ts), nor its file.
-		const bundled = await readFile(join(ROOT, 'build', 'cli', BUNDLED_PACKAGES_FILE), 'utf8');
-		for (const { name } of LEFT_OUT_GRAMMARS) {
-			expect(covered.has(name), name).toBe(false);
-			expect(bundled, name).not.toContain(`dist/${name}.mjs`);
-		}
-		for (const name of ['rust', 'typescript']) {
-			expect(grammars.find((grammar) => grammar.name === name)?.licence, name).toBe('MIT');
-			const header = [
-				...notices.matchAll(/^----- Licence of the grammars? (.+?) \(.+\) -----$/gm)
-			].find((match) => (match[1] ?? '').split(', ').includes(name));
-			const after = notices.slice((header?.index ?? 0) + (header?.[0].length ?? 0)).trimStart();
-			expect(after.slice(0, 200), name).toMatch(/^MIT License\s+Copyright .*Microsoft/);
-		}
+		expect(listed).toContain('web-tree-sitter');
+		expect(notices).not.toContain('@shikijs/');
 		// Nothing of this machine.
 		for (const path of [ROOT, homedir(), 'node_modules/.pnpm']) {
 			expect(notices.includes(path), path).toBe(false);
@@ -287,7 +244,7 @@ describe('the released package', () => {
 				mapped.add(rest.slice(0, rest[0]?.startsWith('@') === true ? 2 : 1).join('/'));
 			}
 		}
-		expect(mapped).toContain('@shikijs/langs');
+		expect(mapped).toContain('web-tree-sitter');
 		expect(mapped).toContain('@modelcontextprotocol/sdk');
 		expect([...mapped].filter((name) => !listed.has(name)).sort()).toEqual([]);
 		// The pages' scripts have no maps, but they are the same code as the server's render:
@@ -325,16 +282,20 @@ describe('the released package', () => {
 		);
 		expect(listed.get('web-tree-sitter')).toMatch(/^\d+\.\d+\.\d+$/);
 		const named = new Map(
-			[...notices.matchAll(/^ {2}([a-z]+): (tree-sitter-[a-z]+\.wasm), (.+)$/gm)].map((match) => [
+			[...notices.matchAll(/^ {2}([a-z_]+): (tree-sitter-[a-z_]+\.wasm), (.+)$/gm)].map((match) => [
 				match[1] ?? '',
 				{ file: match[2] ?? '', from: match[3] ?? '' }
 			])
 		);
-		expect([...named.keys()].sort()).toEqual(GRAMMARS.map((grammar) => grammar.name).sort());
-		for (const grammar of GRAMMARS) {
+		expect([...named.keys()].sort()).toEqual(
+			BUNDLED_GRAMMARS.map((grammar) => grammar.name).sort()
+		);
+		for (const grammar of BUNDLED_GRAMMARS) {
 			const said = named.get(grammar.name);
 			expect(said?.file, grammar.name).toBe(grammar.file);
 			if (grammar.source.kind !== 'package') continue;
+			if (grammar.source.name.startsWith('@lumis-sh/'))
+				expect(notices).toContain('----- Upstream licence of ' + grammar.name + ' -----');
 			const version = listed.get(grammar.source.name);
 			expect(version, grammar.source.name).toMatch(/^\d+\.\d+\.\d+$/);
 			expect(said?.from, grammar.name).toBe(

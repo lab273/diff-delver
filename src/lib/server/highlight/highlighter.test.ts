@@ -1,8 +1,6 @@
 /**
  * Colouring whole files with the bundled grammars: what is inside a comment or
- * a string that opened many lines before is coloured as such, however the
- * work was sliced, a CRLF file is coloured as any other, and a C++ raw string
- * delimited glsl, whose grammar is left out of the build, as any other raw string.
+ * a string that opened many lines before retains its colour, including with CRLF endings.
  */
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '#lib/core/highlight/language.ts';
@@ -18,7 +16,7 @@ function linesOf(...texts: string[]): readonly LineText[] {
 }
 
 describe('colouring a whole file', () => {
-	it('keeps what a comment or a string opened, across slices', async () => {
+	it('keeps what a comment or a string opened, across lines', async () => {
 		const inside = Array.from({ length: 40 }, (_, i) => `still inside ${String(i)}`);
 		const coloured = await colourLines(
 			linesOf('/*', ...inside, '*/', 'const a = `', ...inside, '`;', 'let b = 1;'),
@@ -36,7 +34,7 @@ describe('colouring a whole file', () => {
 		expect(crlf).toEqual(plain);
 	});
 
-	it('colours a C++ raw string delimited glsl as any other raw string, its grammar left out', async () => {
+	it('colours a C++ raw string delimited glsl as any other raw string', async () => {
 		const literal = 'R"glsl(void main() { float x = 1.0; })glsl"';
 		const coloured = await colourLines(
 			linesOf(`auto s = ${literal};`, 'int main() { return 0; }'),

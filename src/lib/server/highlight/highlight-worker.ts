@@ -1,20 +1,6 @@
-/**
- * The daemon's highlighting worker, a thread of its own (`worker_threads`):
- * the one place Shiki runs in the daemon (`highlighter.ts`), so preparing a
- * grammar, which takes one long synchronous step the first time a language is
- * used (half a second for C++), never holds up the daemon's own thread.
- *
- * It takes a side of a file's lines and its language, colours them as
- * `colourLines` does, a slice at a time with other work between slices, so the
- * files it colours at once take turns, and sends their colours back packed, the
- * two arrays moved rather than copied. `colour-worker.ts` starts it, sends it
- * work and starts it again should it end. Before each slice of a file other
- * than the last it says which file it is on, so a slice that never ends is
- * known to be that file's.
- *
- * In the build it is an entry of its own, `build/cli/highlight-worker.js`,
- * beside the command (`vite.cli.config.ts`); from the sources, as under Vitest
- * or `pnpm dev`, Node runs this file as it is.
+/** Parse and highlight off the daemon thread. Each job reports when it
+ * starts parsing, including embedded code, for timeout attribution.
+ * Transfer packed arrays back to the daemon without copying them.
  */
 import { parentPort, type MessagePort } from 'node:worker_threads';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
@@ -46,7 +32,7 @@ function say(line: string): void {
 /** The file the worker last said it was colouring. */
 let colouring: number | undefined;
 
-/** Says which file the worker is about to colour a slice of, when it is another than the last. */
+/** Says which file the worker is about to parse, when it is another than the last. */
 function turningTo(id: number): void {
 	if (colouring === id) return;
 	colouring = id;
