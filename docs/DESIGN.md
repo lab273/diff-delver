@@ -1739,7 +1739,9 @@ of the diff. It has four parts:
   side, not only the diff's lines.
 
 **How the code is read.** diff delver parses code with tree-sitter, compiled to
-WebAssembly, in a worker thread of the daemon, as it colours code in one (8.3).
+WebAssembly, in a worker thread of the daemon. For TypeScript, TSX, JavaScript,
+JSX and Go, reading declarations also supplies syntax colours (8.3). Incomplete
+syntax falls back to the text highlighter so a broken line can still be read.
 - **No build or tooling.** It compiles nothing, starts no language server, needs
   no JVM or build, and reads only the blobs of the snapshot store. It never runs
   the reviewed code's build scripts, and nothing is downloaded when it runs.

@@ -26,6 +26,7 @@ import { GRAMMARS, type GrammarName } from '#lib/core/code/grammars.ts';
 import { bytesHash, grammarFilesFor, wasmIdentity } from './grammar-files.ts';
 import { CodeRequestIdSchema, CodeRequestSchema, type CodeReply } from './code-messages.ts';
 import { PACKS } from './packs/packs.ts';
+import { COLOUR_QUERIES, treeColours } from './tree-colours.ts';
 import { tagsOf } from './tags-of.ts';
 
 function workerPort(): MessagePort {
@@ -51,6 +52,7 @@ const runtime = (async () => {
 /** A grammar's parser, its pack's tag query when it has a pack, and the WebAssembly loaded. */
 interface Reading {
 	readonly parser: Parser;
+	readonly colours: Query | undefined;
 	readonly query: Query | undefined;
 	readonly wasm: string;
 }
@@ -70,8 +72,18 @@ function parserFor(name: GrammarName): Promise<Reading> {
 		const parser = new Parser();
 		parser.setLanguage(language);
 		const pack = PACKS.get(name);
+		let colours: Query | undefined;
+		const query = COLOUR_QUERIES[name];
+		if (query !== undefined) {
+			try {
+				colours = new Query(language, query);
+			} catch (error) {
+				say(`Cannot load ${name} colours: ${String(error)}`);
+			}
+		}
 		return {
 			parser,
+			colours,
 			query: pack === undefined ? undefined : new Query(language, pack.tags),
 			wasm: wasmIdentity(runtimeHash, bytesHash(bytes))
 		};
@@ -105,7 +117,9 @@ async function answer(message: unknown): Promise<void> {
 	const reply = await replyTo(message, (started) => {
 		port.postMessage(started);
 	});
-	if (reply !== undefined) port.postMessage(reply);
+	if (reply === undefined) return;
+	const parts = reply.kind === 'parsed' ? reply.colours : undefined;
+	port.postMessage(reply, parts === undefined ? [] : [parts.runs.buffer, parts.starts.buffer]);
 }
 
 /** The reply to a request, saying with `start` when it starts parsing. */
@@ -128,7 +142,7 @@ async function replyTo(
 		say(`it was sent what it cannot read, with no id to answer: ${request.error.message}`);
 		return undefined;
 	}
-	const { id, grammar, lines } = request.data;
+	const { id, grammar, lines, mode = 'tags' } = request.data;
 	let reading: Reading;
 	try {
 		reading = await parserFor(grammar);
@@ -149,10 +163,23 @@ async function replyTo(
 			const errorLines = root.hasError ? errorLinesOf(errorSpans(root), lines.length) : [];
 			const pack = PACKS.get(grammar);
 			const tags =
-				pack === undefined || query === undefined ? undefined : tagsOf(root, source, query, pack);
+				mode === 'colours' || pack === undefined || query === undefined
+					? undefined
+					: tagsOf(root, source, query, pack);
+			// A malformed file or a failed colour query falls back to Shiki.
+			// Neither should prevent the declaration reader getting its tags.
+			let colours;
+			if (mode !== 'tags' && !root.hasError && reading.colours !== undefined) {
+				try {
+					colours = treeColours(root, source, lines, reading.colours).parts;
+				} catch (error) {
+					say(`Cannot colour ${grammar}: ${String(error)}`);
+				}
+			}
 			return {
 				id,
 				kind: 'parsed',
+				colours,
 				wasm,
 				found: {
 					hasErrors: root.hasError,

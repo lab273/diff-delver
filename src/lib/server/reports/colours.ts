@@ -2,12 +2,14 @@
  * Colouring code by language, for the report service (DESIGN 8.3): lines of
  * a file of a revision, or of the changes since, and the fenced code blocks
  * of a Markdown file drawn rendered, read from the snapshot and coloured by
- * the highlighting worker (`colour-worker.ts`), with the colours kept by
+ * the code or highlighting worker, with the colours kept by
  * blob and language for the daemon's life (`file-colours.ts`).
  */
+import { hasTreeColours } from '../code/tree-colours.ts';
 import { Buffer } from 'node:buffer';
 import { MOST_BYTES_TO_COLOUR } from '#lib/core/highlight/limits.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
+import type { Diff } from '#lib/core/diff/diff.ts';
 import type { FileVersion } from '#lib/core/diff/file-diff.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import { lineNumberOf, type LineNumber } from '#lib/core/line-number.tiny.ts';
@@ -19,6 +21,8 @@ import { linesOf, looksBinary } from '#lib/core/file-text.ts';
 import { MOST_MARKDOWN_BYTES } from '#lib/core/markdown/markdown-file.ts';
 import { colouredFences } from '#lib/core/markdown/fences.ts';
 import { parseLineText } from '#lib/core/line-text.tiny.ts';
+import type { ReadCode } from '../code/code-reader.ts';
+import type { ShareColours } from '../code/kept-code.ts';
 import { ColourCache, type FileColours } from '#lib/server/highlight/file-colours.ts';
 import { headerColours } from '#lib/core/code/header-colours.ts';
 import { type ColourWorker, MOST_AT_ONCE } from '#lib/server/highlight/colour-worker.ts';
@@ -76,16 +80,29 @@ export class Colours {
 	/** Files' colours, kept by blob and language for the daemon's life. */
 	readonly #cache: ColourCache;
 
-	constructor(context: ServiceContext, since: SinceReads, worker: ColourWorker) {
+	constructor(context: ServiceContext, since: SinceReads, worker: ColourWorker, read: ReadCode) {
 		this.#context = context;
 		this.#since = since;
 		this.#worker = worker;
-		this.#cache = new ColourCache(this.#worker.colour, context.log);
+		this.#cache = new ColourCache(worker.colour, context.log, undefined, read);
 	}
 
+	readonly share: ShareColours = (blob, language, colours) => {
+		this.#cache.share(blob, language, colours);
+	};
+
 	/** Starts the highlighting worker if it is not running, so the first colours do not wait for it. */
-	prepare(): void {
-		this.#worker.prepare();
+	prepare(diff: Diff): void {
+		for (const { file } of diff.files) {
+			if (file.content.kind !== 'text') continue;
+			for (const side of [file.old, file.new]) {
+				const language = side && languageOf(side.path);
+				if (language !== undefined && !hasTreeColours(language)) {
+					this.#worker.prepare();
+					return;
+				}
+			}
+		}
 	}
 
 	/**

@@ -585,10 +585,15 @@ export class ReportService {
 			code: new CodeReader(this.#log)
 		};
 		if (options.sharedWorkers === undefined) this.#ownedWorkers = workers;
-		this.#colours = new Colours(this.#context, this.#comparisons, workers.colour);
+		this.#colours = new Colours(
+			this.#context,
+			this.#comparisons,
+			workers.colour,
+			workers.code.read
+		);
 		this.#code = workers.code;
 		this.#keptCode = new KeptCode(options.dataDirectory, this.#code.read, this.#log);
-		this.#declarations = new Declarations(this.#keptCode, this.#log);
+		this.#declarations = new Declarations(this.#keptCode, this.#log, this.#colours.share);
 		this.#declarationColours = new DeclarationColours<Snapshot>(
 			(snapshot) => `${snapshot.store.id}/${snapshot.id}`,
 			(snapshot, side, path) => this.#colours.headerColourer(snapshot, side, path)
@@ -640,8 +645,8 @@ export class ReportService {
 	 * highlighting worker if it is not running, so the first screen's colours
 	 * do not wait for it to start.
 	 */
-	prepareColouring(): void {
-		this.#colours.prepare();
+	prepareColouring(diff: LoadedReport['diff']): void {
+		this.#colours.prepare(diff);
 	}
 
 	/** Closes the database. The service cannot be used afterwards. */

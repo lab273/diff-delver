@@ -32,7 +32,7 @@ import { ok, type Result } from '#lib/core/result.ts';
 import type { SinceFile } from '#lib/core/since/since-files.ts';
 import type { Snapshot } from '../store/index.ts';
 import { blobTags, type BlobTags } from '../code/blob-tags.ts';
-import type { KeptCode } from '../code/kept-code.ts';
+import type { KeptCode, ShareColours } from '../code/kept-code.ts';
 import type { ReportError } from './report-error.ts';
 
 /** How many snapshots' declarations are kept in memory. */
@@ -56,10 +56,12 @@ export interface FoundDeclarations {
 
 export class Declarations {
 	readonly #kept: KeptCode;
+	readonly #share: ShareColours;
 	readonly #log: (line: string) => void;
 	readonly #bySnapshot = new Map<string, Promise<FoundDeclarations>>();
 
-	constructor(kept: KeptCode, log: (line: string) => void) {
+	constructor(kept: KeptCode, log: (line: string) => void, share: ShareColours) {
+		this.#share = share;
 		this.#kept = kept;
 		this.#log = log;
 	}
@@ -142,7 +144,7 @@ export class Declarations {
 
 	async #sideTags(snapshot: Snapshot, side: FileVersion | undefined): Promise<BlobTags> {
 		if (side === undefined) return { kind: 'tags', tags: undefined };
-		return blobTags(this.#kept, snapshot, side.path, side.blob, this.#log);
+		return blobTags(this.#kept, snapshot, side.path, side.blob, this.#log, this.#share);
 	}
 }
 

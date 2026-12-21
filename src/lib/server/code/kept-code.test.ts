@@ -11,6 +11,8 @@
 import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parseByteSize } from '#lib/core/byte-size.tiny.ts';
+import { ColourCache } from '../highlight/file-colours.ts';
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { err, ok } from '#lib/core/result.ts';
@@ -45,9 +47,9 @@ function counting(): { read: ReadCode; count: () => number } {
 	readers.push(reader);
 	let count = 0;
 	return {
-		read: (lines, language) => {
+		read: (lines, language, mode) => {
 			count += 1;
-			return reader.read(lines, language);
+			return reader.read(lines, language, mode);
 		},
 		count: () => count
 	};
@@ -63,6 +65,43 @@ async function key(files: GrammarFiles = FILES): Promise<string> {
 }
 
 describe('what reading code found, kept by blob', () => {
+	it('keeps declaration colours in memory while a later service can colour without rebuilding the saved tags', async () => {
+		const data = await tempDirectory();
+		const file = [value(parseLineText('export const price = 1;'))];
+		const size = value(parseByteSize(file[0]?.length ?? 0));
+		const reader = counting();
+		const kept = new KeptCode(data, reader.read, () => undefined, FILES);
+		const makeCache = () =>
+			new ColourCache(
+				() => {
+					throw new Error('unexpected fallback');
+				},
+				() => undefined,
+				undefined,
+				reader.read
+			);
+		const cache = makeCache();
+		const id = blob('e');
+		const load = () => Promise.resolve(ok(file));
+		const tags = value(
+			await kept.tagsOf(id, 'typescript', load, (...args) => {
+				cache.share(...args);
+			})
+		);
+		expect(tags?.definitions.map((d) => d.name)).toEqual(['price']);
+		const first = cache.ready(id, 'typescript', size, file);
+		expect(first?.kind).toBe('coloured');
+		expect(reader.count()).toBe(1);
+		const next = new KeptCode(data, reader.read, () => undefined, FILES);
+		expect(value(await next.tagsOf(id, 'typescript', load))).toEqual(tags);
+		expect(reader.count()).toBe(1);
+		const later = await makeCache().colours(id, 'typescript', size, file);
+		if (first?.kind !== 'coloured' || later.kind !== 'coloured')
+			throw new Error('expected syntax colours');
+		expect(later.lines.parts).toEqual(first.lines.parts);
+		expect(reader.count()).toBe(2);
+	});
+
 	it('reads a blob once, and later, in another service on the same folder, takes what it kept', async () => {
 		const data = await tempDirectory();
 		const first = counting();

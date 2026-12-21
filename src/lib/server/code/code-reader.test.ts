@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { settableClock } from '#lib/core/clock.ts';
 import { hasPack } from '#lib/core/code/packs.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
+import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
 import { sequentialIds } from '#lib/core/ids.ts';
 import { parseLineText, type LineText } from '#lib/core/line-text.tiny.ts';
 import { tempDirectory } from '../../../../tests/support/fixture-repos.ts';
@@ -182,7 +183,13 @@ afterEach(async () => {
 /** Reads every sample, and every sample broken, and checks what it finds. */
 async function readsEveryGrammar(code: CodeReader): Promise<void> {
 	for (const [language, lines] of SAMPLES) {
-		const read = value(await code.read(lines, language));
+		const read = value(await code.read(lines, language, 'both'));
+		const coloured = ['typescript', 'javascript', 'jsx', 'tsx', 'go'].includes(language);
+		expect(read?.colours !== undefined, language).toBe(coloured);
+		if (coloured) {
+			expect(read?.colours?.lineCount).toBe(lines.length);
+			expect(read?.colours?.parts.runs.length).toBeGreaterThan(0);
+		}
 		expect(read, language).toMatchObject({ hasErrors: false, errorLines: [] });
 		// Only a language with a pack has tags.
 		expect(read?.tags !== undefined, language).toBe(hasPack(language));
@@ -197,6 +204,45 @@ async function readsEveryGrammar(code: CodeReader): Promise<void> {
 }
 
 describe('reading code in the code worker', () => {
+	it('shares TypeScript colours with declarations and handles nested strings, Unicode and long lines', async () => {
+		const code = reader();
+		const lines = linesOf(
+			'/* start',
+			'x'.repeat(1001),
+			'end */',
+			'export const add = (n: number) => `🧭 ${n + 1}`; // done'
+		);
+		const both = value(await code.read(lines, 'typescript', 'both'));
+		const just = value(await code.read(lines, 'typescript', 'colours'));
+		expect(just?.tags).toBeUndefined();
+		expect(both?.tags?.definitions.map((d) => d.name)).toContain('add');
+		expect(both?.colours?.parts).toEqual(just?.colours?.parts);
+		expect(both?.colours?.line(lineNumberOf(2))).toEqual([]);
+		expect(both?.colours?.line(lineNumberOf(3))).toEqual([
+			{ start: 0, length: 6, kind: 'comment' }
+		]);
+		const last = lines.at(-1) ?? '';
+		const tokens = both?.colours
+			?.line(lineNumberOf(4))
+			?.map(({ start, length, kind }) => [last.slice(start, start + length), kind]);
+		expect(tokens).toEqual(
+			expect.arrayContaining([
+				['add', 'function'],
+				['n', 'parameter'],
+				['`🧭 ', 'string'],
+				['+', 'keyword'],
+				['1', 'constant'],
+				['// done', 'comment']
+			])
+		);
+		const broken = value(
+			await code.read(linesOf('const label = "unfinished'), 'typescript', 'both')
+		);
+		expect(broken?.colours).toBeUndefined();
+		expect(broken?.hasErrors).toBe(true);
+		expect(broken?.tags).toBeDefined();
+	});
+
 	it('reads a file of every grammar from the sources, and finds the lines of a syntax error', async () => {
 		await readsEveryGrammar(reader());
 	});

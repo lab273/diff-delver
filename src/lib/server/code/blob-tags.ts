@@ -23,7 +23,7 @@ import { lineCountOf } from '#lib/core/line-count.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { ok } from '#lib/core/result.ts';
 import { readBlobWithin, type Snapshot } from '../store/index.ts';
-import type { KeptCode } from './kept-code.ts';
+import type { KeptCode, ShareColours } from './kept-code.ts';
 
 /** A file's tags, none in a language with no pack, or why it was not read. */
 export type BlobTags =
@@ -36,20 +36,26 @@ export async function blobTags(
 	snapshot: Snapshot,
 	path: RepoPath,
 	blob: BlobId,
-	log: (line: string) => void
+	log: (line: string) => void,
+	share?: ShareColours
 ): Promise<BlobTags> {
 	const language = languageOf(path);
 	if (language === undefined || !hasPack(language)) return { kind: 'tags', tags: undefined };
-	const read = await kept.tagsOf(blob, language, async () => {
-		const found = await readBlobWithin(snapshot, blob, MOST_BYTES_TO_COLOUR);
-		if (!found.ok) return found;
-		if (found.value.kind !== 'read' || looksBinary(found.value.bytes)) return ok(undefined);
-		const lines = linesOf(found.value.bytes);
-		if (tooMuchToColour(found.value.size, lineCountOf(lines.length)) !== undefined) {
-			return ok(undefined);
-		}
-		return ok(lines);
-	});
+	const read = await kept.tagsOf(
+		blob,
+		language,
+		async () => {
+			const found = await readBlobWithin(snapshot, blob, MOST_BYTES_TO_COLOUR);
+			if (!found.ok) return found;
+			if (found.value.kind !== 'read' || looksBinary(found.value.bytes)) return ok(undefined);
+			const lines = linesOf(found.value.bytes);
+			if (tooMuchToColour(found.value.size, lineCountOf(lines.length)) !== undefined) {
+				return ok(undefined);
+			}
+			return ok(lines);
+		},
+		share
+	);
 	if (!read.ok) {
 		const { error } = read;
 		if ('kind' in error && error.kind === 'unavailable') {

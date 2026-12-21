@@ -23,6 +23,7 @@ import { DEFINITION_KINDS } from '#lib/core/code/tags.ts';
 export const CodeRequestSchema = z.object({
 	id: z.number().int().nonnegative(),
 	grammar: z.enum(GRAMMAR_NAMES),
+	mode: z.enum(['tags', 'colours', 'both']).optional(),
 	lines: z.array(z.string())
 });
 export type CodeRequest = z.infer<typeof CodeRequestSchema>;
@@ -71,6 +72,9 @@ export const CodeReplySchema = z.discriminatedUnion('kind', [
 		id: z.number().int().nonnegative(),
 		kind: z.literal('parsed'),
 		found: FoundSchema,
+		colours: z
+			.object({ runs: z.instanceof(Uint32Array), starts: z.instanceof(Uint32Array) })
+			.optional(),
 		wasm: z.string()
 	}),
 	z.object({

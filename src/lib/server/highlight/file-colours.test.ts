@@ -4,7 +4,7 @@
  * cache's ceiling.
  */
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { characterCount } from '#lib/core/character-count.tiny.ts';
@@ -66,6 +66,35 @@ describe('packed colours', () => {
 describe('the colour cache', () => {
 	const file = (n: number): readonly LineText[] =>
 		Array.from({ length: 50 }, (_, i) => line(`const a${String(n)}_${String(i)} = "x"; // y`));
+
+	it('reuses settled and pending declaration colours and falls back to Shiki for a failed parse', async () => {
+		const packed = PackedColours.of([[]]);
+		const fallback = vi.fn(colour);
+		const read = vi.fn(() => Promise.resolve(ok(undefined)));
+		const cache = new ColourCache(fallback, () => undefined, undefined, read);
+		const lines = [line('const x = 1;')];
+		const pending = Promise.withResolvers<PackedColours>();
+		cache.share(blob(1), 'typescript', pending.promise);
+		const waiting = cache.colours(blob(1), 'typescript', bytes(12), lines);
+		pending.resolve(packed);
+		expect(await waiting).toEqual({ kind: 'coloured', lines: packed });
+		const one = cache.bytesKept;
+		cache.share(blob(2), 'typescript', Promise.resolve(packed));
+		await Promise.resolve();
+		expect(cache.ready(blob(2), 'typescript', bytes(12), lines)).toEqual({
+			kind: 'coloured',
+			lines: packed
+		});
+		expect(cache.bytesKept).toBe(one * 2);
+		expect(read).not.toHaveBeenCalled();
+		expect(fallback).not.toHaveBeenCalled();
+		expect((await cache.colours(blob(3), 'typescript', bytes(12), lines)).kind).toBe('coloured');
+		expect(read).toHaveBeenCalledWith(lines, 'typescript', 'colours');
+		expect(fallback).toHaveBeenCalledOnce();
+		await cache.colours(blob(1), 'python', bytes(12), lines);
+		expect(read).toHaveBeenCalledOnce();
+		expect(fallback).toHaveBeenCalledTimes(2);
+	});
 
 	it('keeps no more than its ceiling, letting the files coloured longest ago go first', async () => {
 		const sizes: number[] = [];

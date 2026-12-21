@@ -21,10 +21,9 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 		if (!unchanged.ok) return serviceFailure(unchanged.error);
 		if (unchanged.value) return Response.json(null);
 	}
-	// The page asks for its code's colours next.
-	service.prepareColouring();
 	const loaded = await service.load(id.value, version, review);
 	if (!loaded.ok) return serviceFailure(loaded.error);
+	service.prepareColouring(loaded.value.diff);
 	// The changes since a review: of the version loaded, which must be the current one.
 	let compared: Parameters<typeof pageView>[3];
 	if (compare !== undefined) {

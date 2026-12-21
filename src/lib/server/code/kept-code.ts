@@ -28,6 +28,7 @@
  * store holds any more, and the folders of packs that are no longer the
  * current ones.
  */
+import { hasTreeColours } from './tree-colours.ts';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,6 +36,7 @@ import { parseBlobId, type BlobId } from '#lib/core/blob-id.tiny.ts';
 import { parseByteSize, type ByteSize } from '#lib/core/byte-size.tiny.ts';
 import { GRAMMARS, grammarOf } from '#lib/core/code/grammars.ts';
 import type { CodeTags } from '#lib/core/code/tags.ts';
+import type { PackedColours } from '../highlight/packed-colours.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
 import type { LineText } from '#lib/core/line-text.tiny.ts';
 import { err, ok, type Result } from '#lib/core/result.ts';
@@ -94,6 +96,12 @@ const KeptSchema = z.union([TagsMessageSchema, z.strictObject({ unreadable: z.st
 
 /** The lines of a side to read, or undefined when it is not to be read: too large, or not text. */
 export type LinesToRead<E> = () => Promise<Result<readonly LineText[] | undefined, E>>;
+
+export type ShareColours = (
+	blob: BlobId,
+	language: Language,
+	colours: Promise<PackedColours | undefined>
+) => void;
 
 export class KeptCode {
 	readonly #folder: string;
@@ -166,14 +174,15 @@ export class KeptCode {
 	async tagsOf<E>(
 		blob: BlobId,
 		language: Language,
-		lines: LinesToRead<E>
+		lines: LinesToRead<E>,
+		share?: ShareColours
 	): Promise<Result<CodeTags | undefined, E | CodeFailure>> {
 		const grammar = grammarOf(language);
 		const pack = grammar === undefined ? undefined : PACKS.get(grammar.name);
 		if (pack === undefined) return ok(undefined);
 		const identity = await this.#identityOf(pack);
 		// Its WebAssembly cannot be read now: read without keeping, as the worker may still have it.
-		if (identity === undefined) return this.#readNow(undefined, language, lines);
+		if (identity === undefined) return this.#readNow(undefined, language, lines, blob, share);
 		const file = this.#fileOf(identity, blob);
 		const failed = this.#failed.get(file);
 		if (failed !== undefined) return err({ kind: 'failed', why: failed });
@@ -190,7 +199,7 @@ export class KeptCode {
 			const keptSince = await this.#readKept(file);
 			if (keptSince !== undefined) return keptSince;
 		}
-		const reading = this.#readNow({ file, wasm: identity.wasm }, language, lines);
+		const reading = this.#readNow({ file, wasm: identity.wasm }, language, lines, blob, share);
 		this.#reading.set(file, reading);
 		try {
 			return await reading;
@@ -219,12 +228,23 @@ export class KeptCode {
 	async #readNow<E>(
 		keep: { readonly file: string; readonly wasm: string } | undefined,
 		language: Language,
-		lines: LinesToRead<E>
+		lines: LinesToRead<E>,
+		blob: BlobId,
+		share?: ShareColours
 	): Promise<Result<CodeTags | undefined, E | CodeFailure>> {
 		const read = await lines();
 		if (!read.ok) return read;
 		if (read.value === undefined) return ok(undefined);
-		const parsed = await this.#read(read.value, language);
+		// Only a declaration scan needs colours. Repository indexing stays tags-only.
+		const both = hasTreeColours(language) && share !== undefined;
+		const pending = this.#read(read.value, language, both ? 'both' : 'tags');
+		if (both)
+			share(
+				blob,
+				language,
+				pending.then((result) => (result.ok ? result.value?.colours : undefined))
+			);
+		const parsed = await pending;
 		if (!parsed.ok) {
 			const { error } = parsed;
 			// The file's own failure is remembered; one that has nothing to do with it is not.

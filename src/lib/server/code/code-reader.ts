@@ -23,6 +23,7 @@
  * failed to start; after `MOST_FAILED_STARTS` such starts in a row it is not
  * started again until the daemon is: reading code is off, said once in the log.
  */
+import { PackedColours } from '../highlight/packed-colours.ts';
 import { Worker } from 'node:worker_threads';
 import { grammarOf } from '#lib/core/code/grammars.ts';
 import type { ParsedCode } from '#lib/core/code/parsed-code.ts';
@@ -83,12 +84,13 @@ export type CodeFailure =
 	| { readonly kind: 'failed'; readonly why: string; readonly tooLong?: true };
 
 /** What a side of a file's lines hold, and which WebAssembly read it (`wasmIdentity`). */
-export type CodeRead = ParsedCode & { readonly wasm: string };
+export type CodeRead = ParsedCode & { readonly wasm: string; readonly colours?: PackedColours };
 
 /** What a side of a file's lines hold, read with the grammar of `language`; undefined when it has none. */
 export type ReadCode = (
 	lines: readonly LineText[],
-	language: Language
+	language: Language,
+	mode?: CodeRequest['mode']
 ) => Promise<Result<CodeRead | undefined, CodeFailure>>;
 
 type Answer = (result: Result<CodeRead, CodeFailure>) => void;
@@ -153,7 +155,7 @@ export class CodeReader {
 		return this.#worker !== undefined;
 	}
 
-	readonly read: ReadCode = (lines, language) => {
+	readonly read: ReadCode = (lines, language, mode) => {
 		const grammar = grammarOf(language);
 		if (grammar === undefined) return Promise.resolve(ok(undefined));
 		if (this.#closed) return Promise.resolve(err({ kind: 'unavailable', why: 'closed' }));
@@ -164,7 +166,10 @@ export class CodeReader {
 		return new Promise((answer) => {
 			const id = this.#nextId;
 			this.#nextId += 1;
-			this.#waiting.push({ request: { id, grammar: grammar.name, lines: [...lines] }, answer });
+			this.#waiting.push({
+				request: { id, grammar: grammar.name, mode, lines: [...lines] },
+				answer
+			});
 			this.#send();
 		});
 	};
@@ -357,11 +362,21 @@ export class CodeReader {
 			const { hasErrors, errorLines, tags } = data.found;
 			const read = tags === undefined ? ok(undefined) : tagsFromMessage(tags);
 			if (read.ok) {
+				let colours: PackedColours | undefined;
+				if (data.colours !== undefined) {
+					try {
+						const packed = PackedColours.fromParts(data.colours.runs, data.colours.starts);
+						if (packed.lineCount === working.job.request.lines.length) colours = packed;
+					} catch (error) {
+						this.#log(`Invalid tree colours: ${String(error)}`);
+					}
+				}
 				answer(
 					ok({
 						hasErrors,
 						errorLines: errorLines.map(lineNumberOf),
 						tags: read.value,
+						...(colours === undefined ? {} : { colours }),
 						wasm: data.wasm
 					})
 				);

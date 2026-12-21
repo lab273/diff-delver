@@ -8,7 +8,8 @@
  * What is kept is packed: each run of colour in four bytes and each line in
  * four more (`PackedColours`), so a file's colours take what they hold and no
  * more, about 20 bytes a line for ordinary code. The colouring itself is
- * done off the daemon's thread, by its highlighting worker (`colour-worker.ts`).
+ * done in the code worker for languages with colour queries and in the
+ * Shiki worker for the rest, including files with incomplete syntax.
  * Files coloured longest ago are let go first once more than `MOST_BYTES_KEPT`
  * are kept. Besides those, what the cache holds is the files being coloured,
  * `MOST_AT_ONCE` with the worker and at most `MOST_WAITING` waiting for it,
@@ -20,6 +21,9 @@
  * of them, the oldest forgotten first. A file not coloured because the worker
  * was unavailable is not remembered, and is coloured when next asked for.
  */
+import { hasTreeColours } from '../code/tree-colours.ts';
+import { ok } from '#lib/core/result.ts';
+import type { ReadCode } from '../code/code-reader.ts';
 import type { BlobId } from '#lib/core/blob-id.tiny.ts';
 import type { ByteSize } from '#lib/core/byte-size.tiny.ts';
 import type { Language } from '#lib/core/highlight/language.ts';
@@ -71,16 +75,67 @@ export class ColourCache {
 	readonly #settled = new WeakMap<Promise<FileColours>, FileColours>();
 	readonly #log: (line: string) => void;
 	readonly #colour: Colour;
+	readonly #read: ReadCode | undefined;
+	readonly #parsing = new Map<string, Promise<PackedColours | undefined>>();
 	readonly #most: number;
 
 	/**
 	 * `colour` colours a whole side of a file; `log` hears why a file could not
 	 * be coloured; `most` is how many bytes are kept at most.
 	 */
-	constructor(colour: Colour, log: (line: string) => void, most: number = MOST_BYTES_KEPT) {
+	constructor(
+		colour: Colour,
+		log: (line: string) => void,
+		most: number = MOST_BYTES_KEPT,
+		read?: ReadCode
+	) {
+		this.#read = read;
 		this.#colour = colour;
 		this.#log = log;
 		this.#most = most;
+	}
+
+	/**
+	 * Declarations can supply colours from their parse, including to a viewer
+	 * asking while the parse is running. Never replace a requested or settled file.
+	 */
+	share(blob: BlobId, language: Language, parsing: Promise<PackedColours | undefined>): void {
+		const key = `${blob}\u0000${language}`;
+		if (this.#kept.has(key) || this.#parsing.has(key)) return;
+		this.#parsing.set(key, parsing);
+		void parsing.then((lines) => {
+			this.#parsing.delete(key);
+			if (!lines || this.#kept.has(key)) return;
+			const colours = this.#now({ kind: 'coloured', lines });
+			this.#kept.set(key, { colours, bytes: 0 });
+			this.#count(key, lines);
+		});
+	}
+
+	#count(key: string, lines: PackedColours): void {
+		const kept = this.#kept.get(key);
+		if (!kept) return;
+		kept.bytes = lines.bytes + BYTES_PER_FILE;
+		this.#bytes += kept.bytes;
+		this.#letGo(key);
+	}
+
+	async #highlight(
+		key: string,
+		lines: readonly LineText[],
+		language: Language
+	): ReturnType<Colour> {
+		if (hasTreeColours(language) && this.#read !== undefined) {
+			const pending = this.#parsing.get(key);
+			if (pending !== undefined) {
+				const colours = await pending;
+				if (colours !== undefined) return ok(colours);
+			} else {
+				const parsed = await this.#read(lines, language, 'colours');
+				if (parsed.ok && parsed.value?.colours !== undefined) return ok(parsed.value.colours);
+			}
+		}
+		return this.#colour(lines, language);
 	}
 
 	/** How many bytes the colours kept take. */
@@ -153,7 +208,7 @@ export class ColourCache {
 			this.#kept.set(key, found);
 			return found.colours;
 		}
-		const colours = this.#colour(lines, language).then((result): FileColours => {
+		const colours = this.#highlight(key, lines, language).then((result): FileColours => {
 			const kept = this.#kept.get(key);
 			if (!result.ok) {
 				const failure = result.error;
@@ -169,9 +224,7 @@ export class ColourCache {
 			}
 			// Counted once it is done, if it is still kept.
 			if (kept?.colours === colours) {
-				kept.bytes = result.value.bytes + BYTES_PER_FILE;
-				this.#bytes += kept.bytes;
-				this.#letGo(key);
+				this.#count(key, result.value);
 			}
 			return { kind: 'coloured', lines: result.value };
 		});
