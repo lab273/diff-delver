@@ -71,8 +71,8 @@ const stepEnvironment = Object.fromEntries(
 const inCi = process.env['CI'] !== undefined;
 const inGitHubActions = process.env['GITHUB_ACTIONS'] === 'true';
 
-// Only the workflow splits verification. An ordinary invocation (including
-// releases) still runs every step and audits all committed screenshots.
+// CI and releases select one lane per job. With no lane, run every step
+// and audit all committed screenshots.
 const args = process.argv.slice(2);
 const lane = args[0];
 if (
