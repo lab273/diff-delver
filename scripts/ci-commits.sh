@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lists the commits a push to main must verify, for .github/workflows/verify.yml,
+# Lists the commits a push to main must verify, for .github/workflows/verify-lanes.yml,
 # and splits them into batches for the job matrix. Every commit that reaches main
 # is verified on its own (docs/DEVELOPING.md, "How we work").
 #

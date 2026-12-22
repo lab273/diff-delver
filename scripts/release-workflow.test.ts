@@ -102,7 +102,9 @@ describe('the release workflow', () => {
 		expect(keysOf(on)).toEqual(['workflow_dispatch']);
 		expect(text).not.toContain('inputs:');
 		expect(text).toContain('actions/runs/$GITHUB_RUN_ID" --jq .created_at');
-		for (const job of jobs(text).values()) expect(job).toContain('ref: ${{ github.sha }}');
+		for (const [name, job] of jobs(text)) {
+			if (name !== 'verify') expect(job).toContain('ref: ${{ github.sha }}');
+		}
 		expect(text).toContain('--target "$COMMIT"');
 		expect(text).toContain('run: node scripts/release-changes.ts');
 		expect(text).toContain('fetch-depth: 0');
@@ -114,13 +116,30 @@ describe('the release workflow', () => {
 		const found = jobs(text);
 		expect([...found.keys()]).toEqual(['check', 'verify', 'package', 'release']);
 		expect(found.get('verify')).toMatch(/needs: check/);
-		expect(found.get('verify')).toMatch(/run: pnpm verify\n/);
+		const shared = code(await workflow('verify-lanes.yml'));
+		expect(keysOf(block(shared, 'on'))).toEqual(['workflow_call']);
+		for (const caller of [text, code(await workflow('verify.yml'))]) {
+			expect(jobs(caller).get('verify')).toContain('uses: ./.github/workflows/verify-lanes.yml');
+		}
+		const lanes = jobs(shared);
+		expect([...lanes.keys()]).toEqual(['commits', 'verify']);
+		const commits = lanes.get('commits');
+		expect(commits).toContain('ref: ${{ github.sha }}');
+		expect(commits).toContain('EVENT: ${{ github.event_name }}');
+		expect(commits).toContain('AFTER: ${{ github.event.after || github.sha }}');
+		expect(commits).toContain('run: scripts/ci-commits.sh');
+		const verify = lanes.get('verify');
+		expect(verify).toContain('lane: [checks, browser, screenshots]');
+		expect(verify).toContain('batch: ${{ fromJSON(needs.commits.outputs.batches) }}');
+		expect(verify).toContain('ref: ${{ matrix.batch.first }}');
+		expect(verify).toContain('LANE: ${{ matrix.lane }}');
+		expect(verify).toContain('pnpm verify "$LANE"');
 		expect(found.get('package')).toMatch(/needs: \[check, verify\]/);
 		expect(found.get('package')).toMatch(/pnpm release:check /);
 		expect(found.get('release')).toMatch(/needs: \[check, verify, package\]/);
 		// A job that ran after a failure, or a step whose failure is ignored, could release untested code.
-		expect(text).not.toMatch(/always\(\)|cancelled\(\)|continue-on-error|!\s*failure\(\)/);
-		for (const [name, body] of found) {
+		expect(text + shared).not.toMatch(/always\(\)|cancelled\(\)|continue-on-error|!\s*failure\(\)/);
+		for (const [name, body] of [...found, ...lanes]) {
 			const conditions = body.split('\n').filter((line) => /^ {4}if:/.test(line));
 			expect(conditions, `job ${name} has a condition`).toEqual([]);
 		}
@@ -151,7 +170,7 @@ describe('the release workflow', () => {
 	});
 
 	it('runs every step in bash, so a failing command in a pipeline fails its step', async () => {
-		for (const name of ['release.yml', 'verify.yml', 'grammars.yml', 'pages.yml']) {
+		for (const name of ['release.yml', 'verify-lanes.yml', 'grammars.yml', 'pages.yml']) {
 			const text = code(await workflow(name));
 			expect(text, name).toMatch(/^defaults:\n {2}run:\n {4}shell: bash$/m);
 			expect(text, name).not.toMatch(/^\s+shell:(?! bash$)/m);
@@ -189,7 +208,13 @@ describe('the release workflow', () => {
 
 	it('is the only thing that makes a release, a release tag or a release asset', async () => {
 		const names = await readdir(WORKFLOWS);
-		expect(names.toSorted()).toEqual(['grammars.yml', 'pages.yml', 'release.yml', 'verify.yml']);
+		expect(names.toSorted()).toEqual([
+			'grammars.yml',
+			'pages.yml',
+			'release.yml',
+			'verify-lanes.yml',
+			'verify.yml'
+		]);
 		for (const name of names.filter((other) => other !== 'release.yml')) {
 			let text = code(await workflow(name));
 			if (name === 'grammars.yml') {
@@ -205,6 +230,24 @@ describe('the release workflow', () => {
 });
 
 describe('the workflows that build what is released or proposed', () => {
+	it('only opts into shared downloads for ordinary CI', async () => {
+		const shared = code(await workflow('verify-lanes.yml'));
+		expect(shared).toMatch(/type: boolean\n +default: false/);
+		expect(jobs(code(await workflow('release.yml'))).get('verify')).toContain('use_cache: false');
+		expect(jobs(code(await workflow('verify.yml'))).get('verify')).toContain('use_cache: true');
+		const all = steps(jobs(shared).get('verify') ?? '');
+		const node = all.filter((step) => step.includes('uses: actions/setup-node@'));
+		expect(node).toHaveLength(1);
+		expect(node[0]).toContain('package-manager-cache: false');
+		expect(node[0]).toContain("cache: ${{ inputs.use_cache && 'pnpm' || '' }}");
+		const caches = all.filter((step) => step.includes('uses: actions/cache@'));
+		expect(caches).toHaveLength(1);
+		expect(caches[0]).toContain("if: inputs.use_cache && matrix.lane != 'checks'");
+		expect(all.find((step) => step.includes('install --with-deps chromium'))).toContain(
+			"if: matrix.lane != 'checks' && steps.playwright-cache.outputs.cache-hit != 'true'"
+		);
+	});
+
 	it('use no Actions cache, which code any job runs could have written', async () => {
 		for (const name of ['release.yml', 'grammars.yml']) {
 			const text = code(await workflow(name));
@@ -220,7 +263,7 @@ describe('the workflows that build what is released or proposed', () => {
 describe('every workflow that runs pnpm verify', () => {
 	it('installs jj first, which the test of a build in a jj workspace needs and GitHub does not have', async () => {
 		let verifying = 0;
-		for (const name of ['verify.yml', 'release.yml', 'grammars.yml']) {
+		for (const name of await readdir(WORKFLOWS)) {
 			for (const [job, body] of jobs(code(await workflow(name)))) {
 				const all = steps(body);
 				const verify = all.findIndex((step) =>
@@ -233,7 +276,7 @@ describe('every workflow that runs pnpm verify', () => {
 				expect(jj, `${name} ${job}`).toBeLessThan(verify);
 			}
 		}
-		expect(verifying).toBe(3);
+		expect(verifying).toBe(2);
 	});
 });
 

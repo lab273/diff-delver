@@ -1,0 +1,156 @@
+# Called by Verify and Release. A manual dispatch checks only the caller's SHA.
+name: Verification lanes
+
+on:
+  workflow_call:
+    inputs:
+      use_cache:
+        description: Allow CI to reuse pnpm and Chromium downloads
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# bash with -e and pipefail, so a failing command in a pipeline fails its step.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  commits:
+    name: List commits to verify
+    runs-on: ubuntu-latest
+    outputs:
+      batches: ${{ steps.list.outputs.batches }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          # The listing needs all commit ancestry, but only one file. Sparse
+          # checkout avoids downloading the history of screenshot images.
+          fetch-depth: 0
+          sparse-checkout: scripts/ci-commits.sh
+          sparse-checkout-cone-mode: false
+      - id: list
+        name: List commits
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after || github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          REMOTE: origin
+          # Three jobs per batch fit GitHub's 256-job matrix limit.
+          MAX_JOBS: 85
+        # Which commits, and why, is described in the script; its tests are next to it.
+        # The script writes the step output itself, only once the listing has
+        # succeeded, so a failure fails this step.
+        run: scripts/ci-commits.sh
+
+  verify:
+    name: Verify ${{ matrix.batch.name }} (${{ matrix.lane }})
+    needs: commits
+    runs-on: ubuntu-latest
+    # Per commit in the batch, worked out by the script, since GitHub's
+    # expressions have no arithmetic. Most batches hold one commit.
+    timeout-minutes: ${{ matrix.batch.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [checks, browser, screenshots]
+        batch: ${{ fromJSON(needs.commits.outputs.batches) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.batch.first }}
+          # A batch of several commits checks each of them out in turn, so it
+          # needs the history (0); one commit needs only itself (1).
+          fetch-depth: ${{ matrix.batch.depth }}
+
+      # Reads the pnpm version from package.json "packageManager".
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          # Disable automatic caching even when package.json names a package manager.
+          package-manager-cache: false
+          cache: ${{ inputs.use_cache && 'pnpm' || '' }}
+
+      # The verifier builds once per job. Skip the package prepare build.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # jj is not on GitHub's runners; the test of a build in a jj workspace
+      # (scripts/worktree-folder.test.ts) needs it.
+      - name: Install jj
+        run: scripts/ci-install-jj.sh
+
+      - name: Find the Playwright version
+        if: inputs.use_cache && matrix.lane != 'checks'
+        id: playwright
+        # Assigned first, so a failure fails the step instead of giving an empty version.
+        run: |
+          version=$(pnpm exec playwright --version | awk '{print $2}')
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        if: inputs.use_cache && matrix.lane != 'checks'
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Chromium
+        if: matrix.lane != 'checks' && steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install Chromium's system libraries
+        if: matrix.lane != 'checks' && steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+
+      # Each commit on its own, in order. A failure does not stop the rest of the
+      # batch, so every failing commit is named. Node and pnpm are the versions the
+      # batch's first commit asks for; the dependencies are each commit's own.
+      - name: Verify each commit
+        env:
+          LANE: ${{ matrix.lane }}
+          FIRST: ${{ matrix.batch.first }}
+          COMMITS: ${{ matrix.batch.commits }}
+        run: |
+          verify_commit() {
+            if [[ "$1" != "$FIRST" ]]; then
+              git checkout --quiet --detach "$1" || return 1
+              pnpm install --frozen-lockfile --ignore-scripts || return 1
+              if [[ "$LANE" != checks ]]; then
+                pnpm exec playwright install chromium || return 1
+              fi
+            fi
+            pnpm exec svelte-kit sync || return 1
+            pnpm verify "$LANE"
+          }
+          failed=""
+          for commit in $COMMITS; do
+            echo "::group::Verify $commit"
+            if verify_commit "$commit"; then
+              echo "$commit passed"
+            else
+              echo "::error::$commit failed pnpm verify"
+              failed="$failed $commit"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi
+
+      - name: Keep the journey traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: journeys-${{ matrix.batch.first }}-${{ matrix.lane }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

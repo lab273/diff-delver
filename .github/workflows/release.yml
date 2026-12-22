@@ -83,45 +83,12 @@ jobs:
         run: node scripts/release-preflight.ts
 
   verify:
-    name: Run every test
     needs: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
     permissions:
       contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-
-      # Reads the pnpm version from package.json "packageManager".
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          # No Actions cache: code a job runs can write one (see the top).
-          package-manager-cache: false
-
-      - run: pnpm install --frozen-lockfile
-
-      - run: pnpm exec playwright install --with-deps chromium
-
-      # jj is not on GitHub's runners; the test of a build in a jj workspace
-      # (scripts/worktree-folder.test.ts) needs it.
-      - name: Install jj
-        run: scripts/ci-install-jj.sh
-
-      - run: pnpm verify
-
-      - name: Keep the journey traces
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: journeys-${{ github.sha }}
-          path: test-results
-          if-no-files-found: ignore
-          retention-days: 7
+    uses: ./.github/workflows/verify-lanes.yml
+    with:
+      use_cache: false
 
   package:
     name: Pack and try the package
