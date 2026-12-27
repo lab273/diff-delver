@@ -16,7 +16,11 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseRepoPath } from '#lib/core/repo-path.tiny.ts';
+import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
+import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
+import { makeDiff } from '#lib/core/diff/diff.ts';
+import type { RangeSet } from '#lib/core/range-set.ts';
+import { readDiff } from '#lib/server/git/read-diff.ts';
 import { escapedRepoPath } from '#lib/core/path-bytes.ts';
 import { parseTreeId } from '#lib/core/tree-id.tiny.ts';
 import { lineNumberOf } from '#lib/core/line-number.tiny.ts';
@@ -46,6 +50,13 @@ const base = tree(before),
 	head = tree(after);
 const out = analysisFile(resolve(data), base, head);
 mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+const controller = new AbortController();
+function interrupt(signal: NodeJS.Signals): void {
+	process.exitCode = signal === 'SIGINT' ? 130 : 143;
+	controller.abort();
+}
+process.on('SIGINT', interrupt);
+process.on('SIGTERM', interrupt);
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'dd-kotlin-')));
 const project = join(work, 'project');
 let report: KotlinAnalysis = { phase: 'importing', percent: null, links: [] };
@@ -70,26 +81,19 @@ try {
 	git('archive', '--format=tar', '--output=' + archive, head);
 	mkdirSync(project);
 	execFileSync('tar', ['-xf', archive, '-C', project]);
-	const paths = git(
-		'diff',
-		'--name-only',
-		'-z',
-		'--diff-filter=AMT',
-		'--no-renames',
-		base,
-		head,
-		'--',
-		'*.kt'
-	)
-		.split('\0')
-		.filter(Boolean);
-	const files = new Map<string, { path: string; tags: CodeTags; changed: Set<number> }>();
+	const diff = value(
+		makeDiff(value(await readDiff(value(parseAbsolutePath(resolve(repo))), base, head)))
+	);
+	const files = new Map<string, { path: RepoPath; tags: CodeTags; changed: RangeSet }>();
 	const names = new Set<string>();
 	let incomplete = false;
 	const reader = new CodeReader(console.warn);
 	try {
-		for (const path of paths) {
-			const file = join(project, value(parseRepoPath(path)));
+		for (const entry of diff.files) {
+			controller.signal.throwIfAborted();
+			const path = entry.file.new?.path;
+			if (!path?.endsWith('.kt')) continue;
+			const file = join(project, path);
 			if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
 				incomplete = true;
 				continue;
@@ -104,28 +108,13 @@ try {
 				incomplete = true;
 				continue;
 			}
-			const changed = new Set<number>();
-			for (const hunk of git(
-				'diff',
-				'--no-textconv',
-				'--no-ext-diff',
-				'--no-renames',
-				'-U0',
-				base,
-				head,
-				'--',
-				':(literal)' + path
-			).matchAll(/^@@ -[\d,]+ \+(\d+)(?:,(\d+))? @@/gm)) {
-				const start = Number(hunk[1]),
-					count = Number(hunk[2] ?? 1);
-				for (let i = 0; i < count; i++) changed.add(start + i);
-			}
 			for (const d of tags.definitions) if (!d.local) names.add(d.name);
-			files.set(pathToFileURL(file).href, { path, tags, changed });
+			files.set(pathToFileURL(file).href, { path, tags, changed: entry.changed.new });
 		}
 	} finally {
 		await reader.close();
 	}
+	controller.signal.throwIfAborted();
 	const queries = Array.from(files, ([uri, f]) =>
 		f.tags.references
 			.filter((r) => f.changed.has(r.line) && names.has(r.name))
@@ -135,33 +124,40 @@ try {
 	const batch = queries.slice(0, 5000);
 	const warned =
 		batch.length > 0 &&
-		(await withKotlinServer(resolve(binary), work, project, progress, async (lookup) => {
-			let count = 0;
-			for (const { uri, from, r } of batch) {
-				progress('resolving', Math.floor((100 * count++) / batch.length));
-				const location = await lookup(uri, r.line, r.column);
-				if (!location) {
-					incomplete = true;
-					continue;
-				}
-				const dest = files.get(location.uri);
-				if (!dest || dest.path === from) continue;
-				if (
-					!dest.tags.definitions.some(
-						(d) =>
-							!d.local && d.name === r.name && d.first <= location.line && d.last >= location.line
+		(await withKotlinServer(
+			resolve(binary),
+			work,
+			project,
+			controller.signal,
+			progress,
+			async (lookup) => {
+				let count = 0;
+				for (const { uri, from, r } of batch) {
+					progress('resolving', Math.floor((100 * count++) / batch.length));
+					const location = await lookup(uri, r.line, r.column);
+					if (!location) {
+						incomplete = true;
+						continue;
+					}
+					const dest = files.get(location.uri);
+					if (!dest || dest.path === from) continue;
+					if (
+						!dest.tags.definitions.some(
+							(d) =>
+								!d.local && d.name === r.name && d.first <= location.line && d.last >= location.line
+						)
 					)
-				)
-					continue;
-				links.push({
-					from: escapedRepoPath(value(parseRepoPath(from))),
-					line: r.line,
-					name: r.name,
-					to: escapedRepoPath(value(parseRepoPath(dest.path))),
-					target: lineNumberOf(location.line)
-				});
+						continue;
+					links.push({
+						from: escapedRepoPath(from),
+						line: r.line,
+						name: r.name,
+						to: escapedRepoPath(dest.path),
+						target: lineNumberOf(location.line)
+					});
+				}
 			}
-		}));
+		));
 	report = {
 		phase: warned || incomplete || batch.length < queries.length ? 'partial' : 'ready',
 		percent: null,
@@ -179,8 +175,11 @@ try {
 	);
 } catch (error) {
 	progress('failed', null);
-	throw error;
+	if (!controller.signal.aborted) throw error;
+	console.error('Kotlin analysis cancelled.');
 } finally {
+	process.off('SIGINT', interrupt);
+	process.off('SIGTERM', interrupt);
 	clearInterval(heartbeat);
 	rmSync(work, { recursive: true, force: true, maxRetries: 3 });
 }

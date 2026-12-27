@@ -30,6 +30,7 @@ export async function withKotlinServer(
 	binary: string,
 	work: string,
 	project: string,
+	signal: AbortSignal,
 	update: (phase: 'importing' | 'indexing', percent: number | null) => void,
 	query: (
 		lookup: (
@@ -39,6 +40,7 @@ export async function withKotlinServer(
 		) => Promise<{ uri: string; line: number } | undefined>
 	) => Promise<void>
 ): Promise<boolean> {
+	signal.throwIfAborted();
 	const proc = spawn(binary, ['--stdio', '--system-path=' + join(work, 'server')], {
 		cwd: project,
 		stdio: ['pipe', 'pipe', 'inherit']
@@ -117,6 +119,10 @@ export async function withKotlinServer(
 			failure.reject(error);
 		}
 	});
+	const cancel = (): void => {
+		failure.reject(Error('Kotlin analysis cancelled'));
+	};
+	signal.addEventListener('abort', cancel, { once: true });
 	proc.once('error', failure.reject);
 	proc.stdin.on('error', failure.reject);
 	proc.once('close', () => {
@@ -168,6 +174,7 @@ export async function withKotlinServer(
 		await Promise.race([failure.promise, run()]);
 		return partial;
 	} finally {
+		signal.removeEventListener('abort', cancel);
 		clearTimeout(timeout);
 		if (proc.exitCode === null && proc.signalCode === null) {
 			proc.kill();

@@ -956,13 +956,14 @@
 	const heldShortcut = new HeldShortcut();
 
 	/** What each shortcut does on the Delve `shown`. */
-	function keyCommands(shown: Viewer): KeyCommands {
+	function keyCommands(shown: Viewer, inStructure: boolean): KeyCommands {
 		return {
 			'next-unread': () => void nextUnread(),
 			'next-part': () => void step(true),
 			'previous-part': () => void step(false),
 			'mark-reviewed': () => {
-				ticking.markByKey();
+				// The structural selection is independent of the current line diff.
+				if (!inStructure) ticking.markByKey();
 			},
 			'toggle-open': () => {
 				const at = currentPart();
@@ -1055,7 +1056,10 @@
 			{ ...keyPressOf(event), repeat: event.repeat, inSearchBox: target?.id === SEARCH_INPUT },
 			{
 				held: heldShortcut,
-				commands: () => (viewer === undefined || dialogOpen() ? undefined : keyCommands(viewer)),
+				commands: () =>
+					viewer === undefined || dialogOpen()
+						? undefined
+						: keyCommands(viewer, !!target?.closest('.structure')),
 				asOf: () => viewer?.asOf,
 				say: (words) => {
 					if (viewer !== undefined) viewer.announcement = words;

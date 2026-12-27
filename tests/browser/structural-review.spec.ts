@@ -54,3 +54,60 @@ test('structural review is opt-in, stays usable while Kotlin indexes, and shares
 		await world.close();
 	}
 });
+
+test('reviewing a package includes separate tests but leaves the other section alone', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const repo = await world.repository('kotlin');
+		const { address } = await world.command([], repo);
+		const report = new URL(address).pathname.split('/').at(-1);
+		await world.agentCall('upsert_sections', {
+			report,
+			version: 1,
+			sections: [
+				{ id: 'receipt', title: 'Receipts', summary: 'Format receipts.' },
+				{ id: 'cart', title: 'Cart', summary: 'Apply discounts.' }
+			]
+		});
+		await world.agentCall('assign', {
+			report,
+			version: 1,
+			items: [
+				{ file: 'src/main/kotlin/shop/Receipt.kt', section: 'receipt' },
+				{ file: 'src/main/kotlin/shop/Cart.kt', section: 'cart' },
+				{ file: 'src/main/kotlin/shop/Discount.kt', section: 'cart', role: 'test' }
+			]
+		});
+		const marks: string[] = [];
+		page.on('request', (r) => {
+			if (r.url().endsWith('/reviewed')) marks.push(r.postData() ?? '');
+		});
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.keyboard.press('T');
+		await expect(page.getByRole('region', { name: 'Tests: Cart', exact: true })).toBeAttached();
+		await page.getByRole('button', { name: /^View/ }).click();
+		await page.getByRole('menuitemcheckbox', { name: /Structural review/ }).click();
+		const region = page.getByRole('region', { name: 'Structural review' });
+		const sections = region.getByRole('combobox', { name: 'Review section' });
+		await sections.selectOption({ label: 'Cart' });
+		await region.locator('.entry').getByRole('button', { name: /shop/ }).click();
+		const title = region.getByRole('heading', { name: 'shop' });
+		await expect(title).toBeFocused();
+		await page.keyboard.press('r');
+		await expect(title).toBeFocused();
+		const box = region.getByRole('checkbox', { name: / · shop$/ });
+		await box.check();
+		await expect(box).toBeChecked();
+		await expect(box).not.toHaveAttribute('aria-busy', 'true');
+		await sections.selectOption({ label: 'Receipts' });
+		await expect(box).not.toBeChecked();
+		expect(marks).toHaveLength(2);
+		expect(marks.join(' ')).toContain('Discount.kt');
+		expect(marks.join(' ')).toContain('Cart.kt');
+	} finally {
+		await world.close();
+	}
+});
