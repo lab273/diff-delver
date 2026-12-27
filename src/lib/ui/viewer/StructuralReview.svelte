@@ -69,6 +69,9 @@
 			clearTimeout(timer);
 		};
 	});
+	// A temporary folder tree would drop the selected path when package names arrive.
+	// If the request fails, the folder tree still works without package metadata.
+	const showOutline = $derived(info !== undefined || error !== '');
 	const roots = $derived(outline(viewer.groups, viewer.parts, info?.packages ?? []));
 	const path = $derived.by(() => {
 		const here: Branch[] = [];
@@ -140,6 +143,25 @@
 		readOnly={readOnly || (saving !== null && saving !== item.key)}
 		ontick={(value: boolean) => mark(item, value)}
 	/>
+{/snippet}
+{#snippet steps(item: Branch)}
+	{#if item.parts.length > 1}
+		{#each item.parts as part (part.key)}
+			{@const label = part.part.step === null ? 'Other changes' : 'Step ' + part.part.step}
+			<div class="row">
+				<button
+					type="button"
+					class="quiet"
+					onclick={() => {
+						openFile(part.index);
+					}}
+				>
+					{label} · View line diff
+				</button>
+				{@render review({ ...item, name: item.name + ' · ' + label, key: part.key, parts: [part] })}
+			</div>
+		{/each}
+	{/if}
 {/snippet}
 {#snippet tree(items: Branch[], parents: Branch[])}
 	<ul>
@@ -269,7 +291,7 @@
 			}}
 		/>
 		{#if problem}<p role="alert">{problem}</p>{/if}
-		{#if compare}
+		{#if showOutline && compare}
 			<div class="detail">
 				<h3 tabindex="-1" bind:this={heading}>{root.name}</h3>
 				<div class="row">
@@ -321,17 +343,22 @@
 									{@const part = item.parts[0]}
 									{#if part}
 										<div class="row file">
-											<button
-												type="button"
-												class="quiet"
-												onclick={() => {
-													openFile(part.index);
-												}}
-											>
-												{item.name}
-											</button>
+											{#if item.parts.length > 1}
+												<strong>{item.name}</strong>
+											{:else}
+												<button
+													type="button"
+													class="quiet"
+													onclick={() => {
+														openFile(part.index);
+													}}
+												>
+													{item.name}
+												</button>
+											{/if}
 											{@render review(item)}
 										</div>
+										{@render steps(item)}
 										{@render members(declarations(item.parts), part.part.path)}
 									{/if}
 								{/each}
@@ -340,7 +367,7 @@
 					</div>
 				{/each}
 			</div>
-		{:else}
+		{:else if showOutline}
 			<div class="workspace">
 				<nav aria-label="Package tree">{@render tree([root], [])}</nav>
 				<div class="detail">
@@ -387,14 +414,18 @@
 						</div>
 					{/each}
 					{#if file}
-						<button
-							type="button"
-							onclick={() => {
-								openFile(file.index);
-							}}
-						>
-							View line diff
-						</button>
+						{#if scope.parts.length > 1}
+							{@render steps(scope)}
+						{:else}
+							<button
+								type="button"
+								onclick={() => {
+									openFile(file.index);
+								}}
+							>
+								View line diff
+							</button>
+						{/if}
 						{@render members(declarations(scope.parts), file.part.path)}
 					{/if}
 				</div>

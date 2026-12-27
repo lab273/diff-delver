@@ -76,7 +76,8 @@ export function outline(
 			if (moduleName !== undefined) push('module', moduleName, moduleName);
 			for (const segment of segments.slice(0, 32))
 				push(name === undefined ? 'folder' : 'package', segment, segment);
-			push('file', p.key, file + (p.part.steps > 0 ? ' · ' + (p.part.step ?? 'Other') : ''));
+			// Declarations belong to the whole file in this section, even across reading steps.
+			push('file', p.part.path, file);
 			branch.parts.push(p);
 		}
 	}

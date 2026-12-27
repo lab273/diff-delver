@@ -2,7 +2,7 @@
  * The daemon only reads the progress and links, keyed by the exact pair of trees.
  * Usage after pnpm build: node scripts/kotlin-review.ts repo base head data-directory intellij-server
  */
-import { execFileSync } from 'node:child_process';
+import { kotlinGit, kotlinProject } from './kotlin-project.ts';
 import {
 	realpathSync,
 	mkdirSync,
@@ -39,10 +39,6 @@ function value<T>(result: Result<T, unknown>): T {
 	if (!result.ok) throw Error('Invalid Git input');
 	return result.value;
 }
-function git(repo: string, ...args: string[]): string {
-	return execFileSync('git', args, { cwd: repo, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-}
-
 /** Use the saved trees even for uncommitted work or a branch that has moved on. */
 async function inputs(args: string[]) {
 	const [repo, before, after, data, binary] = args;
@@ -61,11 +57,14 @@ async function inputs(args: string[]) {
 		const { store, base, head } = saved.value;
 		return { repo: store.dir, base, head, data: directory, binary };
 	}
-	const tree = (ref: string) =>
+	const directory = value(parseAbsolutePath(resolve(repo)));
+	const tree = async (ref: string) =>
 		value(
-			parseTreeId(git(repo, 'rev-parse', '--verify', '--end-of-options', ref + '^{tree}').trim())
+			parseTreeId(
+				await kotlinGit(directory, ['rev-parse', '--verify', '--end-of-options', ref + '^{tree}'])
+			)
 		);
-	return { repo, base: tree(before), head: tree(after), data, binary };
+	return { repo: directory, base: await tree(before), head: await tree(after), data, binary };
 }
 
 const { repo, base, head, data, binary } = await inputs(process.argv.slice(2));
@@ -80,7 +79,6 @@ function interrupt(signal: NodeJS.Signals): void {
 process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'dd-kotlin-')));
-const project = join(work, 'project');
 let report: KotlinAnalysis = { phase: 'importing', percent: null, links: [] };
 function save(): void {
 	const next = out + '.' + String(process.pid);
@@ -99,13 +97,8 @@ try {
 		'Importing a trusted project. Gradle can run build scripts and download dependencies.'
 	);
 	save();
-	const archive = join(work, 'tree.tar');
-	git(repo, 'archive', '--format=tar', '--output=' + archive, head);
-	mkdirSync(project);
-	execFileSync('tar', ['-xf', archive, '-C', project]);
-	const diff = value(
-		makeDiff(value(await readDiff(value(parseAbsolutePath(resolve(repo))), base, head)))
-	);
+	const project = await kotlinProject(repo, head, work);
+	const diff = value(makeDiff(value(await readDiff(repo, base, head))));
 	const files = new Map<string, { path: RepoPath; tags: CodeTags; changed: RangeSet }>();
 	const names = new Set<string>();
 	let incomplete = false;

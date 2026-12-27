@@ -1770,7 +1770,9 @@ colours wherever the parser recovers enough structure.
   Browse counts the declarations in each branch, including its descendants.
   Compare packages lists each package’s own files and lets the reviewer keep
   several packages expanded together or hide the rest. Both views count the
-  rows of Declarations changed once per section and file. A new type includes
+  rows of Declarations changed once per section and file. When a file spans
+  several reading steps, it lists its declarations once and keeps a link and
+  review checkbox for each step. A new type includes
   its members. Changes within existing classes are grouped under their class.
 - **Optional Kotlin analysis.** Ordinary review needs no JVM or build. A separate
   local command can import a trusted Gradle build and resolve Kotlin uses on

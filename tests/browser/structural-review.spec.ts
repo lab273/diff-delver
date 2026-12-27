@@ -14,8 +14,10 @@ test('structural review is opt-in, stays usable while Kotlin indexes, and shares
 			await page.getByRole('menuitemcheckbox', { name: /Structural review/ }).click();
 		};
 		const requests: string[] = [];
+		const packages = Promise.withResolvers<undefined>();
 		await page.route('**/structure?*', async (route) => {
 			requests.push(route.request().url());
+			await packages.promise;
 			const response = await route.fetch();
 			const real: unknown = await response.json();
 			if (typeof real !== 'object' || real === null || !('packages' in real))
@@ -30,8 +32,14 @@ test('structural review is opt-in, stays usable while Kotlin indexes, and shares
 		await expect(region).toHaveCount(0);
 		expect(requests).toHaveLength(0);
 		await toggle();
-		await expect(region).toContainText('Indexing Kotlin 38%');
 		const tree = region.getByRole('navigation', { name: 'Package tree' });
+		try {
+			await expect(region).toContainText('Reading packages');
+			await expect(tree).toHaveCount(0);
+		} finally {
+			packages.resolve(undefined);
+		}
+		await expect(region).toContainText('Indexing Kotlin 38%');
 		await expect(tree).toBeVisible();
 		await region.locator('.entry').getByRole('button', { name: /shop/ }).first().click();
 		await region
@@ -166,6 +174,52 @@ test('compare packages keeps multiple scopes open, counts direct declarations an
 		await model.getByRole('button', { expanded: true }).click();
 		await shop.getByRole('button', { expanded: true }).click();
 		await expect(groups).toHaveCount(3);
+	} finally {
+		await world.close();
+	}
+});
+
+test('a split file lists declarations once and keeps its reading steps independently reviewable', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const { address } = await world.command([], await world.repository('shop'));
+		const report = new URL(address).pathname.split('/').at(-1);
+		const base = { report, version: 1 };
+		await world.agentCall('upsert_sections', {
+			...base,
+			sections: [{ id: 'cart', title: 'Cart', summary: 'Apply discounts.' }]
+		});
+		const file = 'src/cart.ts';
+		await world.agentCall('assign', { ...base, items: [{ file, section: 'cart' }] });
+		await world.agentCall('set_reading_order', {
+			...base,
+			section: 'cart',
+			steps: [{ file, lines: '-3..-4,+4..+6' }, { file }]
+		});
+		await page.goto(address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.getByRole('button', { name: /^View/ }).click();
+		await page.getByRole('menuitemcheckbox', { name: /Structural review/ }).click();
+		const region = page.getByRole('region', { name: 'Structural review' });
+		await region.getByRole('combobox', { name: 'Review section' }).selectOption({ label: 'Cart' });
+		await region.getByRole('button', { name: 'Compare packages' }).click();
+		await region.locator('.package').getByRole('button', { expanded: false }).click();
+		const total = region.getByRole('button', { name: /function total/ });
+		await expect(total).toBeVisible();
+		const step = region.getByRole('checkbox', { name: /cart.ts · Step 1/ });
+		await step.check();
+		await expect(step).toBeChecked();
+		await expect(region.getByRole('checkbox', { name: /cart.ts · Step 2/ })).not.toBeChecked();
+		await region.getByRole('button', { name: 'Browse' }).click();
+		await region.locator('.entry').getByRole('button', { name: /src/ }).click();
+		await region
+			.locator('.entry')
+			.getByRole('button', { name: /cart.ts/ })
+			.click();
+		await expect(step).toBeChecked();
+		await expect(total).toBeVisible();
 	} finally {
 		await world.close();
 	}
