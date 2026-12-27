@@ -1,5 +1,6 @@
 <!-- Linking changes the Delve's source without replacing its saved review. -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import { describeApiError } from '#lib/api/client.ts';
 	import { LinkPullRequestSchema, type DiffSummary } from '#lib/api/schemas.ts';
 	import { pageClient } from '#lib/ui/client.ts';
@@ -15,16 +16,11 @@
 		onlinked: () => void;
 		onfailure: (message: string) => void;
 	} = $props();
-	let dialog: HTMLDialogElement | undefined = $state();
+	let dialog = $state<HTMLDialogElement>();
+	let field = $state<HTMLInputElement>();
 	let address = $state('');
 	let busy = $state(false);
 	let problem = $state('');
-	$effect(() => {
-		if (dialog === undefined) return;
-		if (open && !dialog.open) dialog.showModal();
-		else if (!open && dialog.open) dialog.close();
-	});
-
 	async function link(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
 		if (busy) return;
@@ -50,21 +46,24 @@
 	}
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="link-heading"
-	aria-describedby="link-help"
-	oncancel={() => (open = false)}
+<Modal
+	bind:open
+	bind:dialog
+	onshow={() => field?.focus()}
+	title="Link a GitHub pull request"
+	size="compact"
+	description="link-help"
+	dismiss={busy ? 'Close' : 'Cancel'}
 >
-	<h2 id="link-heading">Link a GitHub pull request</h2>
 	<p id="link-help">
 		This Delve will follow the pull request instead of local changes. The files before and after
 		must match version {summary.version}. Your progress and drafts stay here. Nothing is posted.
 	</p>
-	<form onsubmit={link}>
+	<form id="link-pull-request" onsubmit={link}>
 		<label for="pull-address">Pull request address</label>
 		<input
 			id="pull-address"
+			bind:this={field}
 			type="text"
 			inputmode="url"
 			autocomplete="off"
@@ -77,19 +76,19 @@
 		/>
 		{#if busy}<p role="status">You can close this window. Linking will continue.</p>{/if}
 		{#if problem}<p role="alert">{problem}</p>{/if}
-		<div class="actions">
-			<button type="button" onclick={() => (open = false)}>{busy ? 'Close' : 'Cancel'}</button>
-			<button class="primary" type="submit" aria-disabled={busy}>
-				{busy ? 'Checking files…' : 'Link pull request'}
-			</button>
-		</div>
 	</form>
-</dialog>
+	{#snippet actions()}<button
+			form="link-pull-request"
+			class="primary"
+			type="submit"
+			aria-disabled={busy}
+		>
+			{busy ? 'Checking files…' : 'Link pull request'}
+		</button>
+	{/snippet}
+</Modal>
 
 <style>
-	dialog {
-		width: min(32rem, calc(100% - var(--space-32)));
-	}
 	p {
 		margin: 0;
 		overflow-wrap: anywhere;
@@ -114,8 +113,5 @@
 		background: var(--color-danger-background);
 		border-radius: var(--radius);
 		margin-top: var(--space-8);
-	}
-	.actions {
-		margin-top: var(--space-16);
 	}
 </style>

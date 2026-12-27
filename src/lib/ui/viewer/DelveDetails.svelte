@@ -4,6 +4,7 @@
 	when it was last active and checked, and what one change is.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import type { DiffSummary } from '#lib/api/schemas.ts';
 	import type { BuildWords } from '#lib/core/build-identity.ts';
 	import { describeTimeAgo } from '#lib/core/time-ago.ts';
@@ -24,30 +25,9 @@
 		status: string;
 		build: BuildWords | undefined;
 	} = $props();
-
-	let dialog: HTMLDialogElement | undefined = $state();
-	let heading: HTMLHeadingElement | undefined = $state();
-
-	$effect(() => {
-		if (dialog === undefined) return;
-		if (open && !dialog.open) {
-			dialog.showModal();
-			heading?.focus();
-		} else if (!open && dialog.open) dialog.close();
-	});
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="details-heading"
-	oncancel={() => {
-		open = false;
-	}}
-	onclose={() => {
-		open = false;
-	}}
->
-	<h2 id="details-heading" tabindex="-1" bind:this={heading}>Details</h2>
+<Modal bind:open title="Details">
 	<dl>
 		<div>
 			<dt>Delve</dt>
@@ -105,27 +85,13 @@
 			</div>
 		{/if}
 	</dl>
-	<div class="actions">
-		<button
-			type="button"
-			onclick={() => {
-				open = false;
-			}}
-		>
-			Close
-		</button>
-	</div>
-</dialog>
+</Modal>
 
 <style>
-	dialog {
-		width: min(38rem, calc(100% - var(--space-32)));
-	}
-
 	dl {
 		display: grid;
 		gap: var(--space-8);
-		margin: var(--space-12) 0 0;
+		margin: 0;
 	}
 
 	dl > div {

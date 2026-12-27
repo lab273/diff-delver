@@ -83,7 +83,8 @@ enough to check a change against. When two pull apart, the earlier one wins.
      is, it is finishing the review. It never goes away without a successor, except
      on a screen with nothing left to do.
    - A box being written in, a dialog or an open menu is a screen of its own for
-     this rule.
+     this rule. A click or tap outside a modal asks only the topmost dialog to
+     close, just like Escape. It never confirms an action.
 3. **One place for each job.** The top bar says which Delve this is and holds the
    tools; the outline says where you are and what is left; the dock holds what you
    have said. A thing is in one of them, not two.
@@ -1213,6 +1214,21 @@ agent notes on or off, history and storage are each one click away and none is
 needed for a first review.
 
 ### 8.2 Layout
+
+**Dialogs.** Keep the title at the top left and the way out visible as the
+content scrolls. Give focus back to the opener on dismissal, or to a nearby
+control if the opener has gone.
+
+| Dialog | Header and initial focus | Actions |
+|---|---|---|
+| Details, Keyboard shortcuts | Focus the title. Close on the right. | Scroll the details or list of keys. |
+| Open on another device, release notice | Focus the title. Close on the right. | Keep Copy beside the address or command. A status update keeps focus in place. |
+| Sections, Open another Delve | Close on the right. Show the current section or focus the Delve filter when available. | Select a destination in the list. All Delves stays beside Close in the switcher. |
+| GitHub comments | Focus the title. Refresh beside Close. | Keep line and GitHub links with the comment. |
+| Open a file | Focus the search field. Cancel on the right. | Choose a result or press Enter to open the selection. |
+| Link a GitHub pull request | Focus the address field. | Cancel then Link pull request at the bottom right. During linking, Close leaves the request running. |
+| Destructive confirmation | Describe the effect and focus Cancel. | Cancel then the destructive action at the bottom right. |
+| Definition or references, file reader | Name the way back to the file or review in the header. | Keep code navigation with the code. In a definition, Find references precedes Open at the bottom right. |
 
 - **Top bar**: kept at the top as the page scrolls, in place of the header other
   pages have. The name, which goes to all your Delves; the Delve's title, which opens

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import BackToReview from './BackToReview.svelte';
 	import type { FileReaderView, ReaderSearch } from '#lib/api/schemas.ts';
 	import { marksOf, MOST_MARKS_ON_A_LONG_LINE } from '#lib/core/search/marks.ts';
@@ -96,7 +97,6 @@
 		onfocused?: () => void;
 	} = $props();
 
-	let dialog: HTMLDialogElement | undefined = $state();
 	let body: HTMLElement | undefined = $state();
 	/** The first line of the page that holds `at`. */
 	function pageStart(at: LineNumber | undefined): LineNumber {
@@ -510,10 +510,6 @@
 	}
 
 	$effect(() => {
-		dialog?.showModal();
-	});
-
-	$effect(() => {
 		const from = first;
 		const last = lineNumberOf(from + FILE_PAGE_LINES - 1);
 		const client = pageClient();
@@ -627,14 +623,10 @@
 	}
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="file-reader-heading"
-	oncancel={close}
-	onclose={closedByItself}
->
-	<header>
-		<h2 id="file-reader-heading" class="path"><PathText {path} /></h2>
+<Modal size="reader" oncancel={close} onclosed={closedByItself}>
+	{#snippet title()}<span class="path"><PathText {path} /></span>{/snippet}
+	{#snippet returns()}<BackToReview onclick={onback} />{/snippet}
+	<div class="reader-tools">
 		<div class="actions" class:split={explorable && definitionShown !== undefined}>
 			<span class="standing muted">
 				{#if file !== undefined && !file.diffPath}
@@ -647,7 +639,6 @@
 				<!-- On a phone, where the file is from and Find references share a row, and the rest go under it. -->
 				<span class="row-break" aria-hidden="true"></span>
 			{/if}
-			<BackToReview onclick={onback} />
 			{#if trail.length > 1}
 				{@const previous = trail.at(-2)}
 				{#if previous !== undefined}
@@ -746,7 +737,7 @@
 				Select a name to see its definition, or press <kbd>g</kbd> on a line.
 			</p>
 		{/if}
-	</header>
+	</div>
 	<!-- The pointer over a name underlines it, and a click peeks; the keyboard has the line numbers. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 	<div
@@ -1084,31 +1075,16 @@
 			</form>
 		</footer>
 	{/if}
-</dialog>
+</Modal>
 
 <style>
-	dialog {
-		width: min(80rem, calc(100% - var(--space-32)));
-		padding: 0;
-	}
-
-	dialog[open] {
-		display: flex;
-		flex-direction: column;
-	}
-
-	header,
+	.reader-tools,
 	footer {
 		padding: var(--space-12) var(--space-16);
 	}
 
-	header {
+	.reader-tools {
 		border-bottom: 1px solid var(--color-border);
-	}
-
-	h2 {
-		margin: 0 0 var(--space-8);
-		font-size: var(--size-body);
 	}
 
 	.actions,
@@ -1419,7 +1395,7 @@
 		width: 9ch;
 	}
 	@media (pointer: coarse) {
-		header button,
+		.reader-tools button,
 		footer button {
 			min-height: 2.75rem;
 		}

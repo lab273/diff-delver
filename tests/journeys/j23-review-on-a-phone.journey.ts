@@ -70,6 +70,11 @@ test('J23 Review on a phone: code comes first, with sections and review controls
 	await journey.expectFocused(view);
 
 	await journey.activate(sections);
+	// Browsing dialogs announce their title first. Close is the first Tab stop.
+	await journey.expectFocused(
+		journey.within(panel).byRole('heading', { name: 'Sections', exact: true })
+	);
+	await journey.press('Tab');
 	await journey.expectFocused(journey.within(panel).byRole('button', { name: 'Close' }));
 	await journey.step('Sections over the diff');
 	await journey.press('Escape');

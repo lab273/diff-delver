@@ -373,6 +373,14 @@ test('a nested peek can return to the file or straight to the review', async ({ 
 		await peek.getByRole('button', { name: 'Back to file' }).click();
 		await expect(peek).toBeHidden();
 		await expect(reader).toBeVisible();
+
+		// Outside both dialogs, only the top one closes.
+		const reopened = await pointOver(page, sum, 20, 'subtotal');
+		await page.mouse.click(reopened.x, reopened.y);
+		await expect(peek).toBeVisible();
+		await page.mouse.click(8, 8);
+		await expect(peek).toBeHidden();
+		await expect(reader).toBeVisible();
 		const again = await pointOver(page, sum, 20, 'subtotal');
 		await page.mouse.click(again.x, again.y);
 		await peek.getByRole('button', { name: 'Back to the review' }).click();

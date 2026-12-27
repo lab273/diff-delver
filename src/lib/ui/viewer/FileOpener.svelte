@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import type { FileMatch } from '#lib/api/schemas.ts';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { ReportId } from '#lib/core/report-id.tiny.ts';
@@ -25,11 +26,6 @@
 	let active = $state(0);
 	let waiting = $state(true);
 	let problem = $state('');
-
-	$effect(() => {
-		dialog?.showModal();
-		input?.focus();
-	});
 
 	$effect(() => {
 		const term = name;
@@ -82,8 +78,13 @@
 	}
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="open-file-heading" oncancel={onclose}>
-	<h2 id="open-file-heading">Open a file</h2>
+<Modal
+	bind:dialog
+	title="Open a file"
+	dismiss="Cancel"
+	oncancel={onclose}
+	onshow={() => input?.focus()}
+>
 	<label class="label" for="file-name">File name or path</label>
 	<input
 		id="file-name"
@@ -120,16 +121,9 @@
 	{#if waiting}<p role="status">Finding files…</p>
 	{:else if problem !== ''}<p role="alert">{problem}</p>
 	{:else if results.length === 0}<p role="status">No files match. Try a shorter name.</p>{/if}
-	<div class="actions">
-		<button type="button" onclick={onclose}>Cancel</button>
-	</div>
-</dialog>
+</Modal>
 
 <style>
-	dialog {
-		width: min(34rem, calc(100% - var(--space-32)));
-	}
-
 	label {
 		display: block;
 		margin-bottom: var(--space-4);

@@ -11,6 +11,7 @@
 	or the header's link to Your Delves, whichever the page has.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 	import { UPGRADE_COMMAND } from '#lib/core/cli/upgrade.ts';
 	import { newerReleaseWords, releasePageAddress } from '#lib/core/releases/newer-release.ts';
@@ -22,29 +23,10 @@
 
 	const notice = releaseNotice();
 
-	let dialog: HTMLDialogElement | undefined = $state();
-	let heading: HTMLHeadingElement | undefined = $state();
-	/** What had the keyboard when the dialog opened, which the browser gives it back to. */
-	let opener: Element | null = null;
-
-	$effect(() => {
-		if (dialog === undefined) return;
-		if (notice.dialogOpen && !dialog.open) {
-			opener = document.activeElement;
-			dialog.showModal();
-			heading?.focus();
-		} else if (!notice.dialogOpen && dialog.open) dialog.close();
-	});
-
-	const close = (): void => {
-		notice.dialogOpen = false;
-	};
-
 	/** Closed: when what opened it has gone, as the words beside the build go once asking is off, a control that stays. */
-	const closed = (): void => {
-		close();
+	const closed = (opener: Element | null): void => {
 		if (opener?.isConnected === true) return;
-		opener = null;
+
 		const stays = [MORE_MENU, CHECK_RELEASES_OFFER, YOUR_DELVES_LINK]
 			.map((id) => document.getElementById(id))
 			.find((element) => element !== null);
@@ -55,16 +37,12 @@
 	const running = $derived(notice.read.running);
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="newer-release-heading"
-	oncancel={close}
-	onclose={closed}
+<Modal
+	title={newer === null ? 'Updates' : newerReleaseWords(newer)}
+	bind:open={notice.dialogOpen}
+	onclosed={closed}
 >
 	{#if newer !== null}
-		<h2 id="newer-release-heading" tabindex="-1" bind:this={heading}>
-			{newerReleaseWords(newer)}
-		</h2>
 		<p>
 			{running === null ? '' : `This is diff delver ${running}. `}To move to {newer}, run this in a
 			terminal:
@@ -99,18 +77,11 @@
 			Update checks disabled. Re-enable in Your Delves.
 		{/if}
 	</p>
-	<div class="actions">
-		<button type="button" onclick={close}>Close</button>
-	</div>
-</dialog>
+</Modal>
 
 <style>
-	dialog {
-		width: min(38rem, calc(100% - var(--space-32)));
-	}
-
 	p {
-		margin: var(--space-12) 0 var(--space-8);
+		margin: 0 0 var(--space-8);
 	}
 
 	.tick {

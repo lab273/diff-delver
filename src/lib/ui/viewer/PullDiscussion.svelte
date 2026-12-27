@@ -1,5 +1,6 @@
 <!-- A pull request's public discussion, fetched once per version and on Refresh. -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import { onMount } from 'svelte';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { DiscussionView, DiffSummary } from '#lib/api/schemas.ts';
@@ -21,7 +22,7 @@
 		onJump: (path: EscapedPath, at: { side: Side; line: LineNumber }) => void;
 	} = $props();
 
-	let dialog: HTMLDialogElement;
+	let open = $state(false);
 	let opened = $state(false);
 	let discussion = $state.raw<DiscussionView>();
 	let problem = $state('');
@@ -55,7 +56,7 @@
 	aria-haspopup="dialog"
 	onclick={() => {
 		opened = true;
-		dialog.showModal();
+		open = true;
 	}}
 >
 	PR comments
@@ -69,85 +70,72 @@
 	{/if}
 </button>
 
-<dialog bind:this={dialog} aria-labelledby="discussion-heading">
-	<div class="top">
-		<h2 id="discussion-heading">GitHub comments</h2>
-		<button
-			class="quiet"
-			type="button"
-			onclick={() => {
-				dialog.close();
-			}}
-		>
-			Close
-		</button>
-		<button type="button" onclick={refresh} disabled={loading}>Refresh</button>
-	</div>
-	<div class="scroll">
-		{#if loading}
-			<p role="status">Reading comments from GitHub…</p>
-		{:else if problem}
-			<p class="problem" role="alert">{problem}</p>
+<Modal bind:open title="GitHub comments">
+	{#snippet tools()}<button type="button" onclick={refresh} disabled={loading}>Refresh</button>
+	{/snippet}
+	{#if loading}
+		<p role="status">Reading comments from GitHub…</p>
+	{:else if problem}
+		<p class="problem" role="alert">{problem}</p>
+	{/if}
+	{#if discussion && opened}
+		{#if problem}
+			<p class="muted">Showing the last comments loaded.</p>
 		{/if}
-		{#if discussion && opened}
-			{#if problem}
-				<p class="muted">Showing the last comments loaded.</p>
-			{/if}
-			{#if discussion.more}
-				<p>
-					Only the first 300 of each kind are checked. <a
-						href={summary.pullRequest?.address}
-						target="_blank"
-						rel="external noopener noreferrer"
+		{#if discussion.more}
+			<p>
+				Only the first 300 of each kind are checked. <a
+					href={summary.pullRequest?.address}
+					target="_blank"
+					rel="external noopener noreferrer"
+				>
+					See all on GitHub
+				</a>
+			</p>
+		{:else if !discussion.comments.length}
+			<p>No comments on this pull request yet.</p>
+		{/if}
+		<ul class="bare">
+			{#each discussion.comments as comment (comment)}
+				{@const loc = comment.location}
+				<li>
+					<GitHubComment
+						{comment}
+						now={discussion.now}
+						address={summary.pullRequest?.address ?? ''}
 					>
-						See all on GitHub
-					</a>
-				</p>
-			{:else if !discussion.comments.length}
-				<p>No comments on this pull request yet.</p>
-			{/if}
-			<ul class="bare">
-				{#each discussion.comments as comment (comment)}
-					{@const loc = comment.location}
-					<li>
-						<GitHubComment
-							{comment}
-							now={discussion.now}
-							address={summary.pullRequest?.address ?? ''}
-						>
-							{#if loc}
-								{@const side = loc.side}
-								{@const line = loc.last}
-								{@const label =
-									shownPath(loc.path) +
-									(line === null
-										? ''
-										: `:${loc.first === null ? '' : String(loc.first) + '–'}${String(line)}`) +
-									(side === null ? '' : side === 'old' ? ' · Before' : ' · After')}
-								{#if loc.current && discussion.version === summary.version && line !== null && side !== null}
-									<button
-										type="button"
-										class="quiet place"
-										onclick={() => {
-											dialog.close();
-											onJump(loc.path, { side, line });
-										}}
-									>
-										{label}
-									</button>
-								{:else}
-									<span class="muted">
-										{label}{line !== null ? ' · Line unavailable in this version' : ''}
-									</span>
-								{/if}
+						{#if loc}
+							{@const side = loc.side}
+							{@const line = loc.last}
+							{@const label =
+								shownPath(loc.path) +
+								(line === null
+									? ''
+									: `:${loc.first === null ? '' : String(loc.first) + '–'}${String(line)}`) +
+								(side === null ? '' : side === 'old' ? ' · Before' : ' · After')}
+							{#if loc.current && discussion.version === summary.version && line !== null && side !== null}
+								<button
+									type="button"
+									class="quiet place"
+									onclick={() => {
+										open = false;
+										onJump(loc.path, { side, line });
+									}}
+								>
+									{label}
+								</button>
+							{:else}
+								<span class="muted">
+									{label}{line !== null ? ' · Line unavailable in this version' : ''}
+								</span>
 							{/if}
-						</GitHubComment>
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</div>
-</dialog>
+						{/if}
+					</GitHubComment>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+</Modal>
 
 <style>
 	.open-discussion {
@@ -160,30 +148,10 @@
 	strong {
 		color: var(--color-accent);
 	}
-	dialog[open] {
-		display: flex;
-		flex-direction: column;
-		width: min(44rem, calc(100% - var(--space-16)));
-		overflow-wrap: anywhere;
-	}
-	.top {
-		display: flex;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: var(--space-8);
-		padding-bottom: var(--space-12);
-	}
-	h2 {
-		margin: 0 auto 0 0;
-	}
-	.scroll {
-		overflow: auto;
-		overscroll-behavior: contain;
-		padding-inline: var(--space-4);
-	}
-	li {
+	li + li {
 		border-top: 1px solid var(--color-border);
-		padding-block: var(--space-12);
+		padding-top: var(--space-12);
+		margin-top: var(--space-12);
 	}
 	.place {
 		text-align: left;

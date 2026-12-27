@@ -10,6 +10,7 @@
 	tap opened it.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import BackToReview from './BackToReview.svelte';
 	import { describeApiError } from '#lib/api/client.ts';
 	import type { DefinitionView, FileReaderView, FoundDefinitionView } from '#lib/api/schemas.ts';
@@ -83,7 +84,6 @@
 	/** How often the index's progress is asked for while it is read. */
 	const ASK_AGAIN_MS = 1000;
 
-	let dialog: HTMLDialogElement | undefined = $state();
 	let answer = $state.raw<DefinitionView>();
 	let problem = $state('');
 	/** The candidate shown with its code, or none for the list. */
@@ -131,10 +131,6 @@
 				.filter((line) => line.number >= candidate.first && line.number <= candidate.last)
 				.map((line) => ({ text: line.text, runs: runs.get(line.number) ?? [] }))
 		);
-	});
-
-	$effect(() => {
-		dialog?.showModal();
 	});
 
 	// The answer, asked again while the index is read, until it is done.
@@ -291,25 +287,19 @@
 	}
 </script>
 
-<dialog
-	bind:this={dialog}
-	closedby="any"
-	class="peek"
-	aria-labelledby="peek-heading"
+<Modal
+	actions={ask.references === undefined && candidate && place ? choices : undefined}
+	size="sheet"
 	oncancel={close}
 >
-	<header>
-		<h2 id="peek-heading">
-			{ask.references === undefined ? 'Definition of' : 'References to'}
-			<code class="name">{ask.name}</code>
-		</h2>
-		<div class="returns">
-			{#if onback !== undefined}
-				<button type="button" onclick={onclose}>Back to file</button>
-			{/if}
-			<BackToReview onclick={onback ?? onclose} />
-		</div>
-	</header>
+	{#snippet title()}{ask.references === undefined ? 'Definition of' : 'References to'}
+		<code class="name">{ask.name}</code>
+	{/snippet}
+	{#snippet returns()}{#if onback !== undefined}
+			<button type="button" onclick={onclose}>Back to file</button>
+		{/if}
+		<BackToReview onclick={onback ?? onclose} />
+	{/snippet}
 	{#if ask.references !== undefined}
 		<PeekReferences {id} {ask} {onopen} {onchange} ondefinition={showDefinition} />
 	{:else}
@@ -509,61 +499,31 @@
 				</section>
 			{/if}
 		</div>
-		{#if candidate !== undefined && place !== undefined}
-			<footer>
-				<button
-					type="button"
-					onclick={() => {
-						findReferences(place);
-					}}
-				>
-					Find references to {candidate.name}
-				</button>
-				<button
-					type="button"
-					class="primary"
-					onclick={() => {
-						onopen(place.path, place.side, place.first, candidate.name);
-					}}
-				>
-					Open {fileName(place.path)} at line {place.first}
-				</button>
-			</footer>
-		{/if}
 	{/if}
-</dialog>
+</Modal>
+{#snippet choices()}
+	{#if candidate !== undefined && place !== undefined}
+		<button
+			type="button"
+			onclick={() => {
+				findReferences(place);
+			}}
+		>
+			Find references to {candidate.name}
+		</button>
+		<button
+			type="button"
+			class="primary"
+			onclick={() => {
+				onopen(place.path, place.side, place.first, candidate.name);
+			}}
+		>
+			Open {fileName(place.path)} at line {place.first}
+		</button>
+	{/if}
+{/snippet}
 
 <style>
-	.peek {
-		width: min(48rem, calc(100% - var(--space-32)));
-		padding: 0;
-	}
-
-	.peek[open] {
-		display: flex;
-		flex-direction: column;
-	}
-
-	.returns {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-8);
-		margin-left: auto;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-8);
-		padding: var(--space-12) var(--space-16) 0;
-	}
-
-	h2 {
-		margin: 0 auto 0 0;
-		font-size: var(--size-body);
-	}
-
 	h3 {
 		margin: 0 0 var(--space-8);
 		font-size: var(--size-body);
@@ -613,18 +573,6 @@
 
 	.changed button {
 		max-width: 100%;
-		overflow-wrap: anywhere;
-	}
-
-	footer {
-		display: flex;
-		gap: var(--space-8);
-		padding: var(--space-12) var(--space-16);
-		border-top: 1px solid var(--color-border);
-	}
-
-	footer button {
-		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
@@ -706,27 +654,12 @@
 
 	/* On a phone, a sheet along the foot, over the draft review, at most most of the window. */
 	@media (max-width: 40rem) {
-		.peek {
-			width: 100%;
-			max-width: 100%;
-			max-height: 60vh;
-			margin: auto 0 0;
-			border-bottom-left-radius: 0;
-			border-bottom-right-radius: 0;
-		}
-
 		.excerpt {
 			max-height: calc(6 * var(--line-code) + 2px);
 		}
 
-		footer button {
-			flex: 1;
-			min-height: 2.75rem;
-		}
-
 		.other-names button,
-		.actions button,
-		header button {
+		.actions button {
 			min-height: 2.75rem;
 		}
 	}

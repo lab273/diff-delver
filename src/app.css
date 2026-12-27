@@ -327,10 +327,6 @@ pre code {
 	width: fit-content;
 }
 
-dialog > h2[tabindex='-1']:focus {
-	outline: none;
-}
-
 a {
 	color: var(--color-accent);
 	text-underline-offset: 2px;
@@ -521,19 +517,13 @@ button.primary[aria-disabled='true'] {
 	position: relative;
 }
 
-/* What can be done here: in a dialog at its foot, on the right, the main one last. */
+/* Related controls, wrapping on narrow screens. */
 .actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--space-8);
 	margin: var(--space-8) 0 0;
-}
-
-dialog > .actions {
-	flex: none;
-	justify-content: flex-end;
-	margin-top: var(--space-16);
 }
 
 /*
@@ -853,10 +843,6 @@ dialog {
 
 dialog::backdrop {
 	background: var(--color-backdrop);
-}
-
-dialog > h2 {
-	margin-bottom: var(--space-8);
 }
 
 .muted {

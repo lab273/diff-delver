@@ -21,6 +21,10 @@ test('linking checks the files and enables PR comments and posting in place', as
 		await expect(dialog.getByRole('alert')).toContainText('Paste a GitHub pull request address');
 		await page.setViewportSize({ width: 375, height: 740 });
 		const submit = dialog.getByRole('button', { name: 'Link pull request' });
+		const actions = dialog.locator('footer').getByRole('button');
+		await expect(actions).toHaveText(['Cancel', 'Link pull request']);
+		await expect(actions.first()).toBeInViewport({ ratio: 1 });
+		await expect(submit).toBeInViewport({ ratio: 1 });
 		const release = Promise.withResolvers<undefined>();
 		await page.route(
 			'**/link-pull-request',

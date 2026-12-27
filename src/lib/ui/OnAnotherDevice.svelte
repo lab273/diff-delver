@@ -10,6 +10,7 @@
 	serves; while it is on but cannot serve there, it says so and why instead.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import { page } from '$app/state';
 	import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 	import { pageOnTailnet } from '#lib/core/tailscale/page-on-tailnet.ts';
@@ -24,17 +25,6 @@
 
 	const tailnet = tailnetWatch();
 
-	let dialog: HTMLDialogElement | undefined = $state();
-	let heading: HTMLHeadingElement | undefined = $state();
-
-	$effect(() => {
-		if (dialog === undefined) return;
-		if (tailnet.dialogOpen && !dialog.open) {
-			dialog.showModal();
-			heading?.focus();
-		} else if (!tailnet.dialogOpen && dialog.open) dialog.close();
-	});
-
 	const headingWords = $derived(
 		tailnet.state.kind === 'serving'
 			? 'Open on another device'
@@ -42,22 +32,9 @@
 				? STARTING_ON_YOUR_TAILNET
 				: NOT_ON_YOUR_TAILNET
 	);
-
-	const close = (): void => {
-		tailnet.dialogOpen = false;
-	};
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="another-device-heading"
-	oncancel={close}
-	onclose={close}
->
-	<!-- One heading, whose words follow the state, so the keyboard stays on it
-	     as a start turns into serving or fails, and what is said under it is
-	     read out when it changes. -->
-	<h2 id="another-device-heading" tabindex="-1" bind:this={heading}>{headingWords}</h2>
+<Modal title={headingWords} bind:open={tailnet.dialogOpen}>
 	<div aria-live="polite">
 		{#if tailnet.state.kind === 'serving'}
 			<p>On another device of your tailnet, open this address in a browser:</p>
@@ -84,17 +61,10 @@
 			</p>
 		{/if}
 	</div>
-	<div class="actions">
-		<button type="button" onclick={close}>Close</button>
-	</div>
-</dialog>
+</Modal>
 
 <style>
-	dialog {
-		width: min(38rem, calc(100% - var(--space-32)));
-	}
-
 	p {
-		margin: var(--space-12) 0 var(--space-8);
+		margin: 0 0 var(--space-8);
 	}
 </style>

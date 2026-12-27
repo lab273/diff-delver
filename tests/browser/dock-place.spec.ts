@@ -332,6 +332,7 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 			.click();
 		const question = page.getByRole('dialog', { name: 'Delete this comment?' });
 		await expect(question).toBeVisible();
+		await expect(question.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
 		await page.setViewportSize({ width: 390, height: 600 });
 		// Once the page has taken the narrow width, the question is still modal and the dock
 		// still where it was.
@@ -339,8 +340,12 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 		await expect(page.locator('.dock-top:empty')).toHaveCount(1);
 		await expect(page.locator('dialog:modal')).toHaveCount(1);
 		await expect(page.locator('.dock-foot [data-overall-review]')).toHaveCount(1);
-		await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+		// Dismissing the confirmation from outside leaves the comment intact.
+		await page.mouse.click(8, 8);
 		await expect(question).toBeHidden();
+		await expect(
+			body.getByRole('button', { name: 'Delete your comment on src/lexer.ts, After, line 12' })
+		).toBeVisible();
 		await expect.poll(underSections).toBe(0);
 
 		// Scrolled within itself, its body is where it was after the dock moves.

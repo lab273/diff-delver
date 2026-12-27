@@ -4,6 +4,7 @@
 	accident, and Escape keeps everything as it was.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import type { Snippet } from 'svelte';
 
 	let {
@@ -22,47 +23,11 @@
 		/** What will happen, in a sentence or two. */
 		children: Snippet;
 	} = $props();
-
-	let dialog: HTMLDialogElement | undefined = $state();
-
-	$effect(() => {
-		if (dialog === undefined) return;
-		if (open && !dialog.open) dialog.showModal();
-		else if (!open && dialog.open) dialog.close();
-	});
+	const description = $props.id();
 </script>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="confirm-heading"
-	aria-describedby="confirm-what"
-	onclose={() => {
-		open = false;
-	}}
->
-	<h2 id="confirm-heading">{heading}</h2>
-	<p id="confirm-what">{@render children()}</p>
-	<div class="actions">
-		<button
-			type="button"
-			class="quiet"
-			onclick={() => {
-				open = false;
-			}}
-		>
-			Cancel
-		</button>
-		<button type="button" class="danger" onclick={onconfirm}>{confirm}</button>
-	</div>
-</dialog>
-
-<style>
-	dialog {
-		max-width: 30rem;
-	}
-	@media (pointer: coarse) {
-		button {
-			min-height: 2.75rem;
-		}
-	}
-</style>
+<Modal bind:open title={heading} size="compact" {description}>
+	<p id={description}>{@render children()}</p>
+	{#snippet actions()}<button type="button" class="danger" onclick={onconfirm}>{confirm}</button>
+	{/snippet}
+</Modal>

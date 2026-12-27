@@ -12,6 +12,7 @@
 	the same list in a dialog.
 -->
 <script lang="ts">
+	import Modal from '#lib/ui/Modal.svelte';
 	import { tick, untrack } from 'svelte';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import type { PartIndex } from '#lib/core/part-index.tiny.ts';
@@ -112,7 +113,7 @@
 	async function showSections(): Promise<void> {
 		const panel = dialog;
 		if (panel === undefined || panel.open) return;
-		panel.showModal();
+
 		sectionsOpen = true;
 		await tick();
 		currentLink(panel)?.scrollIntoView({ block: 'nearest' });
@@ -332,17 +333,9 @@
 		{@render sections()}
 	</aside>
 {:else}
-	<dialog
-		bind:this={dialog}
-		aria-labelledby="sections-title"
-		onclose={() => (sectionsOpen = false)}
-	>
-		<div class="sections-head">
-			<h2 id="sections-title">Sections</h2>
-			<button type="button" class="quiet tool" onclick={putSectionsAway}>Close</button>
-		</div>
-		{@render sections()}
-	</dialog>
+	<Modal bind:dialog bind:open={sectionsOpen} title="Sections" size="compact">
+		<div class="section-list">{@render sections()}</div>
+	</Modal>
 {/if}
 
 {#snippet sections()}
@@ -557,7 +550,7 @@
 	}
 
 	li ol,
-	dialog li ol {
+	.section-list li ol {
 		margin: 0 0 var(--space-8);
 	}
 
@@ -729,43 +722,18 @@
 		flex: 1;
 	}
 
-	dialog {
-		box-sizing: border-box;
-		width: min(30rem, calc(100% - var(--space-32)));
-		max-height: calc(100dvh - var(--space-32));
-		padding: var(--space-16);
-	}
-
-	.sections-head {
-		position: sticky;
-		top: 0;
-		background: var(--color-background);
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.sections-head h2 {
-		margin: 0;
-		font-size: var(--size-large);
-	}
-
-	dialog ol {
-		margin-top: var(--space-8);
-	}
-
 	@media (pointer: coarse) {
-		dialog button,
-		dialog :global(nav a),
-		dialog :global(nav button) {
+		.section-list button,
+		.section-list :global(nav a),
+		.section-list :global(nav button) {
 			min-height: 2.75rem;
 		}
 
-		dialog .files {
+		.section-list .files {
 			width: 2.75rem;
 		}
 
-		dialog a {
+		.section-list a {
 			box-sizing: border-box;
 			align-items: center;
 		}

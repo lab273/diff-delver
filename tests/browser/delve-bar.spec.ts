@@ -768,7 +768,10 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 		);
 		await expect(discussion.getByRole('button', { name: /src\/discount/ })).toHaveCount(0);
 		await expect(page.locator('details.posted')).toHaveCount(0);
-		await discussion.getByRole('button', { name: 'Close' }).click();
+		await discussion.getByRole('heading', { name: 'GitHub comments' }).click();
+		await expect(discussion).toBeVisible();
+		await page.mouse.click(8, 8);
+		await expect(discussion).toBeHidden();
 		await expect(comments).toBeFocused();
 
 		for (const width of [769, 850, 1000, 390]) {
