@@ -21,7 +21,6 @@ test('going to a comment in unchanged lines still being opened waits for them', 
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 3, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 3', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 3', exact: true });
 		await box.getByRole('textbox', { name: 'Comment' }).fill('Among the unchanged lines.');
 		await box.getByRole('button', { name: 'Save comment', exact: true }).click();
@@ -93,7 +92,6 @@ test('two returns to lines waiting on the same opening each open their window', 
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 151, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 151', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 151', exact: true });
 		await box.getByRole('textbox', { name: 'Comment' }).fill('Far below the bookmark.');
 		await box.getByRole('button', { name: 'Save comment', exact: true }).click();

@@ -101,7 +101,6 @@ test('the panel lists a closed Delve and marks one with words not saved, leaves 
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 2, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 2', exact: true }).click();
 		await page
 			.getByRole('form', { name: 'New comment on After, line 2', exact: true })
 			.getByRole('textbox', { name: 'Comment' })

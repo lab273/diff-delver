@@ -27,3 +27,27 @@ it('formats agent prose without creating active HTML or resource requests', () =
 	expect(rendered).not.toMatch(/<(?:a|img|script)[\s>]/i);
 	expect(rendered).not.toContain('image.png');
 });
+
+it('keeps GitHub line breaks and code without enabling remote content', () => {
+	const comment = parseAgentMarkdown(
+		[
+			'First',
+			'Second',
+			'',
+			'```ts',
+			'const price = 1;',
+			'```',
+			'',
+			'![badge](https://example.org/image) [open](/api/settings)',
+			'',
+			'<img src="/api/settings">'
+		].join('\n')
+	);
+	if (!comment.ok) throw new Error('Invalid test comment');
+	const html = renderAgentMarkdown(comment.value, true);
+	expect(html).toContain('First<br>Second');
+	expect(html).toContain('<pre><code');
+	expect(html).toContain('const price = 1;');
+	expect(html).not.toMatch(/<(?:img|a)\b/);
+	expect(renderAgentMarkdown(comment.value)).not.toContain('<br>');
+});

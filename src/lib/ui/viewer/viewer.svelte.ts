@@ -31,6 +31,7 @@ import type {
 	DiffPage,
 	DiffPageGroup,
 	DiffSummary,
+	DiscussionView,
 	FileView,
 	GroupKeyView,
 	Marked,
@@ -398,6 +399,8 @@ export interface FrameRead {
 }
 
 export class Viewer {
+	/** Posted comments for this PR, independent of the local review draft. */
+	discussion = $state.raw<DiscussionView>();
 	readonly id: ReportId;
 	readonly version: RevisionNumber;
 	/** The finished review the page shows the Delve as of, read-only; undefined for the Delve as it is. */

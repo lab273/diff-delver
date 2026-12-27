@@ -1,8 +1,8 @@
 /**
- * The agent's prose as the page draws it: its overview, section summaries,
+ * Shared by GitHub comments and the agent’s overview, section summaries,
  * notes and answers, which the page takes from the frame of the version on
  * screen. Markdown, with raw HTML escaped and the destinations of links and
- * pictures discarded, so nothing an agent writes can make the browser
+ * pictures discarded, so untrusted prose cannot make the browser
  * request anything.
  */
 import { Marked } from 'marked';
@@ -31,9 +31,9 @@ const markdown = new Marked({
 });
 
 /** The only HTML used for agent prose; raw HTML and resource URLs stay inert. */
-export function renderAgentMarkdown(text: AgentMarkdown): SafeHtml {
+export function renderAgentMarkdown(text: AgentMarkdown, breaks = false): SafeHtml {
 	try {
-		return safeHtml(markdown.parse(text, { async: false }));
+		return safeHtml(markdown.parse(text, { async: false, breaks }));
 	} catch {
 		return safeHtml(`<p>${escapeHtml(text)}</p>`);
 	}

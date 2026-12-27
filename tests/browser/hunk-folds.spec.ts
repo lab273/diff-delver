@@ -87,7 +87,6 @@ test('folds another section’s lines within a hunk, names a short run’s, and 
 		await totals
 			.getByRole('button', { name: 'Comment on, flag or ask about line 7, after', exact: true })
 			.click();
-		await totals.getByRole('button', { name: 'Comment on After, line 7', exact: true }).click();
 		const box = totals.getByRole('form', { name: 'New comment on After, line 7', exact: true });
 		await box.getByRole('textbox', { name: 'Comment' }).fill('Closes total().');
 		await expect(

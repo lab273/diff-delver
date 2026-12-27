@@ -21,7 +21,7 @@
 -->
 <script lang="ts">
 	import type { SectionId } from '#lib/core/section-id.tiny.ts';
-	import type { PlaceView, ShownLineView } from '#lib/api/schemas.ts';
+	import type { DiscussionView, PlaceView, ShownLineView } from '#lib/api/schemas.ts';
 	import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
 	import type { EscapedPath } from '#lib/core/path-bytes.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
@@ -61,6 +61,8 @@
 		type LineSelection
 	} from '#lib/core/review/comment-places.ts';
 	import { describeCommentLines } from '#lib/core/review/draft-comment.ts';
+	import GitHubComment from './GitHubComment.svelte';
+
 	import CommentBox from './CommentBox.svelte';
 	import LineActions from './LineActions.svelte';
 	import SavedComment from './SavedComment.svelte';
@@ -500,9 +502,9 @@
 	}
 	// ── Commenting from a line ──────────────────────────────────────────────────
 	//
-	// Each line's number is the control that comments on it or flags it, as
-	// GitHub's + is: pressed, it opens a small menu under the line, Comment and
-	// Flag, for the lines taken (DESIGN 8.1); the `c` and `f` keys do either at
+	// A press on + opens a focused comment with Flag and Ask alongside it.
+	// Ranges and keyboard activation open the menu (DESIGN 8.1).
+	// The `c` and `f` keys comment or flag at
 	// once, through a `diffdelver:raise` event on the number. Dragging over numbers, or Shift
 	// with a press or the arrow keys, takes a run of lines on one side. The
 	// numbers are one stop for Tab in each file, and the arrow keys move among
@@ -582,6 +584,12 @@
 
 	/** What is drawn under a line: a saved comment, one being written, the menu for the lines taken, a note, a thread, a question and its answer. */
 	type Under =
+		| {
+				readonly kind: 'github';
+				readonly key: string;
+				readonly lines: LineSelection;
+				readonly comment: DiscussionView['comments'][number];
+		  }
 		| { readonly kind: 'saved'; readonly key: string; readonly comment: DraftCommentView }
 		| { readonly kind: 'writing'; readonly key: string; readonly writing: Writing }
 		| { readonly kind: 'menu'; readonly key: string; readonly lines: LineSelection }
@@ -634,9 +642,25 @@
 				: []
 		)
 	);
+	// Old or unanchored conversations stay in the PR dialog only.
+	const posted = $derived(
+		viewer.discussion?.comments.flatMap((comment): Under[] => {
+			const loc = comment.location;
+			if (!loc?.current || loc.path !== path || loc.side === null || loc.last === null) return [];
+			return [
+				{
+					kind: 'github',
+					key: comment.fragment,
+					comment,
+					lines: { side: loc.side, first: loc.first ?? loc.last, last: loc.last }
+				}
+			];
+		}) ?? []
+	);
 	const under = $derived(
 		byLastLine<Under>(
 			[
+				...posted,
 				...threadsHere.map(({ thread, lines }): Under => ({
 					kind: 'thread',
 					key: `thread:${String(thread.id)}`,
@@ -818,10 +842,16 @@
 		return lines;
 	}
 
-	/** Opens the menu, Comment or Flag, for the lines taken, or for this line alone. */
-	async function compose(line: GutterLine): Promise<void> {
+	/** A single press on + starts a comment. Ranges and keyboard presses offer the menu. */
+	async function compose(line: GutterLine, pointer = false): Promise<void> {
 		menuNames = false;
-		menu = linesFor(line);
+		const lines = linesFor(line);
+		if (pointer && lines.first === lines.last) {
+			menu = undefined;
+			comments.start({ version: viewer.version, anchor: { path, ...lines } }).showActions = true;
+			return;
+		}
+		menu = lines;
 		await tick();
 		// The whole menu on the screen, clear of the bar at the foot of the page.
 		if (menuElement !== undefined) reveal(menuElement);
@@ -1156,7 +1186,7 @@
 		if (event.pointerId !== drag) return;
 		drag = undefined;
 		dragged = true;
-		if (cursor !== undefined) void compose(cursor);
+		if (cursor !== undefined) void compose(cursor, true);
 	}
 
 	/** Whether text was selected when the pointer was pressed: the click then only puts it away. */
@@ -1221,7 +1251,7 @@
 		if (answered) return;
 		// Enter or Space, the `c` key, a touch, or a screen reader's press.
 		if (event.shiftKey) move({ side: line.side, line: line.line }, true);
-		void compose(line);
+		void compose(line, event.detail > 0);
 	}
 
 	/**
@@ -1316,13 +1346,51 @@
 	{/if}
 {/snippet}
 
+{#snippet alternatives(writing: Writing)}
+	{@const lines = writing.place.anchor}
+	<LineActions
+		words={describeCommentLines(lines)}
+		active
+		onraise={async (kind: 'comment' | 'flag' | 'ask') => {
+			if (writing.saving) return;
+			if (!writing.worthKeeping) comments.discard(writing);
+			raise(lines, kind);
+			if (kind === 'flag') {
+				await tick();
+				afterBox(lines);
+			}
+		}}
+	/>
+	{#if explorable}
+		<button
+			type="button"
+			class="small quiet tool"
+			onclick={() => {
+				if (!writing.worthKeeping) comments.discard(writing);
+				void showNames({ side: lines.side, line: lines.last });
+			}}
+		>
+			Names<span class="visually-hidden"> on this line</span>
+		</button>
+	{/if}
+{/snippet}
+
 {#snippet underneath(old: LineNumber | undefined, now: LineNumber | undefined)}
 	{@const items = underRow(old, now)}
 	{#if items !== undefined}
 		<tr class="under">
 			<td colspan={columns}>
 				{#each items as item (item.key)}
-					{#if item.kind === 'saved'}
+					{#if item.kind === 'github'}
+						{#if viewer.discussion && viewer.summary.pullRequest}
+							<GitHubComment
+								comment={item.comment}
+								now={viewer.discussion.now}
+								address={viewer.summary.pullRequest.address}
+								inline={describeCommentLines(item.lines)}
+							/>
+						{/if}
+					{:else if item.kind === 'saved'}
 						<SavedComment
 							{comments}
 							comment={item.comment}
@@ -1338,6 +1406,7 @@
 						<CommentBox
 							{comments}
 							writing={item.writing}
+							alternatives={canComment && item.writing.showActions ? alternatives : undefined}
 							version={viewer.version}
 							open={canComment}
 							where="lines"

@@ -213,10 +213,10 @@ test.describe('on a phone', () => {
 			}
 
 			await fifth.tap();
-			const menu = part.getByRole('group', { name: 'After, line 5: comment, flag or ask' });
-			await expect(menu).toBeVisible();
+			const composer = part.getByRole('form', { name: 'New comment on After, line 5' });
+			await expect(composer.getByRole('textbox')).toBeFocused();
 			await page.keyboard.press('Escape');
-			await expect(menu).toBeHidden();
+			await expect(composer).toBeHidden();
 			await expect(fifth).toBeFocused();
 
 			// The keyboard goes from marker to marker, and its keys act on the line it is on.
@@ -263,8 +263,8 @@ test('a wide window shows numbers until Hidden is chosen, and lines are still ch
 		await expect.poll(() => overMarker(fourth)).toBe(true);
 		await fourth.click();
 		await expect(
-			part.getByRole('group', { name: 'Before, line 4: comment, flag or ask' })
-		).toBeVisible();
+			part.getByRole('form', { name: 'New comment on Before, line 4' }).getByRole('textbox')
+		).toBeFocused();
 		await page.keyboard.press('Escape');
 
 		// Side by side, each side has its marker, and its number button lies over it.
@@ -276,8 +276,8 @@ test('a wide window shows numbers until Hidden is chosen, and lines are still ch
 		await expect.poll(() => overMarker(lineButton(part, 4, 'after'))).toBe(true);
 		await lineButton(part, 4, 'after').click();
 		await expect(
-			part.getByRole('group', { name: 'After, line 4: comment, flag or ask' })
-		).toBeVisible();
+			part.getByRole('form', { name: 'New comment on After, line 4' }).getByRole('textbox')
+		).toBeFocused();
 		await page.keyboard.press('Escape');
 
 		// Chosen, it holds at every width.

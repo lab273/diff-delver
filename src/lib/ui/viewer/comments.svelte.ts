@@ -105,6 +105,8 @@ export class Writing {
 	inPanel = $state(0);
 	/** Counts each time its box is asked to take the keyboard. */
 	focusAsked = $state(0);
+	/** Opened from the diff gutter, with alternatives to writing a comment. */
+	showActions = $state(false);
 	/** How many of those a box has answered, so each is answered once. */
 	focusGiven = 0;
 

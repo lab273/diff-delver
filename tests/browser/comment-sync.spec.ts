@@ -16,7 +16,6 @@ test('a delayed save whose reply goes missing leaves one comment after a retry',
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 12, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 12', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 12', exact: true });
 		const text = 'Can we keep tabs here?';
 		await box.getByRole('textbox').fill(text);
@@ -66,7 +65,6 @@ test('an unfinished comment retries only the newest text and survives reload unt
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 12, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 12', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 12', exact: true });
 		const input = box.getByRole('textbox');
 		const writes: string[] = [];

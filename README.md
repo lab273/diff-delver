@@ -191,7 +191,7 @@ On the page:
 |---|---|
 | Move to the next thing you have not read | `n`, or the green button |
 | Tick a file as reviewed and move on | `r` ticks it and moves on; its **Reviewed** box only ticks it; a section's **All reviewed** ticks it all |
-| Comment on lines, or flag them to look at again | Press a line's number, or `c` or `f` on it; drag or hold Shift for several lines |
+| Comment on lines, or flag them to look at again | Click `+` to start typing or choose **Flag** or **Ask**. Use `c` or `f` on a line; drag or hold Shift for several lines |
 | Go to the next flag, or the next earlier comment still open | `F`, `p` |
 | Show one column or side by side | `s` |
 | Hide changes that only change white space | `w` |
@@ -270,8 +270,9 @@ the pull request, keeping your progress, drafts and history.
   command's (`gh auth login`), or else a token in `GITHUB_TOKEN`. Posting a review
   needs a token that can write pull requests.
 - **PR comments** names Codex and Claude when they have commented. Open it to read
-  the discussion or jump to a line. Comments load when you open a version and
-  when you press **Refresh**.
+  the formatted discussion or jump to a line. Expand **GitHub** below a line to
+  read a posted comment in context. Comments load when you open a version or
+  press **Refresh**.
 - **Checking for new commits.** Besides opening the list or opening or updating a
   pull request, its page checks GitHub at most once a minute, or once every five
   minutes when you are not signed in.

@@ -1357,7 +1357,7 @@
 		{#snippet discussion()}
 			{#if summary.pullRequest !== null && pastView === null}
 				{#key `${summary.id}/${String(summary.version)}`}
-					<PullDiscussion {summary} onJump={goToDeclaration} />
+					<PullDiscussion {viewer} {summary} onJump={goToDeclaration} />
 				{/key}
 			{/if}
 		{/snippet}

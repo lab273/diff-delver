@@ -8,25 +8,31 @@
 <script lang="ts">
 	let {
 		words,
+		active = false,
 		onraise
 	}: {
 		/** What the buttons act on, in words: "After, line 4", "function total". */
 		words: string;
+		active?: boolean;
 		onraise: (kind: 'comment' | 'flag' | 'ask') => void | Promise<void>;
 	} = $props();
 </script>
 
-<button
-	type="button"
-	class="small"
-	data-raise="comment"
-	aria-label="Comment on {words}"
-	onclick={() => {
-		void onraise('comment');
-	}}
->
-	Comment
-</button>
+{#if active}
+	<strong class="voice-name">Comment</strong>
+{:else}
+	<button
+		type="button"
+		class="small"
+		data-raise="comment"
+		aria-label="Comment on {words}"
+		onclick={() => {
+			void onraise('comment');
+		}}
+	>
+		Comment
+	</button>
+{/if}
 <button
 	type="button"
 	class="small quiet tool"

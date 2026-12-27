@@ -767,6 +767,7 @@ test('drawn in, a long title, a notice and a pull request’s link leave the too
 			'src/discount.ts:3 · After · Line unavailable in this version'
 		);
 		await expect(discussion.getByRole('button', { name: /src\/discount/ })).toHaveCount(0);
+		await expect(page.locator('details.posted')).toHaveCount(0);
 		await discussion.getByRole('button', { name: 'Close' }).click();
 		await expect(comments).toBeFocused();
 

@@ -15,6 +15,7 @@
 	without a word: it says how far over the words are, and will not save them.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
 	import { reviewSync } from '#lib/ui/review-sync.svelte.ts';
 	import { revealAsKeyboardOpens, revealInFooter } from './footer-scroll.ts';
@@ -40,10 +41,12 @@
 		open,
 		where,
 		declaration,
+		alternatives,
 		showNewer,
 		onclosed
 	}: {
 		comments: Comments;
+		alternatives?: Snippet<[Writing]> | undefined;
 		writing: Writing;
 		/** The version the page shows. */
 		version: RevisionNumber;
@@ -165,9 +168,13 @@
 		void save();
 	}}
 >
-	<p class="where muted">
-		<strong class="voice-name">You</strong>
-		<span>{title}</span>
+	<p class="where muted" class:choices={alternatives !== undefined}>
+		{#if alternatives}
+			{@render alternatives(writing)}
+		{:else}
+			<strong class="voice-name">You</strong>
+			<span>{title}</span>
+		{/if}
 		{#if declaration !== undefined}
 			<span>
 				On the lines of <code class="declaration-header">{shortHeader(declaration)}</code>
@@ -185,7 +192,7 @@
 			</span><span class="touch-hint">
 				Tap <span class="with-numbers">a line number</span><span class="without-numbers">
 					beside a line
-				</span><span class="without-gutter">outside a name on the line</span> and select Comment.
+				</span><span class="without-gutter">outside a name on the line and select Comment</span>.
 			</span>
 		</p>
 	{:else if where === 'waiting'}
@@ -194,7 +201,9 @@
 		</p>
 	{/if}
 	<label>
-		<span class="label">{flag ? 'Flag reason (optional)' : 'Comment'}</span>
+		<span class="label" class:visually-hidden={alternatives !== undefined}>
+			{flag ? 'Flag reason (optional)' : 'Comment'}
+		</span>
 		<!-- No limit on the field itself: it would cut a long paste short without a word. -->
 		<textarea
 			rows="3"
@@ -300,6 +309,12 @@
 		font-size: var(--size-small);
 	}
 
+	.choices {
+		align-items: center;
+	}
+	.choices > span:last-child {
+		margin-inline-start: auto;
+	}
 	label {
 		display: grid;
 		gap: var(--space-4);

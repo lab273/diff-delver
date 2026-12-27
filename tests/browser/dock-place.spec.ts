@@ -309,7 +309,6 @@ test('the dock waits for a question asked in it, and keeps where its body was sc
 		await file
 			.getByRole('button', { name: 'Comment on, flag or ask about line 12, after', exact: true })
 			.click();
-		await file.getByRole('button', { name: 'Comment on After, line 12', exact: true }).click();
 		const box = page.getByRole('form', { name: 'New comment on After, line 12', exact: true });
 		await box.getByRole('textbox', { name: 'Comment' }).fill('Is this safe?');
 		await box.getByRole('button', { name: 'Save comment', exact: true }).click();

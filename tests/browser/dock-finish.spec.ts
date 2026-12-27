@@ -44,9 +44,7 @@ test('the line offers Finish review again once finishing is scrolled out of view
 			[cart, 6]
 		] as const) {
 			await lineButton(part, line).click();
-			await page
-				.getByRole('button', { name: `Comment on After, line ${String(line)}`, exact: true })
-				.click();
+			await expect(part.getByRole('textbox', { name: 'Comment', exact: true })).toBeFocused();
 			await page.keyboard.type(`A comment on line ${String(line)}.`);
 			await page.keyboard.press('Control+Enter');
 			await expect(part.getByText(`A comment on line ${String(line)}.`)).toBeVisible();

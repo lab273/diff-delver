@@ -5,13 +5,15 @@
 
 	let {
 		markdown,
+		breaks = false,
 		kind
 	}: {
 		markdown: AgentMarkdown;
+		breaks?: boolean;
 		/** What it is, said above it; left out where what is round it says so. */
 		kind?: 'overview' | 'summary' | 'step note' | 'look for';
 	} = $props();
-	const html: SafeHtml = $derived(renderAgentMarkdown(markdown));
+	const html: SafeHtml = $derived(renderAgentMarkdown(markdown, breaks));
 </script>
 
 <div

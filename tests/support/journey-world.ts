@@ -1421,7 +1421,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 				github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
 					user: 'claude[bot]',
 					state: 'COMMENTED',
-					body: 'The calculation looks right. Could we cover a full discount in the tests?'
+					body: 'The calculation looks right. Could we test both boundaries?\n\n- No discount\n- A full discount'
 				});
 				github.plantReview(SHOP_OWNER, SHOP_NAME, 7, {
 					user: 'chatgpt-codex-connector[bot]',
@@ -1433,7 +1433,7 @@ export async function makeJourneyWorld(options: JourneyWorldOptions = {}): Promi
 							path: 'src/discount.ts',
 							line: 3,
 							side: 'RIGHT',
-							body: 'A rate above 1 gives a negative price. Check the range before rounding.'
+							body: '**Check the range** before rounding.\nA rate above `1` gives a negative price.'
 						}
 					]
 				});

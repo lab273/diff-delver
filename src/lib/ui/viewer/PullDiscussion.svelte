@@ -7,18 +7,22 @@
 	import type { Side } from '#lib/core/side.tiny.ts';
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
-	import { describeTimeAgo } from '#lib/core/time-ago.ts';
+	import type { Viewer } from './viewer.svelte.ts';
+	import GitHubComment from './GitHubComment.svelte';
 	import { pageClient } from '#lib/ui/client.ts';
 
 	let {
+		viewer,
 		summary,
 		onJump
 	}: {
+		viewer: Viewer;
 		summary: DiffSummary;
 		onJump: (path: EscapedPath, at: { side: Side; line: LineNumber }) => void;
 	} = $props();
 
 	let dialog: HTMLDialogElement;
+	let opened = $state(false);
 	let discussion = $state.raw<DiscussionView>();
 	let problem = $state('');
 	let loading = $state(true);
@@ -35,6 +39,11 @@
 		loading = false;
 	}
 
+	// Regrouping can replace the viewer without changing the PR or version.
+	$effect(() => {
+		viewer.discussion = discussion?.version === viewer.version ? discussion : undefined;
+	});
+
 	onMount(() => {
 		void refresh();
 	});
@@ -45,6 +54,7 @@
 	class="quiet open-discussion"
 	aria-haspopup="dialog"
 	onclick={() => {
+		opened = true;
 		dialog.showModal();
 	}}
 >
@@ -79,7 +89,7 @@
 		{:else if problem}
 			<p class="problem" role="alert">{problem}</p>
 		{/if}
-		{#if discussion}
+		{#if discussion && opened}
 			{#if problem}
 				<p class="muted">Showing the last comments loaded.</p>
 			{/if}
@@ -100,47 +110,38 @@
 				{#each discussion.comments as comment (comment)}
 					{@const loc = comment.location}
 					<li>
-						<div class="by">
-							{#if comment.agent}<strong>{comment.agent}</strong>{/if}
-							<bdi>{comment.author}</bdi>
-							<span class="muted">
-								{comment.kind} · {describeTimeAgo(comment.at, discussion.now)}
-							</span>
-							<a
-								href={`${summary.pullRequest?.address ?? ''}${comment.fragment}`}
-								target="_blank"
-								rel="external noopener noreferrer"
-							>
-								On GitHub
-							</a>
-						</div>
-						{#if loc}
-							{@const side = loc.side}
-							{@const line = loc.last}
-							{@const label =
-								shownPath(loc.path) +
-								(line === null
-									? ''
-									: `:${loc.first === null ? '' : String(loc.first) + '–'}${String(line)}`) +
-								(side === null ? '' : side === 'old' ? ' · Before' : ' · After')}
-							{#if loc.current && discussion.version === summary.version && line !== null && side !== null}
-								<button
-									type="button"
-									class="quiet place"
-									onclick={() => {
-										dialog.close();
-										onJump(loc.path, { side, line });
-									}}
-								>
-									{label}
-								</button>
-							{:else}
-								<span class="muted">
-									{label}{line !== null ? ' · Line unavailable in this version' : ''}
-								</span>
+						<GitHubComment
+							{comment}
+							now={discussion.now}
+							address={summary.pullRequest?.address ?? ''}
+						>
+							{#if loc}
+								{@const side = loc.side}
+								{@const line = loc.last}
+								{@const label =
+									shownPath(loc.path) +
+									(line === null
+										? ''
+										: `:${loc.first === null ? '' : String(loc.first) + '–'}${String(line)}`) +
+									(side === null ? '' : side === 'old' ? ' · Before' : ' · After')}
+								{#if loc.current && discussion.version === summary.version && line !== null && side !== null}
+									<button
+										type="button"
+										class="quiet place"
+										onclick={() => {
+											dialog.close();
+											onJump(loc.path, { side, line });
+										}}
+									>
+										{label}
+									</button>
+								{:else}
+									<span class="muted">
+										{label}{line !== null ? ' · Line unavailable in this version' : ''}
+									</span>
+								{/if}
 							{/if}
-						{/if}
-						<p dir="auto">{comment.body}</p>
+						</GitHubComment>
 					</li>
 				{/each}
 			</ul>
@@ -165,14 +166,11 @@
 		width: min(44rem, calc(100% - var(--space-16)));
 		overflow-wrap: anywhere;
 	}
-	.top,
-	.by {
+	.top {
 		display: flex;
 		align-items: baseline;
 		flex-wrap: wrap;
 		gap: var(--space-8);
-	}
-	.top {
 		padding-bottom: var(--space-12);
 	}
 	h2 {
@@ -186,17 +184,6 @@
 	li {
 		border-top: 1px solid var(--color-border);
 		padding-block: var(--space-12);
-	}
-	.by {
-		font-weight: var(--weight-semibold);
-	}
-	.by .muted,
-	.by a {
-		font-weight: var(--weight-regular);
-		font-size: var(--size-small);
-	}
-	.by a {
-		margin-left: auto;
 	}
 	.place {
 		text-align: left;

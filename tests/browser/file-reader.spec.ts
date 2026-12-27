@@ -45,7 +45,6 @@ for (const { reload, startPinned, name } of [
 				await part
 					.getByRole('button', { name: 'Comment on, flag or ask about line 1, after' })
 					.click();
-				await part.getByRole('button', { name: 'Comment on After, line 1', exact: true }).click();
 				await draft.fill('Keep this draft through history.');
 				await page.getByRole('button', { name: 'Open file', exact: true }).focus();
 			}

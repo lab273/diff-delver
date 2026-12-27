@@ -35,7 +35,6 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 
 		// Review 1: a comment on line 4, finished.
 		await lineButton(discount, 4).click();
-		await page.getByRole('button', { name: 'Comment on After, line 4', exact: true }).click();
 		await page.keyboard.type('What happens with a code nobody knows?');
 		await page.keyboard.press('Control+Enter');
 		await expect(discount.getByText('What happens with a code nobody knows?')).toBeVisible();
@@ -46,7 +45,6 @@ test('the dock’s line stays one row on a phone, with its way on whole', async 
 
 		// A private draft is still pending even without a saved comment for review 2.
 		await lineButton(discount, 1).click();
-		await page.getByRole('button', { name: 'Comment on After, line 1', exact: true }).click();
 		await page.keyboard.type('Check this again.');
 		await toggle.click();
 		await expect(dock).toContainText('Review 1 complete. Private draft in progress.');

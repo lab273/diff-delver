@@ -253,7 +253,10 @@ and names Codex and Claude when their GitHub bot accounts have written. The
 count opens a read-only list, newest first, of conversation, reviews with text
 and comments on code. It stays separate from the reviewer’s draft. A comment on
 a line goes to it only when GitHub still places it on the commit of the current
-version and the reader is on that version. Every comment links back to GitHub.
+version and the reader is on that version. Current line comments also expand below the last line of their range in the diff.
+Both views format Markdown, including lists, emphasis, quotations and code. Raw
+HTML stays text, images keep their descriptions, and links within the body stay
+inert. Every comment links back to GitHub.
 The list loads once on opening a version and again on **Refresh**, never while
 reading the Delve as of a finished review. It checks up to 300 entries of each
 kind and says when there are more or GitHub could not answer.
@@ -1166,15 +1169,14 @@ stays a count of changes. A summary the agent rewrites is unread again.
 Moving around the page eases into place, a short and quiet scroll instead of a
 jump, so the reader sees where they went; with reduced motion it jumps.
 
-**Three things you can do to code.** Select lines and the same small menu always
-appears: **Comment**, **Flag**, **Ask**. Selecting is a click on the `+` beside a
-line, with shift-click or a drag to extend. By keyboard it is the same thing:
-move to a line with the arrow keys, hold Shift with the arrow keys to extend the
-selection, and press Enter to open the menu.
+**Three things you can do to code.** Click or tap the `+` on a line number
+to start typing a comment immediately. **Flag** and **Ask** remain in the box.
+Choosing either puts an empty comment away and keeps any text already typed.
+Shift-click or drag to take several lines and choose an action from the menu.
+With the keyboard, move between lines with the arrow keys, hold Shift to extend
+the selection and press Enter to open the menu.
 
-A line's number is the control: a `+` shows on it on hover and focus, and
-pressing it, or taking several lines, opens the menu under them (Comment, Flag,
-Ask, Cancel); `q` on a line opens the Ask box at once, which asks about the lines,
+`q` on a line opens the Ask box at once, which asks about the lines,
 or their whole file or section. `c` and `f` skip the menu:
 `c` goes from a file to its lines and, on a line, opens the comment box; `f` flags
 the line or the lines taken at once. A saved comment is drawn under the last of its

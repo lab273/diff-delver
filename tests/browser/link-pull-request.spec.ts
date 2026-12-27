@@ -49,6 +49,20 @@ test('linking checks the files and enables PR comments and posting in place', as
 		await expect(dialog).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /PR comments/ })).toBeVisible();
 		await rechecked;
+		const file = page.getByRole('article', { name: 'src/discount.ts' });
+		const inline = file.locator('details').filter({ hasText: 'GitHub · Codex' });
+		await inline.locator('summary').click();
+		await expect(inline.locator('strong').filter({ hasText: 'Check the range' })).toBeVisible();
+		await expect(inline.locator('code')).toHaveText('1');
+		await expect(inline.getByRole('link', { name: 'On GitHub' })).toHaveAttribute(
+			'href',
+			/pull\/7#discussion_r\d+$/
+		);
+		await page.getByRole('button', { name: /PR comments/ }).click();
+		const discussion = page.getByRole('dialog', { name: 'GitHub comments' });
+		await expect(discussion.locator('li li')).toHaveText(['No discount', 'A full discount']);
+		await expect(discussion.locator('code')).toHaveText('1');
+		await discussion.getByRole('button', { name: 'Close' }).click();
 		await more.click();
 		await expect(link).toHaveCount(0);
 		await page.keyboard.press('Escape');
