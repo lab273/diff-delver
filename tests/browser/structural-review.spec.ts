@@ -86,6 +86,7 @@ test('reviewing a package includes separate tests but leaves the other section a
 			items: [
 				{ file: 'src/main/kotlin/shop/Receipt.kt', section: 'receipt' },
 				{ file: 'src/main/kotlin/shop/Cart.kt', section: 'cart' },
+				{ file: 'src/main/kotlin/shop/Cart.kt', lines: '+13', section: 'cart', role: 'test' },
 				{ file: 'src/main/kotlin/shop/Discount.kt', section: 'cart', role: 'test' }
 			]
 		});
@@ -107,13 +108,22 @@ test('reviewing a package includes separate tests but leaves the other section a
 		await expect(title).toBeFocused();
 		await page.keyboard.press('r');
 		await expect(title).toBeFocused();
+		await region
+			.locator('.entry')
+			.getByRole('button', { name: /Cart.kt/ })
+			.click();
+		for (const role of ['Code', 'Tests']) {
+			await expect(region.getByRole('button', { name: role + ' · View line diff' })).toBeVisible();
+			await expect(region.getByRole('checkbox', { name: 'Cart.kt · ' + role })).toBeVisible();
+		}
+		await region.getByRole('button', { name: '← shop' }).click();
 		const box = region.getByRole('checkbox', { name: / · shop$/ });
 		await box.check();
 		await expect(box).toBeChecked();
 		await expect(box).not.toHaveAttribute('aria-busy', 'true');
 		await sections.selectOption({ label: 'Receipts' });
 		await expect(box).not.toBeChecked();
-		expect(marks).toHaveLength(2);
+		expect(marks).toHaveLength(3);
 		expect(marks.join(' ')).toContain('Discount.kt');
 		expect(marks.join(' ')).toContain('Cart.kt');
 	} finally {

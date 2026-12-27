@@ -147,7 +147,14 @@
 {#snippet steps(item: Branch)}
 	{#if item.parts.length > 1}
 		{#each item.parts as part (part.key)}
-			{@const label = part.part.step === null ? 'Other changes' : 'Step ' + part.part.step}
+			{@const role =
+				part.part.tests === 'snapshot'
+					? 'Snapshots'
+					: part.part.tests === 'test'
+						? 'Tests'
+						: 'Code'}
+			{@const step = part.part.step === null ? 'Other changes' : 'Step ' + part.part.step}
+			{@const label = part.part.steps ? step + ' · ' + role : role}
 			<div class="row">
 				<button
 					type="button"
