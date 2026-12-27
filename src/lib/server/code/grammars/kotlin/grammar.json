@@ -5,9 +5,9 @@
 	"commit": "d6af96d2e23ef0a8ff5ab512864378cf08fba311",
 	"licence": "MIT",
 	"cli": {
-		"version": "0.27.2",
+		"version": "0.27.3",
 		"asset": "tree-sitter-linux-x64.gz",
-		"sha256": "7ed56d152c52437397b9fcaa43cf341f49933cecc1ca291843f0d347c6e2cb3a"
+		"sha256": "7e2749220beb2aa6cfdde777b71539bd6dfbbcaf6ad5ecf5c2fe19eeeabb2c6e"
 	},
 	"file": "tree-sitter-kotlin.wasm",
 	"sha256": "6228e2730d03587f6601d7bafb9af147b269b040cd934273eee7753c22b4656c"
