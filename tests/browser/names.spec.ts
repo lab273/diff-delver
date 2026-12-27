@@ -354,6 +354,46 @@ test('Show in diff from a later step of the trail goes to the review, at that fi
 	}
 });
 
+test('without native light dismissal, Cancel and backdrop clicks dismiss only the top dialog', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const prototype = HTMLDialogElement.prototype;
+		Reflect.deleteProperty(prototype, 'closedBy');
+		Reflect.deleteProperty(prototype, 'requestClose');
+	});
+	const world = await openShop(page);
+	try {
+		await page.keyboard.press('t');
+		const picker = page.getByRole('dialog', { name: 'Open a file' });
+		await picker.getByRole('button', { name: 'Cancel' }).click();
+		await expect(picker).toBeHidden();
+
+		const reader = await twoSteps(page);
+		await reader.evaluate((panel) => {
+			panel.removeAttribute('closedby');
+		});
+		const sum = reader.locator('.reader-row', { hasText: 'val sum = subtotal()' }).locator('code');
+		const subtotal = await pointOver(page, sum, 20, 'subtotal');
+		await page.mouse.click(subtotal.x, subtotal.y);
+		const peek = page.getByRole('dialog', { name: 'Definition of subtotal' });
+		// Chromium still honours the attribute even without the JavaScript property.
+		await peek.evaluate((panel) => {
+			panel.removeAttribute('closedby');
+		});
+		await expect(peek).toBeVisible();
+		await peek.getByRole('heading', { level: 2 }).click();
+		await expect(peek).toBeVisible();
+		await page.mouse.click(8, 8);
+		await expect(peek).toBeHidden();
+		await expect(reader).toBeVisible();
+		await page.mouse.click(8, 8);
+		await expect(reader).toBeHidden();
+	} finally {
+		await world.close();
+	}
+});
+
 test('a nested peek can return to the file or straight to the review', async ({ page }) => {
 	const world = await openShop(page);
 	try {

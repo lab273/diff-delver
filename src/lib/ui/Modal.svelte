@@ -63,13 +63,48 @@
 	});
 
 	function dismissDialog(): void {
-		if (oncancel && dialog) dialog.requestClose();
-		else open = false;
+		if (!dialog?.open) return;
+		if (Reflect.has(dialog, 'requestClose')) dialog.requestClose();
+		else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+	}
+
+	// Older browsers target the top dialog itself for a click on its backdrop.
+	// Both ends must be outside, so selecting text or dragging out never dismisses it.
+	function backdrop(panel: HTMLDialogElement): { destroy: () => void } | undefined {
+		if (Reflect.has(panel, 'closedBy')) return;
+		function outside(event: MouseEvent): boolean {
+			if (event.target !== panel) return false;
+			const box = panel.getBoundingClientRect();
+			return (
+				event.clientX < box.left ||
+				event.clientX >= box.right ||
+				event.clientY < box.top ||
+				event.clientY >= box.bottom
+			);
+		}
+		let startedOutside = false;
+		function start(event: PointerEvent): void {
+			startedOutside = event.isPrimary && event.button === 0 && outside(event);
+		}
+		function click(event: MouseEvent): void {
+			const dismiss = startedOutside && outside(event);
+			startedOutside = false;
+			if (dismiss) dismissDialog();
+		}
+		panel.addEventListener('pointerdown', start);
+		panel.addEventListener('click', click);
+		return {
+			destroy() {
+				panel.removeEventListener('pointerdown', start);
+				panel.removeEventListener('click', click);
+			}
+		};
 	}
 </script>
 
 <dialog
 	bind:this={dialog}
+	use:backdrop
 	closedby="any"
 	class={size}
 	aria-labelledby={id}
