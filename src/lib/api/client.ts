@@ -167,6 +167,7 @@ import {
 	type UpdateResponse
 } from './schemas.ts';
 import type { DraftCommentId } from '#lib/core/draft-comment-id.tiny.ts';
+import { StructureSchema, type StructureView } from './schemas/structure.ts';
 import type { RevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import type { ReviewNumber } from '#lib/core/review-number.tiny.ts';
 import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
@@ -499,6 +500,13 @@ export class ApiClient {
 		return this.#call('GET', `/api/diffs/${id}/since?${query.toString()}`, ChangesSinceSchema);
 	}
 
+	readStructure(id: ReportId, version: RevisionNumber): Promise<Result<StructureView, ApiError>> {
+		return this.#call(
+			'GET',
+			`/api/diffs/${id}/structure?version=${String(version)}`,
+			StructureSchema
+		);
+	}
 	/** Declarations changed (DESIGN 8.7) of a version, as the groups of a view list them. */
 	readDeclarations(
 		id: ReportId,

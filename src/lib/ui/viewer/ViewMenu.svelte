@@ -31,6 +31,8 @@
 	import type { Timestamp } from '#lib/core/timestamp.tiny.ts';
 
 	let {
+		structural,
+		onstructure,
 		byFile,
 		onlyWaiting,
 		settings,
@@ -57,6 +59,8 @@
 		onlinenumbers,
 		onnarrowdiffsigns
 	}: {
+		structural: boolean;
+		onstructure: () => void;
 		byFile: boolean;
 		onlyWaiting: boolean;
 		settings: ViewSettings;
@@ -334,6 +338,15 @@
 				{/each}
 			</div>
 		</div>
+	</div>
+	<div role="group" aria-label="Beta">
+		<MenuChoice
+			kind="checkbox"
+			words="Structural review · Beta"
+			checked={structural}
+			closes
+			onpick={onstructure}
+		/>
 	</div>
 </Menu>
 

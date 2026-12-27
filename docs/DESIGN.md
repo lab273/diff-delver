@@ -1762,9 +1762,17 @@ the same tree as declarations when a language has a pack. For other languages,
 the highlighting worker parses the file on demand. Incomplete code keeps
 colours wherever the parser recovers enough structure.
 
-- **No build or tooling.** It compiles nothing, starts no language server, needs
-  no JVM or build, and reads only the blobs of the snapshot store. It never runs
-  the reviewed code's build scripts, and nothing is downloaded when it runs.
+- **Structural review (beta).** The View menu remembers the choice in this
+  browser. Within each agent section the outline groups files by module,
+  package and folder. A phone shows one level at a time. Wider windows keep
+  the tree beside it. Reviewing a branch marks its file parts in this section,
+  including separate tests. Following a link never extends that scope.
+- **Optional Kotlin analysis.** Ordinary review needs no JVM or build. A separate
+  local command can import a trusted Gradle build and resolve Kotlin uses on
+  changed lines in the new version. It can run project code and download
+  dependencies. The browser cannot start it. The outline is usable during
+  import, indexing and reference lookup. Links are between changed files and
+  belong to one pair of saved trees. A partial result can omit dependencies.
 - **Results only.** Grammars stay in the daemon. The page receives results, never
   a grammar.
 - **What the worker finds.** It runs each language's tag query over a file and

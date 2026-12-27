@@ -174,10 +174,6 @@ async function pressThenRead(page: Page, touch: boolean): Promise<void> {
 			if (touch) await control.tap();
 			else await control.click();
 		};
-		const pressAt = async (x: number, y: number): Promise<void> => {
-			if (touch) await page.touchscreen.tap(x, y);
-			else await page.mouse.click(x, y);
-		};
 		// A menu opened by a press keeps the bar full while it is open, and only then.
 		await press(/^View/, 'button');
 		const sideBySide = /^Side by side/;
@@ -193,8 +189,11 @@ async function pressThenRead(page: Page, touch: boolean): Promise<void> {
 		await page.mouse.wheel(0, 900);
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
 		await expect(compact(page)).toHaveCount(0);
-		await pressAt(200, below);
+		// Close with the same control. The space below a tall menu can be the
+		// review dock, which opens a separate scroll area when pressed.
+		await press(/^View/, 'button');
 		await expect(page.getByRole('menuitemradio', { name: sideBySide })).toBeHidden();
+		await page.mouse.move(200, height / 2);
 		await settledScroll(page);
 		await page.mouse.wheel(0, 300);
 		await expect(compact(page)).toHaveCount(1);

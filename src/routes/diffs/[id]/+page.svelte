@@ -71,6 +71,7 @@
 	import LinkPullRequest from '#lib/ui/viewer/LinkPullRequest.svelte';
 	import MoreMenu from '#lib/ui/viewer/MoreMenu.svelte';
 	import { tailnetWatch } from '#lib/ui/tailnet-watch.svelte.ts';
+	import StructuralReview from '#lib/ui/viewer/StructuralReview.svelte';
 	import ViewMenu from '#lib/ui/viewer/ViewMenu.svelte';
 	import { AGENT_OVERVIEW, DELVE_TITLE, NOTICE_WORDS, VIEW_MENU } from '#lib/ui/viewer/bar-ids.ts';
 	import { putUpdateAway, updatePutAway } from '#lib/ui/viewer/put-away.ts';
@@ -221,6 +222,28 @@
 	const startOnlyWaiting = untrack(() => shownPage.url.searchParams.get('only') === 'unreviewed');
 
 	let byFile = $state(startByFile);
+	const structureKey = 'diff-delver:structural-review';
+	let structural = $state(false);
+	$effect(() => {
+		try {
+			structural = localStorage.getItem(structureKey) === 'on';
+		} catch {
+			/* Optional storage. */
+		}
+	});
+	function toggleStructure(): void {
+		structural = !structural;
+		try {
+			localStorage.setItem(structureKey, structural ? 'on' : 'off');
+		} catch {
+			/* Remember only until navigation. */
+		}
+		if (structural)
+			void tick().then(() =>
+				document.querySelector('.structure')?.scrollIntoView({ block: 'nearest' })
+			);
+	}
+
 	/** Whether the by-file view has been shown yet: it is made only when first asked for. */
 	let fileListMade = $state(startByFile);
 	let onlyWaiting = $state(startOnlyWaiting);
@@ -1380,6 +1403,8 @@
 		{/snippet}
 		{#snippet menus()}
 			<ViewMenu
+				{structural}
+				onstructure={toggleStructure}
 				{byFile}
 				{onlyWaiting}
 				settings={prefs.settings}
@@ -1662,6 +1687,20 @@
 				</section>
 			{/if}
 
+			{#if structural}
+				{#if viewer.since !== undefined}
+					<p class="muted">Structural review is available in the full diff.</p>
+				{:else}
+					{#key viewer}
+						<StructuralReview
+							{viewer}
+							readOnly={!writable}
+							openFile={(at: PartIndex) => void goToPart(at, true)}
+							openLine={goToDeclaration}
+						/>
+					{/key}
+				{/if}
+			{/if}
 			<!-- Keep the by-file list mounted through regrouping of the same version. -->
 			{#key page}
 				{#if fileListMade}

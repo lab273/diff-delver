@@ -330,6 +330,9 @@ the pull request, keeping your progress, drafts and history.
   press `g` on its line, or tap it on a phone, and open the definition in the file
   reader, along a trail back to the review; and where a definition is used, the
   lines the Delve changes first.
+- **View → Structural review · Beta** adds a package outline above the diff.
+  Review a package with its tests in the current section, or open a file to
+  inspect individual changes. The browser remembers the choice.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, or on any line of any file in the file reader, and an overall review, finished as a numbered review that is copied for
@@ -453,6 +456,23 @@ command uses Prettier, Svelte Check and Vitest. Bun is optional. Always run
 Before you change anything, read [docs/DEVELOPING.md](docs/DEVELOPING.md): how the
 code is laid out, written, tested, committed and released. What the tool does and
 why is in [docs/DESIGN.md](docs/DESIGN.md).
+
+### Optional Kotlin analysis for the beta
+
+From a source build, run the following for a **trusted Gradle project**.
+The [JetBrains Kotlin server](https://github.com/Kotlin/kotlin-lsp) imports
+the project in a temporary directory. This can execute its build scripts and
+download dependencies. Use the same base and head commits as the Delve and
+the same data directory as the daemon.
+
+```sh
+node scripts/kotlin-review.ts /path/to/repo BASE HEAD /path/to/data /path/to/bin/intellij-server
+```
+
+Open the full diff and choose **View → Structural review · Beta**.
+If already open, choose **Refresh analysis**. The outline works during indexing.
+Connections cover changed Kotlin files in the new version. Missing links are
+possible, especially for generated code and unresolved dependencies.
 
 ## Licence
 

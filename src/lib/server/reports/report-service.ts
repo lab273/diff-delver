@@ -283,6 +283,8 @@ import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
 import { ColourWorker } from '#lib/server/highlight/colour-worker.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
+import { readAnalysis } from '../code/kotlin-analysis.ts';
+import type { StructureView } from '#lib/api/schemas/structure.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
 import { DeclarationColours, type SidePaths } from './declaration-colours.ts';
 import { TreeIndexes } from '#lib/server/code/tree-index.ts';
@@ -1811,6 +1813,26 @@ export class ReportService {
 		const { current, files } = comparison.value;
 		const changes = await this.#declarations.since(current, found, files);
 		return { review: last.review, ...changes };
+	}
+
+	async readStructure(
+		id: ReportId,
+		version: RevisionNumber
+	): Promise<Result<StructureView, ReportError>> {
+		const shown = this.#db.read((q) => asOf(q, id, version));
+		if (!shown.ok) return shown;
+		const content = await this.#contentOf(shown.value.report, shown.value.revision);
+		if (!content.ok) return content;
+		const { snapshot, diff } = content.value;
+		const found = await this.#declarations.of(snapshot, diff);
+		if (!found.ok) return found;
+		const packages: StructureView['packages'] = [];
+		for (const [path, tags] of found.value.tags) {
+			const name = (tags.new ?? tags.old)?.package;
+			if (name !== undefined) packages.push({ path: escapedRepoPath(path), name });
+		}
+		const analysis = await readAnalysis(this.#dataDirectory, snapshot.base, snapshot.head);
+		return ok({ packages, analysis });
 	}
 
 	/**
