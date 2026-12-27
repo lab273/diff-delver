@@ -10,9 +10,20 @@
 	import type { LineNumber } from '#lib/core/line-number.tiny.ts';
 	import { shownPath } from '#lib/core/shown-path.tiny.ts';
 	import { stateWords } from '#lib/core/code/declaration-words.ts';
-	import { connections, outline, totals, type Branch } from './structure.ts';
+	import { SvelteSet } from 'svelte/reactivity';
+	import type { DeclarationRowView } from '#lib/api/schemas.ts';
+	import DeclarationSummary from './DeclarationSummary.svelte';
+	import StructuralStatus from './StructuralStatus.svelte';
+	import {
+		connections,
+		outline,
+		totals,
+		declarationIndex,
+		packageList,
+		memberGroups,
+		type Branch
+	} from './structure.ts';
 	import ReviewCheck from './ReviewCheck.svelte';
-	import SyncSpinner from '#lib/ui/SyncSpinner.svelte';
 
 	let {
 		viewer,
@@ -73,24 +84,19 @@
 	const root = $derived(path[0] ?? roots[0]);
 	const scope = $derived(path.at(-1) ?? root);
 	const file = $derived(scope?.kind === 'file' ? scope.parts[0] : undefined);
-	const analysis = $derived(info?.analysis);
-	const hasKotlin = $derived(viewer.parts.some((p) => p.part.path.endsWith('.kt')));
-	const rows = $derived.by(() => {
-		if (!file) return [];
-		const group = viewer.groupWithKey(file.part.group);
-		return group ? viewer.groupDeclarations(group).filter((r) => r.path === file.part.path) : [];
-	});
-	const links = $derived(info && scope ? connections(scope, info) : []);
-	const status = {
-		off: 'Kotlin LSP off',
-		importing: 'Importing Gradle project',
-		indexing: 'Indexing Kotlin',
-		resolving: 'Resolving Kotlin references',
-		ready: 'Kotlin analysis complete',
-		partial: 'Kotlin analysis partial · Some links may be missing',
-		failed: 'Kotlin analysis interrupted · Using syntax only'
-	};
-	function focus(items: Branch[]): void {
+	let compare = $state(false);
+	const expanded = new SvelteSet<string>();
+	const declarations = $derived(
+		declarationIndex(viewer.groups, (group) => viewer.groupDeclarations(group))
+	);
+	const packages = $derived(root ? packageList(root) : []);
+	const selected = $derived(packages.filter((p) => expanded.has(p.branch.key)));
+	let onlyExpanded = $state(false);
+	const filtered = $derived(onlyExpanded && selected.length > 0);
+	const connectionScope = $derived(compare ? root : scope);
+	const links = $derived(info && connectionScope ? connections(connectionScope, info) : []);
+	function focus(items: Branch[], comparing = false): void {
+		compare = comparing;
 		trail = items.map((x) => x.key);
 		void tick().then(() => heading?.focus());
 	}
@@ -110,7 +116,13 @@
 					return;
 				}
 			}
-			if (reviewed && item.kind !== 'file' && scope?.key === item.key && path.length > 1)
+			if (
+				!compare &&
+				reviewed &&
+				item.kind !== 'file' &&
+				scope?.key === item.key &&
+				path.length > 1
+			)
 				focus(path.slice(0, -1));
 		} finally {
 			saving = null;
@@ -150,6 +162,62 @@
 		{/each}
 	</ul>
 {/snippet}
+{#snippet linked()}
+	{#if links.length && connectionScope}
+		{#key connectionScope.key}
+			<details class="connections">
+				<summary>Kotlin connections · {links.length}</summary>
+				<small class="muted">
+					After · Uses on changed lines across files. Select a use to open the diff.
+				</small>
+				{#each links as edge (edge.label)}
+					<details class="edge">
+						<summary>
+							{edge.label} <small class="muted">({edge.uses.length})</small>
+						</summary>
+						{#each edge.uses as link (link)}
+							<button
+								type="button"
+								class="quiet symbol"
+								onclick={() => {
+									openLine(link.from, { side: 'new', line: link.line });
+								}}
+							>
+								{link.name}
+								<small>{shownPath(link.from)} · Line {link.line}</small>
+							</button>
+						{/each}
+					</details>
+				{/each}
+			</details>
+		{/key}
+	{/if}
+{/snippet}
+{#snippet members(rows: DeclarationRowView[], filePath: EscapedPath)}
+	{#each memberGroups(rows) as group (group.id)}
+		{#if group.title}
+			<div class="class-heading">
+				<strong>{group.title}</strong>
+				<DeclarationSummary rows={group.rows} />
+			</div>
+		{/if}
+		{#each group.rows as row (row.number)}
+			<button
+				type="button"
+				class="quiet symbol"
+				onclick={() => {
+					openLine(filePath, row.at);
+				}}
+			>
+				<span><span class="muted">{row.kind}</span> {row.name}</span>
+				<small>{stateWords(row.state, shownPath)}</small>
+			</button>
+		{/each}
+	{/each}
+{/snippet}
+{#snippet amount(item: ReturnType<typeof totals>)}
+	<span class="amount"><b>+{item.added}</b> <i>−{item.removed}</i></span>
+{/snippet}
 {#if root && scope}
 	{@const t = totals(scope)}
 	<section class="structure" aria-label="Structural review">
@@ -160,140 +228,178 @@
 					aria-label="Review section"
 					value={root.key}
 					onchange={(e) => {
-						const selected = roots.find((x) => x.key === e.currentTarget.value);
-						if (selected) focus([selected]);
+						const section = roots.find((x) => x.key === e.currentTarget.value);
+						if (section) {
+							onlyExpanded = false;
+							focus([section], compare);
+						}
 					}}
 				>
 					{#each roots as item (item.key)}<option value={item.key}>{item.name}</option>{/each}
 				</select>{/if}
-		</div>
-		<div class="status muted" role="status">
-			{#if error}{error}
-			{:else if !info}<SyncSpinner /> Reading packages…
-			{:else}
-				<span>
-					{viewer.declarationsWaiting
-						? 'Reading declarations…'
-						: viewer.declarationsProblem ||
-							  viewer.declarationsUnread.length ||
-							  viewer.declarationsPending.length
-							? 'Some declarations unavailable'
-							: 'Structure ready'}
-				</span>
-				{#if hasKotlin && analysis}
-					<span class="lsp">
-						{#if working(analysis)}<SyncSpinner /> Kotlin LSP ·
-						{/if}
-						{status[analysis.phase]}{working(analysis) && analysis.percent !== null
-							? ' ' + String(analysis.percent) + '%'
-							: ''}
-					</span>
-				{/if}
-			{/if}
-			{#if error || (hasKotlin && analysis && !working(analysis))}<button
+			<div class="switch" role="group" aria-label="Structural view">
+				<button
 					type="button"
-					class="quiet small"
+					class="small"
+					aria-pressed={!compare}
 					onclick={() => {
-						request++;
+						compare = false;
 					}}
 				>
-					Refresh analysis
-				</button>{/if}
-		</div>
-		{#if problem}<p role="alert">{problem}</p>{/if}
-		<div class="workspace">
-			<nav aria-label="Package tree">{@render tree([root], [])}</nav>
-			<div class="detail">
-				{#if path.length > 1}<button
-						type="button"
-						class="quiet small"
-						onclick={() => {
-							focus(path.slice(0, -1));
-						}}
-					>
-						← {path.at(-2)?.name}
-					</button>{/if}
-				<div class="row">
-					<h3 tabindex="-1" bind:this={heading}>{scope.name}</h3>
-					{@render review(scope)}
-				</div>
-
-				<p class="muted">
-					{t.reviewed} of {t.units} changes reviewed · +{t.added} −{t.removed}{t.tests > 0
-						? ' · Includes tests'
-						: ''}
-				</p>
-				{#if links.length}
-					{#key scope.key}
-						<details class="connections">
-							<summary>Kotlin connections · {links.length}</summary>
-							<small class="muted">
-								After · Uses on changed lines across files. Select a use to open the diff.
-							</small>
-							{#each links as edge (edge.label)}
-								<details class="edge">
-									<summary>{edge.label} <small class="muted">({edge.uses.length})</small></summary>
-									{#each edge.uses as link (link)}
-										<button
-											type="button"
-											class="quiet symbol"
-											onclick={() => {
-												openLine(link.from, { side: 'new', line: link.line });
-											}}
-										>
-											{link.name}
-											<small>{shownPath(link.from)} · Line {link.line}</small>
-										</button>
-									{/each}
-								</details>
-							{/each}
-						</details>
-					{/key}
-				{/if}
-				{#each scope.children as item (item.key)}
-					{@const n = totals(item)}
-					<div class="row entry">
-						<button
-							type="button"
-							class="quiet open"
-							onclick={() => {
-								focus([...(path.length ? path : [root]), item]);
-							}}
-						>
-							<span>
-								{item.name}<small class="muted">
-									{item.kind}{n.tests > 0 ? ' · Includes tests' : ''} · {n.reviewed}/{n.units} reviewed
-								</small>
-							</span>
-							<span class="amount"><b>+{n.added}</b> <i>−{n.removed}</i> ›</span>
-						</button>
-						{@render review(item)}
-					</div>
-				{/each}
-				{#if file}
-					<button
-						type="button"
-						onclick={() => {
-							openFile(file.index);
-						}}
-					>
-						View line diff
-					</button>
-					{#each rows as { row } (row.number)}
-						<button
-							type="button"
-							class="quiet symbol"
-							onclick={() => {
-								openLine(file.part.path, row.at);
-							}}
-						>
-							{row.containers.map((c) => c.name + '.').join('')}{row.name}
-							<small>{stateWords(row.state, shownPath)}</small>
-						</button>
-					{/each}
-				{/if}
+					Browse
+				</button>
+				<button
+					type="button"
+					class="small"
+					aria-pressed={compare}
+					onclick={() => {
+						compare = true;
+					}}
+				>
+					Compare packages
+				</button>
 			</div>
 		</div>
+		<StructuralStatus
+			{info}
+			{viewer}
+			{error}
+			refresh={() => {
+				request++;
+			}}
+		/>
+		{#if problem}<p role="alert">{problem}</p>{/if}
+		{#if compare}
+			<div class="detail">
+				<h3 tabindex="-1" bind:this={heading}>{root.name}</h3>
+				<div class="row">
+					<p class="muted explanation">
+						Expand packages to compare their files. New types count once, including their members.
+					</p>
+					{#if packages.length > 1}
+						<button
+							type="button"
+							class="small filter"
+							aria-pressed={filtered}
+							disabled={!selected.length}
+							onclick={() => {
+								onlyExpanded = !filtered;
+							}}
+						>
+							Only expanded ({selected.length})
+						</button>
+					{/if}
+				</div>
+				{@render linked()}
+				{#each filtered ? selected : packages as pack (pack.branch.key)}
+					{@const parts = pack.files.flatMap((item) => item.parts)}
+					{@const open = expanded.has(pack.branch.key)}
+					<div class="package">
+						<button
+							type="button"
+							class="quiet open comparison"
+							aria-expanded={open}
+							onclick={() => {
+								if (open) {
+									if (selected.length === 1) onlyExpanded = false;
+									expanded.delete(pack.branch.key);
+								} else expanded.add(pack.branch.key);
+							}}
+						>
+							<span aria-hidden="true">{open ? '▾' : '▸'}</span>
+							<span class="compare-name">
+								<span class="identifier">
+									{pack.label}{#if pack.module}<small>{pack.module}</small>{/if}
+								</span>
+								<DeclarationSummary rows={declarations(parts)} />
+							</span>
+							{@render amount(totals({ parts }))}
+						</button>
+						{#if open}
+							<div class="contents">
+								{#each pack.files as item (item.key)}
+									{@const part = item.parts[0]}
+									{#if part}
+										<div class="row file">
+											<button
+												type="button"
+												class="quiet"
+												onclick={() => {
+													openFile(part.index);
+												}}
+											>
+												{item.name}
+											</button>
+											{@render review(item)}
+										</div>
+										{@render members(declarations(item.parts), part.part.path)}
+									{/if}
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<div class="workspace">
+				<nav aria-label="Package tree">{@render tree([root], [])}</nav>
+				<div class="detail">
+					{#if path.length > 1}<button
+							type="button"
+							class="quiet small"
+							onclick={() => {
+								focus(path.slice(0, -1));
+							}}
+						>
+							← {path.at(-2)?.name}
+						</button>{/if}
+					<div class="row">
+						<h3 tabindex="-1" bind:this={heading}>{scope.name}</h3>
+						{@render review(scope)}
+					</div>
+
+					<p class="muted">
+						{t.reviewed} of {t.units} changes reviewed · +{t.added} −{t.removed}{t.tests > 0
+							? ' · Includes tests'
+							: ''}
+					</p>
+					<DeclarationSummary rows={declarations(scope.parts)} />
+					{@render linked()}
+					{#each scope.children as item (item.key)}
+						{@const n = totals(item)}
+						<div class="row entry">
+							<button
+								type="button"
+								class="quiet open"
+								onclick={() => {
+									focus([...(path.length ? path : [root]), item]);
+								}}
+							>
+								<span>
+									{item.name}<small class="muted">
+										{item.kind}{n.tests > 0 ? ' · Includes tests' : ''} · {n.reviewed}/{n.units} reviewed
+									</small>
+									<DeclarationSummary rows={declarations(item.parts)} />
+								</span>
+								<span>{@render amount(n)} ›</span>
+							</button>
+							{@render review(item)}
+						</div>
+					{/each}
+					{#if file}
+						<button
+							type="button"
+							onclick={() => {
+								openFile(file.index);
+							}}
+						>
+							View line diff
+						</button>
+						{@render members(declarations(scope.parts), file.part.path)}
+					{/if}
+				</div>
+			</div>
+		{/if}
 	</section>
 {/if}
 
@@ -306,7 +412,6 @@
 		container-type: inline-size;
 	}
 	.top,
-	.status,
 	.row,
 	.open {
 		display: flex;
@@ -315,26 +420,17 @@
 		justify-content: space-between;
 	}
 	.top,
-	.status,
 	.detail,
 	nav {
 		padding: var(--space-12);
 	}
-	.top,
-	.status {
+	.top {
 		flex-wrap: wrap;
 		background: var(--color-subtle);
 	}
 	.top small {
 		color: var(--color-accent);
 		margin-left: var(--space-4);
-	}
-	.status {
-		font-size: var(--size-small);
-		justify-content: start;
-		gap: var(--space-4);
-		padding-top: 0;
-		border-bottom: 1px solid var(--color-border);
 	}
 	select {
 		max-width: 100%;
@@ -448,21 +544,15 @@
 		padding-inline: var(--space-4);
 	}
 	.structure button.symbol {
-		display: block;
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--space-8);
 		text-align: left;
 	}
 	.open:hover,
 	.symbol:hover {
 		background: var(--color-subtle);
-	}
-	.lsp {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-4);
-	}
-	.lsp::before {
-		content: '·';
-		margin-right: var(--space-4);
 	}
 	summary {
 		cursor: pointer;
@@ -480,12 +570,73 @@
 	.edge small {
 		font-weight: var(--weight-regular);
 	}
-	@container (max-width:520px) {
-		.lsp::before {
-			display: none;
+	.class-heading {
+		display: flex;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-12);
+		padding: var(--space-8) var(--space-4);
+		border-top: 1px solid var(--color-border);
+	}
+	.symbol small {
+		text-align: right;
+	}
+	.explanation {
+		font-size: var(--size-small);
+	}
+	.package {
+		border-top: 1px solid var(--color-border);
+	}
+	.structure button.comparison {
+		flex-wrap: nowrap;
+		align-items: baseline;
+		width: 100%;
+		padding-block: var(--space-8);
+		gap: var(--space-8);
+	}
+	.compare-name {
+		flex: 1;
+		min-width: 0;
+	}
+	.contents {
+		margin-left: var(--space-8);
+		border-left: 2px solid var(--color-border);
+		padding-left: var(--space-12);
+		margin-bottom: var(--space-12);
+	}
+	.file {
+		background: var(--color-subtle);
+		padding-inline: var(--space-4);
+	}
+	.file button {
+		text-align: left;
+		min-width: 0;
+	}
+
+	.filter {
+		flex-shrink: 0;
+	}
+	.identifier {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4) var(--space-8);
+		align-items: baseline;
+	}
+	@container (min-width:700px) {
+		.compare-name {
+			display: grid;
+			grid-template-columns: minmax(0, 40%) 1fr;
+			align-items: baseline;
+			gap: var(--space-12);
 		}
-		.lsp {
-			width: 100%;
+		.identifier {
+			display: block;
+		}
+	}
+	@container (max-width:480px) {
+		.row:has(.filter) {
+			flex-wrap: wrap;
+			margin-bottom: var(--space-8);
 		}
 	}
 </style>

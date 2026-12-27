@@ -16,6 +16,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseStoreId } from '#lib/core/store-id.tiny.ts';
+import { parseSnapshotId } from '#lib/core/snapshot-id.tiny.ts';
+import { openSnapshotRef } from '#lib/server/store/snapshots.ts';
 import { parseAbsolutePath } from '#lib/core/absolute-path.tiny.ts';
 import type { RepoPath } from '#lib/core/repo-path.tiny.ts';
 import { makeDiff } from '#lib/core/diff/diff.ts';
@@ -36,18 +39,37 @@ function value<T>(result: Result<T, unknown>): T {
 	if (!result.ok) throw Error('Invalid Git input');
 	return result.value;
 }
-const [repo, before, after, data, binary] = process.argv.slice(2);
-if (!repo || !before || !after || !data || !binary)
-	throw Error(
-		'Expected repository, base, head, daemon data directory and intellij-server path. Run only on trusted commits. Gradle can execute build scripts.'
-	);
-function git(...args: string[]): string {
+function git(repo: string, ...args: string[]): string {
 	return execFileSync('git', args, { cwd: repo, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 }
-const tree = (ref: string) =>
-	value(parseTreeId(git('rev-parse', '--verify', '--end-of-options', ref + '^{tree}').trim()));
-const base = tree(before),
-	head = tree(after);
+
+/** Use the saved trees even for uncommitted work or a branch that has moved on. */
+async function inputs(args: string[]) {
+	const [repo, before, after, data, binary] = args;
+	if (!repo || !before || !after || !data || args.length > 5)
+		throw Error(
+			'Expected --snapshot DATA STORE SNAPSHOT or REPO BASE HEAD DATA, followed by an optional server path.'
+		);
+	if (repo === '--snapshot') {
+		const directory = value(parseAbsolutePath(resolve(before)));
+		const saved = await openSnapshotRef(directory, {
+			store: value(parseStoreId(after)),
+			snapshot: value(parseSnapshotId(data))
+		});
+		if (!saved.ok)
+			throw Error('Cannot open the saved snapshot. Copy the command again from this Delve.');
+		const { store, base, head } = saved.value;
+		return { repo: store.dir, base, head, data: directory, binary };
+	}
+	const tree = (ref: string) =>
+		value(
+			parseTreeId(git(repo, 'rev-parse', '--verify', '--end-of-options', ref + '^{tree}').trim())
+		);
+	return { repo, base: tree(before), head: tree(after), data, binary };
+}
+
+const { repo, base, head, data, binary } = await inputs(process.argv.slice(2));
+const server = binary ?? process.env['KOTLIN_LSP'] ?? 'intellij-server';
 const out = analysisFile(resolve(data), base, head);
 mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
 const controller = new AbortController();
@@ -78,7 +100,7 @@ try {
 	);
 	save();
 	const archive = join(work, 'tree.tar');
-	git('archive', '--format=tar', '--output=' + archive, head);
+	git(repo, 'archive', '--format=tar', '--output=' + archive, head);
 	mkdirSync(project);
 	execFileSync('tar', ['-xf', archive, '-C', project]);
 	const diff = value(
@@ -125,7 +147,7 @@ try {
 	const warned =
 		batch.length > 0 &&
 		(await withKotlinServer(
-			resolve(binary),
+			server.includes('/') ? resolve(server) : server,
 			work,
 			project,
 			controller.signal,
@@ -175,7 +197,20 @@ try {
 	);
 } catch (error) {
 	progress('failed', null);
-	if (!controller.signal.aborted) throw error;
+	if (!controller.signal.aborted) {
+		if (
+			error instanceof Error &&
+			'code' in error &&
+			error.code === 'ENOENT' &&
+			'syscall' in error &&
+			error.syscall === 'spawn ' + server
+		)
+			throw Error(
+				'Kotlin LSP missing. Add intellij-server to PATH or set KOTLIN_LSP to its full path.',
+				{ cause: error }
+			);
+		throw error;
+	}
 	console.error('Kotlin analysis cancelled.');
 } finally {
 	process.off('SIGINT', interrupt);

@@ -331,8 +331,10 @@ the pull request, keeping your progress, drafts and history.
   reader, along a trail back to the review; and where a definition is used, the
   lines the Delve changes first.
 - **View → Structural review · Beta** adds a package outline above the diff.
-  Review a package with its tests in the current section, or open a file to
-  inspect individual changes. The browser remembers the choice.
+  Review a package with its tests in the current section. **Compare packages**
+  shows new types and functions alongside edits and removals. Expand several
+  packages and choose **Only expanded** to focus on them. The browser remembers
+  whether the beta is on.
 - Ticking files and sections as reviewed, with progress, across restarts.
 - Private draft comments and flags on either side of a diff, unchanged lines
   included, or on any line of any file in the file reader, and an overall review, finished as a numbered review that is copied for
@@ -459,18 +461,18 @@ why is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ### Optional Kotlin analysis for the beta
 
-From a source build, run the following for a **trusted Gradle project**.
-The [JetBrains Kotlin server](https://github.com/Kotlin/kotlin-lsp) imports
-the project in a temporary directory. This can execute its build scripts and
-download dependencies. Use the same base and head commits as the Delve and
-the same data directory as the daemon.
+For **trusted Gradle projects** only. Analysis runs the saved version’s build
+scripts in a temporary directory and can download dependencies.
 
-```sh
-node scripts/kotlin-review.ts /path/to/repo BASE HEAD /path/to/data /path/to/bin/intellij-server
-```
+1. On the machine running diff delver, [build diff delver](#build-it) and install
+   the [JetBrains Kotlin language server](https://github.com/Kotlin/kotlin-lsp/releases).
+   Put `intellij-server` on your `PATH` or set `KOTLIN_LSP` to its full path.
+2. In the full diff, choose **View → Structural review · Beta → Set up Kotlin LSP**.
+   Copy the command and run it from the diff delver checkout. It reads this
+   version’s saved snapshot, including any uncommitted changes captured in it.
+3. Choose **Refresh analysis**. Keep reviewing while indexing runs. Repeat
+   for each new version where you want Kotlin links.
 
-Open the full diff and choose **View → Structural review · Beta**.
-If already open, choose **Refresh analysis**. The outline works during indexing.
 Connections cover changed Kotlin files in the new version. Missing links are
 possible, especially for generated code and unresolved dependencies.
 

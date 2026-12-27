@@ -1,6 +1,6 @@
 /** Optional Kotlin evidence belongs to exactly one pair of saved trees. */
 import { z } from 'zod';
-import { escapedPath, lineNumber, inQuery, parsed } from './fields.ts';
+import { escapedPath, lineNumber, inQuery, parsed, toCopy } from './fields.ts';
 import { parseRevisionNumber } from '#lib/core/revision-number.tiny.ts';
 import { parseCodeName } from '#lib/core/code/code-name.tiny.ts';
 
@@ -27,6 +27,7 @@ export function working(analysis: KotlinAnalysis): boolean {
 }
 export const StructureSchema = z.object({
 	packages: z.array(z.object({ path: escapedPath, name })),
-	analysis: KotlinAnalysis
+	analysis: KotlinAnalysis,
+	kotlinCommand: toCopy
 });
 export type StructureView = z.output<typeof StructureSchema>;

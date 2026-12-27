@@ -283,6 +283,8 @@ import type { FileHeaderColours } from '#lib/core/code/header-colours.ts';
 import { ColourWorker } from '#lib/server/highlight/colour-worker.ts';
 import { CodeReader, type ReadCode } from '#lib/server/code/code-reader.ts';
 import { KeptCode } from '#lib/server/code/kept-code.ts';
+import { shellCommand } from '#lib/core/agent-setup/shell-words.ts';
+import { textToCopy } from '#lib/core/agent-setup/text-to-copy.tiny.ts';
 import { readAnalysis } from '../code/kotlin-analysis.ts';
 import type { StructureView } from '#lib/api/schemas/structure.ts';
 import { Declarations, type FoundDeclarations } from './declarations.ts';
@@ -1817,7 +1819,8 @@ export class ReportService {
 
 	async readStructure(
 		id: ReportId,
-		version: RevisionNumber
+		version: RevisionNumber,
+		home: AbsolutePath | undefined
 	): Promise<Result<StructureView, ReportError>> {
 		const shown = this.#db.read((q) => asOf(q, id, version));
 		if (!shown.ok) return shown;
@@ -1832,7 +1835,20 @@ export class ReportService {
 			if (name !== undefined) packages.push({ path: escapedRepoPath(path), name });
 		}
 		const analysis = await readAnalysis(this.#dataDirectory, snapshot.base, snapshot.head);
-		return ok({ packages, analysis });
+		const kotlinCommand = textToCopy(
+			shellCommand(
+				[
+					'node',
+					'scripts/kotlin-review.ts',
+					'--snapshot',
+					this.#dataDirectory,
+					snapshot.store.id,
+					snapshot.id
+				],
+				home
+			)
+		);
+		return ok({ packages, analysis, kotlinCommand });
 	}
 
 	/**

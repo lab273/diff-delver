@@ -9,7 +9,11 @@ export const GET: RequestHandler = async ({ locals, params, url }) => {
 	if (!id.ok) return id.error;
 	const query = readQuery(url, StructureQuery);
 	if (!query.ok) return query.error;
-	const read = await locals.daemon.service.readStructure(id.value, query.value.version);
+	const read = await locals.daemon.service.readStructure(
+		id.value,
+		query.value.version,
+		locals.daemon.agentSetup.home
+	);
 	if (!read.ok) return serviceFailure(read.error);
 	return Response.json(read.value, { headers: { 'cache-control': 'no-store' } });
 };

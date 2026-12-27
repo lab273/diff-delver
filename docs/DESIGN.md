@@ -1767,10 +1767,16 @@ colours wherever the parser recovers enough structure.
   package and folder. A phone shows one level at a time. Wider windows keep
   the tree beside it. Reviewing a branch marks its file parts in this section,
   including separate tests. Following a link never extends that scope.
+  Browse counts the declarations in each branch, including its descendants.
+  Compare packages lists each package’s own files and lets the reviewer keep
+  several packages expanded together or hide the rest. Both views count the
+  rows of Declarations changed once per section and file. A new type includes
+  its members. Changes within existing classes are grouped under their class.
 - **Optional Kotlin analysis.** Ordinary review needs no JVM or build. A separate
   local command can import a trusted Gradle build and resolve Kotlin uses on
   changed lines in the new version. It can run project code and download
-  dependencies. The browser cannot start it. The outline is usable during
+  dependencies. The page offers a command for the exact saved snapshot. Only
+  a local terminal can start it. The outline is usable during
   import, indexing and reference lookup. Links are between changed files and
   belong to one pair of saved trees. A partial result can omit dependencies.
 - **Results only.** Grammars stay in the daemon. The page receives results, never

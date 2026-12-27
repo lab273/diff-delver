@@ -2,7 +2,9 @@
  * A section and its separate tests share a root, never a similarly named section. */
 import type { StructureView } from '#lib/api/schemas/structure.ts';
 import type { PartState } from './part-state.ts';
-import type { GroupInfo } from './viewer.svelte.ts';
+import type { DeclarationRowView } from '#lib/api/schemas.ts';
+import { groupKeyId } from '#lib/core/group-key-id.tiny.ts';
+import type { DeclaredRows, GroupInfo } from './viewer.svelte.ts';
 import { shownPath } from '#lib/core/shown-path.tiny.ts';
 
 export interface Branch {
@@ -96,7 +98,7 @@ export function outline(
 	return roots;
 }
 
-export function totals(node: Branch) {
+export function totals(node: Pick<Branch, 'parts'>) {
 	let units = 0,
 		reviewed = 0,
 		added = 0,
@@ -133,4 +135,103 @@ export function connections(scope: Branch, info: StructureView) {
 	return Array.from(edges, ([label, uses]) => ({ label, uses })).sort(
 		(a, b) => b.uses.length - a.uses.length
 	);
+}
+
+/** Within a section, compare files in their own package. Descendants get their
+ * own entries so expanding a parent never duplicates a subpackage's changes. */
+export function packageList(root: Branch) {
+	const list: { branch: Branch; label: string; module: string; files: Branch[] }[] = [];
+	function visit(branch: Branch, parent: string, module: string): void {
+		const name =
+			branch.kind === 'module' || branch.kind === 'section'
+				? ''
+				: parent + (parent ? (branch.kind === 'package' ? '.' : '/') : '') + branch.name;
+		const owner = branch.kind === 'module' ? branch.name : module;
+		const files = branch.children.filter((c) => c.kind === 'file');
+		if (files.length) list.push({ branch, label: name || 'Top level', module: owner, files });
+		for (const child of branch.children) if (child.kind !== 'file') visit(child, name, owner);
+	}
+	visit(root, '', '');
+	return list;
+}
+
+export function declarationIndex(
+	groups: readonly GroupInfo[],
+	rows: (group: GroupInfo) => DeclaredRows
+) {
+	const byFile = new Map<string, DeclarationRowView[]>();
+	for (const group of groups) {
+		for (const { path, row } of rows(group)) {
+			const key = group.id + ' ' + path;
+			const found = byFile.get(key);
+			if (found) found.push(row);
+			else byFile.set(key, [row]);
+		}
+	}
+	return (parts: readonly PartState[]) => {
+		const seen = new Set<string>();
+		const result: DeclarationRowView[] = [];
+		for (const { part } of parts) {
+			const entries = byFile.get(groupKeyId(part.group) + ' ' + part.path);
+			if (!entries) continue;
+			for (const row of entries) {
+				const id = String(row.number) + ' ' + part.path;
+				if (seen.has(id)) continue;
+				result.push(row);
+				seen.add(id);
+			}
+		}
+		return result;
+	};
+}
+
+const typeKinds = new Set([
+	'class',
+	'interface',
+	'enum',
+	'annotation',
+	'object',
+	'record',
+	'struct',
+	'trait',
+	'type',
+	'type alias'
+]);
+const functionKinds = new Set(['function', 'method', 'constructor', 'macro']);
+
+/** The same unit as Declarations changed. A newly added type includes its members. */
+export function summaryOf(rows: readonly DeclarationRowView[]) {
+	const counts = { type: 0, fn: 0, other: 0, edited: 0, renamed: 0, moved: 0, removed: 0 };
+	for (const row of rows) {
+		switch (row.state.kind) {
+			case 'added':
+				if (typeKinds.has(row.kind)) counts.type++;
+				else if (functionKinds.has(row.kind)) counts.fn++;
+				else counts.other++;
+				break;
+			case 'signature changed':
+			case 'changed':
+				counts.edited++;
+				break;
+			case 'moved':
+			case 'removed':
+			case 'renamed':
+				counts[row.state.kind]++;
+		}
+	}
+	return counts;
+}
+
+/** Show changed members together even when other classes in the same file also changed. */
+export function memberGroups(rows: readonly DeclarationRowView[]) {
+	const groups = new Map<string, { id: string; title: string; rows: DeclarationRowView[] }>();
+	for (const row of rows) {
+		const last = row.containers.at(-1);
+		const title = last ? last.kind + ' ' + row.containers.map((c) => c.name).join('.') : '';
+		const id = JSON.stringify(row.containers.map((c) => [c.kind, c.name, c.old, c.new]));
+		const group = groups.get(id) ?? { id, title, rows: [] };
+		group.rows.push(row);
+		groups.set(id, group);
+	}
+	return Array.from(groups.values());
 }

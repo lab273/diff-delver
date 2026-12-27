@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { absolutePath, GitRepo } from '../support/git-repo.ts';
 import { makeJourneyWorld } from '../support/journey-world.ts';
 
 test('structural review is opt-in, stays usable while Kotlin indexes, and shares marks with the diff', async ({
@@ -107,6 +108,64 @@ test('reviewing a package includes separate tests but leaves the other section a
 		expect(marks).toHaveLength(2);
 		expect(marks.join(' ')).toContain('Discount.kt');
 		expect(marks.join(' ')).toContain('Cart.kt');
+	} finally {
+		await world.close();
+	}
+});
+
+test('compare packages keeps multiple scopes open, counts direct declarations and offers Kotlin setup', async ({
+	page
+}) => {
+	const world = await makeJourneyWorld();
+	try {
+		const directory = await world.repository('kotlin');
+		const repo = GitRepo.open(absolutePath(directory));
+		await repo.write(
+			'src/main/kotlin/shop/model/Stock.kt',
+			'package shop.model\nclass Stock\nfun reserve() = true\n'
+		);
+		await repo.write(
+			'src/main/kotlin/shop/model/local/Entry.kt',
+			'package shop.model.local\nclass Entry\n'
+		);
+		await page.goto((await world.command([], directory)).address);
+		await expect(page.locator('html[data-ready]')).toHaveCount(1);
+		await page.getByRole('button', { name: /^View/ }).click();
+		await page.getByRole('menuitemcheckbox', { name: /Structural review/ }).click();
+		const region = page.getByRole('region', { name: 'Structural review' });
+		await expect(region.getByText('Structure ready')).toBeVisible();
+		await expect(region.locator('.entry')).toContainText('5 new types');
+		await region.getByRole('button', { name: 'Compare packages' }).click();
+		const groups = region.locator('.package');
+		await expect(groups).toHaveCount(3);
+		const shop = groups.filter({ has: page.getByText('shop', { exact: true }) });
+		const model = groups.filter({ has: page.getByText('shop.model', { exact: true }) });
+		await expect(model.getByText('1 new type', { exact: true })).toBeVisible();
+		await expect(model.getByText('1 new function', { exact: true })).toBeVisible();
+		await shop.getByRole('button', { expanded: false }).click();
+		await model.getByRole('button', { expanded: false }).click();
+		const cart = shop.locator('.class-heading').filter({ hasText: 'class Cart' });
+		await expect(cart).toContainText('1 new function');
+		await expect(cart).toContainText('2 edited');
+		await expect(cart).toContainText('1 renamed');
+		await expect(cart).toContainText('1 removed');
+		await page.setViewportSize({ width: 360, height: 780 });
+		await region.getByRole('button', { name: 'Only expanded (2)' }).click();
+		await expect(groups).toHaveCount(2);
+		await expect(cart).toBeVisible();
+		await expect(model.getByRole('button', { name: /reserve.*Added/ })).toBeVisible();
+		await region.getByRole('button', { name: 'Set up Kotlin LSP' }).click();
+		await expect(region.getByRole('button', { name: 'Copy command' })).toBeVisible();
+		await expect(region.locator('pre')).toHaveText(
+			/^node scripts\/kotlin-review\.ts --snapshot ~\/data kotlin-shop-[a-f0-9]+ [a-f0-9]{32}$/
+		);
+		expect(await region.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+		await region.getByRole('button', { name: 'Browse' }).click();
+		await region.getByRole('button', { name: 'Compare packages' }).click();
+		await expect(cart).toBeVisible();
+		await model.getByRole('button', { expanded: true }).click();
+		await shop.getByRole('button', { expanded: true }).click();
+		await expect(groups).toHaveCount(3);
 	} finally {
 		await world.close();
 	}
